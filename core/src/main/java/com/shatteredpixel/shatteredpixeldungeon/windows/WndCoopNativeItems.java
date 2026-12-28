@@ -37,6 +37,7 @@ public final class WndCoopNativeItems extends Window {
             String name=row.getString("displayName")+" ×"+row.getInt("quantity");
             if(bag){
                 if(row.getBoolean("equipped"))name+=" [装备]";
+                if(row.getInt("cloakCharge",-1)>=0)name+=" "+row.getInt("cloakCharge")+"/"+row.getInt("cloakMaxCharge");
                 if(row.getBoolean("wandChargesKnown",false))name+=" "+row.getInt("wandCharges")+"/"+row.getInt("wandMaxCharges");
                 if(row.getBoolean("levelKnown")&&row.getInt("displayedLevel")!=0)name+=" ("+(row.getInt("displayedLevel")>0?"+":"")+row.getInt("displayedLevel")+")";
                 if(row.getBoolean("curseKnown")&&row.getBoolean("cursed"))name+=" [诅咒]";
@@ -98,6 +99,7 @@ public final class WndCoopNativeItems extends Window {
                 @Override protected void onSelect(int i){if(i==0)submit(Kind.DRINK_POTION,id,0);}
             }));
         }
+        if(item.getBoolean("cloakAllowed",false)){labels.add(item.getBoolean("cloakActive")?"解除隐身":"暗影潜行");actions.add(()->submit(Kind.TOGGLE_CLOAK,id,0));}
         if(item.getBoolean("bowAllowed",false)){labels.add("拉弓瞄准");actions.add(()->{scene.beginBow(id);hide();});}
         if(item.getBoolean("zapAllowed",false)){
             labels.add("瞄准施法");actions.add(()->{scene.beginZap(id,item.getString("zapAim","ENEMY"));hide();});

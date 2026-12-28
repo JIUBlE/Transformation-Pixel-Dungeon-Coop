@@ -103,7 +103,8 @@ public final class CoopWorldJournal {
         public final boolean levelKnown, curseKnown, cursed;
         public final boolean equipped, dropAllowed, unequipAllowed, drinkAllowed, targetScrollAllowed, upgradeTargetAllowed, identifyTargetAllowed;
         public final int equippedSlot, equipSlotMask, wandCharges, wandMaxCharges;
-        public final boolean zapAllowed, wandChargesKnown, bowAllowed;
+        public final boolean zapAllowed, wandChargesKnown, bowAllowed, cloakAllowed, cloakActive;
+        public final int cloakCharge, cloakMaxCharge;
         public final String zapAim;
         private InventoryItem(Item item, Hero owner,CoopParty party,int slot) {
             knownType = item.isIdentified() ? item.getClass().getSimpleName() : null;
@@ -129,6 +130,11 @@ public final class CoopWorldJournal {
             com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand wand=CoopWands.wand(item);
             zapAllowed=wand!=null&&wand.coopAimAllowed(owner);
             bowAllowed=item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow&&((com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow)item).coopAimAllowed(owner);
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows cloak=item instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows?(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows)item:null;
+            cloakAllowed=cloak!=null&&cloak.coopCloakAllowed(owner);
+            cloakActive=cloak!=null&&cloak.coopCloaked();
+            cloakCharge=cloak!=null&&item.isIdentified()?cloak.coopCharge():-1;
+            cloakMaxCharge=cloak!=null&&item.isIdentified()?cloak.coopChargeCap():-1;
             zapAim=zapAllowed?wand.coopAim().name():null;
             wandChargesKnown=wand!=null&&wand.curChargeKnown;
             wandCharges=wandChargesKnown?wand.curCharges:-1;
@@ -333,7 +339,7 @@ public final class CoopWorldJournal {
         int publicId = before == null && after == null ? 0 : sourceId;
         int publicFrom = publicId == 0 ? -1 : from >= 0 ? from : before == null ? -1 : before.cell;
         int publicTo = publicId == 0 ? -1 : to >= 0 ? to : after == null ? -1 : after.cell;
-        int publicTarget = kind != Kind.UNLOCK && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
+        int publicTarget = kind != Kind.UNLOCK && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
         int targetCell = kind == Kind.UNLOCK ? target
                 : (kind == Kind.ZAP_WAND || kind == Kind.SHOOT_BOW) && target>=0 && target<floor.length() && floor.heroFOV[target] ? target
                 : kind == Kind.PICKUP_ITEM || kind == Kind.DROP_ITEM ? publicTo : -1;

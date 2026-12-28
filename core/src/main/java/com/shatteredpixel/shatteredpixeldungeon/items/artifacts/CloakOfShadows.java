@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste;
@@ -144,12 +145,55 @@ public class CloakOfShadows extends Artifact {
 		}
 	}
 
+    private transient Bundle coopRechargeState;
+    private transient Bundle coopStealthState;
+
+    public boolean coopCloakAllowed(Hero owner) {
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&party.ownerOf(this)==owner
+                &&isEquipped(owner)&&!owner.belongings.lostInventory()&&isIdentified()&&!cursed
+                &&owner.buff(MagicImmune.class)==null&&owner.pointsInTalent(Talent.INVISIBILITY_SHADOWS)==0
+                &&(activeBuff!=null?activeBuff.target==owner:charge>0);
+    }
+    public boolean coopCloaked(){return activeBuff!=null;}
+    public int coopCharge(){return charge;}
+    public int coopChargeCap(){return chargeCap;}
+
+    /** Native personal artifact buff, no animation callback or global hero substitution. */
+    public boolean toggleForCoop(Hero owner){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopCloakAllowed(owner))return false;
+        if(activeBuff==null){
+            ArtifactBuff buff=activeBuff();
+            if(!buff.attachTo(owner))return false;
+            activeBuff=buff;
+            owner.spend(1f);
+            Talent.onArtifactUsed(owner);
+        }else{
+            activeBuff.detach();
+            activeBuff=null;
+            if(owner.invisible<=0&&owner.buff(Preparation.class)!=null)owner.buff(Preparation.class).detach();
+            // Native manual cancellation is instantaneous but is still one committed input.
+            owner.spendConstant(0f);
+        }
+        owner.next();
+        return true;
+    }
+
 	@Override
 	public void activate(Char ch){
-		super.activate(ch);
+        if(coopRechargeState!=null){
+            passiveBuff=passiveBuff();
+            if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore cloak recharge");
+            passiveBuff.restoreFromBundle(coopRechargeState);
+            coopRechargeState=null;
+        }else super.activate(ch);
 		if (activeBuff != null && activeBuff.target == null){
-			activeBuff.attachTo(ch);
-		}
+			if(!activeBuff.attachTo(ch)&&coopStealthState!=null)throw new IllegalStateException("Cannot attach restored cloak");
+            if(coopStealthState!=null){
+                activeBuff.restoreFromBundle(coopStealthState);
+                coopStealthState=null;
+            }
+        }
 	}
 
 	@Override
@@ -243,12 +287,18 @@ public class CloakOfShadows extends Artifact {
 	public void storeInBundle( Bundle bundle ) {
 		super.storeInBundle(bundle);
 		if (activeBuff != null) bundle.put(BUFF, activeBuff);
+        if(CoopParty.active()!=null&&passiveBuff!=null){
+            Bundle recharge=new Bundle();passiveBuff.storeInBundle(recharge);bundle.put("coop_recharge",recharge);
+            if(activeBuff!=null){Bundle stealth=new Bundle();activeBuff.storeInBundle(stealth);bundle.put("coop_stealth",stealth);}
+        }
 	}
 
 	@Override
 	public void restoreFromBundle( Bundle bundle ) {
 		super.restoreFromBundle(bundle);
-		if (bundle.contains(BUFF)){
+        if(bundle.contains("coop_recharge"))coopRechargeState=bundle.getBundle("coop_recharge");
+        if(bundle.contains("coop_stealth"))coopStealthState=bundle.getBundle("coop_stealth");
+        if (bundle.contains(BUFF)){
 			activeBuff = new cloakStealth();
 			activeBuff.restoreFromBundle(bundle.getBundle(BUFF));
 		}
@@ -267,17 +317,18 @@ public class CloakOfShadows extends Artifact {
 		@Override
 		public boolean act() {
 			if (charge < chargeCap && !cursed && target.buff(MagicImmune.class) == null) {
-				if (activeBuff == null && Regeneration.regenOn()) {
+				Hero owner=CoopParty.active()==null?hero:(Hero)target;
+                if (activeBuff == null && Regeneration.regenOn(owner)) {
 					float missing = (chargeCap - charge);
 					if (level() > 7) missing += 5*(level() - 7)/3f;
 					float turnsToCharge = (45 - missing);
 					turnsToCharge /= RingOfEnergy.continuousArtifactChargeMultiplier(target);
 					float chargeToGain = (1f / turnsToCharge);
-					if(hero.pointsInTalent(Talent.STRENGTH_CLOAK)==3){
+					if(owner.pointsInTalent(Talent.STRENGTH_CLOAK)==3){
 						chargeToGain*=1.2f;
 					}
-					if (!isEquipped(hero)){
-						chargeToGain *= 0.75f* hero.pointsInTalent(Talent.LIGHT_CLOAK)/3f;
+					if (!isEquipped(owner)){
+						chargeToGain *= 0.75f* owner.pointsInTalent(Talent.LIGHT_CLOAK)/3f;
 					}
 
 					partialCharge += chargeToGain;
@@ -358,6 +409,7 @@ public class CloakOfShadows extends Artifact {
 
 		@Override
 		public boolean act(){
+			Hero owner=CoopParty.active()==null?hero:(Hero)target;
 			turnsToCost--;
 			
 			if (turnsToCost <= 0){
@@ -388,8 +440,8 @@ public class CloakOfShadows extends Artifact {
 						
 					}
 					turnsToCost = 4;
-					if(hero.hasTalent(Talent.STRENGTH_CLOAK)){
-						turnsToCost+=0.5f+0.5f*hero.pointsInTalent(Talent.STRENGTH_CLOAK);
+					if(owner.hasTalent(Talent.STRENGTH_CLOAK)){
+						turnsToCost+=0.5f+0.5f*owner.pointsInTalent(Talent.STRENGTH_CLOAK);
 					}
 				}
 				updateQuickslot();
@@ -418,10 +470,11 @@ public class CloakOfShadows extends Artifact {
 		public void detach() {
 			activeBuff = null;
 			if (target.invisible > 0)   target.invisible--;
-			if(target==hero && hero.hasTalent(Talent.PHANTOM_STEP)){
-                if(hero.buff(Haste.class)!=null) Buff.affect(hero, Haste.class,Math.min(1+2*hero.pointsInTalent(Talent.PHANTOM_STEP),(1+2*hero.pointsInTalent(Talent.PHANTOM_STEP))*2-hero.buff(Haste.class).getturns()));
-				else Buff.affect(hero, Haste.class,1+2*hero.pointsInTalent(Talent.PHANTOM_STEP));
-				Buff.affect(hero,Talent.PhantomStep.class,hero.pointsInTalent(Talent.PHANTOM_STEP));
+			Hero owner=CoopParty.active()==null?hero:(Hero)target;
+			if(target==owner && owner.hasTalent(Talent.PHANTOM_STEP)){
+                if(owner.buff(Haste.class)!=null) Buff.affect(owner, Haste.class,Math.min(1+2*owner.pointsInTalent(Talent.PHANTOM_STEP),(1+2*owner.pointsInTalent(Talent.PHANTOM_STEP))*2-owner.buff(Haste.class).getturns()));
+				else Buff.affect(owner, Haste.class,1+2*owner.pointsInTalent(Talent.PHANTOM_STEP));
+				Buff.affect(owner,Talent.PhantomStep.class,owner.pointsInTalent(Talent.PHANTOM_STEP));
 			}
 			updateQuickslot();
 			super.detach();

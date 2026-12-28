@@ -72,7 +72,7 @@ tasks.register('runCoopNativeServer', JavaExec) {
 }
 
 // Repeat native network and projection checks on the developer's local Gradle environment.
-['CoopNativeNetworkSmoke':'services.coop', 'CoopNativeProjectionSmoke':'scenes', 'CoopWandNetworkSmoke':'services.coop', 'CoopWandSupportNetworkSmoke':'services.coop', 'CoopWandFireNetworkSmoke':'services.coop', 'CoopWandBlastNetworkSmoke':'services.coop', 'CoopWandRegrowthNetworkSmoke':'services.coop', 'CoopHuntressNetworkSmoke':'services.coop'].each { smoke, pkg ->
+['CoopNativeNetworkSmoke':'services.coop', 'CoopNativeProjectionSmoke':'scenes', 'CoopWandNetworkSmoke':'services.coop', 'CoopWandSupportNetworkSmoke':'services.coop', 'CoopWandFireNetworkSmoke':'services.coop', 'CoopWandBlastNetworkSmoke':'services.coop', 'CoopWandRegrowthNetworkSmoke':'services.coop', 'CoopHuntressNetworkSmoke':'services.coop', 'CoopRogueNetworkSmoke':'services.coop'].each { smoke, pkg ->
     tasks.register("run${smoke}", JavaExec) {
         group = 'verification'
         dependsOn testClasses
@@ -181,6 +181,37 @@ tasks.register('runCoopHuntressSmoke') {
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressPersistenceSmoke'
+                    workingDir = rootProject.projectDir
+                    args phase, room.absolutePath
+                    systemProperty 'file.encoding', 'UTF-8'
+                }
+            }
+        } finally {
+            delete room
+        }
+    }
+}
+
+// Verify real rogue cloak charge actors and native restart; each scenario starts a fresh JVM.
+tasks.register('runCoopRogueSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
+        def room = java.nio.file.Files.createTempDirectory('tpd-rogue-persistence-').toFile()
+        try {
+            ['write', 'read'].each { phase ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke'
                     workingDir = rootProject.projectDir
                     args phase, room.absolutePath
                     systemProperty 'file.encoding', 'UTF-8'
