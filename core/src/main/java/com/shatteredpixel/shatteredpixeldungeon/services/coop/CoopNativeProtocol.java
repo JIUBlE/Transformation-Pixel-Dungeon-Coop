@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=3;
+    public static final int VERSION=4;
     public static final int MAX_REQUEST=8192;
     public static final int MAX_FRAME=CoopWireClient.MAX_NATIVE_FRAME;
     private CoopNativeProtocol(){}
@@ -78,6 +78,7 @@ public final class CoopNativeProtocol {
         CoopWorldJournal.BossView b=f.boss;
         JsonValue boss=b==null?null:object("name",b.name,"hp",b.hp,"maxHp",b.maxHp,
                 "executionCharge",b.executionCharge,"momentum",b.momentum,"momentumRecovery",b.momentumRecovery);
+        if(b!=null&&b.kingPhase>=0){boss.addChild("kingPhase",value(b.kingPhase));boss.addChild("kingShield",value(b.kingShield));boss.addChild("kingShieldMax",value(b.kingShieldMax));boss.addChild("kingSummons",value(b.kingSummons));boss.addChild("kingDeferred",value(b.kingDeferred));}
         if(b!=null&&b.yogPhase>=0){boss.addChild("yogPhase",value(b.yogPhase));boss.addChild("yogShielded",value(b.yogShielded));}
         if(b!=null&&b.huntressPhase!=null){
             boss.addChild("huntressPhase",value(b.huntressPhase));boss.addChild("galeState",value(b.galeState));
