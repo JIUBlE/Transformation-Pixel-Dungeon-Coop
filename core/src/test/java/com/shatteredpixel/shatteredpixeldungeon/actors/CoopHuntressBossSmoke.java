@@ -88,21 +88,34 @@ public final class CoopHuntressBossSmoke {
         int hp=b.HP;CoopDM300Smoke.hit(r,b,h,10000);
         check(hp-b.HP>=0&&hp-b.HP<=30,"native cap on HP loss");
     }
-    static void aim(CoopGeneratedRun r){
-        HuntressBoss b=boss(r);Hero[] h=r.party.heroes();
-        // Put the secondary hero in a legal visible corridor near the actual boss.
+    static void positionForGale(CoopGeneratedRun r,HuntressBoss b,Hero[] h){
+        boolean[] visible=new boolean[r.floor.length()];
+        r.floor.updateFieldOfView(b,visible);
         int near=-1,far=-1;
         for(int c=0;c<r.floor.length();c++)if(safe(r,c)&&floor(r).containsCombatCell(c)){
             int d=r.floor.distance(b.pos,c);
-            if(d>=2&&d<=5&&new com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica(b.pos,c,
+            if(visible[c]&&d>=2&&d<=5&&new com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica(b.pos,c,
                     com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica.PROJECTILE).collisionPos==c)near=c;
-            if(far==-1||d>r.floor.distance(b.pos,far))far=c;
+            if(far==-1||(!visible[c]&&visible[far])||visible[c]==visible[far]&&d>r.floor.distance(b.pos,far))far=c;
         }
-        check(near>=0&&far>=0&&near!=far,"native corridor");
+        check(near>=0&&far>=0&&near!=far,"native visible corridor");
         moveFixture(r,h[0],far);moveFixture(r,h[1],near);
+    }
+    static void aim(CoopGeneratedRun r){
+        HuntressBoss b=boss(r);Hero[] h=r.party.heroes();
+        // Put the secondary hero in a legal visible corridor near the actual boss.
+        positionForGale(r,b,h);
         boolean targeted=false;
         for(int i=0;b.galeState()!=HuntressBoss.GaleState.AIMED;i++){
             check(i<600,"natural native gale aim, "+b.galeState());
+            // A sniper can seek cover and break LOS. Keep the scripted target
+            // looking for a real visible corridor, rather than waiting forever
+            // behind the same cover. The boss's native cadence still runs.
+            if(i%8==0&&b.galeState()==HuntressBoss.GaleState.READY){
+                boolean[] visible=new boolean[r.floor.length()];
+                r.floor.updateFieldOfView(b,visible);
+                if(!visible[h[1].pos]||r.floor.distance(b.pos,h[1].pos)<2)positionForGale(r,b,h);
+            }
             next(r);targeted|=b.enemy()==h[1];
         }
         check(targeted,"native AI targets secondary");
