@@ -26,7 +26,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Mandatory UTF-8 and Java compile checks
-        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --configure-on-demand --no-problems-report --console=plain --no-daemon
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --tests '*CoopBlobExtentRegressionTest' --configure-on-demand --no-problems-report --console=plain --no-daemon
       - name: Generate isolated D24 native room (D20 encounter skipped)
         id: fixture
         run: >
