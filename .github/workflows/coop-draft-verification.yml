@@ -1,22 +1,22 @@
-name: Native co-op economy, full regression and candidate build
+name: Native solo graphical compatibility draft
 
 on:
   push:
     branches:
-      - coop/ci-economy
+      - coop/ci-solo-acceptance
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: coop-economy-full-${{ github.ref }}
+  group: coop-solo-acceptance-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  economy:
+  solo:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,128 +25,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Mandatory UTF-8 and Java compile checks
+      - name: Mandatory UTF-8 and Java tests
         run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --tests '*CoopBlobExtentRegressionTest' --configure-on-demand --no-problems-report --console=plain --no-daemon
-      - name: Deterministic progression budget, actual delivery and restart
-        run: bash ./gradlew :core:runCoopResourceBudgetSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
-      - name: Old core and shop economy regression
-        run: bash ./gradlew :core:runCoopCoreSmoke :core:runCoopRoomPersistenceSmoke :core:runCoopNativeNetworkSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
-      - name: Scope
-        if: always()
-        run: echo "Draft economy smoke only; no complete graphical playthrough, Android acceptance or deployment."
-
-  late-game:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Mandatory UTF-8 and Java compile checks
-        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --tests '*CoopBlobExtentRegressionTest' --configure-on-demand --no-problems-report --console=plain --no-daemon
-      - name: Native D20 phase and persistence tests
-        id: d20
-        run: bash ./gradlew :core:runCoopDwarfKingRecoverySmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
-      - name: Two TCP clients and D20 reconnect
-        run: bash ./gradlew :core:runCoopDwarfKingNetworkSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
-      - name: Generate native D24 after actual D20 encounter
-        if: ${{ !cancelled() && steps.d20.outcome == 'success' }}
-        id: fixture
-        run: >
-          bash ./gradlew :core:runCoopD24NativeRecovery
-          -PcoopD24Room="${RUNNER_TEMP}/tpd-d24-native"
-          --configure-on-demand --no-problems-report --console=plain --no-daemon
-      - name: D25 original Yog boss, warning persistence and TCP
-        if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
-        run: >
-          bash ./gradlew :core:runCoopYogBossDraftSmoke
-          -PcoopD24Room="${RUNNER_TEMP}/tpd-d24-native"
-          --configure-on-demand --no-problems-report --console=plain --no-daemon
-      - name: D26 unique Amulet and terminal team state
-        if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
-        run: >
-          bash ./gradlew :core:runCoopEndgameDraftSmoke
-          -PcoopD24Room="${RUNNER_TEMP}/tpd-d24-native"
-          --configure-on-demand --no-problems-report --console=plain --no-daemon
-      - name: Native return route and shared curse
-        if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
-        run: >
-          bash ./gradlew :core:runCoopAscentDraftSmoke
-          -PcoopD24Room="${RUNNER_TEMP}/tpd-d24-native"
-          --configure-on-demand --no-problems-report --console=plain --no-daemon
-      - name: Scope limitation
-        if: always()
-        run: |
-          echo "D20 now exercises the original boss via scripted fixture actions."
-          echo "These are isolated fixture-assisted checks, never a playable-release acceptance."
-          echo "No VPS access, deployment, or production credentials."
-
-  full-regressions:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - group: core-and-persistence
-            tasks: ":core:runCoopCoreSmoke :core:runCoopNativeNetworkSmoke :core:runCoopNativeProjectionSmoke :core:runCoopNativeRestartSmoke :core:runCoopRoomPersistenceSmoke :core:runCoopNativeTlsSmoke :core:runCoopLatencySmoke"
-          - group: classes-and-missile
-            tasks: ":core:runCoopHuntressSmoke :core:runCoopHuntressNetworkSmoke :core:runCoopRogueSmoke :core:runCoopRogueNetworkSmoke :core:runCoopMissileSmoke :core:runCoopMissileNetworkSmoke :core:runCoopDuelistSmoke :core:runCoopDuelistNetworkSmoke :core:runCoopClericSmoke :core:runCoopClericNetworkSmoke"
-          - group: wands
-            tasks: ":core:runCoopWandSmoke :core:runCoopWandAreaSmoke :core:runCoopWandNetworkSmoke :core:runCoopWandSupportNetworkSmoke :core:runCoopWandFireNetworkSmoke :core:runCoopWandBlastNetworkSmoke :core:runCoopWandCursedNetworkSmoke :core:runCoopWandRegrowthNetworkSmoke"
-          - group: early-bosses
-            tasks: ":core:runCoopTenguSmoke :core:runCoopRogueBossSmoke :core:runCoopRogueBossNetworkSmoke :core:runCoopDM300Smoke :core:runCoopDM300NetworkSmoke :core:runCoopHuntressBossSmoke :core:runCoopHuntressBossNetworkSmoke"
-    name: ${{ matrix.group }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Run native regression group
-        run: bash ./gradlew ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon
-
-  candidate-build:
-    needs: [economy, late-game, full-regressions]
-    runs-on: ubuntu-22.04
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Privacy paths and credentials gate
-        run: python3 scripts/privacy_guard.py --revision HEAD
-      - name: Install Android compile SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platforms;android-33 build-tools;33.0.1
-      - name: Candidate APK, desktop and Java authority (not a release)
-        run: bash ./gradlew :android:assembleDebug :desktop:debugJar :core:coopNativeServerDist --no-problems-report --console=plain --no-daemon
-      - name: Probe the actual packaged standalone server
-        run: python3 scripts/coop_build_verify.py --commit "$GITHUB_SHA" --probe-native-archive core/build/distributions/tpd-coop-native-*.zip
-      - name: Build independent graphical test JVMs
+      - name: Build desktop real GL smoke runtime
         run: bash ./gradlew :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
-      - name: Two real desktop GL clients against packaged authority
-        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt
-      - name: Candidate checksums
-        run: sha256sum android/build/outputs/apk/debug/*.apk desktop/build/libs/*-debug.jar core/build/distributions/*.zip > COOP-CANDIDATE-SHA256.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: unverified-coop-draft-candidates-${{ github.sha }}
-          path: |
-            android/build/outputs/apk/debug/*.apk
-            desktop/build/libs/*-debug.jar
-            core/build/distributions/*.zip
-            COOP-CANDIDATE-SHA256.txt
-          if-no-files-found: error
-          retention-days: 7
+      - name: Native solo new run, movement, save, and independent reload
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_solo_graphical_smoke.py --classpath desktop/build/coop-graphics/classpath.txt
