@@ -663,3 +663,23 @@ tasks.register('runCoopDwarfKingNetworkSmoke') {
         }
     }
 }
+
+// Real deterministic resource delivery tests with a fresh-process receipt restore.
+tasks.register('runCoopResourceBudgetSmoke') {
+    group='verification'
+    dependsOn testClasses
+    doLast {
+        def room=java.nio.file.Files.createTempDirectory('tpd-economy-budget-').toFile()
+        try {
+            ['write','read'].each { mode ->
+                javaexec {
+                    classpath=sourceSets.test.runtimeClasspath
+                    mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopResourceBudgetSmoke'
+                    workingDir=rootProject.projectDir
+                    args mode,room.absolutePath
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        } finally { delete room }
+    }
+}
