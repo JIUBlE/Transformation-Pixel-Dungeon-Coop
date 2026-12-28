@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -139,10 +140,12 @@ public class Ghoul extends Mob {
 				child.pos = Random.element( candidates );
 
 				WarOwned.inherit(child, this);
-				GameScene.add( child );
+				
+                if(CoopParty.active()!=null){Dungeon.level.mobs.add(child);Actor.addDelayed(child,1f);}
+                else GameScene.add( child );
 				Dungeon.level.occupyCell(child);
 				
-				if (sprite.visible) {
+				if (sprite!=null && sprite.visible) {
 					Actor.add( new Pushing( child, pos, child.pos ) );
 				}
 
@@ -163,6 +166,10 @@ public class Ghoul extends Mob {
 
 	@Override
 	public void die(Object cause) {
+        if(CoopParty.active()!=null){
+            DwarfKing.KingDamager damager=buff(DwarfKing.KingDamager.class);
+            if(damager!=null)damager.rememberCredit(CoopParty.active().combatStats().originFor(this,cause));
+        }
 		if (cause != Chasm.class && cause != GhoulLifeLink.EntryDeathCause.ARENA_ENTRY
 				&& !(cause instanceof GhoulLifeLink) && !Dungeon.level.pit[pos]){
 			Ghoul nearby = GhoulLifeLink.searchForHost(this);
@@ -172,7 +179,7 @@ public class Ghoul extends Mob {
 				Actor.remove(this);
 				Dungeon.level.mobs.remove( this );
 				Buff.append(nearby, GhoulLifeLink.class).set(timesDowned*5, this);
-				((GhoulSprite)sprite).crumple();
+				if(sprite!=null)((GhoulSprite)sprite).crumple();
 				return;
 			}
 		}
@@ -528,7 +535,7 @@ public class Ghoul extends Mob {
 		}
 
 		private boolean canReviveAt(Level level, int cell, boolean manual) {
-			if (manual && (!level.insideMap(cell) || level.pit[cell]
+			if ((manual||CoopParty.active()!=null) && (!level.insideMap(cell) || level.pit[cell]
 					|| Math.abs(cell % level.width() - ghoul.pos % level.width()) > 1
 					|| Math.abs(cell / level.width() - ghoul.pos / level.width()) > 1
 					|| level.findMob(cell) != null || Dungeon.hero != null && Dungeon.hero.pos == cell)) return false;
@@ -564,7 +571,7 @@ public class Ghoul extends Mob {
 
 		@Override
 		public void fx(boolean on) {
-			if (on && ghoul != null && ghoul.sprite == null){
+			if (CoopParty.active()==null && on && ghoul != null && ghoul.sprite == null){
 				GameScene.addSprite(ghoul);
 				((GhoulSprite)ghoul.sprite).crumple();
 			}
