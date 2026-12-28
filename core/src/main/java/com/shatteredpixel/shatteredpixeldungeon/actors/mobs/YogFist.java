@@ -28,6 +28,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud;
@@ -84,6 +86,23 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 		properties.add(Property.DEMONIC);
 	}
 
+	private static boolean coop() { return CoopParty.active() != null; }
+	private static Hero[] affectedHeroes() {
+		return coop() ? CoopParty.active().heroes() : new Hero[]{Dungeon.hero};
+	}
+	private Hero approachTarget() {
+		if (!coop()) return Dungeon.hero;
+		Hero best = null;
+		for (Hero h : CoopParty.active().heroes()) {
+			if (!h.isAlive() || h.invisible > 0 || CoopParty.active().incapacitated(h)) continue;
+			if (best == null || Dungeon.level.trueDistance(pos, h.pos) < Dungeon.level.trueDistance(pos, best.pos)) best = h;
+		}
+		return best;
+	}
+	private int yogPosition() {
+		if (coop()) for (Char ch : Actor.chars()) if (ch instanceof YogDzewa) return ch.pos;
+		return Dungeon.level.exit() + 3*Dungeon.level.width();
+	}
 	private float rangedCooldown;
 	protected boolean canRangedInMelee = true;
 
@@ -95,10 +114,11 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 	protected boolean act() {
 		if (paralysed <= 0 && rangedCooldown > 0) rangedCooldown--;
 
-		if (Dungeon.hero.invisible <= 0 && state == WANDERING){
-			beckon(Dungeon.hero.pos);
+		Hero target = approachTarget();
+		if (target != null && target.invisible <= 0 && state == WANDERING){
+			beckon(target.pos);
 			state = HUNTING;
-			enemy = Dungeon.hero;
+			enemy = target;
 		}
 
 		return super.act();
@@ -118,7 +138,7 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 	private boolean invulnWarned = false;
 
 	protected boolean isNearYog(){
-		int yogPos = Dungeon.level.exit() + 3*Dungeon.level.width();
+		int yogPos = yogPosition();
 		return Dungeon.level.distance(pos, yogPos) <= 4;
 	}
 
@@ -134,7 +154,7 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 	@Override
 	public boolean doRangedAttack(Char enemy) {
 		incrementRangedCooldown();
-		if (sprite != null && (sprite.visible || enemy.sprite.visible)) {
+		if (sprite != null && (sprite.visible || (enemy.sprite != null && enemy.sprite.visible))) {
 			sprite.zap( enemy.pos );
 			return false;
 		} else {
@@ -144,11 +164,24 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 	}
 
 	@Override
+	protected int limitDamageHealthLoss(int amount, Object source) {
+		int loss = super.limitDamageHealthLoss(amount, source);
+		// The original light/dark teleport is a half-health phase, not overkill.
+		if (coop() && (this instanceof BrightFist || this instanceof DarkFist) && HP > HT/2)
+			return Math.min(loss, Math.max(0, HP - HT/2));
+		return loss;
+	}
+
+	@Override
 	public void damage(int dmg, Object src, DamageTag... damageTags) {
 		int preHP = HP;
 		super.damage(dmg, src, damageTags);
 		int dmgTaken = preHP - HP;
 
+		if (coop()) {
+			if (dmgTaken > 0) CoopParty.active().extendBossLock(Dungeon.isChallenged(Challenges.STRONGER_BOSSES) ? dmgTaken/4f : dmgTaken/2f);
+			return;
+		}
 		LockedFloor lock = Dungeon.hero.buff(LockedFloor.class);
 		if (dmgTaken > 0 && lock != null && !isImmune(src.getClass()) && !isInvulnerable(src.getClass())){
 			if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES))   lock.addTime(dmgTaken/4f);
@@ -158,6 +191,7 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 
 	@Override
 	public void die(Object cause) {
+		if (coop() && !Dungeon.level.mobs.contains(this)) return;
 		super.die(cause);
 		for ( Char c : Actor.chars() ){
 			if (c instanceof YogDzewa){
@@ -178,7 +212,7 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 		PathFinder.buildDistanceMap(exit, level.passable);
 		ArrayList<Integer> candidates = new ArrayList<>();
 		for (int cell = 0; cell < level.length(); cell++) {
-			if (cell == exit || level.heroFOV[cell] || level.solid[cell]
+			if (cell == exit || level.heroFOV[cell] || level.solid[cell] || (coop() && level.pit[cell])
 					|| Actor.findChar(cell) != null) continue;
 			boolean reachable = PathFinder.distance[cell] != Integer.MAX_VALUE;
 			// getStep also allowed a non-passable starting cell next to a path.
@@ -201,7 +235,14 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 		int destination = halfHealthTeleportDestination();
 		if (destination == -1) return;
 		if (sprite != null) ScrollOfTeleportation.appear(this, destination);
-		else pos = destination;
+		else {
+			pos = destination;
+			if (coop()) {
+				Dungeon.level.occupyCell(this);
+				CoopParty.active().inputs().invalidateWorldInput();
+				CoopParty.active().refreshVision();
+			}
+		}
 		GLog.w(Messages.get(this, "teleport"));
 	}
 
@@ -264,7 +305,7 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 			if (Dungeon.level.map[pos] == Terrain.WATER){
 				Level.set( pos, Terrain.EMPTY);
 				GameScene.updateMap( pos );
-				CellEmitter.get( pos ).burst( Speck.factory( Speck.STEAM ), 10 );
+				if (!coop()) CellEmitter.get( pos ).burst( Speck.factory( Speck.STEAM ), 10 );
 			}
 
 			//1.67 evaporated tiles on average
@@ -275,7 +316,7 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 				if (Dungeon.level.map[cell] == Terrain.WATER){
 					Level.set( cell, Terrain.EMPTY);
 					GameScene.updateMap( cell );
-					CellEmitter.get( cell ).burst( Speck.factory( Speck.STEAM ), 10 );
+					if (!coop()) CellEmitter.get( cell ).burst( Speck.factory( Speck.STEAM ), 10 );
 				}
 			}
 
@@ -296,7 +337,7 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 			if (Dungeon.level.map[enemy.pos] == Terrain.WATER){
 				Level.set( enemy.pos, Terrain.EMPTY);
 				GameScene.updateMap( enemy.pos );
-				CellEmitter.get( enemy.pos ).burst( Speck.factory( Speck.STEAM ), 10 );
+				if (!coop()) CellEmitter.get( enemy.pos ).burst( Speck.factory( Speck.STEAM ), 10 );
 			} else {
 				Buff.affect( enemy, Burning.class ).reignite( enemy );
 			}
@@ -342,11 +383,11 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 				if (Dungeon.level.map[cell] == Terrain.GRASS) {
 					Level.set(cell, Terrain.FURROWED_GRASS);
 					GameScene.updateMap(cell);
-					CellEmitter.get(cell).burst(LeafParticle.GENERAL, 10);
+					if (!coop()) CellEmitter.get(cell).burst(LeafParticle.GENERAL, 10);
 				}
 			}
 
-			Dungeon.observe();
+			if (coop()) CoopParty.active().refreshVision(); else Dungeon.observe();
 
 			for (int i : PathFinder.NEIGHBOURS9) {
 				int cell = pos + i;
@@ -403,15 +444,15 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 						Level.set(cell, Terrain.GRASS);
 						GameScene.updateMap( cell );
 					}
-					CellEmitter.get( cell ).burst( LeafParticle.GENERAL, 10 );
+					if (!coop()) CellEmitter.get( cell ).burst( LeafParticle.GENERAL, 10 );
 				}
 			}
-			Dungeon.observe();
+			if (coop()) CoopParty.active().refreshVision(); else Dungeon.observe();
 
 		}
 
 		private boolean canSpreadGrass(int cell){
-			int yogPos = Dungeon.level.exit() + Dungeon.level.width()*3;
+			int yogPos = ((YogFist)this).yogPosition();
 			return Dungeon.level.distance(cell, yogPos) > 4 && !Dungeon.level.solid[cell]
 					&& !(Dungeon.level.map[cell] == Terrain.FURROWED_GRASS || Dungeon.level.map[cell] == Terrain.HIGH_GRASS);
 		}
@@ -456,7 +497,7 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 				b.announced = false;
 				b.set(dmg*.6f);
 				b.attachTo(this);
-				sprite.showStatus(CharSprite.WARNING, Messages.titleCase(b.name()) + " " + (int)b.level());
+				if (sprite != null) sprite.showStatus(CharSprite.WARNING, Messages.titleCase(b.name()) + " " + (int)b.level());
 			} else{
 				super.damage(dmg, src, damageTags);
 			}
@@ -475,7 +516,7 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 
 			if (Random.Int( 2 ) == 0) {
 				Buff.affect( enemy, Ooze.class ).set( Ooze.DURATION );
-				enemy.sprite.burst( 0xFF000000, 5 );
+				if (enemy.sprite != null) enemy.sprite.burst( 0xFF000000, 5 );
 			}
 
 			return damage;
@@ -509,7 +550,7 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 				dmg = damageAfterSourceResistance(dmg, src, damageTags);
 				if (dmg >= 0) {
 					Buff.affect(this, Viscosity.DeferedDamage.class).prolong(dmg);
-					sprite.showStatus(CharSprite.WARNING, Messages.get(Viscosity.class, "deferred", dmg));
+					if (sprite != null) sprite.showStatus(CharSprite.WARNING, Messages.get(Viscosity.class, "deferred", dmg));
 				}
 			} else{
 				super.damage(dmg, src, damageTags);
@@ -557,7 +598,7 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 				enemy.damage( Random.NormalIntRange(10, 20), new LightBeam(this) , DamageTag.MAGICAL);
 				Buff.prolong( enemy, Blindness.class, Blindness.DURATION/2f );
 
-				if (!enemy.isAlive() && enemy == Dungeon.hero) {
+				if (!coop() && !enemy.isAlive() && enemy == Dungeon.hero) {
 					Badges.validateDeathFromEnemyMagic();
 					Dungeon.fail( this );
 					GLog.n( Messages.get(Char.class, "kill", name()) );
@@ -574,15 +615,15 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 		public void damage(int dmg, Object src, DamageTag... damageTags) {
 			int beforeHP = HP;
 			super.damage(dmg, src, damageTags);
-			if (isAlive() && beforeHP > HT/2 && HP < HT/2){
+			if (isAlive() && beforeHP > HT/2 && (coop() ? HP <= HT/2 : HP < HT/2)){
 				HP = HT/2;
-				Buff.prolong( Dungeon.hero, Blindness.class, Blindness.DURATION*1.5f );
+				for (Hero h : affectedHeroes()) if (!coop() || !CoopParty.active().incapacitated(h)) Buff.prolong(h, Blindness.class, Blindness.DURATION*1.5f);
 				teleportAtHalfHealth();
 				state = WANDERING;
-				GameScene.flash(0x80FFFFFF);
+				if (!coop()) GameScene.flash(0x80FFFFFF);
 			} else if (!isAlive()){
-				Buff.prolong( Dungeon.hero, Blindness.class, Blindness.DURATION*3f );
-				GameScene.flash(0x80FFFFFF);
+				for (Hero h : affectedHeroes()) if (!coop() || !CoopParty.active().incapacitated(h)) Buff.prolong(h, Blindness.class, Blindness.DURATION*3f);
+				if (!coop()) GameScene.flash(0x80FFFFFF);
 			}
 		}
 
@@ -622,7 +663,7 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 					l.weaken(50);
 				}
 
-				if (!enemy.isAlive() && enemy == Dungeon.hero) {
+				if (!coop() && !enemy.isAlive() && enemy == Dungeon.hero) {
 					Badges.validateDeathFromEnemyMagic();
 					Dungeon.fail( this );
 					GLog.n( Messages.get(Char.class, "kill", name()) );
@@ -639,21 +680,21 @@ public abstract class YogFist extends Mob implements MagicalRangedAttack {
 		public void damage(int dmg, Object src, DamageTag... damageTags) {
 			int beforeHP = HP;
 			super.damage(dmg, src, damageTags);
-			if (isAlive() && beforeHP > HT/2 && HP < HT/2){
+			if (isAlive() && beforeHP > HT/2 && (coop() ? HP <= HT/2 : HP < HT/2)){
 				HP = HT/2;
-				Light l = Dungeon.hero.buff(Light.class);
-				if (l != null){
-					l.detach();
+				for (Hero h : affectedHeroes()) if (!coop() || !CoopParty.active().incapacitated(h)) {
+					Light l = h.buff(Light.class);
+					if (l != null) l.detach();
 				}
 				teleportAtHalfHealth();
 				state = WANDERING;
-				GameScene.flash(0, false);
+				if (!coop()) GameScene.flash(0, false);
 			} else if (!isAlive()){
-				Light l = Dungeon.hero.buff(Light.class);
-				if (l != null){
-					l.detach();
+				for (Hero h : affectedHeroes()) if (!coop() || !CoopParty.active().incapacitated(h)) {
+					Light l = h.buff(Light.class);
+					if (l != null) l.detach();
 				}
-				GameScene.flash(0, false);
+				if (!coop()) GameScene.flash(0, false);
 			}
 		}
 

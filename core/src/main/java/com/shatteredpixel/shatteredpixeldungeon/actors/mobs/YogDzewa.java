@@ -34,6 +34,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
@@ -176,6 +179,44 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 	}
 
 	private ArrayList<Integer> targetedCells = new ArrayList<>();
+	private int coopAimTargetId = -1;
+	private static boolean coop() {
+		return CoopParty.active() != null && Dungeon.level instanceof HallsBossLevel;
+	}
+	private Hero coopTarget() {
+		Hero best = null;
+		for (Hero member : CoopParty.active().heroes()) {
+			if (CoopParty.active().incapacitated(member) || !member.isAlive()) continue;
+			if (best == null || Dungeon.level.trueDistance(pos, member.pos)
+					< Dungeon.level.trueDistance(pos, best.pos)) best = member;
+		}
+		return best;
+	}
+	private boolean coopEscapeExists(Hero member, HashSet<Integer> danger) {
+		Level l = Dungeon.level;
+		for (int offset : PathFinder.NEIGHBOURS9) {
+			int cell = member.pos + offset;
+			if (!l.insideMap(cell) || !l.passable[cell] || l.pit[cell] || danger.contains(cell)) continue;
+			Char occupant = Actor.findChar(cell);
+			if (occupant != null && occupant != member) continue;
+			boolean occupied = false;
+			for (Hero other : CoopParty.active().heroes())
+				if (other != member && !CoopParty.active().lost(other) && other.pos == cell) occupied = true;
+			if (!occupied) return true;
+		}
+		return false;
+	}
+	/** Exact authority footprint; each client must receive only its visible cells. */
+	public int[] coopBeamWarningCells() {
+		java.util.TreeSet<Integer> cells = new java.util.TreeSet<>();
+		for (int endpoint : targetedCells) cells.addAll(new Ballistica(pos, endpoint, Ballistica.WONT_STOP).path);
+		int[] result = new int[cells.size()];
+		int ix = 0;
+		for (int cell : cells) result[ix++] = cell;
+		return result;
+	}
+	public int coopPhase() { return phase; }
+	public int coopAimTargetId() { return coopAimTargetId; }
 
 	@Override
 	public int attackSkill(Char target) {
@@ -192,8 +233,7 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 
 		throwItems();
 
-		sprite.hideAlert();
-		sprite.hideLost();
+		if (sprite != null) { sprite.hideAlert(); sprite.hideLost(); }
 
 		//mob logic
 		enemy = chooseEnemy();
@@ -201,8 +241,11 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 		enemySeen = enemy != null && enemy.isAlive() && fieldOfView[enemy.pos] && enemy.invisible <= 0;
 		//end of char/mob logic
 
+		Hero aim = coop() ? coopTarget() : Dungeon.hero;
+		if (aim == null) { spend(TICK); return true; }
 		if (phase == 0){
-			if (Dungeon.hero.viewDistance >= Dungeon.level.distance(pos, Dungeon.hero.pos)) {
+			if (coop()) CoopParty.active().refreshVision();
+			else if (Dungeon.hero.viewDistance >= Dungeon.level.distance(pos, Dungeon.hero.pos)) {
 				Dungeon.observe();
 			}
 			if (Dungeon.level.heroFOV[pos]) {
@@ -218,15 +261,18 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 			boolean terrainAffected = false;
 			HashSet<Char> affected = new HashSet<>();
 			//delay fire on a rooted hero
-			if (!Dungeon.hero.rooted) {
-				TargetedCell.clear(this);
+			Char warned = coop() ? (targetedCells.isEmpty() ? null : Actor.findCharById(coopAimTargetId)) : Dungeon.hero;
+			if (coop() && warned != null && CoopParty.active().incapacitated(warned)) warned = null;
+			if (warned == null || !warned.rooted) {
+				if (!coop()) TargetedCell.clear(this);
 				for (int i : targetedCells) {
 					Ballistica b = new Ballistica(pos, i, Ballistica.WONT_STOP);
 					//shoot beams
-					sprite.parent.add(new Beam.DeathRay(sprite.center(), DungeonTilemap.raisedTileCenterToWorld(b.collisionPos)));
+					if (sprite != null && sprite.parent != null) sprite.parent.add(new Beam.DeathRay(sprite.center(), DungeonTilemap.raisedTileCenterToWorld(b.collisionPos)));
 					for (int p : b.path) {
 						Char ch = Actor.findChar(p);
-						if (ch != null && (ch.alignment != alignment || ch instanceof Bee)) {
+						if (ch != null && (ch.alignment != alignment || ch instanceof Bee)
+								&& (!coop() || !CoopParty.active().incapacitated(ch))) {
 							affected.add(ch);
 						}
 						if (Dungeon.level.flamable[p]) {
@@ -237,17 +283,18 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 					}
 				}
 				if (terrainAffected) {
-					Dungeon.observe();
+					if (coop()) CoopParty.active().refreshVision(); else Dungeon.observe();
 				}
 				Invisibility.dispel(this);
 				for (Char ch : affected) {
 
-					if (ch == Dungeon.hero) {
+					if (ch == Dungeon.hero || (coop() && CoopParty.active().contains(ch))) {
+						Hero hit = (Hero) ch;
 						Statistics.bossScores[4] -= 500;
-                        Reason.loseReason(hero,Dungeon.isChallenged(Challenges.STRONGER_BOSSES)?50:25);
-                        if(hero.heroClass==HeroClass.FRIAR){
-                            Buff.extend(hero, Panic.class,20);
-                            Sample.INSTANCE.play( Assets.Sounds.PANIC, 1, 1, Random.Float( 0.9f, 1.1f ) );
+                        Reason.loseReason(hit,Dungeon.isChallenged(Challenges.STRONGER_BOSSES)?50:25);
+                        if(hit.heroClass==HeroClass.FRIAR){
+                            Buff.extend(hit, Panic.class,20);
+                            if (!coop()) Sample.INSTANCE.play( Assets.Sounds.PANIC, 1, 1, Random.Float( 0.9f, 1.1f ) );
                         }
 
 
@@ -259,23 +306,24 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 						} else {
 							ch.damage(Random.NormalIntRange(20, 30), new Eye.DeathGaze(this), DamageTag.MAGICAL);
 						}
-						if (Dungeon.level.heroFOV[pos]) {
+						if (ch.sprite != null && Dungeon.level.heroFOV[pos]) {
 							ch.sprite.flash();
 							CellEmitter.center(pos).burst(PurpleParticle.BURST, Random.IntRange(1, 2));
 						}
-						if (!ch.isAlive() && ch == Dungeon.hero) {
+						if (!coop() && !ch.isAlive() && ch == Dungeon.hero) {
 							Badges.validateDeathFromEnemyMagic();
 							Dungeon.fail(this);
 							GLog.n(Messages.get(Char.class, "kill", name()));
 						}
-					} else {
+					} else if (ch.sprite != null) {
 						ch.sprite.showStatus( CharSprite.NEUTRAL,  ch.defenseVerb() );
 					}
 				}
 				targetedCells.clear();
+				coopAimTargetId = -1;
 			}
 
-			if (abilityCooldown <= 0){
+			if (abilityCooldown <= 0 && (!coop() || targetedCells.isEmpty())){
 
 				int beams = 1 + (HT - HP)/400;
 				if(Dungeon.isChallenged(Challenges.STRONGER_BOSSES) && Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT)){
@@ -284,9 +332,17 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 				HashSet<Integer> affectedCells = new HashSet<>();
 				for (int i = 0; i < beams; i++){
 
-					int targetPos = Dungeon.hero.pos;
+					int targetPos = aim.pos;
 					if (i != 0){
-						do {
+						if (coop()) {
+							ArrayList<Integer> candidates = new ArrayList<>();
+							for (int offset : PathFinder.NEIGHBOURS8) {
+								int cell = aim.pos + offset;
+								if (Dungeon.level.insideMap(cell) && Dungeon.level.trueDistance(pos, aim.pos)
+										<= Dungeon.level.trueDistance(pos, cell)) candidates.add(cell);
+							}
+							if (!candidates.isEmpty()) targetPos = Random.element(candidates);
+						} else do {
 							targetPos = Dungeon.hero.pos + PathFinder.NEIGHBOURS8[Random.Int(8)];
 						} while (Dungeon.level.trueDistance(pos, Dungeon.hero.pos)
 								> Dungeon.level.trueDistance(pos, targetPos));
@@ -299,26 +355,44 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 				//remove one beam if multiple shots would cause every cell next to the hero to be targeted
 				boolean allAdjTargeted = true;
 				for (int i : PathFinder.NEIGHBOURS9){
-					if (!affectedCells.contains(Dungeon.hero.pos + i) && Dungeon.level.passable[Dungeon.hero.pos + i]){
+					if (!affectedCells.contains(aim.pos + i) && Dungeon.level.insideMap(aim.pos + i)
+							&& Dungeon.level.passable[aim.pos + i]){
 						allAdjTargeted = false;
 						break;
 					}
 				}
-				if (allAdjTargeted){
+				if (coop()) {
+					while (!targetedCells.isEmpty()) {
+						HashSet<Integer> danger = new HashSet<>();
+						for (int cell : coopBeamWarningCells()) danger.add(cell);
+						boolean safe = true;
+						for (Hero member : CoopParty.active().heroes())
+							if (!CoopParty.active().incapacitated(member) && !coopEscapeExists(member, danger)) safe = false;
+						if (safe) break;
+						targetedCells.remove(targetedCells.size()-1);
+					}
+					coopAimTargetId = targetedCells.isEmpty() ? -1 : aim.id();
+				} else if (allAdjTargeted){
 					targetedCells.remove(targetedCells.size()-1);
 				}
-				float warningDelay = GameMath.gate(TICK, (int)Math.ceil(Dungeon.hero.cooldown()), 3*TICK);
+				float warningDelay = GameMath.gate(TICK, (int)Math.ceil(aim.cooldown()), 3*TICK);
 				for (int i : targetedCells){
 					Ballistica b = new Ballistica(pos, i, Ballistica.WONT_STOP);
 					for (int p : b.path){
-						sprite.parent.add(new TargetedCell(p, 0xFF0000, warningDelay).ownedBy(this));
+						if (sprite != null && sprite.parent != null) sprite.parent.add(new TargetedCell(p, 0xFF0000, warningDelay).ownedBy(this));
 						affectedCells.add(p);
 					}
 				}
 
 				//don't want to overly punish players with slow move or attack speed
 				spend(warningDelay);
-				Dungeon.hero.interrupt();
+				if (coop()) {
+					HashSet<Integer> danger = new HashSet<>();
+					for (int cell : coopBeamWarningCells()) danger.add(cell);
+					for (Hero member : CoopParty.active().heroes())
+						if (!CoopParty.active().incapacitated(member) && danger.contains(member.pos))
+							CoopParty.active().inputs().interruptPlayer(CoopParty.active().slotOf(member));
+				} else Dungeon.hero.interrupt();
 
 				abilityCooldown += Random.NormalFloat(MIN_ABILITY_CD, MAX_ABILITY_CD);
 				abilityCooldown -= (phase - 1);
@@ -337,18 +411,20 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 
 				int spawnPos = -1;
 				for (int i : PathFinder.NEIGHBOURS8){
-					if (Actor.findChar(pos+i) == null){
-						if (spawnPos == -1 || Dungeon.level.trueDistance(Dungeon.hero.pos, spawnPos) > Dungeon.level.trueDistance(Dungeon.hero.pos, pos+i)){
+					if (Actor.findChar(pos+i) == null && (!coop() || (Dungeon.level.insideMap(pos+i)
+							&& Dungeon.level.passable[pos+i] && !Dungeon.level.pit[pos+i]
+							&& (!Char.hasProp(summon, Char.Property.LARGE) || Dungeon.level.openSpace[pos+i])))){
+						if (spawnPos == -1 || Dungeon.level.trueDistance(aim.pos, spawnPos) > Dungeon.level.trueDistance(aim.pos, pos+i)){
 							spawnPos = pos + i;
 						}
 					}
 				}
 
 				//if no other valid spawn spots exist, try to kill an adjacent sheep to spawn anyway
-				if (spawnPos == -1){
+				if (spawnPos == -1 && !coop()){
 					for (int i : PathFinder.NEIGHBOURS8){
 						if (Actor.findChar(pos+i) instanceof Sheep){
-							if (spawnPos == -1 || Dungeon.level.trueDistance(Dungeon.hero.pos, spawnPos) > Dungeon.level.trueDistance(Dungeon.hero.pos, pos+i)){
+							if (spawnPos == -1 || Dungeon.level.trueDistance(aim.pos, spawnPos) > Dungeon.level.trueDistance(aim.pos, pos+i)){
 								spawnPos = pos + i;
 							}
 						}
@@ -360,12 +436,13 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 
 				if (spawnPos != -1) {
 					summon.pos = spawnPos;
-					GameScene.add( summon );
+					if (coop()) ((HallsBossLevel)Dungeon.level).coopRegisterMob(summon, spawnPos, 1);
+					else GameScene.add( summon );
 					if(Dungeon.isChallenged(Challenges.STRONGER_BOSSES) && Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT)){
 						Buff.affect(summon, Invulnerability.class,20);
 					}
-					Actor.add( new Pushing( summon, pos, summon.pos ) );
-					summon.beckon(Dungeon.hero.pos);
+					if (!coop()) Actor.add( new Pushing( summon, pos, summon.pos ) );
+					summon.beckon(aim.pos);
 					Dungeon.level.occupyCell(summon);
 
 					summonCooldown += Random.NormalFloat(MIN_SUMMON_CD, MAX_SUMMON_CD);
@@ -401,6 +478,7 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 			yell(Messages.get(this, "hope"));
 			summonCooldown = -15; //summon a burst of minions!
 			phase = 5;
+			if (coop()) { CoopParty.active().inputs().invalidateWorldInput(); return; }
 			BossHealthBar.bleed(true);
 			Game.runOnRenderThread(new Callback() {
 				@Override
@@ -427,7 +505,17 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 	}
 
 	@Override
+	protected int limitDamageHealthLoss(int amount, Object source) {
+		int loss = super.limitDamageHealthLoss(amount, source);
+		if (!coop()) return loss;
+		if (phase == 0 || findFist() != null) return 0;
+		int floor = phase < 4 ? HT - 300*phase : phase == 4 ? 100 : 0;
+		return Math.min(loss, Math.max(0, HP - floor));
+	}
+
+	@Override
 	public void damage(int dmg, Object src, DamageTag... damageTags) {
+		if (coop() && (HP <= 0 || !Dungeon.level.mobs.contains(this) || phase == 0 || findFist() != null)) return;
 
 		int preHP = HP;
 		super.damage(dmg, src, damageTags);
@@ -451,14 +539,18 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 		if (phase < 4 && HP <= HT - 300*phase){
 
 			phase++;
-            if(hero.heroClass==HeroClass.FRIAR){
+            if (coop()) {
+                for (Hero member : CoopParty.active().heroes())
+                    if (!CoopParty.active().incapacitated(member) && member.heroClass == HeroClass.FRIAR)
+                        Buff.extend(member, Panic.class, 25);
+            } else if(hero.heroClass==HeroClass.FRIAR){
                 Buff.extend(hero, Panic.class,25);
                 Sample.INSTANCE.play( Assets.Sounds.PANIC, 1, 1, Random.Float( 0.9f, 1.1f ) );
             }
 
             updateVisibility(Dungeon.level);
 			GLog.n(Messages.get(this, "darkness"));
-			sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "invulnerable"));
+			if (sprite != null) sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "invulnerable"));
 
 			addFist((YogFist)Reflection.newInstance(fistSummons.remove(0)));
 
@@ -466,15 +558,21 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 				addFist((YogFist)Reflection.newInstance(challengeSummons.remove(0)));
 			}
 
-			CellEmitter.get(Dungeon.level.exit()-1).burst(ShadowParticle.UP, 25);
-			CellEmitter.get(Dungeon.level.exit()).burst(ShadowParticle.UP, 100);
-			CellEmitter.get(Dungeon.level.exit()+1).burst(ShadowParticle.UP, 25);
+			if (!coop()) {
+				CellEmitter.get(Dungeon.level.exit()-1).burst(ShadowParticle.UP, 25);
+				CellEmitter.get(Dungeon.level.exit()).burst(ShadowParticle.UP, 100);
+				CellEmitter.get(Dungeon.level.exit()+1).burst(ShadowParticle.UP, 25);
+			} else CoopParty.active().inputs().invalidateWorldInput();
 
 			if (abilityCooldown < 5) abilityCooldown = 5;
 			if (summonCooldown < 5) summonCooldown = 5;
 
 		}
 
+		if (coop()) {
+			if (dmgTaken > 0) CoopParty.active().extendBossLock(Dungeon.isChallenged(Challenges.STRONGER_BOSSES) ? dmgTaken/3f : dmgTaken/2f);
+			return;
+		}
 		LockedFloor lock = Dungeon.hero.buff(LockedFloor.class);
 		if (lock != null && !isImmune(src.getClass()) && !isInvulnerable(src.getClass())){
 			if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES))   lock.addTime(dmgTaken/3f);
@@ -486,6 +584,17 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 	public void addFist(YogFist fist){
 		fist.alignment = alignment;
         fist.updateSpriteState();
+		if (coop()) {
+			HallsBossLevel level = (HallsBossLevel) Dungeon.level;
+			int cell = level.coopFreeSpawnNear(level.exit() + level.width(), fist);
+			if (cell < 0) throw new IllegalStateException("No free original Yog fist spawn");
+			level.coopRegisterMob(fist, cell, 4);
+			if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES) && Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT))
+				Buff.affect(fist, Invulnerability.class, 15);
+			level.occupyCell(fist);
+			CoopParty.active().refreshVision();
+			return;
+		}
 		fist.pos = Dungeon.level.exit();
 
 		CellEmitter.get(Dungeon.level.exit()-1).burst(ShadowParticle.UP, 25);
@@ -529,7 +638,11 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 			viewDistance = Math.min(viewDistance, 2);
 		}
 		level.viewDistance = viewDistance;
-		if (Dungeon.hero != null) {
+		if (coop() && level == Dungeon.level) {
+			for (Hero member : CoopParty.active().heroes())
+				if (member.buff(Light.class) == null) member.viewDistance = level.viewDistance;
+			CoopParty.active().refreshVision();
+		} else if (Dungeon.hero != null) {
 			if (Dungeon.hero.buff(Light.class) == null) {
 				Dungeon.hero.viewDistance = level.viewDistance;
 			}
@@ -569,6 +682,7 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 
 	@Override
 	public void die( Object cause ) {
+		if (coop() && (phase != 5 || HP > 0 || !Dungeon.level.mobs.contains(this))) return;
         Badges.validateBossSlain(Badges.BossIdentity.YOG_DZEWA);
 
 		Bestiary.skipCountingEncounters = true;
@@ -594,7 +708,8 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 
 		Dungeon.level.unseal();
 		if(!Statistics.subLimation[4]){
-			Dungeon.level.drop( new ScrollOfSublimation().type("YOG"), pos ).sprite.drop();
+			com.shatteredpixel.shatteredpixeldungeon.items.Heap reward = Dungeon.level.drop(new ScrollOfSublimation().type("YOG"), pos);
+			if (reward.sprite != null) reward.sprite.drop();
 			Statistics.subLimation[4] = true;
 		}
 		super.die( cause );
@@ -604,6 +719,15 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 
 	@Override
 	public void notice() {
+		if (coop()) {
+			if (phase == 0) {
+				phase = 1;
+				summonCooldown = Random.NormalFloat(MIN_SUMMON_CD, MAX_SUMMON_CD);
+				abilityCooldown = Random.NormalFloat(MIN_ABILITY_CD, MAX_ABILITY_CD);
+				CoopParty.active().inputs().invalidateWorldInput();
+			}
+			return;
+		}
 		if (!BossHealthBar.isAssigned()) {
 			BossHealthBar.assignBoss(this);
             if(hero!=null && hero.heroClass== HeroClass.FRIAR){
@@ -656,6 +780,7 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 	public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
 		bundle.put(PHASE, phase);
+		bundle.put("coop_aim_target", coopAimTargetId);
 
 		bundle.put(ABILITY_CD, abilityCooldown);
 		bundle.put(SUMMON_CD, summonCooldown);
@@ -675,6 +800,7 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
 		phase = bundle.getInt(PHASE);
+		coopAimTargetId = bundle.contains("coop_aim_target") ? bundle.getInt("coop_aim_target") : -1;
 		if (phase != 0) {
 			BossHealthBar.assignBoss(this);
 			if (phase == 5) BossHealthBar.bleed(true);

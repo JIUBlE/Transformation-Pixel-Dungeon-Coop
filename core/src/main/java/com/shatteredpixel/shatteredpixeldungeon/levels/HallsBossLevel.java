@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -290,8 +291,16 @@ public class HallsBossLevel extends Level {
 
 	@Override
 	public void occupyCell( Char ch ) {
-		if (map[entrance()] == Terrain.ENTRANCE && map[exit()] != Terrain.EXIT
-				&& ch == hero && Dungeon.level.distance(ch.pos, entrance()) >= 2) {
+		CoopParty party = CoopParty.active();
+		boolean eligible = party == null ? ch == hero : party.contains(ch) && !party.incapacitated(ch);
+		if (party != null && eligible) {
+			for (Hero member : party.heroes()) {
+				if (party.lost(member)) continue;
+				if (party.incapacitated(member) || distance(member.pos, entrance()) < 2) eligible = false;
+			}
+		}
+		if (eligible && !locked && map[entrance()] == Terrain.ENTRANCE && map[exit()] != Terrain.EXIT
+				&& distance(ch.pos, entrance()) >= 2) {
 			seal();
 		}
 
@@ -300,6 +309,24 @@ public class HallsBossLevel extends Level {
 
 	@Override
 	public void seal() {
+		CoopParty party = CoopParty.active();
+		if (party != null) {
+			if (locked || map[exit()] == Terrain.EXIT) return;
+			for (Hero member : party.heroes()) {
+				if (party.lost(member)) continue;
+				if (party.incapacitated(member) || distance(member.pos, entrance()) < 2) return;
+			}
+			YogDzewa boss = new YogDzewa();
+			int spawn = coopFreeSpawnNear(exit() + width*3, boss);
+			if (spawn < 0) return;
+			super.seal();
+			Statistics.qualifiedForBossChallengeBadge = true;
+			set(entrance(), Terrain.EMPTY_SP);
+			coopRegisterMob(boss, spawn, 1);
+			party.inputs().invalidateWorldInput();
+			party.refreshVision();
+			return;
+		}
 		super.seal();
 		Statistics.qualifiedForBossChallengeBadge = true;
 		int entrance = entrance();
@@ -434,8 +461,57 @@ public class HallsBossLevel extends Level {
 
 	}
 
+	/**
+	 * Authority-only deterministic free spawn. Never displaces a player or
+	 * puts two registered actors on the same cell, including downed seats.
+	 */
+	public int coopFreeSpawnNear(int preferred, Mob mob) {
+		CoopParty party = CoopParty.active();
+		int best = -1;
+		float bestDistance = Float.POSITIVE_INFINITY;
+		for (int cell = 0; cell < length(); cell++) {
+			if (!insideMap(cell) || cell == entrance() || cell == exit()
+					|| !passable[cell] || pit[cell] || Actor.findChar(cell) != null
+					|| (Char.hasProp(mob, Char.Property.LARGE) && !openSpace[cell])) continue;
+			boolean reserved = false;
+			if (party != null) for (Hero member : party.heroes()) {
+				if (!party.lost(member) && member.pos == cell) reserved = true;
+			}
+			if (reserved) continue;
+			float d = trueDistance(preferred, cell);
+			if (d < bestDistance) {
+				bestDistance = d;
+				best = cell;
+			}
+		}
+		return best;
+	}
+
+	public void coopRegisterMob(Mob mob, int cell, float delay) {
+		if (CoopParty.active() == null || cell < 0) throw new IllegalStateException("Invalid Yog authority spawn");
+		mob.pos = cell;
+		mobs.add(mob);
+		Actor.addDelayed(mob, delay);
+		mob.spendToWhole();
+	}
+
 	@Override
 	public void unseal() {
+		CoopParty party = CoopParty.active();
+		if (party != null) {
+			if (!locked) return;
+			super.unseal();
+			set(entrance(), Terrain.ENTRANCE);
+			set(exit(), Terrain.EXIT);
+			for (CustomTilemap t : customTiles) if (t instanceof CenterPieceVisuals) ((CenterPieceVisuals)t).updateState();
+			for (CustomTilemap t : customWalls) if (t instanceof CenterPieceWalls) ((CenterPieceWalls)t).updateState();
+			GreatImp npc = new GreatImp();
+			int cell = coopFreeSpawnNear(exit() + width*3, npc);
+			if (cell >= 0) coopRegisterMob(npc, cell, 1);
+			party.inputs().invalidateWorldInput();
+			party.refreshVision();
+			return;
+		}
 		super.unseal();
 		set( entrance(), Terrain.ENTRANCE );
 		GameScene.updateMap( entrance() );

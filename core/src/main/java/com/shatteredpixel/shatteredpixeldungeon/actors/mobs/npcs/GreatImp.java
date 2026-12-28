@@ -105,6 +105,9 @@ public class GreatImp extends NPC {
 
     @Override
     public boolean interact(Char c) {
+        // The ordinary exit remains usable; the optional return challenge
+        // requires separate team-confirmation and authority handling.
+        if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) return true;
 
         sprite.turnTo( pos, hero.pos );
 
