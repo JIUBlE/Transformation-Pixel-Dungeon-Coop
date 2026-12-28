@@ -646,3 +646,20 @@ tasks.register('runCoopD24NativeRecovery', JavaExec) {
         args 'write-d24',room.absolutePath
     }
 }
+
+// Real two-seat TCP D20 regression using native server and client JSON.
+tasks.register('runCoopDwarfKingNetworkSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['gate','wave'].each { mode ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopDwarfKingNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args mode
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
