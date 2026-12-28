@@ -35,7 +35,10 @@ def main():
     parser.add_argument("--server",type=Path,required=True)
     parser.add_argument("--classpath",type=Path,required=True)
     parser.add_argument("--journey",action="store_true",help="Play real D1 to D2 using only the graphical projections")
+    parser.add_argument("--journey-depth",type=int,choices=(2,3,4),default=2,help="Optional additional natural floors, requires --journey")
     args=parser.parse_args()
+    if args.journey_depth!=2 and not args.journey:
+        parser.error("--journey-depth requires --journey")
     archive=args.server.resolve(strict=True)
     verify_archive(archive,True)
     classpath=args.classpath.resolve(strict=True).read_text(encoding="utf-8")
@@ -78,9 +81,9 @@ def main():
                 native=root/f"native-{slot}";native.mkdir()
                 tmp=root/f"tmp-{slot}";tmp.mkdir()
                 seats.append(launch([java]+(["-XstartOnFirstThread"] if sys.platform=="darwin" else [])+[f"-Dorg.lwjgl.system.SharedLibraryExtractPath={native}",f"-Djava.io.tmpdir={tmp}","-cp",classpath,
-                    ("com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalJourneySmoke" if args.journey else "com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalSeatSmoke"),str(port),str(slot),str(root)],
+                    ("com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalJourneySmoke" if args.journey else "com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalSeatSmoke"),str(port),str(slot),str(root)]+([str(args.journey_depth)] if args.journey else []),
                     ROOT,dict(env,TPD_GRAPHICAL_TEST_TOKEN=tokens[slot]),f"seat-{slot}"))
-            deadline=time.monotonic()+(240 if args.journey else 150)
+            deadline=time.monotonic()+(240+130*(args.journey_depth-2) if args.journey else 150)
             markers=[root/f"seat-{slot}.done" for slot in range(2)]
             while time.monotonic()<deadline:
                 if authority.poll() is not None or any(p.poll() is not None for p in seats):
@@ -99,13 +102,17 @@ def main():
                 if p.wait(timeout=15)!=0:
                     raise RuntimeError("Graphical JVM failed on shutdown")
             if args.journey:
-                arrivals=[(root/f"arrival-{slot}").read_text(encoding="utf-8") for slot in range(2)]
-                if arrivals[0]!=arrivals[1] or int(arrivals[0].split()[-1])<=0:
-                    raise RuntimeError("No shared D2 arrival with verified damage")
-                print("PASS real graphical D1 exploration, original combat, both actual stair votes, same hero/inventory and D2 arrival/movement; no authority fixtures")
+                previous_damage=0
+                for depth in range(2,args.journey_depth+1):
+                    name="arrival" if depth==args.journey_depth else f"arrival-D{depth}"
+                    arrivals=[(root/f"{name}-{slot}").read_text(encoding="utf-8") for slot in range(2)]
+                    if arrivals[0]!=arrivals[1] or int(arrivals[0].split()[-1])<=previous_damage:
+                        raise RuntimeError(f"No shared D{depth} arrival with new verified damage")
+                    previous_damage=int(arrivals[0].split()[-1])
+                print(f"PASS real graphical D1 through D{args.journey_depth}, original combat, actual stair votes, same hero/inventory and final floor arrival/movement; no authority fixtures")
             else:
                 print("PASS two independent desktop GL windows: shared D1, map taps, private inventories, food recovery, partner movement, personal hold/release, reconnect, actual inventory drop and teammate pickup, RTT, real rendered sprites")
-            print("Scope: scripted D1 to D2 journey, not a full playthrough." if args.journey else "Scope: scripted first-floor graphical smoke, not complete human or Android acceptance.")
+            print(f"Scope: scripted D1 to D{args.journey_depth} journey, not a full playthrough." if args.journey else "Scope: scripted first-floor graphical smoke, not complete human or Android acceptance.")
         except BaseException:
             for log in logs:
                 if log.exists():
