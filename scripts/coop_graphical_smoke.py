@@ -13,6 +13,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import zipfile
@@ -37,8 +38,9 @@ def main():
     archive=args.server.resolve(strict=True)
     verify_archive(archive,True)
     classpath=args.classpath.resolve(strict=True).read_text(encoding="utf-8")
-    java=shutil.which("java")
-    if not java or not classpath.strip():
+    home=os.environ.get("JAVA_HOME")
+    java=str(Path(home)/"bin"/("java.exe" if os.name=="nt" else "java")) if home else shutil.which("java")
+    if not java or not Path(java).is_file() or not classpath.strip():
         raise RuntimeError("Java and desktop test runtime classpath required")
     env={k:v for k,v in os.environ.items() if not k.startswith("TPD_NATIVE_") and k!="TPD_GRAPHICAL_TEST_TOKEN"}
     tokens=[secrets.token_hex(32),secrets.token_hex(32)]
@@ -74,7 +76,7 @@ def main():
                 # into the same shared cache on a fresh executor.
                 native=root/f"native-{slot}";native.mkdir()
                 tmp=root/f"tmp-{slot}";tmp.mkdir()
-                seats.append(launch([java,f"-Dorg.lwjgl.system.SharedLibraryExtractPath={native}",f"-Djava.io.tmpdir={tmp}","-cp",classpath,
+                seats.append(launch([java]+(["-XstartOnFirstThread"] if sys.platform=="darwin" else [])+[f"-Dorg.lwjgl.system.SharedLibraryExtractPath={native}",f"-Djava.io.tmpdir={tmp}","-cp",classpath,
                     "com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalSeatSmoke",str(port),str(slot),str(root)],
                     ROOT,dict(env,TPD_GRAPHICAL_TEST_TOKEN=tokens[slot]),f"seat-{slot}"))
             deadline=time.monotonic()+110

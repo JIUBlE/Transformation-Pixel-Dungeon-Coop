@@ -25,10 +25,12 @@ JDK 17、Python 3.10+、Git、Android SDK 及 Gradle 依赖可访问后，在仓
 
 ```powershell
 git switch --detach <交付方指定的完整公开提交SHA>
-python scripts/coop_build_verify.py --commit <同一个完整公开提交SHA>
+python scripts/coop_build_verify.py --commit <同一个完整公开提交SHA> --graphics
 ```
 
 脚本拒绝非固定提交、非干净工作区；执行强制编码校验、JUnit、原版核心救援/经济/战斗/角色/持久化场景、双 TCP/TLS 测试、Android debug、桌面 debug、独立 Java 服务端 ZIP 构建。独立 ZIP 还会解压至临时目录、启动回环随机端口、用两个客户端完成真实房间握手。输出在 `build/coop-handoff/<提交>-<时间>/`，包含原始日志、APK、JAR、Java 服务端 ZIP、SHA-256 与 `build-report.json`。
+
+`--graphics` 可在本地有图形桌面的环境中额外打开两个真实联机窗口及两个顺序独立的原版单机存档测试 JVM；Linux 无桌面时由本地 agent 提供 Xvfb，仍需人工完整两人通关和 Android 实机。只做无图形构建时可省略此选项。
 
 脚本不会登录服务器，也不会从构建成功推断游戏完整可玩；报告固定标记 `releaseReady=false`、`deploymentAllowed=false`，等待人工真实双机、单机兼容及完整玩法验收。一旦有失败立即停止，不跳过检查。经确认的最终离线源码包和发布物应在正式验收后另外生成。
 

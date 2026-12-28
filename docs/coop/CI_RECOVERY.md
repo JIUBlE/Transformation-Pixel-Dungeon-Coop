@@ -42,3 +42,10 @@
 - 两个独立 LWJGL3 图形 JVM 的真实联机场景在虚拟显示内完成 D1 地图点选移动、自身精灵渲染、双方一致坐标与 RTT 验证；未使用伪造客户端图形。仍是脚本首层 smoke，不等同于两名玩家完整地牢通关，不是 Android 实机测试。
 - [候选 artifact 18088439347](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52389067413/artifacts/18088439347)，187922624 bytes，SHA-256 `464456e10cee5b1331c1922cab4f548756529aa1e998b9fbf19b6a21dc8249d9`，2027-01-04 到期；包含单独构建物及 SHA256 清单。仅候选物，不是可部署最终交付包。
 - 下一独立分支 `coop/ci-economy` 从上述提交开展资源预算；保留综合候选检查点，不修改稳定开发分支，不访问 VPS。
+
+## 经济和真实单机场景（2026-12-28）
+
+- 固定候选 `322865a86804e3263a32b4cc8cb6071862307768`，[CI 52398042410](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52398042410)，7/7 任务通过。新增升级、力量、饱食及限量治疗原生预算；核心/持久化、职业/投掷、法杖、早期 Boss、D20-D26 和返程夹具仍通过。实际构建 Android debug APK、桌面 debug JAR、独立 Java 服务端 ZIP，探针真实启动打包权威服务并接入两独立客户端；实际双 LWJGL3 图形 JVM 各自从地图点击移动，并核对共享格、个人角色贴图、RTT。此前并行原生库提取冲突已通过每 JVM 独立提取目录修复。隐私路径及全历史扫描 52398043019 通过。
+- [候选 CI 制品 18093996169](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52398042410/artifacts/18093996169)，187941967 bytes，外层 SHA-256 `a1fc3663d82d5d59fc0d98ccf9fbd1f9b3c3e0a26b3e57005a885b8973a7a360`；临时保留至 2027-01-04T22:27:41Z。不是最终交付包，不可部署。
+- 原版单机独立分支 `ecdd448b4b015b8b4ce5029584bd832417ea1bcb`，[CI 52398847432](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52398847432) 通过。真实 HeroSelectScene、剧情继续按钮、GameScene、原版地图输入、保存并退出标题；第二个全新 JVM 使用原版 CONTINUE 入口恢复同一 seed / 地图 / 角色位置 / HP / 基础力量 / 背包类型数量等级，继续真实移动；原生单机不附加联机资源。这个测试使用私有临时存档目录，无玩家历史存档，无世界状态注入。范围为 D1，不能代替完整原版通关或老版本档案兼容。
+- 将单机测试合入经济分支候选流程；合并后的新提交需再次验证。正式门槛仍有图形双人完整随机通关、Android 实机、单机长局及历史存档、全物品/分支、完整经济实测与最终离线包。**未连接 VPS。**

@@ -16,3 +16,5 @@
 
 - [`coop/ci-d20-recovery`](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/tree/coop/ci-d20-recovery) 固定全绿候选 `04905616742c9e17095cdd88c269dde976c5f367`，CI 52389067413，双实际桌面 JVM 与构建产物已验证，详见 CI_RECOVERY.md。
 - [`coop/ci-economy`](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/tree/coop/ci-economy) 在其基础上开发；v2 固定提交 `4dd669fa3dcd70c80612a37ba3d1ee28ae62bc47` CI 52395437413 全绿（真实成长与食物、旧核心/商店/网络回归）。不是最终发布 SHA，勿部署。
+
+最新已验证经济候选 `322865a86804e3263a32b4cc8cb6071862307768`（7/7 CI 52398042410）和单机 D1 图形存档/恢复 `ecdd448b4b015b8b4ce5029584bd832417ea1bcb`（CI 52398847432）详细记录见 CI_RECOVERY.md。统一候选须继续完整实战验收，不是部署版本。

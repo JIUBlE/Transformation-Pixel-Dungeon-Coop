@@ -172,7 +172,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", required=True, help="Exact 40-character published Git commit")
     parser.add_argument("--probe-native-archive", type=Path, help="Only verify and probe a prebuilt native ZIP on loopback")
+    parser.add_argument("--graphics", action="store_true", help="Also run real desktop co-op and original solo graphical smokes (requires a display)")
     args = parser.parse_args()
+    if args.graphics and args.probe_native_archive is not None:
+        parser.error("--graphics requires the full local build, not probe-only mode")
     expected = args.commit.lower()
     if not re.fullmatch(r"[a-f0-9]{40}", expected):
         parser.error("--commit must be an exact Git SHA, not a moving branch")
@@ -274,6 +277,13 @@ def main() -> int:
             raise
         probe_entry["status"] = "passed"
         save()
+        if args.graphics:
+            execute("graphical-runtime-classpath", wrapper + [":desktop:writeCoopGraphicsClasspath", "--no-problems-report", "--console=plain"])
+            cp = ROOT / "desktop" / "build" / "coop-graphics" / "classpath.txt"
+            execute("two-real-desktop-clients", [sys.executable, str(ROOT / "scripts" / "coop_graphical_smoke.py"), "--server", str(paths[-1][1]), "--classpath", str(cp)])
+            execute("native-solo-graphical-save", [sys.executable, str(ROOT / "scripts" / "coop_solo_graphical_smoke.py"), "--classpath", str(cp)])
+            report["manualAcceptance"] = "Scripted D1 co-op GL and original solo save/reload passed; full real playthrough, Android devices and comprehensive single-player compatibility remain unverified."
+            save()
         for kind, src in paths:
             dst = out / src.name
             shutil.copyfile(src, dst)
