@@ -38,6 +38,9 @@ public final class CoopCombatStats {
     private Char effectOwner;
     private Char effectTarget;
     private Object effectSource;
+    private Char splitTarget;
+    private Object splitSource;
+    private int[] splitWeights;
     private static final class Cast {
         final Hero hero;
         final Char target;
@@ -64,6 +67,32 @@ public final class CoopCombatStats {
     public Hero explicitCaster(Char target,Object source){
         return CoopParty.active()==party&&cast!=null&&cast.target==target&&cast.source==source?cast.hero:null;
     }
+    /** Resolve only the origin of this exact native damage delivery. */
+    public Char originFor(Char target,Object source){
+        if(splitTarget==target&&splitSource==source&&splitWeights!=null){
+            if(splitWeights[0]>0&&splitWeights[1]==0&&splitWeights[2]==0)return party.heroes()[0];
+            if(splitWeights[1]>0&&splitWeights[0]==0&&splitWeights[2]==0)return party.heroes()[1];
+            return null;
+        }
+        return responsible(target,source);
+    }
+
+    /** The third bucket is unattributed/environmental damage. One native hit,
+     * apportioned only after actual HP/shield loss is known. */
+    public void withSplitEffect(Char target,Object source,int[] weights,Runnable action){
+        if(weights==null||weights.length!=3||weights[0]<0||weights[1]<0||weights[2]<0
+                ||(long)weights[0]+weights[1]+weights[2]<=0)throw new IllegalArgumentException("Invalid damage split");
+        Char previousTarget=splitTarget;Object previousSource=splitSource;int[] previousWeights=splitWeights;
+        splitTarget=target;splitSource=source;splitWeights=weights.clone();
+        try{action.run();}finally{splitTarget=previousTarget;splitSource=previousSource;splitWeights=previousWeights;}
+    }
+
+    void withLinkedEffect(Char original,Object source,Char linked,Object link,Runnable action){
+        if(splitTarget==original&&splitSource==source&&splitWeights!=null)
+            withSplitEffect(linked,link,splitWeights,action);
+        else withActorEffect(originFor(original,source),linked,link,action);
+    }
+
     private Char responsible(Char target,Object source) {
         if(source instanceof Char.NonCombatDamageSource)return null;
         if(effectOwner!=null&&effectTarget==target&&effectSource==source)return effectOwner;
@@ -98,6 +127,21 @@ public final class CoopCombatStats {
         if(CoopParty.active()!=party || level!=Dungeon.level || hpLost<0 || absorbed<0
                 || (hpLost==0 && absorbed==0))return;
         int to=party.slotOf(target);
+        if(to<0&&target instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob
+                &&splitTarget==target&&splitSource==source&&splitWeights!=null){
+            long effective=(long)hpLost+absorbed;
+            long total=(long)splitWeights[0]+splitWeights[1]+splitWeights[2],cumulative=0,previous=0;
+            Pair floor=floors.computeIfAbsent(level,l->new Pair());
+            for(int i=0;i<2;i++){
+                cumulative+=splitWeights[i];
+                long boundary=effective*cumulative/total,credit=boundary-previous;
+                previous=boundary;
+                if(credit>0&&Actor.isHostile(party.heroes()[i],target)){
+                    count(run,i,-1,credit,0,false,true);count(floor,i,-1,credit,0,false,true);
+                }
+            }
+            return;
+        }
         Char owner=responsible(target,source);
         int from=party.slotOf(owner);
         boolean hostile=owner!=null && source!=null && Actor.isHostile(owner,target);
@@ -122,7 +166,7 @@ public final class CoopCombatStats {
         }
     }
     Bundle checkpoint(Map<Integer,Level> visited){
-        if(cast!=null||effectOwner!=null)throw new IllegalStateException("Unsettled combat effect");
+        if(cast!=null||effectOwner!=null||splitWeights!=null)throw new IllegalStateException("Unsettled combat effect");
         Bundle b=new Bundle();b.put("run",encode(run));
         for(Map.Entry<Integer,Level> e:visited.entrySet())if(floors.containsKey(e.getValue()))
             b.put("floor_"+e.getKey(),encode(floors.get(e.getValue())));
