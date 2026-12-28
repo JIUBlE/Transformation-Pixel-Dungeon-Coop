@@ -53,5 +53,6 @@
 ## 统一单机兼容和联机经济候选
 
 - 固定提交 `b039fecfafd32229fcc723293f0c507da3510e4d`，[CI 52399542401](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52399542401) 七项成功，隐私检查 52399542320 成功。候选 artifact 18093752116，187939504 字节，外层 SHA-256 `75f785b03eb1037f58b7f61b4bb3e674ad1cee9fa3164a20ac15e947aa235bc7`，有效期 2027-01-04T22:35:26Z。包含实际 Android debug APK、桌面 JAR 和独立 Java ZIP，与完整本机回归统一；仍不等于双 Android 真机完整通关。
-- 在后续检查点实现队友恢复余量、个人待命/跟随投影及 HUD，并扩展真实双窗口 D1 进食、独立行动、长按释放和重连。新验收尚待对应固定提交的 CI 结果。先保留上述全绿检查点，绝不覆盖旧执行器分支。
+- 在后续检查点实现队友恢复余量、个人待命/跟随投影及 HUD，并扩展真实双窗口 D1 进食、独立行动、长按释放和重连。固定提交 `9a11f2f8692b912162005e0cf073eb458c437abc` 的 [CI 52401420915](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52401420915) 七项全部成功；真实独立 GL 窗口、打包 Java 服务端、单机 D1 跨 JVM 读档均通过。候选 artifact 18093693063（187943630 字节，外层 SHA-256 `55a3248fe6dd2e723c2d643119b67c5c569f7864511d0af1e40e9c8706d7db4e`）。证明范围仅 D1 脚本输入和渲染，不是完整联机通关。先保留上述全绿检查点，绝不覆盖旧执行器分支。
 - 候选交接工具只打包固定 Git tree、三种经哈希和结构检查的本地构建物、必要公开文档与有限报告。候选包无部署开关，不复制 Git 历史、机器私有日志、凭据或运行房间。
+- 离线交接工具首次验证固定提交 `8e6a15f2df22951f3386d037d32a3e6163cf1b31`，[CI 52402333287](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52402333287) 三个防篡改/收据测试及实际完整 114046651 字节 Git 源码 ZIP 成功。此测试使用合成制品收据；正式三种真实二进制+源码候选整包由后续统一 CI 验证。

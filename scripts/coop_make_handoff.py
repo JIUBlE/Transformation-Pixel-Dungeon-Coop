@@ -17,7 +17,7 @@ import sys
 import tempfile
 import zipfile
 
-from coop_build_verify import ROOT, digest, verify_archive
+from coop_build_verify import ROOT, digest, verify_archive, one
 
 ARTIFACTS = {
     "android-debug": ".apk",
@@ -34,6 +34,11 @@ DOCS = (
     "START_HERE.md", "AGENT_PROMPT.md", "LOCAL_BUILD_HANDOFF.md",
     "FINAL_DELIVERY_CONTRACT.md", "ACCEPTANCE_MATRIX.md", "NATIVE_SERVER_RUNTIME.md",
 )
+CI_CHECKS = {
+    "economy", "late-game", "full-regressions", "privacy", "build-artifacts",
+    "standalone-native-probe", "graphical-runtime-classpath",
+    "two-real-desktop-clients", "native-solo-graphical-save",
+}
 SHA = re.compile(r"[a-f0-9]{40}")
 HASH = re.compile(r"[a-f0-9]{64}")
 
@@ -121,15 +126,21 @@ def source_snapshot(commit: str, destination: Path) -> None:
 
 def safe_report(report: dict, commit: str, tree: str) -> dict:
     # Copy only structured evidence, not freeform machine-specific logs/paths.
-    return {
-        "schema": 1, "commit": commit, "tree": tree,
-        "status": "automated-build-passed-awaiting-manual-acceptance",
+    common = {
+        "commit": commit, "tree": tree,
         "releaseReady": False, "deploymentAllowed": False,
         "manualAcceptance": "Full human two-client and physical Android acceptance remain required.",
-        "steps": [{"name": n, "status": "passed"} for n in sorted(REQUIRED_STEPS)],
         "artifacts": [{k: a[k] for k in ("type", "filename", "bytes", "sha256")}
                       for a in report["artifacts"]],
     }
+    if report["schema"] == 2:
+        common.update(schema=2, status="ci-candidate-passed-awaiting-manual-acceptance",
+                      ciRunId=report["ciRunId"], project=report["project"],
+                      checks=report["checks"])
+    else:
+        common.update(schema=1, status="automated-build-passed-awaiting-manual-acceptance",
+                      steps=[{"name": n, "status": "passed"} for n in sorted(REQUIRED_STEPS)])
+    return common
 
 
 def sha_bytes(b: bytes) -> str:
@@ -205,9 +216,60 @@ def make_candidate(commit: str, report_path: Path, destination: Path | None) -> 
         raise ValueError("Select the local build-report.json created by coop_build_verify.py")
     report = json.loads(report_path.read_text(encoding="utf-8"))
     files = check_report(report, commit, tree, report_path.parent)
+    out = destination or (report_path.parent / f"TPD-coop-CANDIDATE-{commit[:12]}.zip")
+    return publish_candidate(commit, tree, report, files, out)
+
+
+def ci_receipt(commit: str, env: dict[str, str]) -> tuple[str, dict[str, str]]:
+    # A CI candidate records actual workflow check outcomes (not a forged
+    # local-build report). This is not a cryptographic attestation; verify the
+    # linked public run independently. No release status can be inferred.
+    if (env.get("GITHUB_ACTIONS") != "true" or env.get("GITHUB_SHA") != commit
+            or env.get("GITHUB_REPOSITORY", "").lower() != "jiuble/transformation-pixel-dungeon-coop"
+            or env.get("GITHUB_JOB") != "candidate-build"):
+        raise ValueError("CI mode is restricted to the candidate-build workflow")
+    run_id = env.get("GITHUB_RUN_ID", "")
+    if not re.fullmatch(r"[0-9]{1,20}", run_id):
+        raise ValueError("Missing CI run ID")
+    checks = json.loads(env.get("TPD_COOP_CI_CHECKS", "{}"))
+    if (not isinstance(checks, dict) or set(checks) != CI_CHECKS
+            or any(value != "success" for value in checks.values())):
+        raise ValueError("Missing or failed CI prerequisite; no candidate package")
+    return run_id, checks
+
+
+def make_ci_candidate(commit: str, destination: Path | None) -> Path:
+    tree = require_checkout(commit)
+    run_id, checks = ci_receipt(commit, os.environ)
+    # These three files come directly from the actual Gradle build step.
+    files = {
+        "android-debug": one("android/build/outputs/apk/debug/*.apk"),
+        "desktop-debug": one("desktop/build/libs/*-debug.jar"),
+        "native-server": one("core/build/distributions/tpd-coop-native-*.zip"),
+    }
+    rows = []
+    for kind, path in files.items():
+        if path.is_symlink():
+            raise ValueError("CI artifact is a symlink")
+        verify_archive(path, kind == "native-server")
+        rows.append({"type": kind, "filename": path.name, "bytes": path.stat().st_size,
+                     "sha256": digest(path)})
+    report = {"schema": 2, "commit": commit, "tree": tree,
+              "status": "ci-candidate-passed-awaiting-manual-acceptance",
+              "ciRunId": run_id, "project": "JIUBlE/Transformation-Pixel-Dungeon-Coop",
+              "checks": checks, "releaseReady": False, "deploymentAllowed": False,
+              "artifacts": rows}
+    directory = ROOT / "build" / "coop-handoff" / ("ci-" + run_id)
+    directory.mkdir(parents=True, exist_ok=True)
+    return publish_candidate(commit, tree, report, files,
+                             destination or directory / f"TPD-coop-CANDIDATE-{commit[:12]}.zip")
+
+
+def publish_candidate(commit: str, tree: str, report: dict,
+                      files: dict[str, Path], destination: Path) -> Path:
     subprocess.run([sys.executable, str(ROOT / "scripts" / "privacy_guard.py"),
                     "--revision", commit], cwd=ROOT, check=True)
-    out = (destination or (report_path.parent / f"TPD-coop-CANDIDATE-{commit[:12]}.zip")).resolve()
+    out = destination.resolve()
     if out.suffix.lower() != ".zip" or out.exists() or out.is_symlink() or not out.parent.is_dir():
         raise ValueError("Output must be a new ZIP in an existing directory")
     with tempfile.TemporaryDirectory(prefix=".tpd-handoff-", dir=out.parent) as temp:
@@ -230,11 +292,14 @@ def make_candidate(commit: str, report_path: Path, destination: Path | None) -> 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", required=True)
-    parser.add_argument("--report", type=Path, required=True)
+    modes = parser.add_mutually_exclusive_group(required=True)
+    modes.add_argument("--report", type=Path)
+    modes.add_argument("--ci-candidate", action="store_true")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     try:
-        p = make_candidate(args.commit, args.report, args.output)
+        p = (make_ci_candidate(args.commit, args.output) if args.ci_candidate
+             else make_candidate(args.commit, args.report, args.output))
         print(f"Candidate: {p}\nSHA-256: {digest(p)}\nNOT RELEASE READY; NO DEPLOYMENT.")
         return 0
     except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError, zipfile.BadZipFile) as exc:

@@ -92,3 +92,7 @@ adb -s <设备B序列号> reverse tcp:27182 tcp:27182
 ## 给本地 Agent 的提示词（直接复制）
 
 你负责蜕变地牢双人 MOD 的本地构建与双客户端集成测试。先读 LOCAL_BUILD_HANDOFF.md、docs/coop/NATIVE_PROTOCOL.md 和 ORIGINAL_ENGINE_PORT.md。从公开 fork 检出明确给定的 40 位提交 SHA 到干净独立工作副本；不要覆盖原版或用户其他工作。运行 python scripts/coop_build_verify.py --commit <固定公开提交 SHA>，不得绕过编码或测试。利用随机席位 token、127.0.0.1:27182 的 Java 权威房间与 ADB reverse 或独立桌面进程验证真实双客户端。记录实际测试结果和失败信息、APK/校验值，并回传源码修改（如必要）。不要接触、登录、配置或部署 VPS；不读取任何现有交易程序或其他游戏服务器的凭证，不使用 VPS root 密码，不创建 NAT 转发。不能把旧试炼、编译成功或夹具测试当成完整原版联机通关。
+
+### CI 离线候选（不用先在本地重新构建即可进行本机测试）
+
+绿色的统一 Actions 工作流会尝试生成名为 `local-test-handoff-CANDIDATE-<完整SHA>` 的 artifact。外层由 GitHub Actions 打包，内有 `TPD-coop-CANDIDATE-<SHA前12位>.zip` 与 `SHA256SUMS.txt`。CI 收据使用 schema 2，记录实际 CI run ID 和九项检查结果；它不是 schema 1 的本地构建报告，也不是发布证明。请核对固定 SHA、该工作流完整成功及包内 MANIFEST，并逐项落实实机和完整通关验收。不要将公开候选与用户私密服务器配置合并上传。

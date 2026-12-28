@@ -8,7 +8,7 @@ import tempfile
 import unittest
 import zipfile
 
-from coop_make_handoff import (ARTIFACTS, REQUIRED_STEPS, check_report,
+from coop_make_handoff import (ARTIFACTS, REQUIRED_STEPS, CI_CHECKS, ci_receipt, check_report,
                               digest, source_snapshot, write_candidate, require_checkout)
 
 
@@ -76,6 +76,17 @@ class CandidatePackageTest(unittest.TestCase):
                 mutate(bad)
                 with self.assertRaises(ValueError):
                     self.validate(bad)
+
+    def test_ci_gate_requires_all_actual_checks(self):
+        env = {"GITHUB_ACTIONS": "true", "GITHUB_SHA": self.commit,
+               "GITHUB_REPOSITORY": "JIUBlE/Transformation-Pixel-Dungeon-Coop",
+               "GITHUB_JOB": "candidate-build", "GITHUB_RUN_ID": "123",
+               "TPD_COOP_CI_CHECKS": json.dumps({k: "success" for k in CI_CHECKS})}
+        self.assertEqual(ci_receipt(self.commit, env)[0], "123")
+        for key, value in (("GITHUB_ACTIONS", "false"), ("GITHUB_SHA", "c"*40),
+                           ("GITHUB_JOB", "another"), ("TPD_COOP_CI_CHECKS", "{}")):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                ci_receipt(self.commit, dict(env, **{key: value}))
 
     def test_missing_or_tampered_binary(self):
         f = self.root / self.report["artifacts"][0]["filename"]
