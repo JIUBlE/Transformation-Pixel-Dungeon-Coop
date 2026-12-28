@@ -4,6 +4,7 @@ import com.badlogic.gdx.Files;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Preferences;
 import com.badlogic.gdx.files.FileHandle;
+import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Languages;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.watabou.noosa.Game;
@@ -33,6 +34,9 @@ public final class CoopHeadlessRuntime {
         Game.version = version;
         Game.versionCode = versionCode;
         Messages.setup(Languages.CHI_SMPL);
+        // A room restored in a fresh JVM never calls Dungeon.init/Badges.reset.
+        // Load the isolated room's badge catalog before any native unlock check.
+        Badges.loadGlobal();
     }
 
     private static final class LocalFiles implements Files {
