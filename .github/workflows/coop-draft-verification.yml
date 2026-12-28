@@ -25,10 +25,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Install Android compile SDK
-        run: sdkmanager "platforms;android-33" "build-tools;33.0.1"
       - name: Mandatory UTF-8 and Java compile checks
-        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --no-problems-report --console=plain --no-daemon
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --configure-on-demand --no-problems-report --console=plain --no-daemon
       - name: Existing native authority and loopback regressions
         run: >
           bash ./gradlew
@@ -38,7 +36,11 @@ jobs:
           :core:runCoopNativeRestartSmoke
           :core:runCoopRoomPersistenceSmoke
           :core:runCoopNativeTlsSmoke
-          --no-problems-report --console=plain --no-daemon
+          --configure-on-demand --no-problems-report --console=plain --no-daemon
+      - name: Install Android compile SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-33 build-tools;33.0.1
       - name: Candidate build only (not release or deploy)
         run: >
           bash ./gradlew
