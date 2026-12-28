@@ -122,6 +122,11 @@ public final class CoopWireClient implements AutoCloseable {
                 SSLSocket secure = (SSLSocket) tlsFactory().createSocket(raw, host, port, true);
                 socket = secure;
                 if (closed) { secure.close(); return; }
+                java.util.ArrayList<String> protocols=new java.util.ArrayList<>();
+                for(String protocol:secure.getSupportedProtocols())
+                    if("TLSv1.2".equals(protocol)||"TLSv1.3".equals(protocol))protocols.add(protocol);
+                if(protocols.isEmpty())throw new IOException("TLS 1.2 or newer required");
+                secure.setEnabledProtocols(protocols.toArray(new String[0]));
                 SSLParameters parameters = secure.getSSLParameters();
                 if (certificatePin.isEmpty()) parameters.setEndpointIdentificationAlgorithm("HTTPS");
                 secure.setSSLParameters(parameters);

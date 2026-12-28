@@ -2,9 +2,9 @@
 
 ## 交给本地构建 Agent
 
-给它公开 fork 的开发分支（如下）或经检查的增量 Git bundle + patch + 本说明，以及你本地 Android SDK/JDK、Gradle 缓存或允许访问依赖仓库的环境。**不需要 VPS 密码、不需要重新配置 NAT、不需要签名私钥。** 只构建 debug APK、桌面客户端和本地 Java authority，先做真实双客户端测试。当前不要部署公网服务。
+给它公开 fork 的固定提交（如下）及本说明，以及你本地 Android SDK/JDK、Gradle 缓存或允许访问依赖仓库的环境。**不需要 VPS 密码、不需要重新配置 NAT、不需要签名私钥。** 只构建 debug APK、桌面客户端和本地 Java authority，先做真实双客户端测试。当前不要部署公网服务。
 
-上游原版仓库：`https://github.com/dongyusangyu/transformation-pixel-dungeon-master.git`，基线 `91a78b3`（上游 0.3.2fix1），开发分支 `coop/development`。保留 GPL 代码和原版贴图。所有联机修改、测试与说明均包含于本次增量 bundle。不要用旧版“试炼 v0.1”当成正式分支。
+上游原版仓库：`https://github.com/dongyusangyu/transformation-pixel-dungeon-master.git`，基线 `91a78b3`（上游 0.3.2fix1），开发分支 `coop/development`。保留 GPL 代码和原版贴图。所有已同步的联机修改、测试及说明均在开发分支的固定公开提交中。不要用旧版“试炼 v0.1”当成正式分支。
 
 ## 从公开仓库直接取出源码（推荐）
 
@@ -17,34 +17,20 @@ git status --short
 
 `master` 是未改动的原版，不是联机分支。公开分支按已经通过定向测试的检查点更新；开发检查点并不等于完整可玩的正式发布。以交付时明确指定的最终 commit SHA 为准，保留上一版本用于回滚。公开仓库不含 VPS 私有配置及凭据。
 
-## 离线交接包取出源码（二选一）
+## 一键构建验收入口（推荐）
 
-### 推荐：保留所有 Git 检查点
+首次取得源码后，把交付方明确指定的完整 40 位公开提交 SHA 检出到独立干净工作副本；不要使用早期内部增量 bundle 或移动分支作为发布凭据。未提供正式发布 SHA 时，仅可使用开发检查点试构建。
 
-把本压缩包解压到任意目录，例如 `D:\tpd-handoff`。在原版 Git 工作副本中（没有任何未保存修改）执行：
-
-```powershell
-git status --short
-git rev-parse 91a78b3
-git bundle verify D:\tpd-handoff\coop-development.bundle
-git fetch D:\tpd-handoff\coop-development.bundle refs/heads/coop/development:refs/heads/coop/imported-checkpoint
-git switch coop/imported-checkpoint
-git log -5 --oneline
-```
-
-如果没有原版工作副本，先从上游 clone，再执行上面命令。若基线缺失，请取回 GitHub 上游对应提交，不要在不相符版本上盲目应用补丁。如果已有本地联机修改，请创建新 worktree 或新 clone，不覆盖任何未提交内容。bundle 不含基线本身；它需要原版基线。已导入的新分支可以独立回滚至上一个联机提交。
-
-### 备选：原版基线上的补丁
+JDK 17、Python 3.10+、Git、Android SDK 及 Gradle 依赖可访问后，在仓库根目录运行：
 
 ```powershell
-git switch --detach 91a78b3
-git switch -c coop/local-build
-git apply --check D:\tpd-handoff\coop-from-baseline.patch
-git apply --index D:\tpd-handoff\coop-from-baseline.patch
-git commit -m "Import cooperative checkpoint"
+git switch --detach <交付方指定的完整公开提交SHA>
+python scripts/coop_build_verify.py --commit <同一个完整公开提交SHA>
 ```
 
-patch 包含二进制变更（如有）和全部阶段的最终状态；不能与 bundle 叠加应用。Windows Git 请保留原始 UTF-8，禁止把中文文案转义。
+脚本拒绝非固定提交、非干净工作区；执行强制编码校验、JUnit、原版核心救援/经济/战斗/角色/持久化场景、双 TCP/TLS 测试、Android debug、桌面 debug、独立 Java 服务端 ZIP 构建。独立 ZIP 还会解压至临时目录、启动回环随机端口、用两个客户端完成真实房间握手。输出在 `build/coop-handoff/<提交>-<时间>/`，包含原始日志、APK、JAR、Java 服务端 ZIP、SHA-256 与 `build-report.json`。
+
+脚本不会登录服务器，也不会从构建成功推断游戏完整可玩；报告固定标记 `releaseReady=false`、`deploymentAllowed=false`，等待人工真实双机、单机兼容及完整玩法验收。一旦有失败立即停止，不跳过检查。经确认的最终离线源码包和发布物应在正式验收后另外生成。
 
 ## 环境与实际构建
 
@@ -54,8 +40,8 @@ patch 包含二进制变更（如有）和全部阶段的最终状态；不能�
 java -version
 .\gradlew.bat --version
 .\gradlew.bat :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --no-problems-report --console=plain
-.\gradlew.bat :core:runCoopNativeNetworkSmoke :core:runCoopNativeProjectionSmoke :core:runCoopRoomPersistenceSmoke :core:runCoopNativeRestartSmoke :core:runCoopWandSmoke :core:runCoopWandNetworkSmoke :core:runCoopWandAreaSmoke :core:runCoopWandSupportNetworkSmoke :core:runCoopWandFireNetworkSmoke :core:runCoopWandCursedNetworkSmoke :core:runCoopWandBlastNetworkSmoke :core:runCoopWandRegrowthNetworkSmoke :core:runCoopHuntressSmoke :core:runCoopHuntressNetworkSmoke :core:runCoopRogueSmoke :core:runCoopRogueNetworkSmoke :core:runCoopMissileSmoke :core:runCoopMissileNetworkSmoke --console=plain
-.\gradlew.bat :android:assembleDebug :desktop:debugJar --console=plain
+.\gradlew.bat :core:runCoopCoreSmoke :core:runCoopNativeTlsSmoke :core:runCoopLatencySmoke :core:runCoopNativeNetworkSmoke :core:runCoopNativeProjectionSmoke :core:runCoopRoomPersistenceSmoke :core:runCoopNativeRestartSmoke :core:runCoopWandSmoke :core:runCoopWandNetworkSmoke :core:runCoopWandAreaSmoke :core:runCoopWandSupportNetworkSmoke :core:runCoopWandFireNetworkSmoke :core:runCoopWandCursedNetworkSmoke :core:runCoopWandBlastNetworkSmoke :core:runCoopWandRegrowthNetworkSmoke :core:runCoopHuntressSmoke :core:runCoopHuntressNetworkSmoke :core:runCoopRogueSmoke :core:runCoopRogueNetworkSmoke :core:runCoopMissileSmoke :core:runCoopMissileNetworkSmoke --console=plain
+.\gradlew.bat :android:assembleDebug :desktop:debugJar :core:coopNativeServerDist --console=plain
 ```
 
 Linux/macOS 用 `./gradlew`（或 `bash ./gradlew`）替换 .bat。预期输出目录 `android/build/outputs/apk/debug/` 和 `desktop/build/libs/`，实际文件名以构建输出为准；Debug 包后缀 .indev，避免覆盖正式单机包。不得禁用编码任务、R8 或测试来伪造通过。不要直接从其他 APK 反编译拼装。
@@ -85,7 +71,7 @@ adb -s <设备A序列号> reverse tcp:27182 tcp:27182
 adb -s <设备B序列号> reverse tcp:27182 tcp:27182
 ```
 
-分别安装 debug APK，主菜单打开“双人联机 → 原版地牢联机（开发版）”，输入 `127.0.0.1:27182`、席位、该席位 token。两人进入同一个服务端随机生成的首层，服务器等待两人连接后才推进存活玩家的 Actor。先不要连接 VPS。远程 TLS 终止/公网部署属于后续，不能因 NAT 已配置就直接暴露此本地端口。
+分别安装 debug APK，主菜单打开“双人联机 → 原版地牢联机（开发版）”，输入 `127.0.0.1:27182`、席位、该席位 token。两人进入同一个服务端随机生成的首层，服务器等待两人连接后才推进存活玩家的 Actor。先不要连接 VPS。Java 服务端的可选强制 TLS 监听及证书指纹验证已有本机定向测试；公网部署仍属于后续，不能因 NAT 已配置就直接暴露本机端口。独立 ZIP 的运行方式见 [NATIVE_SERVER_RUNTIME.md](NATIVE_SERVER_RUNTIME.md)。
 
 ## 构建 Agent 应回传
 
@@ -96,4 +82,4 @@ adb -s <设备B序列号> reverse tcp:27182 tcp:27182
 
 ## 给本地 Agent 的提示词（直接复制）
 
-你负责蜕变地牢双人 MOD 的本地构建与双客户端集成测试。先读 LOCAL_BUILD_HANDOFF.md、docs/coop/NATIVE_PROTOCOL.md 和 ORIGINAL_ENGINE_PORT.md。使用 git bundle 在上游基线 91a78b3 的干净独立工作副本导入 coop/imported-checkpoint；不要覆盖原版或用户其他工作。按文档保持编码检查，运行 Gradle 编码、原生 TCP 和寻路回归、构建 Android debug APK 与桌面 debug jar。利用随机席位 token、127.0.0.1:27182 的 Java 权威房间与 ADB reverse 或独立桌面进程验证真实双客户端。记录实际测试结果和失败信息、APK/校验值，并回传源码修改（如必要）。不要接触、登录、配置或部署 VPS；不读取任何现有交易程序或其他游戏服务器的凭证，不使用 VPS root 密码，不创建 NAT 转发。不能把旧试炼、编译成功或夹具测试当成完整原版联机通关。
+你负责蜕变地牢双人 MOD 的本地构建与双客户端集成测试。先读 LOCAL_BUILD_HANDOFF.md、docs/coop/NATIVE_PROTOCOL.md 和 ORIGINAL_ENGINE_PORT.md。从公开 fork 检出明确给定的 40 位提交 SHA 到干净独立工作副本；不要覆盖原版或用户其他工作。运行 python scripts/coop_build_verify.py --commit <固定公开提交 SHA>，不得绕过编码或测试。利用随机席位 token、127.0.0.1:27182 的 Java 权威房间与 ADB reverse 或独立桌面进程验证真实双客户端。记录实际测试结果和失败信息、APK/校验值，并回传源码修改（如必要）。不要接触、登录、配置或部署 VPS；不读取任何现有交易程序或其他游戏服务器的凭证，不使用 VPS root 密码，不创建 NAT 转发。不能把旧试炼、编译成功或夹具测试当成完整原版联机通关。

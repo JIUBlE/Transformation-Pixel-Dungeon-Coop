@@ -24,10 +24,10 @@ public final class WndCoopNativeConnect {
         Game.scene().addToFront(new WndOptions("选择席位", "两个客户端必须使用各自不同的席位和令牌。", "玩家 1", "玩家 2"){
             @Override protected void onSelect(int index){
                 slot=index;
-                if(host.equals("127.0.0.1")||host.equals("::1")){pin="";credential();}
-                else ask("TLS 证书指纹","请填写部署方提供的 SHA-256 证书指纹。","",95,value->{
+                boolean loopback=host.equals("127.0.0.1")||host.equals("::1");
+                ask("TLS 证书指纹",loopback?"本机明文测试可留空；本机 TLS 测试请填写证书指纹。":"请填写部署方提供的 SHA-256 证书指纹。","",95,value->{
                     pin=value.replace(":","").replace(" ","").toLowerCase(java.util.Locale.ROOT);
-                    if(!pin.matches("[0-9a-f]{64}")){error("证书指纹格式错误");return;}
+                    if(!(loopback&&pin.isEmpty())&&!pin.matches("[0-9a-f]{64}")){error("证书指纹格式错误");return;}
                     credential();
                 });
             }

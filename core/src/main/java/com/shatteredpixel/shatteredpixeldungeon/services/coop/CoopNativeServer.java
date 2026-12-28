@@ -13,6 +13,14 @@ import java.net.*;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
+import java.nio.file.Path;
+import java.nio.file.Files;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLServerSocket;
+import javax.net.ssl.SSLSocket;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.*;
@@ -24,8 +32,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.*;
 
 /** One native room per JVM, all Dungeon/Actor access on the authority thread.
- * This first transport is deliberately loopback-only; external TLS, persistence
- * and multi-room process supervision must be implemented separately. */
+ * Plaintext is loopback-only. Explicit public binding requires TLS; the
+ * authenticated authority and atomic room persistence are unchanged. */
 public final class CoopNativeServer implements AutoCloseable {
     private static final int MAX_PEERS=6, MAX_MESSAGES=128, MAX_OUT=64;
     private static final long IDLE_NANOS=12_000_000_000L, AUTH_NANOS=5_000_000_000L;
@@ -42,16 +50,56 @@ public final class CoopNativeServer implements AutoCloseable {
     private CoopRoomStore roomStore;
 
     public CoopNativeServer(int port,String firstToken,String secondToken)throws IOException {
+        this(port, firstToken, secondToken, InetAddress.getByName("127.0.0.1"), null);
+    }
+
+    /** TLS configuration is explicit; plaintext can never bind a non-loopback interface. */
+    public CoopNativeServer(int port,String firstToken,String secondToken,InetAddress bind,SSLContext tls)throws IOException {
+        if(bind==null||tls==null&&!bind.isLoopbackAddress())
+            throw new IllegalArgumentException("External native bind requires TLS");
         if(firstToken==null||secondToken==null||!firstToken.matches("[0-9a-f]{64}")||!secondToken.matches("[0-9a-f]{64}")
                 ||firstToken.equals(secondToken))throw new IllegalArgumentException("Separate 256-bit hexadecimal tokens required");
         tokens[0]=firstToken.getBytes(StandardCharsets.US_ASCII);
         tokens[1]=secondToken.getBytes(StandardCharsets.US_ASCII);
-        listener=new ServerSocket();
-        listener.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"),port),MAX_PEERS);
+        ServerSocket socket=tls==null?new ServerSocket():tls.getServerSocketFactory().createServerSocket();
+        try{
+            if(socket instanceof SSLServerSocket){
+                SSLServerSocket secure=(SSLServerSocket)socket;
+                secure.setUseClientMode(false);
+                secure.setEnabledProtocols(Arrays.stream(secure.getSupportedProtocols())
+                        .filter(p->"TLSv1.2".equals(p)||"TLSv1.3".equals(p)).toArray(String[]::new));
+                if(secure.getEnabledProtocols().length==0)throw new IOException("TLS 1.2 or newer required");
+            }
+            socket.bind(new InetSocketAddress(bind,port),MAX_PEERS);
+        }catch(IOException|RuntimeException e){socket.close();throw e;}
+        listener=socket;
         acceptor=new Thread(this::accept,"tpd-native-accept");
         acceptor.setDaemon(true);
     }
     public int port(){return listener.getLocalPort();}
+    public boolean tls(){return listener instanceof SSLServerSocket;}
+    /** A dedicated PKCS#12 with one private key and certificate chain. */
+    public static SSLContext tlsContext(Path keystore,char[] password)throws IOException,GeneralSecurityException{
+        if(keystore==null||password==null||password.length==0)throw new IllegalArgumentException("TLS key credentials required");
+        KeyStore keys=KeyStore.getInstance("PKCS12");
+        try(InputStream in=Files.newInputStream(keystore)){keys.load(in,password);}
+        int privateKeys=0;
+        for(Enumeration<String> aliases=keys.aliases();aliases.hasMoreElements();){
+            String alias=aliases.nextElement();
+            if(keys.entryInstanceOf(alias,KeyStore.PrivateKeyEntry.class)){
+                privateKeys++;
+                if(!(keys.getCertificate(alias) instanceof java.security.cert.X509Certificate))
+                    throw new GeneralSecurityException("TLS key has no X.509 certificate");
+                ((java.security.cert.X509Certificate)keys.getCertificate(alias)).checkValidity();
+            }
+        }
+        if(privateKeys!=1)throw new GeneralSecurityException("TLS keystore must contain exactly one private key");
+        KeyManagerFactory km=KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        km.init(keys,password);
+        SSLContext context=SSLContext.getInstance("TLS");
+        context.init(km.getKeyManagers(),null,new SecureRandom());
+        return context;
+    }
     public static String newToken(){
         byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);
         StringBuilder s=new StringBuilder(64);
@@ -244,6 +292,11 @@ public final class CoopNativeServer implements AutoCloseable {
         void send(String json){if(!closed.get()&&!outgoing.offer(json))close();}
         void read(){
             try{
+                if(socket instanceof SSLSocket){
+                    socket.setSoTimeout(5000);
+                    ((SSLSocket)socket).startHandshake();
+                    socket.setSoTimeout(1000);
+                }
                 BufferedInputStream input=new BufferedInputStream(socket.getInputStream());
                 ByteArrayOutputStream buffer=new ByteArrayOutputStream();
                 JsonReader json=new JsonReader();
@@ -291,22 +344,33 @@ public final class CoopNativeServer implements AutoCloseable {
         for(Peer p:peers)p.close();
     }
 
-    /** Local-only entry point. Tokens are provided via environment; never print secrets. */
+    /** Explicit TLS is allowed for dedicated deployment. No secrets on the command line. */
     public static void main(String[] args)throws Exception{
         if(args.length!=6)throw new IllegalArgumentException("Usage: assets room port seed HERO0 HERO1");
         String t0=System.getenv("TPD_NATIVE_SLOT0_TOKEN"),t1=System.getenv("TPD_NATIVE_SLOT1_TOKEN");
         if(t0==null||t1==null)throw new IllegalArgumentException("Set TPD_NATIVE_SLOT0_TOKEN and TPD_NATIVE_SLOT1_TOKEN");
+        String bindEnv=System.getenv("TPD_NATIVE_BIND"), keyPath=System.getenv("TPD_NATIVE_TLS_KEYSTORE");
+        String keyPassword=System.getenv("TPD_NATIVE_TLS_PASSWORD");
+        InetAddress bind=InetAddress.getByName(bindEnv==null?"127.0.0.1":bindEnv);
+        if((keyPath==null)!=(keyPassword==null))throw new IllegalArgumentException("Set both TLS keystore and password");
+        SSLContext tls=null;
+        if(keyPath!=null){
+            char[] password=keyPassword.toCharArray();
+            try{tls=tlsContext(Paths.get(keyPath),password);}
+            finally{Arrays.fill(password,'\0');}
+        }
+        if(tls==null&&!bind.isLoopbackAddress())throw new IllegalArgumentException("External native bind requires TLS");
         long seed=Long.parseLong(args[3]);HeroClass a=HeroClass.valueOf(args[4]),b=HeroClass.valueOf(args[5]);
         try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[1]))){
             CoopHeadlessRuntime.initialize(Paths.get(args[0]),Paths.get(args[1]),"0.3.2fix1",1006);
             boolean resumed=store.exists();
             try(CoopGeneratedRun run=resumed?CoopGeneratedRun.restore(store.read()):CoopGeneratedRun.start(seed,a,b);
-                CoopNativeServer server=new CoopNativeServer(Integer.parseInt(args[2]),t0,t1)){
+                CoopNativeServer server=new CoopNativeServer(Integer.parseInt(args[2]),t0,t1,bind,tls)){
                 if(com.shatteredpixel.shatteredpixeldungeon.Dungeon.seed!=seed
                         ||run.party.heroes()[0].heroClass!=a||run.party.heroes()[1].heroClass!=b)
                     throw new IllegalArgumentException("Room seed/class arguments do not match existing checkpoint; use a new room directory for a new game");
                 Runtime.getRuntime().addShutdownHook(new Thread(server::close));
-                System.out.println((resumed?"Resumed":"Created")+" native authority listening on 127.0.0.1:"+server.port());
+                System.out.println((resumed?"Resumed":"Created")+" native authority listening on "+bind.getHostAddress()+":"+server.port()+" ("+(server.tls()?"TLS":"loopback plaintext")+")");
                 server.serve(run,store);
             }
         }

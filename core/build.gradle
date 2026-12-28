@@ -262,3 +262,75 @@ tasks.register('runCoopMissileSmoke') {
         }
     }
 }
+
+// Complete earlier native gameplay fixtures, not just the recent combat adapters.
+tasks.register('runCoopCoreSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        def run = { String name, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.actors.${name}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
+        ['CoopOriginalActorSmoke','CoopPartyFloorSmoke','CoopCombatStatsSmoke'].each { run(it, []) }
+        ['123456789','3','42'].each { seed ->
+            run('CoopGeneratedRunSmoke', ['core/src/main/assets',seed,'WARRIOR','MAGE'])
+        }
+        ['-1','0','1'].each { lost -> run('CoopTransitionSmoke',[lost]) }
+        ['123456789','3'].each { seed ->
+            ['-1','0','1'].each { lost -> run('CoopFirstShopSmoke',[seed,lost]) }
+            run('CoopFirstShopSmoke',[seed,'-1','commerce'])
+        }
+        ['0','1'].each { slot ->
+            ['CoopEquipmentSmoke','CoopItemTransferSmoke','CoopRecallSmoke'].each { run(it,[slot]) }
+            run('CoopRecoverySyncSmoke',[slot])
+            run('CoopRecoverySyncSmoke',[slot,'haste'])
+            ['success','cancel','damage','expire','wipe','ankh'].each { run('CoopRescueSmoke',[it,slot]) }
+            (0..11).each { run('CoopConsumableSmoke',[slot,it.toString()]) }
+            run('CoopConsumableSmoke',[slot,'1','challenge'])
+            run('CoopConsumableSmoke',[slot,'scroll'])
+        }
+    }
+}
+tasks.register('runCoopNativeTlsSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeTlsSmoke'
+    workingDir = rootProject.projectDir
+}
+tasks.register('runCoopLatencySmoke', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopLatencySmoke'
+    workingDir = rootProject.projectDir
+}
+
+// Versioned standalone Java authority. No Gradle, SDK, GUI, or private room file needed on VPS.
+tasks.register('coopNativeServerDist', Zip) {
+    group = 'distribution'
+    dependsOn tasks.named('jar')
+    dependsOn configurations.runtimeClasspath
+    archiveFileName = "tpd-coop-native-${rootProject.version}.zip"
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    into('lib') {
+        from tasks.named('jar')
+        from configurations.runtimeClasspath
+    }
+    into('assets') {
+        from 'src/main/assets'
+        // Headless authority does not play audio or require client music/sounds.
+        exclude 'music/**', 'sounds/**'
+    }
+    from rootProject.file('LICENSE.txt')
+    from rootProject.file('docs/coop/NATIVE_SERVER_RUNTIME.md')
+}

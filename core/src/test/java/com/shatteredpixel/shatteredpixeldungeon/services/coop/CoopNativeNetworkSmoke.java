@@ -18,10 +18,11 @@ import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeP
 /** Two real wire clients, independent socket workers. Gameplay assertions use
  * only received JSON; the authority runs on a separate single engine thread. */
 public final class CoopNativeNetworkSmoke {
+    private static String testPin="";
     static void check(boolean ok,String label){if(!ok)throw new AssertionError(label);}
     static final class Remote implements AutoCloseable {
         final CoopNativeClient client;final ArrayList<JsonValue> packets=new ArrayList<>();
-        Remote(int port,int slot,String token){client=new CoopNativeClient("127.0.0.1",port,"",slot,token);}
+        Remote(int port,int slot,String token){client=new CoopNativeClient("127.0.0.1",port,testPin,slot,token);}
         void pump(){
             for(int i=0;i<256;i++){
                 JsonValue p=client.poll();if(p==null)break;
@@ -90,7 +91,12 @@ public final class CoopNativeNetworkSmoke {
     }
     public static void main(String[] args)throws Exception {
         String token0=CoopNativeServer.newToken(),token1=CoopNativeServer.newToken();
-        CoopNativeServer server=new CoopNativeServer(0,token0,token1);
+        final boolean tls=args.length==2;
+        if(args.length!=0&&!tls)throw new IllegalArgumentException("Expected test PKCS12 and its fingerprint");
+        testPin=tls?args[1]:"";
+        CoopNativeServer server=tls?new CoopNativeServer(0,token0,token1,java.net.InetAddress.getByName("127.0.0.1"),
+                CoopNativeServer.tlsContext(Paths.get(args[0]),CoopNativeTlsSmoke.TEST_PASSWORD.toCharArray())):
+                new CoopNativeServer(0,token0,token1);
         AtomicReference<Throwable> failure=new AtomicReference<>();
         Thread authority=new Thread(()->{
             try{
@@ -106,7 +112,13 @@ public final class CoopNativeNetworkSmoke {
         Remote a=null,b=null,rejoin=null;
         try{
             // Incorrect token must never occupy either slot.
-            try(Socket bad=new Socket("127.0.0.1",server.port())){
+            if(tls){
+                check(server.tls(),"TLS enabled");
+                String wrong=(testPin.charAt(0)=='0'?"1":"0")+testPin.substring(1);
+                rejectedClient(server.port(),wrong,0,token0,"wrong pin");
+                rejectedClient(server.port(),"",0,token0,"plaintext");
+                rejectedClient(server.port(),testPin,0,token1,"wrong slot token over TLS");
+            }else try(Socket bad=new Socket("127.0.0.1",server.port())){
                 bad.setSoTimeout(8000);
                 OutputStream os=bad.getOutputStream();
                 os.write((encode(object("type","hello","protocol",VERSION,"slot",0,"token",token1))+"\n").getBytes(StandardCharsets.UTF_8));os.flush();
@@ -177,12 +189,27 @@ public final class CoopNativeNetworkSmoke {
             check(rejoin.f().getLong("revision")>=pausedRevision&&rejoin.f().getLong("lastSequence")>=lastB
                     &&rejoin.f().getString("stream").equals(a.f().getString("stream")),"rejoin same live room and sequence");
             await(()->aHasRtt(aa)&&aHasRtt(cc),a,rejoin);
-            System.out.println("PASS real native TCP: wrong credential, dual clients/map, native movement and consumption, private handles and event sequence, foreign rejection, disconnect pause, authenticated reconnect, RTT");
+            System.out.println("PASS real native "+(tls?"TLS":"TCP")+": wrong credential, dual clients/map, native movement and consumption, private handles and event sequence, foreign rejection, disconnect pause, authenticated reconnect, RTT");
         }finally{
             if(a!=null)a.close();if(b!=null)b.close();if(rejoin!=null)rejoin.close();
             server.close();authority.join(5000);
             if(failure.get()!=null)throw new AssertionError("authority failure",failure.get());
             check(!authority.isAlive(),"authority stops");
+        }
+    }
+    private static void rejectedClient(int port,String pin,int slot,String token,String label)throws Exception{
+        try(CoopNativeClient client=new CoopNativeClient("127.0.0.1",port,pin,slot,token)){
+            long deadline=System.nanoTime()+10_000_000_000L;
+            while(System.nanoTime()<deadline){
+                JsonValue packet=client.poll();
+                if(packet!=null){
+                    check("transport_error".equals(packet.getString("type")),"unauthorized packet: "+label);
+                    check(client.latest()==null,"no projection for "+label);
+                    return;
+                }
+                Thread.sleep(10);
+            }
+            throw new AssertionError("no rejection for "+label);
         }
     }
     static boolean aHasRtt(Remote r){return r.client.rttMillis()>=0;}

@@ -40,8 +40,12 @@ public final class CoopPartyFloorSmoke {
         return level;
     }
 
-    public static void main(String[] args) {
-        com.watabou.noosa.Game.version = "0.3.2fix1";
+    public static void main(String[] args) throws Exception {
+        com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHeadlessRuntime.initialize(
+                java.nio.file.Paths.get("core/src/main/assets"),java.nio.file.Files.createTempDirectory("tpd-party-floor-"),"0.3.2fix1",1006);
+        // This hand-built floor does not call Dungeon.init(), which resets the shared key journal.
+        com.shatteredpixel.shatteredpixeldungeon.journal.Notes.reset();
+        com.shatteredpixel.shatteredpixeldungeon.Statistics.reset();
         com.watabou.utils.Random.pushGenerator(12345L);
         Actor.clear();
         Actor.resetNextID();

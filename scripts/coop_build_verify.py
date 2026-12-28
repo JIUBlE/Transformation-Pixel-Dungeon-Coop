@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Build the pinned native co-op checkout; NEVER deploy or certify gameplay."""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import socket
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+NETWORK_TASKS = [
+    "runCoopNativeNetworkSmoke", "runCoopNativeTlsSmoke", "runCoopLatencySmoke",
+    "runCoopNativeProjectionSmoke", "runCoopNativeRestartSmoke",
+    "runCoopWandNetworkSmoke", "runCoopWandSupportNetworkSmoke",
+    "runCoopWandFireNetworkSmoke", "runCoopWandCursedNetworkSmoke",
+    "runCoopWandBlastNetworkSmoke", "runCoopWandRegrowthNetworkSmoke",
+    "runCoopHuntressNetworkSmoke", "runCoopRogueNetworkSmoke",
+    "runCoopMissileNetworkSmoke",
+]
+GAMEPLAY_TASKS = [
+    "runCoopCoreSmoke", "runCoopRoomPersistenceSmoke", "runCoopWandSmoke",
+    "runCoopWandAreaSmoke", "runCoopHuntressSmoke", "runCoopRogueSmoke",
+    "runCoopMissileSmoke",
+]
+STEPS = [
+    ("gradle-version", ["--version"]),
+    ("message-encoding", [":core:verifyMessageEncoding", ":core:test", "--tests", "*MessageEncodingRegressionTest"]),
+    ("core-tests", [":core:test"]),
+    ("native-gameplay", [":core:" + task for task in GAMEPLAY_TASKS]),
+    ("native-network", [":core:" + task for task in NETWORK_TASKS]),
+    ("build-artifacts", [":android:assembleDebug", ":desktop:debugJar", ":core:coopNativeServerDist"]),
+]
+
+
+def git(*args: str) -> str:
+    return subprocess.check_output(["git", *args], cwd=ROOT).decode("utf-8").strip()
+
+
+def digest(file: Path) -> str:
+    with file.open("rb") as f:
+        h = hashlib.sha256()
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def one(pattern: str) -> Path:
+    files = sorted(p for p in ROOT.glob(pattern) if p.is_file())
+    if len(files) != 1:
+        raise RuntimeError(f"Expected exactly one output for {pattern}; found {len(files)}. Use a clean dedicated checkout.")
+    return files[0]
+
+
+def verify_archive(path: Path, native: bool) -> None:
+    with zipfile.ZipFile(path) as archive:
+        if archive.testzip() is not None:
+            raise RuntimeError(f"Corrupt archive: {path.name}")
+        names = set(archive.namelist())
+        if native:
+            library = [n for n in names if n.startswith("lib/") and n.endswith(".jar")]
+            if not library or "LICENSE.txt" not in names or not any(n.startswith("assets/messages/") for n in names):
+                raise RuntimeError("Native distribution missing runtime jars, license, or resources.")
+            main = "com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopNativeServer.class"
+            found = 0
+            for n in library:
+                # Inspect the nested jars rather than accepting a ZIP with arbitrary files.
+                import io
+                with zipfile.ZipFile(io.BytesIO(archive.read(n))) as jar:
+                    found += int(main in jar.namelist())
+            if found != 1:
+                raise RuntimeError("Native distribution must contain exactly one authority entry point.")
+            if any(n.startswith(("room/", "assets/music/", "assets/sounds/")) or n.lower().endswith((".p12", ".pem", ".key", ".jks", ".pfx", ".keystore")) for n in names):
+                raise RuntimeError("Server archive contains a room, audio, or private key.")
+        elif path.suffix == ".apk":
+            if "AndroidManifest.xml" not in names or "classes.dex" not in names:
+                raise RuntimeError("Invalid APK structure.")
+        elif "com/shatteredpixel/shatteredpixeldungeon/desktop/DesktopLauncher.class" not in names:
+            raise RuntimeError("Desktop launcher is missing.")
+
+
+
+def probe_distribution(path: Path, java: str, environment: dict[str, str], log_path: Path) -> None:
+    """Run the actual standalone ZIP in disposable storage on an OS-assigned loopback port."""
+    with tempfile.TemporaryDirectory(prefix="tpd-native-dist-") as tmp:
+        root = Path(tmp)
+        with zipfile.ZipFile(path) as archive:
+            # Refuse absolute/traversal entries before extraction.
+            for info in archive.infolist():
+                target = (root / info.filename).resolve()
+                if not target.is_relative_to(root.resolve()):
+                    raise RuntimeError("Unsafe server archive entry")
+            archive.extractall(root)
+        token0, token1 = secrets.token_hex(32), secrets.token_hex(32)
+        env = dict(environment, TPD_NATIVE_SLOT0_TOKEN=token0, TPD_NATIVE_SLOT1_TOKEN=token1)
+        command = [java, "-cp", "lib/*",
+                   "com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer",
+                   "assets", "room", "0", "123456789", "WARRIOR", "MAGE"]
+        # Do not pass tokens as command-line arguments or print environment.
+        with log_path.open("wb") as log:
+            child = subprocess.Popen(command, cwd=root, env=env, stdout=log, stderr=subprocess.STDOUT)
+            try:
+                deadline = time.monotonic() + 45
+                port = None
+                while time.monotonic() < deadline:
+                    if child.poll() is not None:
+                        raise RuntimeError("Standalone authority stopped during initialization")
+                    match = re.search(rb"native authority listening on 127\.0\.0\.1:(\d+) \(loopback plaintext\)", log_path.read_bytes())
+                    if match:
+                        port = int(match[1])
+                        break
+                    time.sleep(0.1)
+                if port is None or not 0 < port <= 65535:
+                    raise RuntimeError("Standalone authority did not report its local test port")
+                with socket.create_connection(("127.0.0.1", port), timeout=10) as a, \
+                        socket.create_connection(("127.0.0.1", port), timeout=10) as b:
+                    a.settimeout(10)
+                    b.settimeout(10)
+                    with a.makefile("rb") as fa, b.makefile("rb") as fb:
+                        def hello(sock, slot, token):
+                            sock.sendall((json.dumps({"type": "hello", "protocol": 2, "slot": slot, "token": token}) + "\n").encode("utf-8"))
+                        def active_frame(incoming, slot):
+                            welcomed = False
+                            for _ in range(32):
+                                line = incoming.readline(262145)
+                                if not line or len(line) > 262144:
+                                    raise RuntimeError("Standalone native authority sent invalid frame")
+                                packet = json.loads(line)
+                                if packet["type"] == "welcome":
+                                    if packet["slot"] != slot or packet["protocol"] != 2:
+                                        raise RuntimeError("Incorrect authority welcome")
+                                    welcomed = True
+                                if packet["type"] == "snapshot" and not packet["paused"]:
+                                    if not welcomed or packet["slot"] != slot or packet["depth"] != 1:
+                                        raise RuntimeError("Incorrect standalone room projection")
+                                    return packet
+                            raise RuntimeError("No active dual-client projection from distribution")
+                        hello(a, 0, token0)
+                        hello(b, 1, token1)
+                        frame0, frame1 = active_frame(fa, 0), active_frame(fb, 1)
+                        if frame0["stream"] != frame1["stream"] or frame0["terrain"] != frame1["terrain"]:
+                            raise RuntimeError("Standalone clients do not see the same dungeon")
+            finally:
+                child.terminate()
+                try:
+                    child.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--commit", required=True, help="Exact 40-character published Git commit")
+    args = parser.parse_args()
+    expected = args.commit.lower()
+    if not re.fullmatch(r"[a-f0-9]{40}", expected):
+        parser.error("--commit must be an exact Git SHA, not a moving branch")
+    actual = git("rev-parse", "HEAD")
+    if actual != expected:
+        parser.error("HEAD differs from requested commit; use the pinned source checkout")
+    if git("status", "--porcelain", "--untracked-files=normal"):
+        parser.error("The checkout is not clean. Use a separate, clean worktree; do not discard existing changes.")
+    run_id = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    out = ROOT / "build" / "coop-handoff" / f"{actual[:12]}-{run_id}"
+    out.mkdir(parents=True, exist_ok=False)
+    report = {
+        "schema": 1, "commit": actual, "tree": git("rev-parse", "HEAD^{tree}"),
+        "startedUtc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "status": "running", "releaseReady": False, "deploymentAllowed": False,
+        "manualAcceptance": "Not performed: actual two graphical clients, full game playthrough and single-player compatibility.",
+        "steps": [], "artifacts": [],
+    }
+    report_path = out / "build-report.json"
+
+    def save() -> None:
+        temporary = report_path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        temporary.replace(report_path)
+
+    def execute(name: str, command: list[str]) -> None:
+        entry = {"name": name, "log": name + ".log", "status": "running"}
+        report["steps"].append(entry)
+        save()
+        print(f"== {name} ==", flush=True)
+        with (out / entry["log"]).open("wb") as log:
+            process = subprocess.Popen(command, cwd=ROOT, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            assert process.stdout is not None
+            try:
+                for line in process.stdout:
+                    log.write(line)
+                    # Keep the original bytes in the log. Display decoding tolerates legacy Gradle output.
+                    sys.stdout.write(line.decode("utf-8", errors="replace"))
+                    sys.stdout.flush()
+                rc = process.wait()
+            except BaseException:
+                process.terminate()
+                process.wait()
+                raise
+        entry.update(status="passed" if rc == 0 else "failed", returncode=rc)
+        save()
+        if rc:
+            raise RuntimeError(f"{name} failed (exit {rc}); see {entry['log']}.")
+
+    # Build/test only. Do not inherit native production credentials or TLS/bind variables.
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("TPD_NATIVE_")}
+    java = Path(environment["JAVA_HOME"]) / "bin" / ("java.exe" if os.name == "nt" else "java") if environment.get("JAVA_HOME") else shutil.which("java")
+    wrapper = ["cmd.exe", "/d", "/c", "gradlew.bat"] if os.name == "nt" else ["bash", "./gradlew"]
+    save()
+    try:
+        if not java:
+            raise RuntimeError("Java 17 not found; configure JAVA_HOME.")
+        execute("java-version", [str(java), "-version"])
+        for name, arguments in STEPS:
+            # --version is a separate invocation; all actual tasks run without skipping tests.
+            extra = [] if name == "gradle-version" else ["--no-problems-report", "--console=plain", "--rerun-tasks"]
+            execute(name, wrapper + arguments + extra)
+        if git("rev-parse", "HEAD") != actual or git("status", "--porcelain", "--untracked-files=normal"):
+            raise RuntimeError("Source changed during the build; discard this candidate.")
+        paths = [
+            ("android-debug", one("android/build/outputs/apk/debug/*.apk")),
+            ("desktop-debug", one("desktop/build/libs/*-debug.jar")),
+            ("native-server", one("core/build/distributions/tpd-coop-native-*.zip")),
+        ]
+        for kind, src in paths:
+            verify_archive(src, kind == "native-server")
+        probe_entry = {"name": "standalone-native-probe", "log": "standalone-native-probe.log", "status": "running"}
+        report["steps"].append(probe_entry)
+        save()
+        try:
+            probe_distribution(paths[-1][1], str(java), environment, out / probe_entry["log"])
+        except BaseException:
+            probe_entry["status"] = "failed"
+            raise
+        probe_entry["status"] = "passed"
+        save()
+        for kind, src in paths:
+            dst = out / src.name
+            shutil.copyfile(src, dst)
+            report["artifacts"].append({"type": kind, "filename": dst.name, "bytes": dst.stat().st_size, "sha256": digest(dst)})
+        report["status"] = "automated-build-passed-awaiting-manual-acceptance"
+        print("Automated build passed; REAL two-client acceptance is still required. NO VPS deployment authorized.")
+        return 0
+    except (Exception, KeyboardInterrupt) as exc:
+        report["status"] = "failed"
+        report["failure"] = str(exc)
+        print(f"Build stopped: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        report["finishedUtc"] = dt.datetime.now(dt.timezone.utc).isoformat()
+        save()
+        print(f"Report: {report_path}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
