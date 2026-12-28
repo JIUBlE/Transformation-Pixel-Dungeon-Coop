@@ -105,6 +105,9 @@ public final class CoopWorldJournal {
         public final int equippedSlot, equipSlotMask, wandCharges, wandMaxCharges;
         public final boolean zapAllowed, wandChargesKnown, bowAllowed, cloakAllowed, cloakActive, missileAllowed;
         public final float missileDurability,missileUseCost;
+        public final boolean abilityAllowed;
+        public final int abilityCharges,abilityMaxCharges;
+        public final float abilityPartialCharge,abilityCost;
         public final int cloakCharge, cloakMaxCharge;
         public final String zapAim;
         private InventoryItem(Item item, Hero owner,CoopParty party,int slot) {
@@ -141,6 +144,14 @@ public final class CoopWorldJournal {
             missileDurability=missile!=null&&missile.coopOrdinaryMissile()&&item.isIdentified()&&!missile.hasCrystalEnchantment()?missile.normalDurabilityLeft():-1;
             float cost=missileDurability>=0?missile.durabilityPerUse():-1;
             missileUseCost=Float.isFinite(cost)?cost:-1;
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon melee=item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon?(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon)item:null;
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon.Charger charger=melee!=null&&melee.coopAbilitySupported(owner)?owner.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon.Charger.class):null;
+            abilityAllowed=melee!=null&&melee.coopAbilityAllowed(owner);
+            abilityCharges=charger==null?-1:charger.charges;
+            abilityMaxCharges=charger==null?-1:charger.chargeCap();
+            abilityPartialCharge=charger==null||!Float.isFinite(charger.partialCharge)?-1:charger.partialCharge;
+            float nativeAbilityCost=charger==null?-1:melee.abilityChargeUse(owner,null);
+            abilityCost=Float.isFinite(nativeAbilityCost)?nativeAbilityCost:-1;
             zapAim=zapAllowed?wand.coopAim().name():null;
             wandChargesKnown=wand!=null&&wand.curChargeKnown;
             wandCharges=wandChargesKnown?wand.curCharges:-1;
@@ -345,9 +356,9 @@ public final class CoopWorldJournal {
         int publicId = before == null && after == null ? 0 : sourceId;
         int publicFrom = publicId == 0 ? -1 : from >= 0 ? from : before == null ? -1 : before.cell;
         int publicTo = publicId == 0 ? -1 : to >= 0 ? to : after == null ? -1 : after.cell;
-        int publicTarget = kind != Kind.UNLOCK && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.THROW_MISSILE && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
+        int publicTarget = kind != Kind.UNLOCK && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.THROW_MISSILE && kind != Kind.WEAPON_ABILITY && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
         int targetCell = kind == Kind.UNLOCK ? target
-                : (kind == Kind.ZAP_WAND || kind == Kind.SHOOT_BOW || kind == Kind.THROW_MISSILE) && target>=0 && target<floor.length() && floor.heroFOV[target] ? target
+                : (kind == Kind.ZAP_WAND || kind == Kind.SHOOT_BOW || kind == Kind.THROW_MISSILE || kind == Kind.WEAPON_ABILITY) && target>=0 && target<floor.length() && floor.heroFOV[target] ? target
                 : kind == Kind.PICKUP_ITEM || kind == Kind.DROP_ITEM ? publicTo : -1;
         CoopParty.WandTrace trace=party.takeWandTrace(source,type==EventType.HERO&&(kind==Kind.ZAP_WAND||kind==Kind.SHOOT_BOW||kind==Kind.THROW_MISSILE) || type==EventType.WORLD&&source instanceof CoopParty.OwnedSummon);
         Frame[] pair = new Frame[2];
@@ -356,7 +367,7 @@ public final class CoopWorldJournal {
             int viewer=party.life(slot)==CoopParty.Life.LOST&&!party.failed()?1-slot:slot;
             int[] edges=trace==null?new int[0]:visibleTrace(trace.edges,party.heroes()[viewer].fieldOfView);
             int[] pushes=trace==null?new int[0]:visibleDisplacements(trace.displacements,party.heroes()[viewer].fieldOfView);
-            Event event = new Event(type, actionId, seq, publicId, publicFrom, publicTo, publicTarget, (kind==Kind.SHOOT_BOW||kind==Kind.THROW_MISSILE)&&targetCell>=0&&!party.heroes()[viewer].fieldOfView[targetCell]?-1:targetCell, kind,edges,trace==null?0:trace.color,pushes);
+            Event event = new Event(type, actionId, seq, publicId, publicFrom, publicTo, publicTarget, (kind==Kind.SHOOT_BOW||kind==Kind.THROW_MISSILE||kind==Kind.WEAPON_ABILITY)&&targetCell>=0&&!party.heroes()[viewer].fieldOfView[targetCell]?-1:targetCell, kind,edges,trace==null?0:trace.color,pushes);
             pair[slot] = new Frame(stream, revision, slot, floor, event, party, driver, known, entities, heaps);
         }
         history.addLast(pair);

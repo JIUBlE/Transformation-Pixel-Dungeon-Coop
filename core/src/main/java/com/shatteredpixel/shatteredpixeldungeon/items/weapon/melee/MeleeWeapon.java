@@ -22,6 +22,10 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
@@ -92,7 +96,7 @@ public class MeleeWeapon extends Weapon {
 
 	@Override
 	public String defaultAction() {
-		if (canUseWeaponAbility(hero)){
+		if (canUseWeaponAbility(effectOwner())){
 			return AC_ABILITY;
 		}else {
 			return super.defaultAction();
@@ -339,7 +343,7 @@ public class MeleeWeapon extends Weapon {
 				&& (hero.HP / (float)hero.HT) <= 0.5f){
 			int shieldAmt = 1 + 2*hero.pointsInTalent(Talent.AGGRESSIVE_BARRIER);
 			Buff.affect(hero, Barrier.class).setShield(shieldAmt);
-			hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(shieldAmt), FloatingText.SHIELDING);
+			if (hero.sprite != null) hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(shieldAmt), FloatingText.SHIELDING);
 		}
 
 		updateQuickslot();
@@ -592,6 +596,48 @@ public class MeleeWeapon extends Weapon {
 		return canUseWeaponAbility(hero);
 	}
 
+    /** First native weapon-ability families audited for headless, single-owner execution.
+     * No curse/enchantment handlers, second weapons, martial mastery or subclass flows yet. */
+    public final boolean coopAbilitySupported(Hero owner){
+        CoopParty party=CoopParty.active();
+        Class<?> c=getClass();
+        return party!=null&&owner!=null&&party.contains(owner)&&party.ownerOf(this)==owner
+                &&owner.heroClass==HeroClass.DUELIST&&owner.subClass==HeroSubClass.NONE
+                &&owner.belongings.weapon()==this&&!owner.belongings.lostInventory()&&owner.belongings.contains(this)
+                &&isIdentified()&&!cursed&&enchantment==null&&augment!=Augment.MAGIC&&quantity()==1
+                &&!com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(this)
+                &&whaleOwner()==0&&!isExtractionRaidLoot()
+                &&(c==Rapier.class||c==WornShortsword.class||c==Shortsword.class||c==Sword.class
+                    ||c==Longsword.class||c==Greatsword.class);
+    }
+    public final boolean coopAbilityAllowed(Hero owner){
+        if(!coopAbilitySupported(owner)||!owner.isAlive()||owner.paralysed>0||WarCommander.protects(owner)
+                ||owner.belongings.abilityWeapon!=null||owner.belongings.thrownWeapon!=null
+                ||owner.buff(RingOfForce.BrawlersStance.class)!=null||effectiveEncumbrance(owner)>0
+                ||(this instanceof Rapier&&owner.rooted))return false;
+        Charger charger=owner.buff(Charger.class);
+        return charger!=null&&canPayAbilityCost(owner,charger,abilityChargeUse(owner,null));
+    }
+    public final boolean coopCanUseAbility(Hero owner,int cell){
+        if(!coopAbilityAllowed(owner)||!Dungeon.level.insideMap(cell)||owner.fieldOfView==null
+                ||!owner.fieldOfView[cell])return false;
+        Char enemy=Actor.findChar(cell);
+        if(!(enemy instanceof Mob)||!enemy.isAlive()||enemy.invisible!=0||!Actor.isHostile(owner,enemy)
+                ||owner.isCharmedBy(enemy)||enemy.rejectsAttackDelivery(owner)||WarCommander.protects(enemy)
+                ||enemy.buff(RuneMark.class)!=null)return false;
+        return this instanceof Rapier?Rapier.coopLungeDestination(owner,cell,this)>=0:owner.canAttack(enemy);
+    }
+    public final boolean useAbilityForCoop(Hero owner,int cell){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopCanUseAbility(owner,cell))return false;
+        long before=owner.actionSpendCount();
+        try{
+            duelistAbility(owner,cell);
+            return owner.actionSpendCount()!=before;
+        }finally{
+            owner.belongings.abilityWeapon=null;
+        }
+    }
+
 	public static void syncCharger(Hero hero) {
 		if (hero == null) return;
 		if (canUseWeaponAbility(hero)) {
@@ -690,9 +736,10 @@ public class MeleeWeapon extends Weapon {
 
 	@Override
 	public String status() {
-		if (isEquipped(hero)
-				&& hero.buff(Charger.class) != null) {
-			Charger buff = hero.buff(Charger.class);
+        Hero owner=effectOwner();
+		if (owner!=null&&isEquipped(owner)
+				&& owner.buff(Charger.class) != null) {
+			Charger buff = owner.buff(Charger.class);
 			return buff.charges + "/" + buff.chargeCap();
 		} else {
 			return super.status();
@@ -731,23 +778,24 @@ public class MeleeWeapon extends Weapon {
 
 		@Override
 		public boolean act() {
+            Hero owner = (Hero)target;
 			if (charges < chargeCap()){
-				int cnt=((Hero)target).pointsInTalent(Talent.ENERGY_CONVERSION);
-				float speed=hero.speed();
-				if (Regeneration.regenOn()){
+				int cnt=owner.pointsInTalent(Talent.ENERGY_CONVERSION);
+				float speed=owner.speed();
+				if (Regeneration.regenOn(owner)){
 					//60 to 45 turns per charge
-					float chargeToGain = hasBaseMastery(hero)
+					float chargeToGain = hasBaseMastery(owner)
 							? masteryRechargeRate(chargeCap(), charges)
 							: 1/90f;
 
 					//40 to 30 turns per charge for champion
-					if (hero.subClass .is(HeroSubClass.CHAMPION)){
+					if (owner.subClass .is(HeroSubClass.CHAMPION)){
 						chargeToGain *= championRechargeMultiplier(
-								hero.pointsInTalent(Talent.WEAPON_ABILITY_MASTER));
+								owner.pointsInTalent(Talent.WEAPON_ABILITY_MASTER));
 					}
 
 					//50% slower charge gain with brawler's stance enabled, even if buff is inactive
-					if (hero.buff(RingOfForce.BrawlersStance.class) != null){
+					if (owner.buff(RingOfForce.BrawlersStance.class) != null){
 						chargeToGain *= 0.50f;
 					}
 
@@ -756,7 +804,7 @@ public class MeleeWeapon extends Weapon {
 					partialCharge += chargeToGain;
 				}
 
-				int points = ((Hero)target).pointsInTalent(Talent.WEAPON_RECHARGING);
+				int points = owner.pointsInTalent(Talent.WEAPON_RECHARGING);
 
 
 				if (points > 0 && (target.hasBuffOfType(Recharging.class) || target.hasBuffOfType(ArtifactRecharge.class))){
@@ -773,7 +821,7 @@ public class MeleeWeapon extends Weapon {
 				partialCharge = 0;
 			}
 
-			if (ActionIndicator.action != this && hero.subClass .is(HeroSubClass.CHAMPION)) {
+			if ((CoopParty.active()==null||owner.sprite!=null) && ActionIndicator.action != this && owner.subClass .is(HeroSubClass.CHAMPION)) {
 				ActionIndicator.setAction(this);
 			}
 
@@ -783,7 +831,8 @@ public class MeleeWeapon extends Weapon {
 
 		@Override
 		public void fx(boolean on) {
-			if (on && hero.subClass .is(HeroSubClass.CHAMPION)) {
+            Hero owner=(Hero)target;
+			if (on && owner.subClass .is(HeroSubClass.CHAMPION)) {
 				ActionIndicator.setAction(this);
 			}
 		}

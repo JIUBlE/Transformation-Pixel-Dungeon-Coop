@@ -143,12 +143,14 @@ public class Sai extends MeleeWeapon {
 
 		@Override
 		public int icon() {
-			if (Dungeon.hero.belongings.weapon() instanceof Gloves
-					|| Dungeon.hero.belongings.weapon() instanceof Sai
-					|| Dungeon.hero.belongings.weapon() instanceof Gauntlet
-					|| Dungeon.hero.belongings.secondWep() instanceof Gloves
-					|| Dungeon.hero.belongings.secondWep() instanceof Sai
-					|| Dungeon.hero.belongings.secondWep() instanceof Gauntlet) {
+			Hero owner=target instanceof Hero?(Hero)target:Dungeon.hero;
+            if (owner==null)return BuffIndicator.NONE;
+            if (owner.belongings.weapon() instanceof Gloves
+					|| owner.belongings.weapon() instanceof Sai
+					|| owner.belongings.weapon() instanceof Gauntlet
+					|| owner.belongings.secondWep() instanceof Gloves
+					|| owner.belongings.secondWep() instanceof Sai
+					|| owner.belongings.secondWep() instanceof Gauntlet) {
 				return BuffIndicator.DUEL_COMBO;
 			} else {
 				return BuffIndicator.NONE;

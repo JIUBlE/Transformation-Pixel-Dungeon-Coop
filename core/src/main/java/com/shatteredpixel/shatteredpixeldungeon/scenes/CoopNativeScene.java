@@ -145,6 +145,16 @@ public final class CoopNativeScene extends PixelScene {
                         if(actor>0&&from>=0&&to>=0&&from<vis.length()&&to<vis.length()&&from!=to
                                 &&vis.charAt(from)=='1'&&vis.charAt(to)=='1'&&near(from,to,p.getInt("width")))
                             motions.put(actor,new Motion(from,to));
+                        // Weapon skills use the real authoritative landing/strike cells.
+                        // Display a short cosmetic strike only if both endpoints were disclosed.
+                        if("WEAPON_ABILITY".equals(move.getString("kind",""))){
+                            int target=move.getInt("targetCell",-1);
+                            if(to>=0&&to<vis.length()&&target>=0&&target<vis.length()&&target!=to
+                                    &&vis.charAt(to)=='1'&&vis.charAt(target)=='1'){
+                                if(zapFlashes.size()>=256)zapFlashes.remove(0);
+                                zapFlashes.add(new ZapFlash(to,target,p.getLong("floorGeneration"),0xFFF3D58A));
+                            }
+                        }
                         JsonValue pushes=move.get("displacements");
                         if(pushes!=null)for(int i=0;i+2<pushes.size&&i<27;i+=3){
                             int id=pushes.getInt(i),a=pushes.getInt(i+1),b=pushes.getInt(i+2);
@@ -388,6 +398,9 @@ public final class CoopNativeScene extends PixelScene {
         im.y=originY+(at/w-top)*TILE+TILE-im.height*scale;
     }
     private boolean near(int a,int b,int w){return Math.abs(a%w-b%w)<=1&&Math.abs(a/w-b/w)<=1;}
+    public void beginWeaponAbility(int handle){
+        beginZap(handle,"ENEMY");aimedKind=Kind.WEAPON_ABILITY;notice="选择视野内敌人施展武器技，取消键退出";
+    }
     public void beginMissile(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_MISSILE;notice="点击可见敌人或空地投掷，取消键退出";
     }

@@ -7,6 +7,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke.*;
@@ -23,6 +25,8 @@ public final class CoopNativeRestartSmoke {
             ProcessBuilder pb=new ProcessBuilder(java,"-Dfile.encoding=UTF-8","-cp",System.getProperty("java.class.path"),
                     CoopNativeServer.class.getName(),Paths.get("core/src/main/assets").toAbsolutePath().toString(),
                     room.toString(),"0","123456789","WARRIOR","MAGE");
+            // This regression is always isolated loopback, irrespective of a developer's environment.
+            pb.environment().keySet().removeIf(k->k.startsWith("TPD_NATIVE_"));
             pb.environment().put("TPD_NATIVE_SLOT0_TOKEN",a);pb.environment().put("TPD_NATIVE_SLOT1_TOKEN",b);
             pb.redirectErrorStream(true);process=pb.start();
             LinkedBlockingQueue<String> lines=new LinkedBlockingQueue<>();
@@ -32,13 +36,19 @@ public final class CoopNativeRestartSmoke {
                 }catch(Exception ignored){}
             },"room-process-output");read.setDaemon(true);read.start();
             int found=-1;long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);
-            while(System.nanoTime()<until&&process.isAlive()){
-                String line=lines.poll(200,TimeUnit.MILLISECONDS);
-                if(line!=null&&line.contains("listening on 127.0.0.1:")){
-                    found=Integer.parseInt(line.substring(line.lastIndexOf(':')+1));break;
+            try{
+                Pattern ready=Pattern.compile("listening on 127[.]0[.]0[.]1:([0-9]+)(?: \\(loopback plaintext\\))?$");
+                while(System.nanoTime()<until&&process.isAlive()){
+                    String line=lines.poll(200,TimeUnit.MILLISECONDS);
+                    if(line!=null){
+                        Matcher match=ready.matcher(line);
+                        if(match.find()){found=Integer.parseInt(match.group(1));break;}
+                    }
                 }
+                if(found<=0||found>65535)throw new AssertionError("Native subprocess did not listen");
+            }catch(Exception|Error failure){
+                close();throw failure;
             }
-            if(found<0){close();throw new AssertionError("Native subprocess did not listen");}
             port=found;
         }
         @Override public void close()throws Exception{

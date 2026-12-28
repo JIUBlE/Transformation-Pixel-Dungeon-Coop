@@ -24,6 +24,8 @@ package com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
@@ -110,21 +112,40 @@ public class Rapier extends MeleeWeapon {
 			return;
 		}
 
-		int lungeCell = -1;
-		for (int i : PathFinder.NEIGHBOURS8){
-			if (Dungeon.level.distance(hero.pos+i, target) <= wep.reachFactor(hero)
-					&& Actor.findChar(hero.pos+i) == null
-					&& (Dungeon.level.passable[hero.pos+i] || (Dungeon.level.avoid[hero.pos+i] && hero.flying))){
-				if (lungeCell == -1 || Dungeon.level.trueDistance(hero.pos + i, target) < Dungeon.level.trueDistance(lungeCell, target)){
-					lungeCell = hero.pos + i;
-				}
-			}
-		}
+        int lungeCell = lungeDestination(hero,target,wep);
 
 		if (lungeCell == -1){
 			GLog.w(Messages.get(wep, "ability_target_range"));
 			return;
 		}
+
+        if (CoopParty.active()!=null && hero.sprite==null) {
+            if(coopLungeDestination(hero,target,wep)!=lungeCell) return;
+            // This is the original jump landing and attack, settled synchronously
+            // at the authority boundary instead of waiting for a client sprite.
+            int old=hero.pos;
+            hero.busy();
+            if(Dungeon.level.map[old]==Terrain.OPEN_DOOR)Door.leave(old);
+            hero.pos=lungeCell;
+            CoopParty.active().onMove(hero,old);
+            Dungeon.level.occupyCell(hero);
+            CoopParty.active().refreshVision();
+            hero.chooseEnemy(enemy);
+            hero.belongings.abilityWeapon=wep;
+            if(enemy!=null&&hero.canAttack(enemy)&&!CoopParty.active().incapacitated(hero)){
+                wep.beforeAbilityUsed(hero,enemy);
+                if(hero.attack(enemy,dmgMulti,dmgBoost,Char.INFINITE_ACCURACY)&&!enemy.isAlive())
+                    wep.onAbilityKill(hero,enemy);
+                Invisibility.dispelForActor(hero);
+                hero.spendAndNext(hero.attackDelay());
+                wep.afterAbilityUsed(hero);
+            }else{
+                spendChargeForMissedLunge(hero);
+                updateQuickslot();
+                hero.spendAndNext(1/hero.speed());
+            }
+            return;
+        }
 
 		final int dest = lungeCell;
 
@@ -169,6 +190,37 @@ public class Rapier extends MeleeWeapon {
 			}
 		});
 	}
+
+    private static int lungeDestination(Hero hero,int target,MeleeWeapon wep){
+
+		int lungeCell = -1;
+		for (int i : PathFinder.NEIGHBOURS8){
+			if (Dungeon.level.distance(hero.pos+i, target) <= wep.reachFactor(hero)
+					&& Actor.findChar(hero.pos+i) == null
+					&& (Dungeon.level.passable[hero.pos+i] || (Dungeon.level.avoid[hero.pos+i] && hero.flying))){
+				if (lungeCell == -1 || Dungeon.level.trueDistance(hero.pos + i, target) < Dungeon.level.trueDistance(lungeCell, target)){
+					lungeCell = hero.pos + i;
+				}
+			}
+		}
+
+        return lungeCell;
+    }
+
+    /** Validate the chosen original landing tile without changing any state. */
+    static int coopLungeDestination(Hero hero,int target,MeleeWeapon wep){
+        if(hero.rooted||Dungeon.level.distance(hero.pos,target)<2
+                ||Dungeon.level.distance(hero.pos,target)-1>wep.reachFactor(hero))return -1;
+        int cell=lungeDestination(hero,target,wep);
+        if(cell<0||!Dungeon.level.insideMap(cell)||!Dungeon.level.passable[cell]
+                ||Dungeon.level.pit[cell]||Dungeon.level.avoid[cell]||Dungeon.level.solid[cell]
+                ||Dungeon.level.traps.get(cell)!=null||Dungeon.level.plants.get(cell)!=null
+                ||Dungeon.level.getTransition(cell)!=null||!hero.fieldOfView[cell])return -1;
+        // Unported hazards and special landing effects are not legal lunge targets yet.
+        for(Blob b:Dungeon.level.blobs.values())
+            if(b.cur!=null&&cell<b.cur.length&&b.cur[cell]>0)return -1;
+        return cell;
+    }
 
 	static void spendChargeForMissedLunge(Hero hero) {
 		Charger charger = Buff.affect(hero, Charger.class);

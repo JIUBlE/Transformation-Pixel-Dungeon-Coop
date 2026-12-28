@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
@@ -103,35 +104,36 @@ public class Sword extends MeleeWeapon {
 		hero.chooseEnemy(enemy);
 		hero.belongings.abilityWeapon = null;
 
-		hero.sprite.attack(enemy.pos, new Callback() {
-			@Override
-			public void call() {
-				wep.beforeAbilityUsed(hero, enemy);
-				AttackIndicator.target(enemy);
-				if (hero.attack(enemy, dmgMulti, dmgBoost, Char.INFINITE_ACCURACY)){
-					Sample.INSTANCE.play(Assets.Sounds.HIT_STRONG);
-				}
+        if(CoopParty.active()!=null&&hero.sprite==null){
+            resolveCleave(hero,enemy,dmgMulti,dmgBoost,wep,true);
+            return;
+        }
+        hero.sprite.attack(enemy.pos, new Callback() {
+            @Override public void call(){resolveCleave(hero,enemy,dmgMulti,dmgBoost,wep,false);}
+        });
+    }
 
-				Invisibility.dispel();
-
-				if (!enemy.isAlive()){
-					hero.next();
-					wep.onAbilityKill(hero, enemy);
-					if (hero.buff(CleaveTracker.class) != null) {
-						hero.buff(CleaveTracker.class).detach();
-					} else {
-						Buff.prolong(hero, CleaveTracker.class, 4f); //1 less as attack was instant
-					}
-				} else {
-					hero.spendAndNext(hero.attackDelay());
-					if (hero.buff(CleaveTracker.class) != null) {
-						hero.buff(CleaveTracker.class).detach();
-					}
-				}
-				wep.afterAbilityUsed(hero);
-			}
-		});
-	}
+    /** Both render and authority sides execute the original cleave settlement. */
+    private static void resolveCleave(Hero hero,Char enemy,float dmgMulti,int dmgBoost,MeleeWeapon wep,boolean headless){
+        wep.beforeAbilityUsed(hero, enemy);
+        if(!headless)AttackIndicator.target(enemy);
+        if(hero.attack(enemy,dmgMulti,dmgBoost,Char.INFINITE_ACCURACY)&&!headless)
+            Sample.INSTANCE.play(Assets.Sounds.HIT_STRONG);
+        if(headless)Invisibility.dispelForActor(hero);
+        else Invisibility.dispel();
+        if(!enemy.isAlive()){
+            // Native successful cleaves take no world time at all.
+            if(headless)hero.commitCoopInstantAction();
+            hero.next();
+            wep.onAbilityKill(hero,enemy);
+            if(hero.buff(CleaveTracker.class)!=null)hero.buff(CleaveTracker.class).detach();
+            else Buff.prolong(hero,CleaveTracker.class,4f);
+        }else{
+            hero.spendAndNext(hero.attackDelay());
+            if(hero.buff(CleaveTracker.class)!=null)hero.buff(CleaveTracker.class).detach();
+        }
+        wep.afterAbilityUsed(hero);
+    }
 
 	public static class CleaveTracker extends FlavourBuff {
 

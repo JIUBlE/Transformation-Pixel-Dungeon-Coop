@@ -1,0 +1,206 @@
+package com.shatteredpixel.shatteredpixeldungeon.actors;
+
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfFuror;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingSpike;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopGeneratedRun;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHeadlessRuntime;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore;
+import com.watabou.utils.Bundle;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopItemTransferSmoke.*;
+
+public final class CoopDuelistSmoke {
+    static MeleeWeapon.Charger charger(Hero h){
+        MeleeWeapon.Charger c=h.buff(MeleeWeapon.Charger.class);
+        check(c!=null&&c.target==h&&h.buffs(MeleeWeapon.Charger.class).size()==1,"one actual owner charge Actor");
+        return c;
+    }
+    static MeleeWeapon rapier(Hero h){
+        check(h.heroClass==HeroClass.DUELIST&&h.belongings.weapon instanceof Rapier
+                &&h.quickSlots().getItem(0)==h.belongings.weapon
+                &&h.quickSlots().getItem(1) instanceof ThrowingSpike,"original native Duelist class/gear");
+        return (MeleeWeapon)h.belongings.weapon;
+    }
+    static void ability(CoopGeneratedRun r,Hero h,MeleeWeapon blade,int cell,boolean valid){
+        CoopEquipmentSmoke.act(r,h,Kind.WEAPON_ABILITY,handle(r,h,blade),cell,valid);
+        if(valid){
+            int slot=r.party.slotOf(h);
+            for(int viewer=0;viewer<2;viewer++){
+                CoopWorldJournal.Frame f=r.driver.journal().snapshot(viewer);
+                check(f.event.kind==Kind.WEAPON_ABILITY&&f.event.actorId==h.id(),"actual original weapon ability event");
+                check(f.event.targetCell<0||f.renderFov()[f.event.targetCell],"visible-only target cell");
+                if(viewer==slot)check(f.event.targetCell==cell,"owner target cell");
+                if(viewer!=slot)check(f.event.inputSequence==-1,"teammate sequence not leaked");
+            }
+            check(h.belongings.abilityWeapon==null&&Dungeon.hero==r.party.heroes()[0],"temporary weapon scope released");
+        }
+    }
+    static void ready(CoopGeneratedRun r,Hero h){
+        for(int i=0;i<1000;i++){
+            if(r.driver.due()==h&&r.driver.recovery(r.party.slotOf(h))==null)return;
+            CoopWandAreaSmoke.next(r);
+        }
+        throw new AssertionError("decision boundary");
+    }
+    static void lunge(CoopGeneratedRun r,int slot){
+        Hero h=r.party.heroes()[slot],other=r.party.heroes()[1-slot];
+        MeleeWeapon blade=rapier(h),otherBlade=rapier(other);
+        MeleeWeapon.Charger a=charger(h),b=charger(other);
+        check(a!=b&&a.charges==2&&b.charges==2&&a.chargeCap()==2,"independent initial charges");
+        RingOfFuror ring=new RingOfFuror();ring.level(5);ring.identify();
+        check(ring.collect(h.belongings.backpack),"ring fixture");
+        CoopEquipmentSmoke.equip(r,h,ring,CoopEquipment.RING);
+        int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+        CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,other,c-2*w);
+        Rat rat=CoopWandAreaSmoke.rat(r,c,500,500);
+        CoopEquipmentSmoke.act(r,other,Kind.WEAPON_ABILITY,handle(r,h,blade),c,false);
+        ability(r,h,blade,other.pos,false);
+        ability(r,h,blade,c+1,false);
+        h.rooted=true;ability(r,h,blade,c,false);h.rooted=false;
+        blade.augment=com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Augment.MAGIC;
+        ability(r,h,blade,c,false);
+        blade.augment=com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Augment.NONE;
+        h.paralysed++;ability(r,h,blade,c,false);h.paralysed--;
+        rat.invisible=1;ability(r,h,blade,c,false);rat.invisible=0;
+        for(int tile:new int[]{c-1,c-1-w,c-1+w})Level.set(tile,Terrain.WALL);
+        r.party.refreshVision();ability(r,h,blade,c,false);
+        for(int tile:new int[]{c-1,c-1-w,c-1+w})Level.set(tile,Terrain.EMPTY);
+        r.party.refreshVision();
+        ready(r,h);
+        h.HT=100;h.HP=40;
+        CoopHuntressSmoke.talent(h,Talent.AGGRESSIVE_BARRIER,2);
+        Buff.affect(h,Invisibility.class,20f);
+        Buff.affect(other,Invisibility.class,20f);
+        check(a.charges==2&&b.charges==2&&rat.HP==500,"rejections cause no charge or hit");
+        float expected=h.peekAttackDelay(),oldTime=Actor.absoluteTime()+h.cooldown();
+        check(expected<other.peekAttackDelay(),"native Furor timing");
+        ability(r,h,blade,c,true);
+        check(h.pos==c-1&&rat.HP<500&&a.charges==1&&b.charges==2,"real jump, damage and personal charge");
+        check(Math.abs(Actor.absoluteTime()+h.cooldown()-oldTime-expected)<.0001f,"exact native attack debt");
+        check(r.driver.recovery(slot)!=null&&r.driver.recovery(slot).kind==Kind.WEAPON_ABILITY,"recovery projection");
+        check(h.buff(Barrier.class)!=null&&h.shielding()==5&&other.buff(Barrier.class)==null,"own native aggressive barrier");
+        check(h.invisible==0&&other.invisible==1,"only attacker revealed");
+        check(r.party.combatStats().run(slot).dealt==500-rat.HP&&r.party.combatStats().run(1-slot).dealt==0,"own damage attribution");
+        int hp=rat.HP;
+        ability(r,other,otherBlade,c,true);
+        check(other.pos==c-w&&rat.HP<hp&&b.charges==1&&a.charges==1,"second simultaneous Duelist retains own charge and damage");
+        // The real LockedFloor allowances can differ. Only one charger may regenerate.
+        r.floor.locked=true;
+        LockedFloor exhausted=Buff.affect(h,LockedFloor.class);exhausted.removeTime(100);
+        a.charges=b.charges=0;a.partialCharge=b.partialCharge=0;
+        int seen=0;
+        for(int i=0;i<1000&&seen<4;i++){
+            Actor due=r.driver.due();
+            CoopWandAreaSmoke.next(r);
+            if(due==b)seen++;
+        }
+        check(seen==4&&a.partialCharge==0&&b.partialCharge>0,"charged by own LockedFloor allowance, not Dungeon.hero");
+        System.out.println("PASS native Duelist lunge slot="+slot+": flags, original hit/jump, private charge/defense/time, personal regen gate");
+    }
+    static MeleeWeapon sword(int which){
+        switch(which){
+            case 0:return new WornShortsword();
+            case 1:return new Shortsword();
+            case 2:return new Sword();
+            case 3:return new Longsword();
+            case 4:return new Greatsword();
+            default:throw new AssertionError("family");
+        }
+    }
+    static MeleeWeapon equipSword(CoopGeneratedRun r,Hero h,int which){
+        MeleeWeapon blade=sword(which);blade.level(4);blade.identify();h.STR=30;
+        check(blade.collect(h.belongings.backpack),"physical blade");
+        CoopEquipmentSmoke.equip(r,h,blade,CoopEquipment.PRIMARY);
+        return blade;
+    }
+    static void cleave(CoopGeneratedRun r,int slot,int family){
+        Hero h=r.party.heroes()[slot],other=r.party.heroes()[1-slot];MeleeWeapon blade=equipSword(r,h,family);
+        MeleeWeapon.Charger a=charger(h),b=charger(other);
+        int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+        CoopFirstShopSmoke.moveFixture(r,h,c);CoopFirstShopSmoke.moveFixture(r,other,c-w);
+        Rat doomed=CoopWandAreaSmoke.rat(r,c+1,1,25),tough=CoopWandAreaSmoke.rat(r,c-1,500,500);
+        ready(r,h);
+        float now=Actor.absoluteTime()+h.cooldown();int before=a.charges;
+        ability(r,h,blade,doomed.pos,true);
+        check(!doomed.isAlive()&&a.charges==before-1&&b.charges==2,"actual cleave kill and one charge");
+        check(Math.abs(now-Actor.absoluteTime()-h.cooldown())<.0001f&&r.driver.recovery(slot)==null,"native kill instant, no debt");
+        check(h.buff(Sword.CleaveTracker.class)!=null&&other.buff(Sword.CleaveTracker.class)==null,"private followup opportunity");
+        check(blade.abilityChargeUse(h,tough)==0,"actual native zero cost");
+        now=Actor.absoluteTime()+h.cooldown();float delay=h.peekAttackDelay();
+        ability(r,h,blade,tough.pos,true);
+        check(tough.HP<500&&a.charges==before-1&&h.buff(Sword.CleaveTracker.class)==null&&b.charges==2,"zero-charge followup and one-time token");
+        check(Math.abs(Actor.absoluteTime()+h.cooldown()-now-delay)<.0001f&&r.driver.recovery(slot)!=null,"nonlethal followup pays native time");
+        a.charges=0;a.partialCharge=0;ability(r,h,blade,tough.pos,false);
+        check(a.charges==0&&tough.HP<500,"empty charge rejected");
+        System.out.println("PASS native "+blade.getClass().getSimpleName()+" cleave slot="+slot+": real kill instant, private free followup and ordinary attack debt");
+    }
+    static void save(CoopGeneratedRun r,String path)throws Exception{
+        Hero a=r.party.heroes()[0],b=r.party.heroes()[1];
+        MeleeWeapon blade=equipSword(r,a,1);
+        int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+        CoopFirstShopSmoke.moveFixture(r,a,c);CoopFirstShopSmoke.moveFixture(r,b,c-2*w);
+        Rat rat=CoopWandAreaSmoke.rat(r,c+1,1,25),other=CoopWandAreaSmoke.rat(r,c+2-w,500,500);
+        ability(r,a,blade,rat.pos,true);
+        ability(r,b,rapier(b),other.pos,true);
+        check(a.buff(Sword.CleaveTracker.class)!=null&&r.driver.recovery(1)!=null,"save live special states");
+        Bundle root=r.checkpoint(),v=new Bundle();
+        v.put("tracker",a.buff(Sword.CleaveTracker.class).id());v.put("enemy",other.id());v.put("hp",other.HP);
+        for(int i=0;i<2;i++){
+            Hero h=r.party.heroes()[i];MeleeWeapon.Charger ch=charger(h);
+            v.put("charger"+i,ch.id());v.put("charges"+i,ch.charges);v.put("partial"+i,ch.partialCharge);v.put("cell"+i,h.pos);
+        }
+        v.put("action",r.driver.recovery(1).actionId);
+        root.put("duelist_verify",v);
+        try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+        System.out.println("PASS saved live cleave tracker, two original charge Actors, damage and recovery");
+    }
+    static void restore(String path)throws Exception{
+        try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+            Bundle root=store.read(),v=root.getBundle("duelist_verify");
+            try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                for(int i=0;i<2;i++){
+                    Hero h=r.party.heroes()[i];MeleeWeapon.Charger ch=charger(h);
+                    check(ch.id()==v.getInt("charger"+i)&&ch.charges==v.getInt("charges"+i)
+                            &&Math.abs(ch.partialCharge-v.getFloat("partial"+i))<.00001f&&h.pos==v.getInt("cell"+i),"exact charge Actor and landing");
+                }
+                Hero a=r.party.heroes()[0],b=r.party.heroes()[1];
+                check(a.belongings.weapon instanceof Shortsword&&rapier(b)!=null&&a.buff(Sword.CleaveTracker.class).id()==v.getInt("tracker")
+                        &&b.buff(Sword.CleaveTracker.class)==null,"own weapon and free followup restored");
+                check(Actor.findCharById(v.getInt("enemy")).HP==v.getInt("hp")
+                        &&r.driver.recovery(1).actionId==v.getLong("action"),"exact world impact and action debt");
+                for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                Rat target=CoopWandAreaSmoke.rat(r,a.pos-1,500,500);
+                int charges=charger(a).charges;
+                ability(r,a,(MeleeWeapon)a.belongings.weapon(),target.pos,true);
+                check(charger(a).charges==charges&&a.buff(Sword.CleaveTracker.class)==null&&target.HP<500,"resumed free followup settles once");
+                System.out.println("PASS restored charge Actor IDs, cleave/free followup, world/debt, no duplicate");
+            }
+        }
+    }
+    public static void main(String[] args)throws Exception{
+        CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-duelist-"),"0.3.2fix1",1006);
+        if("read".equals(args[0])){restore(args[1]);return;}
+        try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.DUELIST,HeroClass.DUELIST)){
+            CoopTransitionSmoke.clearThreats(r);
+            if("write".equals(args[0]))save(r,args[1]);
+            else if(args.length==1)lunge(r,Integer.parseInt(args[0]));
+            else cleave(r,Integer.parseInt(args[0]),Integer.parseInt(args[1]));
+        }
+    }
+}
