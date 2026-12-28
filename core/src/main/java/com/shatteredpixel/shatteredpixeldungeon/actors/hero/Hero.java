@@ -1850,7 +1850,7 @@ public class Hero extends Char {
     public void queueCoopUtility(Kind kind, int cell, int quantity) {
         CoopParty party = CoopParty.active();
         if (party == null || !party.contains(this) || sprite != null
-                || (kind != Kind.PICKUP_GOLD && kind != Kind.PICKUP_KEY && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.THROW_MISSILE && kind != Kind.WEAPON_ABILITY))
+                || (kind != Kind.PICKUP_GOLD && kind != Kind.PICKUP_KEY && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.THROW_MISSILE && kind != Kind.WEAPON_ABILITY && !kind.clericSpell()))
             throw new IllegalStateException("Invalid cooperative utility");
         curAction = lastAction = null;
         coopUtility = kind; coopUtilityCell = cell; coopUtilityQuantity=quantity;
@@ -2952,7 +2952,9 @@ public class Hero extends Char {
 					int dmg = (subClass.is(HeroSubClass.PALADIN)) ? 6 : 2;
 					Weapon effectWeapon = wep instanceof Weapon ? (Weapon) wep : new WornShortsword();
 					if (!effectWeapon.isCrystalEffectExhausted(this)) {
-						enemy.damage(Math.round(dmg * Weapon.Enchantment.genericProcChanceMultiplier(this)), HolyWeapon.INSTANCE, DamageTag.MAGICAL);
+						int holyDamage=Math.round(dmg * Weapon.Enchantment.genericProcChanceMultiplier(this));
+                        if(CoopParty.active()!=null)enemy.damageFromHeroCast(this,holyDamage,HolyWeapon.INSTANCE,DamageTag.MAGICAL);
+                        else enemy.damage(holyDamage,HolyWeapon.INSTANCE,DamageTag.MAGICAL);
 					}
 				}
 				if (buff(Smite.SmiteTracker.class) != null) {

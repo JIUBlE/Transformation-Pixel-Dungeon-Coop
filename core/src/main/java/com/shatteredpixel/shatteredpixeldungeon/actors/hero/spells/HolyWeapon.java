@@ -59,12 +59,15 @@ public class HolyWeapon extends ClericSpell {
 		Buff.affect(hero, HolyWepBuff.class, 50f);
 		Item.updateQuickslot();
 
-		Sample.INSTANCE.play(Assets.Sounds.READ);
+		if (hero.sprite!=null) {
+        Sample.INSTANCE.play(Assets.Sounds.READ);
 
 		hero.sprite.operate(hero.pos);
 		if (hero.belongings.weapon() != null) Enchanting.show(hero, hero.belongings.weapon());
 
+        }
 		onSpellCast(tome, hero);
+        if(hero.sprite==null&&com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null){hero.commitCoopInstantAction();hero.next();}
 	}
 
 	@Override

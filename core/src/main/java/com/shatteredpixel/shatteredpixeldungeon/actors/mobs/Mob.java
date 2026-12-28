@@ -1256,7 +1256,8 @@ public abstract class Mob extends Char {
         if(coop!=null){
             Char responsible=src instanceof Char?(Char)src:
                     src instanceof Char.DeathAttribution?((Char.DeathAttribution)src).responsibleChar(this):null;
-            currentHero=coop.contains(responsible)?(Hero)responsible:null;
+            currentHero=coop.contains(responsible)?(Hero)responsible:
+                    src instanceof ClericSpell?coop.combatStats().explicitCaster(this,src):null;
         }
 
 		if (!isInvulnerable(src.getClass())) {

@@ -50,12 +50,15 @@ public class HolyWard extends ClericSpell {
 		Buff.affect(hero, HolyArmBuff.class, 50f);
 		Item.updateQuickslot();
 
-		Sample.INSTANCE.play(Assets.Sounds.READ);
+		if (hero.sprite!=null) {
+        Sample.INSTANCE.play(Assets.Sounds.READ);
 
 		hero.sprite.operate(hero.pos);
 		if (hero.belongings.armor() != null) Enchanting.show(hero, hero.belongings.armor());
 
+        }
 		onSpellCast(tome, hero);
+        if(hero.sprite==null&&com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null){hero.commitCoopInstantAction();hero.next();}
 	}
 
 	@Override

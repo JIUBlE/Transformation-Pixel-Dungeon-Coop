@@ -633,19 +633,20 @@ public abstract class Char extends Actor {
 
 			if (enemy.buff(GuidingLight.Illuminated.class) != null){
 				enemy.buff(GuidingLight.Illuminated.class).detach();
-				if (this == Dungeon.hero && Dungeon.hero.hasTalent(Talent.SEARING_LIGHT)){
-					dmg += 1 + 2*Dungeon.hero.pointsInTalent(Talent.SEARING_LIGHT);
-				}
-				if (this != Dungeon.hero && Dungeon.hero.subClass.is(HeroSubClass.PRIEST)){
+				Hero illuminatedAttacker=CoopParty.active()==null?(this==Dungeon.hero?Dungeon.hero:null):(this instanceof Hero?(Hero)this:null);
+                if (illuminatedAttacker!=null && illuminatedAttacker.hasTalent(Talent.SEARING_LIGHT)){
+                    dmg += 1 + 2*illuminatedAttacker.pointsInTalent(Talent.SEARING_LIGHT);
+                }
+                if (CoopParty.active()==null && this != Dungeon.hero && Dungeon.hero.subClass.is(HeroSubClass.PRIEST)){
 					enemy.damage(5+Dungeon.hero.lvl, GuidingLight.INSTANCE, DamageTag.MAGICAL);
 				}
-				if(hero.hasTalent(Talent.HEALATTACK) && this == hero){
-					int heal = 3;
-					if(hero.pointsInTalent(Talent.HEALATTACK)>1){
-						heal =(int)(hero.lvl * 0.3);
-					}
+				if(illuminatedAttacker!=null&&illuminatedAttacker.hasTalent(Talent.HEALATTACK)){
+                    int heal = 3;
+                    if(illuminatedAttacker.pointsInTalent(Talent.HEALATTACK)>1){
+                        heal =(int)(illuminatedAttacker.lvl * 0.3);
+                    }
 
-					hero.heal(heal);
+                    illuminatedAttacker.heal(heal);
 
 				}
 			}

@@ -104,17 +104,21 @@ public abstract class ClericSpell {
 		if (isAttackSpell()) com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury.onCompletedCast(
 				hero, this instanceof TargetedClericSpell
 						? ((TargetedClericSpell) this).chaosTargetCell : hero.pos);
-		if (breaksInvisibility()) Invisibility.dispel();
+		if (breaksInvisibility()) {
+            if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null) Invisibility.dispelForActor(hero);
+            else Invisibility.dispel();
+        }
 		if (hero.hasTalent(Talent.SATIATED_SPELLS) && hero.buff(Talent.SatiatedSpellsTracker.class) != null){
 			int amount = 1 + 2*hero.pointsInTalent(Talent.SATIATED_SPELLS);
 			Buff.affect(hero, Barrier.class).setShield(amount);
-			Char ally = PowerOfMany.getPoweredAlly();
+			Char ally = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?PowerOfMany.getPoweredAlly():null;
 			if (ally != null && ally.buff(LifeLinkSpell.LifeLinkSpellBuff.class) != null){
 				Buff.affect(ally, Barrier.class).setShield(amount);
 			}
 			hero.buff(Talent.SatiatedSpellsTracker.class).detach();
 		}
-		tome.spendCharge(chargesSpent);
+		if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null) tome.spendCharge(hero, chargesSpent);
+        else tome.spendCharge(chargesSpent);
 		if (tome.triggersArtifactTalents()){
 			Talent.onArtifactUsed(hero);
 		}

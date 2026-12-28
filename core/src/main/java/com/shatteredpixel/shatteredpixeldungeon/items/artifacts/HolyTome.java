@@ -26,6 +26,11 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -151,13 +156,16 @@ public class HolyTome extends Artifact {
 	}
 
 	public boolean canCast( Hero hero, ClericSpell spell ){
-		return (isEquipped(hero) || (Dungeon.hero.hasTalent(Talent.LIGHT_READING) && hero.belongings.contains(this)))
+		return (isEquipped(hero) || (hero.hasTalent(Talent.LIGHT_READING) && hero.belongings.contains(this)))
 				&& hero.buff(MagicImmune.class) == null
 				&& charge >= spell.chargeUse(hero)
 				&& spell.canCast(hero);
 	}
 
 	public void spendCharge( float chargesSpent ){
+        spendCharge(Dungeon.hero,chargesSpent);
+    }
+    public void spendCharge(Hero owner,float chargesSpent){
 		partialCharge -= chargesSpent;
 		while (partialCharge < 0){
 			charge--;
@@ -165,7 +173,7 @@ public class HolyTome extends Artifact {
 		}
 
 		//target hero level is 1 + 2*tome level
-		int lvlDiffFromTarget = Dungeon.hero.lvl - (1+level()*2);
+		int lvlDiffFromTarget = owner.lvl - (1+level()*2);
 		//plus an extra one for each level after 6
 		if (level() >= 7){
 			lvlDiffFromTarget -= level()-6;
@@ -238,7 +246,33 @@ public class HolyTome extends Artifact {
 		}
 	}
 
-	private ClericSpell quickSpell = null;
+	private transient Bundle coopRechargeState;
+
+    public int coopCharge(){return charge;}
+    public int coopChargeCap(){return chargeCap;}
+    public boolean coopCastAllowed(Hero owner,ClericSpell spell){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&party.ownerOf(this)==owner
+                &&owner.heroClass==HeroClass.CLERIC&&owner.subClass==HeroSubClass.NONE
+                &&owner.isAlive()&&!party.incapacitated(owner)&&owner.paralysed==0&&!WarCommander.protects(owner)
+                &&isEquipped(owner)&&!owner.belongings.lostInventory()&&isIdentified()&&!cursed
+                &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()
+                &&owner.buff(MagicImmune.class)==null&&owner.buff(ChaosMagicFury.class)==null
+                &&passiveBuff!=null&&passiveBuff.target==owner
+                &&spell!=null&&canCast(owner,spell);
+    }
+
+    @Override public void activate(Char ch){
+        if(coopRechargeState!=null){
+            if(passiveBuff!=null)throw new IllegalStateException("Duplicate tome recharge");
+            passiveBuff=passiveBuff();
+            if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore tome recharge");
+            passiveBuff.restoreFromBundle(coopRechargeState);
+            coopRechargeState=null;
+        }else super.activate(ch);
+    }
+
+    private ClericSpell quickSpell = null;
 
 	public void setQuickSpell(ClericSpell spell){
 		if (quickSpell == spell){
@@ -259,7 +293,10 @@ public class HolyTome extends Artifact {
 	@Override
 	public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
-		if (quickSpell != null) {
+        if(CoopParty.active()!=null&&passiveBuff!=null){
+            Bundle recharge=new Bundle();passiveBuff.storeInBundle(recharge);bundle.put("coop_recharge",recharge);
+        }
+        if (quickSpell != null) {
 			bundle.put(QUICK_CLS, quickSpell.getClass());
 		}
 	}
@@ -267,7 +304,8 @@ public class HolyTome extends Artifact {
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
-		if (bundle.contains(QUICK_CLS)){
+        if(bundle.contains("coop_recharge"))coopRechargeState=bundle.getBundle("coop_recharge");
+        if (bundle.contains(QUICK_CLS)){
 			Class quickCls = bundle.getClass(QUICK_CLS);
 			for (ClericSpell spell : ClericSpell.getAllSpells()){
 				if (spell.getClass() == quickCls){
@@ -298,14 +336,15 @@ public class HolyTome extends Artifact {
 		@Override
 		public boolean act() {
 			if (charge < chargeCap && !cursed && target.buff(MagicImmune.class) == null) {
-				if (Regeneration.regenOn()) {
+				Hero owner=CoopParty.active()==null?Dungeon.hero:(Hero)target;
+                if (Regeneration.regenOn(owner)) {
 					float missing = (chargeCap - charge);
 					if (level() > 7) missing += 5*(level() - 7)/3f;
 					float turnsToCharge = (45 - missing);
 					turnsToCharge /= RingOfEnergy.continuousArtifactChargeMultiplier(target);
 					float chargeToGain = (1f / turnsToCharge);
-					if (!isEquipped(Dungeon.hero)){
-						chargeToGain *= 0.75f*Dungeon.hero.pointsInTalent(Talent.LIGHT_READING)/3f;
+					if (!isEquipped(owner)){
+                        chargeToGain *= 0.75f*owner.pointsInTalent(Talent.LIGHT_READING)/3f;
 					}
 
 					partialCharge += chargeToGain;

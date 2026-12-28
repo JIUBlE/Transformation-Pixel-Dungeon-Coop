@@ -86,13 +86,10 @@ public class GuidingLight extends TargetedClericSpell {
 
 				Char ch = Actor.findChar( aim.collisionPos );
 				if (ch != null) {
-					ch.damageFromHeroCast(hero, Hero.heroDamageIntRange(2, 8), GuidingLight.this, DamageTag.MAGICAL);
+					hit(hero,ch);
 					Sample.INSTANCE.play(Assets.Sounds.HIT_MAGIC, 1, Random.Float(0.87f, 1.15f));
 					ch.sprite.burst(0xFFFFFF44, 3);
-					if (ch.isAlive()){
-						Buff.affect(ch, Illuminated.class);
-						Buff.affect(ch, WasIlluminatedTracker.class);
-					}
+                    mark(ch);
 				} else {
 					Dungeon.level.pressCell(aim.collisionPos);
 				}
@@ -109,6 +106,23 @@ public class GuidingLight extends TargetedClericSpell {
 			}
 		});
 	}
+
+    private void hit(Hero owner, Char target){
+        target.damageFromHeroCast(owner, Hero.heroDamageIntRange(owner,2,8), this, DamageTag.MAGICAL);
+    }
+    private void mark(Char target){
+        if(target.isAlive()){
+            Buff.affect(target,Illuminated.class);
+            Buff.affect(target,WasIlluminatedTracker.class);
+        }
+    }
+    /** Validated by the native cooperative tome authority before this call. */
+    public void castForCoop(HolyTome tome, Hero owner, Char target){
+        hit(owner,target);
+        mark(target);
+        onSpellCast(tome,owner);
+        owner.spendAndNext(1f);
+    }
 
 	@Override
 	public boolean highlightFreeCast(Hero hero) {
@@ -167,7 +181,8 @@ public class GuidingLight extends TargetedClericSpell {
 
 		@Override
 		public void fx(boolean on) {
-			if (on) target.sprite.add(CharSprite.State.ILLUMINATED);
+			if(target.sprite==null)return;
+            if (on) target.sprite.add(CharSprite.State.ILLUMINATED);
 			else target.sprite.remove(CharSprite.State.ILLUMINATED);
 		}
 

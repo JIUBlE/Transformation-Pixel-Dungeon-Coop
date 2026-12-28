@@ -318,7 +318,10 @@ abstract public class Weapon extends KindOfWeapon {
 				if (defender.isAlive() && !becameAlly) {
 					int dmg = ((Hero) attacker).subClass.is(HeroSubClass.PALADIN) ? 6 : 2;
 					if (!isCrystalEffectExhausted(attacker)) {
-						defender.damage(Math.round(dmg * Enchantment.genericProcChanceMultiplier(attacker)), HolyWeapon.INSTANCE, DamageTag.MAGICAL);
+						int holyDamage=Math.round(dmg * Enchantment.genericProcChanceMultiplier(attacker));
+                        if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null)
+                            defender.damageFromHeroCast((Hero)attacker,holyDamage,HolyWeapon.INSTANCE,DamageTag.MAGICAL);
+                        else defender.damage(holyDamage,HolyWeapon.INSTANCE,DamageTag.MAGICAL);
 					}
 				}
 

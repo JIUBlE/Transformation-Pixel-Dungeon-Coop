@@ -398,6 +398,13 @@ public final class CoopNativeScene extends PixelScene {
         im.y=originY+(at/w-top)*TILE+TILE-im.height*scale;
     }
     private boolean near(int a,int b,int w){return Math.abs(a%w-b%w)<=1&&Math.abs(a/w-b/w)<=1;}
+    public void beginClericSpell(int handle,Kind kind){
+        beginZap(handle,kind==Kind.BLESS_SPELL?"PARTY":"ENEMY");aimedKind=kind;
+        notice=kind==Kind.BLESS_SPELL?"选择自己或可见队友施展祝福":"选择视野内敌人发射神导之光";
+    }
+    public boolean castPersonalSpell(int handle,Kind kind){
+        JsonValue me=self();return me!=null&&send(kind,handle,me.getInt("cell"));
+    }
     public void beginWeaponAbility(int handle){
         beginZap(handle,"ENEMY");aimedKind=Kind.WEAPON_ABILITY;notice="选择视野内敌人施展武器技，取消键退出";
     }
@@ -419,7 +426,11 @@ public final class CoopNativeScene extends PixelScene {
         int my=me.getInt("cell"),w=shown.getInt("width"),t=shown.get("terrain").getInt(cell);
         if(zapHandle>=0){
             if(zapGeneration!=shown.getLong("floorGeneration")){zapHandle=-1;notice="楼层已变化";return;}
-            if(cell!=my&&shown.getString("renderFov").charAt(cell)=='1'){
+            if("PARTY".equals(zapAim)&&shown.getString("renderFov").charAt(cell)=='1'){
+                for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell&&e.getInt("slot",-1)>=0&&"ACTIVE".equals(e.getString("life",""))){
+                    send(aimedKind,zapHandle,cell);return;
+                }
+            }else if(cell!=my&&shown.getString("renderFov").charAt(cell)=='1'){
                 if("GROUND".equals(zapAim)){send(aimedKind,zapHandle,cell);return;}
                 for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell
                         &&(e.getBoolean("hostile")||"CHARACTER".equals(zapAim)&&"ALLY".equals(e.getString("alignment",""))&&e.getInt("hp")>0)){

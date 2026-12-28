@@ -49,6 +49,10 @@ public final class CoopCombatStats {
         try { action.run(); } finally { cast=previous; }
     }
 
+    /** An actual synchronous cast, scoped to one exact target and source. */
+    public Hero explicitCaster(Char target,Object source){
+        return CoopParty.active()==party&&cast!=null&&cast.target==target&&cast.source==source?cast.hero:null;
+    }
     private Char responsible(Char target,Object source) {
         if(source instanceof Char.NonCombatDamageSource)return null;
         if(source instanceof CoopParty.OwnedSummon && source != target){
@@ -60,7 +64,7 @@ public final class CoopCombatStats {
             Char attributed=((Char.DeathAttribution)source).responsibleChar(target);
             if(attributed!=null)return attributed;
         }
-        if(cast!=null && cast.target==target && cast.source==source)return cast.hero;
+        if(explicitCaster(target,source)!=null)return explicitCaster(target,source);
         return null;
     }
 

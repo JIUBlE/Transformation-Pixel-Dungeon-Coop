@@ -97,12 +97,19 @@ public class BlessSpell extends TargetedClericSpell {
 		onSpellCast(tome, hero);
 	}
 
-	private void affectChar(Hero hero, Char ch){
-		new Flare(6, 32).color(0xFFFF00, true).show(ch.sprite, 2f);
+	/** Validated cooperative self/teammate cast; no animation or global linked ally. */
+    public void castForCoop(HolyTome tome,Hero caster,Hero target){
+        affectChar(caster,target);
+        onSpellCast(tome,caster);
+        caster.spendAndNext(1f);
+    }
+
+    private void affectChar(Hero hero, Char ch){
+		if(ch.sprite!=null)new Flare(6, 32).color(0xFFFF00, true).show(ch.sprite, 2f);
 		if (ch == hero){
 			Buff.prolong(ch, Bless.class, 2f + 4*hero.pointsInTalent(Talent.BLESS));
 			Buff.affect(ch, Barrier.class).setShield(5 + 5*hero.pointsInTalent(Talent.BLESS));
-			ch.sprite.showStatusWithIcon( CharSprite.POSITIVE, Integer.toString(5 + 5*hero.pointsInTalent(Talent.BLESS)), FloatingText.SHIELDING );
+			if(ch.sprite!=null)ch.sprite.showStatusWithIcon( CharSprite.POSITIVE, Integer.toString(5 + 5*hero.pointsInTalent(Talent.BLESS)), FloatingText.SHIELDING );
 		} else {
 			Buff.prolong(ch, Bless.class, 5f + 5*hero.pointsInTalent(Talent.BLESS));
 			int totalHeal = 5 + 5*hero.pointsInTalent(Talent.BLESS);
@@ -115,7 +122,7 @@ public class BlessSpell extends TargetedClericSpell {
 				}
 				if (barrier > 0) {
 					Buff.affect(ch, Barrier.class).setShield(barrier);
-					ch.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(barrier), FloatingText.SHIELDING);
+					if(ch.sprite!=null)ch.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(barrier), FloatingText.SHIELDING);
 				}
 			} else {
 				ch.heal(totalHeal);
