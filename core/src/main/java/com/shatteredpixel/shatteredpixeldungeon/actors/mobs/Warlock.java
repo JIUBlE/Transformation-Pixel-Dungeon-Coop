@@ -30,6 +30,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -85,7 +87,7 @@ public class Warlock extends Mob implements Callback, MagicalRangedAttack {
 	}
 	
 	public boolean doRangedAttack(Char enemy) {
-		if (sprite != null && (sprite.visible || enemy.sprite.visible)) {
+		if (sprite != null && (sprite.visible || enemy.sprite!=null&&enemy.sprite.visible)) {
 			sprite.zap( enemy.pos );
 			return false;
 		} else {
@@ -107,9 +109,9 @@ public class Warlock extends Mob implements Callback, MagicalRangedAttack {
 		Char enemy = this.enemy;
 		if (rangedHit(enemy)) {
 			//TODO would be nice for this to work on ghost/statues too
-			if (enemy == hero && Random.Int( 2 ) == 0) {
+			if ((CoopParty.active()==null?enemy==hero:CoopParty.active().contains(enemy)) && Random.Int( 2 ) == 0) {
 				Buff.prolong( enemy, Degrade.class, Degrade.DURATION );
-				Sample.INSTANCE.play( Assets.Sounds.DEGRADE );
+				if(CoopParty.active()==null)Sample.INSTANCE.play( Assets.Sounds.DEGRADE );
 			}
 			
 			int dmg = templateDamageRoll(12, 18);
@@ -123,7 +125,7 @@ public class Warlock extends Mob implements Callback, MagicalRangedAttack {
 			}
 			enemy.damage( dmg, new DarkBolt(this) , DamageTag.MAGICAL);
 			
-			if (enemy == hero && !enemy.isAlive()) {
+			if (CoopParty.active()==null && enemy == hero && !enemy.isAlive()) {
 				Badges.validateDeathFromEnemyMagic();
 				Dungeon.fail( this );
 				GLog.n( Messages.get(this, "bolt_kill") );
