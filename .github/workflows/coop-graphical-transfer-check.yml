@@ -1,0 +1,25 @@
+name: Native graphical transfer regression
+on:
+  push:
+    branches: [coop/ci-transfer]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  two-seat-transfer:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Native server and separate graphical client classpaths
+        run: bash ./gradlew :core:verifyMessageEncoding :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Two actual graphical seats including inventory menu physical transfer
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt
+      - name: Scope
+        run: echo "D1 real desktop smoke only; no Android, no complete playthrough, no deployment."

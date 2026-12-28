@@ -13,6 +13,9 @@ import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Gizmo;
+import com.watabou.noosa.Group;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeItems;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.utils.FileUtils;
@@ -24,6 +27,8 @@ import java.nio.file.*;
 import java.util.HashSet;
 import java.util.TreeSet;
 import java.util.TreeMap;
+import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Map;
 
 /** A real LWJGL render context and the shipping co-op scene. Each seat is a
@@ -55,13 +60,77 @@ public final class CoopGraphicalSeatSmoke {
         for(int i=4;i+3<pixels.length;i+=64)if(pixels[i]!=pixels[0]||pixels[i+1]!=pixels[1]||pixels[i+2]!=pixels[2])return true;
         return false;
     }
-    static RedButton button(CoopNativeScene scene,String label){
+    static JsonValue heapAt(JsonValue f,int cell){
+        for(JsonValue h:f.get("heaps"))if(h.getInt("cell")==cell)return h;
+        return null;
+    }
+    static boolean near(int a,int b,int w){return a!=b&&Math.abs(a%w-b%w)<=1&&Math.abs(a/w-b/w)<=1;}
+    static boolean safe(JsonValue f,int c){
+        int t=f.get("terrain").getInt(c);
+        if(f.getString("renderFov").charAt(c)!='1'||(t!=Terrain.EMPTY&&t!=Terrain.EMPTY_DECO
+                &&t!=Terrain.GRASS&&t!=Terrain.HIGH_GRASS&&t!=Terrain.EMPTY_SP&&t!=Terrain.EMBERS))return false;
+        JsonValue hazards=f.get("hazards");
+        for(int i=0;i<hazards.size;i+=2)if(hazards.getInt(i)==c)return false;
+        for(JsonValue e:f.get("entities"))if(e.getInt("cell")==c)return false;
+        return true;
+    }
+    static int emptyStep(JsonValue f,int slot){
+        int pos=hero(f,slot).getInt("cell"),w=f.getInt("width"),h=f.getInt("height");
+        for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+            int x=pos%w+dx,y=pos/w+dy,c=x+y*w;
+            if(x>0&&x<w-1&&y>0&&y<h-1&&safe(f,c)&&heapAt(f,c)==null)return c;
+        }
+        throw new AssertionError("no safe empty transfer step");
+    }
+    // Route only through disclosed, safe native tiles. No teleport, map edit,
+    // enemy removal or level injection; all steps use the scene tap handler.
+    static int approach(JsonValue f,int slot,int target){
+        int start=hero(f,slot).getInt("cell"),w=f.getInt("width"),h=f.getInt("height");
+        int[] first=new int[w*h];Arrays.fill(first,-1);first[start]=start;
+        ArrayDeque<Integer> queue=new ArrayDeque<>();queue.add(start);
+        while(!queue.isEmpty()){
+            int p=queue.remove();
+            if(near(p,target,w))return first[p];
+            for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                int x=p%w+dx,y=p/w+dy,c=x+y*w;
+                if(x<=0||x>=w-1||y<=0||y>=h-1||first[c]>=0||!safe(f,c))continue;
+                first[c]=p==start?c:first[p];queue.add(c);
+            }
+        }
+        throw new AssertionError("no visible walkable path adjacent to teammate");
+    }
+    static RedButton button(Group scene,String label){
         for(Gizmo g:scene.members)if(g instanceof RedButton&&label.equals(((RedButton)g).text()))return (RedButton)g;
         throw new AssertionError("missing live button "+label);
     }
     static void gesture(RedButton b,String name)throws Exception{
         Method method=b.getClass().getDeclaredMethod(name);
         method.setAccessible(true);method.invoke(b);
+    }
+    static <T extends Gizmo> T window(CoopNativeScene scene,Class<T> type){
+        T found=null;for(Gizmo g:scene.members)if(type.isInstance(g))found=type.cast(g);
+        check(found!=null,"missing live "+type.getSimpleName());return found;
+    }
+    static void dropRation(CoopNativeScene scene,JsonValue f)throws Exception{
+        int idx=-1,ordinal=0;
+        for(JsonValue item:f.get("inventory")){
+            if(item.getBoolean("eatAllowed")&&item.getBoolean("dropAllowed")){idx=ordinal;break;}
+            ordinal++;
+        }
+        check(idx>=0,"owned ration can be physically dropped");
+        gesture(button(scene,"背包"),"onClick");
+        for(int i=0;i<idx/4;i++)gesture(button(window(scene,WndCoopNativeItems.class),"下一页"),"onClick");
+        WndCoopNativeItems inventory=window(scene,WndCoopNativeItems.class);
+        RedButton row=null;int left=idx%4;
+        for(Gizmo g:inventory.members)if(g instanceof RedButton&&"操作".equals(((RedButton)g).text())&&left--==0){row=(RedButton)g;break;}
+        check(row!=null,"actual paginated inventory item button");
+        gesture(row,"onClick");
+        WndOptions options=window(scene,WndOptions.class);
+        Button[] choices=options.agentMinCliOptionButtons();
+        for(int i=0;i<choices.length;i++)if("丢弃 1 件".equals(choices[i].agentMinControlText())){
+            check(options.agentMinSelectOption(i),"drop one actual menu option");return;
+        }
+        throw new AssertionError("no drop-one option");
     }
     static int food(JsonValue f){
         int q=0;for(JsonValue i:f.get("inventory"))if(i.getBoolean("eatAllowed"))q+=i.getInt("quantity");
@@ -118,6 +187,18 @@ public final class CoopGraphicalSeatSmoke {
             String stream,preDisconnectInventory;
             boolean ate=false,held=false,released=false,waited=false,cut=false,rejoining=false;
             RedButton heldWait;
+            int dropCell=-1,dropHandle=-1,foodBeforeTransfer=-1,roundGold=-1;
+            boolean dropSent=false,vacateSent=false,collectSent=false,pickSent=false;
+            void result(CoopNativeScene s,JsonValue f)throws Exception{
+                CoopNativeClient c=(CoopNativeClient)client.get(s);
+                if(c.rttMillis()<0)return;
+                check(rendered(),"rendered framebuffer after reconnect and transfer");
+                String result=f.getString("stream")+" "+cells(f)+" "+slot+" "+f.getLong("revision")+" "+c.rttMillis();
+                mark("seat-final",result);
+                java.nio.file.Files.move(root.resolve("seat-final-"+slot),root.resolve("seat-"+slot+".done"),StandardCopyOption.ATOMIC_MOVE);
+                complete=true;
+                System.out.println("PASS rendered seat "+slot+": private inventory, food recovery and partner movement, held/released wait, pause and reconnect, physical ration transfer");
+            }
             void mark(String p,String value)throws Exception{marker(root,p+"-"+slot,value);}
             boolean both(String p){return CoopGraphicalSeatSmoke.both(root,p);}
             void same(String p)throws Exception{
@@ -251,17 +332,80 @@ public final class CoopGraphicalSeatSmoke {
                         same("rejoined");
                         if(hero(f,afterReconnectSlot).getInt("cell")!=preDisconnectCells[afterReconnectSlot]){
                             if(slot==afterReconnectSlot)check(hero(f,slot).getInt("cell")==afterReconnectTarget,"post-rejoin fresh map input");
-                            CoopNativeClient c=(CoopNativeClient)client.get(s);
-                            if(c.rttMillis()<0)return;
-                            check(rendered(),"rendered framebuffer after reconnect");
-                            String result=f.getString("stream")+" "+cells(f)+" "+slot+" "+f.getLong("revision")+" "+c.rttMillis();
-                            mark("seat-final",result);
-                            java.nio.file.Files.move(root.resolve("seat-final-"+slot),root.resolve("seat-"+slot+".done"),StandardCopyOption.ATOMIC_MOVE);
-                            complete=true;
-                            System.out.println("PASS rendered seat "+slot+": private inventory, food recovery and partner movement, held/released wait, pause and reconnect");
+                            mark("postmove",cells(f));
+                            phase=11;
                         }else if(slot==afterReconnectSlot&&afterReconnectTarget<0&&readyToAct(s,f)){
                             afterReconnectTarget=safeStep(f,slot);tap.invoke(s,afterReconnectTarget);
                         }
+                        return;
+                    case 11:
+                        if(!both("postmove"))return;
+                        same("postmove");
+                        int here=partner.getInt("cell"),there=eater.getInt("cell"),width=f.getInt("width");
+                        if(heapAt(f,here)==null&&near(there,here,width)){
+                            dropCell=here;foodBeforeTransfer=food(f);roundGold=f.getInt("gold");
+                            check(slot==0||foodBeforeTransfer>=1,"giver still owns a native ration");
+                            mark("transfer-ready",cells(f)+" "+dropCell+" "+roundGold);
+                            phase=12;
+                        }else if(readyToAct(s,f)){
+                            if(heapAt(f,here)!=null){
+                                if(slot==1)tap.invoke(s,emptyStep(f,slot));else gesture(button(s,"等待"),"onClick");
+                            }else if(slot==0)tap.invoke(s,approach(f,slot,here));
+                            else gesture(button(s,"等待"),"onClick");
+                        }
+                        return;
+                    case 12:
+                        if(!both("transfer-ready"))return;
+                        same("transfer-ready");
+                        JsonValue dropped=heapAt(f,dropCell);
+                        if(dropped!=null){
+                            dropHandle=dropped.getInt("itemHandle");
+                            check(dropHandle>0&&dropped.getInt("itemQuantity")==1
+                                    &&food(f)==foodBeforeTransfer-(slot==1?1:0),"actual drop: one physical unit and debit only from giver");
+                            mark("dropped",dropCell+" "+dropHandle);
+                            phase=13;
+                        }else if(readyToAct(s,f)){
+                            if(slot==1&&!dropSent){dropSent=true;dropRation(s,f);}
+                            else if(slot==0)gesture(button(s,"等待"),"onClick");
+                        }
+                        return;
+                    case 13:
+                        if(!both("dropped"))return;
+                        same("dropped");
+                        check(heapAt(f,dropCell)!=null&&heapAt(f,dropCell).getInt("itemHandle")==dropHandle,"world item persists until pickup");
+                        if(partner.getInt("cell")!=dropCell){
+                            mark("vacated",cells(f));phase=14;
+                        }else if(readyToAct(s,f)){
+                            if(slot==1&&!vacateSent){vacateSent=true;tap.invoke(s,emptyStep(f,slot));}
+                            else if(slot==0)gesture(button(s,"等待"),"onClick");
+                        }
+                        return;
+                    case 14:
+                        if(!both("vacated"))return;
+                        same("vacated");
+                        if(eater.getInt("cell")==dropCell){
+                            mark("occupied",cells(f));phase=15;
+                        }else if(readyToAct(s,f)){
+                            if(slot==0&&!collectSent){collectSent=true;tap.invoke(s,dropCell);}
+                            else if(slot==1)gesture(button(s,"等待"),"onClick");
+                        }
+                        return;
+                    case 15:
+                        if(!both("occupied"))return;
+                        same("occupied");
+                        if(heapAt(f,dropCell)==null){
+                            check(food(f)==foodBeforeTransfer+(slot==0?1:-1)&&f.getInt("gold")==roundGold,
+                                    "physical transfer credits recipient once, charges giver once, no gold minted");
+                            mark("transferred",cells(f)+" "+roundGold);
+                            phase=16;
+                        }else if(readyToAct(s,f)){
+                            if(slot==0&&!pickSent){pickSent=true;gesture(button(s,"拾取"),"onClick");}
+                            else if(slot==1)gesture(button(s,"等待"),"onClick");
+                        }
+                        return;
+                    case 16:
+                        if(!both("transferred"))return;
+                        same("transferred");result(s,f);
                 }
             }
             @Override public void create(){

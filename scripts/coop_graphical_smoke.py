@@ -97,7 +97,7 @@ def main():
             for p in seats:
                 if p.wait(timeout=15)!=0:
                     raise RuntimeError("Graphical JVM failed on shutdown")
-            print("PASS two independent desktop GL windows: shared D1, map taps, private inventories, food recovery, partner movement, personal hold/release, reconnect, RTT, real rendered sprites")
+            print("PASS two independent desktop GL windows: shared D1, map taps, private inventories, food recovery, partner movement, personal hold/release, reconnect, actual inventory drop and teammate pickup, RTT, real rendered sprites")
             print("Scope: scripted first-floor graphical smoke, not complete human or Android acceptance.")
         except BaseException:
             for log in logs:
