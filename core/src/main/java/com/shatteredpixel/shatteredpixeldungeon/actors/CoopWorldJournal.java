@@ -174,7 +174,7 @@ public final class CoopWorldJournal {
         public final List<CoopShopBook.OfferView> shopOffers;
         public final List<CoopShopBook.SaleView> shopSales;
         public final List<HeapView> visibleHeaps;
-        private final int[] terrain, hazards;
+        private final int[] terrain, hazards, plants;
         private final boolean[] personal, team, renderFov;
         private Frame(String stream, long revision, int slot, Level level, Event event,
                       CoopParty party, CoopFloorDriver driver, int[] known,
@@ -191,6 +191,7 @@ public final class CoopWorldJournal {
             cameraTargetId = party.heroes()[cameraSlot].id();
             renderFov = party.heroes()[cameraSlot].fieldOfView.clone();
             hazards = visibleHazards(level,renderFov);
+            plants=visiblePlants(level,renderFov);
             ashCredits = party.ledger().seals(); gold = Dungeon.gold;
             recallPrice = CoopResurrectionLedger.priceAt(depth);
             ironKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey(depth));
@@ -215,6 +216,8 @@ public final class CoopWorldJournal {
         public int[] terrain() { return terrain.clone(); }
         /** Flat [cell, bitmask] pairs, only in this recipient’s current render FOV. */
         public int[] hazards() { return hazards.clone(); }
+        /** Flat [cell, native plant sprite index] pairs in current recipient vision. */
+        public int[] plants(){return plants.clone();}
         public boolean[] personalFov() { return personal.clone(); }
         public boolean[] teamFov() { return team.clone(); }
         public boolean[] renderFov() { return renderFov.clone(); }
@@ -251,6 +254,16 @@ public final class CoopWorldJournal {
     }
 
     /** Native environmental state; no invisible gas or fire cells leave the authority. */
+    static int[] visiblePlants(Level level,boolean[] fov){
+        int[] result=new int[level.plants.valueList().size()*2];int n=0;
+        for(com.shatteredpixel.shatteredpixeldungeon.plants.Plant plant:level.plants.valueList()){
+            if(plant.pos>=0&&plant.pos<fov.length&&fov[plant.pos]){
+                result[n++]=plant.pos;result[n++]=plant.image;
+            }
+        }
+        return Arrays.copyOf(result,n);
+    }
+
     static int[] visibleHazards(Level level,boolean[] fov) {
         int[] masks=new int[level.length()];
         for(Blob blob:level.blobs.values()){

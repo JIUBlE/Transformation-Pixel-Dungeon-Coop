@@ -35,6 +35,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.returnboss.Blacksmit
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretRoom;
@@ -105,6 +106,8 @@ public class ScrollOfTeleportation extends Scroll {
 
 	public static boolean teleportChar( Char ch, Class source ) {
 		if (WarCommander.protects(ch)) return false;
+        if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null)
+            return teleportForCoop(ch,source);
 
 		if (!(Dungeon.level instanceof RegularLevel)){
 			return teleportInNonRegularLevel( ch, false );
@@ -223,6 +226,34 @@ public class ScrollOfTeleportation extends Scroll {
 
 	//teleports to a random pathable location on the floor
 	//prefers not seen(optional) > not visible > visible
+    private static boolean teleportForCoop(Char ch, Class source) {
+        if(Char.hasProp(ch,Char.Property.IMMOVABLE)||ch.isImmune(source)||blocksBlacksmithTeleport(ch))return false;
+        Level level=Dungeon.level;
+        boolean[] passable=Char.hasProp(ch,Char.Property.LARGE)?BArray.and(level.passable,level.openSpace,null):level.passable;
+        boolean regular=level instanceof RegularLevel;
+        if(!regular)PathFinder.buildDistanceMap(ch.pos,passable);
+        ArrayList<Integer> candidates=new ArrayList<>(), unseen=new ArrayList<>();
+        for(int i=0;i<level.length();i++){
+            if(!level.insideMap(i)||!passable[i]||level.pit[i]||level.secret[i]||Actor.findChar(i)!=null
+                    ||level.traps.get(i)!=null||level.plants.get(i)!=null||i==level.entrance()||i==level.exit()
+                    ||(!regular&&PathFinder.distance[i]==Integer.MAX_VALUE))continue;
+            int terrain=level.map[i];
+            if(terrain!=Terrain.EMPTY&&terrain!=Terrain.EMPTY_DECO&&terrain!=Terrain.GRASS&&terrain!=Terrain.EMBERS)continue;
+            if(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(i,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire.class)>0)continue;
+            candidates.add(i);
+            if(ch.fieldOfView==null||!ch.fieldOfView[i])unseen.add(i);
+        }
+        if(candidates.isEmpty())return false;
+        int destination=Random.element(unseen.isEmpty()?candidates:unseen);
+        ch.move(destination,false);
+        if(ch.pos!=destination)return false;
+        Buff.detach(ch,Roots.class);
+        if(ch instanceof Hero)((Hero)ch).interrupt();
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().refreshVision();
+        return true;
+    }
+
 	private static boolean teleportInNonRegularLevel(Char ch, boolean preferNotSeen ){
 
 		if (Char.hasProp(ch, Char.Property.IMMOVABLE)){

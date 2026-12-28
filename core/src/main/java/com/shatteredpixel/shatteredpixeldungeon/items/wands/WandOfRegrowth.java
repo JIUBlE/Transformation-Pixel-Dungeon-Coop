@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Doom;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots;
@@ -91,6 +92,8 @@ public class WandOfRegrowth extends Wand {
 		}
 	}
 
+	@Override protected int[] coopCastTrace(Ballistica shot){return coopConeTrace(cone);}
+
 	@Override
 	public void onZap(Ballistica bolt) {
 
@@ -113,7 +116,7 @@ public class WandOfRegrowth extends Wand {
 				i.remove();
 			} else if (Char.hasProp(Actor.findChar(cell), Char.Property.IMMOVABLE)) {
 				i.remove();
-			} else if (Dungeon.level.plants.get(cell) != null){
+			} else if (Dungeon.level.plants.get(cell) != null || (cooperativePhysicalCast() && Dungeon.level.traps.get(cell) != null)){
 				i.remove();
 			} else {
 				if (terr != Terrain.HIGH_GRASS && terr != Terrain.FURROWED_GRASS) {
@@ -121,7 +124,7 @@ public class WandOfRegrowth extends Wand {
 					GameScene.updateMap( cell );
 				}
 				Char ch = Actor.findChar(cell);
-				if (ch != null && !ch.rejectsAttackDelivery(caster())){
+				if (ch != null && !ch.rejectsAttackDelivery(caster()) && (!cooperativePhysicalCast() || Actor.isHostile(caster(),ch))){
 					if (ch instanceof DwarfKing){
 						Statistics.qualifiedForBossChallengeBadge = false;
 					}
@@ -136,6 +139,7 @@ public class WandOfRegrowth extends Wand {
 		if (chargesPerCast() >= 3){
 			Lotus l = new Lotus();
 			l.setLevel(buffedLvl());
+            if (cooperativePhysicalCast()) l.ownerCasterId = caster().id();
 			if (cells.contains(target) && Actor.findChar(target) == null){
 				cells.remove((Integer)target);
 				l.pos = target;
@@ -169,15 +173,21 @@ public class WandOfRegrowth extends Wand {
 			}
 		}
 
-		if (!cells.isEmpty() && Random.Float() > furrowedChance &&
+		// Plant placement is separate from grass placement. In cooperation occupied
+        // tiles retain grass, so a growth cast cannot immediately trigger a seed on an ally.
+        ArrayList<Integer> plantCells = cooperativePhysicalCast() ? new ArrayList<>(cells) : cells;
+        if (cooperativePhysicalCast()) plantCells.removeIf(cell -> Actor.findChar(cell)!=null);
+        if (!plantCells.isEmpty() && Random.Float() > furrowedChance &&
 				(Random.Int(6) < chrgUsed)){ // 16%/33%/50% chance to spawn a seed pod or dewcatcher
-			int cell = cells.remove(0);
+			int cell = plantCells.remove(0);
+            if (cooperativePhysicalCast()) cells.remove((Integer)cell);
 			Dungeon.level.plant( Random.Int(2) == 0 ? new Seedpod.Seed() : new Dewcatcher.Seed(), cell);
 		}
 
-		if (!cells.isEmpty() && Random.Float() > furrowedChance &&
+		if (!plantCells.isEmpty() && Random.Float() > furrowedChance &&
 				(Random.Int(3) < chrgUsed)){ // 33%/66%/100% chance to spawn a plant
-			int cell = cells.remove(0);
+			int cell = plantCells.remove(0);
+            if (cooperativePhysicalCast()) cells.remove((Integer)cell);
 			Dungeon.level.plant((Plant.Seed) Generator.randomUsingDefaults(Generator.Category.SEED), cell);
 		}
 
@@ -298,7 +308,7 @@ public class WandOfRegrowth extends Wand {
 	public String statsDesc() {
 		String desc = Messages.get(this, "stats_desc", chargesPerCast());
 		if (isIdentified()){
-			int chargeLeft = chargeLimit(Dungeon.hero.lvl) - totChrgUsed;
+			int chargeLeft = chargeLimit(effectOwner()==null?1:effectOwner().lvl) - totChrgUsed;
 			if (chargeLeft < 10000) desc += " " + Messages.get(this, "degradation", Math.max(chargeLeft, 0));
 		}
 		return desc;
@@ -314,7 +324,7 @@ public class WandOfRegrowth extends Wand {
 		if (level >= 10){
 			return "∞";
 		} else {
-			return Integer.toString(chargeLimit(Dungeon.hero.lvl, level));
+			return Integer.toString(chargeLimit(effectOwner()==null?1:effectOwner().lvl, level));
 		}
 	}
 
@@ -370,9 +380,9 @@ public class WandOfRegrowth extends Wand {
 			for (int i = 0; i < nDrops && !candidates.isEmpty(); i++){
 				Integer c = Random.element(candidates);
 				if (Dungeon.level.heaps.get(c) == null) {
-					Dungeon.level.drop(new Dewdrop(), c).sprite.drop(pos);
+					Dungeon.level.dropAndAnimate(new Dewdrop(), c, pos);
 				} else {
-					Dungeon.level.drop(new Dewdrop(), c).sprite.drop(c);
+					Dungeon.level.dropAndAnimate(new Dewdrop(), c, c);
 				}
 				candidates.remove(c);
 			}
@@ -409,7 +419,7 @@ public class WandOfRegrowth extends Wand {
 
 			for (int i = 0; i < nSeeds && !candidates.isEmpty(); i++){
 				Integer c = Random.element(candidates);
-				Dungeon.level.drop(Generator.randomUsingDefaults(Generator.Category.SEED), c).sprite.drop(pos);
+				Dungeon.level.dropAndAnimate(Generator.randomUsingDefaults(Generator.Category.SEED), c, pos);
 				candidates.remove(c);
 			}
 
@@ -424,7 +434,13 @@ public class WandOfRegrowth extends Wand {
 
 	}
 
-	public static class Lotus extends NPC {
+	public static class Lotus extends NPC implements CoopParty.OwnedSummon {
+        private int ownerCasterId;
+        @Override public Char summonOwner() {
+            if (ownerCasterId==0) return CoopParty.active()==null ? Dungeon.hero : null;
+            Actor actor=Actor.findById(ownerCasterId);
+            return actor instanceof Hero ? (Hero)actor : null;
+        }
 
 		{
 			alignment = Alignment.NEUTRAL;
@@ -462,7 +478,7 @@ public class WandOfRegrowth extends Wand {
 
 			if (--HP <= 0){
 				destroy();
-				sprite.die();
+				if(sprite!=null)sprite.die();
 			}
 
 			return true;
@@ -510,12 +526,14 @@ public class WandOfRegrowth extends Wand {
 		public void storeInBundle(Bundle bundle) {
 			super.storeInBundle(bundle);
 			bundle.put(WAND_LVL, wandLvl);
+            bundle.put("ownerCasterId",ownerCasterId);
 		}
 
 		@Override
 		public void restoreFromBundle(Bundle bundle) {
 			super.restoreFromBundle(bundle);
 			wandLvl = bundle.getInt(WAND_LVL);
+            ownerCasterId=bundle.getInt("ownerCasterId");
 		}
 	}
 

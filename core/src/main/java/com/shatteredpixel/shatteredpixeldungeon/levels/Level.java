@@ -1903,20 +1903,21 @@ public abstract class Level implements Bundlable {
 				}
 			}
 
-			if ( (map[ch.pos] == Terrain.GRASS || map[ch.pos] == Terrain.EMBERS)
-					&& ch == Dungeon.hero && Dungeon.hero.hasTalent(Talent.REJUVENATING_STEPS)
+			Hero stepOwner=CoopParty.active()==null?(ch==Dungeon.hero?Dungeon.hero:null):ch instanceof Hero&&CoopParty.active().contains(ch)?(Hero)ch:null;
+            if ( (map[ch.pos] == Terrain.GRASS || map[ch.pos] == Terrain.EMBERS)
+					&& stepOwner != null && stepOwner.hasTalent(Talent.REJUVENATING_STEPS)
 					&& ch.buff(Talent.RejuvenatingStepsCooldown.class) == null){
 
-				if (!Regeneration.regenOn()){
+				if (!Regeneration.regenOn(stepOwner)){
 					set(ch.pos, Terrain.FURROWED_GRASS);
 				} else if (ch.buff(Talent.RejuvenatingStepsFurrow.class) != null && ch.buff(Talent.RejuvenatingStepsFurrow.class).count() >= 200) {
 					set(ch.pos, Terrain.FURROWED_GRASS);
 				} else {
 					set(ch.pos, Terrain.HIGH_GRASS);
-					Buff.count(ch, Talent.RejuvenatingStepsFurrow.class, 3 - Dungeon.hero.pointsInTalent(Talent.REJUVENATING_STEPS));
+					Buff.count(ch, Talent.RejuvenatingStepsFurrow.class, 3 - stepOwner.pointsInTalent(Talent.REJUVENATING_STEPS));
 				}
 				GameScene.updateMap(ch.pos);
-				Buff.affect(ch, Talent.RejuvenatingStepsCooldown.class, 15f - 5f*Dungeon.hero.pointsInTalent(Talent.REJUVENATING_STEPS));
+				Buff.affect(ch, Talent.RejuvenatingStepsCooldown.class, 15f - 5f*stepOwner.pointsInTalent(Talent.REJUVENATING_STEPS));
 			}
 			
 			if (pit[ch.pos]){
@@ -1994,11 +1995,9 @@ public abstract class Level implements Bundlable {
 			break;
 		}
 
-		TimekeepersHourglass.timeFreeze timeFreeze =
-				Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
-
-		Swiftthistle.TimeBubble bubble =
-				Dungeon.hero.buff(Swiftthistle.TimeBubble.class);
+		Char pressure = CoopParty.active()==null?Dungeon.hero:Actor.findChar(cell);
+        TimekeepersHourglass.timeFreeze timeFreeze = pressure==null?null:pressure.buff(TimekeepersHourglass.timeFreeze.class);
+        Swiftthistle.TimeBubble bubble = pressure==null?null:pressure.buff(Swiftthistle.TimeBubble.class);
 
 		if (trap != null) {
 			if (bubble != null){
@@ -2012,8 +2011,8 @@ public abstract class Level implements Bundlable {
 				timeFreeze.setDelayedPress(cell);
 				
 			} else {
-				if (Dungeon.hero.pos == cell) {
-					Dungeon.hero.interrupt();
+				if (pressure instanceof Hero && pressure.pos == cell) {
+					((Hero)pressure).interrupt();
 				}
 				trap.trigger();
 
@@ -2379,11 +2378,10 @@ public abstract class Level implements Bundlable {
 
 			boolean[] primordialSight = null;
 			for (Mob m : mobs){
-				if (party != null && m instanceof WandOfWarding.Ward) {
-                    WandOfWarding.Ward ward=(WandOfWarding.Ward)m;
-                    if(ward.summonOwner()==c && ward.isAlive() && insideMap(ward.pos)){
+				if (party != null && (m instanceof WandOfWarding.Ward || m instanceof WandOfRegrowth.Lotus)) {
+                    if(((CoopParty.OwnedSummon)m).summonOwner()==c && m.isAlive() && insideMap(m.pos)){
                         boolean[] wardSight=new boolean[length()];
-                        updateNativeFieldOfView(ward,wardSight);
+                        updateNativeFieldOfView(m,wardSight);
                         BArray.or(personalMindFov,wardSight,personalMindFov);
                     }
                     continue;

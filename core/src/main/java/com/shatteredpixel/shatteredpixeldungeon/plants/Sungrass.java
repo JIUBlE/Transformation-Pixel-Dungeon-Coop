@@ -64,7 +64,7 @@ public class Sungrass extends Plant {
 			}
 		}
 		
-		if (Dungeon.level.heroFOV[pos]) {
+		if (hasPlantVisuals() && Dungeon.level.heroFOV[pos]) {
 			CellEmitter.get( pos ).start( ShaftParticle.FACTORY, 0.2f, 3 );
 		}
 	}
@@ -102,8 +102,9 @@ public class Sungrass extends Plant {
 			
 			//for the hero, full heal takes ~50/93/111/120 turns at levels 1/10/20/30
 
-			if(hero != null && hero.hasTalent(Talent.EFFICIENT_HEALING)){
-				partialHeal += 1+0.5f*hero.pointsInTalent(Talent.EFFICIENT_HEALING);
+			Hero recipient = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?hero:target instanceof Hero?(Hero)target:null;
+            if(recipient != null && recipient.hasTalent(Talent.EFFICIENT_HEALING)){
+				partialHeal += 1+0.5f*recipient.pointsInTalent(Talent.EFFICIENT_HEALING);
 			}else{
 				partialHeal += (40 + target.HT)/150f;
 			}

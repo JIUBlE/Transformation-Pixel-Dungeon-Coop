@@ -30,6 +30,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
@@ -86,10 +87,12 @@ public class HighGrass {
 		if (freezeTrample) return;
 		
 		Char ch = Actor.findChar(pos);
+        CoopParty party=CoopParty.active();
+        Hero owner=party==null?hero:ch instanceof Hero&&party.contains(ch)?(Hero)ch:null;
 		
 		if (level.map[pos] == Terrain.FURROWED_GRASS){
 			if (ch instanceof Hero && (((Hero) ch).heroClass == HeroClass.HUNTRESS
-					|| (hero != null && hero.subClass.is(HeroSubClass.WARDEN)))){
+					|| (owner != null && owner.subClass.is(HeroSubClass.WARDEN)))){
 				//Do nothing
 				freezeTrample = true;
 			} else {
@@ -100,10 +103,10 @@ public class HighGrass {
 			if (level instanceof TowerLevel && level.feeling == Feeling.THORNS && ch != null) {
 				Buff.affect(ch, Bleeding.class).set(Random.IntRange(3, 5));
 			}
-			if(hero != null && hero.pointsNegative(Talent.THORNS_SPRANG)>Random.Int(10) && ch instanceof Hero){
+			if(owner != null && owner.pointsNegative(Talent.THORNS_SPRANG)>Random.Int(10) && ch instanceof Hero){
 				Buff.affect(ch, Bleeding.class).set(1);
 			}
-			if(hero != null && hero.pointsNegative(Talent.GRASS_MOB)>Random.Int(10)){
+			if(owner != null && owner.pointsNegative(Talent.GRASS_MOB)>Random.Int(10)){
 				ArrayList<Integer> respawnPoints = new ArrayList<>();
 				for (int i = 0; i < PathFinder.NEIGHBOURS9.length; i++) {
 					int p = pos + PathFinder.NEIGHBOURS9[i];
@@ -111,27 +114,37 @@ public class HighGrass {
 						respawnPoints.add( p );
 					}
 				}
-				int index = Random.index( respawnPoints );
-				if(Actor.findChar( index) == null){
+				if(party!=null){
+                    respawnPoints.removeIf(c->!level.insideMap(c)||level.pit[c]||level.traps.get(c)!=null
+                            ||level.plants.get(c)!=null||level.getTransition(c)!=null);
+                    if(!respawnPoints.isEmpty()){
+                        RotLasher mob=new RotLasher();
+                        mob.pos=Random.element(respawnPoints);
+                        GameScene.add(mob);
+                        if(Actor.findById(mob.id())!=mob)Actor.add(mob);
+                    }
+                } else if(!respawnPoints.isEmpty()){
+                    int index = Random.index(respawnPoints);
+                    if(Actor.findChar(index)==null){
 					RotLasher mob = new RotLasher();
 					GameScene.add( mob );
 					ScrollOfTeleportation.appear( mob, respawnPoints.get( index ) );
-
+                    }
 				}
 
 
 
 			}
 			if ((ch instanceof Hero && ((Hero) ch).heroClass == HeroClass.HUNTRESS)
-					|| (hero != null && hero.subClass.is(HeroSubClass.WARDEN))){
+					|| (owner != null && owner.subClass.is(HeroSubClass.WARDEN))){
 				Level.set(pos, Terrain.FURROWED_GRASS);
 				freezeTrample = true;
 			} else {
 				Level.set(pos, Terrain.GRASS);
-				if(ch instanceof Mob && hero != null && hero.pointsInTalent(Talent.WAKE_SNAKE)>Random.Int(10)){
+				if(ch instanceof Mob && owner != null && owner.pointsInTalent(Talent.WAKE_SNAKE)>Random.Int(10)){
 					Snake mob=new Snake();
 					GameScene.add( mob );
-					AllyBuff.affectAndLoot(mob, hero, Corruption.class);
+					AllyBuff.affectAndLoot(mob, owner, Corruption.class);
 					ScrollOfTeleportation.appear( mob, pos );
 
 
@@ -190,17 +203,17 @@ public class HighGrass {
 				// Seed, scales from 1/25 to 1/9
 				float lootChance = 1/(25f - naturalismLevel*4f);
 				if (VaultLevel.isActive()) lootChance /= 3;
-				if(naturalismLevel>0 && hero != null && hero.hasTalent(Talent.JOURNEY_NATURE)){
+				if(naturalismLevel>0 && owner != null && owner.hasTalent(Talent.JOURNEY_NATURE)){
 					lootChance*=1.5f;
 				}
 
 				// absolute max drop rate is ~1/6.5 with footwear of nature, ~1/18 without
-				lootChance *= PetrifiedSeed.grassLootMultiplier();
+				lootChance *= party==null?PetrifiedSeed.grassLootMultiplier():PetrifiedSeed.grassLootMultiplier(owner);
 				if(Dungeon.isChallenged(Challenges.NO_HERBALISM) && Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT)){
 					lootChance *= 0.5f;
 				}
 
-				float stoneChance = PetrifiedSeed.stoneInsteadOfSeedChance();
+				float stoneChance = party==null?PetrifiedSeed.stoneInsteadOfSeedChance():PetrifiedSeed.stoneInsteadOfSeedChance(owner);
 				if (level instanceof TowerLevel && level.feeling == Feeling.THORNS) {
 					// Boost seeds only, preserving the trinket's absolute runestone drop chance.
 					float multiplier = stoneChance + (1 - stoneChance) * 2.5f;
@@ -236,7 +249,7 @@ public class HighGrass {
 		
 		freezeTrample = false;
 
-		if (ShatteredPixelDungeon.scene() instanceof GameScene) {
+		if (com.watabou.noosa.Game.instance!=null && ShatteredPixelDungeon.scene() instanceof GameScene) {
 			GameScene.updateMap(pos);
 
 			CellEmitter.get(pos).burst(LeafParticle.LEVEL_SPECIFIC, 4);

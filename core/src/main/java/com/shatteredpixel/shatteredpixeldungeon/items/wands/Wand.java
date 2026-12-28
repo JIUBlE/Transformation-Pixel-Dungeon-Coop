@@ -471,7 +471,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
                     || getClass() == WandOfTransfusion.class || getClass() == WandOfDisintegration.class
                     || getClass() == WandOfCorrosion.class || getClass() == WandOfCorruption.class
                     || getClass() == WandOfWarding.class || getClass() == WandOfLivingEarth.class
-                    || getClass() == WandOfFireblast.class || getClass() == WandOfCursedFlame.class || getClass() == WandOfBlastWave.class);
+                    || getClass() == WandOfFireblast.class || getClass() == WandOfCursedFlame.class || getClass() == WandOfBlastWave.class || getClass() == WandOfRegrowth.class);
     }
 
     public enum CoopAim { ENEMY, CHARACTER, GROUND }
@@ -480,7 +480,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
     public CoopAim coopAim() {
         if (this instanceof WandOfTransfusion) return CoopAim.CHARACTER;
         if (this instanceof WandOfDisintegration || this instanceof WandOfWarding
-                || this instanceof WandOfLivingEarth || this instanceof WandOfFireblast || this instanceof WandOfCursedFlame || this instanceof WandOfBlastWave) return CoopAim.GROUND;
+                || this instanceof WandOfLivingEarth || this instanceof WandOfFireblast || this instanceof WandOfCursedFlame || this instanceof WandOfBlastWave || this instanceof WandOfRegrowth) return CoopAim.GROUND;
         return CoopAim.ENEMY;
     }
 
@@ -541,11 +541,12 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         if(this instanceof WandOfFireblast)return 0xFFFF8755;
         if(this instanceof WandOfCursedFlame)return 0xFF60F802;
         if(this instanceof WandOfBlastWave)return 0xFFD8B285;
+        if(this instanceof WandOfRegrowth)return 0xFF6ABF66;
         return 0xFFD4E9FF;
     }
 
     private boolean coopAreaCast() {
-        return this instanceof WandOfLightning || this instanceof WandOfDisintegration || this instanceof WandOfCorrosion || this instanceof WandOfFireblast || this instanceof WandOfCursedFlame || this instanceof WandOfBlastWave;
+        return this instanceof WandOfLightning || this instanceof WandOfDisintegration || this instanceof WandOfCorrosion || this instanceof WandOfFireblast || this instanceof WandOfCursedFlame || this instanceof WandOfBlastWave || this instanceof WandOfRegrowth;
     }
 
     public boolean coopCanZap(Hero owner,int target) {
@@ -588,7 +589,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         if(this instanceof WandOfCursedFlame&&victim==null&&!coopSafeSummonCell(target))return false;
         Ballistica shot = new Ballistica(owner.pos,target,collisionProperties(target));
         if (this instanceof WandOfDisintegration) return ((WandOfDisintegration)this).coopReaches(shot,target);
-        if (this instanceof WandOfFireblast) return shot.path.indexOf(target)>0;
+        if (this instanceof WandOfFireblast || this instanceof WandOfRegrowth) return shot.path.indexOf(target)>0;
         if(this instanceof WandOfBlastWave)return shot.collisionPos==target&&((WandOfBlastWave)this).coopBlastAllowed(owner,shot);
         return shot.collisionPos == target;
     }

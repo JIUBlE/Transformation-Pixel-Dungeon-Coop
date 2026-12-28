@@ -291,6 +291,16 @@ public final class CoopNativeScene extends PixelScene {
             if(seen.charAt(at)!='1')im.hardlight(0x585858);
             map.add(im);
         }
+        JsonValue plantData=shown.get("plants");
+        if(plantData!=null&&plantData.size>0){
+            String featureTex=com.shatteredpixel.shatteredpixeldungeon.tiles.EnvironmentVisualProfile.terrainFeaturesTexture(tex);
+            TextureFilm features=new TextureFilm(featureTex,TILE,TILE);
+            for(int i=0;i+1<plantData.size;i+=2){
+                int at=plantData.getInt(i),index=plantData.getInt(i+1);
+                if(!visible(at,w,seen)||index<0||index>=16||features.get(index+7*16)==null)continue;
+                Image im=new Image(featureTex);im.frame(features.get(index+7*16));place(im,at,w);map.add(im);
+            }
+        }
         // Small colored cell markers preserve the authoritative hazard extent;
         // they are purely cosmetic and never run a second blob simulation.
         JsonValue hazardData=shown.get("hazards");

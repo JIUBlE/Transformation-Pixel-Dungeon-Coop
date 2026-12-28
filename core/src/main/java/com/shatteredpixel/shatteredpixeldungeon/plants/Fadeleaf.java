@@ -53,7 +53,7 @@ public class Fadeleaf extends Plant {
 			int returnDepth = Math.max(1, Dungeon.depth - 1);
 			int returnBranch = wardenReturnBranch(Dungeon.branch);
 			
-			if (((Hero) ch).subClass.is(HeroSubClass.WARDEN)
+			if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null && ((Hero) ch).subClass.is(HeroSubClass.WARDEN)
 					&& Dungeon.returnTeleportAllowed()
 					&& Dungeon.returnTeleportLocationAllowed(returnDepth, returnBranch)){
 
@@ -75,7 +75,7 @@ public class Fadeleaf extends Plant {
 
 		}
 		
-		if (Dungeon.level.heroFOV[pos]) {
+		if (hasPlantVisuals() && Dungeon.level.heroFOV[pos]) {
 			CellEmitter.get( pos ).start( Speck.factory( Speck.LIGHT ), 0.2f, 3 );
 		}
 	}

@@ -14,6 +14,11 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCorrosion;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCursedFlame;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedBurning;
@@ -93,6 +98,21 @@ public final class CoopRoomPersistenceSmoke {
                     CoopTransitionSmoke.seq=Math.max(run.party.inputs().lastSequence(0),run.party.inputs().lastSequence(1));
                     CoopTransitionSmoke.clearThreats(run);
                     wandTarget=CoopWandAreaSmoke.blastwave(run,h[1],h[0],true);
+                }
+                WandOfRegrowth.Lotus lotus=null;
+                if("regrowth".equals(scenario)){
+                    CoopTransitionSmoke.seq=Math.max(run.party.inputs().lastSequence(0),run.party.inputs().lastSequence(1));
+                    CoopTransitionSmoke.clearThreats(run);
+                    lotus=CoopWandAreaSmoke.regrowth(run,h[1],h[0]);
+                    // Store a pending pressure on a real native plant at a separate safe cell.
+                    int c=CoopWandAreaSmoke.blastCenter(run);
+                    CoopFirstShopSmoke.moveFixture(run,h[0],c-1);
+                    run.floor.plant(new Swiftthistle.Seed(),c);
+                    CoopFirstShopSmoke.act(run,h[0],Kind.CELL,c);
+                    require(h[0].buff(Swiftthistle.TimeBubble.class)!=null,"native time bubble before checkpoint");
+                    run.floor.plant(new Earthroot.Seed(),c+1);
+                    CoopFirstShopSmoke.act(run,h[0],Kind.CELL,c+1);
+                    require(run.floor.plants.get(c+1) instanceof Earthroot,"delayed native plant before save");
                 }
                 boolean summons="warding".equals(scenario)||"earth".equals(scenario);
                 if(summons){
@@ -205,6 +225,18 @@ public final class CoopRoomPersistenceSmoke {
                     verify.put("wand_target_hp",wandTarget.HP);verify.put("wand_dealt",run.party.combatStats().run(1).dealt);
                     verify.put("wand_recovery",run.driver.journal().snapshot(1).player(1).recoveryEnd);
                 }
+                if(lotus!=null){
+                    Wand wand=h[1].belongings.getItem(WandOfRegrowth.class);
+                    verify.put("lotus",new int[]{lotus.id(),lotus.pos,lotus.HP,lotus.HT});
+                    verify.put("lotus_time",lotus.cooldown());
+                    verify.put("regrowth_charge",wand.curCharges);
+                    verify.put("regrowth_used",wand.snapshotEffectState().regenerationChargesUsed());
+                    verify.put("plants",plantSignature(run));
+                    Swiftthistle.TimeBubble bubble=h[0].buff(Swiftthistle.TimeBubble.class);
+                    verify.put("bubble_id",bubble.id());
+                    verify.put("bubble_time",bubble.remainingTurns());
+                    verify.put("bubble_cell",h[0].pos);
+                }
                 if(summons)for(int i=0;i<2;i++){
                     Char summon="warding".equals(scenario)?CoopWandAreaSmoke.ward(run,h[i]):CoopWandAreaSmoke.guardian(run,h[i]);
                     require(summon!=null&&summon.isAlive(),"summon before checkpoint");
@@ -263,6 +295,18 @@ public final class CoopRoomPersistenceSmoke {
                         WandOfWarding.Ward ward=(WandOfWarding.Ward)summon;
                         require(ward.tier==saved[4]&&ward.totalZaps==saved[5],"restored ward tier and finite attack lifespan");
                     }
+                }
+                if("regrowth".equals(v.getString("scenario"))){
+                    int[] saved=v.getIntArray("lotus");
+                    Char lotus=Actor.findCharById(saved[0]);
+                    Wand wand=h[1].belongings.getItem(WandOfRegrowth.class);
+                    require(lotus instanceof WandOfRegrowth.Lotus&&((WandOfRegrowth.Lotus)lotus).summonOwner()==h[1]
+                            &&lotus.pos==saved[1]&&lotus.HP==saved[2]&&lotus.HT==saved[3]&&lotus.cooldown()==v.getFloat("lotus_time"),"native lotus identity, owner and clock");
+                    require(wand!=null&&wand.curCharges==v.getInt("regrowth_charge")
+                            &&wand.snapshotEffectState().regenerationChargesUsed()==v.getInt("regrowth_used"),"physical regrowth charge and degradation");
+                    require(Arrays.equals(plantSignature(run),v.getStringArray("plants")),"plants survive original level bundle exactly");
+                    Swiftthistle.TimeBubble bubble=h[0].buff(Swiftthistle.TimeBubble.class);
+                    require(bubble!=null&&bubble.id()==v.getInt("bubble_id")&&bubble.remainingTurns()==v.getFloat("bubble_time"),"same personal bubble and clock");
                 }
                 if("corrosion".equals(v.getString("scenario"))){
                     Wand wand=h[1].belongings.getItem(WandOfCorrosion.class);
@@ -338,6 +382,15 @@ public final class CoopRoomPersistenceSmoke {
                     require(run.party.inputs().lastSequence(slot)==v.getLongArray("seq")[slot],"monotonic sequence");
                     run.party.inputs().setConnected(slot,true);
                 }
+                if("regrowth".equals(v.getString("scenario"))){
+                    CoopTransitionSmoke.seq=Math.max(run.party.inputs().lastSequence(0),run.party.inputs().lastSequence(1));
+                    int cell=v.getInt("bubble_cell");
+                    require(run.floor.plants.get(cell) instanceof Earthroot,"pending press remains untriggered");
+                    for(int i=0;i<100&&h[0].buff(Swiftthistle.TimeBubble.class)!=null;i++)CoopWandAreaSmoke.next(run);
+                    require(run.floor.plants.get(cell)==null&&h[0].buff(Earthroot.Armor.class)!=null
+                            &&h[1].buff(Earthroot.Armor.class)==null,"actual deferred press resolves once after restart");
+                    System.out.println("PASS restored owned lotus, physical growth charge, plants and personal deferred pressure");return;
+                }
                 if("corrosion".equals(v.getString("scenario"))){
                     CoopTransitionSmoke.seq=Math.max(run.party.inputs().lastSequence(0),run.party.inputs().lastSequence(1));
                     Char target=Actor.findCharById(v.getInt("wand_target_id"));
@@ -390,6 +443,11 @@ public final class CoopRoomPersistenceSmoke {
                 System.out.println("PASS restored two native heroes, map, wallet, ledger, private quickslots, exact scheduler, sequence and continued play");
             }
         }
+    }
+    private static String[] plantSignature(CoopGeneratedRun run){
+        java.util.ArrayList<String> plants=new java.util.ArrayList<>();
+        for(Plant p:run.floor.plants.valueList())plants.add(p.pos+":"+p.getClass().getName()+":"+p.image);
+        java.util.Collections.sort(plants);return plants.toArray(new String[0]);
     }
     private static void require(boolean ok,String label){if(!ok)throw new AssertionError(label);}
 }

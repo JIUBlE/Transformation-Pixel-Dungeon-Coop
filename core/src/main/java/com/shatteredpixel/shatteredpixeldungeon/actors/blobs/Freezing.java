@@ -161,7 +161,7 @@ public class Freezing extends Blob {
 		}
 		
 		if (Dungeon.level.heroFOV[cell]) {
-			CellEmitter.get( cell ).start( SnowParticle.FACTORY, 0.2f, 6 );
+			if(com.watabou.noosa.Game.instance!=null&&com.watabou.noosa.Game.scene() instanceof GameScene) CellEmitter.get( cell ).start( SnowParticle.FACTORY, 0.2f, 6 );
 			return true;
 		} else {
 			return false;

@@ -93,6 +93,10 @@ public abstract class Plant implements Bundlable {
 		Bestiary.countEncounter(getClass());
 	}
 	
+    protected final boolean hasPlantVisuals() {
+        return CoopParty.active()==null || (com.watabou.noosa.Game.instance!=null
+                && com.watabou.noosa.Game.scene() instanceof GameScene);
+    }
 	public abstract void activate( Char ch );
 	
 	public void wither() { wither(null); }

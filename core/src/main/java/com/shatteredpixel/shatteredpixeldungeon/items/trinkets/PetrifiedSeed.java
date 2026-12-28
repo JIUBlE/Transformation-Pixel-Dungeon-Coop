@@ -53,7 +53,11 @@ public class PetrifiedSeed extends Trinket {
 		return grassLootMultiplier(trinketLevel(PetrifiedSeed.class));
 	}
 
-	public static float grassLootMultiplier( int level ){
+	public static float grassLootMultiplier(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner){
+        return grassLootMultiplier(trinketLevel(owner,PetrifiedSeed.class));
+    }
+
+    public static float grassLootMultiplier( int level ){
 		if (level <= 0){
 			return 1f;
 		} else {
@@ -68,7 +72,11 @@ public class PetrifiedSeed extends Trinket {
 	//when accounting for boosts, we effectively get:
 	//stones: 25/50/75/100%
 	//seeds:  75/58/38/25%
-	public static float stoneInsteadOfSeedChance( int level ){
+	public static float stoneInsteadOfSeedChance(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner){
+        return stoneInsteadOfSeedChance(trinketLevel(owner,PetrifiedSeed.class));
+    }
+
+    public static float stoneInsteadOfSeedChance( int level ){
 		switch (level){
 			default:
 				return 0;

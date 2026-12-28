@@ -595,6 +595,68 @@ public final class CoopWandAreaSmoke {
         long x=r.party.combatStats().run(r.party.slotOf(owner)).dealt-x0,y=r.party.combatStats().run(r.party.slotOf(partner)).dealt-y0;
         check(x>0&&y>0&&x+y==hp-rat.HP,"native guardian melee output for both owners");
     }
+    static WandOfRegrowth.Lotus regrowth(CoopGeneratedRun r, Hero owner, Hero partner) {
+        Wand wand=collect(owner,new WandOfRegrowth(),7);
+        int c=blastCenter(r),width=r.floor.width();
+        CoopFirstShopSmoke.moveFixture(r,owner,c-2);
+        CoopFirstShopSmoke.moveFixture(r,partner,c+width);
+        Rat rat=rat(r,c+1,500,500);
+        CoopFirstShopSmoke.untilDue(r,owner);
+        int charge=wand.curCharges,otherHP=partner.HP;
+        check(charge>=7,"three-charge fixture");
+        zap(r,owner,wand,partner.pos,false);
+        zap(r,owner,wand,c,true);
+        check(wand.curCharges==charge-3&&wand.snapshotEffectState().regenerationChargesUsed()==3,"physical wand degradation");
+        check(rat.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class)!=null&&rat.HP==500,"native root without damage");
+        check(partner.HP==otherHP&&partner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class)==null,"cooperative ally not rooted");
+        WandOfRegrowth.Lotus lotus=null;
+        for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:r.floor.mobs)
+            if(mob instanceof WandOfRegrowth.Lotus&&((WandOfRegrowth.Lotus)mob).summonOwner()==owner)lotus=(WandOfRegrowth.Lotus)mob;
+        check(lotus!=null&&lotus.pos==c&&lotus.HT==46&&Actor.findById(lotus.id())==lotus,"native lotus owner and registered actor");
+        int plants=0,grass=0;
+        for(com.shatteredpixel.shatteredpixeldungeon.plants.Plant plant:r.floor.plants.valueList())if(r.floor.trueDistance(plant.pos,c)<6)plants++;
+        for(int at:r.floor.map)if(at==Terrain.HIGH_GRASS||at==Terrain.FURROWED_GRASS)grass++;
+        check(plants>0&&grass>0,"native plants and grass");
+        int oldHP=lotus.HP;
+        for(int i=0;i<100&&lotus.HP==oldHP;i++)next(r);
+        check(lotus.HP<oldHP&&lotus.HP>0,"native scheduled lifetime");
+        return lotus;
+    }
+    static void plants(CoopGeneratedRun r,Hero owner,Hero partner) {
+        int c=blastCenter(r),width=r.floor.width();
+        CoopFirstShopSmoke.moveFixture(r,owner,c-2);
+        CoopFirstShopSmoke.moveFixture(r,partner,c+2*width);
+        r.floor.plant(new com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.Seed(),c-1);
+        r.floor.plant(new Sungrass.Seed(),c+width);
+        r.party.refreshVision();
+        for(int slot=0;slot<2;slot++){
+            CoopWorldJournal.Frame frame=r.driver.journal().snapshot(slot);
+            int[] pairs=frame.plants();
+            for(int i=0;i<pairs.length;i+=2)check(frame.renderFov()[pairs[i]],"plant is visible to recipient");
+            String wire=com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(frame,false,-1);
+            check(new com.badlogic.gdx.utils.JsonReader().parse(wire).get("plants").size==pairs.length,"native plant projection");
+        }
+        CoopFirstShopSmoke.act(r,owner,Kind.CELL,c-1);
+        check(owner.pos==c-1,"real movement to swiftthistle");
+        com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.TimeBubble bubble=owner.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.TimeBubble.class);
+        check(bubble!=null&&partner.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.TimeBubble.class)==null,"plant grants personal time bubble");
+        // An explicit pressure from the other side cannot borrow the first player's time bubble.
+        partner.HP=Math.max(1,partner.HT/2);
+        partner.move(c+width,false);
+        check(r.floor.plants.get(c+width)==null&&partner.buff(Sungrass.Health.class)!=null,"other player's plant resolves immediately");
+        r.floor.plant(new com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Seed(),c);
+        CoopFirstShopSmoke.act(r,owner,Kind.CELL,c);
+        check(owner.pos==c&&r.floor.plants.get(c)!=null,"own time bubble delays own press");
+        bubble.detach();
+        check(r.floor.plants.get(c)==null&&owner.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Armor.class)!=null,"deferred plant resolves inline on own expiry");
+        check(partner.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Armor.class)==null,"delayed buff not assigned to another hero");
+        owner.subClass=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.WARDEN;
+        Level.set(c+1,Terrain.HIGH_GRASS);Level.set(c+width+1,Terrain.HIGH_GRASS);
+        CoopFirstShopSmoke.act(r,owner,Kind.CELL,c+1);
+        check(owner.pos==c+1&&r.floor.map[c+1]==Terrain.FURROWED_GRASS,"warden's grass remains furrowed");
+        CoopFirstShopSmoke.act(r,partner,Kind.CELL,c+width+1);
+        check(partner.pos==c+width+1&&r.floor.map[c+width+1]==Terrain.GRASS,"non-warden partner's grass not furrowed");
+    }
     public static void main(String[] args)throws Exception {
         int slot=Integer.parseInt(args[0]);String mode=args[1];
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-area-"),"0.3.2fix1",1006);
@@ -622,6 +684,8 @@ public final class CoopWandAreaSmoke {
                 case "warding":warding(r,owner,partner);break;
                 case "wardvision":wardVision(r,owner,partner);break;
                 case "earth":livingEarth(r,owner,partner);break;
+                case "regrowth":regrowth(r,owner,partner);break;
+                case "plants":plants(r,owner,partner);break;
                 default:throw new IllegalArgumentException(mode);
             }
             check(Dungeon.hero==r.party.heroes()[0],"global primary never swapped");

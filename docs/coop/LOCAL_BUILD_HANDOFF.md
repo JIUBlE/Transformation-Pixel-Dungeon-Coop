@@ -2,11 +2,22 @@
 
 ## 交给本地构建 Agent
 
-给它本次交接包（增量 Git bundle + patch + 本说明），以及你本地 Android SDK/JDK、Gradle 缓存或允许访问依赖仓库的环境。**不需要 VPS 密码、不需要重新配置 NAT、不需要签名私钥。** 只构建 debug APK、桌面客户端和本地 Java authority，先做真实双客户端测试。当前不要部署公网服务。
+给它公开 fork 的开发分支（如下）或经检查的增量 Git bundle + patch + 本说明，以及你本地 Android SDK/JDK、Gradle 缓存或允许访问依赖仓库的环境。**不需要 VPS 密码、不需要重新配置 NAT、不需要签名私钥。** 只构建 debug APK、桌面客户端和本地 Java authority，先做真实双客户端测试。当前不要部署公网服务。
 
 上游原版仓库：`https://github.com/dongyusangyu/transformation-pixel-dungeon-master.git`，基线 `91a78b3`（上游 0.3.2fix1），开发分支 `coop/development`。保留 GPL 代码和原版贴图。所有联机修改、测试与说明均包含于本次增量 bundle。不要用旧版“试炼 v0.1”当成正式分支。
 
-## 取出源码（二选一）
+## 从公开仓库直接取出源码（推荐）
+
+```powershell
+git clone --branch coop/development https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop.git tpd-coop
+cd tpd-coop
+git log -1 --oneline
+git status --short
+```
+
+`master` 是未改动的原版，不是联机分支。公开分支按已经通过定向测试的检查点更新；开发检查点并不等于完整可玩的正式发布。以交付时明确指定的最终 commit SHA 为准，保留上一版本用于回滚。公开仓库不含 VPS 私有配置及凭据。
+
+## 离线交接包取出源码（二选一）
 
 ### 推荐：保留所有 Git 检查点
 
@@ -43,7 +54,7 @@ patch 包含二进制变更（如有）和全部阶段的最终状态；不能�
 java -version
 .\gradlew.bat --version
 .\gradlew.bat :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --no-problems-report --console=plain
-.\gradlew.bat :core:runCoopNativeNetworkSmoke :core:runCoopNativeProjectionSmoke :core:runCoopRoomPersistenceSmoke :core:runCoopNativeRestartSmoke :core:runCoopWandSmoke :core:runCoopWandNetworkSmoke :core:runCoopWandAreaSmoke :core:runCoopWandSupportNetworkSmoke --console=plain
+.\gradlew.bat :core:runCoopNativeNetworkSmoke :core:runCoopNativeProjectionSmoke :core:runCoopRoomPersistenceSmoke :core:runCoopNativeRestartSmoke :core:runCoopWandSmoke :core:runCoopWandNetworkSmoke :core:runCoopWandAreaSmoke :core:runCoopWandSupportNetworkSmoke :core:runCoopWandFireNetworkSmoke :core:runCoopWandCursedNetworkSmoke :core:runCoopWandBlastNetworkSmoke :core:runCoopWandRegrowthNetworkSmoke --console=plain
 .\gradlew.bat :android:assembleDebug :desktop:debugJar --console=plain
 ```
 

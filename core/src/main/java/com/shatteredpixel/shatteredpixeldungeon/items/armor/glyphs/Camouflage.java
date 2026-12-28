@@ -48,8 +48,10 @@ public class Camouflage extends Armor.Glyph {
 	public static void activate(Char ch, int level){
 		if (level == -1) return;
 		Buff.prolong(ch, Invisibility.class, Math.round((3 + level/2f)* genericProcChanceMultiplier(ch)));
-        if(ch==hero && hero.subClass.is(HeroSubClass.COMBATMASTER)){
-            Buff.affect(hero, Haste.class,Math.round((3 + level/2f)* genericProcChanceMultiplier(ch))/4);
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner=(party==null?ch==hero:party.contains(ch))?(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero)ch:null;
+        if(owner!=null && owner.subClass.is(HeroSubClass.COMBATMASTER)){
+            Buff.affect(owner, Haste.class,Math.round((3 + level/2f)* genericProcChanceMultiplier(ch))/4);
         }
 		if ( Dungeon.level.heroFOV[ch.pos] ) {
 			Sample.INSTANCE.play( Assets.Sounds.MELD );

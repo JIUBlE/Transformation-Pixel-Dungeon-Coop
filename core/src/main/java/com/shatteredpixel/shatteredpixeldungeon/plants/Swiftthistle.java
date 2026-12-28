@@ -154,6 +154,16 @@ public class Swiftthistle extends Plant {
 		public void triggerPresses(){
 			ArrayList<Integer> toTrigger = presses;
 			presses = new ArrayList<>();
+            if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null) {
+                // Authority must finish the ordered presses before publishing a frame or saving.
+                for(int cell:toTrigger){
+                    Plant plant=Dungeon.level.plants.get(cell);
+                    if(plant!=null)plant.trigger();
+                    Trap trap=Dungeon.level.traps.get(cell);
+                    if(trap!=null)trap.trigger();
+                }
+                return;
+            }
 			Actor.add(new Actor() {
 				{
 					actPriority = VFX_PRIO;
@@ -204,14 +214,14 @@ public class Swiftthistle extends Plant {
 		private void detach(boolean advanceTarget){
 			super.detach();
 			triggerPresses();
-			if (advanceTarget) {
+			if (advanceTarget && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null) {
 				target.next();
 			}
 		}
 
 		@Override
 		public void fx(boolean on) {
-			if (!(target instanceof Hero)) return;
+			if (!(target instanceof Hero) || com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null) return;
 			Emitter.freezeEmitters = on;
 			if (on){
 				for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {

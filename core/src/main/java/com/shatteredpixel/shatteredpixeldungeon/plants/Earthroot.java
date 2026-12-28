@@ -47,13 +47,14 @@ public class Earthroot extends Plant {
 
 		if (ch != null){
 			if (ch instanceof Hero && ((Hero) ch).subClass.is(HeroSubClass.WARDEN)) {
-				Barkskin.conditionallyAppend(Dungeon.hero, Dungeon.hero.lvl + 5, 5);
+				Hero recipient = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?Dungeon.hero:(Hero)ch;
+                Barkskin.conditionallyAppend(recipient, recipient.lvl + 5, 5);
 			} else {
 				Buff.affect(ch, Armor.class).level(ch.HT);
 			}
 		}
 		
-		if (Dungeon.level.heroFOV[pos]) {
+		if (hasPlantVisuals() && Dungeon.level.heroFOV[pos]) {
 			CellEmitter.bottom( pos ).start( EarthParticle.FACTORY, 0.05f, 8 );
 			PixelScene.shake( 1, 0.4f );
 		}
