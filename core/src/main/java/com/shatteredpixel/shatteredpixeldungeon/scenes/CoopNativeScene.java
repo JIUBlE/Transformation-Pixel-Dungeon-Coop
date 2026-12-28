@@ -236,6 +236,7 @@ public final class CoopNativeScene extends PixelScene {
             else if(momentum>=0)info+=momentum>0?" · 逸动 "+(int)Math.ceil(momentum):" · 恢复 "+(int)Math.ceil(boss.getFloat("momentumRecovery"));
             if(boss.getInt("pylonsTotal",-1)>=0)info+=" · 电塔 "+boss.getInt("pylonsActivated")+"/"+boss.getInt("pylonsTotal")
                     +(boss.getBoolean("supercharged")?" · 充能无敌":"");
+            if(boss.has("yogPhase"))info+=" · 阶段 "+boss.getInt("yogPhase")+"/5"+(boss.getBoolean("yogShielded")?" · 无敌":"");
             if(boss.has("huntressPhase")){
                 if("SNIPER".equals(boss.getString("huntressPhase"))){
                     String gale=boss.getString("galeState");
@@ -338,7 +339,7 @@ public final class CoopNativeScene extends PixelScene {
         // they are purely cosmetic and never run a second blob simulation.
         JsonValue hazardData=shown.get("hazards");
         if(hazardData!=null){
-            int[] colors={0xFFAC7DD5,0xFFFF905B,0xFF77AF5C,0xFFE0BD5C,0xFF8BD6F2,0xFFDBD1BA,0xFF61E94B,0xFFD9F29A,0xFFFF5738,0xFF68D8FF,0xFFFFD36B,0xFF3ADFFF,0xFFFF3A3A,0xFFE2F4FF,0xFFFF2222,0xFF99FF33};
+            int[] colors={0xFFAC7DD5,0xFFFF905B,0xFF77AF5C,0xFFE0BD5C,0xFF8BD6F2,0xFFDBD1BA,0xFF61E94B,0xFFD9F29A,0xFFFF5738,0xFF68D8FF,0xFFFFD36B,0xFF3ADFFF,0xFFFF3A3A,0xFFE2F4FF,0xFFFF2222,0xFF99FF33,0xFFBA98FF,0xFFFF3030,0xFFD648FF,0xFFFF9860};
             for(int i=0;i+1<hazardData.size;i+=2){
                 int at=hazardData.getInt(i),mask=hazardData.getInt(i+1);
                 if(!visible(at,w,seen))continue;

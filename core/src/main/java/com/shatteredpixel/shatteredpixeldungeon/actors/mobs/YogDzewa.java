@@ -216,6 +216,7 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 		return result;
 	}
 	public int coopPhase() { return phase; }
+	public boolean coopShielded() { return phase == 0 || findFist() != null; }
 	public int coopAimTargetId() { return coopAimTargetId; }
 
 	@Override
@@ -478,8 +479,8 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 			yell(Messages.get(this, "hope"));
 			summonCooldown = -15; //summon a burst of minions!
 			phase = 5;
-			if (coop()) { CoopParty.active().inputs().invalidateWorldInput(); return; }
 			BossHealthBar.bleed(true);
+			if (coop()) { CoopParty.active().inputs().invalidateWorldInput(); return; }
 			Game.runOnRenderThread(new Callback() {
 				@Override
 				public void call() {
@@ -721,6 +722,7 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 	public void notice() {
 		if (coop()) {
 			if (phase == 0) {
+				BossHealthBar.assignBoss(this);
 				phase = 1;
 				summonCooldown = Random.NormalFloat(MIN_SUMMON_CD, MAX_SUMMON_CD);
 				abilityCooldown = Random.NormalFloat(MIN_ABILITY_CD, MAX_ABILITY_CD);
@@ -857,12 +859,21 @@ public class YogDzewa extends Mob implements MagicalRangedAttack {
 
 	//used so death to yog's ripper demons have their own rankings description
 	public static class YogRipper extends RipperDemon {
+		public int coopWarningCell() { return pendingLeapCell(); }
 		{
 			maxLvl = -2;
 			properties.add(Property.BOSS_MINION);
 		}
 	}
 	public static class YogEye extends Eye {
+		public int[] coopWarningCells() {
+			if (!beamCharged || beamTarget < 0 || beamTarget >= Dungeon.level.length()) return new int[0];
+			Ballistica warning = new Ballistica(pos, beamTarget, Ballistica.STOP_SOLID);
+			ArrayList<Integer> cells = new ArrayList<>(warning.subPath(1, warning.dist));
+			int[] mapped = new int[cells.size()];
+			for (int i = 0; i < mapped.length; i++) mapped[i] = cells.get(i);
+			return mapped;
+		}
 		{
 			maxLvl = -2;
 			properties.add(Property.BOSS_MINION);

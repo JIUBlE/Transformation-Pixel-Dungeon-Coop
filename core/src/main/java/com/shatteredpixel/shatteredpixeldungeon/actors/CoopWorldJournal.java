@@ -193,6 +193,8 @@ public final class CoopWorldJournal {
         public final int hp,maxHp,executionCharge,pylonsActivated,pylonsTotal;
         public final boolean supercharged;
         public final String huntressPhase,galeState,plantHuntState,activeBoon;
+        public final int yogPhase;
+        public final boolean yogShielded;
         public final float momentum,momentumRecovery;
         private BossView(Mob boss){
             name=boss.name();hp=Math.max(0,boss.HP);maxHp=boss.HT;
@@ -210,6 +212,8 @@ public final class CoopWorldJournal {
             galeState=hunt==null?null:hunt.galeState().name();
             plantHuntState=hunt==null?null:hunt.plantHuntState().name();
             activeBoon=hunt==null||hunt.activeBoon()==null?"NONE":hunt.activeBoon().name();
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa yog=boss instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa?(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa)boss:null;
+            yogPhase=yog==null?-1:yog.coopPhase();yogShielded=yog!=null&&yog.coopShielded();
         }
     }
 
@@ -346,6 +350,17 @@ public final class CoopWorldJournal {
             for(int cell=0;cell<masks.length;cell++)if(fov[cell]&&com.watabou.utils.PathFinder.distance[cell]<Integer.MAX_VALUE)masks[cell]|=1024;
         }
         for(Mob mob:level.mobs){
+            // 65536 deliberately reserved for the pending D20 integration.
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa)
+                for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa)mob).coopBeamWarningCells())
+                    if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=131072;
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa.YogEye)
+                for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa.YogEye)mob).coopWarningCells())
+                    if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=262144;
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa.YogRipper){
+                int cell=((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa.YogRipper)mob).coopWarningCell();
+                if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=524288;
+            }
             if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss){
                 com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss hunt=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss)mob;
                 for(int cell:hunt.coopGaleWarningCells())if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=16384;

@@ -29,12 +29,14 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.PurpleParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop;
@@ -110,6 +112,10 @@ public class Eye extends Mob implements MagicalRangedAttack {
 			return super.canAttack(enemy);
 		}
 
+		if (CoopParty.active()!=null && beamCharged && beamTarget >= 0) {
+			if (beam == null) beam = new Ballistica(pos, beamTarget, Ballistica.STOP_SOLID);
+			return true;
+		}
 		if (beamCooldown == 0) {
 			Ballistica aim = new Ballistica(pos, enemy.pos, Ballistica.STOP_SOLID);
 
@@ -143,7 +149,7 @@ public class Eye extends Mob implements MagicalRangedAttack {
 		}
 		if (beam == null && beamTarget != -1) {
 			beam = new Ballistica(pos, beamTarget, Ballistica.STOP_SOLID);
-			sprite.turnTo(pos, beamTarget);
+			if (sprite != null) sprite.turnTo(pos, beamTarget);
 		}
 		if (beamCooldown > 0)
 			beamCooldown--;
@@ -161,7 +167,11 @@ public class Eye extends Mob implements MagicalRangedAttack {
 		if (beamCooldown > 0 || (!beamCharged && !beam.subPath(1, beam.dist).contains(enemy.pos))) {
 			return super.doAttack(enemy);
 		} else if (!beamCharged){
-			((EyeSprite)sprite).charge( enemy.pos );
+			if (sprite instanceof EyeSprite) ((EyeSprite)sprite).charge( enemy.pos );
+			CoopParty party = CoopParty.active();
+			if (party != null) for (Hero member : party.heroes())
+				if (!party.incapacitated(member) && beam.subPath(1, beam.dist).contains(member.pos))
+					party.inputs().interruptPlayer(party.slotOf(member));
 			spend( attackDelay()*2f );
 			beamCharged = true;
 			return true;
@@ -183,11 +193,11 @@ public class Eye extends Mob implements MagicalRangedAttack {
 			return true;
 		}
 
-		if (Dungeon.level.heroFOV[pos] || Dungeon.level.heroFOV[beam.collisionPos] ) {
+		if (sprite != null && (Dungeon.level.heroFOV[pos] || Dungeon.level.heroFOV[beam.collisionPos])) {
 			sprite.zap( beam.collisionPos );
 			return false;
 		} else {
-			sprite.idle();
+			if (sprite != null) sprite.idle();
 			deathGaze();
 			return true;
 		}
@@ -265,7 +275,7 @@ public class Eye extends Mob implements MagicalRangedAttack {
 			}
 
 			Char ch = Actor.findChar( pos );
-			if (ch == null) {
+			if (ch == null || (CoopParty.active()!=null && CoopParty.active().incapacitated(ch))) {
 				continue;
 			}
 
@@ -284,12 +294,12 @@ public class Eye extends Mob implements MagicalRangedAttack {
 				}
 
 				ch.damage( dmg, new DeathGaze(this) , DamageTag.MAGICAL);
-				if (Dungeon.level.heroFOV[pos]) {
+				if (ch.sprite != null && Dungeon.level.heroFOV[pos]) {
 					ch.sprite.flash();
 					CellEmitter.center( pos ).burst( PurpleParticle.BURST, Random.IntRange( 1, 2 ) );
 				}
 
-				if (!ch.isAlive() && ch == Dungeon.hero) {
+				if (CoopParty.active()==null && !ch.isAlive() && ch == Dungeon.hero) {
 					Badges.validateDeathFromEnemyMagic();
 					Dungeon.fail( this );
 					GLog.n( Messages.get(this, "deathgaze_kill") );
@@ -300,7 +310,7 @@ public class Eye extends Mob implements MagicalRangedAttack {
 		}
 
 		if (terrainAffected) {
-			Dungeon.observe();
+			if (CoopParty.active()!=null) CoopParty.active().refreshVision(); else Dungeon.observe();
 		}
 
 		beam = null;
@@ -326,11 +336,9 @@ public class Eye extends Mob implements MagicalRangedAttack {
 				do {
 					ofs = PathFinder.NEIGHBOURS8[Random.Int(8)];
 				} while (Dungeon.level.solid[pos + ofs] && !Dungeon.level.passable[pos + ofs]);
-				if (Dungeon.level.heaps.get(pos+ofs) == null) {
-					Dungeon.level.drop(new Dewdrop(), pos + ofs).sprite.drop(pos);
-				} else {
-					Dungeon.level.drop(new Dewdrop(), pos + ofs).sprite.drop(pos + ofs);
-				}
+				boolean hadHeap = Dungeon.level.heaps.get(pos+ofs) != null;
+				com.shatteredpixel.shatteredpixeldungeon.items.Heap reward = Dungeon.level.drop(new Dewdrop(), pos + ofs);
+				if (reward.sprite != null) reward.sprite.drop(hadHeap ? pos + ofs : pos);
 				break;
 			case 2:
 				loot = Generator.randomUsingDefaults(Generator.Category.SEED);

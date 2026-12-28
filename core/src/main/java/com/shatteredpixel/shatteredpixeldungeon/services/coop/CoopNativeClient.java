@@ -100,12 +100,14 @@ public final class CoopNativeClient implements AutoCloseable {
         }
         JsonValue boss=p.get("boss");
         if(boss!=null&&!boss.isNull()){
-            if(!boss.isObject()||(boss.size!=6&&boss.size!=9&&boss.size!=10)||boss.getString("name").isEmpty()||boss.getString("name").length()>256
+            if(!boss.isObject()||(boss.size!=6&&boss.size!=8&&boss.size!=9&&boss.size!=10)||boss.getString("name").isEmpty()||boss.getString("name").length()>256
                     ||boss.getInt("maxHp")<=0||boss.getInt("hp")<0||boss.getInt("hp")>boss.getInt("maxHp")
                     ||boss.getInt("executionCharge")< -1||boss.getInt("executionCharge")>10
                     ||!Float.isFinite(boss.getFloat("momentum"))||boss.getFloat("momentum")< -1
                     ||!Float.isFinite(boss.getFloat("momentumRecovery"))||boss.getFloat("momentumRecovery")< -1)
                 throw new IllegalArgumentException("boss HUD");
+            if(boss.size==8&&(boss.getInt("yogPhase")<0||boss.getInt("yogPhase")>5
+                    ||!boss.get("yogShielded").isBoolean()))throw new IllegalArgumentException("Yog boss HUD");
             if(boss.size==9&&(boss.getInt("pylonsTotal")<2||boss.getInt("pylonsTotal")>4
                     ||boss.getInt("pylonsActivated")<0||boss.getInt("pylonsActivated")>boss.getInt("pylonsTotal")
                     ||!boss.get("supercharged").isBoolean()))throw new IllegalArgumentException("boss charge HUD");
@@ -114,6 +116,17 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||!boss.getString("plantHuntState").matches("GRACE|SELECTED|BOON_ACTIVE|LOST_TRACK|NO_PLANTS")
                     ||!boss.getString("activeBoon").matches("NONE|BLINDWEED|EARTHROOT|FADELEAF|FIREBLOOM|ICECAP|MAGEROYAL|SORROWMOSS|STARFLOWER|STORMVINE|SUNGRASS|SWIFTTHISTLE")))
                 throw new IllegalArgumentException("huntress boss HUD");
+        }
+        JsonValue hazards=p.get("hazards");
+        if(hazards==null||!hazards.isArray()||(hazards.size&1)!=0||hazards.size>w*h*2)
+            throw new IllegalArgumentException("hazards");
+        String render=p.getString("renderFov");
+        int previous=-1;
+        for(int i=0;i<hazards.size;i+=2){
+            int cell=hazards.getInt(i),mask=hazards.getInt(i+1);
+            if(cell<=previous||cell<0||cell>=w*h||mask<=0||(mask&~1048575)!=0||render.charAt(cell)!='1')
+                throw new IllegalArgumentException("invalid visible hazard");
+            previous=cell;
         }
         if(!p.get("entities").isArray()||!p.get("inventory").isArray()||!p.get("heaps").isArray()
                 ||!p.get("shopOffers").isArray()||!p.get("shopSales").isArray()||!p.get("event").isObject())

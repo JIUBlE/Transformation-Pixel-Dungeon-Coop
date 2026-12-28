@@ -363,12 +363,16 @@ public class RipperDemon extends Mob {
 					if (targetPos != -1) {
 						leapPos = targetPos;
 						float warningDelay = spendLeapWarning(enemy);
+						com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+						if (party != null) for (com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero member : party.heroes())
+							if (!party.incapacitated(member) && member.pos == leapPos)
+								party.inputs().interruptPlayer(party.slotOf(member));
 						if (sprite != null && sprite.parent != null
 								&& (Dungeon.level.heroFOV[pos] || Dungeon.level.heroFOV[leapPos])) {
 							GLog.w(Messages.get(RipperDemon.this, "leap"));
 							sprite.parent.addToBack(new TargetedCell(leapPos, 0xFF0000, warningDelay).ownedBy(RipperDemon.this));
 							((RipperSprite) sprite).leapPrep(leapPos);
-							if (Dungeon.hero != null) Dungeon.hero.interrupt();
+							if (party == null && Dungeon.hero != null) Dungeon.hero.interrupt();
 						}
 						return true;
 					}
@@ -383,7 +387,7 @@ public class RipperDemon extends Mob {
 				} else {
 					spend( TICK );
 					if (!enemyInFOV) {
-						sprite.showLost();
+						if (sprite != null) sprite.showLost();
 						state = WANDERING;
 						target = Dungeon.level.randomDestination( RipperDemon.this );
 					}

@@ -316,9 +316,10 @@ public final class CoopFloorDriver {
         int best = -1, distance = floor.distance(hero.pos, other.pos);
         java.util.HashSet<Integer> cautions=new java.util.HashSet<>();
         if(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel
-                ||floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.HuntressBossLevel){
+                ||floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.HuntressBossLevel
+                ||floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel){
             int[] visible=CoopWorldJournal.visibleHazards(floor,hero.fieldOfView);
-            for(int i=0;i<visible.length;i+=2)if((visible[i+1]&(4|2048|4096|8192|16384))!=0)cautions.add(visible[i]);
+            for(int i=0;i<visible.length;i+=2)if((visible[i+1]&(4|2048|4096|8192|16384|131072|262144|524288))!=0)cautions.add(visible[i]);
         }
         for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
             if (dx == 0 && dy == 0) continue;

@@ -17,6 +17,12 @@ final class CoopNativeSpriteCatalog {
         im.frame(index%columns*30,index/columns*22,30,22);
         return im;
     }
+    static Image fist(int index){
+        Image im=new Image(Assets.Sprites.FISTS);
+        int columns=im.texture.width/24;
+        im.frame(index%columns*24,index/columns*17,24,17);
+        return im;
+    }
     static Image image(String name){
         if(name==null)return null;
         switch(name){
@@ -43,7 +49,13 @@ final class CoopNativeSpriteCatalog {
             case "EyeBossSprite": return new Image(Assets.Sprites.EYEBOSS,0,0,16,18);
             case "EyeSprite": return new Image(Assets.Sprites.EYE,0,0,16,18);
             case "FetidRatSprite": return new Image(Assets.Sprites.RAT,0,0,16,15);
-            case "FistSprite": return new Image(Assets.Sprites.FISTS,0,0,24,17);
+            case "FistSprite": return fist(0);
+            case "Burning": return fist(0);
+            case "Soiled": return fist(10);
+            case "Rotting": return fist(20);
+            case "Rusted": return fist(30);
+            case "Bright": return fist(40);
+            case "Dark": return fist(50);
             case "FungalCoreSprite": return new Image(Assets.Sprites.FUNGAL_CORE,0,0,27,27);
             case "FungalSentrySprite": return new Image(Assets.Sprites.FUNGAL_SENTRY,0,0,18,18);
             case "FungalSpinnerSprite": return new Image(Assets.Sprites.FUNGAL_SPINNER,0,0,16,16);
@@ -81,6 +93,7 @@ final class CoopNativeSpriteCatalog {
             case "PylonSprite": return new Image(Assets.Sprites.PYLON,0,0,10,20);
             case "RatKingSprite": return new Image(Assets.Sprites.RATKING,0,0,16,17);
             case "RatSprite": return new Image(Assets.Sprites.RAT,0,0,16,15);
+            case "RipperSprite": return new Image(Assets.Sprites.RIPPER,0,0,15,14);
             case "RipperBossSprite": return new Image(Assets.Sprites.RIPPERBOSS,0,0,15,15);
             case "RogueBossSprite": return new Image(Assets.Sprites.ROGUEBOSS,0,0,12,15);
             case "RotHeartSprite": return new Image(Assets.Sprites.ROT_HEART,0,0,16,16);

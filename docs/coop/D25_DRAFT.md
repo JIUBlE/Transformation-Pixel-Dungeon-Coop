@@ -32,11 +32,11 @@ changes must be recovered and verified separately. Do not replace or force-push 
    actor time, deferred Rusted Fist damage and original rotating summon lists. Validate actor registry
    and reserved positions after restoration. Audit Rusted/Rotting deferred damage source accounting
    against the recovered D20 scoped stats implementation.
-5. Integrate `coopBeamWarningCells()`, `coopPhase()`, `coopAimTargetId()` into the native authority
-   snapshot, personally visible warning rendering and events; do not transmit hidden cells or hidden
-   target information. Evaluate two threatened players' simultaneous escape, haste, slowed movement,
-   aimed seat rooted/downed/disconnected; don't let the beam wait on an unrelated seat. Test no
-   repeated warning stacking, no ghost warning after kill, both views converge.
+5. Draft integration now projects boss phase and shield, personally visible Yog/Eye/Ripper warning cells,
+   original sprite atlas variants and client validation. No target actor ID leaves the authority.
+   Evaluate simultaneous escape, haste, slowed movement, rooted/downed/disconnected target; don't let
+   unrelated seats hold the warning. Test no repeated warning stacking, no ghost warnings, and
+   synchronized animation events (currently the draft renders warning cells, not a native beam animation).
 6. Review YogRipper/YogEye/YogScorpio headless variants and all native fist effects (fire/toxic gas,
    grass, light, ranged spells, summoning and death). Ensure actor occupancy, original behavior and
    success of the registered fist spawn on saturated maps; prevent phase advance if no legal spawn.
@@ -48,3 +48,25 @@ changes must be recovered and verified separately. Do not replace or force-push 
 
 No VPS access, deployment, port/firewall changes, credentials, or production binaries are involved.
 This draft must not be presented as a playable release.
+
+## Second draft checkpoint (still uncompiled)
+The original authority BossHealthBar is explicitly registered when Yog notices either seat. D20's
+pending protocol bit 65536 is reserved; Yog=131072, YogEye=262144, YogRipper=524288. Merge
+the D20 projection/driver/client changes by hand instead of choosing either file wholesale.
+Protocol negotiation/version must be consolidated before building the release; current draft
+retains existing wire version and is not compatible with older clients at this boss.
+
+New fixture-assisted regression source takes a genuine D24 room checkpoint (from the native
+D20-integrated run), descends by the original transition, checks entrance wait, phase and shield,
+effective loss, both visible warning projections, warning checkpoint and TCP reconnect. Direct fist
+death fixtures cover the phase lifecycle only; not normal fist combat, Rusted/Rotting deferred
+damage accounting, every challenge variation, or the full graphical-client acceptance.
+Once the executor and checkpoint are available, run:
+
+```sh
+./gradlew :core:runCoopYogBossDraftSmoke -PcoopD24Room=/path/to/real-d24-room --console=plain
+```
+
+Run the mandatory encoding check and the complete native/singleplayer regressions as well.
+This task is not yet part of the full acceptance script because it requires the D24 checkpoint.
+No tests in this second draft were executed; no deploy instructions or credentials are published.
