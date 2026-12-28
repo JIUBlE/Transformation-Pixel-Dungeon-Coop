@@ -28,7 +28,8 @@ def main():
                 "com.shatteredpixel.shatteredpixeldungeon.desktop.CoopSoloSaveSmoke",
                 stage, temp], cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=140)
             print(result.stdout[-16000:])
-            result.check_returncode()
+            if result.returncode:
+                raise RuntimeError(f"Native solo {stage} JVM failed with code {result.returncode}")
     print("PASS independent real solo game save and reload (D1 smoke only; not full compatibility acceptance)")
 
 if __name__ == "__main__":

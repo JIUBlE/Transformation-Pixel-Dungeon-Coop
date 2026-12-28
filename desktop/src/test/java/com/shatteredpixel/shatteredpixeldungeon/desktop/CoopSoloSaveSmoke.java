@@ -64,6 +64,7 @@ public final class CoopSoloSaveSmoke {
         cfg.setTitle("Native solo save smoke "+args[0]);cfg.setWindowedMode(900,600);
         cfg.setPreferencesConfig(base,type);cfg.disableAudio(true);cfg.setForegroundFPS(30);cfg.setInitialVisible(true);
         Field selector=GameScene.class.getDeclaredField("cellSelector");selector.setAccessible(true);
+        Field continueButton=InterlevelScene.class.getDeclaredField("btnContinue");continueButton.setAccessible(true);
         final String expected=read?java.nio.file.Files.readString(receipt,StandardCharsets.UTF_8):null;
         final long deadline=System.nanoTime()+110_000_000_000L;
         new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){
@@ -98,6 +99,18 @@ public final class CoopSoloSaveSmoke {
                         ((HeroSelectScene)Game.scene()).selectHeroForNewRun(HeroClass.WARRIOR);
                         SPDSettings.customSeed("123456789");
                         ((HeroSelectScene)Game.scene()).startNewGame();phase=2;return;
+                    }
+                    if(phase==2&&Game.scene() instanceof InterlevelScene){
+                        InterlevelScene loading=(InterlevelScene)Game.scene();
+                        check(!loading.agentMinLoadFailed(),"native interlevel load failed");
+                        // Original new-run story requires explicit Continue. Use its real
+                        // UI button handler rather than changing story/transition state.
+                        if(loading.agentMinAwaitingContinue()){
+                            Object button=continueButton.get(loading);
+                            java.lang.reflect.Method click=button.getClass().getDeclaredMethod("onClick");
+                            click.setAccessible(true);click.invoke(button);
+                        }
+                        return;
                     }
                     if(phase==4&&Game.scene() instanceof TitleScene){
                         check(GamesInProgress.check(1)!=null,"native save accepted before title return");
