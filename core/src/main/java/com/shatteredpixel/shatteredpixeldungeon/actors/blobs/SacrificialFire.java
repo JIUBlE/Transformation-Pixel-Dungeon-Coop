@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -40,6 +41,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SacrificialParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SacrificeRoom;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -81,9 +83,10 @@ public class SacrificialFire extends Blob {
 
 					if (off[cell] > 0){
 						for (int k : PathFinder.NEIGHBOURS9){
+							if (!Dungeon.level.insideMap(cell+k)) continue;
 							Char ch = Actor.findChar( cell+k );
 							if (ch != null){
-								if (Dungeon.level.heroFOV[cell+k] && ch.buff( Marked.class ) == null) {
+								if (CoopParty.active() == null && Dungeon.level.heroFOV[cell+k] && ch.buff( Marked.class ) == null) {
 									CellEmitter.get(cell+k).burst( SacrificialParticle.FACTORY, 5 );
 								}
 								Buff.prolong( ch, Marked.class, Marked.DURATION );
@@ -106,7 +109,7 @@ public class SacrificialFire extends Blob {
 
 		//a bit brittle, assumes only one tile of sacrificial fire can exist per floor
 		int max = 6 + Dungeon.scalingDepth() * 4;
-		curEmitter.pour( SacrificialParticle.FACTORY, 0.01f + ((volume / (float)max) * 0.09f) );
+		if (curEmitter != null) curEmitter.pour( SacrificialParticle.FACTORY, 0.01f + ((volume / (float)max) * 0.09f) );
 	}
 
 	@Override
@@ -151,10 +154,13 @@ public class SacrificialFire extends Blob {
 	}
 
 	public void sacrifice( Char ch ) {
+		boolean cooperative = CoopParty.active() != null;
+		// Recoverable incapacitation must never consume the hero as a sacrifice.
+		if (cooperative && (ch instanceof Hero || ch.alignment != Char.Alignment.ENEMY)) return;
 
 		int firePos = -1;
 		for (int i : PathFinder.NEIGHBOURS9){
-			if (volume > 0 && cur[ch.pos+i] > 0){
+			if (volume > 0 && Dungeon.level.insideMap(ch.pos+i) && cur[ch.pos+i] > 0){
 				firePos = ch.pos+i;
 				break;
 			}
@@ -190,25 +196,28 @@ public class SacrificialFire extends Blob {
 					cur[firePos] -= exp;
 					volume -= exp;
 					bonusSpawns++;
-					CellEmitter.get(firePos).burst( SacrificialParticle.FACTORY, 20 );
-					Sample.INSTANCE.play(Assets.Sounds.BURNING );
+					if (!cooperative) {
+						CellEmitter.get(firePos).burst( SacrificialParticle.FACTORY, 20 );
+						Sample.INSTANCE.play(Assets.Sounds.BURNING );
+					}
 					GLog.w( Messages.get(SacrificialFire.class, "worthy"));
 				} else {
 					clear(firePos);
 					if (volume <= 0) Notes.remove( landmark() );
 
-					for (int i : PathFinder.NEIGHBOURS9){
-						CellEmitter.get(firePos+i).burst( SacrificialParticle.FACTORY, 20 );
+					if (!cooperative) {
+						for (int i : PathFinder.NEIGHBOURS9){
+							if (Dungeon.level.insideMap(firePos+i)) CellEmitter.get(firePos+i).burst( SacrificialParticle.FACTORY, 20 );
+						}
+						Sample.INSTANCE.play(Assets.Sounds.BURNING );
+						Sample.INSTANCE.play(Assets.Sounds.BURNING );
+						Sample.INSTANCE.play(Assets.Sounds.BURNING );
 					}
-					Sample.INSTANCE.play(Assets.Sounds.BURNING );
-					Sample.INSTANCE.play(Assets.Sounds.BURNING );
-					Sample.INSTANCE.play(Assets.Sounds.BURNING );
 					GLog.w( Messages.get(SacrificialFire.class, "reward"));
-					if (prize != null) {
-						Dungeon.level.drop(prize, firePos).sprite.drop();
-					} else {
-						Dungeon.level.drop(SacrificeRoom.prize(Dungeon.level), firePos).sprite.drop();
-					}
+					Heap reward = Dungeon.level.drop(prize != null ? prize : SacrificeRoom.prize(Dungeon.level), firePos);
+					if (reward.sprite != null) reward.sprite.drop();
+					// The cooperative checkpoint owns the item in its physical heap, not in two places.
+					if (cooperative) prize = null;
 				}
 			} else {
 
