@@ -1,22 +1,22 @@
-name: Coop draft verification (not release)
+name: Isolated late-game tests (D20 skipped)
 
 on:
   push:
     branches:
-      - coop/ci-ascent
+      - coop/ci-lategame
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: coop-draft-verification-${{ github.ref }}
+  group: coop-lategame-fixture-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  native-verify:
+  late-game:
     runs-on: ubuntu-22.04
-    timeout-minutes: 35
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,38 +27,33 @@ jobs:
           java-version: '17'
       - name: Mandatory UTF-8 and Java compile checks
         run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --configure-on-demand --no-problems-report --console=plain --no-daemon
-      - name: Existing native authority and loopback regressions
+      - name: Generate isolated D24 native room (D20 encounter skipped)
+        id: fixture
         run: >
-          bash ./gradlew
-          :core:runCoopCoreSmoke
-          :core:runCoopNativeNetworkSmoke
-          :core:runCoopNativeProjectionSmoke
-          :core:runCoopNativeRestartSmoke
-          :core:runCoopRoomPersistenceSmoke
-          :core:runCoopNativeTlsSmoke
+          bash ./gradlew :core:runCoopD24IsolatedFixture
+          -PcoopD24Room="${RUNNER_TEMP}/tpd-d24-isolated"
           --configure-on-demand --no-problems-report --console=plain --no-daemon
-      - name: Install Android compile SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platforms;android-33 build-tools;33.0.1
-      - name: Candidate build only (not release or deploy)
+      - name: D25 original Yog boss, warning persistence and TCP
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
         run: >
-          bash ./gradlew
-          :android:assembleDebug
-          :core:coopNativeServerDist
-          --no-problems-report --console=plain --no-daemon
-      - name: Candidate artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: unverified-coop-draft-candidates-${{ github.sha }}
-          path: |
-            android/build/outputs/apk/debug/*.apk
-            core/build/distributions/*.zip
-          if-no-files-found: error
-          retention-days: 3
-      - name: Limits of this verification
+          bash ./gradlew :core:runCoopYogBossDraftSmoke
+          -PcoopD24Room="${RUNNER_TEMP}/tpd-d24-isolated"
+          --configure-on-demand --no-problems-report --console=plain --no-daemon
+      - name: D26 unique Amulet and terminal team state
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
+        run: >
+          bash ./gradlew :core:runCoopEndgameDraftSmoke
+          -PcoopD24Room="${RUNNER_TEMP}/tpd-d24-isolated"
+          --configure-on-demand --no-problems-report --console=plain --no-daemon
+      - name: Native return route and shared curse
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
+        run: >
+          bash ./gradlew :core:runCoopAscentDraftSmoke
+          -PcoopD24Room="${RUNNER_TEMP}/tpd-d24-isolated"
+          --configure-on-demand --no-problems-report --console=plain --no-daemon
+      - name: Scope limitation
         if: always()
         run: |
-          echo "This verifies only the checked-out draft. It does not recover D20 work from the disconnected executor."
-          echo "D25/endgame/ascent fixtures need the real D24 checkpoint; full native two-client acceptance is not covered."
-          echo "No server deployment or production credentials are involved."
+          echo "D20 encounter was deliberately skipped in this test-only fixture."
+          echo "These are isolated fixture-assisted checks, never a playable-release acceptance."
+          echo "No VPS access, deployment, or production credentials."
