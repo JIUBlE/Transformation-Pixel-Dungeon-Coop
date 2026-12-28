@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
@@ -112,7 +113,7 @@ public class Golem extends Mob {
 	private int enemyTeleCooldown = 0;
 
 	protected boolean shouldUseZapAnimation() {
-		return true;
+		return CoopParty.active()==null;
 	}
 
 	private static final String TELEPORTING = "teleporting";
@@ -140,9 +141,10 @@ public class Golem extends Mob {
 		selfTeleCooldown--;
 		enemyTeleCooldown--;
 		if (teleporting){
-			((GolemSprite)sprite).teleParticles(false);
+			if(sprite!=null)((GolemSprite)sprite).teleParticles(false);
 			if (Actor.findChar(target) == null && Dungeon.level.openSpace[target]) {
-				ScrollOfTeleportation.appear(this, target);
+				if(CoopParty.active()!=null){move(target,false);CoopParty.active().refreshVision();}
+                else ScrollOfTeleportation.appear(this, target);
 				selfTeleCooldown = 30;
 			} else {
 				target = Dungeon.level.randomDestination(this);
@@ -179,11 +181,11 @@ public class Golem extends Mob {
 		}
 
 		if (bestPos != enemy.pos){
-			ScrollOfTeleportation.appear(enemy, bestPos);
+			if(CoopParty.active()!=null){enemy.move(bestPos,false);CoopParty.active().refreshVision();CoopParty.active().inputs().invalidateWorldInput();}
+            else ScrollOfTeleportation.appear(enemy, bestPos);
 			if (enemy instanceof Hero){
 				((Hero) enemy).interrupt();
-				Dungeon.observe();
-				GameScene.updateFog();
+				if(CoopParty.active()==null){Dungeon.observe();GameScene.updateFog();}
 			}
 		}
 
@@ -211,7 +213,7 @@ public class Golem extends Mob {
 				spend( 1 / speed() );
 				return moveSprite( oldPos, pos );
 			} else if (!Dungeon.bossLevel() && target != -1 && target != pos && selfTeleCooldown <= 0) {
-				((GolemSprite)sprite).teleParticles(true);
+				if(sprite!=null)((GolemSprite)sprite).teleParticles(true);
 				teleporting = true;
 				spend( 2*TICK );
 			} else {
@@ -242,7 +244,7 @@ public class Golem extends Mob {
 
 				if (distance(enemy) >= 1 && Random.Int(100/distance(enemy)) == 0
 						&& !Char.hasProp(enemy, Property.IMMOVABLE) && canTele(target)){
-					if (shouldUseZapAnimation() && sprite != null && (sprite.visible || enemy.sprite.visible)) {
+					if (shouldUseZapAnimation() && sprite != null && (sprite.visible || enemy.sprite!=null&&enemy.sprite.visible)) {
 						sprite.zap( enemy.pos );
 						return false;
 					} else {
@@ -255,7 +257,7 @@ public class Golem extends Mob {
 					return moveSprite( oldPos,  pos );
 
 				} else if (!Char.hasProp(enemy, Property.IMMOVABLE) && canTele(target)) {
-					if (shouldUseZapAnimation() && sprite != null && (sprite.visible || enemy.sprite.visible)) {
+					if (shouldUseZapAnimation() && sprite != null && (sprite.visible || enemy.sprite!=null&&enemy.sprite.visible)) {
 						sprite.zap( enemy.pos );
 						return false;
 					} else {
