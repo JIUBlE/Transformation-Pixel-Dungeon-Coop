@@ -271,6 +271,12 @@ public class BossHealthBar extends Component {
 		return boss != null && boss.isAlive() && Dungeon.level.mobs.contains(boss);
 	}
 
+	/** The assigned native boss is public fight information, independent of map visibility. */
+	public static Mob authorityBoss() {
+		return com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null
+				&& Dungeon.level!=null && Dungeon.level.locked && isAssigned()?boss:null;
+	}
+
 	public static Mob visibleBoss() {
 		return instance != null && instance.isVisible() && Dungeon.level != null && isAssigned() ? boss : null;
 	}

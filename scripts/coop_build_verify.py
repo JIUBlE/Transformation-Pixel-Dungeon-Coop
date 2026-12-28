@@ -26,12 +26,12 @@ NETWORK_TASKS = [
     "runCoopWandFireNetworkSmoke", "runCoopWandCursedNetworkSmoke",
     "runCoopWandBlastNetworkSmoke", "runCoopWandRegrowthNetworkSmoke",
     "runCoopHuntressNetworkSmoke", "runCoopRogueNetworkSmoke",
-    "runCoopMissileNetworkSmoke", "runCoopDuelistNetworkSmoke", "runCoopClericNetworkSmoke",
+    "runCoopMissileNetworkSmoke", "runCoopDuelistNetworkSmoke", "runCoopClericNetworkSmoke", "runCoopRogueBossNetworkSmoke",
 ]
 GAMEPLAY_TASKS = [
     "runCoopCoreSmoke", "runCoopRoomPersistenceSmoke", "runCoopWandSmoke",
     "runCoopWandAreaSmoke", "runCoopHuntressSmoke", "runCoopRogueSmoke",
-    "runCoopMissileSmoke", "runCoopDuelistSmoke", "runCoopClericSmoke", "runCoopTenguSmoke",
+    "runCoopMissileSmoke", "runCoopDuelistSmoke", "runCoopClericSmoke", "runCoopTenguSmoke", "runCoopRogueBossSmoke",
 ]
 STEPS = [
     ("gradle-version", ["--version"]),

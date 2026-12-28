@@ -75,6 +75,9 @@ public final class CoopNativeProtocol {
         for(CoopShopBook.SaleView o:f.shopSales)sales.addChild(object("id",o.id,"shopId",o.shopId,"price",o.price,
                 "image",o.image,"quantity",o.quantity,"stackQuantity",o.stackQuantity,"displayName",o.displayName,"canSellHere",o.canSellHere));
         CoopWorldJournal.Event e=f.event;
+        CoopWorldJournal.BossView b=f.boss;
+        JsonValue boss=b==null?null:object("name",b.name,"hp",b.hp,"maxHp",b.maxHp,
+                "executionCharge",b.executionCharge,"momentum",b.momentum,"momentumRecovery",b.momentumRecovery);
         return encode(object("type",snapshot?"snapshot":"frame","protocol",VERSION,"slot",f.slot,
                 "stream",f.stream,"revision",f.revision,"inputEpoch",f.inputEpoch,"floorGeneration",f.floorGeneration,
                 "lastSequence",lastSequence,"width",f.width,"height",f.height,"depth",f.depth,"branch",f.branch,
@@ -85,7 +88,7 @@ public final class CoopNativeProtocol {
                 "gold",f.gold,"ashCredits",f.ashCredits,"recallPrice",f.recallPrice,
                 "ironKeys",f.ironKeys,"goldenKeys",f.goldenKeys,"crystalKeys",f.crystalKeys,"wornKeys",f.wornKeys,
                 "terrain",f.terrain(),"hazards",f.hazards(),"plants",f.plants(),"personalFov",mask(f.personalFov()),"teamFov",mask(f.teamFov()),"renderFov",mask(f.renderFov()),
-                "entities",es,"inventory",inv,"heaps",heaps,"shopOffers",offers,"shopSales",sales,
+                "boss",boss,"entities",es,"inventory",inv,"heaps",heaps,"shopOffers",offers,"shopSales",sales,
                 "event",object("type",e.type,"kind",e.kind,"actionId",e.actionId,"inputSequence",e.inputSequence,
                         "actorId",e.actorId,"from",e.from,"to",e.to,"targetId",e.targetId,"targetCell",e.targetCell,
                         "castTrace",snapshot?new int[0]:e.castTrace(),"castColor",snapshot?0:e.castColor,

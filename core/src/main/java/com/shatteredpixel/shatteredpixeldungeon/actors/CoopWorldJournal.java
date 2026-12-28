@@ -187,6 +187,23 @@ public final class CoopWorldJournal {
         }
     }
 
+    /** Native boss bar has no coordinates, actor ID or unrevealed map information. */
+    public static final class BossView {
+        public final String name;
+        public final int hp,maxHp,executionCharge;
+        public final float momentum,momentumRecovery;
+        private BossView(Mob boss){
+            name=boss.name();hp=Math.max(0,boss.HP);maxHp=boss.HT;
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss.AbsoluteInvisibility invis=
+                    boss.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss.AbsoluteInvisibility.class);
+            executionCharge=invis!=null && hp>maxHp/2?Math.max(0,Math.min(10,(int)invis.InvisibilityAttack)):-1;
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss.MomentumTime speed=
+                    boss.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss.MomentumTime.class);
+            momentum=speed==null?-1:speed.left;
+            momentumRecovery=speed==null?-1:speed.recovery;
+        }
+    }
+
     public static final class Frame {
         public final String stream, tilesTexture, waterTexture;
         public final int selfStrength,selfExp,selfMaxExp;
@@ -198,6 +215,7 @@ public final class CoopWorldJournal {
         public final int cameraTargetId, ashCredits, gold, recallPrice, ironKeys, goldenKeys, crystalKeys, wornKeys;
         public final CoopActorInputs.Mode mode;
         public final Event event;
+        public final BossView boss;
         public final List<Entity> entities;
         public final List<InventoryItem> inventory;
         public final List<CoopShopBook.OfferView> shopOffers;
@@ -227,6 +245,8 @@ public final class CoopWorldJournal {
             goldenKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey(depth));
             crystalKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey(depth));
             wornKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.WornKey(depth));
+            Mob assigned=com.shatteredpixel.shatteredpixeldungeon.ui.BossHealthBar.authorityBoss();
+            boss=assigned==null?null:new BossView(assigned);
             time = Actor.absoluteTime();
             Actor due = driver.due();
             dueSlot = due instanceof Hero ? party.inputs().slotOf((Hero) due) : -1;

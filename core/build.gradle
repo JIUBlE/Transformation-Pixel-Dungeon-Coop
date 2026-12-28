@@ -72,7 +72,7 @@ tasks.register('runCoopNativeServer', JavaExec) {
 }
 
 // Repeat native network and projection checks on the developer's local Gradle environment.
-['CoopNativeNetworkSmoke':'services.coop', 'CoopNativeProjectionSmoke':'scenes', 'CoopWandNetworkSmoke':'services.coop', 'CoopWandSupportNetworkSmoke':'services.coop', 'CoopWandFireNetworkSmoke':'services.coop', 'CoopWandBlastNetworkSmoke':'services.coop', 'CoopWandRegrowthNetworkSmoke':'services.coop', 'CoopHuntressNetworkSmoke':'services.coop', 'CoopRogueNetworkSmoke':'services.coop', 'CoopMissileNetworkSmoke':'services.coop', 'CoopDuelistNetworkSmoke':'services.coop', 'CoopClericNetworkSmoke':'services.coop'].each { smoke, pkg ->
+['CoopNativeNetworkSmoke':'services.coop', 'CoopNativeProjectionSmoke':'scenes', 'CoopWandNetworkSmoke':'services.coop', 'CoopWandSupportNetworkSmoke':'services.coop', 'CoopWandFireNetworkSmoke':'services.coop', 'CoopWandBlastNetworkSmoke':'services.coop', 'CoopWandRegrowthNetworkSmoke':'services.coop', 'CoopHuntressNetworkSmoke':'services.coop', 'CoopRogueNetworkSmoke':'services.coop', 'CoopMissileNetworkSmoke':'services.coop', 'CoopDuelistNetworkSmoke':'services.coop', 'CoopClericNetworkSmoke':'services.coop', 'CoopRogueBossNetworkSmoke':'services.coop'].each { smoke, pkg ->
     tasks.register("run${smoke}", JavaExec) {
         group = 'verification'
         dependsOn testClasses
@@ -405,6 +405,32 @@ tasks.register('runCoopTenguSmoke') {
         try {
             ['write','read'].each { phase -> run([phase,room.absolutePath]) }
             ['write-pause','read-pause'].each { phase -> run([phase,room.absolutePath]) }
+        } finally {
+            delete room
+        }
+    }
+}
+
+tasks.register('runCoopRogueBossSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        def run = { List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueBossSmoke'
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
+        run([])
+        run(['downed'])
+        run(['challenge'])
+        def room = java.nio.file.Files.createTempDirectory('tpd-rogueboss-persistence-').toFile()
+        try {
+            ['write','read'].each { phase -> run([phase,room.absolutePath]) }
+            ['write-active','read-active'].each { phase -> run([phase,room.absolutePath]) }
         } finally {
             delete room
         }

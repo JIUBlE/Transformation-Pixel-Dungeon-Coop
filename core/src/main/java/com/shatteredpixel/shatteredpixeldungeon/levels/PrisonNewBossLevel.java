@@ -9,6 +9,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -244,9 +246,48 @@ public class PrisonNewBossLevel extends Level{
         return visuals;
     }
 
+    public boolean canCoopTrigger(Hero actor,int npcId) {
+        CoopParty party=CoopParty.active();
+        if(party==null || Dungeon.level!=this || state!=State.START || !party.contains(actor)
+                || party.incapacitated(actor))return false;
+        Actor npc=Actor.findById(npcId);
+        if(!(npc instanceof DiedTengu) || !mobs.contains(npc))return false;
+        int cell=((DiedTengu)npc).pos;
+        if(actor.fieldOfView==null || cell<0 || cell>=length()
+                || !actor.fieldOfView[cell] || !adjacent(actor.pos,cell))return false;
+        for(Hero member:party.heroes()){
+            if(party.lost(member))continue;
+            if(party.incapacitated(member) || !pauseSafeArea.inside(cellToPoint(member.pos)))return false;
+        }
+        return true;
+    }
+
+    public boolean coopTrigger(Hero actor,int npcId) {
+        if(!Actor.isCurrentActor(actor) || !canCoopTrigger(actor,npcId))return false;
+        CoopParty party=CoopParty.active();
+        DiedTengu corpse=(DiedTengu)Actor.findById(npcId);
+        int cell=corpse.pos;
+        corpse.destroyWithoutRewards();
+        seal();
+        Statistics.qualifiedForBossChallengeBadge=true;
+        state=State.FIGHT;
+        setMapArena(cell);
+        for(Hero member:party.heroes())if(!party.lost(member))Buff.affect(member,RogueBoss.BLiness.class);
+        finishCoopArenaBoundary(party);
+        return true;
+    }
+
+    private void finishCoopArenaBoundary(CoopParty party){
+        party.cancelRescue(0);
+        party.cancelRescue(1);
+        party.inputs().invalidateWorldInput();
+        party.refreshVision();
+    }
+
     private void setMapArena(int pos){
 
-        hero.interrupt();
+        CoopParty party=CoopParty.active();
+        if(party==null)hero.interrupt();
 
         clearEntities(pauseSafeArea);
 
@@ -256,6 +297,20 @@ public class PrisonNewBossLevel extends Level{
 
         Painter.fill(this, arena, Terrain.WALL);
         Painter.fillEllipse(this, arena, 1, Terrain.EMPTY);
+        if(party!=null){
+            PrisonBossLevel.relocateCoopParty(this,rogue,party,arena,
+                    startHallway.left+1+(startHallway.top+3)*width(),pos,false);
+            cleanMapState();
+            rogue.pos=pos;
+            rogue.state=rogue.WANDERING;
+            mobs.add(rogue);
+            Actor.addDelayed(rogue,(float)Math.ceil(Actor.now()+1)-Actor.now());
+            rogue.spendToWhole();
+            Hero target=party.life(0)==CoopParty.Life.ACTIVE?party.heroes()[0]:party.heroes()[1];
+            rogue.beckon(target.pos);
+            BossHealthBar.assignBoss(rogue);
+            return;
+        }
         cleanMapState();
 
         rogue.pos = pos;
@@ -333,6 +388,23 @@ public class PrisonNewBossLevel extends Level{
     }
 
     public void onWon(){
+        CoopParty party=CoopParty.active();
+        if(party!=null){
+            if(state!=State.FIGHT || rogue==null || rogue.HP>0 || !mobs.contains(rogue))return;
+            clearEntities(null);
+            unseal();
+            rogue.pos=pointToCell(tenguCellCenter);
+            setMapEnd();
+            state=State.WON;
+            PrisonBossLevel.relocateCoopParty(this,rogue,party,tenguCell,
+                    tenguCell.left+4+(tenguCell.top+2)*width(),rogue.pos,true);
+            cleanMapState();
+            rogue.die(party.life(0)==CoopParty.Life.ACTIVE?party.heroes()[0]:party.heroes()[1]);
+            for(Item item:storedItems)if(!(item instanceof IronKey))drop(item,randomTenguCellPos());
+            storedItems.clear();
+            finishCoopArenaBoundary(party);
+            return;
+        }
 
         unseal();
 
@@ -418,7 +490,8 @@ public class PrisonNewBossLevel extends Level{
             }
         }
 
-        for (HeavyBoomerang.CircleBack b : hero.buffs(HeavyBoomerang.CircleBack.class)){
+        for (Hero owner : CoopParty.active()==null?new Hero[]{hero}:CoopParty.active().heroes())
+        for (HeavyBoomerang.CircleBack b : owner.buffs(HeavyBoomerang.CircleBack.class)){
             if (b.activeDepth() == Dungeon.depth
                     && (safeArea == null || !safeArea.inside(cellToPoint(b.returnPos())))){
                 storedItems.add(b.cancel());
@@ -427,8 +500,9 @@ public class PrisonNewBossLevel extends Level{
 
 		for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])){
 			if (!(mob instanceof DirectableAlly)
+                    && (CoopParty.active()==null || mob!=rogue && mob.alignment!=Char.Alignment.ALLY)
 					&& (safeArea == null || !safeArea.inside(cellToPoint(mob.pos)))){
-                mob.destroy();
+                if(CoopParty.active()!=null)mob.destroyWithoutRewards();else mob.destroy();
                 if (mob.sprite != null)
                     mob.sprite.killAndErase();
             }
@@ -479,7 +553,7 @@ public class PrisonNewBossLevel extends Level{
         for (Blob blob: blobs.values()){
             blob.fullyClear();
         }
-        addVisuals(); //this also resets existing visuals
+        if(CoopParty.active()==null)addVisuals(); //this also resets existing visuals
         traps.clear();
         GameScene.resetMap();
         Dungeon.observe();
@@ -539,6 +613,8 @@ public class PrisonNewBossLevel extends Level{
 
         @Override
         public boolean interact(Char c) {
+            if(CoopParty.active()!=null)return c instanceof Hero
+                    && ((PrisonNewBossLevel)Dungeon.level).coopTrigger((Hero)c,id());
             Dungeon.level.seal();
             Music.INSTANCE.play(Assets.Music.PRISON_BOSS, true);
             ((PrisonNewBossLevel)Dungeon.level).setMapArena(pos);

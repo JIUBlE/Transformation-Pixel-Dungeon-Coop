@@ -570,6 +570,7 @@ public final class CoopParty implements AutoCloseable {
     static boolean isRewardBoss(Char ch) {
         return ch instanceof Mob && Char.hasProp(ch, Char.Property.BOSS)
                 && !Char.hasProp(ch, Char.Property.BOSS_MINION)
+                && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss.ShadowRogue)
                 && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogFist)
                 && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.custom.ch.boss.YogRealFist)
                 && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.custom.ch.boss.SpellCaster)
@@ -654,6 +655,9 @@ public final class CoopParty implements AutoCloseable {
 
     public boolean canUtility(Hero h, Kind kind, int cell, int quantity) {
         if (!canTrade(h)) return false;
+        if(kind==Kind.INTERACT_BOSS)return Dungeon.branch==0 && quantity==0
+                && floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel
+                && ((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel)floor).canCoopTrigger(h,cell);
         if(kind==Kind.ZAP_WAND)return Dungeon.branch==0 && CoopWands.canZap(this,h,cell,quantity);
         if(kind==Kind.SHOOT_BOW)return Dungeon.branch==0 && CoopBows.canShoot(this,h,cell,quantity);
         if(kind==Kind.TOGGLE_CLOAK)return Dungeon.branch==0 && CoopCloaks.canToggle(this,h,cell);
@@ -682,6 +686,11 @@ public final class CoopParty implements AutoCloseable {
 
     public boolean executeUtility(Hero h, Kind kind, int cell, int quantity) {
         if (!Actor.isCurrentActor(h) || !canUtility(h, kind, cell, quantity)) return false;
+        if(kind==Kind.INTERACT_BOSS){
+            if(!((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel)floor).coopTrigger(h,cell))return false;
+            h.spendFixedActionTime(0);
+            return true;
+        }
         if (kind==Kind.ZAP_WAND)return CoopWands.zap(this,h,cell,quantity);
         if (kind==Kind.SHOOT_BOW)return CoopBows.shoot(this,h,cell,quantity);
         if (kind==Kind.TOGGLE_CLOAK)return CoopCloaks.toggle(this,h,cell);

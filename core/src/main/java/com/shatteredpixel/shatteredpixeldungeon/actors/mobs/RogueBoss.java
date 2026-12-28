@@ -35,6 +35,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
@@ -106,7 +108,36 @@ public class RogueBoss extends Mob implements PhysicalRangedAttack {
         immunities.add( Terror.class );
     }
 
+    private static boolean coop(){return CoopParty.active()!=null && Dungeon.level instanceof PrisonNewBossLevel;}
     private int phase = 0;
+    private transient boolean coopCrossedPhase;
+    @Override
+    protected int limitDamageHealthLoss(int amount,Object cause){
+        int nativeLoss=super.limitDamageHealthLoss(amount,cause);
+        if(coop() && phase==0){
+            int room=Math.max(0,HP-100);
+            if(nativeLoss>room)coopCrossedPhase=true;
+            return Math.min(nativeLoss,room);
+        }
+        return nativeLoss;
+    }
+
+    /** At zero HP, keep the native boss registered until the authoritative arena settles. */
+    @Override public boolean isAlive(){
+        return super.isAlive() || coop() && Dungeon.level.mobs.contains(this);
+    }
+
+    public static class CoopVictory extends Buff {
+        { actPriority=VFX_PRIO; }
+        @Override public boolean act(){
+            RogueBoss owner=(RogueBoss)target;
+            detach();
+            if(Dungeon.level instanceof PrisonNewBossLevel && Dungeon.level.mobs.contains(owner) && owner.HP<=0)
+                ((PrisonNewBossLevel)Dungeon.level).onWon();
+            return true;
+        }
+    }
+
     private int InvisibilityCoolDown = 0;
 
     @Override
@@ -176,7 +207,11 @@ public class RogueBoss extends Mob implements PhysicalRangedAttack {
         //GLog.p("隐身冷却"+InvisibilityCoolDown);
         if (shouldResetInvisibilityCooldown(state == HUNTING, state == SLEEPING, paralysed)){
             InvisibilityCoolDown = 0;
-            sprite.idle();
+            if(sprite!=null)sprite.idle();
+        }
+        if(coop() && enemy!=null && (!enemy.isAlive() || CoopParty.active().incapacitated(enemy))){
+            enemy=null;
+            enemySeen=false;
         }
         if (enemy != null){
             if (this.buffs(AbsoluteInvisibility.class).isEmpty()) {
@@ -188,7 +223,7 @@ public class RogueBoss extends Mob implements PhysicalRangedAttack {
                         invisibility.InvisibilityAttack, paralysed, state == SLEEPING);
             }
         }
-        if(InvisibilityCoolDown >= 8){
+        if(InvisibilityCoolDown >= 8 && (!coop() || enemy!=null)){
 
             //8回合隐身16回合
             Buff.affect(this, AbsoluteInvisibility.class, 16f);
@@ -205,17 +240,18 @@ public class RogueBoss extends Mob implements PhysicalRangedAttack {
             } while ((!isValidRelocationCell(newPos) ||
                     Dungeon.level.distance(newPos, enemy.pos) < 2 ||
                     Dungeon.level.distance(newPos, enemy.pos) > 3 ||
-                    Dungeon.level.distance(newPos, Dungeon.hero.pos) < 2 ||
-                    Dungeon.level.distance(newPos, Dungeon.hero.pos) > 3 ||
+                    (!coop() && (Dungeon.level.distance(newPos, Dungeon.hero.pos) < 2 ||
+                    Dungeon.level.distance(newPos, Dungeon.hero.pos) > 3)) ||
                             Actor.findChar(newPos) != null) && turns>0);
-            if (isValidRelocationCell(newPos)) {
+            if (isValidRelocationCell(newPos) && (!coop() ||
+                    Dungeon.level.distance(newPos,enemy.pos)>=2 && Dungeon.level.distance(newPos,enemy.pos)<=3)) {
                 relocateWithSpriteSync(newPos);
             }
 
         }
         if (!this.buffs(AbsoluteInvisibility.class).isEmpty() && this.buff(AbsoluteInvisibility.class).InvisibilityAttack >= 10){
             //隐身10回合斩杀玩家
-            if (enemy!=null && enemySeen) {
+            if (enemy!=null && enemySeen && (!coop() || enemy.isAlive() && !CoopParty.active().incapacitated(enemy))) {
                 int executionCell = findExecutionCell(enemy);
                 if (executionCell != -1) {
                     execute(executionCell);
@@ -362,6 +398,7 @@ public class RogueBoss extends Mob implements PhysicalRangedAttack {
 
     @Override
     public void damage(int dmg, Object src, DamageTag... damageTags) {
+        if(coop() && (HP<=0 || !Dungeon.level.mobs.contains(this)))return;
         /*
         if (!BossHealthBar.isAssigned()){
             BossHealthBar.assignBoss( this );
@@ -393,9 +430,11 @@ public class RogueBoss extends Mob implements PhysicalRangedAttack {
         boolean bleeding = (HP*2 <= HT);
 
         dmg = Math.min(25,dmg);
+        int before=HP;
+        coopCrossedPhase=false;
         super.damage(dmg, src, damageTags);
 
-        if (phase == 0 && HP<100) {
+        if (phase == 0 && (HP<100 || coop() && coopCrossedPhase)) {
             //转阶段锁血
             HP = 100;
             phase = 1;
@@ -406,13 +445,21 @@ public class RogueBoss extends Mob implements PhysicalRangedAttack {
                     s.pos = spawnCell;
                     s.alignment = alignment;
                     s.updateSpriteState();
-                    GameScene.add(s);
+                    if(coop()){
+                        Dungeon.level.mobs.add(s);
+                        Actor.addDelayed(s,1);
+                        s.spendToWhole();
+                    }else GameScene.add(s);
                     int levelLength = Dungeon.level.length();
+                    Hero fallback=Dungeon.hero;
+                    if(coop()) fallback=CoopParty.active().life(0)==CoopParty.Life.ACTIVE
+                            ?CoopParty.active().heroes()[0]:CoopParty.active().heroes()[1];
                     int targetCell = summonTargetCell(
                             enemy == null ? -1 : enemy.pos,
-                            enemy != null && enemy != this && enemy.isAlive(),
-                            Dungeon.hero == null ? -1 : Dungeon.hero.pos,
-                            Dungeon.hero != null && Dungeon.hero.isAlive(),
+                            enemy != null && enemy != this && enemy.isAlive()
+                                    && (!coop() || !CoopParty.active().incapacitated(enemy)),
+                            fallback == null ? -1 : fallback.pos,
+                            fallback != null && fallback.isAlive(),
                             levelLength);
                     if (targetCell >= 0) s.beckon(targetCell);
                 }
@@ -420,7 +467,7 @@ public class RogueBoss extends Mob implements PhysicalRangedAttack {
         }
         if ((HP <= HT/2) && !bleeding){
             BossHealthBar.bleed(true);
-            sprite.showStatus(CharSprite.WARNING, Messages.get(this, "enraged"));
+            if(sprite!=null)sprite.showStatus(CharSprite.WARNING, Messages.get(this, "enraged"));
             yell( Messages.get(this, "angered") );
             Buff.affect(this, MomentumTime.class);
             if(buff(MomentumTime.class)!=null && Dungeon.isChallenged(Challenges.STRONGER_BOSSES)
@@ -429,6 +476,12 @@ public class RogueBoss extends Mob implements PhysicalRangedAttack {
             }
 
             yell( Messages.get(this, "momentum") );
+        }
+        if(coop()){
+            int dealt=Math.max(0,before-HP);
+            CoopParty.active().extendBossLock(Dungeon.isChallenged(Challenges.STRONGER_BOSSES)?dealt*0.67f:dealt);
+            if(HP==0)Buff.affect(this,CoopVictory.class);
+            return;
         }
         LockedFloor lock = Dungeon.hero.buff(LockedFloor.class);
         if (lock != null && !isImmune(src.getClass()) && !isInvulnerable(src.getClass())){
@@ -517,20 +570,22 @@ public class RogueBoss extends Mob implements PhysicalRangedAttack {
 
     @Override
     public void die( Object cause ) {
+        if(coop() && (Actor.findById(id())!=this
+                || ((PrisonNewBossLevel)Dungeon.level).state!=PrisonNewBossLevel.State.WON))return;
 
         if(((PrisonNewBossLevel)Dungeon.level).state==PrisonNewBossLevel.State.WON){
             GuidePage.dropMetamorphosisGuide(pos);
             if(!Statistics.subLimation[1]){
                 Statistics.subLimation[1] = true;
-                Dungeon.level.drop( new ScrollOfSublimation().type("ROGUE"), pos ).sprite.drop();
+                Dungeon.level.dropAndAnimate( new ScrollOfSublimation().type("ROGUE"), pos );
             }
             Badges.validateHeroBossSlain(Badges.BossIdentity.ROGUE_HERO);
             if (Statistics.qualifiedForBossChallengeBadge){
                 Badges.validateBossChallengeCompleted();
             }
             if (!Dungeon.level.dropContentRewards(RogueBoss.class, pos)) {
-                Dungeon.level.drop( new TengusMask(), pos).sprite.drop();
-                Dungeon.level.drop( new CloakScrap(), pos).sprite.drop();
+                Dungeon.level.dropAndAnimate( new TengusMask(), pos);
+                Dungeon.level.dropAndAnimate( new CloakScrap(), pos);
             }
             //Dungeon.level.drop( new IronKey(10), pos).sprite.drop();
             Dungeon.level.unseal();
@@ -543,7 +598,9 @@ public class RogueBoss extends Mob implements PhysicalRangedAttack {
             yell( Messages.get(this, "defeated") );
         }
 
-        if(hero.buff(BLiness.class)!=null){
+        if(coop()){
+            for(Hero member:CoopParty.active().heroes())Buff.detach(member,BLiness.class);
+        }else if(hero.buff(BLiness.class)!=null){
             hero.buff(BLiness.class).detach();
         }
 
@@ -573,26 +630,29 @@ public class RogueBoss extends Mob implements PhysicalRangedAttack {
         }
 
         //传送至玩家身边
-        ShadowRogue.appear(this, target);
+        if(coop()){
+            if(enemy==null || !enemy.isAlive() || CoopParty.active().incapacitated(enemy)
+                    || !Dungeon.level.adjacent(target,enemy.pos) || !relocateWithSpriteSync(target))return;
+        }else ShadowRogue.appear(this, target);
         int damage = (int) (enemy.HT*0.9);
         if(Dungeon.isChallenged(Challenges.STRONGER_BOSSES)){
             Buff.affect(enemy, Grim.GrimTracker.class).maxChance=1;
         }
         enemy.damage(damage, RogueBoss.this, DamageTag.PHYSICAL);
         yell( Messages.get(this, "execute") );
-        if (enemy == hero && !enemy.isAlive()) {
+        if (!coop() && enemy == hero && !enemy.isAlive()) {
             Dungeon.fail( this );
             if (Dungeon.hero.heroClass == HeroClass.NINJA){
                 GLog.n( Messages.capitalize(Messages.get(RogueBoss.class, "executeninja")) );
             }
             GLog.n( Messages.get(RogueBoss.this, "spkill") );
         }
-        if(enemy == hero){
+        if(coop()?CoopParty.active().contains(enemy):enemy==hero){
             //何意味的代码
-            Statistics.bossScores[0] -= 100;
+            Statistics.bossScores[coop()?1:0] -= 100;
         }
-        RogueBoss.this.sprite.idle();
-        PixelScene.shake(2, 0.5f);
+        if(sprite!=null)sprite.idle();
+        if(!coop())PixelScene.shake(2, 0.5f);
         AbsoluteInvisibility.dispel(this);
     }
     private final String PHASE = "phrase";

@@ -27,7 +27,7 @@ import java.util.Map;
 
 /** Native server projection, not a second dungeon simulation. All actions go to authority. */
 public final class CoopNativeScene extends PixelScene {
-    private static final int TILE=16, TOP=43, BOTTOM=57;
+    private static final int TILE=16, TOP=52, BOTTOM=57;
     private static Session incoming;
     private static final class Session{
         final String host,pin,token; final int port,slot;
@@ -42,7 +42,7 @@ public final class CoopNativeScene extends PixelScene {
     private CoopNativeClient client;
     private JsonValue shown;
     private Group map;
-    private RenderedTextBlock header,heroes,status,latency;
+    private RenderedTextBlock header,heroes,status,latency,bossStatus;
     private int left,top,cols,rows,originX,originY,goal=-1;
     private long pending=-1;
     private Kind pendingKind;
@@ -78,7 +78,8 @@ public final class CoopNativeScene extends PixelScene {
         header=label(0,1,w-35,7,0xE9D492);
         latency=label(w-35,1,35,7,0xA5CB98);
         heroes=label(0,13,w,7,0xD8E8D7);
-        status=label(0,30,w,6,0xE0C59A);
+        status=label(0,29,w,6,0xE0C59A);
+        bossStatus=label(0,41,w,6,0xE8A2A0);
         cols=Math.max(1,w/TILE);rows=Math.max(1,(h-TOP-BOTTOM)/TILE);
         originX=(w-cols*TILE)/2;originY=TOP;
         map=new Group();map.camera=uiCamera;add(map);
@@ -224,7 +225,17 @@ public final class CoopNativeScene extends PixelScene {
         String line=shown==null?"等待地牢":"地下 "+shown.getInt("depth")+" 层 · 金 "+shown.getInt("gold")+" · 灰烬 "+shown.getInt("ashCredits");
         header.text(line);
         latency.text(rtt<0?"—":rtt+"ms");
-        if(shown==null){heroes.text("玩家 "+(session.slot+1));status.text(notice.isEmpty()?"正在连接…":notice);return;}
+        if(shown==null){heroes.text("玩家 "+(session.slot+1));status.text(notice.isEmpty()?"正在连接…":notice);bossStatus.text("");return;}
+        JsonValue boss=shown.get("boss");
+        if(boss==null||boss.isNull())bossStatus.text("");
+        else{
+            String info=boss.getString("name")+" "+boss.getInt("hp")+"/"+boss.getInt("maxHp");
+            int charge=boss.getInt("executionCharge",-1);
+            float momentum=boss.getFloat("momentum",-1);
+            if(charge>=0)info+=" · 斩杀蓄力 "+charge+"/10";
+            else if(momentum>=0)info+=momentum>0?" · 逸动 "+(int)Math.ceil(momentum):" · 恢复 "+(int)Math.ceil(boss.getFloat("momentumRecovery"));
+            bossStatus.text(info);
+        }
         StringBuilder s=new StringBuilder();
         for(int i=0;i<2;i++){
             JsonValue e=player(shown,i);
@@ -448,6 +459,9 @@ public final class CoopNativeScene extends PixelScene {
             if(e.getBoolean("hostile")){send(Kind.ATTACK,e.getInt("id"),0);return;}
             if(e.getInt("slot")>=0){partyMenu();return;}
             if(e.getString("type").contains("Shopkeeper")){itemMenu("shopOffers");return;}
+            if("DiedTengu".equals(e.getString("type"))&&near(my,cell,w)){
+                send(Kind.INTERACT_BOSS,e.getInt("id"),0);return;
+            }
         }
         if(near(my,cell,w)&&(t==Terrain.LOCKED_DOOR||t==Terrain.CRYSTAL_DOOR||t==Terrain.LOCKED_EXIT||t==Terrain.HERO_LKD_DR)){send(Kind.UNLOCK,cell,0);return;}
         if(near(my,cell,w)&&stair(t)){transitionMenu(cell,false);return;}

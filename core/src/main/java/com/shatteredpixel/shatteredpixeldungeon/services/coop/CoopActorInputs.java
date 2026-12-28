@@ -13,7 +13,7 @@ import com.watabou.utils.Bundle;
  */
 public final class CoopActorInputs {
     public enum Mode { EXPLORATION, COMBAT }
-    public enum Kind { CELL, ATTACK, WAIT, EAT_RATION, RESCUE, PICKUP_ASH, PICKUP_GOLD, PICKUP_KEY, PICKUP_ITEM, DROP_ITEM, BUY_OFFER, SELL_OFFER, EQUIP_ITEM, UNEQUIP_ITEM, DRINK_POTION, READ_TARGET_SCROLL, ZAP_WAND, UNLOCK, RECALL, TRANSITION, FOLLOW, STANDBY_ON, STANDBY_OFF, CANCEL, SHOOT_BOW, TOGGLE_CLOAK, THROW_MISSILE, WEAPON_ABILITY, GUIDING_LIGHT, HOLY_WEAPON, HOLY_WARD, BLESS_SPELL;
+    public enum Kind { CELL, ATTACK, WAIT, EAT_RATION, RESCUE, PICKUP_ASH, PICKUP_GOLD, PICKUP_KEY, PICKUP_ITEM, DROP_ITEM, BUY_OFFER, SELL_OFFER, EQUIP_ITEM, UNEQUIP_ITEM, DRINK_POTION, READ_TARGET_SCROLL, ZAP_WAND, UNLOCK, RECALL, TRANSITION, FOLLOW, STANDBY_ON, STANDBY_OFF, CANCEL, SHOOT_BOW, TOGGLE_CLOAK, THROW_MISSILE, WEAPON_ABILITY, GUIDING_LIGHT, HOLY_WEAPON, HOLY_WARD, BLESS_SPELL, INTERACT_BOSS;
         public boolean clericSpell(){return this==GUIDING_LIGHT||this==HOLY_WEAPON||this==HOLY_WARD||this==BLESS_SPELL;}
     }
 
@@ -119,7 +119,7 @@ public final class CoopActorInputs {
                 || paused() || s.downed || !s.hero.isAlive()) return false;
         if ((kind==Kind.DROP_ITEM ? quantity<=0 : kind==Kind.EQUIP_ITEM ? quantity<1||quantity>6 : kind==Kind.READ_TARGET_SCROLL ? quantity<=0 : (kind==Kind.ZAP_WAND||kind==Kind.SHOOT_BOW||kind==Kind.THROW_MISSILE||kind==Kind.WEAPON_ABILITY||kind.clericSpell()) ? quantity<0 : quantity!=0)
                 || (kind==Kind.PICKUP_ITEM||kind==Kind.DROP_ITEM||kind==Kind.BUY_OFFER||kind==Kind.SELL_OFFER||kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM||kind==Kind.DRINK_POTION||kind==Kind.READ_TARGET_SCROLL||kind==Kind.ZAP_WAND||kind==Kind.SHOOT_BOW||kind==Kind.TOGGLE_CLOAK||kind==Kind.THROW_MISSILE||kind==Kind.WEAPON_ABILITY||kind.clericSpell())&&cell<=0) return false;
-        if ((kind == Kind.CELL || kind == Kind.TRANSITION || kind == Kind.UNLOCK) && cell < 0 || (kind == Kind.ATTACK || kind == Kind.RESCUE || kind == Kind.RECALL) && cell <= 0) return false;
+        if ((kind == Kind.CELL || kind == Kind.TRANSITION || kind == Kind.UNLOCK) && cell < 0 || (kind == Kind.ATTACK || kind == Kind.RESCUE || kind == Kind.RECALL || kind == Kind.INTERACT_BOSS) && cell <= 0) return false;
         if ((kind == Kind.FOLLOW || kind == Kind.TRANSITION) && mode != Mode.EXPLORATION) return false;
         s.lastSequence = sequence;
         s.cancelAutomation();

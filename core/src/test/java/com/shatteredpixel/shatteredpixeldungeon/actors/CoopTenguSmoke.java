@@ -48,8 +48,9 @@ public final class CoopTenguSmoke {
             check(i<200,"phase event boundary");next(r);
         }
     }
-    static void arrive(CoopGeneratedRun r){
-        Hero a=r.party.heroes()[0],b=r.party.heroes()[1];
+    static void travelToPrison(CoopGeneratedRun r){travelToPrison(r,false);}
+    static void travelToPrison(CoopGeneratedRun r,boolean strongerPrison){
+        Hero a=r.party.heroes()[0];
         for(int d=1;d<10;d++){
             check(Dungeon.depth==d,"actual floor "+d);
             if(d==5){
@@ -63,8 +64,14 @@ public final class CoopTenguSmoke {
                     moveFixture(r,a,CoopTransitionSmoke.adjacent(r.floor,c));act(r,a,Kind.UNLOCK,c);break;
                 }
             }
-            CoopTransitionSmoke.clearThreats(r);descend(r);
+            CoopTransitionSmoke.clearThreats(r);
+            if(d==9&&strongerPrison)Dungeon.challenges|=com.shatteredpixel.shatteredpixeldungeon.Challenges.STRONGER_BOSSES;
+            descend(r);
         }
+    }
+    static void arrive(CoopGeneratedRun r){
+        travelToPrison(r);
+        Hero a=r.party.heroes()[0],b=r.party.heroes()[1];
         check(Dungeon.depth==10&&r.floor instanceof PrisonBossLevel,"original seeded Tengu level");
         a.HT=b.HT=a.HP=b.HP=500; // fixture isolates stage mechanics, not balancing
         moveFixture(r,a,findDrop(r,IronKey.class));act(r,a,Kind.PICKUP_KEY,-1);

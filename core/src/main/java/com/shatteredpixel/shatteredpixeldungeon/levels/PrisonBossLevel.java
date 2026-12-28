@@ -626,28 +626,35 @@ public class PrisonBossLevel extends Level {
 	}
 
 	private boolean safeArenaCell(int cell, Rect area) {
-		return insideMap(cell) && area.inside(cellToPoint(cell))
-				&& passable[cell] && !solid[cell] && !pit[cell] && traps.get(cell) == null;
+		return safeArenaCell(this,cell,area);
+	}
+	private static boolean safeArenaCell(Level level,int cell,Rect area) {
+		return level.insideMap(cell) && area.inside(level.cellToPoint(cell))
+				&& level.passable[cell] && !level.solid[cell] && !level.pit[cell] && level.traps.get(cell) == null;
 	}
 
-	private int arenaArrival(int preferred, Rect region, java.util.Set<Integer> reserved) {
+	private static int arenaArrival(Level level,int preferred, Rect region, java.util.Set<Integer> reserved) {
 		int chosen = -1, best = Integer.MAX_VALUE;
-		for (int cell = 0; cell < length(); cell++) {
-			if (!safeArenaCell(cell, region) || reserved.contains(cell)) continue;
-			int distance = distance(cell, preferred);
+		for (int cell = 0; cell < level.length(); cell++) {
+			if (!safeArenaCell(level,cell, region) || reserved.contains(cell)) continue;
+			int distance = level.distance(cell, preferred);
 			if (distance < best) { best = distance; chosen = cell; }
 		}
 		if (chosen < 0) throw new IllegalStateException("No safe prison arena arrival");
 		return chosen;
 	}
 
-	/** Place living/downed players first, then movable allied actors. Never spend player time. */
 	private void relocateParty(CoopParty party, Rect region, int preferred, int bossCell, boolean force) {
-		buildFlagMaps();
+		relocateCoopParty(this,tengu,party,region,preferred,bossCell,force);
+	}
+
+	/** Both native prison layouts use the same safe authority placement. */
+	static void relocateCoopParty(Level level,Mob boss,CoopParty party,Rect region,int preferred,int bossCell,boolean force) {
+		level.buildFlagMaps();
 		java.util.HashSet<Integer> occupied = new java.util.HashSet<>();
 		occupied.add(bossCell);
-		for (Mob mob : mobs) {
-			if (mob != tengu && mob.alignment != Char.Alignment.ALLY && !(mob instanceof DirectableAlly))
+		for (Mob mob : level.mobs) {
+			if (mob != boss && mob.alignment != Char.Alignment.ALLY && !(mob instanceof DirectableAlly))
 				occupied.add(mob.pos);
 		}
 		Hero[] heroes = party.heroes();
@@ -655,21 +662,21 @@ public class PrisonBossLevel extends Level {
 			if (party.life(slot) == CoopParty.Life.LOST) continue;
 			Hero h = heroes[slot];
 			int old = h.pos;
-			if (force || !safeArenaCell(old, region) || occupied.contains(old))
-				h.pos = arenaArrival(preferred, region, occupied);
+			if (force || !safeArenaCell(level,old, region) || occupied.contains(old))
+				h.pos = arenaArrival(level,preferred, region, occupied);
 			occupied.add(h.pos);
 			party.onMove(h, old);
 		}
 		ArrayList<Mob> allies = new ArrayList<>();
-		for (Mob mob : mobs) if (mob.alignment == Char.Alignment.ALLY || mob instanceof DirectableAlly) allies.add(mob);
+		for (Mob mob : level.mobs) if (mob.alignment == Char.Alignment.ALLY || mob instanceof DirectableAlly) allies.add(mob);
 		allies.sort(java.util.Comparator.comparingInt(Actor::id));
 		for (Mob mob : allies) {
-			if (!safeArenaCell(mob.pos, region) || occupied.contains(mob.pos)) {
+			if (!safeArenaCell(level,mob.pos, region) || occupied.contains(mob.pos)) {
 				if (mob.properties().contains(Char.Property.IMMOVABLE)) {
 					mob.destroyWithoutRewards();
 					continue;
 				}
-				mob.pos = arenaArrival(preferred, region, occupied);
+				mob.pos = arenaArrival(level,preferred, region, occupied);
 			}
 			occupied.add(mob.pos);
 		}
