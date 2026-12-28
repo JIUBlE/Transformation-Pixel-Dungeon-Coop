@@ -103,9 +103,17 @@ public final class CoopDM300Smoke {
         System.out.println("PASS native D15 secondary entrant, wait for companion and actual registered DM300");
     }
     static void hit(CoopGeneratedRun r,Mob b,Hero h,int dmg){
-        int hp=b.HP;long dealt=r.party.combatStats().run(r.party.slotOf(h)).dealt;
-        event(r,()->b.damage(dmg,h,DamageTag.PHYSICAL));
-        check(r.party.combatStats().run(r.party.slotOf(h)).dealt-dealt==hp-b.HP,"actual damage stats not inflated");
+        // Sample inside the same native event: DM-300 can gain or lose
+        // its wire shield while waiting for this actor, and effective output
+        // explicitly includes absorbed shields, not only red HP.
+        event(r,()->{
+            int hp=b.HP,shield=b.shielding();
+            long dealt=r.party.combatStats().run(r.party.slotOf(h)).dealt;
+            b.damage(dmg,h,DamageTag.PHYSICAL);
+            long effective=(long)Math.max(0,hp-b.HP)+Math.max(0,shield-b.shielding());
+            check(r.party.combatStats().run(r.party.slotOf(h)).dealt-dealt==effective,
+                    "actual damage stats including absorbed barrier, not inflated");
+        });
     }
     static void hud(CoopGeneratedRun r,DM300 b){
         for(int slot=0;slot<2;slot++){
