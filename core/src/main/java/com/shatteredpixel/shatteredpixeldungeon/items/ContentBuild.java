@@ -263,6 +263,7 @@ public final class ContentBuild {
                         item.setGenerationSource(drop.sourceId);
                     }
                 }
+                CoopResourceBudget.augment(floor,drop,item);
                 items.add(item);
             }
         } catch (RuntimeException | Error failure) {
