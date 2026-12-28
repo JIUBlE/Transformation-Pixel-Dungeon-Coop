@@ -74,7 +74,13 @@ public final class CoopResourceBudgetSmoke {
         CoopConsumableSmoke.waitDue(r,h);
         CoopEquipmentSmoke.act(r,h,Kind.DRINK_POTION,CoopItemTransferSmoke.handle(r,h,item),0,true);
     }
+    static void settle(CoopGeneratedRun r){
+        for(int i=0;r.driver.recovery(0)!=null||r.driver.recovery(1)!=null;i++){
+            check(i<300,"native personal consumption recovery");CoopTenguSmoke.next(r);
+        }
+    }
     static void ascend(CoopGeneratedRun r){
+        settle(r);
         LevelTransition up=CoopTransitionSmoke.stair(r.floor,LevelTransition.Type.REGULAR_ENTRANCE);
         CoopTransitionSmoke.place(r,up);CoopTransitionSmoke.untilHero(r);CoopTransitionSmoke.vote(r,up);
         check(r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED,"native revisit");
@@ -95,6 +101,7 @@ public final class CoopResourceBudgetSmoke {
                 check(r.party.sharedStrengthSources()==(1<<depth),"one durable source receipt");
                 check(a.belongings.getItem(PotionOfStrength.class)==null&&b.belongings.getItem(PotionOfStrength.class)==null,"no physical duplicate");
                 System.out.println("PASS actual generated strength ingestion: both seats +1, one physical bottle");
+                settle(r);
             }
             if(depth==d[1]){
                 upgradeFloor=r.floor;
