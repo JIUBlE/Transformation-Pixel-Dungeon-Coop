@@ -35,6 +35,9 @@ public final class CoopCombatStats {
     // A native explicit cast supplies a proven caster only for the exact target/source
     // call. Never attribute arbitrary nested/rebound damage to the currently acting hero.
     private Cast cast;
+    private Char effectOwner;
+    private Char effectTarget;
+    private Object effectSource;
     private static final class Cast {
         final Hero hero;
         final Char target;
@@ -49,12 +52,21 @@ public final class CoopCombatStats {
         try { action.run(); } finally { cast=previous; }
     }
 
+    /** Native non-hero effects retain their actual damage source; only attribution is scoped. */
+    public void withActorEffect(Char owner,Char target,Object source,Runnable action) {
+        Char priorOwner=effectOwner,priorTarget=effectTarget;
+        Object priorSource=effectSource;
+        effectOwner=owner;effectTarget=target;effectSource=source;
+        try{action.run();}finally{effectOwner=priorOwner;effectTarget=priorTarget;effectSource=priorSource;}
+    }
+
     /** An actual synchronous cast, scoped to one exact target and source. */
     public Hero explicitCaster(Char target,Object source){
         return CoopParty.active()==party&&cast!=null&&cast.target==target&&cast.source==source?cast.hero:null;
     }
     private Char responsible(Char target,Object source) {
         if(source instanceof Char.NonCombatDamageSource)return null;
+        if(effectOwner!=null&&effectTarget==target&&effectSource==source)return effectOwner;
         if(source instanceof CoopParty.OwnedSummon && source != target){
             Char owner=((CoopParty.OwnedSummon)source).summonOwner();
             if(party.contains(owner))return owner;
@@ -110,7 +122,7 @@ public final class CoopCombatStats {
         }
     }
     Bundle checkpoint(Map<Integer,Level> visited){
-        if(cast!=null)throw new IllegalStateException("Unsettled combat effect");
+        if(cast!=null||effectOwner!=null)throw new IllegalStateException("Unsettled combat effect");
         Bundle b=new Bundle();b.put("run",encode(run));
         for(Map.Entry<Integer,Level> e:visited.entrySet())if(floors.containsKey(e.getValue()))
             b.put("floor_"+e.getKey(),encode(floors.get(e.getValue())));

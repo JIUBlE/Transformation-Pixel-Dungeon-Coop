@@ -298,10 +298,22 @@ public final class CoopWorldJournal {
         for(Blob blob:level.blobs.values()){
             int bit=blob instanceof CorrosiveGas?1:blob instanceof Fire?2:blob instanceof ToxicGas?4:
                     blob instanceof ParalyticGas?8:blob instanceof Freezing?16:blob instanceof Web?32:
-                    blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame?64:0;
+                    blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame?64:
+                    blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.FireAbility.FireBlob?256:
+                    blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.ShockerAbility.ShockerBlob?512:0;
             if(bit==0||blob.volume<=0||blob.cur==null)continue;
             for(int cell=0;cell<masks.length&&cell<blob.cur.length;cell++)
                 if(fov[cell]&&blob.cur[cell]>0)masks[cell]|=bit;
+        }
+        if(level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel){
+            com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel prison=(com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel)level;
+            for(int cell=0;cell<masks.length;cell++)if(fov[cell]&&prison.coopTrapVisible(cell))masks[cell]|=128;
+        }
+        for(Mob mob:level.mobs) for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.BombAbility bomb:
+                mob.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.BombAbility.class)){
+            if(bomb.bombPos<0||bomb.bombPos>=level.length())continue;
+            com.watabou.utils.PathFinder.buildDistanceMap(bomb.bombPos,com.watabou.utils.BArray.not(level.solid,null),2);
+            for(int cell=0;cell<masks.length;cell++)if(fov[cell]&&com.watabou.utils.PathFinder.distance[cell]<Integer.MAX_VALUE)masks[cell]|=1024;
         }
         int count=0;for(int mask:masks)if(mask!=0)count++;
         int[] out=new int[count*2];int n=0;
@@ -405,7 +417,11 @@ public final class CoopWorldJournal {
     }
     private void updateKnown() {
         for (int cell = 0; cell < known.length; cell++) {
-            if (!floor.heroFOV[cell] && !(known[cell] < 0 && (floor.visited[cell] || floor.mapped[cell]))) continue;
+            if (!floor.heroFOV[cell] && !floor.visited[cell] && !floor.mapped[cell]) {
+                known[cell] = -1;
+                continue;
+            }
+            if (!floor.heroFOV[cell] && known[cell] >= 0) continue;
             int tile = floor.map[cell];
             // Original hidden door/trap geometry must remain concealed.
             known[cell] = tile == Terrain.SECRET_DOOR ? Terrain.WALL : tile == Terrain.SECRET_TRAP ? Terrain.EMPTY : tile;

@@ -34,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
@@ -147,12 +148,89 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 		return false;
 	}
 
+	private static boolean coop() { return CoopParty.active() != null; }
+
+	/** Actual active boss, not the primary hero or a fabricated damage source. */
+	public static Tengu activeBoss() {
+		if(Dungeon.level!=null) for(Mob mob:Dungeon.level.mobs) if(mob instanceof Tengu)return (Tengu)mob;
+		return null;
+	}
+
+	public static void abilityDamage(Char owner,Char victim,int damage,Object source,DamageTag...tags) {
+		if(coop() && owner!=null)
+			CoopParty.active().combatStats().withActorEffect(owner,victim,source,()->victim.damage(damage,source,tags));
+		else victim.damage(damage,source,tags);
+	}
+	private Hero coopTarget() {
+		CoopParty party = CoopParty.active();
+		if (enemy instanceof Hero && party.contains(enemy) && !party.incapacitated(enemy)) return (Hero)enemy;
+		Hero best = null;
+		for (Hero h : party.heroes()) if (!party.incapacitated(h)
+				&& (best == null || Dungeon.level.distance(pos,h.pos)<Dungeon.level.distance(pos,best.pos))) best = h;
+		return best;
+	}
+
+	private transient int activeDamageFloor=-1;
+	private int coopBracketFloor() {
+		int bracket = HT/8;
+		int floor = Math.max(0,(HP/bracket-1)*bracket+1);
+		if (((PrisonBossLevel)Dungeon.level).state()==PrisonBossLevel.State.FIGHT_START) floor=Math.max(floor,HT/2);
+		return floor;
+	}
+
+	@Override
+	protected int limitDamageHealthLoss(int amount, Object cause) {
+		int normal = super.limitDamageHealthLoss(amount,cause);
+		if (coop() && Dungeon.level instanceof PrisonBossLevel)
+			return Math.min(normal,Math.max(0,HP-(activeDamageFloor>=0?activeDamageFloor:coopBracketFloor())));
+		return normal;
+	}
+
+	/** Persist the native post-hit phase/jump actor rather than a graphics callback. */
+	public static class CoopPhaseAction extends Buff {
+		{ actPriority=VFX_PRIO; }
+		private boolean advance;
+		@Override public boolean act() {
+			Tengu owner=(Tengu)target;
+			detach();
+			if (Dungeon.level instanceof PrisonBossLevel && Dungeon.level.mobs.contains(owner)) {
+				if (advance) ((PrisonBossLevel)Dungeon.level).progress();
+				else owner.jump();
+			}
+			return true;
+		}
+		@Override public void storeInBundle(Bundle b) {
+			super.storeInBundle(b); b.put("advance",advance);
+		}
+		@Override public void restoreFromBundle(Bundle b) {
+			super.restoreFromBundle(b); advance=b.getBoolean("advance");
+		}
+	}
+
+	private void coopDamage(int dmg,Object src,DamageTag... tags) {
+		PrisonBossLevel.State phase=((PrisonBossLevel)Dungeon.level).state();
+		int before=HP, bracket=HP/(HT/8);
+		int previousFloor=activeDamageFloor;
+		activeDamageFloor=coopBracketFloor();
+		try{super.damage(dmg,src,tags);}finally{activeDamageFloor=previousFloor;}
+		int dealt=Math.max(0,before-HP);
+		CoopParty.active().extendBossLock(Dungeon.isChallenged(Challenges.STRONGER_BOSSES)?2*dealt/3f:dealt);
+		boolean advance=phase==PrisonBossLevel.State.FIGHT_START && HP<=HT/2
+				|| phase==PrisonBossLevel.State.FIGHT_ARENA && HP==0;
+		if (advance || HP/(HT/8)!=bracket) {
+			CoopPhaseAction pending=Buff.affect(this,CoopPhaseAction.class);
+			pending.advance|=advance;
+			if(advance && phase==PrisonBossLevel.State.FIGHT_START) BossHealthBar.bleed(true);
+		}
+	}
+
 	@Override
 	public void damage(int dmg, Object src, DamageTag... damageTags) {
 		if (!Dungeon.level.mobs.contains(this)){
 			return;
 		}
 
+		if (coop() && Dungeon.level instanceof PrisonBossLevel) { coopDamage(dmg,src,damageTags); return; }
 		PrisonBossLevel.State state = ((PrisonBossLevel)Dungeon.level).state();
 		
 		int hpBracket = HT / 8;
@@ -229,16 +307,17 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 
 	@Override
 	public void die( Object cause ) {
+		if (coop() && Actor.findById(id()) != this) return;
 		GuidePage.dropMetamorphosisGuide(pos);
 
 		if(!Statistics.subLimation[1]){
-			Dungeon.level.drop( new ScrollOfSublimation().type("TENGU"), pos ).sprite.drop();
+			Dungeon.level.dropAndAnimate( new ScrollOfSublimation().type("TENGU"), pos );
 			Statistics.subLimation[1] = true;
 		}
 		
-		if (Dungeon.hero.subClass.is(HeroSubClass.NONE)) {
+		if (coop() ? java.util.Arrays.stream(CoopParty.active().heroes()).anyMatch(h -> !CoopParty.active().lost(h) && h.subClass.is(HeroSubClass.NONE)) : Dungeon.hero.subClass.is(HeroSubClass.NONE)) {
 			if (!Dungeon.level.dropContentRewards(Tengu.class, pos)) {
-				Dungeon.level.drop( new TengusMask(), pos ).sprite.drop();
+				Dungeon.level.dropAndAnimate( new TengusMask(), pos );
 			}
 		} else {
 			Dungeon.level.takeContentRewards(Tengu.class);
@@ -255,15 +334,17 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 		}
 		Statistics.bossScores[1] += 2000;
 		
-		LloydsBeacon beacon = Dungeon.hero.belongings.getItem(LloydsBeacon.class);
-		if (beacon != null) {
-			beacon.upgrade();
+		for (Hero owner : coop() ? CoopParty.active().heroes() : new Hero[]{Dungeon.hero}) {
+			if (coop() && CoopParty.active().lost(owner)) continue;
+			LloydsBeacon beacon = owner.belongings.getItem(LloydsBeacon.class);
+			if (beacon != null) beacon.upgrade();
 		}
 		
 		yell( Messages.get(this, "defeated") );
 	}
 	
 	private void jump() {
+		if (coop() && Dungeon.level instanceof PrisonBossLevel) { coopJump((PrisonBossLevel)Dungeon.level); return; }
 
 		
 		//in case tengu hasn't had a chance to act yet
@@ -354,9 +435,31 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 		
 	}
 	
+	private void coopJump(PrisonBossLevel level) {
+		Hero player=coopTarget();
+		if(player==null) return;
+		boolean first=level.state()==PrisonBossLevel.State.FIGHT_START;
+		if(first) level.cleanTenguCell();
+		ArrayList<Integer> candidates=new ArrayList<>();
+		for(int cell=0;cell<level.length();cell++){
+			if(!level.insideMap(cell)||!level.passable[cell]||level.solid[cell]||level.pit[cell]||Actor.findChar(cell)!=null)continue;
+			if(first){
+				if(!level.isTenguCellInterior(cell)||level.trueDistance(cell,player.pos)<=3.5f)continue;
+			}else if(level.distance(cell,player.pos)<5||level.distance(cell,player.pos)>7||level.distance(cell,pos)<5
+					||level.heaps.get(cell)!=null)continue;
+			boolean near=false;
+			for(Hero h:CoopParty.active().heroes()) if(!CoopParty.active().lost(h)&&level.adjacent(cell,h.pos))near=true;
+			if(!near)candidates.add(cell);
+		}
+		if(!candidates.isEmpty())move(Random.element(candidates));
+		if(first)level.placeTrapsInTenguCell(0.9f-0.5f*((HP-HT/2f)/(HT/2f)));
+		else if(arenaJumps<4)arenaJumps++;
+	}
+
 	@Override
 	public void notice() {
 		super.notice();
+		if(coop()){ BossHealthBar.assignBoss(this); BossHealthBar.bleed(HP<=HT/2); enemy=coopTarget(); return; }
 		if (!BossHealthBar.isAssigned()) {
 			BossHealthBar.assignBoss(this);
 			if (HP <= HT/2) BossHealthBar.bleed(true);
@@ -520,11 +623,15 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 	}
 	
 	public boolean useAbility(){
+		Hero victim=coop()?coopTarget():Dungeon.hero;
+		if(victim==null){ spend(TICK); return true; }
 		boolean abilityUsed = false;
+		int attempts=0;
 		int abilityToUse = -1;
 
 		
 		while (!abilityUsed){
+			if(coop() && ++attempts>50){ spend(TICK); return true; }
 
 			
 			if (abilitiesUsed == 0){
@@ -543,28 +650,28 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 			if (abilityToUse != lastAbility || Random.Int(10) == 0){
 				switch (abilityToUse){
 					case BOMB_ABILITY : default:
-						abilityUsed = throwBomb(Tengu.this, Dungeon.hero);
+						abilityUsed = throwBomb(Tengu.this, victim);
 						//if Tengu cannot use his bomb ability first, use fire instead.
 						if (abilitiesUsed == 0 && !abilityUsed){
 							abilityToUse = FIRE_ABILITY;
-							abilityUsed = throwFire(Tengu.this, Dungeon.hero);
+							abilityUsed = throwFire(Tengu.this, victim);
 						}
 						break;
 					case FIRE_ABILITY:
-						abilityUsed = throwFire(Tengu.this, Dungeon.hero);
+						abilityUsed = throwFire(Tengu.this, victim);
 						break;
 					case SHOCKER_ABILITY:
-						abilityUsed = throwShocker(Tengu.this, Dungeon.hero);
+						abilityUsed = throwShocker(Tengu.this, victim);
 						//if Tengu cannot use his shocker ability second, use fire instead.
 						if (abilitiesUsed == 1 && !abilityUsed){
 							abilityToUse = FIRE_ABILITY;
-							abilityUsed = throwFire(Tengu.this, Dungeon.hero);
+							abilityUsed = throwFire(Tengu.this, victim);
 						}
 						break;
 				}
 				//always use the fire ability with the bosses challenge
 				if (abilityUsed && abilityToUse != FIRE_ABILITY && Dungeon.isChallenged(Challenges.STRONGER_BOSSES)){
-					throwFire(Tengu.this, Dungeon.hero);
+					throwFire(Tengu.this, victim);
 				}
 			}
 			
@@ -587,7 +694,7 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 		
 		lastAbility = abilityToUse;
 		abilitiesUsed++;
-		return lastAbility == FIRE_ABILITY;
+		return coop() || lastAbility == FIRE_ABILITY;
 	}
 	
 	//******************
@@ -621,6 +728,12 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 		final int finalTargetCell = targetCell;
 		throwingChar = thrower;
 		final BombAbility.BombItem item = new BombAbility.BombItem();
+		if (coop()) {
+			throwingChar=null;
+			Dungeon.level.drop(item,finalTargetCell);
+			Buff.append(thrower,BombAbility.class).bombPos=finalTargetCell;
+			return true;
+		}
 		thrower.sprite.zap(finalTargetCell);
 		((MissileSprite) thrower.sprite.parent.recycle(MissileSprite.class)).
 				reset(thrower.sprite,
@@ -646,36 +759,37 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 		@Override
 		public boolean act() {
 
-			if (smokeEmitters.isEmpty()){
+			if (!coop() && smokeEmitters.isEmpty()){
 				fx(true);
 			}
 			
-			PointF p = DungeonTilemap.raisedTileCenterToWorld(bombPos);
+			PointF p = coop()?null:DungeonTilemap.raisedTileCenterToWorld(bombPos);
 			if (timer == 3) {
-				FloatingText.show(p.x, p.y, bombPos, "3...", CharSprite.WARNING);
+				if (!coop()) FloatingText.show(p.x, p.y, bombPos, "3...", CharSprite.WARNING);
 			} else if (timer == 2){
-				FloatingText.show(p.x, p.y, bombPos, "2...", CharSprite.WARNING);
+				if (!coop()) FloatingText.show(p.x, p.y, bombPos, "2...", CharSprite.WARNING);
 			} else if (timer == 1){
-				FloatingText.show(p.x, p.y, bombPos, "1...", CharSprite.WARNING);
+				if (!coop()) FloatingText.show(p.x, p.y, bombPos, "1...", CharSprite.WARNING);
 			} else {
 				PathFinder.buildDistanceMap( bombPos, BArray.not( Dungeon.level.solid, null ), 2 );
-				for (int cell = 0; cell < PathFinder.distance.length; cell++) {
+				int[] blastCells=coop()?PathFinder.distance.clone():PathFinder.distance;
+				for (int cell = 0; cell < blastCells.length; cell++) {
 
-					if (PathFinder.distance[cell] < Integer.MAX_VALUE) {
+					if (blastCells[cell] < Integer.MAX_VALUE) {
 						Char ch = Actor.findChar(cell);
 						if (ch != null && !(ch instanceof Tengu)) {
 							int dmg = Random.NormalIntRange(5 + Dungeon.scalingDepth(), 10 + Dungeon.scalingDepth() * 2);
 							dmg -= ch.drRoll();
 
 							if (dmg > 0) {
-								ch.damage(dmg, Bomb.class, DamageTag.PHYSICAL);
+								abilityDamage(target,ch,dmg,Bomb.class,DamageTag.PHYSICAL);
 							}
 
-							if (ch == Dungeon.hero){
+							if (coop()? CoopParty.active().contains(ch):ch == Dungeon.hero){
 								Statistics.qualifiedForBossChallengeBadge = false;
 								Statistics.bossScores[1] -= 100;
 
-								if (!ch.isAlive()) {
+								if (!coop() && !ch.isAlive()) {
 									Dungeon.fail(Tengu.class);
 								}
 							}
@@ -704,6 +818,7 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 
 		@Override
 		public void fx(boolean on) {
+			if (coop()) return;
 			if (on && bombPos != -1){
 				PathFinder.buildDistanceMap( bombPos, BArray.not( Dungeon.level.solid, null ), 2 );
 				for (int i = 0; i < PathFinder.distance.length; i++) {
@@ -781,13 +896,14 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 	public static boolean throwFire(final Char thrower, final Char target){
 		
 		Ballistica aim = new Ballistica(thrower.pos, target.pos, Ballistica.WONT_STOP);
+		if (aim.path.size()<2) return false;
 		
 		for (int i = 0; i < PathFinder.CIRCLE8.length; i++){
 			if (aim.sourcePos+PathFinder.CIRCLE8[i] == aim.path.get(1)){
-				thrower.sprite.zap(target.pos);
+				if (!coop()) thrower.sprite.zap(target.pos);
 				Buff.append(thrower, Tengu.FireAbility.class).direction = i;
 				
-				thrower.sprite.emitter().start(Speck.factory(Speck.STEAM), .03f, 10);
+				if (!coop()) thrower.sprite.emitter().start(Speck.factory(Speck.STEAM), .03f, 10);
 				return true;
 			}
 		}
@@ -905,7 +1021,7 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 							if (ch != null && !ch.isImmune(Fire.class) && !(ch instanceof Tengu)) {
 								Buff.affect( ch, Burning.class ).reignite( ch );
 							}
-							if (ch == Dungeon.hero){
+							if (coop()? CoopParty.active().contains(ch):ch == Dungeon.hero){
 								Statistics.qualifiedForBossChallengeBadge = false;
 								Statistics.bossScores[1] -= 100;
 							}
@@ -928,7 +1044,7 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 							}
 							
 							burned = true;
-							CellEmitter.get(cell).start(FlameParticle.FACTORY, 0.03f, 10);
+							if (!coop()) CellEmitter.get(cell).start(FlameParticle.FACTORY, 0.03f, 10);
 						}
 					}
 				}
@@ -976,7 +1092,7 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 						break;
 					}
 				}
-				if (validTarget && Dungeon.level.trueDistance(cell, thrower.pos) < Dungeon.level.trueDistance(targetCell, thrower.pos)){
+				if (validTarget && (targetCell == -1 || Dungeon.level.trueDistance(cell, thrower.pos) < Dungeon.level.trueDistance(targetCell, thrower.pos))){
 					targetCell = cell;
 				}
 			}
@@ -989,6 +1105,12 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 		final int finalTargetCell = targetCell;
 		throwingChar = thrower;
 		final ShockerAbility.ShockerItem item = new ShockerAbility.ShockerItem();
+		if (coop()) {
+			throwingChar=null;
+			Dungeon.level.drop(item,finalTargetCell);
+			Buff.append(thrower,ShockerAbility.class).shockerPos=finalTargetCell;
+			return true;
+		}
 		thrower.sprite.zap(finalTargetCell);
 		((MissileSprite) thrower.sprite.parent.recycle(MissileSprite.class)).
 				reset(thrower.sprite,
@@ -1018,8 +1140,8 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 				spreadblob();
 			} else if (shockingOrdinals){
 				
-				target.sprite.parent.add(new Lightning(shockerPos - 1 - Dungeon.level.width(), shockerPos + 1 + Dungeon.level.width(), null));
-				target.sprite.parent.add(new Lightning(shockerPos - 1 + Dungeon.level.width(), shockerPos + 1 - Dungeon.level.width(), null));
+				if (!coop() && target.sprite != null) target.sprite.parent.add(new Lightning(shockerPos - 1 - Dungeon.level.width(), shockerPos + 1 + Dungeon.level.width(), null));
+				if (!coop() && target.sprite != null) target.sprite.parent.add(new Lightning(shockerPos - 1 + Dungeon.level.width(), shockerPos + 1 - Dungeon.level.width(), null));
 				
 				if (Dungeon.level.distance(Dungeon.hero.pos, shockerPos) <= 1){
 					Sample.INSTANCE.play( Assets.Sounds.LIGHTNING );
@@ -1029,8 +1151,8 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 				spreadblob();
 			} else {
 				
-				target.sprite.parent.add(new Lightning(shockerPos - Dungeon.level.width(), shockerPos + Dungeon.level.width(), null));
-				target.sprite.parent.add(new Lightning(shockerPos - 1, shockerPos + 1, null));
+				if (!coop() && target.sprite != null) target.sprite.parent.add(new Lightning(shockerPos - Dungeon.level.width(), shockerPos + Dungeon.level.width(), null));
+				if (!coop() && target.sprite != null) target.sprite.parent.add(new Lightning(shockerPos - 1, shockerPos + 1, null));
 				
 				if (Dungeon.level.distance(Dungeon.hero.pos, shockerPos) <= 1){
 					Sample.INSTANCE.play( Assets.Sounds.LIGHTNING );
@@ -1098,12 +1220,12 @@ public class Tengu extends Mob implements PhysicalRangedAttack {
 							
 							Char ch = Actor.findChar(cell);
 							if (ch != null && !(ch instanceof Tengu)){
-								ch.damage(2 + Dungeon.scalingDepth(), new Electricity(), DamageTag.PHYSICAL, DamageTag.ELECTRIC);
+								abilityDamage(activeBoss(),ch,2+Dungeon.scalingDepth(),new Electricity(),DamageTag.PHYSICAL,DamageTag.ELECTRIC);
 								
-								if (ch == Dungeon.hero){
+								if (coop()? CoopParty.active().contains(ch):ch == Dungeon.hero){
 									Statistics.qualifiedForBossChallengeBadge = false;
 									Statistics.bossScores[1] -= 100;
-									if (!ch.isAlive()) {
+									if (!coop() && !ch.isAlive()) {
 										Dungeon.fail(Tengu.class);
 										GLog.n(Messages.get(Electricity.class, "ondeath"));
 									}

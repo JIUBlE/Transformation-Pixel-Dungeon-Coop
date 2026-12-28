@@ -30,6 +30,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -62,8 +63,58 @@ public class PoisonDartTrap extends Trap {
 		return true;
 	}
 	
+	private Char selectTarget(){
+		Char target = Actor.findChar(pos);
+
+		if (target != null && (!canTarget(target) || CoopParty.active()!=null && !target.isAlive())){
+			target = null;
+		}
+
+		//find the closest char that can be aimed at
+		//can't target beyond view distance, with a min of 6 (torch range)
+		//add 0.5 for better consistency with vision radius shape
+		float range = Math.max(6, Dungeon.level.viewDistance)+0.5f;
+		if (target == null){
+			float closestDist = Float.MAX_VALUE;
+			for (Char ch : Actor.chars()){
+				if (!ch.isAlive()) continue;
+				float curDist = Dungeon.level.trueDistance(pos, ch.pos);
+				//invis targets are considered to be at max range
+				if (ch.invisible > 0) curDist = Math.max(curDist, range);
+				Ballistica bolt = new Ballistica(pos, ch.pos, Ballistica.PROJECTILE);
+				if (canTarget(ch) && bolt.collisionPos == ch.pos
+						&& ( curDist < closestDist || (curDist == closestDist && target instanceof Hero))){
+					target = ch;
+					closestDist = curDist;
+				}
+			}
+			if (closestDist > range){
+				target = null;
+			}
+		}
+		return target;
+	}
+
 	@Override
 	public void activate() {
+		CoopParty party=CoopParty.active();
+		if(party!=null){
+			Char target=selectTarget();
+			if(target!=null && target.isAlive()){
+				if(target instanceof Mob) Buff.prolong(target,Trap.HazardAssistTracker.class,HazardAssistTracker.DURATION);
+				int damage=Random.NormalIntRange(4,8)-target.drRoll();
+				if(this instanceof TenguDartTrap)
+					com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.abilityDamage(
+							com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.activeBoss(),target,damage,this,DamageTag.PHYSICAL,DamageTag.POISON);
+				else target.damage(damage,this,DamageTag.PHYSICAL,DamageTag.POISON);
+				if(target.isAlive()) Buff.affect(target,Poison.class).set(poisonAmount());
+				if(party.contains(target)&&Dungeon.depth==10){
+					Statistics.qualifiedForBossChallengeBadge=false;
+					Statistics.bossScores[1]-=100;
+				}
+			}
+			return;
+		}
 
 		//we handle this inside of a separate actor as the trap may produce a visual effect we need to pause for
 		Actor.add(new Actor() {
@@ -75,35 +126,7 @@ public class PoisonDartTrap extends Trap {
 			@Override
 			protected boolean act() {
 				Actor.remove(this);
-				Char target = Actor.findChar(pos);
-
-				if (target != null && !canTarget(target)){
-					target = null;
-				}
-
-				//find the closest char that can be aimed at
-				//can't target beyond view distance, with a min of 6 (torch range)
-				//add 0.5 for better consistency with vision radius shape
-				float range = Math.max(6, Dungeon.level.viewDistance)+0.5f;
-				if (target == null){
-					float closestDist = Float.MAX_VALUE;
-					for (Char ch : Actor.chars()){
-						if (!ch.isAlive()) continue;
-						float curDist = Dungeon.level.trueDistance(pos, ch.pos);
-						//invis targets are considered to be at max range
-						if (ch.invisible > 0) curDist = Math.max(curDist, range);
-						Ballistica bolt = new Ballistica(pos, ch.pos, Ballistica.PROJECTILE);
-						if (canTarget(ch) && bolt.collisionPos == ch.pos
-								&& ( curDist < closestDist || (curDist == closestDist && target instanceof Hero))){
-							target = ch;
-							closestDist = curDist;
-						}
-					}
-					if (closestDist > range){
-						target = null;
-					}
-				}
-
+				Char target = selectTarget();
 				if (target != null) {
 					if (target instanceof Mob){
 						Buff.prolong(target, Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);

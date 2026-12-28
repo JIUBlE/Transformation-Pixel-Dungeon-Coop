@@ -305,7 +305,8 @@ public final class CoopFloorDriver {
         Level floor = Dungeon.level;
         return cell >= 0 && cell < floor.length() && floor.insideMap(cell)
                 && floor.adjacent(hero.pos, cell) && floor.passable[cell] && !floor.pit[cell]
-                && floor.traps.get(cell) == null && Actor.findChar(cell) == null;
+                && (floor.traps.get(cell) == null || floor.traps.get(cell) instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.PoisonDartTrap)
+                && Actor.findChar(cell) == null;
     }
 
     private int followCell(Hero hero, Hero[] members) {
@@ -316,7 +317,11 @@ public final class CoopFloorDriver {
         for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
             if (dx == 0 && dy == 0) continue;
             int cell = hero.pos + dx + dy * floor.width();
-            if (safeStep(hero, cell) && floor.distance(cell, other.pos) < distance) {
+            if (safeStep(hero, cell)
+                    && (floor.traps.get(cell)==null || !floor.traps.get(cell).visible)
+                    && (!(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel)
+                        || !((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel)floor).coopTrapVisible(cell))
+                    && floor.distance(cell, other.pos) < distance) {
                 best = cell;
                 distance = floor.distance(cell, other.pos);
             }

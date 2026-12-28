@@ -28,6 +28,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Regrowth;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud;
@@ -132,6 +134,7 @@ public class PrisonBossLevel extends Level {
 		bundle.put( TENGU, tengu );
 		bundle.put( STORED_ITEMS, storedItems);
 		bundle.put(TRIGGERED, triggered );
+		bundle.put("coop_trap_reveal_until", coopTrapRevealUntil);
 	}
 	
 	@Override
@@ -156,6 +159,7 @@ public class PrisonBossLevel extends Level {
 		}
 		
 		triggered = bundle.getBooleanArray(TRIGGERED);
+		coopTrapRevealUntil = bundle.contains("coop_trap_reveal_until") ? bundle.getFloat("coop_trap_reveal_until") : -1;
 		
 	}
 	
@@ -346,7 +350,8 @@ public class PrisonBossLevel extends Level {
 			}
 		}
 		
-		for (HeavyBoomerang.CircleBack b : Dungeon.hero.buffs(HeavyBoomerang.CircleBack.class)){
+		for (Hero owner : CoopParty.active() == null ? new Hero[]{Dungeon.hero} : CoopParty.active().heroes())
+		for (HeavyBoomerang.CircleBack b : owner.buffs(HeavyBoomerang.CircleBack.class)){
 			if (b.activeDepth() == Dungeon.depth
 					&& (safeArea == null || !safeArea.inside(cellToPoint(b.returnPos())))){
 				storedItems.add(b.cancel());
@@ -355,8 +360,9 @@ public class PrisonBossLevel extends Level {
 		
 		for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])){
 			if (mob != tengu && !(mob instanceof DirectableAlly)
+					&& (CoopParty.active() == null || mob.alignment != Char.Alignment.ALLY)
 					&& (safeArea == null || !safeArea.inside(cellToPoint(mob.pos)))){
-				mob.destroy();
+				if (CoopParty.active() != null) mob.destroyWithoutRewards(); else mob.destroy();
 				if (mob.sprite != null)
 					mob.sprite.killAndErase();
 			}
@@ -378,7 +384,7 @@ public class PrisonBossLevel extends Level {
 		for (Blob blob: blobs.values()){
 			blob.fullyClear();
 		}
-		addVisuals(); //this also resets existing visuals
+		if (CoopParty.active() == null) addVisuals(); //this also resets existing visuals
 		traps.clear();
 
 		removeFadingTraps();
@@ -417,6 +423,7 @@ public class PrisonBossLevel extends Level {
 	}
 	
 	public void progress(){
+		if (CoopParty.active() != null) { progressCoop(CoopParty.active()); return; }
 		switch (state){
 			case START:
 				
@@ -598,11 +605,177 @@ public class PrisonBossLevel extends Level {
 		}
 	}
 	
+	/** Shared native arena geometry; only the authority changes the stage. */
+	public boolean isTenguCellInterior(int cell) {
+		Point p=cellToPoint(cell);
+		return p.x>tenguCell.left&&p.x<tenguCell.right-1&&p.y>tenguCell.top&&p.y<tenguCell.bottom-1;
+	}
+	private boolean partyReady(CoopParty party, Rect region, boolean inner, boolean hallway) {
+		boolean any = false, reached = !hallway;
+		Hero[] heroes = party.heroes();
+		for (int slot = 0; slot < heroes.length; slot++) {
+			if (party.life(slot) == CoopParty.Life.LOST) continue;
+			if (party.life(slot) != CoopParty.Life.ACTIVE) return false;
+			Point p = cellToPoint(heroes[slot].pos);
+			if (!region.inside(p) || inner && (p.x == region.left || p.x == region.right-1
+					|| p.y == region.top || p.y == region.bottom-1)) return false;
+			any = true;
+			reached |= p.y <= startHallway.top+1;
+		}
+		return any && reached;
+	}
+
+	private boolean safeArenaCell(int cell, Rect area) {
+		return insideMap(cell) && area.inside(cellToPoint(cell))
+				&& passable[cell] && !solid[cell] && !pit[cell] && traps.get(cell) == null;
+	}
+
+	private int arenaArrival(int preferred, Rect region, java.util.Set<Integer> reserved) {
+		int chosen = -1, best = Integer.MAX_VALUE;
+		for (int cell = 0; cell < length(); cell++) {
+			if (!safeArenaCell(cell, region) || reserved.contains(cell)) continue;
+			int distance = distance(cell, preferred);
+			if (distance < best) { best = distance; chosen = cell; }
+		}
+		if (chosen < 0) throw new IllegalStateException("No safe prison arena arrival");
+		return chosen;
+	}
+
+	/** Place living/downed players first, then movable allied actors. Never spend player time. */
+	private void relocateParty(CoopParty party, Rect region, int preferred, int bossCell, boolean force) {
+		buildFlagMaps();
+		java.util.HashSet<Integer> occupied = new java.util.HashSet<>();
+		occupied.add(bossCell);
+		for (Mob mob : mobs) {
+			if (mob != tengu && mob.alignment != Char.Alignment.ALLY && !(mob instanceof DirectableAlly))
+				occupied.add(mob.pos);
+		}
+		Hero[] heroes = party.heroes();
+		for (int slot = 0; slot < heroes.length; slot++) {
+			if (party.life(slot) == CoopParty.Life.LOST) continue;
+			Hero h = heroes[slot];
+			int old = h.pos;
+			if (force || !safeArenaCell(old, region) || occupied.contains(old))
+				h.pos = arenaArrival(preferred, region, occupied);
+			occupied.add(h.pos);
+			party.onMove(h, old);
+		}
+		ArrayList<Mob> allies = new ArrayList<>();
+		for (Mob mob : mobs) if (mob.alignment == Char.Alignment.ALLY || mob instanceof DirectableAlly) allies.add(mob);
+		allies.sort(java.util.Comparator.comparingInt(Actor::id));
+		for (Mob mob : allies) {
+			if (!safeArenaCell(mob.pos, region) || occupied.contains(mob.pos)) {
+				if (mob.properties().contains(Char.Property.IMMOVABLE)) {
+					mob.destroyWithoutRewards();
+					continue;
+				}
+				mob.pos = arenaArrival(preferred, region, occupied);
+			}
+			occupied.add(mob.pos);
+		}
+	}
+
+	private void addArenaMob(Mob mob) {
+		mobs.add(mob);
+		Actor.addDelayed(mob, (float)Math.ceil(Actor.now()+1) - Actor.now());
+		mob.spendToWhole();
+	}
+
+	private void spawnCoopGuard(Rect region) {
+		if (!Dungeon.isChallenged(Challenges.STRONGER_BOSSES) || !Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT)) return;
+		int cell = findTenguGuardCell(tengu.pos, region);
+		if (cell != -1) {
+			Tengu.TGuard guard = new Tengu.TGuard();
+			guard.pos = cell;
+			guard.state = guard.HUNTING;
+			guard.alignment = tengu.alignment;
+			addArenaMob(guard);
+		}
+	}
+
+	private void progressCoop(CoopParty party) {
+		switch (state) {
+			case START: {
+				if (!partyReady(party, tenguCell, true, false)) return;
+				int cell = pointToCell(tenguCellCenter);
+				if (Actor.findChar(cell) != null) {
+					ArrayList<Integer> candidates = new ArrayList<>();
+					for (int step : PathFinder.NEIGHBOURS8)
+						if (safeArenaCell(cell+step, tenguCell) && Actor.findChar(cell+step) == null) candidates.add(cell+step);
+					if (candidates.isEmpty()) return;
+					cell = Random.element(candidates);
+				}
+				seal();
+				Statistics.qualifiedForBossChallengeBadge = true;
+				set(pointToCell(tenguCellDoor), Terrain.LOCKED_DOOR);
+				tengu.pos = cell;
+				tengu.state = tengu.HUNTING;
+				state = State.FIGHT_START;
+				relocateParty(party, tenguCell, pointToCell(tenguCellDoor)+width(), cell, false);
+				addArenaMob(tengu);
+				tengu.notice();
+				spawnCoopGuard(tenguCell);
+				break;
+			}
+			case FIGHT_START: {
+				if (tengu.HP > tengu.HT/2) return;
+				clearEntities(tenguCell);
+				Doom doom = tengu.buff(Doom.class);
+				Actor.remove(tengu);
+				mobs.remove(tengu);
+				tengu.clearTime();
+				if (doom != null) tengu.add(doom);
+				state = State.FIGHT_PAUSE;
+				setMapPause();
+				relocateParty(party, tenguCell, pointToCell(tenguCellDoor)+width(), -1, false);
+				cleanMapState();
+				break;
+			}
+			case FIGHT_PAUSE: {
+				if (!partyReady(party, pauseSafeArea, false, true)) return;
+				clearEntities(pauseSafeArea);
+				setMapArena();
+				tengu.pos = arena.left + arena.width()/2 + width()*(arena.top+2);
+				state = State.FIGHT_ARENA;
+				relocateParty(party, arena, startHallway.left+1 + (startHallway.top+3)*width(), tengu.pos, false);
+				cleanMapState();
+				tengu.state = tengu.HUNTING;
+				addArenaMob(tengu);
+				tengu.notice();
+				spawnCoopGuard(arena);
+				break;
+			}
+			case FIGHT_ARENA: {
+				if (tengu.HP > 0) return;
+				clearEntities(null);
+				unseal();
+				tengu.pos = pointToCell(tenguCellCenter);
+				setMapEnd();
+				state = State.WON;
+				relocateParty(party, tenguCell, tenguCell.left+4 + (tenguCell.top+2)*width(), tengu.pos, true);
+				cleanMapState();
+				tengu.die(party.life(0) == CoopParty.Life.ACTIVE ? party.heroes()[0] : party.heroes()[1]);
+				for (Item item : storedItems)
+					if (!(item instanceof Tengu.BombAbility.BombItem) && !(item instanceof Tengu.ShockerAbility.ShockerItem) && !(item instanceof IronKey))
+						drop(item, randomTenguCellPos());
+				storedItems.clear();
+				break;
+			}
+			default: return;
+		}
+		party.cancelRescue(0);
+		party.cancelRescue(1);
+		party.inputs().invalidateWorldInput();
+		party.refreshVision();
+	}
+
 	private boolean[] triggered = new boolean[]{false, false, false, false};
 	
 	@Override
 	public void occupyCell(Char ch) {
-		if (ch == Dungeon.hero){
+		if (CoopParty.active() != null) {
+			if (CoopParty.active().contains(ch) && (state == State.START || state == State.FIGHT_PAUSE)) progress();
+		} else if (ch == Dungeon.hero){
 			switch (state){
 				case START:
 					if (cellToPoint(ch.pos).y > tenguCell.top){
@@ -745,6 +918,7 @@ public class PrisonBossLevel extends Level {
 	}
 	
 	public void placeTrapsInTenguCell(float fill){
+		if (CoopParty.active() != null) { placeCoopTraps(fill); return; }
 		
 		Point tenguPoint = cellToPoint(tengu.pos);
 		Point heroPoint = cellToPoint(Dungeon.hero.pos);
@@ -806,6 +980,48 @@ public class PrisonBossLevel extends Level {
 		customTiles.add(t);
 	}
 	
+	/** A trap maze must leave each participating member a route, even from different corners. */
+	private void placeCoopTraps(float fill) {
+		CoopParty party = CoopParty.active();
+		int origin = tenguCell.left+1 + (tenguCell.top+1)*width();
+		int boss = (tengu.pos%width()-origin%width()) + 7*(tengu.pos/width()-origin/width());
+		ArrayList<Integer> players = new ArrayList<>();
+		for (Hero h : party.heroes()) if (!party.lost(h)) {
+			int x = h.pos%width()-origin%width(), y = h.pos/width()-origin/width();
+			if (x>=0 && x<7 && y>=0 && y<7) players.add(x+7*y);
+		}
+		if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES)) fill = 0.675f + fill/4f;
+		boolean[] selected = new boolean[49];
+		PathFinder.setMapSize(7, 7);
+		try {
+			for (int attempt = 0; attempt < 400; attempt++) {
+				float density = Math.max(0, fill-attempt/100*0.12f);
+				boolean[] patch = Patch.generate(7,7,density,0,false);
+				patch[boss] = false;
+				for (int cell : players) patch[cell] = false;
+				PathFinder.buildDistanceMap(boss, BArray.not(patch,null));
+				boolean connected = true;
+				for (int cell : players) if (PathFinder.distance[cell] == Integer.MAX_VALUE) { connected = false; break; }
+				if (connected) { selected = patch; break; }
+			}
+		} finally {
+			PathFinder.setMapSize(width(),height());
+		}
+		for (int i=0; i<selected.length; i++) if (selected[i]) {
+			int cell = origin + i%7 + width()*(i/7);
+			if (Blob.volumeAt(cell,StormCloud.class)==0 && Blob.volumeAt(cell,Regrowth.class)<=9
+					&& plants.get(cell)==null && Actor.findChar(cell)==null) {
+				Level.set(cell,Terrain.SECRET_TRAP);
+				setTrap(new TenguDartTrap().hide(),cell);
+			}
+		}
+		coopTrapRevealUntil = Actor.absoluteTime()+2f;
+	}
+	private float coopTrapRevealUntil = -1;
+	public boolean coopTrapVisible(int cell) {
+		return state==State.FIGHT_START && Actor.absoluteTime()<coopTrapRevealUntil && traps.get(cell) instanceof TenguDartTrap;
+	}
+
 	@Override
 	public int randomRespawnCell( Char ch ) {
 		ArrayList<Integer> candidates = new ArrayList<>();

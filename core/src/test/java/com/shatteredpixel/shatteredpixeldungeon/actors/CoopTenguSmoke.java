@@ -1,0 +1,257 @@
+package com.shatteredpixel.shatteredpixeldungeon.actors;
+
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Statistics;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.keys.*;
+import com.shatteredpixel.shatteredpixeldungeon.levels.*;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.TenguDartTrap;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.*;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmberSeal;
+import com.watabou.utils.Bundle;
+import com.watabou.utils.Random;
+import java.nio.file.*;
+import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopFirstShopSmoke.*;
+
+/** Original generated D10 and native Tengu actors. Travel and health fixtures isolate boss
+ * rules; gate movements, dart hits, actions, cooldown and stage changes use the authority. */
+public final class CoopTenguSmoke {
+    static long seed(){
+        for(long i=123456789L;i<123457000L;i++){
+            Random.pushGenerator(i+1000000L);
+            int value=Random.Int(2);Random.popGenerator();
+            if(value==0)return i;
+        }
+        throw new AssertionError("Tengu seed");
+    }
+    static Tengu boss(CoopGeneratedRun r){
+        for(Mob m:r.floor.mobs)if(m instanceof Tengu)return (Tengu)m;
+        throw new AssertionError("missing real Tengu actor");
+    }
+    static PrisonBossLevel prison(CoopGeneratedRun r){return (PrisonBossLevel)r.floor;}
+    static int cell(CoopGeneratedRun r,int x,int y){return x+y*r.floor.width();}
+    static void position(CoopGeneratedRun r,Hero h,int x,int y){moveFixture(r,h,cell(r,x,y));}
+    static void step(CoopGeneratedRun r,Hero h,int x,int y){act(r,h,Kind.CELL,cell(r,x,y));check(h.pos==cell(r,x,y),"actual native step");}
+    static int countAsh(CoopGeneratedRun r){
+        int n=0;for(Heap heap:r.floor.heaps.valueList())for(Item item:heap.items)if(item instanceof SoulEmberSeal)n+=item.quantity();return n;
+    }
+    static void next(CoopGeneratedRun r){
+        if(r.driver.due() instanceof Hero)CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)r.driver.due()),Kind.WAIT,-1);
+        CoopTransitionSmoke.advance(r);
+    }
+    static void finishPending(CoopGeneratedRun r,Tengu t){
+        for(int i=0;t.buff(Tengu.CoopPhaseAction.class)!=null;i++){
+            check(i<200,"phase event boundary");next(r);
+        }
+    }
+    static void arrive(CoopGeneratedRun r){
+        Hero a=r.party.heroes()[0],b=r.party.heroes()[1];
+        for(int d=1;d<10;d++){
+            check(Dungeon.depth==d,"actual floor "+d);
+            if(d==5){
+                Mob boss=null;for(Mob m:r.floor.mobs)if(m instanceof Goo||m instanceof WarriorBoss)boss=m;
+                check(boss!=null,"first native boss");
+                moveFixture(r,a,CoopTransitionSmoke.adjacent(r.floor,boss.pos));
+                damageBoss(r,boss,a,10000);
+                check(!boss.isAlive(),"first boss fixture defeated");
+                moveFixture(r,a,findDrop(r,WornKey.class));act(r,a,Kind.PICKUP_KEY,-1);
+                for(int c=0;c<r.floor.length();c++)if(r.floor.map[c]==Terrain.LOCKED_EXIT){
+                    moveFixture(r,a,CoopTransitionSmoke.adjacent(r.floor,c));act(r,a,Kind.UNLOCK,c);break;
+                }
+            }
+            CoopTransitionSmoke.clearThreats(r);descend(r);
+        }
+        check(Dungeon.depth==10&&r.floor instanceof PrisonBossLevel,"original seeded Tengu level");
+        a.HT=b.HT=a.HP=b.HP=500; // fixture isolates stage mechanics, not balancing
+        moveFixture(r,a,findDrop(r,IronKey.class));act(r,a,Kind.PICKUP_KEY,-1);
+        position(r,a,10,22);position(r,b,10,21);
+        act(r,a,Kind.UNLOCK,cell(r,10,23));
+        step(r,a,10,23);step(r,a,10,24);
+        check(prison(r).state()==PrisonBossLevel.State.START&&!r.floor.locked,"early entrant not sealed alone");
+        step(r,a,9,24);
+        position(r,b,10,23);step(r,b,10,24);
+        check(prison(r).state()==PrisonBossLevel.State.FIGHT_START&&r.floor.locked,"both actual players seal the original room");
+        check(Actor.findById(boss(r).id())==boss(r),"native Tengu registered on authority");
+        for(Hero h:r.party.heroes())check(h.buff(LockedFloor.class)!=null,"own locked floor actor");
+    }
+    static void hit(CoopGeneratedRun r,Tengu t,Hero h){
+        int before=t.HP; long dealt=r.party.combatStats().run(r.party.slotOf(h)).dealt;
+        damageBoss(r,t,h,10000);
+        check(before-t.HP>0&&before-t.HP<=t.HT/8,"native bracket, before="+before+" after="+t.HP);
+        check(r.party.combatStats().run(r.party.slotOf(h)).dealt-dealt==before-t.HP,"actual effective damage stats");
+    }
+    static int firstPhase(CoopGeneratedRun r){
+        Tengu t=boss(r);Hero[] h=r.party.heroes();
+        hit(r,t,h[1]);finishPending(r,t);
+        check(prison(r).state()==PrisonBossLevel.State.FIGHT_START&&!r.floor.traps.valueList().isEmpty(),"real HP jump builds original dart traps");
+        int dart=-1;for(com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap trap:r.floor.traps.valueList()){
+            if(trap instanceof TenguDartTrap&&Actor.findChar(trap.pos)==null){dart=trap.pos;break;}
+        }
+        check(dart>=0,"generated native trap");
+        int[] hazards=r.driver.journal().snapshot(1).hazards();
+        boolean shown=false;for(int i=1;i<hazards.length;i+=2)shown|=(hazards[i]&128)!=0;
+        check(shown,"current recipient trap warning");
+        moveFixture(r,h[1],CoopTransitionSmoke.adjacent(r.floor,dart));int hp=h[1].HP;
+        act(r,h[1],Kind.CELL,dart);
+        check(h[1].pos==dart&&h[1].buff(Poison.class)!=null&&h[1].HP<=hp,"native dart on secondary player");
+        h[1].buff(Poison.class).detach();
+        for(int i=0;prison(r).state()==PrisonBossLevel.State.FIGHT_START;i++){
+            check(i<10,"first stage completes");hit(r,t,h[i%2]);finishPending(r,t);
+        }
+        check(prison(r).state()==PrisonBossLevel.State.FIGHT_PAUSE&&r.floor.locked&&Actor.findById(t.id())==null&&countAsh(r)==0,"intermission without kill or ash");
+        return t.id();
+    }
+    static void enterArena(CoopGeneratedRun r,int previousBossId){
+        Hero[] h=r.party.heroes();
+        position(r,h[0],10,9);position(r,h[1],10,14);
+        step(r,h[0],10,8);
+        check(prison(r).state()==PrisonBossLevel.State.FIGHT_PAUSE,"arena waits for second participant");
+        position(r,h[1],10,12);step(r,h[1],10,11);
+        check(prison(r).state()==PrisonBossLevel.State.FIGHT_ARENA&&boss(r).id()==previousBossId,"same native Tengu returns");
+        check(h[0].pos!=h[1].pos&&r.floor.passable[h[0].pos]&&r.floor.passable[h[1].pos],"two legal arena arrivals");
+    }
+    static boolean warning(CoopGeneratedRun r,int slot,int bit){
+        int[] hazard=r.driver.journal().snapshot(slot).hazards();
+        for(int i=1;i<hazard.length;i+=2)if((hazard[i]&bit)!=0)return true;
+        return false;
+    }
+    static void abilities(CoopGeneratedRun r) {
+        Tengu t=boss(r);Hero[] h=r.party.heroes();
+        // Actual Tengu hunting turn selects the bomber, then its original timer and blast.
+        for(int n=0;t.buff(Tengu.BombAbility.class)==null;n++){
+            check(n<300,"Tengu uses native bomb on its own turn");next(r);
+        }
+        Tengu.BombAbility bomb=t.buff(Tengu.BombAbility.class);
+        moveFixture(r,h[0],bomb.bombPos);
+        moveFixture(r,h[1],CoopTransitionSmoke.adjacent(r.floor,bomb.bombPos));
+        check(warning(r,0,1024)&&warning(r,1,1024),"both recipients see native blast footprint");
+        boolean exploded=false;
+        for(int n=0;!exploded;n++){
+            check(n<300,"bomb timer expires");
+            if(r.driver.due()==bomb){
+                Bundle b=new Bundle();bomb.storeInBundle(b);
+                if(b.getInt("timer")==0){
+                    long before0=r.party.combatStats().run(0).taken,before1=r.party.combatStats().run(1).taken;
+                    int hp0=h[0].HP,hp1=h[1].HP;
+                    next(r);
+                    check(h[0].HP<hp0&&h[1].HP<hp1
+                            &&r.party.combatStats().run(0).taken>before0&&r.party.combatStats().run(1).taken>before1,"bomb explosion damages both, credited as hostile");
+                    exploded=true;continue;
+                }
+            }
+            next(r);
+        }
+        check(!t.buffs(Tengu.BombAbility.class).contains(bomb),"native bomb removed");
+        // The first actual HP jump enables additional native ability slots.
+        hit(r,t,h[1]);finishPending(r,t);
+        for(int n=0;t.buff(Tengu.ShockerAbility.class)==null;n++){
+            check(n<500,"native second ability uses shocker");next(r);
+        }
+        Tengu.ShockerAbility shocker=t.buff(Tengu.ShockerAbility.class);
+        moveFixture(r,h[0],shocker.shockerPos);
+        moveFixture(r,h[1],CoopTransitionSmoke.adjacent(r.floor,shocker.shockerPos));
+        boolean electric=false;
+        for(int n=0;!electric;n++){
+            check(n<250,"native shocker blob ticks");
+            long taken=r.party.combatStats().run(0).taken;
+            Actor due=r.driver.due();next(r);
+            if(due instanceof Tengu.ShockerAbility.ShockerBlob&&r.party.combatStats().run(0).taken>taken)electric=true;
+        }
+        // Exercise the native fire cast itself on a scheduled fixture event (no substitute fire effect).
+        Actor.addDelayed(new Actor(){
+            {actPriority=VFX_PRIO;}
+            @Override protected boolean act(){
+                check(Tengu.throwFire(t,h[1]),"native fire throw");
+                Actor.remove(this);return true;
+            }
+        },0);
+        CoopTransitionSmoke.advance(r);
+        for(int n=0;!warning(r,0,256)&&!warning(r,1,256);n++){
+            check(n<300,"actual visible fire wave");next(r);
+        }
+        System.out.println("PASS native Tengu bomb timer, both hostile damage totals, shocker tick and fire wave warning");
+    }
+    static void finish(CoopGeneratedRun r){ finish(r,false); }
+    static void finish(CoopGeneratedRun r,boolean downed){
+        Tengu t=boss(r);Hero[] h=r.party.heroes();
+        for(int i=0;prison(r).state()==PrisonBossLevel.State.FIGHT_ARENA;i++){
+            check(i<10,"second stage completes");
+            if(downed&&t.HP<t.HT/8&&r.party.life(1)==CoopParty.Life.ACTIVE){r.party.defeat(h[1]);r.party.refreshVision();}
+            hit(r,t,h[downed&&r.party.life(1)==CoopParty.Life.DOWNED?0:i%2]);finishPending(r,t);
+        }
+        check(prison(r).state()==PrisonBossLevel.State.WON&&!r.floor.locked&&Actor.findById(t.id())==null,"native arena victory, unseal and remove Tengu");
+        check(countAsh(r)==1,"one physical boss ash");t.die(h[0]);check(countAsh(r)==1,"idempotent reward");
+        check(h[0].pos!=h[1].pos&&r.floor.passable[h[0].pos]&&r.floor.passable[h[1].pos],"both legal victory positions");
+        check(h[0].buff(LockedFloor.class)==null&&h[1].buff(LockedFloor.class)==null,"both locks released");
+        if(downed){
+            com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing medicine=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing();
+            medicine.identify();check(medicine.collect(h[0].belongings.backpack),"rescue potion fixture");
+            check(r.party.life(1)==CoopParty.Life.DOWNED&&r.floor.adjacent(h[0].pos,h[1].pos),"downed member relocated safely, not revived or abandoned");
+            act(r,h[0],Kind.RESCUE,h[1].id());
+            for(int i=0;r.party.life(1)!=CoopParty.Life.ACTIVE;i++){check(i<100,"rescue in victory map");next(r);}
+            System.out.println("PASS native Tengu arena victory preserves DOWNED and actual rescue");
+        }
+        moveFixture(r,h[1],findDrop(r,SoulEmberSeal.class));act(r,h[1],Kind.PICKUP_ASH,-1);
+        check(r.party.ledger().seals()==1,"ash in actual party ledger");
+        CoopTransitionSmoke.clearThreats(r);descend(r);
+        check(Dungeon.depth==11,"next original generated floor");
+        System.out.println("PASS D10 two-stage native Tengu, trap warning/hit, party gates, damage brackets, real ash and depth 11");
+    }
+    public static void main(String[] args)throws Exception{
+        CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-tengu-"),"0.3.2fix1",1006);
+        if(args.length>0&&args[0].equals("read-pause")){
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[1]))){
+                Bundle root=store.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    check(prison(r).state()==PrisonBossLevel.State.FIGHT_PAUSE&&r.floor.locked&&countAsh(r)==0,"restored intermission without premature victory");
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    enterArena(r,root.getInt("tengu_pending_id"));abilities(r);finish(r);
+                }
+            }
+            return;
+        }
+        if(args.length>0&&args[0].equals("read")){
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[1]))){
+                Bundle root=store.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    check(prison(r).state()==PrisonBossLevel.State.FIGHT_ARENA,"restored arena phase");
+                    Tengu t=boss(r);check(t.buff(Tengu.CoopPhaseAction.class)!=null,"restored pending native jump");
+                    Bundle proof=root.getBundle("tengu_verify");
+                    check(t.buff(Tengu.ShockerAbility.class).id()==proof.getInt("shocker")
+                            && t.buff(Tengu.FireAbility.class).id()==proof.getInt("fire")
+                            && java.util.Arrays.equals(r.driver.journal().snapshot(0).hazards(), proof.getIntArray("hazards")),
+                            "exact live native hazard actors and recipient telegraph after restart");
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    finishPending(r,t);finish(r);
+                }
+            }
+            return;
+        }
+        try(CoopGeneratedRun r=CoopGeneratedRun.start(seed(),HeroClass.WARRIOR,HeroClass.MAGE)){
+            arrive(r);int bossId=firstPhase(r);
+            if(args.length>0&&args[0].equals("write-pause")){
+                Bundle root=r.checkpoint();root.put("tengu_pending_id",bossId);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[1]))){store.write(root);}
+                System.out.println("PASS first phase checkpoint: detached original boss, both players and sealed intermission");
+                return;
+            }
+            enterArena(r,bossId);
+            if(args.length>0&&args[0].equals("write")){
+                abilities(r);
+                hit(r,boss(r),r.party.heroes()[0]);
+                check(boss(r).buff(Tengu.CoopPhaseAction.class)!=null,"pending jump");
+                Bundle root=r.checkpoint(),proof=new Bundle();
+                proof.put("shocker",boss(r).buff(Tengu.ShockerAbility.class).id());
+                proof.put("fire",boss(r).buff(Tengu.FireAbility.class).id());
+                proof.put("hazards",r.driver.journal().snapshot(0).hazards());
+                root.put("tengu_verify",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[1]))){store.write(root);}
+                System.out.println("PASS saved exact original arena with pending native jump");
+            }else { abilities(r);finish(r,args.length>0&&args[0].equals("downed")); }
+        }
+    }
+}

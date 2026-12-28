@@ -385,3 +385,28 @@ tasks.register('runCoopClericSmoke') {
         }
     }
 }
+
+tasks.register('runCoopTenguSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        def run = { List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke'
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
+        run([])
+        run(['downed'])
+        def room = java.nio.file.Files.createTempDirectory('tpd-tengu-persistence-').toFile()
+        try {
+            ['write','read'].each { phase -> run([phase,room.absolutePath]) }
+            ['write-pause','read-pause'].each { phase -> run([phase,room.absolutePath]) }
+        } finally {
+            delete room
+        }
+    }
+}

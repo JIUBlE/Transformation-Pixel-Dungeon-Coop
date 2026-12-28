@@ -316,11 +316,11 @@ public final class CoopNativeScene extends PixelScene {
         // they are purely cosmetic and never run a second blob simulation.
         JsonValue hazardData=shown.get("hazards");
         if(hazardData!=null){
-            int[] colors={0xFFAC7DD5,0xFFFF905B,0xFF77AF5C,0xFFE0BD5C,0xFF8BD6F2,0xFFDBD1BA,0xFF61E94B};
+            int[] colors={0xFFAC7DD5,0xFFFF905B,0xFF77AF5C,0xFFE0BD5C,0xFF8BD6F2,0xFFDBD1BA,0xFF61E94B,0xFFD9F29A,0xFFFF5738,0xFF68D8FF,0xFFFFD36B};
             for(int i=0;i+1<hazardData.size;i+=2){
                 int at=hazardData.getInt(i),mask=hazardData.getInt(i+1);
                 if(!visible(at,w,seen))continue;
-                int count=Integer.bitCount(mask&127),j=0;if(count==0)continue;
+                int count=Integer.bitCount(mask&((1<<colors.length)-1)),j=0;if(count==0)continue;
                 for(int bit=0;bit<colors.length;bit++)if((mask&(1<<bit))!=0){
                     float stripe=12f/count;
                     ColorBlock mark=new ColorBlock(stripe,12,colors[bit]);
