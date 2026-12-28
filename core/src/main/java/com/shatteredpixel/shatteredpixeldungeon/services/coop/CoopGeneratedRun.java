@@ -5,6 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.QuickSlot;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.CoopResourceBudget;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 import java.io.IOException;
@@ -147,12 +148,13 @@ public final class CoopGeneratedRun implements AutoCloseable {
             companion.live();
             HeroRandomizer.setupNewRun(companion, second);
             second.initHero(companion);
-            Level floor = Dungeon.newLevel();
+            Level floor = CoopResourceBudget.generate(CoopResourceBudget.VERSION,Dungeon::newLevel);
             Dungeon.installCoopInitialLevel(floor);
             companion.viewDistance = floor.viewDistance;
             int spawn = spawnBeside(floor, Dungeon.hero.pos);
             if (spawn < 0) throw new IllegalStateException("Generated entrance has no safe companion cell");
             CoopParty party = CoopParty.attach(floor, Dungeon.hero, companion, spawn);
+            party.enableNewResourceBudget();
             return new CoopGeneratedRun(floor, party);
         } catch (RuntimeException | Error error) {
             Actor.clear();
@@ -174,7 +176,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
             party.leaveForTransition(transition);
             Dungeon.depth = nextDepth;
             Dungeon.branch = transition.destBranch;
-            if (destination == null) destination = Dungeon.newLevel();
+            if (destination == null) destination = CoopResourceBudget.generate(party.resourceBudgetVersion(),Dungeon::newLevel);
             LevelTransition arrival = null;
             for (LevelTransition t : destination.transitions) {
                 if (t.type == transition.destType) { arrival = t; break; }
