@@ -187,3 +187,16 @@ dependencies {
     implementation project(':services:updates:githubUpdates')
     implementation project(':services:news:shatteredNews')
 }
+
+// Test JVMs use independent real GL contexts. Do not embed this harness in the game JAR.
+tasks.register('writeCoopGraphicsClasspath') {
+    group = 'verification'
+    dependsOn testClasses
+    def cpFile=layout.buildDirectory.file('coop-graphics/classpath.txt')
+    outputs.file(cpFile)
+    doLast {
+        def output=cpFile.get().asFile
+        output.parentFile.mkdirs()
+        output.setText(sourceSets.test.runtimeClasspath.asPath,'UTF-8')
+    }
+}
