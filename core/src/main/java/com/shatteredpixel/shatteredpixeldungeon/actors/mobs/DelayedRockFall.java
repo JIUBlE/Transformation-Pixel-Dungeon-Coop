@@ -42,6 +42,7 @@ import java.util.List;
 public class DelayedRockFall extends FlavourBuff {
 
 	private int[] rockPositions;
+    public int[] warningCells(){return rockPositions==null?new int[0]:rockPositions.clone();}
 	private ArrayList<Emitter> rockEmitters = new ArrayList<>();
 	private transient ArrayList<TargetedCell> rockWarnings = new ArrayList<>();
 
@@ -69,7 +70,8 @@ public class DelayedRockFall extends FlavourBuff {
 		}
 
 		for (int i : rockPositions){
-			CellEmitter.get( i ).start( Speck.factory( Speck.ROCK ), 0.07f, 10 );
+			Emitter emitter=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?CellEmitter.get(i):null;
+            if(emitter!=null)emitter.start(Speck.factory(Speck.ROCK),0.07f,10);
 
 			Char ch = Actor.findChar(i);
 			if (ch != null){
@@ -79,7 +81,7 @@ public class DelayedRockFall extends FlavourBuff {
 			}
 		}
 
-		PixelScene.shake( 3, 0.7f );
+		if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null)PixelScene.shake(3,0.7f);
 		Sample.INSTANCE.play(Assets.Sounds.ROCKS);
 
 		detach();

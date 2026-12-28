@@ -234,6 +234,8 @@ public final class CoopNativeScene extends PixelScene {
             float momentum=boss.getFloat("momentum",-1);
             if(charge>=0)info+=" · 斩杀蓄力 "+charge+"/10";
             else if(momentum>=0)info+=momentum>0?" · 逸动 "+(int)Math.ceil(momentum):" · 恢复 "+(int)Math.ceil(boss.getFloat("momentumRecovery"));
+            if(boss.getInt("pylonsTotal",-1)>=0)info+=" · 电塔 "+boss.getInt("pylonsActivated")+"/"+boss.getInt("pylonsTotal")
+                    +(boss.getBoolean("supercharged")?" · 充能无敌":"");
             bossStatus.text(info);
         }
         StringBuilder s=new StringBuilder();
@@ -327,7 +329,7 @@ public final class CoopNativeScene extends PixelScene {
         // they are purely cosmetic and never run a second blob simulation.
         JsonValue hazardData=shown.get("hazards");
         if(hazardData!=null){
-            int[] colors={0xFFAC7DD5,0xFFFF905B,0xFF77AF5C,0xFFE0BD5C,0xFF8BD6F2,0xFFDBD1BA,0xFF61E94B,0xFFD9F29A,0xFFFF5738,0xFF68D8FF,0xFFFFD36B};
+            int[] colors={0xFFAC7DD5,0xFFFF905B,0xFF77AF5C,0xFFE0BD5C,0xFF8BD6F2,0xFFDBD1BA,0xFF61E94B,0xFFD9F29A,0xFFFF5738,0xFF68D8FF,0xFFFFD36B,0xFF3ADFFF,0xFFFF3A3A,0xFFE2F4FF};
             for(int i=0;i+1<hazardData.size;i+=2){
                 int at=hazardData.getInt(i),mask=hazardData.getInt(i+1);
                 if(!visible(at,w,seen))continue;
@@ -349,6 +351,8 @@ public final class CoopNativeScene extends PixelScene {
             if(!visible(at,w,seen)||"LOST".equals(e.getString("life","")))continue;
             Image im=null;
             if(slot>=0)try{im=HeroSprite.avatar(HeroClass.valueOf(e.getString("type")),Math.max(0,Math.min(5,e.getInt("armorTier"))),0);}catch(RuntimeException ignored){}
+            else if("PylonSprite".equals(e.getString("spriteType",null)))im=new Image(Assets.Sprites.PYLON,e.getBoolean("hostile")?10:0,0,10,20);
+            else if("DM300Sprite".equals(e.getString("spriteType",null)))im=CoopNativeSpriteCatalog.dm300(shown.get("boss")!=null&&!shown.get("boss").isNull()&&shown.get("boss").getBoolean("supercharged",false));
             else if("WardSprite".equals(e.getString("spriteType",null))) im=CoopNativeSpriteCatalog.ward(e.getInt("summonTier",1));
             else im=CoopNativeSpriteCatalog.image(e.getString("spriteType",null));
             if(im!=null){place(im,at,w);if("DOWNED".equals(e.getString("life")))im.alpha(.45f);map.add(im);drawn.put(e.getInt("id"),im);}

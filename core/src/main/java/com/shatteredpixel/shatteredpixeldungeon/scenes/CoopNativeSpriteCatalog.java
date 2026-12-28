@@ -10,6 +10,13 @@ final class CoopNativeSpriteCatalog {
         if(tier<1||tier>6)return null;
         int[] f=frames[tier-1];return new Image(Assets.Sprites.WARDS,f[0],f[1],f[2],f[3]);
     }
+    static Image dm300(boolean charged){
+        // Native 30x22 frames; determine row/column using actual atlas width.
+        Image im=new Image(Assets.Sprites.DM300);
+        int columns=im.texture.width/30,index=charged?10:0;
+        im.frame(index%columns*30,index/columns*22,30,22);
+        return im;
+    }
     static Image image(String name){
         if(name==null)return null;
         switch(name){

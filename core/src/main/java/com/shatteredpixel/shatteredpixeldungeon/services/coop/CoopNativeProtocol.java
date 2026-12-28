@@ -78,6 +78,7 @@ public final class CoopNativeProtocol {
         CoopWorldJournal.BossView b=f.boss;
         JsonValue boss=b==null?null:object("name",b.name,"hp",b.hp,"maxHp",b.maxHp,
                 "executionCharge",b.executionCharge,"momentum",b.momentum,"momentumRecovery",b.momentumRecovery);
+        if(b!=null&&b.pylonsTotal>=0){boss.addChild("pylonsActivated",value(b.pylonsActivated));boss.addChild("pylonsTotal",value(b.pylonsTotal));boss.addChild("supercharged",value(b.supercharged));}
         return encode(object("type",snapshot?"snapshot":"frame","protocol",VERSION,"slot",f.slot,
                 "stream",f.stream,"revision",f.revision,"inputEpoch",f.inputEpoch,"floorGeneration",f.floorGeneration,
                 "lastSequence",lastSequence,"width",f.width,"height",f.height,"depth",f.depth,"branch",f.branch,

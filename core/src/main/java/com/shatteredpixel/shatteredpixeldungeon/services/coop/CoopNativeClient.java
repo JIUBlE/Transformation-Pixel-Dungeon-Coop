@@ -100,12 +100,15 @@ public final class CoopNativeClient implements AutoCloseable {
         }
         JsonValue boss=p.get("boss");
         if(boss!=null&&!boss.isNull()){
-            if(!boss.isObject()||boss.size!=6||boss.getString("name").isEmpty()||boss.getString("name").length()>256
+            if(!boss.isObject()||(boss.size!=6&&boss.size!=9)||boss.getString("name").isEmpty()||boss.getString("name").length()>256
                     ||boss.getInt("maxHp")<=0||boss.getInt("hp")<0||boss.getInt("hp")>boss.getInt("maxHp")
                     ||boss.getInt("executionCharge")< -1||boss.getInt("executionCharge")>10
                     ||!Float.isFinite(boss.getFloat("momentum"))||boss.getFloat("momentum")< -1
                     ||!Float.isFinite(boss.getFloat("momentumRecovery"))||boss.getFloat("momentumRecovery")< -1)
                 throw new IllegalArgumentException("boss HUD");
+            if(boss.size==9&&(boss.getInt("pylonsTotal")<2||boss.getInt("pylonsTotal")>4
+                    ||boss.getInt("pylonsActivated")<0||boss.getInt("pylonsActivated")>boss.getInt("pylonsTotal")
+                    ||!boss.get("supercharged").isBoolean()))throw new IllegalArgumentException("boss charge HUD");
         }
         if(!p.get("entities").isArray()||!p.get("inventory").isArray()||!p.get("heaps").isArray()
                 ||!p.get("shopOffers").isArray()||!p.get("shopSales").isArray()||!p.get("event").isObject())

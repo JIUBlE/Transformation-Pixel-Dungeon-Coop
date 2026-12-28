@@ -190,7 +190,8 @@ public final class CoopWorldJournal {
     /** Native boss bar has no coordinates, actor ID or unrevealed map information. */
     public static final class BossView {
         public final String name;
-        public final int hp,maxHp,executionCharge;
+        public final int hp,maxHp,executionCharge,pylonsActivated,pylonsTotal;
+        public final boolean supercharged;
         public final float momentum,momentumRecovery;
         private BossView(Mob boss){
             name=boss.name();hp=Math.max(0,boss.HP);maxHp=boss.HT;
@@ -201,6 +202,8 @@ public final class CoopWorldJournal {
                     boss.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss.MomentumTime.class);
             momentum=speed==null?-1:speed.left;
             momentumRecovery=speed==null?-1:speed.recovery;
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300 dm=boss instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300?(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300)boss:null;
+            pylonsActivated=dm==null?-1:dm.pylonsActivated;pylonsTotal=dm==null?-1:dm.totalPylonsToActivate();supercharged=dm!=null&&dm.supercharged;
         }
     }
 
@@ -320,7 +323,8 @@ public final class CoopWorldJournal {
                     blob instanceof ParalyticGas?8:blob instanceof Freezing?16:blob instanceof Web?32:
                     blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame?64:
                     blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.FireAbility.FireBlob?256:
-                    blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.ShockerAbility.ShockerBlob?512:0;
+                    blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.ShockerAbility.ShockerBlob?512:
+                    blob instanceof com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel.PylonEnergy?2048:0;
             if(bit==0||blob.volume<=0||blob.cur==null)continue;
             for(int cell=0;cell<masks.length&&cell<blob.cur.length;cell++)
                 if(fov[cell]&&blob.cur[cell]>0)masks[cell]|=bit;
@@ -334,6 +338,14 @@ public final class CoopWorldJournal {
             if(bomb.bombPos<0||bomb.bombPos>=level.length())continue;
             com.watabou.utils.PathFinder.buildDistanceMap(bomb.bombPos,com.watabou.utils.BArray.not(level.solid,null),2);
             for(int cell=0;cell<masks.length;cell++)if(fov[cell]&&com.watabou.utils.PathFinder.distance[cell]<Integer.MAX_VALUE)masks[cell]|=1024;
+        }
+        for(Mob mob:level.mobs){
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon)
+                for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon)mob).nextShockCells())
+                    if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=8192;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300.FallingRockBuff rock:
+                    mob.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300.FallingRockBuff.class))
+                for(int cell:rock.warningCells())if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=4096;
         }
         int count=0;for(int mask:masks)if(mask!=0)count++;
         int[] out=new int[count*2];int n=0;

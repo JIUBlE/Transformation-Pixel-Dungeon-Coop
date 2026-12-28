@@ -30,6 +30,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -386,7 +388,13 @@ public class CavesBossLevel extends Level implements com.shatteredpixel.shattere
 	public void occupyCell(Char ch) {
 		//seal the level when the hero moves near to a pylon, the level isn't already sealed, and the gate hasn't been destroyed
 		int gatePos = pointToCell(new Point(gate.left, gate.top));
-		if (ch == Dungeon.hero && !locked && solid[gatePos]){
+		CoopParty party=CoopParty.active();
+        boolean eligible=party==null?ch==Dungeon.hero:party.contains(ch)&&!party.incapacitated(ch);
+        if(party!=null&&eligible)for(Hero member:party.heroes()){
+            if(party.lost(member))continue;
+            if(party.incapacitated(member)||!containsCombatCell(member.pos)||member.pos==entrance())eligible=false;
+        }
+        if (eligible && !locked && solid[gatePos]){
 			for (int pos : pylonPositions){
 				if (Dungeon.level.distance(ch.pos, pos) <= 3){
 					seal();
@@ -400,8 +408,10 @@ public class CavesBossLevel extends Level implements com.shatteredpixel.shattere
 
 	@Override
 	public void seal() {
-		super.seal();
-		Statistics.qualifiedForBossChallengeBadge = true;
+        CoopParty party=CoopParty.active();
+        if(party!=null&&locked)return;
+        super.seal();
+        Statistics.qualifiedForBossChallengeBadge = true;
 
 		int entrance = entrance();
 		set( entrance, Terrain.WALL );
@@ -423,13 +433,25 @@ public class CavesBossLevel extends Level implements com.shatteredpixel.shattere
 				n = entrance + PathFinder.NEIGHBOURS8[Random.Int( 8 )];
 			} while (!Dungeon.level.passable[n]);
 			ch.pos = n;
-			ch.sprite.place(n);
+			if(ch.sprite!=null)ch.sprite.place(n);
 		}
 
 		GameScene.updateMap( entrance );
-		Dungeon.observe();
+        Dungeon.observe();
+        if(party!=null){
+            java.util.ArrayList<Integer> cells=new java.util.ArrayList<>();
+            for(Point p:mainArena.getPoints()){
+                int cell=pointToCell(p);
+                if(openSpace[cell]&&map[cell]!=Terrain.EMPTY_SP&&Actor.findChar(cell)==null)cells.add(cell);
+            }
+            if(cells.isEmpty())throw new IllegalStateException("No original DM300 spawn");
+            DM300 boss=new DM300();boss.state=boss.WANDERING;boss.pos=Random.element(cells);
+            mobs.add(boss);Actor.addDelayed(boss,1);boss.spendToWhole();
+            party.inputs().invalidateWorldInput();party.refreshVision();
+            return;
+        }
 
-		CellEmitter.get( entrance ).start( Speck.factory( Speck.ROCK ), 0.07f, 10 );
+        CellEmitter.get( entrance ).start( Speck.factory( Speck.ROCK ), 0.07f, 10 );
 		PixelScene.shake( 3, 0.7f );
 		Sample.INSTANCE.play( Assets.Sounds.ROCKS );
 
@@ -460,7 +482,7 @@ public class CavesBossLevel extends Level implements com.shatteredpixel.shattere
 		int i = gate.top*width();
 		for (int j = gate.left; j < gate.right; j++){
 			set( i+j, Terrain.EMPTY );
-			if (Dungeon.level.heroFOV[i+j]){
+			if (CoopParty.active()==null && Dungeon.level.heroFOV[i+j]){
 				CellEmitter.get(i+j).burst(BlastParticle.FACTORY, 10);
 			}
 		}
@@ -469,8 +491,12 @@ public class CavesBossLevel extends Level implements com.shatteredpixel.shattere
 		if (customArenaVisuals != null) customArenaVisuals.updateState();
 
         returnEncounter.ensureNpc();
+        if(CoopParty.active()!=null){
+            CoopParty.active().inputs().invalidateWorldInput();CoopParty.active().refreshVision();
+            return;
+        }
 
-		Dungeon.observe();
+        Dungeon.observe();
 
 		Game.runOnRenderThread(new Callback() {
 			@Override
@@ -486,7 +512,15 @@ public class CavesBossLevel extends Level implements com.shatteredpixel.shattere
 
 	}
 
-	public void activatePylon(){
+    private float pylonTeamDistance(int cell){
+        CoopParty party=CoopParty.active();
+        if(party==null)return trueDistance(cell,Dungeon.hero.pos);
+        float distance=Float.POSITIVE_INFINITY;
+        for(Hero h:party.heroes())if(!party.incapacitated(h))distance=Math.min(distance,trueDistance(cell,h.pos));
+        return distance;
+    }
+
+    public void activatePylon(){
 		ArrayList<Pylon> pylons = new ArrayList<>();
 		for (Mob m : mobs){
 			if (m instanceof Pylon && m.alignment == Char.Alignment.NEUTRAL){
@@ -499,7 +533,7 @@ public class CavesBossLevel extends Level implements com.shatteredpixel.shattere
 		} else if (!pylons.isEmpty()) {
 			Pylon closest = null;
 			for (Pylon p : pylons){
-				if (closest == null || trueDistance(p.pos, Dungeon.hero.pos) < trueDistance(closest.pos, Dungeon.hero.pos)){
+				if (closest == null || pylonTeamDistance(p.pos) < pylonTeamDistance(closest.pos)){
 					closest = p;
 				}
 			}
@@ -534,7 +568,7 @@ public class CavesBossLevel extends Level implements com.shatteredpixel.shattere
 			}
 		}
 		if (pylonsRemaining > finalPylonsRemaining) {
-			blobs.get(PylonEnergy.class).fullyClear();
+			if(blobs.get(PylonEnergy.class)!=null)blobs.get(PylonEnergy.class).fullyClear();
 		}
 	}
 
@@ -1056,16 +1090,20 @@ public class CavesBossLevel extends Level implements com.shatteredpixel.shattere
 							}
 
 							Sample.INSTANCE.play( Assets.Sounds.LIGHTNING );
-							ch.damage( Random.NormalIntRange(6, 12), new Electricity(), DamageTag.PHYSICAL, DamageTag.ELECTRIC);
-							ch.sprite.flash();
+							Char source=null;
+                            if(CoopParty.active()!=null)for(Mob m:Dungeon.level.mobs)
+                                if(m instanceof Pylon && m.alignment==Char.Alignment.ENEMY){source=m;break;}
+                                else if(m instanceof DM300)source=m;
+                            DM300.abilityDamage(source,ch,Random.NormalIntRange(6,12),new Electricity(),DamageTag.PHYSICAL,DamageTag.ELECTRIC);
+                            if(ch.sprite!=null)ch.sprite.flash();
 
-							if (ch == Dungeon.hero){
-								if (energySourceSprite != null && energySourceSprite instanceof PylonSprite){
+							if (ch == Dungeon.hero || CoopParty.active()!=null&&CoopParty.active().contains(ch)){
+                                if (CoopParty.active()==null?energySourceSprite instanceof PylonSprite:source instanceof Pylon){
 									//took damage while DM-300 was supercharged
 									Statistics.qualifiedForBossChallengeBadge = false;
 								}
 								Statistics.bossScores[2] -= 200;
-								if ( !ch.isAlive()) {
+								if (CoopParty.active()==null && !ch.isAlive()) {
 									Dungeon.fail(DM300.class);
 									GLog.n(Messages.get(Electricity.class, "ondeath"));
 								}

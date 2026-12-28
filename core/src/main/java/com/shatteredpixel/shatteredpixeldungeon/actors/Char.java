@@ -323,7 +323,8 @@ public abstract class Char extends Actor {
 				}
 			}
 			if (!candidates.isEmpty()){
-				Dungeon.level.drop( heap.pickUp(), Random.element(candidates) ).sprite.drop( pos );
+				Heap pushed=Dungeon.level.drop(heap.pickUp(),Random.element(candidates));
+                if(pushed.sprite!=null)pushed.sprite.drop(pos);
 			}
 		}
 	}
@@ -1737,7 +1738,7 @@ public abstract class Char extends Actor {
 
 		if(!unavoidable && isInvulnerable(srcClass)){
 			if (trace != null) trace.combat("invulnerable", diagnosticId(), src, requested, -1, 0, 0, tags);
-			sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "invulnerable"));
+			if(sprite!=null)sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "invulnerable"));
 			return;
 		}
 

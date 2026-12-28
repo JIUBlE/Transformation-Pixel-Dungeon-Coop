@@ -95,14 +95,21 @@ public final class CoopTenguSmoke {
         Tengu t=boss(r);Hero[] h=r.party.heroes();
         hit(r,t,h[1]);finishPending(r,t);
         check(prison(r).state()==PrisonBossLevel.State.FIGHT_START&&!r.floor.traps.valueList().isEmpty(),"real HP jump builds original dart traps");
-        int dart=-1;for(com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap trap:r.floor.traps.valueList()){
-            if(trap instanceof TenguDartTrap&&Actor.findChar(trap.pos)==null){dart=trap.pos;break;}
+        int dart=-1,approach=-1;
+        for(com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap trap:r.floor.traps.valueList()){
+            if(!(trap instanceof TenguDartTrap)||Actor.findChar(trap.pos)!=null)continue;
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int c=trap.pos+off;
+                if(r.floor.insideMap(c)&&r.floor.adjacent(c,trap.pos)&&r.floor.passable[c]&&!r.floor.pit[c]
+                        &&r.floor.traps.get(c)==null&&Actor.findChar(c)==null){dart=trap.pos;approach=c;break;}
+            }
+            if(approach>=0)break;
         }
-        check(dart>=0,"generated native trap");
+        check(dart>=0&&approach>=0,"generated native trap with legal adjacent approach");
         int[] hazards=r.driver.journal().snapshot(1).hazards();
         boolean shown=false;for(int i=1;i<hazards.length;i+=2)shown|=(hazards[i]&128)!=0;
         check(shown,"current recipient trap warning");
-        moveFixture(r,h[1],CoopTransitionSmoke.adjacent(r.floor,dart));int hp=h[1].HP;
+        moveFixture(r,h[1],approach);int hp=h[1].HP;
         act(r,h[1],Kind.CELL,dart);
         check(h[1].pos==dart&&h[1].buff(Poison.class)!=null&&h[1].HP<=hp,"native dart on secondary player");
         h[1].buff(Poison.class).detach();

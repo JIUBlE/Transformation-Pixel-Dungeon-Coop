@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor;
@@ -84,8 +85,7 @@ public class Pylon extends Mob {
 
 		throwItems();
 
-		sprite.hideAlert();
-		sprite.hideLost();
+		if(sprite!=null){sprite.hideAlert();sprite.hideLost();}
 
 		//mob logic
 		enemy = chooseEnemy();
@@ -98,18 +98,9 @@ public class Pylon extends Mob {
 			return true;
 		}
 
-		ArrayList<Integer> shockCells = new ArrayList<>();
+        ArrayList<Integer> shockCells = nextShockCells();
 
-		shockCells.add(pos + PathFinder.CIRCLE8[targetNeighbor]);
-
-		if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES)){
-			shockCells.add(pos + PathFinder.CIRCLE8[(targetNeighbor+3)%8]);
-			shockCells.add(pos + PathFinder.CIRCLE8[(targetNeighbor+5)%8]);
-		} else {
-			shockCells.add(pos + PathFinder.CIRCLE8[(targetNeighbor+4)%8]);
-		}
-
-		sprite.flash();
+        if(sprite!=null)sprite.flash();
 
 		boolean visible = Dungeon.level.heroFOV[pos];
 		for (int cell : shockCells){
@@ -118,7 +109,7 @@ public class Pylon extends Mob {
 			}
 		}
 
-		if (visible) {
+		if (visible && sprite!=null && sprite.parent!=null) {
 			for (int cell : shockCells){
 				sprite.parent.add(new Lightning(sprite.center(),
 						DungeonTilemap.raisedTileCenterToWorld(cell), null));
@@ -138,15 +129,29 @@ public class Pylon extends Mob {
 		return true;
 	}
 
-	private void shockChar( Char ch ){
-		if (ch != null && !(ch instanceof DM300)){
-			ch.sprite.flash();
-			ch.damage(Random.NormalIntRange(10, 20), new Electricity(), DamageTag.PHYSICAL, DamageTag.ELECTRIC);
+    public ArrayList<Integer> nextShockCells(){
+        ArrayList<Integer> shockCells=new ArrayList<>();
+        if(alignment==Alignment.NEUTRAL)return shockCells;
 
-			if (ch == Dungeon.hero) {
+		shockCells.add(pos + PathFinder.CIRCLE8[targetNeighbor]);
+
+		if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES)){
+			shockCells.add(pos + PathFinder.CIRCLE8[(targetNeighbor+3)%8]);
+			shockCells.add(pos + PathFinder.CIRCLE8[(targetNeighbor+5)%8]);
+		} else {
+			shockCells.add(pos + PathFinder.CIRCLE8[(targetNeighbor+4)%8]);
+		}
+        return shockCells;
+    }
+    private void shockChar( Char ch ){
+		if (ch != null && !(ch instanceof DM300)){
+			if(ch.sprite!=null)ch.sprite.flash();
+            DM300.abilityDamage(this,ch,Random.NormalIntRange(10,20),new Electricity(),DamageTag.PHYSICAL,DamageTag.ELECTRIC);
+
+			if (ch == Dungeon.hero || CoopParty.active()!=null&&CoopParty.active().contains(ch)) {
 				Statistics.qualifiedForBossChallengeBadge = false;
 				Statistics.bossScores[2] -= 100;
-				if (!ch.isAlive()) {
+				if (CoopParty.active()==null && !ch.isAlive()) {
 					Dungeon.fail(DM300.class);
 					GLog.n(Messages.get(Electricity.class, "ondeath"));
 				}
@@ -157,7 +162,7 @@ public class Pylon extends Mob {
 	public void activate(){
 		alignment = Alignment.ENEMY;
 		state = HUNTING; //so allies know to attack it
-		((PylonSprite) sprite).activate();
+		if(sprite!=null)((PylonSprite) sprite).activate();
 	}
 
 	@Override
@@ -208,7 +213,15 @@ public class Pylon extends Mob {
 			dmg = 14 + (int)(Math.sqrt(8*(dmg - 14) + 1) - 1)/2;
 		}
 
-		LockedFloor lock = Dungeon.hero.buff(LockedFloor.class);
+        if(CoopParty.active()!=null){
+            if(alignment==Alignment.NEUTRAL||HP<=0||!Dungeon.level.mobs.contains(this))return;
+            int before=HP;
+            super.damage(dmg,src,damageTags);
+            int loss=Math.max(0,before-HP);
+            CoopParty.active().extendBossLock(Dungeon.isChallenged(Challenges.STRONGER_BOSSES)?loss/2f:loss);
+            return;
+        }
+        LockedFloor lock = Dungeon.hero.buff(LockedFloor.class);
 		if (lock != null && !isImmune(src.getClass()) && !isInvulnerable(src.getClass())){
 			if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES))   lock.addTime(dmg/2f);
 			else                                                    lock.addTime(dmg);
@@ -218,7 +231,8 @@ public class Pylon extends Mob {
 
 	@Override
 	public void die(Object cause) {
-		super.die(cause);
+        if(CoopParty.active()!=null&&(!Dungeon.level.mobs.contains(this)||alignment==Alignment.NEUTRAL))return;
+        super.die(cause);
 		if (Dungeon.level instanceof CavesBossLevel) {
 			((CavesBossLevel) Dungeon.level).eliminatePylon();
 		}
