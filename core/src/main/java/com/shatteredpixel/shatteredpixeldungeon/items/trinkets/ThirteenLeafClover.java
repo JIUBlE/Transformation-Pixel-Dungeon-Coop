@@ -49,7 +49,11 @@ public class ThirteenLeafClover extends Trinket {
 		return alterHeroDamageChance(trinketLevel(ThirteenLeafClover.class));
 	}
 
-	public static float alterHeroDamageChance(int level ){
+	public static float alterHeroDamageChance(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner){
+        return alterHeroDamageChance(trinketLevel(owner,ThirteenLeafClover.class));
+    }
+
+    public static float alterHeroDamageChance(int level ){
 		if (level <= -1){
 			return 0;
 		} else {

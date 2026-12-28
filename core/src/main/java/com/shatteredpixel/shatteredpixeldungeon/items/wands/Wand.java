@@ -31,6 +31,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas;
@@ -334,6 +335,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	}
 	
 	protected Charger charger;
+    private transient Bundle savedCoopCharger;
 	private transient MagesStaff staffOwner;
 
 	public void setStaffOwner(MagesStaff staff) {
@@ -460,6 +462,175 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		return 1f;
 	}
 
+
+    /** Native, physical wand action for the cooperative authority. No selectors or graphics callbacks. */
+    public boolean coopAimAllowed(Hero owner) {
+        return owner != null && cursedKnown && !cursed && (!owner.randomMode || isKnown())
+                && (getClass() == WandOfMagicMissile.class || getClass() == WandOfFrost.class
+                    || getClass() == WandOfPrismaticLight.class || getClass() == WandOfLightning.class
+                    || getClass() == WandOfTransfusion.class || getClass() == WandOfDisintegration.class
+                    || getClass() == WandOfCorrosion.class || getClass() == WandOfCorruption.class
+                    || getClass() == WandOfWarding.class || getClass() == WandOfLivingEarth.class
+                    || getClass() == WandOfFireblast.class || getClass() == WandOfCursedFlame.class || getClass() == WandOfBlastWave.class);
+    }
+
+    public enum CoopAim { ENEMY, CHARACTER, GROUND }
+
+    /** Exposed only for an already supported and identified wand. */
+    public CoopAim coopAim() {
+        if (this instanceof WandOfTransfusion) return CoopAim.CHARACTER;
+        if (this instanceof WandOfDisintegration || this instanceof WandOfWarding
+                || this instanceof WandOfLivingEarth || this instanceof WandOfFireblast || this instanceof WandOfCursedFlame || this instanceof WandOfBlastWave) return CoopAim.GROUND;
+        return CoopAim.ENEMY;
+    }
+
+    protected final boolean cooperativePhysicalCast() {
+        CoopParty party=CoopParty.active();
+        return castContext!=null&&party!=null&&party.ownerOf(this)==caster()&&party.contains(caster());
+    }
+
+    static boolean coopSafeSummonCell(int cell) {
+        if(!Dungeon.level.insideMap(cell)||!Dungeon.level.passable[cell]||Dungeon.level.pit[cell]
+                ||Dungeon.level.traps.get(cell)!=null||Dungeon.level.plants.get(cell)!=null)return false;
+        int terrain=Dungeon.level.map[cell];
+        // These cells have unresolved primary-hero or visual-only callbacks on entry.
+        return terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WELL
+                && terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.HIGH_GRASS
+                && terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.FURROWED_GRASS
+                && com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(cell,
+                   com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire.class)==0;
+    }
+
+    /** Consecutive native trajectory edges are visual metadata, not damage input. */
+    protected int[] coopCastTrace(Ballistica shot) {
+        return coopPathTrace(shot,shot.dist);
+    }
+
+    protected final int[] coopPathTrace(Ballistica shot,int distance){
+        int n=Math.max(0,Math.min(Math.min(shot.dist,distance),256));
+        int[] result=new int[n*2];
+        for(int i=0;i<n;i++){result[2*i]=shot.path.get(i);result[2*i+1]=shot.path.get(i+1);}
+        return result;
+    }
+
+    /** Trace only the rays actually used by the headless native cone. */
+    protected final int[] coopConeTrace(com.shatteredpixel.shatteredpixeldungeon.mechanics.ConeAOE cone){
+        java.util.LinkedHashSet<Long> edges=new java.util.LinkedHashSet<>();
+        for(Ballistica ray:cone.rays){
+            for(int i=0;i<ray.dist && edges.size()<256;i++){
+                int a=ray.path.get(i),b=ray.path.get(i+1);
+                edges.add(((long)a<<32)|(b&0xffffffffL));
+            }
+            if(edges.size()==256)break;
+        }
+        int[] trace=new int[edges.size()*2];int i=0;
+        for(long edge:edges){trace[i++]=(int)(edge>>>32);trace[i++]=(int)edge;}
+        return trace;
+    }
+
+    protected int[] coopCastDisplacements(){return new int[0];}
+
+    private int coopCastColor(){
+        if(this instanceof WandOfTransfusion)return 0xFFE08091;
+        if(this instanceof WandOfDisintegration)return 0xFFBA87E5;
+        if(this instanceof WandOfCorruption || this instanceof WandOfCorrosion)return 0xFFBE97CE;
+        if(this instanceof WandOfLightning)return 0xFFEDF099;
+        if(this instanceof WandOfFrost)return 0xFF9EDDF8;
+        if(this instanceof WandOfLivingEarth)return 0xFFC29A63;
+        if(this instanceof WandOfWarding)return 0xFFB8A4FF;
+        if(this instanceof WandOfFireblast)return 0xFFFF8755;
+        if(this instanceof WandOfCursedFlame)return 0xFF60F802;
+        if(this instanceof WandOfBlastWave)return 0xFFD8B285;
+        return 0xFFD4E9FF;
+    }
+
+    private boolean coopAreaCast() {
+        return this instanceof WandOfLightning || this instanceof WandOfDisintegration || this instanceof WandOfCorrosion || this instanceof WandOfFireblast || this instanceof WandOfCursedFlame || this instanceof WandOfBlastWave;
+    }
+
+    public boolean coopCanZap(Hero owner,int target) {
+        CoopParty party = CoopParty.active();
+        if (party == null || owner == null || !party.contains(owner) || party.ownerOf(this) != owner
+                || !coopAimAllowed(owner) || owner.belongings.lostInventory()
+                || charger == null || charger.target != owner || !owner.isAlive()
+                || WarCommander.protects(owner) || owner.buff(MagicImmune.class) != null
+                || owner.buff(WildMagic.WildMagicTracker.class) != null || !hasChargeForCast(owner)
+                // These paths require separate headless/ownership adapters before use.
+                || owner.pointsNegative(Talent.OUTCONTROL_MAGIC) > 0
+                || owner.hasTalent(Talent.YOG_RAY) || owner.hasTalent(Talent.DIRECTIONAL_COLLAPSE)
+                || owner.belongings.getItem(WondrousResin.class) != null
+                || !Dungeon.level.insideMap(target) || target == owner.pos
+                || owner.fieldOfView == null || !owner.fieldOfView[target]) return false;
+        Char victim = Actor.findChar(target);
+        if (this instanceof WandOfWarding) {
+            return ((WandOfWarding)this).coopPlacementAllowed(owner,target);
+        }
+        if (this instanceof WandOfLivingEarth && (victim==null || victim instanceof WandOfLivingEarth.EarthGuardian)) {
+            return ((WandOfLivingEarth)this).coopGuardianTargetAllowed(owner,target,victim);
+        }
+        if (victim != null) {
+            if (!victim.isAlive() || party.incapacitated(victim) || victim.buff(RuneMark.class)!=null
+                    || WarCommander.protects(victim)) return false;
+            boolean hostile = victim instanceof Mob && victim.alignment==Char.Alignment.ENEMY;
+            boolean ally = victim.alignment==owner.alignment
+                    && (party.contains(victim) || victim instanceof Mob);
+            if (coopAim()==CoopAim.CHARACTER) {
+                if (!ally && (!hostile || victim.rejectsAttackDelivery(owner))) return false;
+            } else if (!hostile || victim.rejectsAttackDelivery(owner)) return false;
+        } else if (coopAim()!=CoopAim.GROUND) return false;
+        // Until the global RuneMark callbacks are independently ported, an area
+        // spell must not be allowed to trigger one indirectly.
+        if (coopAreaCast()) for (Char ch:Actor.chars()) if (ch.buff(RuneMark.class)!=null) return false;
+        // Frost on heaps can shatter potions; those area effects need their own audit.
+        if (this instanceof WandOfFrost && Dungeon.level.heaps.get(target) != null) return false;
+        // Cursed flame may ignite adjacent obstacles; the empty center itself
+        // invokes native pressCell, which is only supported on audited floor tiles.
+        if(this instanceof WandOfCursedFlame&&victim==null&&!coopSafeSummonCell(target))return false;
+        Ballistica shot = new Ballistica(owner.pos,target,collisionProperties(target));
+        if (this instanceof WandOfDisintegration) return ((WandOfDisintegration)this).coopReaches(shot,target);
+        if (this instanceof WandOfFireblast) return shot.path.indexOf(target)>0;
+        if(this instanceof WandOfBlastWave)return shot.collisionPos==target&&((WandOfBlastWave)this).coopBlastAllowed(owner,shot);
+        return shot.collisionPos == target;
+    }
+
+    public boolean castForCoop(Hero owner,int target) {
+        if (!Actor.isCurrentActor(owner) || owner.sprite!=null || !coopCanZap(owner,target) || castContext != null) return false;
+        final Ballistica shot = new Ballistica(owner.pos,target,collisionProperties(target));
+        owner.beginRangedAction();
+        Talent.ontryToZap(owner,target);
+        if (owner.hasTalent(Talent.BACKUP_BARRIER) && curCharges == chargesPerCast()) {
+            boolean eligible = owner.heroClass == HeroClass.MAGE && !owner.belongings.contains(this);
+            if (owner.heroClass != HeroClass.MAGE) {
+                eligible = true;
+                for (Item i : owner.belongings.getAllItems(Wand.class)) if (i.level()>level()) eligible=false;
+            }
+            if (eligible) Buff.affect(owner,Barrier.class).setShield(1+2*owner.pointsInTalent(Talent.BACKUP_BARRIER));
+        }
+        int effectiveLevel=buffedLvl();
+        castContext = new CastContext(owner,effectiveLevel,target,Math.max(1,curCharges),
+                owner.lvl,this instanceof WandOfWarding ? ((WandOfWarding)this).coopCapacity(owner) : 0,
+                new EffectState(),null,null);
+        try {
+            // fx computes original chain/cone target state before onZap. In
+            // the headless authority all admitted effects must complete inline.
+            final boolean[] completed={false};
+            fx(shot,()->{
+                if(completed[0])throw new IllegalStateException("Duplicate native wand completion");
+                completed[0]=true;
+                if (this instanceof WandOfWarding && !canCastAt(shot))
+                    throw new IllegalStateException("Validated ward placement changed");
+                int[] trace=coopCastTrace(shot);
+                applyZapEffect(shot,owner);
+                CoopParty.active().recordWandTrace(owner,trace,coopCastColor(),coopCastDisplacements());
+            });
+            if(!completed[0])throw new IllegalStateException("Asynchronous native cooperative wand");
+        } finally {
+            castContext=null;
+        }
+        finishWandUse(owner,owner,true);
+        return true;
+    }
+
 	public boolean tryToZap( Hero owner, int target ){
 
 		if (owner.buff(WildMagic.WildMagicTracker.class) == null && owner.buff(MagicImmune.class) != null){
@@ -510,6 +681,14 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	public void charge( Char owner ) {
 		if (charger == null) charger = new Charger();
 		charger.attachTo( owner );
+        if(savedCoopCharger!=null){
+            // Native non-static inner buffs are omitted by Char's Bundle collection.
+            // Restore the exact item-owned timer before an initialized actor registry sees it.
+            if(Actor.all().contains(charger))throw new IllegalStateException("Late cooperative wand timer restore");
+            charger.restoreFromBundle(savedCoopCharger);
+            charger.scalingFactor=savedCoopCharger.getFloat("scale");
+            savedCoopCharger=null;
+        }
 	}
 
 	public void charge( Char owner, float chargeScaleFactor ){
@@ -526,23 +705,27 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
             target.buff(RuneMark.class).explore(this);
         }
 		if(this instanceof DamageWand){
-			Talent.onWandProc( target,buffedLvl(),chargesUsed,((DamageWand)this).damageRoll());
+			Talent.onWandProc( heroCaster(),target,buffedLvl(),chargesUsed,((DamageWand)this).damageRoll());
 		}else{
-			Talent.onWandProc( target,buffedLvl(),chargesUsed,0);
+			Talent.onWandProc( heroCaster(),target,buffedLvl(),chargesUsed,0);
 		}
-		wandProc(target, buffedLvl(), chargesUsed);
+		wandProc(heroCaster(),target, buffedLvl(), chargesUsed);
 
 	}
 
 	//TODO Consider externalizing char awareness buff
 	protected static void wandProc(Char target, int wandLevel, int chargesUsed){
+        wandProc(Dungeon.hero,target,wandLevel,chargesUsed);
+    }
+
+    protected static void wandProc(Hero hero,Char target,int wandLevel,int chargesUsed){
 		if (activeZapCollector != null && activeZapCollector.zapHitTargets != null && target != null) {
 			activeZapCollector.zapHitTargets.add(target);
 		}
 
-		if (Dungeon.hero.subClass.is(HeroSubClass.PRIEST) && target.buff(GuidingLight.Illuminated.class) != null) {
+		if (hero.subClass.is(HeroSubClass.PRIEST) && target.buff(GuidingLight.Illuminated.class) != null) {
 			target.buff(GuidingLight.Illuminated.class).detach();
-			target.damage(Dungeon.hero.lvl, GuidingLight.INSTANCE, DamageTag.MAGICAL);
+			target.damage(hero.lvl, GuidingLight.INSTANCE, DamageTag.MAGICAL);
 		}
 		if (target != hero &&
 				hero.subClass.is(HeroSubClass.WARLOCK) &&
@@ -889,6 +1072,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 
 	@Override
 	public int buffedLvl() {
+        Hero hero = effectOwner();
 		if (castContext != null) return castContext.effectiveLevel;
 		if (chaosCastLevel != null) return chaosCastLevel;
 		int lvl = super.buffedLvl();
@@ -1013,6 +1197,10 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 			chaosFloor = null;
 			return;
 		}
+        finishWandUse(hero,curUser,false);
+    }
+
+    private void finishWandUse(Hero hero,Hero curUser,boolean cooperative){
 		boolean staffCast = hero != null && isStaffWand(hero);
 		FocusedCasting focusedCasting = hero == null ? null : hero.buff(FocusedCasting.class);
 		boolean discountedStaffCast = staffCast && focusedCasting != null
@@ -1031,7 +1219,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 			availableUsesToID -= uses;
 			usesLeftToID -= uses;
 			if (usesLeftToID <= 0 || hero.pointsInTalent(Talent.SCHOLARS_INTUITION) == 2) {
-				if (ShardOfOblivion.passiveIDDisabled()){
+				if (ShardOfOblivion.passiveIDDisabled(hero)){
 					if (usesLeftToID > -1){
 						GLog.p(Messages.get(ShardOfOblivion.class, "identify_ready"), name());
 					}
@@ -1042,7 +1230,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 					Badges.validateItemLevelAquired(this);
 				}
 			}
-			if (ShardOfOblivion.passiveIDDisabled()){
+			if (ShardOfOblivion.passiveIDDisabled(hero)){
 				Buff.prolong(curUser, ShardOfOblivion.WandUseTracker.class, 50f);
 			}
 		}
@@ -1055,7 +1243,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 			if (hero.hasTalent(Talent.EXCESS_CHARGE) && curCharges >= maxCharges){
 				int shieldToGive = Math.round(buffedLvl()*0.67f* hero.pointsInTalent(Talent.EXCESS_CHARGE));
 				Buff.affect(hero, Barrier.class).setShield(shieldToGive);
-				hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(shieldToGive), FloatingText.SHIELDING);
+				if (hero.sprite != null) hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(shieldToGive), FloatingText.SHIELDING);
 			}
 		}
 		
@@ -1136,14 +1324,18 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 
 		 */
 
-		Invisibility.dispel();
+		if (cooperative) Invisibility.dispelForActor(curUser);
+        else Invisibility.dispel();
 		updateQuickslot();
-		finishChaosCast(chargeBeforeUse);
+		if (!cooperative) finishChaosCast(chargeBeforeUse);
+        else afterCoopCharge(curUser);
 		int quickCasting = curUser.pointsInTalent(Talent.QUICK_CASTING);
 		float castTime = quickCasting >= 2 ? 0.5f : quickCasting == 1 ? 0.67f : TIME_TO_ZAP;
 		curUser.spendAndNext( castTime + TwoHandedGreatsword.extraActionDelay(curUser) );
 
 	}
+
+    protected void afterCoopCharge(Hero owner) { }
 
 	private Integer chaosCastLevel;
 	private Hero chaosCaster;
@@ -1269,6 +1461,10 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		bundle.put( RESIN_BONUS, resinBonus );
 		bundle.put( RANDOM_MODE_NON_CURSED_ZAPPED, randomModeNonCursedZapped );
 		if (warChargeReturn != null) bundle.put("war_charge_return", warChargeReturn);
+        if(CoopParty.active()!=null&&charger!=null&&Actor.all().contains(charger)){
+            Bundle timer=new Bundle();charger.storeInBundle(timer);timer.put("scale",charger.scalingFactor);
+            bundle.put("coop_charger",timer);
+        }
 	}
 	
 	@Override
@@ -1280,6 +1476,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		resinBonus = bundle.getInt(RESIN_BONUS);
 		randomModeNonCursedZapped = bundle.getBoolean(RANDOM_MODE_NON_CURSED_ZAPPED);
 		warChargeReturn = bundle.contains("war_charge_return") ? bundle.getString("war_charge_return") : null;
+        savedCoopCharger=bundle.contains("coop_charger")?bundle.getBundle("coop_charger"):null;
 
 		updateLevel();
 
@@ -1597,14 +1794,16 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 			float turnsToCharge = (float) (BASE_CHARGE_DELAY
 					+ (SCALING_CHARGE_ADDITION * Math.pow(scalingFactor, missingCharges)));
 			float gainCharge=1f/turnsToCharge;
-			if(hero.hasTalent(Talent.EXTREME_CASTING)){
-				gainCharge*=1f-0.10f*hero.pointsInTalent(Talent.EXTREME_CASTING);
+            CoopParty party=CoopParty.active();
+            Hero owner=party!=null&&target instanceof Hero&&party.contains(target)?(Hero)target:Dungeon.hero;
+			if(owner.hasTalent(Talent.EXTREME_CASTING)){
+				gainCharge*=1f-0.10f*owner.pointsInTalent(Talent.EXTREME_CASTING);
 			}
-			if(hero.hasTalent(Talent.LIGHT_READING) && hero.heroClass!=HeroClass.CLERIC){
-				gainCharge*=1f+0.2f/3*hero.pointsInTalent(Talent.LIGHT_READING);
+			if(owner.hasTalent(Talent.LIGHT_READING) && owner.heroClass!=HeroClass.CLERIC){
+				gainCharge*=1f+0.2f/3*owner.pointsInTalent(Talent.LIGHT_READING);
 			}
 			//MagicFeather
-			MagicFeather feather = Dungeon.hero.belongings.getItem(MagicFeather.class);
+			MagicFeather feather = owner.belongings.getItem(MagicFeather.class);
 			if (feather != null) {
 				gainCharge*=1f+0.075f*(1+feather.buffedLvl());
 			}
@@ -1612,7 +1811,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 			if (momentum != null) {
 				gainCharge *= momentum.wandChargeMultiplier();
 			}
-			if (Regeneration.regenOn())
+			if (Regeneration.regenOn(owner))
 				partialCharge += (gainCharge) * RingOfEnergy.wandChargeMultiplier(target);
 			for (Recharging bonus : target.buffs(Recharging.class)){
 				if (bonus != null && bonus.remainder() > 0f) {

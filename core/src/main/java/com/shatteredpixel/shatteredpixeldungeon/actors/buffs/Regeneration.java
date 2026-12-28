@@ -51,27 +51,29 @@ public class Regeneration extends Buff {
 	
 	@Override
 	public boolean act() {
+        Hero owner = target instanceof Hero ? (Hero) target : Dungeon.hero;
+        if (owner == null) return false;
 		if (target.isAlive()) {
 			if (target instanceof Hero) {
 				Crystal.repairMissileInventory((Hero) target);
-				if (regenOn()) Crystal.repairInventory((Hero) target);
+				if (regenOn(owner)) Crystal.repairInventory((Hero) target);
 			}
 
 			//if other trinkets ever get buffs like this should probably make the buff attaching
 			// behaviour more like wands/rings/artifacts
 			if (ChaoticCenser.averageTurnsUntilGas() != -1){
-				Buff.affect(hero, ChaoticCenser.CenserGasTracker.class);
+				Buff.affect(owner, ChaoticCenser.CenserGasTracker.class);
 			}
 
-			if (regenOn()  && !((Hero)target).isStarving() && (target.HP < regencap() || target.buff(Virtue.Firm.class)!=null)) {
+			if (regenOn(owner)  && !((Hero)target).isStarving() && (target.HP < regencap() || target.buff(Virtue.Firm.class)!=null)) {
 				boolean chaliceCursed = false;
 				int chaliceLevel = -1;
 				if (target.buff(MagicImmune.class) == null) {
-					if (hero.buff(ChaliceOfBlood.chaliceRegen.class) != null) {
-						chaliceCursed = hero.buff(ChaliceOfBlood.chaliceRegen.class).isCursed();
-						chaliceLevel = hero.buff(ChaliceOfBlood.chaliceRegen.class).itemLevel();
-					} else if (hero.buff(SpiritForm.SpiritFormBuff.class) != null
-							&& hero.buff(SpiritForm.SpiritFormBuff.class).artifact() instanceof ChaliceOfBlood) {
+					if (owner.buff(ChaliceOfBlood.chaliceRegen.class) != null) {
+						chaliceCursed = owner.buff(ChaliceOfBlood.chaliceRegen.class).isCursed();
+						chaliceLevel = owner.buff(ChaliceOfBlood.chaliceRegen.class).itemLevel();
+					} else if (owner.buff(SpiritForm.SpiritFormBuff.class) != null
+							&& owner.buff(SpiritForm.SpiritFormBuff.class).artifact() instanceof ChaliceOfBlood) {
 						chaliceLevel = SpiritForm.artifactLevel();
 					}
 				}
@@ -84,13 +86,13 @@ public class Regeneration extends Buff {
 						//15% boost at +0, scaling to a 500% boost at +10
 						delay -= 1.33f + chaliceLevel*0.667f;
 						delay /= RingOfEnergy.artifactChargeMultiplier(target);
-						if(hero.pointsInTalent(Talent.STRENGTHEN_CHALICE)==2){
+						if(owner.pointsInTalent(Talent.STRENGTHEN_CHALICE)==2){
 							delay /=2;
-						}else if(hero.pointsInTalent(Talent.STRENGTHEN_CHALICE)==1){
+						}else if(owner.pointsInTalent(Talent.STRENGTHEN_CHALICE)==1){
 							delay /=1.5;
 						}
-						if(hero.pointsNegative(Talent.WEAKEN_CHALICE)>0){
-							delay *= 1f + 0.5f*hero.pointsNegative(Talent.WEAKEN_CHALICE);
+						if(owner.pointsNegative(Talent.WEAKEN_CHALICE)>0){
+							delay *= 1f + 0.5f*owner.pointsNegative(Talent.WEAKEN_CHALICE);
 						}
 
 					}
@@ -99,8 +101,8 @@ public class Regeneration extends Buff {
 				if (target.buff(PostPlagueFatigue.class) != null) {
 					delay /= PostPlagueFatigue.NATURAL_REGEN_MULTIPLIER;
 				}
-				if(Dungeon.hero.subClass.is(HeroSubClass.WATERSLIME)){
-					delay/=Math.max(target.HT* 0.01 * (1+Dungeon.hero.pointsInTalent(Talent.WATER_REGENERATION)/6f),1);
+				if(owner.subClass.is(HeroSubClass.WATERSLIME)){
+					delay/=Math.max(target.HT* 0.01 * (1+owner.pointsInTalent(Talent.WATER_REGENERATION)/6f),1);
 				}
 				delay = adjustedDelayForLakeSword((Hero) target, delay);
 				partialRegen += 1f / delay;
@@ -114,15 +116,15 @@ public class Regeneration extends Buff {
 					}
 				}
 
-			}else if(regenOn() && target.HP >= target.HT && !((Hero)target).isStarving() && target == hero && ((Hero) target).hasTalent(Talent.EMPOWERING_LIFE)){
+			}else if(regenOn(owner) && target.HP >= target.HT && !((Hero)target).isStarving() && target == owner && ((Hero) target).hasTalent(Talent.EMPOWERING_LIFE)){
 				boolean chaliceCursed = false;
 				int chaliceLevel = -1;
 				if (target.buff(MagicImmune.class) == null) {
-					if (hero.buff(ChaliceOfBlood.chaliceRegen.class) != null) {
-						chaliceCursed = hero.buff(ChaliceOfBlood.chaliceRegen.class).isCursed();
-						chaliceLevel = hero.buff(ChaliceOfBlood.chaliceRegen.class).itemLevel();
-					} else if (hero.buff(SpiritForm.SpiritFormBuff.class) != null
-							&& hero.buff(SpiritForm.SpiritFormBuff.class).artifact() instanceof ChaliceOfBlood) {
+					if (owner.buff(ChaliceOfBlood.chaliceRegen.class) != null) {
+						chaliceCursed = owner.buff(ChaliceOfBlood.chaliceRegen.class).isCursed();
+						chaliceLevel = owner.buff(ChaliceOfBlood.chaliceRegen.class).itemLevel();
+					} else if (owner.buff(SpiritForm.SpiritFormBuff.class) != null
+							&& owner.buff(SpiritForm.SpiritFormBuff.class).artifact() instanceof ChaliceOfBlood) {
 						chaliceLevel = SpiritForm.artifactLevel();
 					}
 				}
@@ -135,13 +137,13 @@ public class Regeneration extends Buff {
 						//15% boost at +0, scaling to a 500% boost at +10
 						delay -= 1.33f + chaliceLevel*0.667f;
 						delay /= RingOfEnergy.artifactChargeMultiplier(target);
-						if(hero.pointsInTalent(Talent.STRENGTHEN_CHALICE)==2){
+						if(owner.pointsInTalent(Talent.STRENGTHEN_CHALICE)==2){
 							delay /=2;
-						}else if(hero.pointsInTalent(Talent.STRENGTHEN_CHALICE)==1){
+						}else if(owner.pointsInTalent(Talent.STRENGTHEN_CHALICE)==1){
 							delay /=1.5;
 						}
-						if(hero.pointsNegative(Talent.WEAKEN_CHALICE)>0){
-							delay *= 1f + 0.5f*hero.pointsNegative(Talent.WEAKEN_CHALICE);
+						if(owner.pointsNegative(Talent.WEAKEN_CHALICE)>0){
+							delay *= 1f + 0.5f*owner.pointsNegative(Talent.WEAKEN_CHALICE);
 						}
 
 					}
@@ -150,8 +152,8 @@ public class Regeneration extends Buff {
 				if (target.buff(PostPlagueFatigue.class) != null) {
 					delay /= PostPlagueFatigue.NATURAL_REGEN_MULTIPLIER;
 				}
-				if(Dungeon.hero.subClass.is(HeroSubClass.WATERSLIME)){
-					delay/=Math.max(target.HT* 0.01 * (1+Dungeon.hero.pointsInTalent(Talent.WATER_REGENERATION)/6f),1);
+				if(owner.subClass.is(HeroSubClass.WATERSLIME)){
+					delay/=Math.max(target.HT* 0.01 * (1+owner.pointsInTalent(Talent.WATER_REGENERATION)/6f),1);
 				}
 				delay = adjustedDelayForLakeSword((Hero) target, delay);
 				partialRegen += 1f / delay;
@@ -159,8 +161,8 @@ public class Regeneration extends Buff {
 				if (partialRegen >= 1) {
 					int RegenHP = (int)partialRegen;
 					ShieldBuff b=target.buff(Talent.LifeBarrior.class);
-					if(b != null && b.shielding()<target.HT*hero.pointsInTalent(Talent.EMPOWERING_LIFE)/15){
-						int newshield = Math.min(RegenHP,target.HT*hero.pointsInTalent(Talent.EMPOWERING_LIFE)/15-b.shielding());
+					if(b != null && b.shielding()<target.HT*owner.pointsInTalent(Talent.EMPOWERING_LIFE)/15){
+						int newshield = Math.min(RegenHP,target.HT*owner.pointsInTalent(Talent.EMPOWERING_LIFE)/15-b.shielding());
 						Buff.affect(target,Talent.LifeBarrior.class).incShield(newshield);
 					}else if(b==null){
 						Buff.affect(target,Talent.LifeBarrior.class).incShield(RegenHP);
@@ -188,8 +190,9 @@ public class Regeneration extends Buff {
 		return finalDelay * LakeSword.naturalRegenDelayFactor(hero);
 	}
 
-	public static boolean regenOn(){
-		LockedFloor lock = hero.buff(LockedFloor.class);
+	public static boolean regenOn(){ return regenOn(hero); }
+    public static boolean regenOn(Hero owner){
+		LockedFloor lock = owner == null ? null : owner.buff(LockedFloor.class);
 		if (lock != null && !lock.regenOn()){
 			return false;
 		}

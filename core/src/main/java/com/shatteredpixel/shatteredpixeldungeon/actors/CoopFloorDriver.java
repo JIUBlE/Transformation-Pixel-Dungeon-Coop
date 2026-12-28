@@ -1,0 +1,326 @@
+package com.shatteredpixel.shatteredpixeldungeon.actors;
+
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.watabou.utils.Bundle;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Intent;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Mode;
+
+/**
+ * Local Java authority pilot. Executes actual Actor/Hero events one at a time,
+ * not a parallel clock. Supports adjacent ordinary moves, follow, and waits.
+ * Not exposed to network clients until action types, death and headless events
+ * are migrated and the full original game passes integration tests.
+ */
+public final class CoopFloorDriver {
+    public enum Result { ADVANCED, TRANSITIONED, NEED_INPUT, INVALID_ACTION, PAUSED, STOPPED }
+
+    private final CoopParty party;
+    private final Level floor;
+    private final long generation;
+    private final java.util.function.Consumer<com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition> transitionHandler;
+    private boolean currentFloor() { return party == CoopParty.active() && floor == Dungeon.level && generation == party.floorGeneration(); }
+    private Hero firstOfPair;
+    private float pairTime;
+    private long pairEpoch;
+    private Hero lastOrdinary;
+    private float lastOrdinaryTime;
+    private long lastOrdinaryEpoch;
+    private boolean failed;
+    private Mode precedingMode;
+    private final Recovery[] recoveries = new Recovery[2];
+    private final CoopWorldJournal journal;
+
+    /** Native instantaneous effect followed by recovery; no simulated second clock. */
+    public static final class Recovery {
+        public final long actionId;
+        public final Kind kind;
+        public final float started;
+        Recovery(long actionId, Kind kind, float started) {
+            this.actionId = actionId;
+            this.kind = kind;
+            this.started = started;
+        }
+    }
+
+    public Recovery recovery(int slot) { return recoveries[slot]; }
+    private boolean recovering() { return recoveries[0] != null || recoveries[1] != null; }
+    public CoopWorldJournal journal() { return journal; }
+
+    public CoopFloorDriver(CoopParty party) { this(party, null); }
+    public CoopFloorDriver(CoopParty party, java.util.function.Consumer<com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition> transitionHandler) {
+        this(party,transitionHandler,null);
+    }
+    public CoopFloorDriver(CoopParty party, java.util.function.Consumer<com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition> transitionHandler,Bundle saved) {
+        if (party == null || party != CoopParty.active()) throw new IllegalArgumentException("party");
+        for (Hero hero : party.heroes()) {
+            if (hero.sprite != null) throw new IllegalArgumentException("Headless authority only");
+        }
+        this.party = party;
+        this.floor = Dungeon.level;
+        this.generation = party.floorGeneration();
+        this.transitionHandler = transitionHandler;
+        this.precedingMode = party.inputs().mode();
+        if(saved!=null)for(int i=0;i<2;i++)if(saved.contains("recovery_"+i)){
+            Bundle r=saved.getBundle("recovery_"+i);long action=r.getLong("action");float started=r.getFloat("started");
+            Kind kind=r.getEnum("kind",Kind.class);
+            if(action<=0||!Float.isFinite(started)||party.life(i)!=CoopParty.Life.ACTIVE)throw new IllegalArgumentException("Invalid recovery receipt");
+            recoveries[i]=new Recovery(action,kind,started);
+        }
+        this.journal = new CoopWorldJournal(party, this,saved==null?null:saved.getBundle("journal"));
+    }
+
+    public Bundle checkpoint(){
+        if(failed||!currentFloor()||Actor.processing())throw new IllegalStateException("Unsafe native boundary");
+        Bundle b=new Bundle();b.put("journal",journal.checkpoint());
+        for(int i=0;i<2;i++)if(recoveries[i]!=null){
+            Recovery r=recoveries[i];Bundle row=new Bundle();row.put("action",r.actionId);row.put("kind",r.kind);row.put("started",r.started);
+            b.put("recovery_"+i,row);
+        }
+        // Exploration pair/pending automation is intentionally invalidated on disconnect.
+        return b;
+    }
+
+    public Actor due() { return failed || !currentFloor() || party.failed() ? null : Actor.earliestScheduledActor(); }
+
+    public Result advanceOne() {
+        if (failed || !currentFloor() || party.failed()) return Result.STOPPED;
+        if (party.inputs().paused()) return Result.PAUSED;
+        for (int slot = 0; slot < 2; slot++) {
+            if (party.inputs().consumeCancelRequest(slot)) {
+                CoopParty.Rescue action = party.rescue();
+                if (action != null && action.source == slot) {
+                    party.cancelRescue(slot);
+                    Hero h = party.heroes()[slot];
+                    journal.commit(CoopWorldJournal.EventType.RESCUE_CANCELLED, h, Kind.RESCUE,
+                            action.actionId, -1, h.pos, h.pos, party.heroes()[action.target].id());
+                    return Result.ADVANCED;
+                }
+            }
+        }
+        party.refreshVision();
+        reconcileModeAtBoundary();
+        Actor scheduled = due();
+        if (scheduled == null) return Result.STOPPED;
+        if (transitionHandler != null && scheduled instanceof Hero && !recovering()) {
+            com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition transition = party.votedTransition();
+            if (transition != null) {
+                try {
+                    Actor.enterCoopBoundary(scheduled);
+                    transitionHandler.accept(transition);
+                    return Result.TRANSITIONED;
+                } catch (RuntimeException | Error failure) {
+                    failed = true;
+                    party.inputs().invalidateWorldInput();
+                    throw failure;
+                }
+            }
+        }
+        Hero[] members = party.heroes();
+        // A native death bypassing cooperative lifecycle is an unported error.
+        for (Hero member : members)
+            if (!member.isAlive() && !party.incapacitated(member)) return Result.STOPPED;
+        int hp0 = members[0].HP, hp1 = members[1].HP;
+        float scheduledTime = Actor.absoluteTime() + scheduled.cooldown();
+        long epoch = party.inputs().epoch();
+        Mode mode = party.inputs().mode();
+        Hero hero = scheduled instanceof Hero && party.contains((Hero)scheduled) ? (Hero)scheduled : null;
+        int from = hero == null ? -1 : hero.pos;
+        long spendCount = hero == null ? -1 : hero.actionSpendCount();
+        int slot = hero == null ? -1 : party.inputs().slotOf(hero);
+        boolean controlled = hero != null && hero.paralysed > 0;
+        if (slot >= 0 && recoveries[slot] != null) {
+            // All prior native actors have resolved. Advance only to the due
+            // actor's decision boundary, not through a new hero action.
+            Actor.enterCoopBoundary(scheduled);
+            Recovery completed = recoveries[slot];
+            // Reconcile mode while the recovery still guards against exploration alignment.
+            party.refreshVision();
+            reconcileModeAtBoundary();
+            recoveries[slot] = null;
+            firstOfPair = null;
+            if (!recovering() && party.bothActive() && party.inputs().mode() == Mode.EXPLORATION) {
+                if (lastOrdinary != null && lastOrdinary != hero
+                        && lastOrdinaryEpoch == party.inputs().epoch()
+                        && Math.abs(lastOrdinaryTime - Actor.absoluteTime()) < .0001f) {
+                    // The teammate already acted at this exact timestamp. Pair
+                    // the recovering hero's first normal action with that move;
+                    // don't postpone it for an extra full step merely due to ID tie order.
+                    firstOfPair = lastOrdinary;
+                    pairTime = lastOrdinaryTime;
+                    pairEpoch = lastOrdinaryEpoch;
+                } else CoopExplorationClock.alignOnDisengage(members[0], members[1]);
+            }
+            journal.commit(CoopWorldJournal.EventType.RECOVERY_COMPLETE, scheduled, completed.kind,
+                    completed.actionId, -1, from, from, -1);
+            return Result.ADVANCED;
+        }
+        Intent intent = null;
+        if (hero != null) {
+            intent = party.inputs().takeForScheduledHero(hero);
+            if (intent == null) return Result.NEED_INPUT;
+            if (intent.kind == Kind.WAIT) {
+                hero.queueCoopWait();
+            } else if (intent.kind == Kind.EAT_RATION) {
+                Food ration = null;
+                for (Item item : hero.belongings.backpack) {
+                    if (item.getClass() == Food.class && item.quantity() > 0) {
+                        ration = (Food) item;
+                        break;
+                    }
+                }
+                if (ration == null) return Result.INVALID_ACTION;
+                hero.queueCoopRation(ration);
+                firstOfPair = null;
+            } else if (intent.kind == Kind.RESCUE) {
+                Hero target = members[1 - slot];
+                if (intent.cell != target.id() || !party.canRescue(hero, target)) return Result.INVALID_ACTION;
+                hero.queueCoopRescue(target, journal.nextRevision());
+                firstOfPair = null;
+            } else if (intent.kind == Kind.PICKUP_GOLD || intent.kind == Kind.PICKUP_KEY || intent.kind == Kind.UNLOCK
+                    || intent.kind == Kind.PICKUP_ITEM || intent.kind == Kind.DROP_ITEM || intent.kind == Kind.BUY_OFFER || intent.kind == Kind.SELL_OFFER || intent.kind == Kind.EQUIP_ITEM || intent.kind == Kind.UNEQUIP_ITEM || intent.kind == Kind.DRINK_POTION || intent.kind == Kind.READ_TARGET_SCROLL || intent.kind == Kind.ZAP_WAND) {
+                if (!party.canUtility(hero, intent.kind, intent.cell,intent.quantity)) return Result.INVALID_ACTION;
+                hero.queueCoopUtility(intent.kind, intent.cell,intent.quantity);
+                firstOfPair = null;
+            } else if (intent.kind == Kind.PICKUP_ASH) {
+                if (!party.canPickupAsh(hero)) return Result.INVALID_ACTION;
+                hero.queueCoopCommerce(true, null);
+                firstOfPair = null;
+            } else if (intent.kind == Kind.RECALL) {
+                Char shop = Actor.findCharById(intent.cell);
+                if (!(shop instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper)
+                        || !party.canRecall(hero, (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper) shop))
+                    return Result.INVALID_ACTION;
+                hero.queueCoopCommerce(false, (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper) shop);
+                firstOfPair = null;
+            } else if (intent.kind == Kind.ATTACK) {
+                Char target = Actor.findCharById(intent.cell);
+                if (!(target instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)
+                        || !target.isAlive() || target.invisible != 0 || !Actor.isHostile(hero, target)
+                        || target.pos < 0 || target.pos >= hero.fieldOfView.length
+                        || !hero.fieldOfView[target.pos] || !hero.canAttack(target)) return Result.INVALID_ACTION;
+                hero.curAction = new HeroAction.Attack(target, false);
+            } else {
+                int cell = intent.kind == Kind.FOLLOW ? followCell(hero, members) : intent.cell;
+                if (intent.kind == Kind.FOLLOW && cell == -1) hero.queueCoopWait();
+                else if (!safeStep(hero, cell)) return Result.INVALID_ACTION;
+                else hero.curAction = new HeroAction.Move(cell);
+            }
+        }
+
+        try {
+            boolean finishedSynchronously = Actor.runCoopEvent(scheduled);
+            if (hero != null) {
+                // CELL represents one step only: never retain a legacy queued path.
+                hero.curAction = null;
+            } else if (!finishedSynchronously) {
+                failed = true;
+                return Result.STOPPED; // unported asynchronous animation/event
+            }
+            if (CoopParty.active() != party) return Result.STOPPED;
+            party.settlePausedBuff(scheduled);
+            long actionId = hero == null ? 0 : journal.nextRevision();
+            Kind effective = intent == null || controlled ? null : intent.kind;
+            if (effective == Kind.EAT_RATION && !hero.coopRationConsumed()) effective = null;
+            if (effective == Kind.RESCUE && !hero.coopRescueStarted()) effective = null;
+            if ((effective == Kind.PICKUP_ASH || effective == Kind.RECALL || effective == Kind.PICKUP_GOLD
+                    || effective == Kind.PICKUP_KEY || effective == Kind.UNLOCK || effective == Kind.PICKUP_ITEM
+                    || effective == Kind.DROP_ITEM || effective == Kind.BUY_OFFER || effective == Kind.SELL_OFFER || effective == Kind.EQUIP_ITEM || effective == Kind.UNEQUIP_ITEM || effective == Kind.DRINK_POTION || effective == Kind.READ_TARGET_SCROLL || effective == Kind.ZAP_WAND) && !hero.coopCommerceSucceeded()) effective = null;
+            if ((effective == Kind.EAT_RATION || effective == Kind.EQUIP_ITEM || effective == Kind.UNEQUIP_ITEM || effective == Kind.DRINK_POTION || effective == Kind.READ_TARGET_SCROLL || effective == Kind.ZAP_WAND) && hero.cooldown() > 0) {
+                recoveries[slot] = new Recovery(actionId, effective, scheduledTime);
+            }
+            for (int i = 0; i < 2; i++) if (party.incapacitated(members[i])) recoveries[i] = null;
+            party.refreshVision();
+            reconcileModeAtBoundary();
+            if (members[0].HP < hp0 || members[1].HP < hp1) {
+                party.inputs().interruptPlayer(members[0].HP < hp0 ? 0 : 1);
+            }
+            if (hero != null && hero.pos == from && hero.actionSpendCount() == spendCount) {
+                journal.commit(CoopWorldJournal.EventType.REJECTED_BOUNDARY, scheduled, null,
+                        0, intent.sequence, from, hero.pos, -1);
+                return Result.INVALID_ACTION;
+            }
+            boolean ordinary = effective == Kind.CELL || effective == Kind.WAIT || effective == Kind.FOLLOW;
+            if (hero != null && ordinary && mode == Mode.EXPLORATION
+                    && party.inputs().mode() == mode && epoch == party.inputs().epoch()) {
+                lastOrdinary = hero;
+                lastOrdinaryTime = scheduledTime;
+                lastOrdinaryEpoch = epoch;
+            }
+            if (hero != null && ordinary && party.bothActive() && !recovering() && mode == Mode.EXPLORATION && party.inputs().mode() == mode
+                    && epoch == party.inputs().epoch()) {
+                if (firstOfPair != null && firstOfPair != hero && Math.abs(pairTime - scheduledTime) < 0.0001f && pairEpoch == epoch) {
+                    CoopExplorationClock.alignCompletedPair(firstOfPair, hero);
+                    firstOfPair = null;
+                } else {
+                    firstOfPair = hero;
+                    pairTime = scheduledTime;
+                    pairEpoch = epoch;
+                }
+            } else if (recovering() || hero != null && !ordinary
+                    || mode != party.inputs().mode() || epoch != party.inputs().epoch()) firstOfPair = null;
+            CoopWorldJournal.EventType event = hero == null ? CoopWorldJournal.EventType.WORLD : CoopWorldJournal.EventType.HERO;
+            int target = effective == Kind.ZAP_WAND ? intent.quantity : effective == Kind.ATTACK || effective == Kind.RESCUE || effective == Kind.RECALL || effective == Kind.UNLOCK ? intent.cell : -1;
+            if (scheduled instanceof CoopParty.TimedEvent) {
+                CoopParty.TimedEvent timer = (CoopParty.TimedEvent) scheduled;
+                actionId = timer.actionId;
+                target = members[timer.target].id();
+                if (timer instanceof CoopParty.Rescue) {
+                    effective = Kind.RESCUE;
+                    event = timer.succeeded ? CoopWorldJournal.EventType.RESCUE_COMPLETE : CoopWorldJournal.EventType.RESCUE_CANCELLED;
+                } else event = CoopWorldJournal.EventType.BLEEDOUT;
+            }
+            journal.commit(event, scheduled, effective, actionId, intent == null ? -1 : intent.sequence,
+                    from, hero == null ? -1 : hero.pos, target);
+            return Result.ADVANCED;
+        } catch (RuntimeException | Error ex) {
+            failed = true;
+            party.inputs().invalidateWorldInput();
+            throw ex; // never repeat a partially executed world action
+        }
+    }
+
+    private void reconcileModeAtBoundary() {
+        Mode mode = party.inputs().mode();
+        if (mode == precedingMode) return;
+        firstOfPair = null;
+        if (mode == Mode.EXPLORATION && party.bothActive() && !recovering()) {
+            Hero[] h = party.heroes();
+            // Do not erase combat debt. Re-enter the shared walking pace by
+            // postponing only the earlier opportunity after a safe boundary.
+            if (!CoopExplorationClock.alignOnDisengage(h[0], h[1])) {
+                party.inputs().changeMode(Mode.COMBAT);
+                mode = Mode.COMBAT;
+            }
+        }
+        precedingMode = mode;
+    }
+
+    private boolean safeStep(Hero hero, int cell) {
+        Level floor = Dungeon.level;
+        return cell >= 0 && cell < floor.length() && floor.insideMap(cell)
+                && floor.adjacent(hero.pos, cell) && floor.passable[cell] && !floor.pit[cell]
+                && floor.traps.get(cell) == null && Actor.findChar(cell) == null;
+    }
+
+    private int followCell(Hero hero, Hero[] members) {
+        Hero other = members[0] == hero ? members[1] : members[0];
+        Level floor = Dungeon.level;
+        if (party.incapacitated(other) || floor.adjacent(hero.pos, other.pos)) return -1;
+        int best = -1, distance = floor.distance(hero.pos, other.pos);
+        for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+            if (dx == 0 && dy == 0) continue;
+            int cell = hero.pos + dx + dy * floor.width();
+            if (safeStep(hero, cell) && floor.distance(cell, other.pos) < distance) {
+                best = cell;
+                distance = floor.distance(cell, other.pos);
+            }
+        }
+        return best;
+    }
+}

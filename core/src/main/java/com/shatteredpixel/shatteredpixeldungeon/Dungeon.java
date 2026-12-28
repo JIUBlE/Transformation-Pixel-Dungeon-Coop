@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon;
 import static com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem.AC_UNEQUIP;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
@@ -951,6 +952,41 @@ public class Dungeon {
 		switchLevel(level, pos, true, true);
 	}
 
+	/** Initial headless coop floor, without implicit legacy single-hero save. */
+	public static void installCoopInitialLevel(final Level destination) {
+		if (hero == null || hero.sprite != null || level != null || destination == null
+				|| com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) {
+			throw new IllegalStateException("Expected a freshly generated headless cooperative floor");
+		}
+		switchLevel(destination, destination.entrance(), false, false, false);
+	}
+
+    /** Headless party migration is explicit; legacy single-player switching is untouched. */
+    public static void detachCoopFloor() {
+        if (CoopParty.active() == null || Actor.processing())
+            throw new IllegalStateException("Not a cooperative floor boundary");
+        level = null;
+        Actor.clear();
+    }
+
+    /** Restore the saved floor without arrival hooks, respawn rolls, movement or legacy saves. */
+    public static void installCoopRestoredLevel(Level destination, Hero companion) {
+        if (com.badlogic.gdx.Gdx.app != null || hero == null || companion == null || level != null
+                || destination == null || Actor.processing())
+            throw new IllegalStateException("Invalid detached cooperative restore");
+        level = destination;
+        PathFinder.setMapSize(level.width(), level.height());
+        Actor.initCoopRestored(companion);
+        level.registerCoopRestoredRespawner();
+    }
+
+    public static void installCoopLevel(Level destination, int pos) {
+        if (hero == null || hero.sprite != null || level != null || destination == null
+                || pos < 0 || pos >= destination.length() || destination.invalidHeroPos(pos))
+            throw new IllegalStateException("Invalid cooperative destination");
+        switchLevel(destination, pos, false, false, false);
+    }
+
 	/** Installs a committed whale floor without ordinary ally transfer or an implicit save. */
 	public static void installWhaleLevel(final Level destination, int pos, int targetDepth, int targetBranch) {
 		if (destination == null || !((targetDepth == 0 && targetBranch == 0)
@@ -968,6 +1004,11 @@ public class Dungeon {
 	}
 
 	private static void switchLevel(final Level level, int pos, boolean restoreHeldAllies, boolean saveAfterInstall) {
+        switchLevel(level, pos, restoreHeldAllies, saveAfterInstall, true);
+    }
+
+    private static void switchLevel(final Level level, int pos, boolean restoreHeldAllies, boolean saveAfterInstall,
+                                    boolean observeAfterInstall) {
 		if (Dungeon.level != null && Dungeon.level != level) Dungeon.level.onBeforeLevelLeave();
 
 		//Position of -2 specifically means trying to place the hero the exit
@@ -1035,7 +1076,7 @@ public class Dungeon {
 		}
 		hero.curAction = hero.lastAction = null;
 
-		observe();
+		if (observeAfterInstall) observe();
 
 		if (saveAfterInstall) {
 			try {
@@ -1364,7 +1405,9 @@ public class Dungeon {
 		negativeTalentOrder = Collections.unmodifiableList(order);
 	}
 
-	private static Bundle gameBundle() {
+	private static Bundle gameBundle() { return gameBundle(true); }
+
+	private static Bundle gameBundle(boolean includeLevel) {
 			Bundle bundle = new Bundle();
 
 			bundle.put( INIT_VER, initialVersion );
@@ -1449,7 +1492,7 @@ public class Dungeon {
 			Badges.saveLocal( badges );
 			bundle.put( BADGES, badges );
 
-			if (level != null) {
+			if (includeLevel && level != null) {
 				Bundle levelBundle = new Bundle();
 				levelBundle.put( LEVEL, level );
 				SaveManager.putLevel(bundle, depth, branch, levelBundle);
@@ -1503,9 +1546,25 @@ public class Dungeon {
 	
 	public static void loadGame( int save, boolean fullLoad ) throws IOException {
 
-		Bundle bundle = SaveManager.loadGame(save);
-		try {
-			restoreRulesVersion(bundle, true);
+        restoreGameBundle(SaveManager.loadGame(save), fullLoad);
+    }
+
+    /** Detached cooperative metadata, never written into the legacy save slots. */
+    public static Bundle coopGameBundle() {
+        if (CoopParty.active() == null || Actor.processing() || com.badlogic.gdx.Gdx.app != null)
+            throw new IllegalStateException("Not a cooperative snapshot boundary");
+        return gameBundle(false);
+    }
+
+    public static void restoreCoopGameBundle(Bundle bundle) throws IOException {
+        if (com.badlogic.gdx.Gdx.app != null || hero != null || level != null || CoopParty.active() != null)
+            throw new IllegalStateException("A fresh headless room is required");
+        restoreGameBundle(bundle, true);
+    }
+
+    private static void restoreGameBundle(Bundle bundle, boolean fullLoad) throws IOException {
+        try {
+            restoreRulesVersion(bundle, true);
 		} catch (IllegalArgumentException | IllegalStateException invalid) {
 			throw new IOException("Invalid saved generation metadata", invalid);
 		}
@@ -1797,6 +1856,8 @@ public class Dungeon {
 	}
 	
 	public static boolean fail( Object cause ) {
+		// One player's downing cannot submit a single-player ranking or end this room.
+		if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) return false;
 		if (WndResurrect.instance != null || hero == null || deathReportSubmitted) {
 			return false;
 		}
@@ -1883,6 +1944,12 @@ public class Dungeon {
 	}
 
 	public static void observe( int dist ) {
+
+		CoopParty party = CoopParty.active();
+		if (party != null) {
+			party.refreshVision();
+			return;
+		}
 
 		if (level == null) {
 			return;

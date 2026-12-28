@@ -299,7 +299,7 @@ public class Armor extends EquipableItem {
 				GLog.n( Messages.get(Armor.class, "equip_cursed") );
 			}
 			
-			((HeroSprite)hero.sprite).updateArmor();
+			if (hero.sprite instanceof HeroSprite) ((HeroSprite)hero.sprite).updateArmor();
 			activate(hero);
 			Talent.onItemEquipped(hero, this);
 
@@ -364,7 +364,7 @@ public class Armor extends EquipableItem {
 		if (super.doUnequip( hero, collect, single )) {
 
 			hero.belongings.armor = null;
-			((HeroSprite)hero.sprite).updateArmor();
+			if (hero.sprite instanceof HeroSprite) ((HeroSprite)hero.sprite).updateArmor();
 
 			BrokenSeal.WarriorShield sealBuff = hero.buff(BrokenSeal.WarriorShield.class);
 			if (sealBuff != null) sealBuff.setArmor(null);
@@ -396,6 +396,7 @@ public class Armor extends EquipableItem {
 	}
 
 	public int DRMax(int lvl){
+        Hero hero = effectOwner();
 		if (Dungeon.isChallenged(Challenges.NO_ARMOR)){
 			if(hero!=null){
 				return 1 + tier + lvl + augment.defenseFactor(lvl)+hero.pointsInTalent(Talent.HEAVY_APPLICATION)*tier+hero.pointsInTalent(Talent.THICKENED_ARMOR);
@@ -454,6 +455,7 @@ public class Armor extends EquipableItem {
 	}
 
 	public int DRMin(int lvl){
+        Hero hero = effectOwner();
 		if (Dungeon.isChallenged(Challenges.NO_ARMOR)){
 			if(hero !=null){
 				return hero.pointsInTalent(Talent.LIQUID_ARMOR);
@@ -506,14 +508,15 @@ public class Armor extends EquipableItem {
 		if (hasGlyph(Stone.class, owner) && !Stone.testingEvasion()){
 			return 0;
 		}
-        if(Dungeon.hero.buff(HolyWard.HolyArmBuff.class) != null
-                && (!Dungeon.hero.subClass.is(HeroSubClass.PALADIN) && (glyph == null || !hasCurseGlyph()))){
+        Hero hero = effectOwner();
+        if(hero != null && hero.buff(HolyWard.HolyArmBuff.class) != null
+                && (!hero.subClass.is(HeroSubClass.PALADIN) && (glyph == null || !hasCurseGlyph()))){
             return evasion;
         }
 		
 		if (owner instanceof Hero){
 			int aEnc = STRReq() - ((Hero) owner).STR();
-			if(hero.hasTalent(Talent.FALSEHOOD_POWER)){
+			if(hero != null && hero.hasTalent(Talent.FALSEHOOD_POWER)){
 				aEnc = Math.max(0, aEnc - hero.pointsInTalent(Talent.FALSEHOOD_POWER)-2);
 			}
 			if (aEnc > 0) evasion /= Math.pow(1.5, aEnc);
@@ -537,7 +540,7 @@ public class Armor extends EquipableItem {
 	}
 	
 	public float speedFactor( Char owner, float speed ){
-		Hero currentHero = hero;
+		Hero currentHero = effectOwner();
 		
 		if (owner instanceof Hero) {
 			int aEnc = STRReq() - ((Hero) owner).STR();
@@ -561,6 +564,7 @@ public class Armor extends EquipableItem {
 	}
 
 	public boolean appliesMovementGlyphs() {
+        Hero hero = effectOwner();
 		return hero == null || hero.buff(HolyWard.HolyArmBuff.class) == null
 				|| hero.subClass.is(HeroSubClass.PALADIN) || hasCurseGlyph();
 	}
@@ -610,6 +614,7 @@ public class Armor extends EquipableItem {
 
 	@Override
 	public int buffedLvl() {
+        Hero hero = effectOwner();
 		if (nativeExecution != null) return nativeExecution.level;
 		int level = 0;
 		if (hero!=null && hero.buff(Equipment_Bless.Blessbuff.class)!=null){
@@ -627,6 +632,7 @@ public class Armor extends EquipableItem {
 	}
 	
 	public Item upgrade( boolean inscribe ) {
+        Hero hero = effectOwner();
 
 		if (inscribe){
 			if (glyph == null){
@@ -667,14 +673,16 @@ public class Armor extends EquipableItem {
 	}
 	
 	public int proc( Char attacker, Char defender, int damage ) {
+        Hero hero = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null
+                && defender instanceof Hero ? (Hero) defender : Dungeon.hero;
 
 		if (defender.buff(MagicImmune.class) == null
 				&& !HungerKnightEquipmentSeal.isActive(defender)) {
 			Glyph trinityGlyph = null;
 			//only when it's the hero or a char that uses the hero's armor
-			if (Dungeon.hero.buff(BodyForm.BodyFormBuff.class) != null
-					&& (defender == Dungeon.hero || defender instanceof PrismaticImage || defender instanceof ShadowClone.ShadowAlly)){
-				trinityGlyph = Dungeon.hero.buff(BodyForm.BodyFormBuff.class).glyph();
+			if (hero.buff(BodyForm.BodyFormBuff.class) != null
+					&& (defender == hero || defender instanceof PrismaticImage || defender instanceof ShadowClone.ShadowAlly)){
+				trinityGlyph = hero.buff(BodyForm.BodyFormBuff.class).glyph();
 				if (glyph != null && trinityGlyph != null && trinityGlyph.getClass() == glyph.getClass()){
 					trinityGlyph = null;
 				}
@@ -715,11 +723,11 @@ public class Armor extends EquipableItem {
                     damage = ringGlyph.proc( ring.getArmor(), attacker, defender, damage );
                 }
 				//so that this effect procs for allies using this armor via aura of protection
-				if (defender.alignment == Dungeon.hero.alignment
-						&& Dungeon.hero.buff(AuraOfProtection.AuraBuff.class) != null
-						&& (Dungeon.level.distance(defender.pos, Dungeon.hero.pos) <= 2 || defender.buff(LifeLinkSpell.LifeLinkSpellBuff.class) != null)
-						&& Dungeon.hero.buff(HolyWard.HolyArmBuff.class) != null) {
-					int blocking = Dungeon.hero.subClass.is(HeroSubClass.PALADIN) ? 3 : 1;
+				if (defender.alignment == hero.alignment
+						&& hero.buff(AuraOfProtection.AuraBuff.class) != null
+						&& (Dungeon.level.distance(defender.pos, hero.pos) <= 2 || defender.buff(LifeLinkSpell.LifeLinkSpellBuff.class) != null)
+						&& hero.buff(HolyWard.HolyArmBuff.class) != null) {
+					int blocking = hero.subClass.is(HeroSubClass.PALADIN) ? 3 : 1;
 					damage -= Math.round(blocking * Glyph.genericProcChanceMultiplier(defender));
 				}
 
@@ -845,7 +853,7 @@ public class Armor extends EquipableItem {
 	public Emitter emitter() {
 		if (seal == null) return super.emitter();
 		Emitter emitter = new Emitter();
-		emitter.pos(ItemSpriteSheet.film.width(image)/2f + 2f, ItemSpriteSheet.film.height(image)/3f);
+		emitter.pos(ItemSpriteSheet.film().width(image)/2f + 2f, ItemSpriteSheet.film().height(image)/3f);
 		emitter.fillTarget = false;
 		emitter.pour(Speck.factory( Speck.RED_LIGHT ), 0.6f);
 		return emitter;
@@ -882,6 +890,7 @@ public class Armor extends EquipableItem {
 	}
 
 	public int STRReq(){
+        Hero hero = effectOwner();
 		int req = STRReq(level());
 		req += randomModeSTRReqOffset;
 		if (hero != null && hasGlyph(Leaden.class, hero)) {

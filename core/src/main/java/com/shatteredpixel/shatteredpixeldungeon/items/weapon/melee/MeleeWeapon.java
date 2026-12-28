@@ -447,6 +447,7 @@ public class MeleeWeapon extends Weapon {
 	private static boolean evaluatingTwinUpgrades = false;
 	@Override
 	public int buffedLvl() {
+        Hero hero = effectOwner();
 		if (hasNativeExecutionContext()) return super.buffedLvl();
 		if (isCrystalEffectExhausted(hero)) return 0;
 		if (!evaluatingTwinUpgrades && hero != null && isEquipped(hero) && hero.hasTalent(Talent.TWIN_UPGRADES)){

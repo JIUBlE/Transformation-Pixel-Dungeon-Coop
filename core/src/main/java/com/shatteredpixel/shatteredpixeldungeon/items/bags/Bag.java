@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.TestItem;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.EXItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.QuickSlot;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -137,12 +138,20 @@ public class Bag extends Item implements Iterable<Item> {
 		}
 
 		if (autoGrabOnCollect()) {
-			grabItems(container);
+			Char previousOwner = owner;
+			if (container.owner instanceof Hero && ((Hero) container.owner).hasIndependentQuickSlots()) {
+				owner = container.owner;
+			}
+			try {
+				grabItems(container);
+			} finally {
+				owner = previousOwner;
+			}
 		}
 
 		//if there are any quickslot placeholders that match items in this bag, assign them
 		for (Item item : items) {
-			Dungeon.quickslot.replacePlaceholder(item);
+			inventoryQuickSlots(container).replacePlaceholder(item);
 		}
 
 		if (super.collect( container )) {
@@ -185,9 +194,10 @@ public class Bag extends Item implements Iterable<Item> {
 
 	@Override
 	public void onDetach( ) {
+		QuickSlot slots = inventoryQuickSlots(this);
 		this.owner = null;
 		for (Item item : items) {
-			Dungeon.quickslot.clearItem(item);
+			slots.clearItem(item);
 		}
 		updateQuickslot();
 	}
@@ -214,13 +224,13 @@ public class Bag extends Item implements Iterable<Item> {
 	public void grabItems( Bag container ){
 		for (Item item : container.items.toArray( new Item[0] )) {
 			if (canHold( item )) {
-				int slot = Dungeon.quickslot.getSlot(item);
+				int slot = inventoryQuickSlots(container).getSlot(item);
 				item.detachAll(container);
 				if (!item.collect(this)) {
 					item.collect(container);
 				}
 				if (slot != -1) {
-					Dungeon.quickslot.setSlot(slot, item);
+					inventoryQuickSlots(container).setSlot(slot, item);
 				}
 			}
 		}

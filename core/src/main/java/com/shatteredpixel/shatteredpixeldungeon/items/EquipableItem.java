@@ -115,7 +115,7 @@ public abstract class EquipableItem extends Item {
 	}
 
 	public static void equipCursed( Hero hero ) {
-		hero.sprite.emitter().burst( ShadowParticle.CURSE, 6 );
+		if (hero.sprite != null) hero.sprite.emitter().burst( ShadowParticle.CURSE, 6 );
 		Sample.INSTANCE.play( Assets.Sounds.CURSED );
         if(hero.buff(Reason.class)!=null){
             Reason.loseReason(hero,10);
@@ -165,16 +165,19 @@ public abstract class EquipableItem extends Item {
 			}
 		}
 
-		slotOfUnequipped = Dungeon.quickslot.getSlot(this);
+		slotOfUnequipped = hero.quickSlots().getSlot(this);
 
 		//temporarily keep this item so it can be collected
 		boolean wasKept = keptThoughLostInvent;
 		keptThoughLostInvent = true;
 		if (!collect || !collect( hero.belongings.backpack )) {
 			onDetach();
-			Dungeon.quickslot.clearItem(this);
+			hero.quickSlots().clearItem(this);
 			updateQuickslot();
-			if (collect) Dungeon.level.drop( this, hero.pos ).sprite.drop();
+			if (collect) {
+                Heap dropped = Dungeon.level.drop(this, hero.pos);
+                if (dropped.sprite != null) dropped.sprite.drop();
+            }
 		}
 		keptThoughLostInvent = wasKept;
 

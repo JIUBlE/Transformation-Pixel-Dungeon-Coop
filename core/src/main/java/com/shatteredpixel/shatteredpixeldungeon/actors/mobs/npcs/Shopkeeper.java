@@ -91,7 +91,7 @@ public class Shopkeeper extends NPC {
 			turnsSinceHarmed ++;
 		}
 
-		sprite.turnTo( pos, Dungeon.hero.pos );
+		if (sprite != null) sprite.turnTo( pos, Dungeon.hero.pos );
 		spend( TICK );
 		return super.act();
 	}

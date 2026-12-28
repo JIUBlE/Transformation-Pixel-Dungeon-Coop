@@ -1417,11 +1417,11 @@ public class GameScene extends PixelScene {
 	}
 
 	public static void add( Heap heap ) {
-		if (scene != null) {
-			//heaps that aren't added as part of levelgen don't count for exploration bonus
+		if (scene != null || com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) {
+			// Runtime heaps don't count for exploration bonus, even without rendering.
 			heap.autoExplored = true;
-			scene.addHeapSprite( heap );
 		}
+		if (scene != null) scene.addHeapSprite(heap);
 	}
 
 	public static void discard( Heap heap ) {
@@ -1993,7 +1993,7 @@ public class GameScene extends PixelScene {
 	}
 
 	public static void bossSlain() {
-		if (Dungeon.hero.isAlive()) {
+		if (scene != null && Dungeon.hero.isAlive()) {
 			Banner bossSlain = new Banner( BannerSprites.get( BannerSprites.Type.BOSS_SLAIN ) );
 			bossSlain.show( 0xFFFFFF, 0.3f, 5f );
 			scene.showBanner( bossSlain );

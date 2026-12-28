@@ -236,9 +236,9 @@ public enum HeroClass {
 
 		Waterskin[] water = new Waterskin[1];
 		collectStartingItems(Dungeon.challenges, (type, quantity) -> {
-			Item item = collectStartingItem(type, quantity, Dungeon.challenges);
+			Item item = collectStartingItem(hero, type, quantity, Dungeon.challenges);
 			if (item instanceof Waterskin) water[0] = (Waterskin) item;
-		}, Dungeon.LimitedDrops::drop);
+		}, drop -> { if (!hero.hasIndependentQuickSlots()) drop.drop(); });
         /*
 		if (AgentMinBridgeConfig.ENABLED) {
 			Item stylus = new Stylus();
@@ -302,8 +302,8 @@ public enum HeroClass {
 
 		if (SPDSettings.quickslotWaterskin()) {
 			for (int s = 0; s < QuickSlot.SIZE; s++) {
-				if (Dungeon.quickslot.getItem(s) == null) {
-					Dungeon.quickslot.setSlot(s, waterskin);
+				if (hero.quickSlots().getItem(s) == null) {
+					hero.quickSlots().setSlot(s, waterskin);
 					break;
 				}
 			}
@@ -332,7 +332,7 @@ public enum HeroClass {
 		(hero.belongings.weapon = new WornShortsword()).identify();
 		Item stones = collectClassItems(hero);
 
-		Dungeon.quickslot.setSlot(0, stones);
+		hero.quickSlots().setSlot(0, stones);
 
 		if (hero.belongings.armor != null){
 			hero.belongings.armor.affixSeal(new BrokenSeal());
@@ -349,7 +349,7 @@ public enum HeroClass {
 		(hero.belongings.weapon = staff).identify();
 		hero.belongings.weapon.activate(hero);
 
-		Dungeon.quickslot.setSlot(0, staff);
+		hero.quickSlots().setSlot(0, staff);
 
 	}
 
@@ -363,8 +363,8 @@ public enum HeroClass {
 
 		Item knives = collectClassItems(hero);
 
-		Dungeon.quickslot.setSlot(0, cloak);
-		Dungeon.quickslot.setSlot(1, knives);
+		hero.quickSlots().setSlot(0, cloak);
+		hero.quickSlots().setSlot(1, knives);
 
 	}
 
@@ -373,7 +373,7 @@ public enum HeroClass {
 		(hero.belongings.weapon = new Gloves()).identify();
 		Item bow = collectClassItems(hero);
 
-		Dungeon.quickslot.setSlot(0, bow);
+		hero.quickSlots().setSlot(0, bow);
 
 	}
 
@@ -384,8 +384,8 @@ public enum HeroClass {
 
 		Item spikes = collectClassItems(hero);
 
-		Dungeon.quickslot.setSlot(0, hero.belongings.weapon);
-		Dungeon.quickslot.setSlot(1, spikes);
+		hero.quickSlots().setSlot(0, hero.belongings.weapon);
+		hero.quickSlots().setSlot(1, spikes);
 
 	}
 
@@ -399,20 +399,20 @@ public enum HeroClass {
 		(hero.belongings.artifact = tome).identify();
 		hero.belongings.artifact.activate( hero );
 
-		Dungeon.quickslot.setSlot(0, tome);
+		hero.quickSlots().setSlot(0, tome);
 
 	}
 	private static void initFreeman( Hero hero ) {
 		(hero.belongings.weapon = new WalkStick()).identify();
         Item coin = collectClassItems(hero);
-		Dungeon.quickslot.setSlot(0,coin);
+		hero.quickSlots().setSlot(0,coin);
 	}
 	private static void initSlimeGirl( Hero hero ) {
 		hero.STR = 9;
 		//hero.HTBoost = 5;
 		;
 		Item ball = collectClassItems(hero);
-		Dungeon.quickslot.setSlot(0, ball);
+		hero.quickSlots().setSlot(0, ball);
 		(hero.belongings.weapon = new SpearOfConqueror()).identify();
 		hero.belongings.weapon.activate(hero);
 		(hero.belongings.armor = new SlimeArmor()).identify();
@@ -426,7 +426,7 @@ public enum HeroClass {
 		Generator.claimArtifact(hero.heroClass.initialArtifact);
 		(hero.belongings.artifact = box).identify();
 		hero.belongings.artifact.activate( hero );
-		Dungeon.quickslot.setSlot(0, box);
+		hero.quickSlots().setSlot(0, box);
 	}
 	private static void initDM400( Hero hero ) {
 
@@ -437,8 +437,8 @@ public enum HeroClass {
 		hero.belongings.artifact.activate( hero );
 		hero.addProperties(Char.Property.INORGANIC);
 		Item g = collectClassItems(hero);
-		Dungeon.quickslot.setSlot(0, tool);
-		Dungeon.quickslot.setSlot(1, g);
+		hero.quickSlots().setSlot(0, tool);
+		hero.quickSlots().setSlot(1, g);
 	}
     private static void initPrincess( Hero hero ) {
 
@@ -449,12 +449,12 @@ public enum HeroClass {
         (hero.belongings.ring = ring).identify();
         hero.belongings.ring.activate(hero);
         Item r = collectClassItems(hero);
-        Dungeon.quickslot.setSlot(0, r);
+        hero.quickSlots().setSlot(0, r);
     }
     private static void initFriar( Hero hero ) {
         (hero.belongings.weapon = new LatherWhip()).identify();
         Item sprayGun = collectClassItems(hero);
-        Dungeon.quickslot.setSlot(0, sprayGun);
+        hero.quickSlots().setSlot(0, sprayGun);
         hero.updateHT(true);
         Buff.affect(hero, Reason.class);
         ActionIndicator.refresh();
@@ -476,9 +476,9 @@ public enum HeroClass {
 		// huntress
 		Item bow = collectClassItems(hero);
 		// allocating slots
-		Dungeon.quickslot.setSlot(0, bow);
-		Dungeon.quickslot.setSlot(1, cloak);
-		Dungeon.quickslot.setSlot(2, staff);
+		hero.quickSlots().setSlot(0, bow);
+		hero.quickSlots().setSlot(1, cloak);
+		hero.quickSlots().setSlot(2, staff);
 	}
 
 	public String title() {
@@ -879,7 +879,7 @@ public enum HeroClass {
 		hero.heroClass.startingItems((type, quantity) -> {
 			Item item = startingItem(type, quantity);
 			if (!(item instanceof SpecialPackage)) item.identify();
-			item.collect();
+			item.collect(hero.belongings.backpack);
 			if (first[0] == null) first[0] = item;
 		});
 		return first[0];
@@ -891,7 +891,7 @@ public enum HeroClass {
 		return item.quantity(quantity);
 	}
 
-	private static Item collectStartingItem(Class<? extends Item> type, int quantity, int challenges) {
+	private static Item collectStartingItem(Hero hero, Class<? extends Item> type, int quantity, int challenges) {
 		Item item = startingItem(type, quantity);
 		if (item instanceof CustomWeapon) {
 			((CustomWeapon) item).adjustStatus();
@@ -903,13 +903,14 @@ public enum HeroClass {
 		} else if (item instanceof Waterskin && (challenges & Challenges.TEST_MODE) != 0) {
 			((Waterskin) item).fill();
 		}
-		item.collect();
+		item.collect(hero.belongings.backpack);
 		return item;
 	}
 
 	public static void doChallengeSpawn(Hero hero) {
 		doChallengeSpawn(Dungeon.challenges, Dungeon.LimitedDrops.VELVET_POUCH.dropped(),
-				type -> collectStartingItem(type, 1, Dungeon.challenges), Dungeon.LimitedDrops::drop);
+				type -> collectStartingItem(hero, type, 1, Dungeon.challenges),
+				drop -> { if (!hero.hasIndependentQuickSlots()) drop.drop(); });
 	}
 
 	public static void doChallengeSpawn(int challenges, boolean velvetGenerated,

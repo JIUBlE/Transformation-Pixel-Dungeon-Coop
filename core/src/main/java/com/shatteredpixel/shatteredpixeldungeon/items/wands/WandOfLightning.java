@@ -68,6 +68,15 @@ public class WandOfLightning extends DamageWand {
 	private ArrayList<Char> affected = new ArrayList<>();
 
 	private ArrayList<Lightning.Arc> arcs = new ArrayList<>();
+    private final ArrayList<Integer> coopEdges = new ArrayList<>();
+
+    @Override protected int[] coopCastTrace(Ballistica shot){
+        int[] main=super.coopCastTrace(shot);
+        int n=Math.min(coopEdges.size(),512-main.length);
+        int[] result=java.util.Arrays.copyOf(main,main.length+n);
+        for(int i=0;i<n;i++)result[main.length+i]=coopEdges.get(i);
+        return result;
+    }
 
 	public int min(int lvl){
 		return 5+lvl;
@@ -126,7 +135,7 @@ public class WandOfLightning extends DamageWand {
                     ch.heal((int)(damageRoll(ch) * multiplier*0.2));
 				}else{
 					ch.damage(Math.round(damageRoll(ch) * multiplier * 0.5f), this, DamageTag.MAGICAL);
-					if (caster() == Dungeon.hero && !caster().isAlive()) {
+					if (!cooperativePhysicalCast() && caster() == Dungeon.hero && !caster().isAlive()) {
 						Badges.validateDeathFromFriendlyMagic();
 						Dungeon.fail( this );
 						GLog.n(Messages.get(this, "ondeath"));
@@ -207,6 +216,7 @@ public class WandOfLightning extends DamageWand {
 		
 		affected.addAll(hitThisArc);
 		for (Char hit : hitThisArc){
+            if(cooperativePhysicalCast()&&coopEdges.size()<512){coopEdges.add(ch.pos);coopEdges.add(hit.pos);}
 			if (hasCastVisuals() && ch.sprite != null && hit.sprite != null)
 				arcs.add(new Lightning.Arc(ch.sprite.center(), hit.sprite.center()));
 			arc(hit);
@@ -217,6 +227,7 @@ public class WandOfLightning extends DamageWand {
 	public void fx(Ballistica bolt, Callback callback) {
 
 		affected.clear();
+        coopEdges.clear();
 		arcs.clear();
 
 		int cell = bolt.collisionPos;

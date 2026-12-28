@@ -26,6 +26,8 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FireImbue;
@@ -39,7 +41,11 @@ import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 
-public class Fire extends Blob {
+public class Fire extends OwnedFlame {
+
+    public static Fire seedFromCast(int cell,int amount,Char caster){
+        return seedOwned(cell,amount,Fire.class,caster);
+    }
 
 	@Override
 	protected void evolve() {
@@ -51,6 +57,8 @@ public class Fire extends Blob {
 		Freezing freeze = (Freezing)Dungeon.level.blobs.get( Freezing.class );
 
 		boolean observe = false;
+        CoopParty party=CoopParty.active();
+        int[] nextCasters=casters==null?null:new int[cur.length];
 
 		for (int i = area.left-1; i <= area.right; i++) {
 			for (int j = area.top-1; j <= area.bottom; j++) {
@@ -69,13 +77,16 @@ public class Fire extends Blob {
 						continue;
 					}
 
-					burn( cell );
+                    Hero caster=owner(casterAt(cell));
+                    burn(cell,caster);
 
-					fire = cur[cell] - 1;
-					if(hero.pointsNegative(Talent.BONE_FIRE)>0){
+                    fire=cur[cell]-1;
+                    Hero fireTalent=party==null?hero:caster;
+                    if(fireTalent!=null && fireTalent.pointsNegative(Talent.BONE_FIRE)>0){
 						fire = cur[cell];
 					}
-					if (fire <= 0 && flamable[cell]) {
+                    if(fire>0&&nextCasters!=null)nextCasters[cell]=casterAt(cell);
+                    if (fire <= 0 && flamable[cell]) {
 
 						Dungeon.level.destroy( cell );
 
@@ -92,7 +103,9 @@ public class Fire extends Blob {
 							|| cur[cell-Dungeon.level.width()] > 0
 							|| cur[cell+Dungeon.level.width()] > 0)) {
 						fire = 4;
-						burn( cell );
+                        int source=spreadCaster(cell);
+                        if(nextCasters!=null)nextCasters[cell]=source;
+                        burn(cell,owner(source));
 						area.union(i, j);
 					} else {
 						fire = 0;
@@ -106,20 +119,24 @@ public class Fire extends Blob {
 			}
 		}
 
-		if (observe) {
+        casters=nextCasters;
+        if (observe) {
 			Dungeon.observe();
 		}
 	}
 	
-	public static void burn( int pos ) {
+	public static void burn( int pos ) { burn(pos,null); }
+
+    private static void burn(int pos,Hero caster) {
 		BlacksmithWebAnchor.clearAt(pos);
 		Char ch = Actor.findChar( pos );
-		if (ch != null && !ch.isImmune(Fire.class)) {
-			Buff.affect( ch, Burning.class ).reignite( ch );
-		}
-        if(ch !=null && ch==hero){
-            if(hero.glyphLevel(Brimstone.class)>=0 && hero.subClass.is(HeroSubClass.COMBATMASTER)){
-                Buff.affect(hero, FireImbue.class).set(4f);
+		if(ch!=null&&ch.isAlive()&&!ch.isImmune(Fire.class)){
+            Buff.affect(ch,Burning.class).reigniteFrom(ch,caster);
+        }
+        if(ch instanceof Hero){
+            Hero victim=(Hero)ch;
+            if(victim.glyphLevel(Brimstone.class)>=0 && victim.subClass.is(HeroSubClass.COMBATMASTER)){
+                Buff.affect(victim, FireImbue.class).set(4f);
             }
         }
 		
@@ -130,7 +147,8 @@ public class Fire extends Blob {
 
 		Plant plant = Dungeon.level.plants.get( pos );
 		if (plant != null){
-			plant.wither();
+			if(CoopParty.active()!=null)plant.wither(caster);
+            else plant.wither();
 		}
 	}
 	

@@ -59,7 +59,7 @@ public class Paralysis extends FlavourBuff {
 		}
 		resist.damage += damage;
 		if (Random.NormalIntRange(0, resist.damage) >= Random.NormalIntRange(0, target.HP)){
-			if (Dungeon.level.heroFOV[target.pos]) {
+			if (target.sprite != null && Dungeon.level.heroFOV[target.pos]) {
 				target.sprite.showStatus(CharSprite.NEUTRAL, Messages.get(this, "out"));
 			}
 			resist.onResisted();
@@ -87,6 +87,7 @@ public class Paralysis extends FlavourBuff {
 
 	@Override
 	public void fx(boolean on) {
+        if(target==null || target.sprite==null)return;
 		if (on)                         target.sprite.add(CharSprite.State.PARALYSED);
 		else if (target.paralysed <= 1) target.sprite.remove(CharSprite.State.PARALYSED);
 	}

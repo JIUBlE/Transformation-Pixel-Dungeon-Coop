@@ -4,6 +4,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
@@ -53,12 +54,12 @@ public class WandOfCursedFlame extends DamageWand {
     }
 
     @Override public int image() {
-        icon = Dungeon.hero != null && Dungeon.hero.randomMode
-                ? ItemSpriteSheet.Icons.WAND_CURSED_FLAME : -1;
-        int sprite = super.image();
-        if (Dungeon.hero != null && Dungeon.hero.randomMode) {
-            icon = ItemSpriteSheet.Icons.WAND_CURSED_FLAME;
-        }
+        CoopParty party=CoopParty.active();
+        Hero owner=party==null?Dungeon.hero:party.ownerOf(this);
+        boolean randomMode=owner!=null&&owner.randomMode;
+        icon=randomMode?ItemSpriteSheet.Icons.WAND_CURSED_FLAME:-1;
+        int sprite=super.image();
+        icon=randomMode?ItemSpriteSheet.Icons.WAND_CURSED_FLAME:-1;
         return sprite;
     }
 
@@ -79,17 +80,18 @@ public class WandOfCursedFlame extends DamageWand {
         for (int offset : PathFinder.NEIGHBOURS9) {
             int cell = center + offset;
             if (!CursedFlame.canIgnite(Dungeon.level, cell)) continue;
-            flame = Blob.seed(cell,
-                    CursedFlame.ignitionDuration(Dungeon.level, cell, duration),
-                    CursedFlame.class);
+            int lifetime=CursedFlame.ignitionDuration(Dungeon.level,cell,duration);
+            flame=cooperativePhysicalCast()?CursedFlame.seedFromCast(cell,lifetime,caster()):
+                    Blob.seed(cell,lifetime,CursedFlame.class);
             Char target = Actor.findChar(cell);
-            if (target != null && processed.add(target) && !target.rejectsAttackDelivery(caster()))
+            if (target != null && processed.add(target) && !target.rejectsAttackDelivery(caster())
+                    && (!cooperativePhysicalCast()||Actor.isHostile(caster(),target)))
                 wandProc(target, chargesPerCast());
         }
         if (flame != null) GameScene.add(flame);
 
         if (direct != null) {
-            if (!direct.rejectsAttackDelivery(caster())) {
+            if (!direct.rejectsAttackDelivery(caster())&&(!cooperativePhysicalCast()||Actor.isHostile(caster(),direct))) {
                 applyDirectHit(direct, damageRoll(direct));
                 Sample.INSTANCE.play(Assets.Sounds.HIT_MAGIC);
             }

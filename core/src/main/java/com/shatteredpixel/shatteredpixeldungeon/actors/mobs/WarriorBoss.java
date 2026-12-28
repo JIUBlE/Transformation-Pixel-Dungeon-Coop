@@ -145,9 +145,11 @@ public class WarriorBoss extends Mob {
             BossHealthBar.bleed(true);
         }
         LockedFloor lock = hero.buff(LockedFloor.class);
-        if (lock != null && !isImmune(src.getClass()) && !isInvulnerable(src.getClass())){
-            if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES))   lock.addTime(dmg);
-            else                                                    lock.addTime(dmg*1.8f);
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if ((party != null || lock != null) && src != null && !isImmune(src.getClass()) && !isInvulnerable(src.getClass())) {
+            float lockTime = Dungeon.isChallenged(Challenges.STRONGER_BOSSES) ? dmg : dmg*1.8f;
+            if (party != null) party.extendBossLock(lockTime);
+            else if (lock != null) lock.addTime(lockTime);
         }
         super.damage(dmg, src, damageTags);
         if (!BossHealthBar.isAssigned() && this.isAlive()){
@@ -314,9 +316,12 @@ public class WarriorBoss extends Mob {
     public void die( Object cause ) {
 
 
+        boolean coop = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null;
+        if (coop && Actor.findById(id()) != this) return;
         super.die( cause );
+        if (coop && Actor.findById(id()) == this) return;
         if(!Statistics.subLimation[0]){
-            level.drop( new ScrollOfSublimation().type("WARRIOR"), pos ).sprite.drop();
+            level.dropAndAnimate( new ScrollOfSublimation().type("WARRIOR"), pos );
             Statistics.subLimation[0] = true;
         }
         level.unseal();
@@ -324,15 +329,15 @@ public class WarriorBoss extends Mob {
 
         GameScene.bossSlain();
         if (!level.dropContentRewards(WarriorBoss.class, pos)) {
-            level.drop( new WornKey( Dungeon.depth ), pos ).sprite.drop();
-            level.drop( new SealShard(), pos ).sprite.drop( pos );
+            level.dropAndAnimate( new WornKey( Dungeon.depth ), pos );
+            level.dropAndAnimate( new SealShard(), pos , pos);
             int blobs = Random.chances(new float[]{0, 6, 3, 1});
             for (int i = 0; i < blobs; i++){
                 int ofs;
                 do {
                     ofs = PathFinder.NEIGHBOURS8[Random.Int(8)];
                 } while (!level.passable[pos + ofs]);
-                level.drop( new Food(), pos + ofs ).sprite.drop( pos );
+                level.dropAndAnimate( new Food(), pos + ofs , pos);
             }
         }
 

@@ -57,8 +57,12 @@ public class VialOfBlood extends Trinket {
 	}
 
 	public static int bloodVialLevel(){
-		return trinketLevel(VialOfBlood.class);
-	}
+        return trinketLevel(VialOfBlood.class);
+    }
+
+    public static int bloodVialLevel(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner){
+        return trinketLevel(owner, VialOfBlood.class);
+    }
 
 	public static float totalHealMultiplier(){
 		return totalHealMultiplier(trinketLevel(VialOfBlood.class));
@@ -77,7 +81,10 @@ public class VialOfBlood extends Trinket {
 	}
 
 	public static int maxHealPerTurn(int level){
-		int maxHP = Dungeon.hero == null ? 20 : Dungeon.hero.HT;
+		return maxHealPerTurn(level, Dungeon.hero == null ? 20 : Dungeon.hero.HT);
+    }
+
+    public static int maxHealPerTurn(int level, int maxHP){
 		if (level == -1){
 			return maxHP;
 		} else {

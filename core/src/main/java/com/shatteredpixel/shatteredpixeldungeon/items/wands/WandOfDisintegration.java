@@ -90,7 +90,9 @@ public class WandOfDisintegration extends DamageWand {
 		for (int c : beam.subPath(1, maxDistance)) {
 			
 			Char ch;
-			if ((ch = Actor.findChar( c )) != null) {
+			if ((ch = Actor.findChar( c )) != null
+                    && !(cooperativePhysicalCast() && ch instanceof Hero
+                    && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().contains(ch))) {
 
 				//we don't want to count passed terrain after the last enemy hit. That would be a lot of bonus levels.
 				//terrainPassed starts at 2, equivalent of rounding up when /3 for integer arithmetic.
@@ -137,7 +139,7 @@ public class WandOfDisintegration extends DamageWand {
 			if(heroCaster() != null && heroCaster().pointsInTalent(Talent.ABYSSAL_GAZE)==2){
 				dmg*=1.2;
 			}
-            if (!nonHeroCast()) dmg = Talent.onWandDamage(this,ch,dmg);
+            if (!nonHeroCast()) dmg = Talent.onWandDamage(heroCaster(),this,ch,dmg);
 			ch.damage(dmg, this, DamageTag.MAGICAL);
 			if (hasCastVisuals() && ch.sprite != null) {
 				ch.sprite.centerEmitter().burst( PurpleParticle.BURST, Random.IntRange( 1, 2 ) );
@@ -151,7 +153,16 @@ public class WandOfDisintegration extends DamageWand {
 		//no direct effect, see magesStaff.reachfactor
 	}
 
-	private int distance() {
+    @Override protected int[] coopCastTrace(Ballistica beam){
+        return coopPathTrace(beam,distance());
+    }
+
+    boolean coopReaches(Ballistica beam,int target) {
+        int index=beam.path.indexOf(target);
+        return index>0&&index<=Math.min(distance(),beam.dist);
+    }
+
+    private int distance() {
 		return buffedLvl()*2 + 6;
 	}
 

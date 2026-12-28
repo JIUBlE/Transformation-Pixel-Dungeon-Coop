@@ -566,12 +566,12 @@ public class TestPotion extends TestGenerator {
                 switch (cateSelected){
                     case 0 :{
                         im = new Image(Assets.Sprites.ITEM_ICONS);
-                        im.frame(ItemSpriteSheet.Icons.film.get(Objects.requireNonNull(Reflection.newInstance(potionList.get(i))).icon));
+                        im.frame(ItemSpriteSheet.Icons.film().get(Objects.requireNonNull(Reflection.newInstance(potionList.get(i))).icon));
                         im.scale.set(1.6f);
                     } break;
                     case 1:{
                         im = new Image(Assets.Sprites.ITEM_ICONS);
-                        im.frame(ItemSpriteSheet.Icons.film.get(Objects.requireNonNull(Reflection.newInstance(exoticPotionList.get(i))).icon));
+                        im.frame(ItemSpriteSheet.Icons.film().get(Objects.requireNonNull(Reflection.newInstance(exoticPotionList.get(i))).icon));
                         im.scale.set(1.6f);
                     } break;
                     case 2:{
@@ -582,12 +582,12 @@ public class TestPotion extends TestGenerator {
                     } break;
                     case 4:{
                         im = new Image(Assets.Sprites.ITEM_ICONS);
-                        im.frame(ItemSpriteSheet.Icons.film.get(Objects.requireNonNull(Reflection.newInstance(scrollList.get(i))).icon));
+                        im.frame(ItemSpriteSheet.Icons.film().get(Objects.requireNonNull(Reflection.newInstance(scrollList.get(i))).icon));
                         im.scale.set(1.6f);
                     }break;
                     case 5:{
                         im = new Image(Assets.Sprites.ITEM_ICONS);
-                        im.frame(ItemSpriteSheet.Icons.film.get(Objects.requireNonNull(Reflection.newInstance(exoticScrollList.get(i))).icon));
+                        im.frame(ItemSpriteSheet.Icons.film().get(Objects.requireNonNull(Reflection.newInstance(exoticScrollList.get(i))).icon));
                         im.scale.set(1.6f);
                     } break;
                     case 6:{

@@ -264,6 +264,9 @@ public class Heap implements Bundlable {
 					: ChargrilledMeat.cook(item.quantity) );
 				burnt = true;
 			} else if (item instanceof Bomb) {
+                // Until each explosive path is authoritative, do not consume or detonate
+                // a native bomb via fire in cooperative rooms. Its fuse/state is untouched.
+                if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null)continue;
 				items.remove( item );
 				((Bomb) item).explode( pos );
 				if (((Bomb) item).explodesDestructively()) {
@@ -379,12 +382,14 @@ public class Heap implements Bundlable {
 	}
 	
 	public static void burnFX( int pos ) {
-		CellEmitter.get( pos ).burst( ElmoParticle.FACTORY, 6 );
+        if(com.watabou.noosa.Game.instance!=null&&com.watabou.noosa.Game.scene() instanceof com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene)
+            CellEmitter.get(pos).burst(ElmoParticle.FACTORY,6);
 		Sample.INSTANCE.play( Assets.Sounds.BURNING );
 	}
 	
 	public static void evaporateFX( int pos ) {
-		CellEmitter.get( pos ).burst( Speck.factory( Speck.STEAM ), 5 );
+        if(com.watabou.noosa.Game.instance!=null&&com.watabou.noosa.Game.scene() instanceof com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene)
+		    CellEmitter.get( pos ).burst( Speck.factory( Speck.STEAM ), 5 );
 	}
 	
 	public boolean isEmpty() {

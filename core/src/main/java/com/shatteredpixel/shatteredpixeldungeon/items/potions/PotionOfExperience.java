@@ -43,7 +43,7 @@ public class PotionOfExperience extends Potion {
 	@Override
 	public void apply( Hero hero ) {
 		identify();
-		hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(hero.maxExp()), FloatingText.EXPERIENCE);
+		if (hero.sprite != null) hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(hero.maxExp()), FloatingText.EXPERIENCE);
 		hero.earnExp( hero.maxExp(), getClass() );
 		if(hero.pointsInTalent(Talent.PRECIOUS_EXPERIENCE)==1){
 			hero.earnExp( (int)(hero.maxExp()*0.5), getClass() );
@@ -51,7 +51,7 @@ public class PotionOfExperience extends Potion {
 			hero.earnExp( (int)(hero.maxExp()*0.5), getClass() );
 			Buff.affect(hero, Bless.class, PotionPotency.duration(PotionPotency.drunk(hero), 50));
 		}
-		new Flare( 6, 32 ).color(0xFFFF00, true).show( curUser.sprite, 2f );
+		if (hero.sprite != null) new Flare( 6, 32 ).color(0xFFFF00, true).show( hero.sprite, 2f );
 	}
 	
 	@Override

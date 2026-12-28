@@ -1,0 +1,132 @@
+package com.shatteredpixel.shatteredpixeldungeon.actors;
+
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.items.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+
+/** Native equipment actions with an explicit, server-validated slot. Special
+ * equipment that opens a local modal or has an unaudited lifecycle fails closed. */
+final class CoopEquipment {
+    static final int PRIMARY=1, SECONDARY=2, ARMOR=3, RING=4, MISC=5, ARTIFACT=6;
+
+    static Item at(Hero h,int slot) {
+        switch(slot) {
+            case PRIMARY: return h.belongings.weapon;
+            case SECONDARY: return h.belongings.secondWep;
+            case ARMOR: return h.belongings.armor;
+            case RING: return h.belongings.ring;
+            case MISC: return h.belongings.misc;
+            case ARTIFACT: return h.belongings.artifact;
+            default: return null;
+        }
+    }
+    static int slot(Hero h,Item item) {
+        if(item!=null)for(int i=1;i<=6;i++)if(at(h,i)==item)return i;
+        return 0;
+    }
+    private static boolean ordinary(Item item) {
+        return item!=null&&item.quantity()==1&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()
+                &&!Challenges.isItemBlocked(item);
+    }
+    private static boolean weapon(Item item) {
+        if(!(item instanceof MeleeWeapon))return false;
+        try {
+            Class<?> c=item.getClass();
+            Class<?> activation=c.getMethod("activate",Char.class).getDeclaringClass();
+            return c.getMethod("doEquip",Hero.class).getDeclaringClass()==KindOfWeapon.class
+                    &&c.getMethod("doUnequip",Hero.class,boolean.class,boolean.class).getDeclaringClass()==KindOfWeapon.class
+                    &&c.getMethod("equipSecondary",Hero.class).getDeclaringClass()==KindOfWeapon.class
+                    &&(activation==MeleeWeapon.class||activation==MagesStaff.class);
+        } catch(ReflectiveOperationException e) {return false;}
+    }
+    private static boolean armor(Item item) {
+        if(item==null)return false;
+        Class<?> c=item.getClass();
+        return c==ClothArmor.class||c==LeatherArmor.class||c==MailArmor.class||c==ScaleArmor.class||c==PlateArmor.class;
+    }
+    private static boolean ring(Item item) {
+        if(item==null)return false;
+        Class<?> c=item.getClass();
+        return c==RingOfHaste.class||c==RingOfFuror.class||c==RingOfMight.class||c==RingOfAccuracy.class
+                ||c==RingOfEvasion.class||c==RingOfTenacity.class||c==RingOfElements.class||c==RingOfEnergy.class;
+    }
+    static boolean upgradeTarget(Hero h,Item item) {
+        if(!ordinary(item)||!item.isUpgradable()||!h.belongings.contains(item))return false;
+        if(weapon(item)||armor(item)||ring(item))return true;
+        if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand) {
+            try {
+                return item.getClass().getMethod("upgrade").getDeclaringClass()
+                        ==com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand.class;
+            } catch(ReflectiveOperationException e) {return false;}
+        }
+        return false;
+    }
+    static boolean canUnequip(Hero h,Item item) {
+        return !h.belongings.lostInventory()&&ordinary(item)&&slot(h,item)!=0
+                &&(weapon(item)||armor(item)&&!((Armor)item).isPermanentlyBound()||ring(item))
+                &&(!item.cursed||h.buff(MagicImmune.class)!=null);
+    }
+    private static boolean canReplace(Hero h,Item item,int slot) {
+        Item old=at(h,slot);
+        if(old==null)return true;
+        if(!canUnequip(h,old))return false;
+        if(item instanceof Ring && !(old instanceof Ring))return false;
+        if(item instanceof Armor && old instanceof Armor
+                &&((Armor)item).checkSeal()==null && ((Armor)old).checkSeal()!=null)return false;
+        return true;
+    }
+    /** Bit n-1 represents native slot n; zero means no supported action. */
+    static int mask(Hero h,Item item) {
+        if(h.belongings.lostInventory()||!ordinary(item)||slot(h,item)!=0||!h.belongings.backpack.contains(item))return 0;
+        int m=0;
+        if(weapon(item)) {
+            if(canReplace(h,item,PRIMARY))m|=1<<(PRIMARY-1);
+            if(h.subClass.is(HeroSubClass.CHAMPION)&&canReplace(h,item,SECONDARY)
+                    &&(at(h,SECONDARY)!=null||h.belongings.backpack.canReserveSecondaryWeaponSlot(item)))m|=1<<(SECONDARY-1);
+        }else if(armor(item)&&canReplace(h,item,ARMOR))m|=1<<(ARMOR-1);
+        else if(ring(item)) {
+            if(canReplace(h,item,RING))m|=1<<(RING-1);
+            if(canReplace(h,item,MISC))m|=1<<(MISC-1);
+            if(h.pointsInTalent(Talent.MORE_RING)>1&&canReplace(h,item,ARTIFACT))m|=1<<(ARTIFACT-1);
+        }
+        return m;
+    }
+    static Item candidate(CoopParty p,Hero h,Kind kind,int handle,int quantity) {
+        if(handle<=0)return null;
+        for(Item item:h.belongings)if(p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle){
+            if(kind==Kind.EQUIP_ITEM&&quantity>=1&&quantity<=6&&(mask(h,item)&(1<<(quantity-1)))!=0)return item;
+            if(kind==Kind.UNEQUIP_ITEM&&quantity==0&&canUnequip(h,item))return item;
+            return null;
+        }
+        return null;
+    }
+    static boolean execute(CoopParty p,Hero h,Kind kind,int handle,int quantity) {
+        Item item=candidate(p,h,kind,handle,quantity);
+        if(item==null)return false;
+        int quick=h.quickSlots().getSlot(item);
+        Item old=kind==Kind.EQUIP_ITEM?at(h,quantity):null;
+        int oldQuick=old==null?-1:h.quickSlots().getSlot(old);
+        boolean success;
+        if(kind==Kind.UNEQUIP_ITEM)success=((EquipableItem)item).doUnequip(h,true);
+        else if(item instanceof KindofMisc)success=((KindofMisc)item).equipRingForCoop(h,quantity);
+        else if(quantity==SECONDARY)success=((KindOfWeapon)item).equipSecondary(h);
+        else success=((EquipableItem)item).doEquip(h);
+        if(success){
+            if(kind==Kind.EQUIP_ITEM){
+                if(quick>=0)h.quickSlots().setSlot(quick,item);
+                else if(oldQuick>=0&&item.defaultAction()!=null)h.quickSlots().setSlot(oldQuick,item);
+            }
+            p.itemAccess().invalidate(item);
+            if(old!=null)p.itemAccess().invalidate(old);
+        }
+        return success;
+    }
+}

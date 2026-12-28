@@ -32,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Beam;
@@ -85,12 +86,17 @@ public class WandOfTransfusion extends DamageWand {
 
 		Char ch = Actor.findChar(cell);
 
-		if (ch instanceof Mob){
+		boolean cooperativeAlly = cooperativePhysicalCast() && ch instanceof Hero
+                && ch != caster() && ch.isAlive() && ch.alignment==caster().alignment
+                && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().contains(ch);
+        if (ch instanceof Mob || cooperativeAlly){
 			boolean beneficial = ch.alignment == (nonHeroCast() ? caster().alignment : Char.Alignment.ALLY)
 					|| ch.buff(Charm.class) != null;
 			if (!beneficial && ch.rejectsAttackDelivery(caster())) return;
 			
-			wandProc(ch, chargesPerCast());
+            // Native Mob interactions retain proc logic; a player's healing action
+            // must not apply offensive marks or damage talents to the partner.
+            if (!cooperativeAlly) wandProc(ch, chargesPerCast());
 			
 			//this wand does different things depending on the target.
 			
@@ -165,7 +171,7 @@ public class WandOfTransfusion extends DamageWand {
 		
 		caster().damage(damage, this, DamageTag.MAGICAL);
 
-		if (caster() == Dungeon.hero && !caster().isAlive()){
+		if (!cooperativePhysicalCast() && caster() == Dungeon.hero && !caster().isAlive()){
 			Badges.validateDeathFromFriendlyMagic();
 			Dungeon.fail( this );
 			GLog.n( Messages.get(this, "ondeath") );

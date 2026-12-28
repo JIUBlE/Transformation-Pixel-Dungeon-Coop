@@ -251,7 +251,7 @@ public class SewerBossLevel extends SewerLevel {
 			GameScene.updateMap( entrance() );
 			GameScene.ripple( entrance() );
 
-			Game.runOnRenderThread(new Callback() {
+			if (com.badlogic.gdx.Gdx.app != null) Game.runOnRenderThread(new Callback() {
 				@Override
 				public void call() {
 					Music.INSTANCE.play(Assets.Music.SEWERS_BOSS, true);
@@ -268,7 +268,7 @@ public class SewerBossLevel extends SewerLevel {
 			set( entrance(), Terrain.ENTRANCE );
 			GameScene.updateMap( entrance() );
 
-			Game.runOnRenderThread(new Callback() {
+			if (com.badlogic.gdx.Gdx.app != null) Game.runOnRenderThread(new Callback() {
 				@Override
 				public void call() {
 					Music.INSTANCE.fadeOut(5f, new Callback() {

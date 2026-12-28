@@ -232,7 +232,7 @@ public class Game implements ApplicationListener {
 	}
 	
 	public static Scene scene() {
-		return instance.scene;
+		return instance == null ? null : instance.scene;
 	}
 
 	public static boolean switchingScene() {

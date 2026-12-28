@@ -1,0 +1,116 @@
+package com.shatteredpixel.shatteredpixeldungeon.actors;
+
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.EnhancedRings;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Degrade;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopGeneratedRun;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHeadlessRuntime;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopItemTransferSmoke.*;
+
+public final class CoopEquipmentSmoke {
+    static void act(CoopGeneratedRun r,Hero h,Kind kind,int id,int amount,boolean valid) {
+        for(int i=0;i<1000;i++){
+            Actor due=r.driver.due();
+            if(due==h&&r.driver.recovery(r.party.slotOf(h))==null){
+                CoopItemTransferSmoke.act(r,h,kind,id,amount,valid);return;
+            }
+            if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+            CoopTransitionSmoke.advance(r);
+        }
+        throw new AssertionError("equipment decision boundary");
+    }
+    static void equip(CoopGeneratedRun r,Hero h,Item item,int slot) {
+        act(r,h,Kind.EQUIP_ITEM,handle(r,h,item),slot,true);
+        check(CoopEquipment.slot(h,item)==slot,"native slot assigned");
+    }
+    static void remove(CoopGeneratedRun r,Hero h,Item item) {
+        act(r,h,Kind.UNEQUIP_ITEM,handle(r,h,item),0,true);
+        check(CoopEquipment.slot(h,item)==0,"native slot freed");
+        check(h.belongings.backpack.contains(item),"same unequipped item collected");
+    }
+    public static void main(String[] args)throws Exception {
+        int who=Integer.parseInt(args[0]);
+        CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-equip-"),"0.3.2fix1",1006);
+        try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+            Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+            CoopTransitionSmoke.clearThreats(r);
+            RingOfHaste fast=new RingOfHaste(),slow=new RingOfHaste();
+            fast.level(12);slow.level(1);
+            check(fast.collect(a.belongings.backpack)&&slow.collect(b.belongings.backpack),"ring fixtures");
+            int id=handle(r,a,fast);
+            act(r,b,Kind.EQUIP_ITEM,id,CoopEquipment.RING,false);
+            act(r,a,Kind.EQUIP_ITEM,id,CoopEquipment.ARMOR,false);
+            equip(r,a,fast,CoopEquipment.RING);
+            act(r,a,Kind.UNEQUIP_ITEM,id,0,false);
+            equip(r,b,slow,CoopEquipment.RING);
+            float fa=RingOfHaste.speedMultiplier(a),fb=RingOfHaste.speedMultiplier(b);
+            check(fa>fb*2&&fb>1,"different actual speed bonuses");
+            Buff enhanced=Buff.affect(a,EnhancedRings.class,20);
+            check(RingOfHaste.speedMultiplier(a)>fa&&RingOfHaste.speedMultiplier(b)==fb,"enhancement only its owner");
+            enhanced.detach();
+            RingOfMight might=new RingOfMight();might.level(4);
+            int strength=a.STR(),otherStrength=b.STR(),hp=a.HT;
+            check(might.collect(a.belongings.backpack),"might fixture");
+            equip(r,a,might,CoopEquipment.MISC);
+            check(a.STR()>strength&&a.HT>hp&&b.STR()==otherStrength,"might affects only owner's native stats");
+            remove(r,a,might);check(a.STR()==strength&&a.HT==hp,"might removal restores stats");
+            RingOfFuror curse=new RingOfFuror();curse.cursed=true;
+            check(curse.collect(a.belongings.backpack),"curse fixture");
+            equip(r,a,curse,CoopEquipment.MISC);
+            check(curse.cursedKnown,"native curse reveal");
+            act(r,a,Kind.UNEQUIP_ITEM,handle(r,a,curse),0,false);
+            act(r,a,Kind.EQUIP_ITEM,handle(r,a,might),CoopEquipment.MISC,false);
+            check(a.belongings.misc==curse,"cursed slot protected");
+            curse.cursed=false;remove(r,a,curse);
+
+            Item originalA=a.belongings.weapon,originalB=b.belongings.weapon;
+            Shortsword blade=new Shortsword();blade.level(6);
+            check(blade.collect(a.belongings.backpack),"weapon fixture");
+            a.quickSlots().setSlot(0,blade);
+            Item bQuick=b.quickSlots().getItem(0);
+            equip(r,a,blade,CoopEquipment.PRIMARY);
+            check(a.belongings.backpack.contains(originalA)&&b.belongings.weapon==originalB,"original weapon conserved and partner unaffected");
+            check(a.quickSlots().getSlot(blade)==0&&b.quickSlots().getItem(0)==bQuick,"private quickslots");
+            CoopWorldJournal.Frame own=r.driver.journal().snapshot(who),other=r.driver.journal().snapshot(1-who);
+            check(own.player(who).recoveryKind==Kind.EQUIP_ITEM&&other.player(who).recoveryKind==Kind.EQUIP_ITEM,"both see equipment recovery");
+            int ownHandle=handle(r,a,blade);
+            for(CoopWorldJournal.InventoryItem inv:other.inventory)check(inv.handle!=ownHandle,"partner doesn't receive private handle");
+            int priorLevel=blade.buffedLvl();
+            Buff degrade=Buff.affect(b,Degrade.class,20f);
+            check(blade.buffedLvl()==priorLevel,"other player's degrade cannot affect weapon");
+            degrade.detach();
+            degrade=Buff.affect(a,Degrade.class,20f);
+            check(blade.buffedLvl()<priorLevel,"owner degrade affects weapon");degrade.detach();
+            remove(r,a,blade);
+
+            Item armorA=a.belongings.armor,armorB=b.belongings.armor;
+            if(armorA!=null)remove(r,a,armorA);
+            LeatherArmor leather=new LeatherArmor();leather.level(3);
+            check(leather.collect(a.belongings.backpack),"armor fixture");
+            equip(r,a,leather,CoopEquipment.ARMOR);
+            check(b.belongings.armor==armorB&&leather.DRMax()>0,"native armor independently equipped");
+            int base=leather.DRMax();
+            java.util.LinkedHashMap<Talent,Integer> armorTalent=new java.util.LinkedHashMap<>();
+            armorTalent.put(Talent.HEAVY_APPLICATION,1);
+            b.talents.add(armorTalent);
+            check(leather.DRMax()==base,"partner armor talent cannot boost owner");
+            b.talents.remove(armorTalent);
+            a.talents.add(armorTalent);
+            check(leather.DRMax()==base+leather.tier,"owner armor talent applied");
+            a.talents.remove(armorTalent);
+            remove(r,a,leather);
+            System.out.printf("PASS slot=%d real equip/unequip, private equipment handles and quickslots, +12 haste, ring buff isolation, might stats, curse lock, weapon/armor, shared recovery%n",who);
+        }
+    }
+}

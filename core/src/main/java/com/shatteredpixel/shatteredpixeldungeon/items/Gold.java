@@ -81,8 +81,8 @@ public class Gold extends Item {
 
 
 		GameScene.pickUp( this, pos );
-		hero.sprite.showStatusWithIcon( CharSprite.NEUTRAL, Integer.toString(quantity), FloatingText.GOLD );
-		hero.spendAndNext( pickupDelay() );
+		if (hero.sprite != null) hero.sprite.showStatusWithIcon( CharSprite.NEUTRAL, Integer.toString(quantity), FloatingText.GOLD );
+		hero.spendAndNext( pickupDelay(hero) );
 		
 		Sample.INSTANCE.play( Assets.Sounds.GOLD, 1, 1, Random.Float( 0.9f, 1.1f ) );
 		updateQuickslot();
@@ -114,9 +114,10 @@ public class Gold extends Item {
 			}
 			if(!respawnPoints.isEmpty()){
 				int index = Random.index( respawnPoints );
-				Dungeon.level.drop(bonus,respawnPoints.get( index )).sprite.drop(respawnPoints.get( index ) );;
+				int cell = respawnPoints.get(index);
+                Dungeon.level.dropAndAnimate(bonus, cell, cell);
 			}else{
-				bonus.collect();
+				bonus.collect(hero.belongings.backpack);
 			}
 
 		}

@@ -30,8 +30,10 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.QuickSlot;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
@@ -233,7 +235,7 @@ public class Item implements Bundlable {
 
 		Sample.INSTANCE.play( Assets.Sounds.ITEM );
 		AgentMinRewardTracker.onPickup(this, pos);
-		hero.spendAndNext( pickupDelay() );
+		hero.spendAndNext( CoopParty.active() == null ? pickupDelay() : pickupDelay(hero) );
 	}
 
 	
@@ -241,8 +243,31 @@ public class Item implements Bundlable {
 		hero.spendAndNext(TIME_TO_DROP);
 		int pos = hero.pos;
 		AgentMinRewardTracker.onDrop(this, pos);
-		Dungeon.level.drop(detachAll(hero.belongings.backpack), pos).sprite.drop(pos);
+        Heap heap = Dungeon.level.drop(detachAll(hero.belongings.backpack), pos);
+        if (heap.sprite != null) heap.sprite.drop(pos);
 	}
+
+    /** Exact stack transfer using the original split/detach and drop rules.
+     * The party validates the item family, target floor cell, and observed handle. */
+    public final boolean dropFromCoopInventory(Hero owner,int amount) {
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||!Actor.isCurrentActor(owner)
+                ||isEquipped(owner)||!owner.belongings.backpack.contains(this)
+                ||amount<=0||amount>quantity()||amount!=quantity()&&!stackable)return false;
+        if(amount==quantity()){
+            doDrop(owner);
+            return !owner.belongings.backpack.contains(this);
+        }
+        Item part=split(amount);
+        if(part==null)return false;
+        part.onDetach();
+        AgentMinRewardTracker.onDrop(part,owner.pos);
+        Heap heap=Dungeon.level.drop(part,owner.pos);
+        if(heap.sprite!=null)heap.sprite.drop(owner.pos);
+        updateQuickslot();
+        owner.spendAndNext(TIME_TO_DROP);
+        return true;
+    }
 
 	//resets an item's properties, to ensure consistency between runs
 	public void reset(){
@@ -342,7 +367,21 @@ public class Item implements Bundlable {
 			int destinationQuantityBefore) {
 	}
 	
+	// Preserve legacy loading behavior outside coop. For an explicitly scoped
+	// companion inventory, resolve item operations by owner, not Dungeon.hero.
+	protected static Hero inventoryHero(Bag container) {
+		if (container != null && container.owner instanceof Hero
+				&& ((Hero) container.owner).hasIndependentQuickSlots()) return (Hero) container.owner;
+		return Dungeon.hero;
+	}
+
+	protected static QuickSlot inventoryQuickSlots(Bag container) {
+		Hero owner = inventoryHero(container);
+		return owner == null ? Dungeon.quickslot : owner.quickSlots();
+	}
+
 	public boolean collect( Bag container ) {
+		final Hero hero = inventoryHero(container);
 
 		if (quantity <= 0){
 			return true;
@@ -429,7 +468,7 @@ public class Item implements Bundlable {
 		}
 
 		items.add( this );
-		Dungeon.quickslot.replacePlaceholder(this);
+		inventoryQuickSlots(container).replacePlaceholder(this);
 		Collections.sort( items, itemComparator );
 		updateQuickslot();
 		return true;
@@ -484,7 +523,7 @@ public class Item implements Bundlable {
 		if (quantity == 1) {
 
 			if (stackable){
-				Dungeon.quickslot.convertToPlaceholder(this);
+				inventoryQuickSlots(container).convertToPlaceholder(this);
 			}
 
 			return detachAll( container );
@@ -501,7 +540,7 @@ public class Item implements Bundlable {
 	}
 	
 	public final Item detachAll( Bag container ) {
-		Dungeon.quickslot.clearItem( this );
+		inventoryQuickSlots(container).clearItem( this );
 
 		for (Item item : container.items) {
 			if (item == this) {
@@ -584,7 +623,13 @@ public class Item implements Bundlable {
 	
 	//returns the level of the item, after it may have been modified by temporary boosts/reductions
 	//note that not all item properties should care about buffs/debuffs! (e.g. str requirement)
-	public int buffedLvl(){
+	protected Hero effectOwner() {
+        CoopParty party = CoopParty.active();
+        return party == null ? Dungeon.hero : party.ownerOf(this);
+    }
+
+    public int buffedLvl(){
+        Hero hero = effectOwner();
 		int minlvl=0;
 		if(hero!=null && hero.pointsNegative(Talent.MAL_CURSE)>0 && this.cursed){
 			minlvl-=hero.pointsNegative(Talent.MAL_CURSE);
@@ -1002,11 +1047,12 @@ public class Item implements Bundlable {
 		curItem = this;
 	}
 
-	public float pickupDelay(){
+	public float pickupDelay(){ return pickupDelay(hero); }
+    public float pickupDelay(Hero owner){
 		float picktime = TIME_TO_PICK_UP;
-		if(hero.pointsInTalent(Talent.AUTO_PICK)==2){
+		if(owner != null && owner.pointsInTalent(Talent.AUTO_PICK)==2){
 			picktime = 0f;
-		}else if(hero.pointsInTalent(Talent.AUTO_PICK)==1) {
+		}else if(owner != null && owner.pointsInTalent(Talent.AUTO_PICK)==1) {
 			picktime /= 2f;
 		}
 		return picktime;

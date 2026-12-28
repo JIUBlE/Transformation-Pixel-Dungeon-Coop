@@ -57,6 +57,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.food.Berry;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfSirensSong;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.PetrifiedSeed;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -73,6 +75,11 @@ public class HighGrass {
 	//prevents items dropped from grass, from trampling that same grass.
 	//yes this is a bit ugly, oh well.
 	private static boolean freezeTrample = false;
+
+	private static void dropLoot(Level level, Item item, int pos) {
+		Heap heap = level.drop(item, pos);
+		if (heap.sprite != null) heap.sprite.drop();
+	}
 
 	public static void trample( Level level, int pos ) {
 		
@@ -165,7 +172,7 @@ public class HighGrass {
 
 						if (droppingBerry) {
 							dropped.countUp(1);
-							level.drop(new Berry(), pos).sprite.drop();
+							dropLoot(level, new Berry(), pos);
 						}
 					}
 
@@ -202,9 +209,9 @@ public class HighGrass {
 				}
 				if (Random.Float() < lootChance) {
 					if (Random.Float() < stoneChance) {
-						level.drop(Generator.randomUsingDefaults(Generator.Category.STONE), pos).sprite.drop();
+						dropLoot(level, Generator.randomUsingDefaults(Generator.Category.STONE), pos);
 					} else {
-						level.drop(Generator.random(Generator.Category.SEED), pos).sprite.drop();
+						dropLoot(level, Generator.random(Generator.Category.SEED), pos);
 					}
 				}
 				
@@ -217,7 +224,7 @@ public class HighGrass {
 				}
 
 				if (Random.Float() < lootChance) {
-					level.drop(new Dewdrop(), pos).sprite.drop();
+					dropLoot(level, new Dewdrop(), pos);
 				}
 			}
 

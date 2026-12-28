@@ -248,6 +248,8 @@ abstract public class Weapon extends KindOfWeapon {
 	
 	@Override
 	public int proc( Char attacker, Char defender, int damage ) {
+        Hero hero = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null
+                && attacker instanceof Hero ? (Hero) attacker : Dungeon.hero;
 
 		boolean becameAlly = false;
 		boolean wasAlly = defender.alignment == Char.Alignment.ALLY;
@@ -256,16 +258,16 @@ abstract public class Weapon extends KindOfWeapon {
 			Enchantment trinityEnchant = null;
 
             //only when it's the hero or a char that uses the hero's weapon
-			if (Dungeon.hero.buff(BodyForm.BodyFormBuff.class) != null && this instanceof MeleeWeapon
-					&& (attacker == Dungeon.hero || attacker instanceof MirrorImage || attacker instanceof ShadowClone.ShadowAlly)){
-				trinityEnchant = Dungeon.hero.buff(BodyForm.BodyFormBuff.class).enchant();
+			if (hero.buff(BodyForm.BodyFormBuff.class) != null && this instanceof MeleeWeapon
+					&& (attacker == hero || attacker instanceof MirrorImage || attacker instanceof ShadowClone.ShadowAlly)){
+				trinityEnchant = hero.buff(BodyForm.BodyFormBuff.class).enchant();
 				if (enchantment != null && trinityEnchant != null && trinityEnchant.getClass() == enchantment.getClass()){
 					trinityEnchant = null;
 				}
 			}
             Enchantment ringEnchant = null;
             RingOfKing ring = hero.belongings.getItem(RingOfKing.class);
-            if (ring != null && ring.enchantment != null && !ring.cursed && ring.isEquipped(hero) && (attacker == Dungeon.hero || attacker instanceof MirrorImage || attacker instanceof ShadowClone.ShadowAlly)){
+            if (ring != null && ring.enchantment != null && !ring.cursed && ring.isEquipped(hero) && (attacker == hero || attacker instanceof MirrorImage || attacker instanceof ShadowClone.ShadowAlly)){
                 ringEnchant = ring.enchantment;
             }
 			if (attacker instanceof Hero && isEquipped((Hero) attacker)
@@ -288,7 +290,7 @@ abstract public class Weapon extends KindOfWeapon {
                     if(runeMark.enchantments.isEmpty()){
                         runeMark.detach();
                     }else{
-                        defender.sprite.showStatusWithIcon(CharSprite.ORANGE, Messages.get(RuneMark.class,"name"),  FloatingText.NO_ICON);
+                        if (defender.sprite != null) defender.sprite.showStatusWithIcon(CharSprite.ORANGE, Messages.get(RuneMark.class,"name"),  FloatingText.NO_ICON);
                         if(hero.pointsInTalent(Talent.DARKMARK)>2){
                             Buff.affect(defender, Weakness.class,3);
                         }
@@ -338,7 +340,7 @@ abstract public class Weapon extends KindOfWeapon {
                     if(runeMark.enchantments.isEmpty()){
                         runeMark.detach();
                     }else{
-                        defender.sprite.showStatusWithIcon(CharSprite.ORANGE, Messages.get(RuneMark.class,"name"),  FloatingText.NO_ICON);
+                        if (defender.sprite != null) defender.sprite.showStatusWithIcon(CharSprite.ORANGE, Messages.get(RuneMark.class,"name"),  FloatingText.NO_ICON);
                         if(hero.pointsInTalent(Talent.DARKMARK)>2){
                             Buff.affect(defender, Weakness.class,3);
                         }
@@ -601,6 +603,7 @@ abstract public class Weapon extends KindOfWeapon {
 	}
 
 	public int STRReq(){
+        Hero hero = effectOwner();
 		int effectiveLevel = effectiveWeaponLevel(level());
 		if(hero != null && hasEnchant(Heavy.class,hero)){
 			return STRReq(effectiveLevel) + randomModeSTRReqOffset + (int)(2*Enchantment.genericProcChanceMultiplier(hero));
@@ -640,6 +643,7 @@ abstract public class Weapon extends KindOfWeapon {
     }
 	@Override
 	public int buffedLvl() {
+        Hero hero = effectOwner();
 		if (nativeExecution != null) return effectiveWeaponLevel(nativeExecution.level);
 		int level = 0;
 		if (hero!=null && hero.buff(Equipment_Bless.Blessbuff.class)!=null){
@@ -864,6 +868,7 @@ protected int enchantmentValueBonus(long value) {
 	}
 
 	public boolean isCrystalEffectExhausted(Char attacker) {
+        Hero hero = effectOwner();
 		if (hasNativeExecutionContext()) return isCrystalExhausted();
 		if (crystalRingOwner != null) return crystalRingOwner.isCrystalExhausted();
 		if (hasCrystalEnchantment()) return isCrystalExhausted();
@@ -873,10 +878,11 @@ protected int enchantmentValueBonus(long value) {
 	}
 
 	private boolean usesHeroCrystalEffects(Char attacker) {
-		return attacker == hero || attacker instanceof MirrorImage || attacker instanceof ShadowClone.ShadowAlly;
+		return attacker == effectOwner() || attacker instanceof MirrorImage || attacker instanceof ShadowClone.ShadowAlly;
 	}
 
 	private boolean isCrystalLevelExhausted() {
+        Hero hero = effectOwner();
 		if (isCrystalExhausted()) return true;
 		if (hasNativeExecutionContext()) return false;
 		if (!(this instanceof MeleeWeapon) || hasCrystalEnchantment() || hero == null) return false;

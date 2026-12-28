@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.trinkets;
 
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 
 public class EyeOfNewt extends Trinket {
@@ -53,6 +54,10 @@ public class EyeOfNewt extends Trinket {
 		return visionRangeMultiplier(trinketLevel(EyeOfNewt.class));
 	}
 
+	public static float visionRangeMultiplier(Hero owner) {
+		return visionRangeMultiplier(trinketLevel(owner, EyeOfNewt.class));
+	}
+
 	public static float visionRangeMultiplier( int level ){
 		if (level < 0){
 			return 1;
@@ -63,6 +68,10 @@ public class EyeOfNewt extends Trinket {
 
 	public static int mindVisionRange(){
 		return mindVisionRange(trinketLevel(EyeOfNewt.class));
+	}
+
+	public static int mindVisionRange(Hero owner) {
+		return mindVisionRange(trinketLevel(owner, EyeOfNewt.class));
 	}
 
 	public static int mindVisionRange( int level ){

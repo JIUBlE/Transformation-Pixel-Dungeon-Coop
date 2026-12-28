@@ -4,6 +4,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedBurning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedFlameDamage;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -17,7 +18,12 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 
 /** A persistent green fire, independent from ordinary Fire and Burning. */
-public class CursedFlame extends Blob implements Hero.Doom {
+public class CursedFlame extends OwnedFlame implements Hero.Doom, Char.DeathAttribution {
+    private transient Hero damageOwner;
+    public static CursedFlame seedFromCast(int cell,int amount,Char caster){
+        return seedOwned(cell,amount,CursedFlame.class,caster);
+    }
+    @Override public Char responsibleChar(Char victim){return damageOwner;}
 
     /** Matches the lifetime ordinary fire assigns when it spreads to combustible terrain. */
     public static final int COMBUSTIBLE_TERRAIN_DURATION = 4;
@@ -38,6 +44,7 @@ public class CursedFlame extends Blob implements Hero.Doom {
         Freezing freeze = (Freezing) Dungeon.level.blobs.get(Freezing.class);
         boolean observe = false;
         int width = Dungeon.level.width();
+        int[] nextCasters=casters==null?null:new int[cur.length];
         for (int x = area.left - 1; x <= area.right; x++) {
             for (int y = area.top - 1; y <= area.bottom; y++) {
                 int cell = x + y * width;
@@ -57,8 +64,10 @@ public class CursedFlame extends Blob implements Hero.Doom {
                         cur[cell] = off[cell] = 0;
                         continue;
                     }
-                    burn(cell);
+                    int source=casterAt(cell);
+                    burn(cell,owner(source));
                     remaining = cur[cell] - 1;
+                    if(remaining>0&&nextCasters!=null)nextCasters[cell]=source;
                     if (remaining == 0 && Dungeon.level.flamable[cell]) {
                         Dungeon.level.destroy(cell);
                         GameScene.updateMap(cell);
@@ -68,7 +77,9 @@ public class CursedFlame extends Blob implements Hero.Doom {
                         && (hasFlame(x - 1, y) || hasFlame(x + 1, y)
                         || hasFlame(x, y - 1) || hasFlame(x, y + 1))) {
                     remaining = COMBUSTIBLE_TERRAIN_DURATION;
-                    burn(cell);
+                    int source=spreadCaster(cell);
+                    if(nextCasters!=null)nextCasters[cell]=source;
+                    burn(cell,owner(source));
                     area.union(x, y);
                 } else {
                     remaining = 0;
@@ -77,6 +88,7 @@ public class CursedFlame extends Blob implements Hero.Doom {
                 volume += remaining;
             }
         }
+        casters=nextCasters;
         if (observe) Dungeon.observe();
     }
 
@@ -85,16 +97,25 @@ public class CursedFlame extends Blob implements Hero.Doom {
         return Dungeon.level.insideMap(cell) && cur[cell] > 0;
     }
 
-    private void burn(int cell) {
+    private void burn(int cell,Hero caster) {
         Char target = Actor.findChar(cell);
-        if (target != null && !target.isImmune(CursedFlame.class)) {
-            CursedFlameDamage.apply(target, CursedFlameDamage.roll(target), this);
-            if (target.isAlive()) CursedBurning.apply(target, CursedBurning.DURATION);
+        if (target != null && (CoopParty.active()==null || target.isAlive()) && !target.isImmune(CursedFlame.class)) {
+            Hero previous=damageOwner;
+            damageOwner=caster;
+            try {
+                CursedFlameDamage.apply(target, CursedFlameDamage.roll(target), this);
+            } finally {
+                damageOwner=previous;
+            }
+            if (target.isAlive()) CursedBurning.applyFrom(target, CursedBurning.DURATION,caster);
         }
         Heap heap = Dungeon.level.heaps.get(cell);
         if (heap != null) heap.burnWithCursedFlame();
         Plant plant = Dungeon.level.plants.get(cell);
-        if (plant != null) plant.wither();
+        if (plant != null){
+            if(CoopParty.active()!=null)plant.wither(caster);
+            else plant.wither();
+        }
     }
 
     @Override public void use(BlobEmitter emitter) {

@@ -356,7 +356,7 @@ public class CustomWand extends Item {
                 // 获取法杖图标
                 Wand sample = Reflection.newInstance(WAND_LIST[i]);
                 Image im = new Image(Assets.Sprites.ITEMS);
-                im.frame(ItemSpriteSheet.film.get(sample.image));
+                im.frame(ItemSpriteSheet.film().get(sample.image));
                 im.scale.set(0.9f);
                 btn.icon(im);
                 // 布局

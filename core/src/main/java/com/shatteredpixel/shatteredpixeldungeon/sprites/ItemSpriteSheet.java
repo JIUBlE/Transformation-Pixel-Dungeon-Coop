@@ -24,12 +24,29 @@ package com.shatteredpixel.shatteredpixeldungeon.sprites;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.watabou.noosa.TextureFilm;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class ItemSpriteSheet {
 
 	private static final int WIDTH = 16;
 	public static final int SIZE = 16;
 
-	public static TextureFilm film = new TextureFilm( Assets.Sprites.ITEMS, SIZE, SIZE );
+	// Sprite identifiers are simulation data. Register rectangles without loading
+	// textures; only a rendering caller needs a TextureFilm.
+	private static final List<int[]> rectangles = new ArrayList<>();
+	private static TextureFilm film;
+
+	public static synchronized TextureFilm film() {
+		if (film == null) film = createFilm(Assets.Sprites.ITEMS, SIZE, rectangles);
+		return film;
+	}
+
+	private static TextureFilm createFilm(String asset, int size, List<int[]> rectangles) {
+		TextureFilm result = new TextureFilm(asset, size, size);
+		for (int[] r : rectangles) result.add(r[0], r[1], r[2], r[3], r[4]);
+		return result;
+	}
 
 	private static int xy(int x, int y){
 		x -= 1; y -= 1;
@@ -39,7 +56,7 @@ public class ItemSpriteSheet {
 	private static void assignItemRect( int item, int width, int height ){
 		int x = (item % WIDTH) * SIZE;
 		int y = (item / WIDTH) * SIZE;
-		film.add( item, x, y, x+width, y+height);
+		rectangles.add(new int[]{item, x, y, x+width, y+height});
 	}
 
 	private static final int PLACEHOLDERS   =                               xy(1, 1);   //18 slots
@@ -946,7 +963,13 @@ public class ItemSpriteSheet {
 		private static final int WIDTH = 16;
 		public static final int SIZE = 8;
 
-		public static TextureFilm film = new TextureFilm( Assets.Sprites.ITEM_ICONS, SIZE, SIZE );
+		private static final List<int[]> rectangles = new ArrayList<>();
+		private static TextureFilm film;
+
+		public static synchronized TextureFilm film() {
+			if (film == null) film = createFilm(Assets.Sprites.ITEM_ICONS, SIZE, rectangles);
+			return film;
+		}
 
 		private static int xy(int x, int y){
 			x -= 1; y -= 1;
@@ -956,7 +979,7 @@ public class ItemSpriteSheet {
 		private static void assignIconRect( int item, int width, int height ){
 			int x = (item % WIDTH) * SIZE;
 			int y = (item / WIDTH) * SIZE;
-			film.add( item, x, y, x+width, y+height);
+			rectangles.add(new int[]{item, x, y, x+width, y+height});
 		}
 
 		private static final int RINGS          =                            xy(1, 1);  //16 slots

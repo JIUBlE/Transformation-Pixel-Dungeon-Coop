@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.items.wands;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import static com.shatteredpixel.shatteredpixeldungeon.actors.Char.Property.BOSS;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
@@ -91,6 +92,28 @@ public class WandOfWarding extends Wand {
 
 	private boolean wardAvailable = true;
 	private boolean pendingUpgradeRefund;
+
+    int coopCapacity(Hero owner) {
+        int capacity=0;
+        for(Buff buff:owner.buffs())if(buff instanceof Charger && ((Charger)buff).wand() instanceof WandOfWarding)
+            capacity+=2+((Charger)buff).wand().level()+wardEnergyBonus(owner);
+        return Math.max(0,capacity);
+    }
+    private int coopEnergy(Hero owner) {
+        int used=0;
+        for(Char ch:Actor.chars())if(ch instanceof Ward && ch.isAlive() && ((Ward)ch).ownedBy(owner))used+=((Ward)ch).tier;
+        return used;
+    }
+    boolean coopPlacementAllowed(Hero owner,int target) {
+        int used=coopEnergy(owner),capacity=coopCapacity(owner);
+        Char occupant=Actor.findChar(target);
+        if(occupant!=null)return occupant instanceof Ward && occupant.isAlive() && ((Ward)occupant).ownedBy(owner)
+                && (used<capacity || ((Ward)occupant).tier>3);
+        return coopSafeSummonCell(target) && used+(owner.hasTalent(Talent.RECONSTRUCT_CRYSTAL)?2:1)<=capacity;
+    }
+    @Override protected void afterCoopCharge(Hero owner) {
+        if(pendingUpgradeRefund){pendingUpgradeRefund=false;gainCharge(1f);}
+    }
 
 	@Override protected int castTarget(Ballistica bolt) { return wardTarget(bolt); }
 	@Override protected boolean canCastAt(Ballistica bolt) {
@@ -199,7 +222,7 @@ public class WandOfWarding extends Wand {
 
 		} else {
 			Ward ward = new Ward();
-			ward.ownerCasterId = caster() == Dungeon.hero ? 0 : caster().id();
+			ward.ownerCasterId = !cooperativePhysicalCast() && caster() == Dungeon.hero ? 0 : caster().id();
 			ward.alignment = caster().alignment;
 			ward.pos = target;
 			ward.wandLevel = buffedLvl();
@@ -293,10 +316,14 @@ public class WandOfWarding extends Wand {
 		return owner != null && owner.pointsInTalent(Talent.RECONSTRUCT_CRYSTAL) >= 2 ? 2 : 0;
 	}
 
-	public static class Ward extends NPC {
+	public static class Ward extends NPC implements CoopParty.OwnedSummon {
 		private int ownerCasterId;
 		private boolean ownedBy(Char owner) { return owner != null && (ownerCasterId == 0 ? owner == Dungeon.hero : ownerCasterId == owner.id()); }
-		public final boolean allowsHeroSpellTalents() { return ownerCasterId == 0; }
+		@Override public Char summonOwner(){
+            Actor actor=ownerCasterId==0?Dungeon.hero:Actor.findById(ownerCasterId);
+            return actor instanceof Char?(Char)actor:null;
+        }
+        public final boolean allowsHeroSpellTalents() { return ownerCasterId == 0; }
 
 		public int tier = 1;
 		private int wandLevel = 1;
@@ -429,7 +456,7 @@ public class WandOfWarding extends Wand {
 
 		@Override
 		protected boolean doAttack(Char enemy) {
-			boolean visible = fieldOfView[pos] || fieldOfView[enemy.pos];
+			boolean visible = sprite != null && (fieldOfView[pos] || fieldOfView[enemy.pos]);
 			if (visible) {
 				sprite.zap( enemy.pos );
 			} else {
@@ -443,12 +470,29 @@ public class WandOfWarding extends Wand {
 			spend( 1f );
 
 			Char enemy = this.enemy;
-			if (!enemy.rejectsAttackDelivery(this)) {
+			CoopParty party=CoopParty.active();
+            Char owner=summonOwner();
+            Hero coopOwner=party!=null && party.contains(owner)?(Hero)owner:null;
+            if (!enemy.rejectsAttackDelivery(this) && (party==null || Actor.isHostile(this,enemy))) {
+                if(coopOwner!=null){
+                    Ballistica beam=new Ballistica(pos,enemy.pos,Ballistica.MAGIC_BOLT);
+                    int n=Math.min(beam.dist,256);int[] edges=new int[n*2];
+                    for(int i=0;i<n;i++){edges[i*2]=beam.path.get(i);edges[i*2+1]=beam.path.get(i+1);}
+                    party.recordWandTrace(this,edges,0xFFB8A4FF);
+                }
 				//always hits
-				int dmg = ownerCasterId == 0 ? Hero.heroDamageIntRange( 2 + wandLevel, 8 + 4*wandLevel )
+				int dmg = coopOwner!=null ? Hero.heroDamageIntRange(coopOwner,2+wandLevel,8+4*wandLevel) : ownerCasterId == 0 ? Hero.heroDamageIntRange( 2 + wandLevel, 8 + 4*wandLevel )
 						: Random.NormalIntRange(2 + wandLevel, 8 + 4*wandLevel);
-				if (ownerCasterId == 0) dmg = Talent.onWandDamage(null,enemy, dmg);
+				if(coopOwner!=null){
+                    // RuneMark and newly introduced high-tier talent callbacks are not yet owner-safe.
+                    if(enemy.buff(RuneMark.class)==null)dmg=Talent.onWandDamage(coopOwner,null,enemy,dmg);
+                } else if (ownerCasterId == 0) dmg = Talent.onWandDamage(null,enemy, dmg);
 				enemy.damage( dmg, this , DamageTag.MAGICAL);
+                if(coopOwner!=null && enemy.isAlive() && enemy.buff(RuneMark.class)==null
+                        && !coopOwner.hasTalent(Talent.YOG_RAY)){
+                    Wand.wandProc(coopOwner,enemy,wandLevel,1);
+                    Talent.onWandProc(coopOwner,enemy,wandLevel,1,dmg);
+                }
 				if (enemy.isAlive() && ownerCasterId == 0){
 					TwinDemonEyes.onSuccessfulRangedHit(Dungeon.hero, enemy);
 					Wand.wandProc(enemy, wandLevel, 1);
@@ -522,8 +566,9 @@ public class WandOfWarding extends Wand {
 		}
 		@Override
 		public void die(Object cause) {
-			if(ownerCasterId == 0 && hero.pointsInTalent(Talent.BEHEST)>=1){
-				Buff.affect(hero, Adrenaline.class,hero.pointsInTalent(Talent.BEHEST)*5);}
+			Char owner=summonOwner();
+            if(owner instanceof Hero && ((Hero)owner).pointsInTalent(Talent.BEHEST)>=1)
+                Buff.affect(owner, Adrenaline.class,((Hero)owner).pointsInTalent(Talent.BEHEST)*5);
 			super.die(cause);
 		}
 		@Override

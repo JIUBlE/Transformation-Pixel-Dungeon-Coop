@@ -21,13 +21,14 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items.food;
 
-import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Awareness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HeroDisguise;
@@ -79,33 +80,47 @@ public class Food extends Item {
 
 		super.execute( hero, action );
 
-		if (action.equals( AC_EAT )) {
-			AgentMinDatasetRecorder.onFoodEaten(this);
-			AgentMinRewardTracker.onFoodEaten(hero);
-			
-			detach( hero.belongings.backpack );
-			Catalog.countUse(getClass());
-			
-			satisfy(hero);
-			GLog.i( Messages.get(this, "eat_msg") );
-			
-			hero.sprite.operate( hero.pos );
-			hero.busy();
-			SpellSprite.show( hero, SpellSprite.FOOD );
-			eatSFX();
-			
-			spendEatingTime(hero);
-			if (Dungeon.level != null) {
-				Dungeon.level.onHeroConsumableUsed(hero, this);
-			}
+		if (action.equals( AC_EAT )) consume(hero);
+	}
 
-			Talent.onFoodEaten(hero, energy, this);
-			
-			Statistics.foodEaten++;
-			Badges.validateFoodEaten();
-			//Buff.affect(hero, HeroDisguise.class,10);
-			//Buff.affect(hero, Awareness.class,10);
+	/** Only the authority's scheduled, owned plain ration; no selector or static item user. */
+	public boolean consumeCoopRation(Hero hero) {
+		CoopParty party = CoopParty.active();
+		if (party == null || !party.contains(hero) || hero.sprite != null || !Actor.isCurrentActor(hero)
+				|| getClass() != Food.class || quantity() <= 0
+				|| !hero.belongings.backpack.contains(this)) return false;
+		consume(hero);
+		return true;
+	}
+
+	private void consume(Hero hero) {
+		AgentMinDatasetRecorder.onFoodEaten(this);
+		AgentMinRewardTracker.onFoodEaten(hero);
+
+		detach( hero.belongings.backpack );
+		Catalog.countUse(getClass());
+
+		satisfy(hero);
+		GLog.i( Messages.get(this, "eat_msg") );
+
+		if (hero.sprite != null) hero.sprite.operate(hero.pos);
+		hero.busy();
+		if (hero.sprite != null) {
+			SpellSprite.show(hero, SpellSprite.FOOD);
+			eatSFX();
 		}
+
+		spendEatingTime(hero);
+		if (Dungeon.level != null) {
+			Dungeon.level.onHeroConsumableUsed(hero, this);
+		}
+
+		Talent.onFoodEaten(hero, energy, this);
+
+		Statistics.foodEaten++;
+		Badges.validateFoodEaten();
+		//Buff.affect(hero, HeroDisguise.class,10);
+		//Buff.affect(hero, Awareness.class,10);
 	}
 
 	protected void eatSFX(){
@@ -113,10 +128,10 @@ public class Food extends Item {
 	}
 
 	protected void spendEatingTime(Hero hero) {
-		hero.spend(eatingTime());
+		hero.spend(eatingTime(hero));
 	}
 
-	protected float eatingTime(){
+	protected float eatingTime(Hero hero){
 		if(hero.hasTalent(Talent.EATEN_SLOWLY)){
 			return 13;
 		}

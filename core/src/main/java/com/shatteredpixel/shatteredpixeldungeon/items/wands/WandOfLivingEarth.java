@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.items.wands;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import static com.shatteredpixel.shatteredpixeldungeon.actors.Char.Property.BOSS;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
@@ -79,6 +80,17 @@ public class WandOfLivingEarth extends DamageWand {
 		return 6 + 2*lvl;
 	}
 	
+    boolean coopGuardianTargetAllowed(Hero owner,int target,Char victim) {
+        Ballistica shot=new Ballistica(owner.pos,target,collisionProperties(target));
+        if(shot.collisionPos!=target)return false;
+        if(victim instanceof EarthGuardian) return victim.isAlive()
+                && ((EarthGuardian)victim).ownedBy(owner) && !victim.rejectsAttackDelivery(owner) && victim.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.class)==null;
+        RockArmor armor=owner.buff(RockArmor.class);
+        if(armor==null||armor.armor<armor.armorToGuardian()||!coopSafeSummonCell(target))return false;
+        for(Mob mob:Dungeon.level.mobs)if(mob instanceof EarthGuardian&&((EarthGuardian)mob).ownedBy(owner))return false;
+        return true;
+    }
+
 	@Override
 	public void onZap(Ballistica bolt) {
 		Char ch = Actor.findChar(bolt.collisionPos);
@@ -117,7 +129,8 @@ public class WandOfLivingEarth extends DamageWand {
 		if (guardian != null && guardian == ch){
 			if (hasCastVisuals() && guardian.sprite != null) guardian.sprite.centerEmitter().burst(MagicMissile.EarthParticle.ATTRACT, 8 + buffedLvl() / 2);
 			guardian.setInfo(caster(), growthLevel(), buffedLvl(), armorToAdd);
-			wandProc(guardian, chargesPerCast());
+			// A friendly repair must not apply enemy-only global wand procs.
+            if(!cooperativePhysicalCast())wandProc(guardian, chargesPerCast());
 			Sample.INSTANCE.play( Assets.Sounds.HIT_MAGIC, 1, 0.9f * Random.Float(0.87f, 1.15f) );
 
 		//shooting the guardian at a location
@@ -147,6 +160,7 @@ public class WandOfLivingEarth extends DamageWand {
 				for (int n : PathFinder.NEIGHBOURS9) {
 					int c = bolt.collisionPos + n;
 					if (passable[c] && Actor.findChar( c ) == null
+                            && (!cooperativePhysicalCast() || coopSafeSummonCell(c))
 							&& (closest == -1 || (Dungeon.level.trueDistance(c, caster().pos) < (Dungeon.level.trueDistance(closest, caster().pos))))) {
 						closest = c;
 					}
@@ -380,7 +394,7 @@ public class WandOfLivingEarth extends DamageWand {
 		}
 	}
 
-	public static class EarthGuardian extends NPC {
+	public static class EarthGuardian extends NPC implements CoopParty.OwnedSummon {
 
 		{
 			spriteClass = EarthGuardianSprite.class;
@@ -402,7 +416,7 @@ public class WandOfLivingEarth extends DamageWand {
 		private int wandLevel = -1;
 		private int ownerCasterId;
 		private boolean ownedBy(Char caster) { return caster != null && (ownerCasterId == 0 ? caster == Dungeon.hero : caster.id() == ownerCasterId); }
-		private Char ownerCaster() {
+		@Override public Char summonOwner() {
 			Actor actor = ownerCasterId == 0 ? Dungeon.hero : Actor.findById(ownerCasterId);
 			return actor instanceof Char ? (Char)actor : null;
 		}
@@ -412,7 +426,7 @@ public class WandOfLivingEarth extends DamageWand {
 		}
 
 		private void setInfo(Char caster, int growthLevel, int wandLevel, int healthToAdd){
-			ownerCasterId = caster == Dungeon.hero ? 0 : caster.id();
+			ownerCasterId = CoopParty.active()==null && caster == Dungeon.hero ? 0 : caster.id();
 			alignment = caster.alignment;
 			if (wandLevel > this.wandLevel) {
 				this.wandLevel = wandLevel;
@@ -494,8 +508,9 @@ public class WandOfLivingEarth extends DamageWand {
 		}
         @Override
         public void die( Object cause ) {
-            if(ownerCasterId == 0 && hero.pointsInTalent(Talent.BEHEST)>=1){
-                Buff.affect(hero, Adrenaline.class,hero.pointsInTalent(Talent.BEHEST)*5);}
+            Char owner=summonOwner();
+            if(owner instanceof Hero && ((Hero)owner).pointsInTalent(Talent.BEHEST)>=1){
+                Buff.affect(owner, Adrenaline.class,((Hero)owner).pointsInTalent(Talent.BEHEST)*5);}
             super.die(cause);
         }
 
@@ -505,7 +520,7 @@ public class WandOfLivingEarth extends DamageWand {
 			@Override
 			public boolean act(boolean enemyInFOV, boolean justAlerted) {
 				if (!enemyInFOV){
-					Char owner = ownerCaster();
+					Char owner = summonOwner();
 					if (owner != null && owner.isAlive()) {
 						Buff.affect(owner, RockArmor.class).addArmor(wandLevel, HP);
 						if (buff(PowerOfMany.PowerBuff.class) != null){

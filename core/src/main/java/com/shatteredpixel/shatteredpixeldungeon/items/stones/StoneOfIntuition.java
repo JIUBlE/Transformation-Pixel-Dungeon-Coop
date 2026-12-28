@@ -199,9 +199,9 @@ public class StoneOfIntuition extends InventoryStone {
 				candidateButtons.add(btn);
 				Image im = new Image(Assets.Sprites.ITEM_ICONS);
 				if (item instanceof Wand && Dungeon.hero != null && Dungeon.hero.randomMode) {
-					im.frame(ItemSpriteSheet.Icons.film.get(Wand.randomModeIconForClass(i)));
+					im.frame(ItemSpriteSheet.Icons.film().get(Wand.randomModeIconForClass(i)));
 				} else {
-					im.frame(ItemSpriteSheet.Icons.film.get(Reflection.newInstance(i).icon));
+					im.frame(ItemSpriteSheet.Icons.film().get(Reflection.newInstance(i).icon));
 				}
 				im.scale.set(2f);
 				btn.icon(im);

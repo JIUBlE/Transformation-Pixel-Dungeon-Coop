@@ -1,0 +1,122 @@
+package com.shatteredpixel.shatteredpixeldungeon.services.coop;
+
+import com.badlogic.gdx.utils.JsonValue;
+import com.badlogic.gdx.utils.JsonWriter;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopCombatStats;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopShopBook;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopWorldJournal;
+import java.nio.charset.StandardCharsets;
+
+/** Versioned explicit wire projection: only journal fields intended for this recipient.
+ * No reflection or native live-world objects enter a packet. */
+public final class CoopNativeProtocol {
+    public static final int VERSION=2;
+    public static final int MAX_REQUEST=8192;
+    public static final int MAX_FRAME=CoopWireClient.MAX_NATIVE_FRAME;
+    private CoopNativeProtocol(){}
+
+    public static JsonValue object(Object... fields) {
+        if(fields.length%2!=0)throw new IllegalArgumentException("field pairs");
+        JsonValue o=new JsonValue(JsonValue.ValueType.object);
+        for(int i=0;i<fields.length;i+=2)o.addChild((String)fields[i],value(fields[i+1]));
+        return o;
+    }
+    private static JsonValue value(Object x) {
+        if(x==null)return new JsonValue(JsonValue.ValueType.nullValue);
+        if(x instanceof JsonValue)return (JsonValue)x;
+        if(x instanceof String)return new JsonValue((String)x);
+        if(x instanceof Enum<?>)return new JsonValue(((Enum<?>)x).name());
+        if(x instanceof Boolean)return new JsonValue((Boolean)x);
+        if(x instanceof Float||x instanceof Double){
+            double n=((Number)x).doubleValue();if(Double.isNaN(n)||Double.isInfinite(n))throw new IllegalStateException("Nonfinite frame");
+            return new JsonValue(n);
+        }
+        if(x instanceof Number)return new JsonValue(((Number)x).longValue());
+        if(x instanceof int[]){
+            JsonValue a=array();for(int n:(int[])x)a.addChild(value(n));return a;
+        }
+        if(x instanceof Iterable<?>){
+            JsonValue a=array();for(Object n:(Iterable<?>)x)a.addChild(value(n));return a;
+        }
+        throw new IllegalArgumentException("Unsupported field");
+    }
+    private static JsonValue array(){return new JsonValue(JsonValue.ValueType.array);}
+    private static String mask(boolean[] bytes){
+        StringBuilder s=new StringBuilder(bytes.length);
+        for(boolean bit:bytes)s.append(bit?'1':'0');
+        return s.toString();
+    }
+    private static JsonValue totals(CoopCombatStats.Totals t){
+        return t==null?null:object("dealt",t.dealt,"taken",t.taken,"shieldAbsorbed",t.shieldAbsorbed,"otherLoss",t.otherLoss);
+    }
+
+    public static String frame(CoopWorldJournal.Frame f, boolean snapshot, long lastSequence) {
+        JsonValue es=array(),inv=array(),heaps=array(),offers=array(),sales=array();
+        for(CoopWorldJournal.Entity e:f.entities)es.addChild(object(
+                "id",e.id,"slot",e.slot,"cell",e.cell,"hp",e.hp,"maxHp",e.maxHp,"hunger",e.hunger,"type",e.type,
+                "heroLevel",e.heroLevel,"armorTier",e.armorTier,"summonOwnerSlot",e.summonOwnerSlot,"summonTier",e.summonTier,"spriteType",e.spriteType,"alignment",e.alignment,"hostile",e.hostile,
+                "life",e.life,"nextTime",e.nextTime,"bleedoutDeadline",e.bleedoutDeadline,"guardUntil",e.guardUntil,
+                "recoveryKind",e.recoveryKind,"recoveryActionId",e.recoveryActionId,"recoveryStarted",e.recoveryStarted,"recoveryEnd",e.recoveryEnd,
+                "rescueActionId",e.rescueActionId,"rescueStarted",e.rescueStarted,"rescueFinish",e.rescueFinish,"rescueTargetSlot",e.rescueTargetSlot,
+                "buffs",e.buffs,"runCombat",totals(e.runCombat),"floorCombat",totals(e.floorCombat)));
+        for(CoopWorldJournal.InventoryItem i:f.inventory)inv.addChild(object(
+                "handle",i.handle,"image",i.image,"quantity",i.quantity,"quickSlot",i.quickSlot,"knownType",i.knownType,
+                "displayName",i.displayName,"levelKnown",i.levelKnown,"displayedLevel",i.displayedLevel,"curseKnown",i.curseKnown,"cursed",i.cursed,
+                "equipped",i.equipped,"equippedSlot",i.equippedSlot,"equipSlotMask",i.equipSlotMask,"unequipAllowed",i.unequipAllowed,
+                "dropAllowed",i.dropAllowed,"drinkAllowed",i.drinkAllowed,"targetScrollAllowed",i.targetScrollAllowed,
+                "upgradeTargetAllowed",i.upgradeTargetAllowed,"identifyTargetAllowed",i.identifyTargetAllowed,
+                "zapAllowed",i.zapAllowed,"zapAim",i.zapAim,"wandChargesKnown",i.wandChargesKnown,"wandCharges",i.wandCharges,"wandMaxCharges",i.wandMaxCharges));
+        for(CoopWorldJournal.HeapView h:f.visibleHeaps)heaps.addChild(object(
+                "cell",h.cell,"image",h.image,"type",h.type,"ashQuantity",h.ashQuantity,"goldQuantity",h.goldQuantity,"keyQuantity",h.keyQuantity,
+                "itemHandle",h.itemHandle,"itemQuantity",h.itemQuantity,"pickupSlotMask",h.pickupSlotMask));
+        for(CoopShopBook.OfferView o:f.shopOffers)offers.addChild(object("id",o.id,"shopId",o.shopId,"price",o.price,
+                "image",o.image,"quantity",o.quantity,"knownType",o.knownType,"displayName",o.displayName,"category",o.category,
+                "affordable",o.affordable,"canBuyHere",o.canBuyHere));
+        for(CoopShopBook.SaleView o:f.shopSales)sales.addChild(object("id",o.id,"shopId",o.shopId,"price",o.price,
+                "image",o.image,"quantity",o.quantity,"stackQuantity",o.stackQuantity,"displayName",o.displayName,"canSellHere",o.canSellHere));
+        CoopWorldJournal.Event e=f.event;
+        return encode(object("type",snapshot?"snapshot":"frame","protocol",VERSION,"slot",f.slot,
+                "stream",f.stream,"revision",f.revision,"inputEpoch",f.inputEpoch,"floorGeneration",f.floorGeneration,
+                "lastSequence",lastSequence,"width",f.width,"height",f.height,"depth",f.depth,"branch",f.branch,
+                "tilesTexture",f.tilesTexture,"waterTexture",f.waterTexture,"selfStrength",f.selfStrength,"selfExp",f.selfExp,"selfMaxExp",f.selfMaxExp,
+                "time",f.time,"decisionTime",f.decisionTime,"dueSlot",f.dueSlot,"mode",f.mode,"paused",f.paused,
+                "partyFailed",f.partyFailed,"spectator",f.spectator,"cameraTargetId",f.cameraTargetId,
+                "firstTransitionVote",f.firstTransitionVote,"secondTransitionVote",f.secondTransitionVote,
+                "gold",f.gold,"ashCredits",f.ashCredits,"recallPrice",f.recallPrice,
+                "ironKeys",f.ironKeys,"goldenKeys",f.goldenKeys,"crystalKeys",f.crystalKeys,"wornKeys",f.wornKeys,
+                "terrain",f.terrain(),"hazards",f.hazards(),"personalFov",mask(f.personalFov()),"teamFov",mask(f.teamFov()),"renderFov",mask(f.renderFov()),
+                "entities",es,"inventory",inv,"heaps",heaps,"shopOffers",offers,"shopSales",sales,
+                "event",object("type",e.type,"kind",e.kind,"actionId",e.actionId,"inputSequence",e.inputSequence,
+                        "actorId",e.actorId,"from",e.from,"to",e.to,"targetId",e.targetId,"targetCell",e.targetCell,
+                        "castTrace",snapshot?new int[0]:e.castTrace(),"castColor",snapshot?0:e.castColor,
+                        "displacements",snapshot?new int[0]:e.displacements())));
+    }
+
+    public static String encode(JsonValue object) {
+        String json=object.toJson(JsonWriter.OutputType.json);
+        if(json.getBytes(StandardCharsets.UTF_8).length+1>MAX_FRAME||json.indexOf('\n')>=0)
+            throw new IllegalStateException("Frame too large or invalid");
+        return json;
+    }
+
+    /** Reject duplicate field names, non-scalar request values, and nonintegral numbers. */
+    static boolean validRequest(JsonValue v) {
+        if(v==null||!v.isObject()||v.size>8)return false;
+        java.util.HashSet<String> keys=new java.util.HashSet<>();
+        for(JsonValue c=v.child;c!=null;c=c.next)
+            if(!keys.add(c.name())||!(c.isLong()||c.isString()||c.isBoolean()))return false;
+        return true;
+    }
+    static long integer(JsonValue v,String key,long low,long high){
+        JsonValue x=v.get(key);
+        if(x==null||!x.isLong())throw new IllegalArgumentException("integer");
+        long n=x.asLong();if(n<low||n>high)throw new IllegalArgumentException("integer range");
+        return n;
+    }
+    static String string(JsonValue v,String key,int max){
+        JsonValue x=v.get(key);
+        if(x==null||!x.isString())throw new IllegalArgumentException("string");
+        String s=x.asString();if(s.length()>max)throw new IllegalArgumentException("string size");
+        return s;
+    }
+}

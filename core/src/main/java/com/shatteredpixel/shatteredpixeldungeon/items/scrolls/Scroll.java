@@ -215,19 +215,27 @@ public abstract class Scroll extends Item {
 	
 	public abstract void doRead();
 
+    public final boolean knownTargetScrollForCoop() {
+        return !anonymous && isKnown()
+                && (getClass() == ScrollOfUpgrade.class || getClass() == ScrollOfIdentify.class);
+    }
+
 	public void readAnimation() {
 		readAnimation(curUser);
 	}
 
 	public void readAnimation(Hero user) {
 		//if scroll is being created for its effect, depend on creating item to dispel
-		if (!anonymous) Invisibility.dispel();
+		if (!anonymous) {
+            if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) Invisibility.dispelForActor(user);
+            else Invisibility.dispel();
+        }
 		user.spend( TIME_TO_READ );
 		if (!anonymous && Dungeon.level != null) {
 			Dungeon.level.onHeroConsumableUsed(user, this);
 		}
 		user.busy();
-		((HeroSprite)user.sprite).read();
+		if (user.sprite instanceof HeroSprite) ((HeroSprite)user.sprite).read();
 
 		if (!anonymous) {
 			Catalog.countUse(getClass());

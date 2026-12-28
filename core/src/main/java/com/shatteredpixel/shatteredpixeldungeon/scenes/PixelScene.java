@@ -409,6 +409,7 @@ public class PixelScene extends Scene {
 	}
 
 	public static void showBadge( Badges.Badge badge ) {
+        if (com.badlogic.gdx.Gdx.app == null) return;
 		Hero owner = Dungeon.hero;
 		Game.runOnRenderThread(() -> {
 			if (precedingBanner(badge) != null) {

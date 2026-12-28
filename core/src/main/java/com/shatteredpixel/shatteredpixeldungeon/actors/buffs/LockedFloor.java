@@ -57,6 +57,11 @@ public class LockedFloor extends Buff {
 		left -= time; //can go negative!
 	}
 
+	/** A freshly rescued party member cannot gain a new regeneration allowance. */
+    public void synchronizeAllowance(LockedFloor source) {
+        if (source != null) left = source.left;
+    }
+
 	public boolean regenOn(){
 		return left >= 1;
 	}

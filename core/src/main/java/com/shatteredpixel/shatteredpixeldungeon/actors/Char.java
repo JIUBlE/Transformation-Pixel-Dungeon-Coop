@@ -413,6 +413,7 @@ public abstract class Char extends Actor {
 	}
 	
 	protected boolean moveSprite( int from, int to ) {
+		if (sprite == null) return true;
 		
 		if (sprite.isVisible() && sprite.parent != null && (Dungeon.level.heroFOV[from] || Dungeon.level.heroFOV[to])) {
 			sprite.move( from, to );
@@ -541,10 +542,12 @@ public abstract class Char extends Actor {
 		pendingMissileTarget = null;
 		try {
 			if (enemy == null) return false;
+			CoopParty party = CoopParty.active();
+			if (party != null && (party.incapacitated(this) || party.incapacitated(enemy))) return false;
 			if (enemy.rejectsAttackDelivery(this)) return false;
 			Crystal.AttackWear previous = crystalAttackWear;
 			Weapon source = null;
-			if (this == Dungeon.hero) {
+			if (this instanceof Hero) {
 				KindOfWeapon attacking = ((Hero) this).belongings.attackingWeapon();
 				if (attacking instanceof Weapon) source = (Weapon) attacking;
 			} else if (this instanceof DriedRose.GhostHero) {
@@ -587,7 +590,7 @@ public abstract class Char extends Actor {
 		if (enemy.isInvulnerable(getClass())) {
 
 			if (visibleFight) {
-				enemy.sprite.showStatus( CharSprite.POSITIVE, Messages.get(this, "invulnerable") );
+				if (enemy.sprite != null) enemy.sprite.showStatus( CharSprite.POSITIVE, Messages.get(this, "invulnerable") );
 
 				Sample.INSTANCE.play(Assets.Sounds.HIT_PARRY, 1f, Random.Float(0.96f, 1.05f));
 			}
@@ -815,6 +818,8 @@ public abstract class Char extends Actor {
 				}
 			}
 			finishAttackResolution(enemy, attackHealthBefore, resolvedAttackTags);
+			CoopParty coop = CoopParty.active();
+			if (coop != null && coop.incapacitated(enemy)) return true;
 			if (this == Dungeon.hero) {
 				AgentMinRewardTracker.onHeroAttackEnemy(enemy, effectiveDamage);
 			}
@@ -846,6 +851,7 @@ public abstract class Char extends Actor {
 					enemy.sprite.showStatus(CharSprite.NEGATIVE, Messages.get(Preparation.class, "assassinated"));
 				}
 			}
+			if (coop != null && coop.incapacitated(enemy)) return true;
 			if (!enemy.isAlive() && enemy.alignment != alignment && prep != null) {
 				prep.onAssassinationKill();
 			}
@@ -875,6 +881,7 @@ public abstract class Char extends Actor {
 				combinedLethality.detach();
 			}
 
+			if (coop != null && coop.incapacitated(enemy)) return true;
 			if (effectiveDamage >= 0 && enemy.isAlive() && physicalDelivery != DamageTag.Delivery.NONE
 					&& (!(enemy instanceof Hero) || Statistics.ankhsUsed == ankhsUsedBeforeHit)) {
 				MeditationEncounter.onAttackHit(this, enemy,
@@ -1015,6 +1022,8 @@ public abstract class Char extends Actor {
     }
 
     private int heal(int h, boolean visual, boolean barrierOverflow) {
+        CoopParty party = CoopParty.active();
+        if (party != null && party.incapacitated(this)) return 0;
         if (isHealingBlocked()) return 0;
         float reduction = 0f;
         for (Buff buff : buffs()) {
@@ -1687,7 +1696,13 @@ public abstract class Char extends Actor {
 			damageTags = Arrays.copyOf(damageTags, damageTags.length + 1);
 			damageTags[damageTags.length - 1] = DamageTag.HERO_CAST;
 		}
-		damage(dmg, src, damageTags);
+        CoopParty party = CoopParty.active();
+        if (party != null && party.contains(caster)) {
+            final DamageTag[] castTags = damageTags;
+            party.combatStats().withHeroCast(caster, this, src, () -> damage(dmg, src, castTags));
+        } else {
+            damage(dmg, src, damageTags);
+        }
 	}
 
 	public void damage(int dmg, Object src, DamageTag... damageTags) {
@@ -1927,10 +1942,19 @@ public abstract class Char extends Actor {
 				}
 			}
 		}
-		if(hero!=null && hero.hasTalent(Talent.STATIC_LIGHT) && dmg>0
-				&& (src instanceof Wand && ((Wand)src).allowsHeroSpellTalents()
-				|| src instanceof WandOfWarding.Ward && ((WandOfWarding.Ward)src).allowsHeroSpellTalents())){
-			int lightturns = (int)(dmg*(0.025f+0.025f*hero.pointsInTalent(Talent.STATIC_LIGHT)));
+		Hero spellOwner=null;
+        CoopParty spellParty=CoopParty.active();
+        if(src instanceof Wand && ((Wand)src).allowsHeroSpellTalents())
+            spellOwner=spellParty==null?hero:spellParty.ownerOf((Wand)src);
+        else if(src instanceof WandOfWarding.Ward){
+            if(spellParty==null && ((WandOfWarding.Ward)src).allowsHeroSpellTalents())spellOwner=hero;
+            else if(spellParty!=null){
+                Char owner=((WandOfWarding.Ward)src).summonOwner();
+                if(spellParty.contains(owner))spellOwner=(Hero)owner;
+            }
+        }
+        if(spellOwner!=null && spellOwner.hasTalent(Talent.STATIC_LIGHT) && dmg>0){
+			int lightturns = (int)(dmg*(0.025f+0.025f*spellOwner.pointsInTalent(Talent.STATIC_LIGHT)));
 			if(lightturns>0){
 				Buff.affect(this, Paralysis.class,lightturns);
 			}
@@ -2015,7 +2039,7 @@ public abstract class Char extends Actor {
 		if (HP < 0) HP = 0;
 		if (trace != null) trace.combat("settled", diagnosticId(), src, requested, preShield, absorbed,
 				Math.max(0, hpBeforeDamage - HP), tags);
-		recordHealthLoss(hpBeforeDamage, src, hitLevel, hitCell);
+		recordHealthLoss(hpBeforeDamage, src, hitLevel, hitCell, Math.max(0, absorbed));
 
 		if (!isAlive()) {
 			dieFromCombat(src);
@@ -2220,7 +2244,13 @@ public abstract class Char extends Actor {
 	}
 
 	private void recordHealthLoss(int previousHP, Object source, Level hitLevel, int hitCell) {
+        recordHealthLoss(previousHP, source, hitLevel, hitCell, 0);
+    }
+
+    private void recordHealthLoss(int previousHP, Object source, Level hitLevel, int hitCell, int shieldAbsorbed) {
 		int lost = previousHP - Math.max(0, HP);
+        CoopParty coop = CoopParty.active();
+        if (coop != null) coop.combatStats().record(this, source, hitLevel, Math.max(0, lost), shieldAbsorbed);
 		if (previousHP > 0 && HP == 0) onLethalHealthLoss(source);
 		if (lost > 0) onHealthLost(hitLevel, hitCell, lost, source);
 	}
@@ -2319,14 +2349,22 @@ public abstract class Char extends Actor {
 					(com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.DeepSeekWhale) this)) return;
 		if (this instanceof Mob && com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale
 				.WhaleChallengeRun.protectDefeatedAlly((Mob) this)) return;
+		CoopParty party = CoopParty.active();
+		if (party != null && this instanceof Hero && party.contains(this)) {
+			party.defeat((Hero) this);
+			return;
+		}
 		AgentMinGameplayDiagnostics trace = AgentMinGameplayDiagnostics.current();
 		int traceId = diagnosticId();
 		if (trace != null && traceId > 0 && Actor.findById(traceId) == this) trace.death(traceId);
+		boolean bossReceipt = party != null && !rewardFree && CoopParty.isRewardBoss(this)
+				&& Actor.findById(id()) == this;
 		finalizingDeath = true;
 		try {
 			if (origin != null) notifyDeathListeners(src, origin);
 			if (rewardFree) destroyForRewardFreeDeath();
 			else destroy();
+			if (bossReceipt && Actor.findById(id()) != this) party.bossDefeated(id(), pos);
 			if (src != Chasm.class && sprite != null) {
 				sprite.die();
 				if (chasmVisuals && !flying && Dungeon.level != null && sprite instanceof MobSprite
@@ -2613,7 +2651,7 @@ public abstract class Char extends Actor {
 		if (WarCommander.protects(this) || MeditationEncounter.preventMovement(this)) return;
 
 		if (travelling && Dungeon.level.adjacent( step, pos ) && buff( Vertigo.class ) != null) {
-			boolean animateStep = animateVertigoStep();
+			boolean animateStep = sprite != null && animateVertigoStep();
 			if (animateStep) sprite.interruptMotion();
 			int newPos = pos + PathFinder.NEIGHBOURS8[Random.Int( 8 )];
 			if (!(Dungeon.level.passable[newPos] || Dungeon.level.avoid[newPos])
@@ -2635,7 +2673,7 @@ public abstract class Char extends Actor {
 		int oldPos = pos;
 		pos = step;
 		
-		if (this != hero) {
+		if (this != hero && sprite != null) {
 			sprite.visible = Dungeon.level.heroFOV[pos];
 		}
 		

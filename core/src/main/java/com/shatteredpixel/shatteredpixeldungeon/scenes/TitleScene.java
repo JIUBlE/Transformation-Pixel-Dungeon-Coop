@@ -48,6 +48,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TitleBackground;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndCoop;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndSettings;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndVictoryCongrats;
 import com.watabou.glwrap.Blending;
@@ -74,6 +75,7 @@ public class TitleScene extends PixelScene {
 	private Image signs;
 
 	private StyledButton btnPlay;
+	private StyledButton btnCoop;
 	private StyledButton btnSeed;
 	private StyledButton btnSupport;
 	private StyledButton btnRankings;
@@ -177,6 +179,19 @@ public class TitleScene extends PixelScene {
 		btnPlay.agentMinControlId("menu.play");
 		add(btnPlay);
 
+        btnCoop = new StyledButton(GREY_TR, "双人联机", 8) {
+            @Override protected void onClick() {
+                TitleScene.this.addToFront(new com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions("双人联机", "使用正式原版引擎联机，或进入旧版独立试炼。", "原版地牢联机（开发版）", "旧版试炼"){
+                    @Override protected void onSelect(int index){
+                        if(index==0)new com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeConnect().open();
+                        else TitleScene.this.addToFront(new WndCoop());
+                    }
+                });
+            }
+        };
+        btnCoop.agentMinControlId("menu.coop");
+        add(btnCoop);
+
 		btnSeed = new StyledButton(GREY_TR,Messages.get(this, "seedfind")){
 			@Override
 			protected void onClick() {
@@ -245,10 +260,11 @@ public class TitleScene extends PixelScene {
 		float buttonAreaWidth = landscape() ? PixelScene.MIN_WIDTH_L-6 : PixelScene.MIN_WIDTH_P-2;
 		float btnAreaLeft = insets.left + (w - buttonAreaWidth) / 2f;
 		if (landscape()) {
-			btnPlay.setRect(btnAreaLeft, insets.top + topRegion+GAP, (buttonAreaWidth/2)-1, BTN_HEIGHT);
-			align(btnPlay);
-			btnSeed.setRect(btnPlay.right()+2, btnPlay.top(), btnPlay.width(), BTN_HEIGHT);
 			float thirdWidth = (buttonAreaWidth - 4) / 3f;
+            btnPlay.setRect(btnAreaLeft, insets.top + topRegion+GAP, thirdWidth, BTN_HEIGHT);
+            align(btnPlay);
+            btnCoop.setRect(btnPlay.right()+2, btnPlay.top(), thirdWidth, BTN_HEIGHT);
+            btnSeed.setRect(btnCoop.right()+2, btnPlay.top(), thirdWidth, BTN_HEIGHT);
 			btnSupport.setRect(btnPlay.left(), btnPlay.bottom()+GAP, thirdWidth, BTN_HEIGHT);
 			btnRankings.setRect(btnSupport.right()+2, btnSupport.top(), thirdWidth, BTN_HEIGHT);
 			btnJournal.setRect(btnRankings.right()+2, btnSupport.top(), thirdWidth, BTN_HEIGHT);
@@ -256,18 +272,20 @@ public class TitleScene extends PixelScene {
 			btnChanges.setRect(btnRankings.left(), btnSettings.top(), thirdWidth, BTN_HEIGHT);
 			btnAbout.setRect(btnJournal.left(), btnSettings.top(), thirdWidth, BTN_HEIGHT);
 		} else {
-			btnPlay.setRect(title.x, insets.top + topRegion+GAP, title.width(), BTN_HEIGHT);
-			align(btnPlay);
-			btnSeed.setRect(btnPlay.left(), btnPlay.bottom()+GAP, (btnPlay.width()/2)-1, BTN_HEIGHT);
+			float halfWidth = (title.width()-2)/2;
+            btnPlay.setRect(title.x, insets.top + topRegion+GAP, halfWidth, BTN_HEIGHT);
+            align(btnPlay);
+            btnCoop.setRect(btnPlay.right()+2, btnPlay.top(), halfWidth, BTN_HEIGHT);
+            btnSeed.setRect(btnPlay.left(), btnPlay.bottom()+GAP, halfWidth, BTN_HEIGHT);
 			btnSupport.setRect(btnSeed.right()+2, btnSeed.top(), btnSeed.width(), BTN_HEIGHT);
-			btnRankings.setRect(btnPlay.left(), btnSupport.bottom()+ GAP, (btnPlay.width()/2)-1, BTN_HEIGHT);
+			btnRankings.setRect(btnPlay.left(), btnSupport.bottom()+ GAP, halfWidth, BTN_HEIGHT);
 			btnJournal.setRect(btnRankings.right()+2, btnRankings.top(), btnRankings.width(), BTN_HEIGHT);
 			/*btnNews.setRect(btnRankings.left(), btnRankings.bottom()+ GAP, btnRankings.width(), BTN_HEIGHT);
 
 			 */
 			btnChanges.setRect(btnRankings.left(), btnRankings.bottom()+ GAP, btnRankings.width(), BTN_HEIGHT);
 			btnSettings.setRect(btnChanges.right()+2, btnRankings.bottom()+ GAP, btnRankings.width(), BTN_HEIGHT);
-			btnAbout.setRect(btnRankings.left(), btnChanges.bottom()+ GAP,  title.width(), BTN_HEIGHT);
+			btnAbout.setRect(btnRankings.left(), btnChanges.bottom()+ GAP, title.width(), BTN_HEIGHT);
 		}
 
 		version = new BitmapText( "v" + Game.version, pixelFont);
@@ -344,6 +362,7 @@ public class TitleScene extends PixelScene {
 		//signs.am = alpha; handles this itself
 
 		btnPlay.enable(alpha != 0);
+		btnCoop.enable(alpha != 0);
 		btnSeed.enable(alpha != 0);
 		btnSupport.enable(alpha != 0);
 		btnRankings.enable(alpha != 0);
@@ -354,6 +373,7 @@ public class TitleScene extends PixelScene {
 		btnAbout.enable(alpha != 0);
 
 		btnPlay.alpha(alpha);
+		btnCoop.alpha(alpha);
 		btnSeed.alpha(alpha);
 		btnSupport.alpha(alpha);
 		btnRankings.alpha(alpha);

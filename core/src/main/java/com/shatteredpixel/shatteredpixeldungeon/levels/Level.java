@@ -35,6 +35,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.BlacksmithWebAnchor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
@@ -1057,6 +1058,20 @@ public abstract class Level implements Bundlable {
 		return true;
 	}
 
+    /** Known floor-local effects are not carried to another cooperative map.
+     * Stasis and time manipulation are excluded at the cooperative gate for now. */
+    public static void beforeCoopTransition(Hero h) {
+        if (h == null) throw new IllegalArgumentException("hero");
+        Talent.WarriorFoodImmunity immunity = h.buff(Talent.WarriorFoodImmunity.class);
+        if (immunity != null) immunity.detach();
+        ScrollOfChallenge.ChallengeArena arena = h.buff(ScrollOfChallenge.ChallengeArena.class);
+        if (arena != null) arena.detach();
+        Challenge.DuelParticipant duel = h.buff(Challenge.DuelParticipant.class);
+        if (duel != null) duel.detach();
+        Awareness awareness = h.buff(Awareness.class);
+        if (awareness != null) awareness.detach();
+    }
+
 	//some buff effects have special logic or are cancelled from the hero before transitioning levels
 	public static void beforeTransition(){
 
@@ -1096,20 +1111,23 @@ public abstract class Level implements Bundlable {
 	public void seal(){
 		if (!locked) {
 			locked = true;
-			Buff.affect(Dungeon.hero, LockedFloor.class);
+			if (CoopParty.active() != null) CoopParty.active().lockMembers(true);
+            else Buff.affect(Dungeon.hero, LockedFloor.class);
 		}
 	}
 	public void reseal(){
 		if (!locked) {
 			locked = true;
-			Buff.affect(Dungeon.hero, LockedFloor.class);
+			if (CoopParty.active() != null) CoopParty.active().lockMembers(true);
+            else Buff.affect(Dungeon.hero, LockedFloor.class);
 		}
 	}
 
 	public void unseal(){
 		if (locked) {
 			locked = false;
-			if (Dungeon.hero.buff(LockedFloor.class) != null){
+			if (CoopParty.active() != null) CoopParty.active().lockMembers(false);
+            else if (Dungeon.hero.buff(LockedFloor.class) != null){
 				Dungeon.hero.buff(LockedFloor.class).detach();
 			}
 		}
@@ -1117,7 +1135,8 @@ public abstract class Level implements Bundlable {
 	public void reunseal(){
 		if (locked) {
 			locked = false;
-			if (Dungeon.hero.buff(LockedFloor.class) != null){
+			if (CoopParty.active() != null) CoopParty.active().lockMembers(false);
+            else if (Dungeon.hero.buff(LockedFloor.class) != null){
 				Dungeon.hero.buff(LockedFloor.class).detach();
 			}
 		}
@@ -1212,6 +1231,11 @@ public abstract class Level implements Bundlable {
 	}
 
 	private MobSpawner respawner;
+
+    /** The checkpoint owns the native spawner's saved deadline. Do not reset it on rejoin. */
+    public void registerCoopRestoredRespawner() {
+        if(respawner!=null)Actor.add(respawner);
+    }
 
 	public Actor addRespawner() {
 		if (respawner == null){
@@ -1591,6 +1615,19 @@ public abstract class Level implements Bundlable {
 				&& terrain == Terrain.WATER;
 	}
 	
+    /** A native drop is authoritative even when no rendering sprite exists. */
+    public Heap dropAndAnimate(Item item, int cell) {
+        Heap heap = drop(item, cell);
+        if (heap.sprite != null) heap.sprite.drop();
+        return heap;
+    }
+
+    public Heap dropAndAnimate(Item item, int cell, int from) {
+        Heap heap = drop(item, cell);
+        if (heap.sprite != null) heap.sprite.drop(from);
+        return heap;
+    }
+
 	public Heap drop( Item item, int cell ) {
 
 		if (item == null || Challenges.isItemBlocked(item)){
@@ -2170,7 +2207,7 @@ public abstract class Level implements Bundlable {
 				}
 				viewDist *= 1f + 0.25f*((Hero) c).pointsInTalent(Talent.FARSIGHT);
 				viewDist *= 1f-0.2f*((Hero) c).pointsNegative(Talent.SHORTSIGHTED);
-				viewDist *= EyeOfNewt.visionRangeMultiplier();
+				viewDist *= EyeOfNewt.visionRangeMultiplier((Hero)c);
 				if(c.buff(RogueBoss.BLiness.class)!=null){
 					viewDist = 2;
 					if(Dungeon.isChallenged(Challenges.DARKNESS) && c.buff(Light.class)==null){
@@ -2203,9 +2240,11 @@ public abstract class Level implements Bundlable {
 		}
 		int currentViewDistance = castNativeDirectSight(c, c.pos, minimum, fieldOfView);
 
+		CoopParty party = CoopParty.active();
+		boolean playerObserver = c == Dungeon.hero || party != null && party.contains(c);
 		int sense = 1;
 		//Currently only the hero can get mind vision
-		if (c.isAlive() && c == Dungeon.hero) {
+		if (c.isAlive() && playerObserver) {
 			for (Buff b : c.buffs( MindVision.class )) {
 				sense = Math.max( ((MindVision)b).distance, sense );
 			}
@@ -2257,21 +2296,28 @@ public abstract class Level implements Bundlable {
 		}
 
 		//Currently only the hero can get mind vision or awareness
-		if (c.isAlive() && c == Dungeon.hero) {
+		if (c.isAlive() && playerObserver) {
 
-			if (heroMindFov == null || heroMindFov.length != length()){
-				heroMindFov = new boolean[length];
+			Hero observer = (Hero)c;
+			boolean[] personalMindFov;
+			if (c == Dungeon.hero) {
+				if (heroMindFov == null || heroMindFov.length != length()){
+					heroMindFov = new boolean[length];
+				} else {
+					BArray.setFalse(heroMindFov);
+				}
+				personalMindFov = heroMindFov;
 			} else {
-				BArray.setFalse(heroMindFov);
+				personalMindFov = new boolean[length];
 			}
 
-			Dungeon.hero.mindVisionEnemies.clear();
+			observer.mindVisionEnemies.clear();
 			if (c.hasBuffOfType(MindVision.class)) {
 				for (Mob mob : mobs) {
 					if (mob instanceof Mimic && mob.alignment == Char.Alignment.NEUTRAL&& ((Mimic) mob).stealthy()){
 						continue;
 					}
-					markNeighbourhood(heroMindFov, mob.pos);
+					markNeighbourhood(personalMindFov, mob.pos);
 				}
 			} else {
 
@@ -2282,10 +2328,10 @@ public abstract class Level implements Bundlable {
 				if (c.buff(DivineSense.DivineSenseTracker.class) != null){
 					mindVisRange = 4+4*((Hero) c).pointsInTalent(Talent.DIVINE_SENSE);
 				}
-				mindVisRange = Math.max(mindVisRange, EyeOfNewt.mindVisionRange());
+				mindVisRange = Math.max(mindVisRange, EyeOfNewt.mindVisionRange(observer));
 
 				//power of many's life link spell allows allies to get divine sense
-				Char ally = PowerOfMany.getPoweredAlly();
+				Char ally = c == Dungeon.hero ? PowerOfMany.getPoweredAlly() : null;
 				if (ally != null && ally.buff(DivineSense.DivineSenseTracker.class) == null){
 					ally = null;
 				}
@@ -2300,7 +2346,7 @@ public abstract class Level implements Bundlable {
 							continue;
 						}
 						if (!fieldOfView[p] && (distance(c.pos, p) <= mindVisRange || (ally != null && distance(ally.pos, p) <= mindVisRange))) {
-							markNeighbourhood(heroMindFov, p);
+							markNeighbourhood(personalMindFov, p);
 						}
 					}
 				}
@@ -2308,7 +2354,7 @@ public abstract class Level implements Bundlable {
 
 			if (c.buff( Awareness.class ) != null) {
 				for (Heap heap : heaps.valueList()) {
-					markNeighbourhood(heroMindFov, heap.pos);
+					markNeighbourhood(personalMindFov, heap.pos);
 				}
 			}
 
@@ -2320,19 +2366,29 @@ public abstract class Level implements Bundlable {
 				int p = ch.pos;
 				if (p < 0 || p >= length()) continue;
 				if (a instanceof TwinDemonEyes.TwinEyeAwareness) {
-					heroMindFov[p] = true;
+					personalMindFov[p] = true;
 				} else {
-					markNeighbourhood(heroMindFov, p);
+					markNeighbourhood(personalMindFov, p);
 				}
 			}
 
 			for (TalismanOfForesight.HeapAwareness h : c.buffs(TalismanOfForesight.HeapAwareness.class)){
 				if (Dungeon.depth != h.depth || Dungeon.branch != h.branch) continue;
-				markNeighbourhood(heroMindFov, h.pos);
+				markNeighbourhood(personalMindFov, h.pos);
 			}
 
 			boolean[] primordialSight = null;
 			for (Mob m : mobs){
+				if (party != null && m instanceof WandOfWarding.Ward) {
+                    WandOfWarding.Ward ward=(WandOfWarding.Ward)m;
+                    if(ward.summonOwner()==c && ward.isAlive() && insideMap(ward.pos)){
+                        boolean[] wardSight=new boolean[length()];
+                        updateNativeFieldOfView(ward,wardSight);
+                        BArray.or(personalMindFov,wardSight,personalMindFov);
+                    }
+                    continue;
+                }
+                if (c != Dungeon.hero) continue;
 				if (!m.isAlive() || m.pos < 0 || m.pos >= length()) {
 					continue;
 				}
@@ -2341,7 +2397,7 @@ public abstract class Level implements Bundlable {
 						// Use the donor's real LOS, not its reciprocal troop AI cache.
 						if (primordialSight == null) primordialSight = new boolean[length()];
 						updateNativeFieldOfView(m, primordialSight);
-						BArray.or(heroMindFov, primordialSight, heroMindFov);
+						BArray.or(personalMindFov, primordialSight, personalMindFov);
 					}
 				} else if (m instanceof WandOfWarding.Ward
 						|| m instanceof WandOfRegrowth.Lotus
@@ -2358,14 +2414,14 @@ public abstract class Level implements Bundlable {
 					} else if (needsFieldOfView) {
 						updateFieldOfView(m, m.fieldOfView);
 					}
-					BArray.or(heroMindFov, m.fieldOfView, heroMindFov);
+					BArray.or(personalMindFov, m.fieldOfView, personalMindFov);
 				}else if((m instanceof InstructionTool.Drone && Dungeon.droneVison) || m instanceof SlimeMucus){
-					if(m.pos >= 0 && m.pos < length())heroMindFov[m.pos]=true;
+					if(m.pos >= 0 && m.pos < length())personalMindFov[m.pos]=true;
 
 				}
 			}
 
-			if (Dungeon.droneVison && c instanceof Hero
+			if (c == Dungeon.hero && Dungeon.droneVison && c instanceof Hero
 					&& ((Hero) c).subClass.is(HeroSubClass.AU400)
 					&& ((Hero) c).hasTalent(Talent.HELLO_WORLD)) {
 				int points = ((Hero) c).pointsInTalent(Talent.HELLO_WORLD);
@@ -2384,13 +2440,13 @@ public abstract class Level implements Bundlable {
 					} finally {
 						m.viewDistance = oldViewDistance;
 					}
-					BArray.or(heroMindFov, m.fieldOfView, heroMindFov);
+					BArray.or(personalMindFov, m.fieldOfView, personalMindFov);
 				}
 			}
 
 			for (RevealedArea a : c.buffs(RevealedArea.class)){
 				if (Dungeon.depth != a.depth || Dungeon.branch != a.branch) continue;
-				markNeighbourhood(heroMindFov, a.pos);
+				markNeighbourhood(personalMindFov, a.pos);
 			}
 
 			//set mind vision chars
@@ -2398,17 +2454,17 @@ public abstract class Level implements Bundlable {
 				if (mob.pos < 0 || mob.pos >= length()) {
 					continue;
 				}
-				if (heroMindFov[mob.pos] && !fieldOfView[mob.pos]){
-					Dungeon.hero.mindVisionEnemies.add(mob);
+				if (personalMindFov[mob.pos] && !fieldOfView[mob.pos]){
+					observer.mindVisionEnemies.add(mob);
 				}
 			}
 
-			BArray.or(heroMindFov, fieldOfView, fieldOfView);
+			BArray.or(personalMindFov, fieldOfView, fieldOfView);
 
 		}
 
-		if (c == Dungeon.hero) {
-			if (this instanceof TowerBossLevel) {
+		if (playerObserver) {
+			if (c == Dungeon.hero && this instanceof TowerBossLevel) {
 				int objective = ((TowerBossLevel) this).warEyeObjectiveCell();
 				if (objective >= 0) fieldOfView[objective] = true;
 			}

@@ -26,6 +26,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barkskin;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
@@ -76,12 +78,16 @@ public abstract class Plant implements Bundlable {
 			((Hero) ch).interrupt();
 		}
 
-		if (Dungeon.level.heroFOV[pos] && Dungeon.hero.hasTalent(Talent.NATURES_AID)){
-			// 3/5 turns based on talent points spent
-			Barkskin.conditionallyAppend(Dungeon.hero, 2, 1 + 2*(Dungeon.hero.pointsInTalent(Talent.NATURES_AID)));
-		}
-
-		wither();
+		CoopParty party=CoopParty.active();
+        Hero[] observers=party==null?new Hero[]{Dungeon.hero}:party.heroes();
+        for(Hero observer:observers){
+            if(observer==null)continue;
+            boolean[] fov=party==null?Dungeon.level.heroFOV:observer.fieldOfView;
+            if(observer.isAlive()&&fov!=null&&fov[pos]&&observer.hasTalent(Talent.NATURES_AID))
+                Barkskin.conditionallyAppend(observer,2,1+2*observer.pointsInTalent(Talent.NATURES_AID));
+        }
+        if(party==null)wither();
+        else wither(ch);
 		activate( ch );
 		Bestiary.setSeen(getClass());
 		Bestiary.countEncounter(getClass());
@@ -89,10 +95,12 @@ public abstract class Plant implements Bundlable {
 	
 	public abstract void activate( Char ch );
 	
-	public void wither() {
+	public void wither() { wither(null); }
+
+    public void wither(Char source) {
 		Dungeon.level.uproot( pos );
 
-		if (Dungeon.level.heroFOV[pos]) {
+		if (com.watabou.noosa.Game.instance!=null&&com.watabou.noosa.Game.scene() instanceof GameScene&&Dungeon.level.heroFOV[pos]) {
 			CellEmitter.get( pos ).burst( LeafParticle.GENERAL, 6 );
 		}
 
@@ -105,15 +113,19 @@ public abstract class Plant implements Bundlable {
 				}
 			}
 		}
-		if(Dungeon.hero.pointsInTalent(Talent.SEED_RECYCLING)>Random.Int(5)){
+		CoopParty party=CoopParty.active();
+        Hero talentOwner=party==null?Dungeon.hero:party.contains(source)?(Hero)source:null;
+        if(talentOwner!=null&&talentOwner.pointsInTalent(Talent.SEED_RECYCLING)>Random.Int(5)){
 			if (seedClass != null && seedClass != Rotberry.Seed.class) {
-				Dungeon.level.drop(Reflection.newInstance(seedClass), pos).sprite.drop();
+				Heap heap=Dungeon.level.drop(Reflection.newInstance(seedClass),pos);
+                if(heap.sprite!=null)heap.sprite.drop();
 			}
 		}
 
 		if (Random.Float() < seedChance){
 			if (seedClass != null && seedClass != Rotberry.Seed.class) {
-				Dungeon.level.drop(Reflection.newInstance(seedClass), pos).sprite.drop();
+				Heap heap=Dungeon.level.drop(Reflection.newInstance(seedClass),pos);
+                if(heap.sprite!=null)heap.sprite.drop();
 			}
 		}
 		

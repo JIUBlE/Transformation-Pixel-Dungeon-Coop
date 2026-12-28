@@ -88,7 +88,7 @@ public abstract class Key extends Item {
 	}
 
 	protected final void queueSupportPrompt(Hero hero) {
-		if (SPDSettings.supportNagged()) return;
+		if (SPDSettings.supportNagged() || com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) return;
 		try {
 			Dungeon.saveAll();
 			GameScene.showOnRenderThread(() -> Dungeon.hero == hero && hero.isAlive() && !SPDSettings.supportNagged()
@@ -106,7 +106,7 @@ public abstract class Key extends Item {
 		WndJournal.last_index = 0;
 		Notes.add(this);
 		Sample.INSTANCE.play( Assets.Sounds.ITEM );
-		hero.spendAndNext(pickupDelay());
+		hero.spendAndNext(pickupDelay(hero));
 		GameScene.updateKeyDisplay();
 		if (hero.buff(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey.KeyReplacementTracker.class) != null){
 			hero.buff(SkeletonKey.KeyReplacementTracker.class).processExcessKeys();

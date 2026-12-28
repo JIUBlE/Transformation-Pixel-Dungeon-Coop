@@ -25,6 +25,8 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -56,6 +58,7 @@ import java.util.LinkedHashMap;
 public class Ring extends KindofMisc {
 
 	protected Buff buff;
+    private transient Bundle savedCoopBuff;
 	protected Class<? extends RingBuff> buffClass;
 
 	private static final LinkedHashMap<String, Integer> gems = new LinkedHashMap<String, Integer>() {
@@ -149,6 +152,10 @@ public class Ring extends KindofMisc {
 		}
 		buff = buff();
 		buff.attachTo( ch );
+        if(savedCoopBuff!=null){
+            if(Actor.all().contains(buff))throw new IllegalStateException("Late cooperative ring timer restore");
+            buff.restoreFromBundle(savedCoopBuff);savedCoopBuff=null;
+        }
 	}
 
 	@Override
@@ -345,12 +352,16 @@ public class Ring extends KindofMisc {
 	public void storeInBundle( Bundle bundle ) {
 		super.storeInBundle( bundle );
 		bundle.put( LEVELS_TO_ID, levelsToID );
+        if(CoopParty.active()!=null&&buff!=null&&Actor.all().contains(buff)){
+            Bundle timer=new Bundle();buff.storeInBundle(timer);bundle.put("coop_buff",timer);
+        }
 	}
 
 	@Override
 	public void restoreFromBundle( Bundle bundle ) {
 		super.restoreFromBundle( bundle );
 		levelsToID = bundle.getFloat( LEVELS_TO_ID );
+        savedCoopBuff=bundle.contains("coop_buff")?bundle.getBundle("coop_buff"):null;
 	}
 
 	public void onHeroGainExp( float levelPercent, Hero hero ){
@@ -375,7 +386,7 @@ public class Ring extends KindofMisc {
 	@Override
 	public int buffedLvl() {
 		int lvl = super.buffedLvl();
-		Hero currentHero = hero;
+		Hero currentHero = effectOwner();
 		if (currentHero == null) {
 			return lvl;
 		}
@@ -417,7 +428,7 @@ public class Ring extends KindofMisc {
 				&& spiritForm.ring().buffClass == type){
 			bonus += spiritForm.ring().soloBonus();
 		}
-		Hero currentHero = hero;
+		Hero currentHero = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() == null ? hero : target instanceof Hero ? (Hero) target : null;
         if(currentHero != null && currentHero.hasTalent(Talent.RING_BOND) && currentHero.heroClass != HeroClass.PRINCESS && bonus>soloBonus){
             bonus += currentHero.pointsInTalent(Talent.RING_BOND);
         }
@@ -425,6 +436,7 @@ public class Ring extends KindofMisc {
 	}
 
 	public static int getBuffedBonus(Char target, Class<?extends RingBuff> type){
+        Hero hero = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() == null ? Dungeon.hero : target instanceof Hero ? (Hero)target : null;
 		if (target.buff(MagicImmune.class) != null) return 0;
 		int bonus = 0;
         int soloBonus = 0;
@@ -448,6 +460,7 @@ public class Ring extends KindofMisc {
 
 	//just used for ring descriptions
 	public int soloBonus(){
+        Hero hero = effectOwner();
 		if (cursed){
 			if(hero!=null && hero.pointsNegative(Talent.MAL_CURSE)>0){
 				return Math.min( 0, Ring.this.level()-2-hero.pointsNegative(Talent.MAL_CURSE) );

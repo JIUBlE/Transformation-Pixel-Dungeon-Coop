@@ -59,18 +59,19 @@ public abstract class DamageWand extends Wand{
 
 	public int damageRoll(){
 		int damage = damageRoll(buffedLvl());
-		return nonHeroCast() ? damage : Talent.onWandDamage(this, null, damage);
+		return nonHeroCast() ? damage : Talent.onWandDamage(heroCaster(),this, null, damage);
 	}
 
 	public int damageRoll(Char target){
 		int damage = damageRoll(buffedLvl());
-		return nonHeroCast() ? damage : Talent.onWandDamage(this, target, damage);
+		return nonHeroCast() ? damage : Talent.onWandDamage(heroCaster(),this, target, damage);
 	}
 
 	public int damageRoll(int lvl){
 		if (nonHeroCast()) return Random.NormalIntRange(min(lvl), max(lvl));
-		int dmg = Hero.heroDamageIntRange(min(lvl), max(lvl));
-		WandEmpower emp = hero.buff(WandEmpower.class);
+		Hero owner = heroCaster();
+        int dmg = Hero.heroDamageIntRange(owner,min(lvl), max(lvl));
+		WandEmpower emp = owner.buff(WandEmpower.class);
 		if (emp != null){
 			dmg += emp.dmgBoost;
 			emp.left--;
@@ -79,7 +80,7 @@ public abstract class DamageWand extends Wand{
 			}
 			Sample.INSTANCE.play(Assets.Sounds.HIT_STRONG, 0.75f, 1.2f);
 		}
-        MagicFeather feather = Dungeon.hero.belongings.getItem(MagicFeather.class);
+        MagicFeather feather = owner.belongings.getItem(MagicFeather.class);
         if (feather != null) {
             dmg=(int)(dmg*(1f+0.075f*(1+feather.buffedLvl())));
         }

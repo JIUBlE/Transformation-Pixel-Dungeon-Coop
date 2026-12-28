@@ -51,3 +51,110 @@ tasks.register('verifyMessageEncoding') {
 tasks.named('compileJava') { dependsOn 'verifyMessageEncoding' }
 tasks.named('processResources') { dependsOn 'verifyMessageEncoding' }
 tasks.named('check') { dependsOn 'verifyMessageEncoding' }
+
+// Local native authority entry point. This is intentionally a separate
+// process from the graphical client and from every other native room.
+tasks.register('runCoopNativeServer', JavaExec) {
+    group = 'application'
+    description = '启动仅本机可连接的双人原版 Java 权威房间。'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer'
+    workingDir = rootProject.projectDir
+    args([
+            rootProject.file('core/src/main/assets').absolutePath,
+            project.findProperty('coopRoom') ?: layout.buildDirectory.dir('coop-native-room').get().asFile.absolutePath,
+            project.findProperty('coopPort') ?: '27182',
+            project.findProperty('coopSeed') ?: '123456789',
+            project.findProperty('coopHero0') ?: 'WARRIOR',
+            project.findProperty('coopHero1') ?: 'MAGE'
+    ])
+    // Tokens are inherited from the calling process's environment.
+}
+
+// Repeat native network and projection checks on the developer's local Gradle environment.
+['CoopNativeNetworkSmoke':'services.coop', 'CoopNativeProjectionSmoke':'scenes', 'CoopWandNetworkSmoke':'services.coop', 'CoopWandSupportNetworkSmoke':'services.coop', 'CoopWandFireNetworkSmoke':'services.coop', 'CoopWandBlastNetworkSmoke':'services.coop'].each { smoke, pkg ->
+    tasks.register("run${smoke}", JavaExec) {
+        group = 'verification'
+        dependsOn testClasses
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = "com.shatteredpixel.shatteredpixeldungeon.${pkg}.${smoke}"
+        workingDir = rootProject.projectDir
+    }
+}
+
+tasks.register('runCoopNativeRestartSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeRestartSmoke'
+    workingDir = rootProject.projectDir
+}
+
+tasks.register('runCoopRoomPersistenceSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['ordinary', 'ring', 'rescue', 'shop', 'wand', 'corrosion', 'fireblast', 'cursedfire', 'blastwave', 'warding', 'earth'].each { scenario ->
+            def room = java.nio.file.Files.createTempDirectory("tpd-persistence-${scenario}-").toFile()
+            try {
+                ['write', 'read'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRoomPersistenceSmoke'
+                        workingDir = rootProject.projectDir
+                        args phase, room.absolutePath, scenario
+                        systemProperty 'file.encoding', 'UTF-8'
+                    }
+                }
+            } finally {
+                delete room
+            }
+        }
+    }
+}
+
+// Native wand authority checks for both authenticated player slots.
+tasks.register('runCoopWandSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
+    }
+}
+
+// Advanced native wand effects, separate JVM for each generated-room fixture.
+tasks.register('runCoopWandAreaSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            ['transfusion','transfusion_down','lightning','disintegration','corrosion','fireblast','firemix','fireinventory','firedown','firetalent','cursedfire','cursedmix','curseddown','blastwave','blastguard','damageowner','corruption','warding','wardvision','earth'].each { scenario ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, scenario
+                    systemProperty 'file.encoding', 'UTF-8'
+                }
+            }
+        }
+    }
+}
+
+// Exercise the distinct cursed-fire mode over two real TCP connections.
+tasks.register('runCoopWandCursedNetworkSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopWandFireNetworkSmoke'
+    workingDir = rootProject.projectDir
+    args 'cursed'
+}

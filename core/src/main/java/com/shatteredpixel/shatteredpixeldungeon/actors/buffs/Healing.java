@@ -77,7 +77,11 @@ public class Healing extends Buff {
 				Math.round(healingLeft * percentHealPerTick) + flatHealPerTick,
 				healingLeft);
 		if (bloodVialLimitingLevel != -1){
-			int limit = bloodVialLimitingLevel == LEGACY_DYNAMIC_VIAL_LIMIT
+			int limit;
+            if (target instanceof Hero && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) {
+                int level = bloodVialLimitingLevel == LEGACY_DYNAMIC_VIAL_LIMIT ? VialOfBlood.bloodVialLevel((Hero)target) : bloodVialLimitingLevel;
+                limit = VialOfBlood.maxHealPerTurn(level, target.HT);
+            } else limit = bloodVialLimitingLevel == LEGACY_DYNAMIC_VIAL_LIMIT
 					? VialOfBlood.maxHealPerTurn()
 					: VialOfBlood.maxHealPerTurn(bloodVialLimitingLevel);
 			heal = Math.min(heal, limit);
@@ -95,9 +99,10 @@ public class Healing extends Buff {
 	}
 
 	public void applyVialEffect(){
-		bloodVialLimitingLevel = VialOfBlood.bloodVialLevel();
+		bloodVialLimitingLevel = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null
+                && target instanceof Hero ? VialOfBlood.bloodVialLevel((Hero)target) : VialOfBlood.bloodVialLevel();
 		if (bloodVialLimitingLevel != -1){
-			int boostedSource = Math.round(latestHealingSource * VialOfBlood.totalHealMultiplier());
+			int boostedSource = Math.round(latestHealingSource * VialOfBlood.totalHealMultiplier(bloodVialLimitingLevel));
 			healingLeft = Math.max(healingLeft, boostedSource);
 		}
 	}

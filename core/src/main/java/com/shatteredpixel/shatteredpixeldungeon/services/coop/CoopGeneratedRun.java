@@ -1,0 +1,221 @@
+package com.shatteredpixel.shatteredpixeldungeon.services.coop;
+
+import com.badlogic.gdx.Gdx;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
+import com.shatteredpixel.shatteredpixeldungeon.QuickSlot;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.watabou.utils.Bundle;
+import com.watabou.utils.Random;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.TreeMap;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopFloorDriver;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroRandomizer;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
+import java.util.HashMap;
+import java.util.Map;
+import com.watabou.utils.PathFinder;
+
+/** Local mainline run, with real seeded floors and independent character creation.
+ * Restricted class selection until every class's global effects are ported. */
+public final class CoopGeneratedRun implements AutoCloseable {
+    public Level floor;
+    public final CoopParty party;
+    public CoopFloorDriver driver;
+    private final Map<Integer, Level> visitedFloors = new HashMap<>();
+    private boolean failed;
+
+    private CoopGeneratedRun(Level floor, CoopParty party) {
+        this.floor = floor;
+        this.party = party;
+        visitedFloors.put(Dungeon.depth, floor);
+        this.driver = new CoopFloorDriver(party, this::transitionTo);
+    }
+
+    private CoopGeneratedRun(Level floor, CoopParty party,Map<Integer,Level> visited,Bundle saved){
+        this.floor=floor;this.party=party;visitedFloors.putAll(visited);
+        this.driver=new CoopFloorDriver(party,this::transitionTo,saved);
+    }
+
+    private static Bundle slots(Hero h){
+        Bundle b=new Bundle();int[] indexes=new int[QuickSlot.SIZE];Arrays.fill(indexes,-1);
+        ArrayList<Item> items=new ArrayList<>();for(Item item:h.belongings)items.add(item);
+        for(int i=0;i<indexes.length;i++){
+            Item item=h.quickSlots().getItem(i);
+            if(item!=null&&!h.quickSlots().isPlaceholder(i)){
+                for(int j=0;j<items.size();j++)if(items.get(j)==item){indexes[i]=j;break;}
+                if(indexes[i]<0)throw new IllegalStateException("Unowned quickslot");
+                b.put("type_"+i,item.getClass().getName());
+            }
+        }
+        h.quickSlots().storePlaceholders(b);b.put("positions",indexes);return b;
+    }
+    private static void restoreSlots(Hero h,Bundle b){
+        QuickSlot quick=h.quickSlots();quick.reset();quick.restorePlaceholders(b);
+        int[] indexes=b.getIntArray("positions");ArrayList<Item> items=new ArrayList<>();for(Item item:h.belongings)items.add(item);
+        if(indexes==null||indexes.length!=QuickSlot.SIZE)throw new IllegalArgumentException("Invalid quickslot positions");
+        for(int i=0;i<indexes.length;i++)if(indexes[i]>=0){
+            if(indexes[i]>=items.size()||!items.get(indexes[i]).getClass().getName().equals(b.getString("type_"+i)))
+                throw new IllegalArgumentException("Quickslot item changed");
+            quick.setSlot(i,items.get(indexes[i]));
+        }
+    }
+    public Bundle checkpoint(){
+        if(failed||party!=CoopParty.active()||floor!=Dungeon.level||Dungeon.branch!=0||Actor.processing())
+            throw new IllegalStateException("Unsafe checkpoint boundary");
+        long random=Random.coopBaseState();
+        try {
+        Bundle root=new Bundle();root.put("format",1);root.put("rng",random);root.put("game",Dungeon.coopGameBundle());
+        Hero[] heroes=party.heroes();root.put("companion",heroes[1]);root.put("hp",new int[]{heroes[0].HP,heroes[1].HP});
+        root.put("quick0",slots(heroes[0]));root.put("quick1",slots(heroes[1]));
+        Bundle levels=new Bundle();
+        for(Map.Entry<Integer,Level> e:new TreeMap<>(visitedFloors).entrySet())levels.put(Integer.toString(e.getKey()),e.getValue());
+        root.put("levels",levels);root.put("party",party.checkpoint(visitedFloors));
+        root.put("driver",driver.checkpoint());root.put("schedule",Actor.coopSchedule());
+        return root;
+        }finally{
+            // Snapshot encoding must not consume live gameplay randomness.
+            Random.restoreCoopBase(random);
+        }
+    }
+    public static CoopGeneratedRun restore(Bundle root)throws IOException{
+        if(Gdx.app!=null||Gdx.files==null||Dungeon.hero!=null||Dungeon.level!=null||root.getInt("format")!=1)
+            throw new IOException("Invalid cooperative checkpoint format or JVM");
+        try{
+            Dungeon.restoreCoopGameBundle(root.getBundle("game"));
+            Hero companion=(Hero)root.get("companion");
+            if(Dungeon.hero==null||companion==null||!supported(Dungeon.hero.heroClass)||!supported(companion.heroClass)||Dungeon.branch!=0)
+                throw new IllegalArgumentException("Invalid restored heroes or branch");
+            companion.enableIndependentQuickSlots();
+            int[] hp=root.getIntArray("hp");
+            if(hp==null||hp.length!=2||hp[0]<0||hp[0]>Dungeon.hero.HT||hp[1]<0||hp[1]>companion.HT)
+                throw new IllegalArgumentException("Invalid restored HP");
+            // The single-player load penalty must not reapply on reconnect/restart.
+            Dungeon.hero.HP=hp[0];companion.HP=hp[1];
+            restoreSlots(Dungeon.hero,root.getBundle("quick0"));restoreSlots(companion,root.getBundle("quick1"));
+            int current=Dungeon.depth;
+            Bundle levels=root.getBundle("levels");Map<Integer,Level> visited=new HashMap<>();
+            for(String key:levels.getKeys()){
+                int depth=Integer.parseInt(key);
+                if(depth<1||depth>26)throw new IllegalArgumentException("Unexpected saved floor");
+                if(depth!=current){
+                    Dungeon.depth=depth;Level level=(Level)levels.get(key);
+                    if(level==null)throw new IllegalArgumentException("Missing retained floor");
+                    visited.put(depth,level);
+                }
+            }
+            // Decoding a Level restores global targeted-cell warnings. Current floor must be decoded last.
+            Dungeon.depth=current;Level level=(Level)levels.get(Integer.toString(current));
+            if(level==null)throw new IllegalArgumentException("Missing current floor");
+            visited.put(current,level);
+            Dungeon.installCoopRestoredLevel(level,companion);
+            CoopParty party=CoopParty.restoreCheckpoint(level,Dungeon.hero,companion,root.getBundle("party"),root.getBundle("schedule"),visited);
+            CoopGeneratedRun run=new CoopGeneratedRun(level,party,visited,root.getBundle("driver"));
+            if(!root.contains("rng"))throw new IllegalArgumentException("Missing saved RNG");
+            Random.restoreCoopBase(root.getLong("rng"));
+            return run;
+        }catch(RuntimeException|Error failure){
+            CoopParty p=CoopParty.active();if(p!=null)p.close();
+            Actor.clear();Dungeon.hero=null;Dungeon.level=null;
+            throw new IOException("Native cooperative checkpoint cannot be safely restored",failure);
+        }
+    }
+
+    public static CoopGeneratedRun start(long seed, HeroClass first, HeroClass second) {
+        if (Gdx.app != null || Gdx.files == null || Dungeon.hero != null || Dungeon.level != null)
+            throw new IllegalStateException("A fresh headless room is required");
+        if (!supported(first) || !supported(second))
+            throw new IllegalArgumentException("Only warrior and mage are currently enabled");
+        GamesInProgress.selectedClass = first;
+        Dungeon.seed = seed;
+        Dungeon.daily = Dungeon.dailyReplay = false;
+        Dungeon.customSeedText = "";
+        try {
+            Dungeon.init();
+            Random.initCoopBase();
+            // The content generation profile remains the primary's. Initial
+            // companion items do not consume a second global limited bag drop.
+            Hero companion = new Hero();
+            companion.enableIndependentQuickSlots();
+            companion.live();
+            HeroRandomizer.setupNewRun(companion, second);
+            second.initHero(companion);
+            Level floor = Dungeon.newLevel();
+            Dungeon.installCoopInitialLevel(floor);
+            companion.viewDistance = floor.viewDistance;
+            int spawn = spawnBeside(floor, Dungeon.hero.pos);
+            if (spawn < 0) throw new IllegalStateException("Generated entrance has no safe companion cell");
+            CoopParty party = CoopParty.attach(floor, Dungeon.hero, companion, spawn);
+            return new CoopGeneratedRun(floor, party);
+        } catch (RuntimeException | Error error) {
+            Actor.clear();
+            Dungeon.hero = null;
+            Dungeon.level = null;
+            throw error;
+        }
+    }
+
+    private void transitionTo(LevelTransition transition) {
+        if (failed || party != CoopParty.active() || Dungeon.branch != 0
+                || floor != Dungeon.level || transition != party.votedTransition())
+            throw new IllegalStateException("Invalid cooperative run transition");
+        final int nextDepth = transition.destDepth;
+        Level destination = visitedFloors.get(nextDepth);
+        try {
+            // Preserve floor-owned native objects and their local deadlines in
+            // this JVM. No legacy single-hero disk save is called.
+            party.leaveForTransition(transition);
+            Dungeon.depth = nextDepth;
+            Dungeon.branch = transition.destBranch;
+            if (destination == null) destination = Dungeon.newLevel();
+            LevelTransition arrival = null;
+            for (LevelTransition t : destination.transitions) {
+                if (t.type == transition.destType) { arrival = t; break; }
+            }
+            if (arrival == null) throw new IllegalStateException("No reciprocal destination stair at " + nextDepth);
+            final int pos = arrival.cell();
+            Dungeon.installCoopLevel(destination, pos);
+            int companionCell = pos;
+            if (party.bothActive()) {
+                companionCell = spawnBeside(destination, pos);
+                if (companionCell < 0) throw new IllegalStateException("No safe adjacent arrival");
+            }
+            party.arriveOnFloor(destination, companionCell);
+            floor = destination;
+            visitedFloors.put(nextDepth, destination);
+            driver = new CoopFloorDriver(party, this::transitionTo);
+        } catch (RuntimeException | Error failure) {
+            failed = true;
+            throw failure; // no retry of a partially completed native transition
+        }
+    }
+
+    private static boolean supported(HeroClass type) {
+        return type == HeroClass.WARRIOR || type == HeroClass.MAGE;
+    }
+
+    private static int spawnBeside(Level floor, int primary) {
+        for (int offset : PathFinder.NEIGHBOURS8) {
+            int cell = primary + offset;
+            if (floor.insideMap(cell) && floor.passable[cell] && !floor.pit[cell]
+                    && floor.traps.get(cell) == null && floor.getTransition(cell) == null
+                    && Actor.findChar(cell) == null) return cell;
+        }
+        return -1; // don't silently place a hero in a remote room or on unsafe terrain
+    }
+
+    @Override public void close() {
+        if (CoopParty.active() != party && !failed) return;
+        if (CoopParty.active() == party) party.close();
+        Actor.clear();
+        Dungeon.hero = null;
+        Dungeon.level = null;
+    }
+}

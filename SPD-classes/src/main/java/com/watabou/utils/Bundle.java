@@ -591,6 +591,18 @@ public class Bundle {
 
 	private static final int GZIP_BUFFER = 1024*4; //4 kb
 
+    /** Strict UTF-8 for isolated cooperative checkpoints, independent of the host locale.
+     * Legacy single-player save loading remains unchanged. */
+    public static Bundle fromCheckpointUtf8(byte[] bytes) throws IOException {
+        try{
+            String json=java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                    .decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+            return new Bundle(new JSONObject(json));
+        }catch(Exception invalid){throw new IOException("Invalid UTF-8 checkpoint",invalid);}
+    }
+
 	public static Bundle read( InputStream stream ) throws IOException {
 
 		try {

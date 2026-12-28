@@ -13,7 +13,7 @@ public class WhaleBubbleBento extends Food {
 
     @Override
     protected void spendEatingTime(Hero hero) {
-        hero.spendFixedActionTime(eatingTime());
+        hero.spendFixedActionTime(eatingTime(hero));
         Buff.append(hero, FinishMeal.class).completeAt(hero.cooldown());
     }
 

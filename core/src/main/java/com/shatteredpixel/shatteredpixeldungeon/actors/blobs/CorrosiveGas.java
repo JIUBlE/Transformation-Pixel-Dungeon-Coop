@@ -88,9 +88,14 @@ public class CorrosiveGas extends Blob {
 						if (!ch.isImmune(this.getClass())){
 							Buff.affect(ch, Corrosion.class).set(2f, strength, source,
 									casterId, nonHeroSource, provenCasterId);
-							if(!nonHeroSource && !(ch instanceof Hero) && hero != null && hero.pointsInTalent(Talent.DISABLIITY_POSION)>1){
+							Hero talentOwner=hero;
+                            if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null){
+                                Actor sourceActor=provenCasterId>0?Actor.findById(provenCasterId):null;
+                                talentOwner=sourceActor instanceof Hero&&(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().contains((Hero)sourceActor))?(Hero)sourceActor:null;
+                            }
+                            if(!nonHeroSource && !(ch instanceof Hero) && talentOwner != null && talentOwner.pointsInTalent(Talent.DISABLIITY_POSION)>1){
 								Buff.affect(ch, Cripple.class,1);
-								if(hero.pointsInTalent(Talent.DISABLIITY_POSION)>2){
+								if(talentOwner.pointsInTalent(Talent.DISABLIITY_POSION)>2){
 									Buff.affect(ch, Weakness.class,1);
 									Buff.affect(ch, Daze.class,1);
 								}

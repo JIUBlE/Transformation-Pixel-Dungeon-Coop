@@ -336,7 +336,35 @@ public class Potion extends Item {
 		}
 	}
 	
-	protected void drink( Hero hero ) {
+    /** This is a physical regular potion, regardless of whether its type is known. */
+    public final boolean regularCoopPotion() {
+        if (anonymous) return false;
+        for (Class<?> c : Generator.Category.POTION.classes) if (getClass() == c) return true;
+        return false;
+    }
+
+    /** Explicit committed drink; the legacy local selector is not used. */
+    public final boolean drinkForCoop(Hero hero) {
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party =
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if (party == null || !party.contains(hero) || hero.sprite != null
+                || !com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isCurrentActor(hero)
+                || !regularCoopPotion() || quantity() <= 0 || !hero.belongings.backpack.contains(this)) return false;
+        // Several legacy shatter effects read curUser. Keep that selector context strictly scoped.
+        Hero previousUser = curUser;
+        Item previousItem = curItem;
+        try {
+            curUser = hero;
+            curItem = this;
+            drink(hero);
+        } finally {
+            curUser = previousUser;
+            curItem = previousItem;
+        }
+        return true;
+    }
+
+    protected void drink( Hero hero ) {
 		boolean challengeAlreadyPoisons = !anonymous
 				&& Dungeon.isChallenged(Challenges.NO_HEALING)
 				&& Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT)
@@ -355,7 +383,7 @@ public class Potion extends Item {
 		Sample.INSTANCE.play( Assets.Sounds.DRINK );
 
 		
-		hero.sprite.operate( hero.pos );
+		if (hero.sprite != null) hero.sprite.operate( hero.pos );
 
 		if (!anonymous) {
 			Catalog.countUse(getClass());
@@ -367,7 +395,7 @@ public class Potion extends Item {
 				Barkskin.conditionallyAppend(hero, 5*hero.pointsInTalent(Talent.BOOZY), 1 );
 			}
 			if (Random.Float() < talentChance) {
-				Talent.onPotionUsed(curUser, curUser.pos, talentFactor, this);
+				Talent.onPotionUsed(hero, hero.pos, talentFactor, this);
 			}
 			if(Dungeon.isChallenged(Challenges.NO_HEALING) && Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT) && !hero.buffs(PotionCooldown.class).isEmpty()){
 				pharmacophobiaProc( hero );
@@ -514,7 +542,7 @@ public class Potion extends Item {
 			Buff.detach(ch, Ooze.class);
 		}
 
-		if (Dungeon.level.heroFOV[cell]) {
+		if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() == null && Dungeon.level.heroFOV[cell]) {
 			if (ch != null) {
 				Splash.at(ch.sprite.center(), splashColor(), 5);
 			} else {

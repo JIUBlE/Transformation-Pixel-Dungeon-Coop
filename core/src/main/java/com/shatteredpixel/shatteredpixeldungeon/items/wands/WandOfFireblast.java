@@ -89,6 +89,12 @@ public class WandOfFireblast extends DamageWand {
 
 	ConeAOE cone;
 
+    @Override protected int[] coopCastTrace(Ballistica shot){return coopConeTrace(cone);}
+
+    private void ignite(int cell,int volume){
+        GameScene.add(cooperativePhysicalCast()?Fire.seedFromCast(cell,volume,caster()):Blob.seed(cell,volume,Fire.class));
+    }
+
 	@Override
 	public void onZap(Ballistica bolt) {
 
@@ -122,7 +128,7 @@ public class WandOfFireblast extends DamageWand {
 				}
 			} else {
 
-				GameScene.add( Blob.seed( cell, vol, Fire.class ) );
+				ignite(cell,vol);
 			}
 
 			Char ch = Actor.findChar( cell );
@@ -143,13 +149,13 @@ public class WandOfFireblast extends DamageWand {
 				if (Dungeon.level.trueDistance(cell+i, bolt.collisionPos) < Dungeon.level.trueDistance(cell, bolt.collisionPos)
 						&& Dungeon.level.flamable[cell+i]
 						&& Fire.volumeAt(cell+i, Fire.class) == 0){
-					GameScene.add( Blob.seed( cell+i, vol, Fire.class ) );
+					ignite(cell+i,vol);
 				}
 			}
 		}
 
 		for ( Char ch : affectedChars ){
-			if (ch.rejectsAttackDelivery(caster())) continue;
+			if (ch.rejectsAttackDelivery(caster()) || cooperativePhysicalCast()&&!Actor.isHostile(caster(),ch)) continue;
 			//wandProc(ch, charge,chargesPerCast());
 			wandProc(ch, chargesPerCast());
 			int dmg=damageRoll(ch);
@@ -158,7 +164,8 @@ public class WandOfFireblast extends DamageWand {
 			}
 			ch.damage(dmg, this, DamageTag.MAGICAL);
 			if (ch.isActive()) {
-				Buff.affect(ch, Burning.class).reignite(ch);
+				if(cooperativePhysicalCast())Buff.affect(ch,Burning.class).reigniteFrom(ch,caster());
+                else Buff.affect(ch, Burning.class).reignite(ch);
 				switch (charge) {
 					case 1:
 						break; //no effects

@@ -116,7 +116,7 @@ public class Belongings implements Iterable<Item> {
 					}
 					if (overflow == null || !fallback.canHold(overflow)) break;
 
-					int quickslot = Dungeon.quickslot.getSlot(overflow);
+					int quickslot = ((Hero) owner).quickSlots().getSlot(overflow);
 					overflow.detachAll(this);
 					if (!overflow.collect(fallback)) {
 						items.add(overflow);
@@ -126,7 +126,7 @@ public class Belongings implements Iterable<Item> {
 						Item stored = fallback.contains(overflow)
 								? overflow
 								: ((Hero) owner).belongings.getSimilar(overflow);
-						if (stored != null) Dungeon.quickslot.setSlot(quickslot, stored);
+						if (stored != null) ((Hero) owner).quickSlots().setSlot(quickslot, stored);
 					}
 				}
 
@@ -136,7 +136,7 @@ public class Belongings implements Iterable<Item> {
 					if (items.size() >= capacity() && !hasNonFallbackDestination(item)) {
 						continue;
 					}
-					int quickslot = Dungeon.quickslot.getSlot(item);
+					int quickslot = ((Hero) owner).quickSlots().getSlot(item);
 					item.detachAll(fallback);
 					if (!item.collect(this)) {
 						fallback.items.add(item);
@@ -146,7 +146,7 @@ public class Belongings implements Iterable<Item> {
 						Item stored = contains(item)
 								? item
 								: ((Hero) owner).belongings.getSimilar(item);
-						if (stored != null) Dungeon.quickslot.setSlot(quickslot, stored);
+						if (stored != null) ((Hero) owner).quickSlots().setSlot(quickslot, stored);
 					}
 				}
 			} finally {

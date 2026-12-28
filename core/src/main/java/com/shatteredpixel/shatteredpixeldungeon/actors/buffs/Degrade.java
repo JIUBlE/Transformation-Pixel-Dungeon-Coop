@@ -69,7 +69,7 @@ public class Degrade extends FlavourBuff {
 	public boolean attachTo(Char target) {
 		if (super.attachTo(target)){
 			Item.updateQuickslot();
-			if (target == Dungeon.hero) ((Hero) target).updateHT(false);
+			if (target == Dungeon.hero || (target instanceof Hero && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null)) ((Hero) target).updateHT(false);
 			return true;
 		}
 		return false;
@@ -78,7 +78,7 @@ public class Degrade extends FlavourBuff {
 	@Override
 	public void detach() {
 		super.detach();
-		if (target == Dungeon.hero) ((Hero) target).updateHT(false);
+		if (target == Dungeon.hero || (target instanceof Hero && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null)) ((Hero) target).updateHT(false);
 		Item.updateQuickslot();
 	}
 

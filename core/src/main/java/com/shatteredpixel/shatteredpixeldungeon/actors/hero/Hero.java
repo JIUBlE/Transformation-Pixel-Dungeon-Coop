@@ -36,6 +36,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Bones;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
+import com.shatteredpixel.shatteredpixeldungeon.QuickSlot;
 import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
@@ -43,6 +45,8 @@ import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
@@ -394,6 +398,16 @@ public class Hero extends Char {
 	//This list is maintained so that some logic checks can be skipped
 	// for enemies we know we aren't seeing normally, resulting in better performance
 	public ArrayList<Mob> mindVisionEnemies = new ArrayList<>();
+
+	// Session-local quickslots for a companion. Ordinary hero serialization and
+	// the legacy UI continue to use Dungeon.quickslot until coop save/UI support.
+	private transient QuickSlot coopQuickSlots;
+
+	public void enableIndependentQuickSlots() {
+		if (coopQuickSlots == null) coopQuickSlots = new QuickSlot();
+	}
+	public boolean hasIndependentQuickSlots() { return coopQuickSlots != null; }
+	public QuickSlot quickSlots() { return coopQuickSlots == null ? Dungeon.quickslot : coopQuickSlots; }
 
 	public Hero() {
 		super();
@@ -1285,13 +1299,14 @@ public class Hero extends Char {
 
 	@Override
 	public int drRoll() {
+        Hero hero = CoopParty.active() == null ? Dungeon.hero : this;
 		if (WarVictory.heavenPunishment(this)) return 0;
 		int dr = super.drRoll();
 
 		if (belongings.armor() != null) {
 			int armDr = Random.NormalIntRange( belongings.armor().DRMin(), belongings.armor().DRMax());
 			//Spsh4
-			SpearShield spsh = Dungeon.hero.belongings.getItem(SpearShield.class);
+			SpearShield spsh = hero.belongings.getItem(SpearShield.class);
 			if (spsh != null) {
 				//GLog.i("护甲护甲("+belongings.armor().DRMin()+"-"+belongings.armor().DRMax()+")-->("+spsh.changeDrMin(belongings.armor().DRMin(), belongings.armor().DRMax())+"-"+spsh.changeDrMax(belongings.armor().DRMin(), belongings.armor().DRMax())+")");
 				armDr = Random.NormalIntRange(spsh.changeDrMin(belongings.armor().DRMin(), belongings.armor().DRMax()),
@@ -1316,7 +1331,7 @@ public class Hero extends Char {
 			int wepDr=0;
 
 			//Spsh6
-			SpearShield spsh = Dungeon.hero.belongings.getItem(SpearShield.class);
+			SpearShield spsh = hero.belongings.getItem(SpearShield.class);
 			if (spsh != null) {
 				//GLog.i("武器护甲("+0+"-"+belongings.weapon().defenseFactor( this )+")-->("+spsh.changeDrMin(0, belongings.weapon().defenseFactor( this ))+"-"+spsh.changeDrMax(0, belongings.weapon().defenseFactor( this ))+")");
 				wepDr += Random.NormalIntRange(spsh.changeDrMin(0, belongings.weapon().defenseFactor( this )),spsh.changeDrMax(0, belongings.weapon().defenseFactor( this )));
@@ -1339,7 +1354,7 @@ public class Hero extends Char {
 		if(hasTalent(Talent.BREAK_ENEMY_RANKS)){
 			int n = 0;
 			for (Mob mob : Dungeon.level.mobs.toArray( new Mob[0] )) {
-				if (Dungeon.level.heroFOV[mob.pos] && mob.alignment== Alignment.ENEMY) {
+				if ((CoopParty.active() == null ? Dungeon.level.heroFOV : fieldOfView)[mob.pos] && mob.alignment== Alignment.ENEMY) {
 					n++;
 				}
 			}
@@ -1375,6 +1390,7 @@ public class Hero extends Char {
 	
 	@Override
 	public int damageRoll() {
+        Hero hero = CoopParty.active() == null ? Dungeon.hero : this;
 		KindOfWeapon wep = belongings.attackingWeapon();
 		boolean unarmed = RingOfForce.fightingUnarmed(this);
 		boolean shadowSurprise = hasTalent(Talent.SHADOW_KILLER)
@@ -1488,7 +1504,11 @@ public class Hero extends Char {
 
 	//damage rolls that come from the hero can have their RNG influenced by clover
 	public static int heroDamageIntRange(int min, int max ){
-		if (Random.Float() < ThirteenLeafClover.alterHeroDamageChance()){
+        return heroDamageIntRange(Dungeon.hero,min,max);
+    }
+
+    public static int heroDamageIntRange(Hero owner,int min,int max){
+		if (Random.Float() < ThirteenLeafClover.alterHeroDamageChance(owner)){
 			return ThirteenLeafClover.alterDamageRoll(min, max);
 		} else {
 			return Random.NormalIntRange(min, max);
@@ -1658,7 +1678,7 @@ public class Hero extends Char {
 			return true;
 		}
         int reach = 1;
-        if(hero.pointsInTalent(Talent.ACCUMULATE_STEADILY)==3){
+        if(pointsInTalent(Talent.ACCUMULATE_STEADILY)==3){
             reach+=1;
         }
 		if (buff(AscendedForm.AscendBuff.class) != null) {
@@ -1673,7 +1693,7 @@ public class Hero extends Char {
             reach+=(int)(1*belongings.getItem(RingOfKing.class).enchantment.genericProcChanceMultiplier(this));
         }
 
-		KindOfWeapon wep = Dungeon.hero.belongings.attackingWeapon();
+		KindOfWeapon wep = belongings.attackingWeapon();
 
 		if (wep != null){
 			int extraReach = bloodthirstyReach && !(wep instanceof MissileWeapon) ? 1 : 0;
@@ -1816,11 +1836,99 @@ public class Hero extends Char {
 		next();
 	}
 	
+	private boolean coopQueuedWait;
+	private Food coopQueuedRation;
+	private transient boolean coopRationConsumed;
+	private Hero coopQueuedRescue;
+	private long coopQueuedRescueId;
+	private transient boolean coopRescueStarted;
+    private boolean coopQueuedAsh;
+    private com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper coopQueuedRecall;
+    private transient boolean coopCommerceSucceeded;
+    private Kind coopUtility;
+    private int coopUtilityCell, coopUtilityQuantity;
+    public void queueCoopUtility(Kind kind, int cell, int quantity) {
+        CoopParty party = CoopParty.active();
+        if (party == null || !party.contains(this) || sprite != null
+                || (kind != Kind.PICKUP_GOLD && kind != Kind.PICKUP_KEY && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND))
+            throw new IllegalStateException("Invalid cooperative utility");
+        curAction = lastAction = null;
+        coopUtility = kind; coopUtilityCell = cell; coopUtilityQuantity=quantity;
+    }
+    /** Same native lock completion as the single-player animation callback. */
+    public boolean finishCoopUnlock(int cell) {
+        CoopParty party = CoopParty.active();
+        if (party == null || sprite != null || !Actor.isCurrentActor(this)
+                || !party.canUtility(this, Kind.UNLOCK, cell)) return false;
+        long before = actionSpendCount();
+        completeKeyUnlock(cell);
+        return actionSpendCount() != before;
+    }
+    public void queueCoopCommerce(boolean pickup, com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper shop) {
+        CoopParty party = CoopParty.active();
+        if (party == null || !party.contains(this) || sprite != null || (!pickup && shop == null))
+            throw new IllegalStateException("Not a cooperative buyer");
+        curAction = lastAction = null;
+        coopQueuedAsh = pickup;
+        coopQueuedRecall = shop;
+    }
+    public boolean coopCommerceSucceeded() { return coopCommerceSucceeded; }
+
+
+	public void queueCoopRescue(Hero target, long actionId) {
+		CoopParty party = CoopParty.active();
+		if (party == null || !party.contains(this) || sprite != null || target == null)
+			throw new IllegalStateException("Not a cooperative rescuer");
+		curAction = lastAction = null;
+		coopQueuedRescue = target;
+		coopQueuedRescueId = actionId;
+	}
+	public boolean coopRescueStarted() { return coopRescueStarted; }
+
+	public void queueCoopRation(Food ration) {
+		CoopParty party = CoopParty.active();
+		if (party == null || !party.contains(this) || sprite != null || ration == null)
+			throw new IllegalStateException("Not a headless cooperative hero");
+		curAction = lastAction = null;
+		coopQueuedRation = ration;
+	}
+	public boolean coopRationConsumed() { return coopRationConsumed; }
+
+	/** Called only by the authority for the currently scheduled party member. */
+	public void queueCoopWait() {
+		CoopParty party = CoopParty.active();
+		if (party == null || !party.contains(this) || sprite != null)
+			throw new IllegalStateException("Not a headless cooperative hero");
+		curAction = lastAction = null;
+		coopQueuedWait = true;
+	}
+
 	@Override
 	public boolean act() {
 		
 		//calls to dungeon.observe will also update hero's local FOV.
-		fieldOfView = Dungeon.level.heroFOV;
+		CoopParty party = CoopParty.active();
+		boolean personalWait = coopQueuedWait;
+		coopQueuedWait = false;
+		Food ration = coopQueuedRation;
+		coopQueuedRation = null;
+		coopRationConsumed = false;
+		Hero rescueTarget = coopQueuedRescue;
+		long rescueId = coopQueuedRescueId;
+		coopQueuedRescue = null;
+		coopRescueStarted = false;
+        boolean takeAsh = coopQueuedAsh;
+        coopQueuedAsh = false;
+        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper recallShop = coopQueuedRecall;
+        coopQueuedRecall = null;
+        coopCommerceSucceeded = false;
+        Kind utility = coopUtility;
+        int utilityCell = coopUtilityCell;
+        int utilityQuantity = coopUtilityQuantity;
+        coopUtility = null;
+		if (party != null && party.incapacitated(this)) return false;
+		if (party == null) fieldOfView = Dungeon.level.heroFOV;
+		else party.refreshVision();
 		if(Dungeon.level.water[this.pos] && this.buffs(Talent.AquaticRecover.class).isEmpty() && this.hasTalent(Talent.AQUATIC_RECOVER)){
 			Buff.affect(this,Talent.AquaticRecover.class);
 
@@ -1849,7 +1957,14 @@ public class Hero extends Char {
 
         }
 		
-		checkVisibleMobs();
+		if (party != null && sprite == null) {
+			visibleEnemies.clear();
+			for (Mob mob : Dungeon.level.mobs) {
+				if (mob.isAlive() && mob.alignment == Alignment.ENEMY && mob.isVisibleEnemyForHero()
+						&& mob.pos >= 0 && mob.pos < fieldOfView.length && fieldOfView[mob.pos])
+					visibleEnemies.add(mob);
+			}
+		} else checkVisibleMobs();
 		TalismanOfForesight.Foresight talisman = buff(TalismanOfForesight.Foresight.class);
 		if (talisman != null) {
 			talisman.checkAwareness();
@@ -1869,6 +1984,34 @@ public class Hero extends Char {
 		if (WarCommander.protects(this)) {
 			curAction = lastAction = null;
 			resting = false;
+		}
+        if (party != null && utility != null) {
+            if (WarCommander.protects(this)) return false;
+            resting = false;
+            coopCommerceSucceeded = party.executeUtility(this, utility, utilityCell, utilityQuantity);
+            return coopCommerceSucceeded;
+        }
+        if (party != null && (takeAsh || recallShop != null)) {
+            if (WarCommander.protects(this)) return false;
+            resting = false;
+            coopCommerceSucceeded = takeAsh ? party.pickupAsh(this) : party.recall(this, recallShop);
+            return coopCommerceSucceeded;
+        }
+		if (party != null && rescueTarget != null) {
+			if (WarCommander.protects(this)) return false;
+			resting = false;
+			coopRescueStarted = party.startRescue(this, rescueTarget, rescueId);
+			return coopRescueStarted;
+		}
+		if (party != null && ration != null) {
+			if (WarCommander.protects(this)) return false;
+			resting = false;
+			coopRationConsumed = ration.consumeCoopRation(this);
+			return coopRationConsumed;
+		}
+		if (party != null && personalWait && !WarCommander.protects(this)) {
+			waitTurn();
+			return true;
 		}
 		boolean actResult;
 		if (curAction == null) {
@@ -1974,7 +2117,7 @@ public class Hero extends Char {
 	}
 	
 	private void ready() {
-		if (sprite.looping()) sprite.idle();
+		if (sprite != null && sprite.looping()) sprite.idle();
 		curAction = null;
 		guardedAction = null;
 		actionGuard = null;
@@ -1986,6 +2129,10 @@ public class Hero extends Char {
 		ready = true;
 		canSelfTrample = true;
 
+		if (CoopParty.active() != null && sprite == null) {
+			inputGeneration++;
+			return;
+		}
 		AttackIndicator.updateState();
 
 		GameScene.ready();
@@ -2217,6 +2364,15 @@ public class Hero extends Char {
 
 		Heap heap = Dungeon.level.heaps.get(pos);
 		while (heap != null && heap.type == Type.HEAP && !heap.isEmpty() && isAlive()) {
+            CoopParty party=CoopParty.active();
+            if(party!=null){
+                automaticPickupInProgress=true;
+                boolean picked;
+                try{picked=party.autoPickupOrdinary(this);}finally{automaticPickupInProgress=false;}
+                if(!picked)return;
+                heap=Dungeon.level.heaps.get(pos);
+                continue;
+            }
 			Item item = heap.peek();
 			if (item instanceof Bag && TowerPotionRules.bagPickupExcess(this, (Bag) item) > 0) return;
 			boolean pickedUp;
@@ -2650,12 +2806,16 @@ public class Hero extends Char {
 					&& (HP / (float)HT) < 0.50f){
 				int heal = 1+2*pointsInTalent(Talent.AGGRESSIVE_BARRIER);
 				Buff.affect(this, Barrier.class).setShield(heal);
-				sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(heal), FloatingText.SHIELDING);
+				if (sprite != null) sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(heal), FloatingText.SHIELDING);
 				Buff.affect(this, Talent.AggressiveBarrierCooldown.class, 50f);
 
 			}
 			action.started = true;
 			WhaleLiveEncounter.completeCell(this, action);
+			if (sprite == null && CoopParty.active() != null) {
+				onAttackComplete();
+				return true;
+			}
 			sprite.attack( enemy.pos );
 
 			return false;
@@ -2712,7 +2872,7 @@ public class Hero extends Char {
 			Buff.affect(this, HoldFast.class).pos = pos;
 		}
 		if (hasTalent(Talent.PATIENT_STRIKE)){
-			Buff.affect(Dungeon.hero, Talent.PatientStrikeTracker.class).pos = Dungeon.hero.pos;
+			Buff.affect(this, Talent.PatientStrikeTracker.class).pos = pos;
 		}
 		if(Dungeon.isChallenged(Challenges.NO_FOOD) && Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT)){
 			if(buff(Hunger.class)!=null){buff(Hunger.class).affectHunger(-0.2f);}
@@ -2739,7 +2899,7 @@ public class Hero extends Char {
 		}
 
 		damage = Talent.onAttackProc(this, this, enemy, damage, damageTags);
-		GoldIngot existing = Dungeon.hero.belongings.getItem(GoldIngot.class);
+		GoldIngot existing = belongings.getItem(GoldIngot.class);
 		if (existing != null){
 			damage = (int)(damage * (1 + existing.level() * 0.075f));
 		}
@@ -2752,12 +2912,12 @@ public class Hero extends Char {
 				damage = buff(BodyForm.BodyFormBuff.class).enchant().proc(new WornShortsword(), this, enemy, damage);
 			}
             Weapon.Enchantment ringEnchant = null;
-            RingOfKing ring = hero.belongings.getItem(RingOfKing.class);
-            if (ring != null && ring.isEquipped(hero) && ring.enchantment != null && !ring.cursed){
+            RingOfKing ring = belongings.getItem(RingOfKing.class);
+            if (ring != null && ring.isEquipped(this) && ring.enchantment != null && !ring.cursed){
                 ringEnchant = ring.enchantment;
                 damage = ring.procEnchantment(wep instanceof Weapon ? (Weapon) wep : null, this, enemy, damage);
             }
-            if (hero.subClass.is(HeroSubClass.RUNEMAGE) && enemy!=this){
+            if (subClass.is(HeroSubClass.RUNEMAGE) && enemy!=this){
                 RuneMark runeMark = enemy.buff(RuneMark.class);
                 if(runeMark==null ){
                     runeMark = Buff.affect(enemy, RuneMark.class);
@@ -2769,13 +2929,13 @@ public class Hero extends Char {
                 if(runeMark.enchantments.isEmpty()){
                     runeMark.detach();
                 }else{
-                    if(hero.pointsInTalent(Talent.DARKMARK)>2){
+                    if(pointsInTalent(Talent.DARKMARK)>2){
                         Buff.affect(enemy, Weakness.class,3);
                     }
-                    if(hero.pointsInTalent(Talent.DARKMARK)>1){
+                    if(pointsInTalent(Talent.DARKMARK)>1){
                         Buff.affect(enemy, Vulnerable.class,3);
                     }
-                    if(hero.pointsInTalent(Talent.DARKMARK)>0){
+                    if(pointsInTalent(Talent.DARKMARK)>0){
                         Buff.affect(enemy, Hex.class,3);
                     }
                 }
@@ -2892,7 +3052,7 @@ public class Hero extends Char {
 				damage = buff(BodyForm.BodyFormBuff.class).glyph().proc(new ClothArmor(), enemy, this, damage);
 			}
             Armor.Glyph ringGlyph = null;
-            RingOfKing ring = hero.belongings.getItem(RingOfKing.class);
+            RingOfKing ring = belongings.getItem(RingOfKing.class);
             if (ring != null && ring.glyph != null && !ring.cursed){
                 ringGlyph = ring.glyph;
                 damage = ringGlyph.proc( ring.getArmor(), enemy, this, damage );
@@ -2944,11 +3104,14 @@ public class Hero extends Char {
 
 	@Override
 	public void damage(int dmg, Object src, DamageTag... damageTags) {
+		CoopParty party = CoopParty.active();
+		if (party != null && party.incapacitated(this)) return;
 		if (WarCommander.protects(this)) return;
 		//Consume the pre-armor reduction only for this hit, not recursive damage calls.
 		boolean reducedInAttack = directAttackReductionPending;
 		directAttackReductionPending = false;
 		boolean unavoidable = Arrays.asList(damageTags).contains(DamageTag.UNAVOIDABLE);
+		if (party != null) dmg = party.guardDamage(this, dmg, src, unavoidable);
 		DamageTag[] resolvedDamageTags = damageTags;
 		if (!unavoidable && (buff(TimekeepersHourglass.timeStasis.class) != null
 				|| buff(TimeStasis.class) != null)) {
@@ -3004,7 +3167,7 @@ public class Hero extends Char {
 
 
 
-		dmg = Talent.onDamage(dmg, src, resolvedDamageTags);
+		dmg = Talent.onDamage(this, dmg, src, resolvedDamageTags);
 		dmg = MountainGuard.interceptEnemyDamage(this, dmg, src, resolvedDamageTags);
 		if(!unavoidable && hasTalent(Talent.KING_PROTECT) && pointsInTalent(Talent.KING_PROTECT)+1>=Random.Int(4) &&
 				!(src instanceof Viscosity.DeferedDamage) && !(src instanceof Hunger)){
@@ -3029,6 +3192,7 @@ public class Hero extends Char {
 		MountainGuard.onHeroEffectiveDamage(this, src, effectiveDamage);
 
 		if (effectiveDamage <= 0) return;
+		if (party != null) party.onDamage(this);
 		if (Dungeon.depth == 15 && DM300.hasSuperchargedDM300()){
 			Statistics.qualifiedForBossChallengeBadge = false;
 		}
@@ -3271,7 +3435,7 @@ public class Hero extends Char {
 			AgentMinDatasetRecorder.onHeroStep(step);
 			// Vertigo resolves the actual destination inside Char.move(). Do not
 			// place the sprite at the requested cell before that resolution.
-			if (buff(Vertigo.class) == null || !Dungeon.level.adjacent(pos, step)) {
+			if (sprite != null && (buff(Vertigo.class) == null || !Dungeon.level.adjacent(pos, step))) {
 				sprite.move(pos, step);
 			}
 			int oldPos = pos;
@@ -3504,7 +3668,7 @@ public class Hero extends Char {
 
 		//Spsh3
 		SpearShield.SpearShieldCooldown sscd = buff(SpearShield.SpearShieldCooldown.class);
-		SpearShield spsh = Dungeon.hero.belongings.getItem(SpearShield.class);
+		SpearShield spsh = belongings.getItem(SpearShield.class);
 		if (sscd != null && spsh != null) {
 			sscd.recover(percent);
 		}
@@ -3694,7 +3858,8 @@ public class Hero extends Char {
 	
 	@Override
 	public void die( Object cause ) {
-		
+		CoopParty party = CoopParty.active();
+		if (party != null && party.incapacitated(this)) return;
 		curAction = null;
 		if (com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleChallengeRun.onHeroDefeated(this)) {
 			return;
@@ -3723,6 +3888,13 @@ public class Hero extends Char {
 			}
 		}
 
+		// Native resurrection talents and blessed ankhs retain priority.
+		// The ordinary ankh window is a single-player modal; in coop keep
+		// an unblessed ankh in inventory and allow the teammate rescue.
+		if (party != null && party.contains(this) && (ankh == null || !ankh.isBlessed())) {
+			party.defeat(this);
+			return;
+		}
 		if (ankh != null) {
 			interrupt();
 
@@ -3735,9 +3907,11 @@ public class Hero extends Char {
 				PotionOfHealing.cure(this);
 				Buff.prolong(this, Invulnerability.class, Invulnerability.DURATION);
 
-				SpellSprite.show(this, SpellSprite.ANKH);
-				GameScene.flash(0x80FFFF40);
-				Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
+				if (sprite != null || party == null) {
+					SpellSprite.show(this, SpellSprite.ANKH);
+					GameScene.flash(0x80FFFF40);
+					Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
+				}
 				GLog.w(Messages.get(this, "revive"));
 				Statistics.ankhsUsed++;
 				Badges.validateDeathKnightBlessedAnkh(cause);
@@ -3751,24 +3925,24 @@ public class Hero extends Char {
 						return;
 					}
 				}
-                if(hero.buff(Reason.class)!=null){
+                if(this.buff(Reason.class)!=null){
                     Reason.gainReason(this,50);
-                    if(hero.buff(Suffering.Fear.class)!=null){
-                        hero.buff(Suffering.Fear.class).detach();
-                    }else if(hero.buff(Suffering.Despair.class)!=null){
-                        hero.buff(Suffering.Despair.class).detach();
-                    }else if(hero.buff(Suffering.Paranoia.class)!=null){
-                        hero.buff(Suffering.Paranoia.class).detach();
-                    }else if(hero.buff(Suffering.Ecstasy.class)!=null){
-                        hero.buff(Suffering.Ecstasy.class).detach();
+                    if(this.buff(Suffering.Fear.class)!=null){
+                        this.buff(Suffering.Fear.class).detach();
+                    }else if(this.buff(Suffering.Despair.class)!=null){
+                        this.buff(Suffering.Despair.class).detach();
+                    }else if(this.buff(Suffering.Paranoia.class)!=null){
+                        this.buff(Suffering.Paranoia.class).detach();
+                    }else if(this.buff(Suffering.Ecstasy.class)!=null){
+                        this.buff(Suffering.Ecstasy.class).detach();
                     }
-                    if(hero.buff(Virtue.Firm.class)!=null){
-                        Buff.extend(hero,Virtue.Firm.class,50);
-                    }else if(hero.buff(Virtue.Fearless.class)!=null){
-                        Buff.extend(hero,Virtue.Fearless.class,50);
+                    if(this.buff(Virtue.Firm.class)!=null){
+                        Buff.extend(this,Virtue.Firm.class,50);
+                    }else if(this.buff(Virtue.Fearless.class)!=null){
+                        Buff.extend(this,Virtue.Fearless.class,50);
 
-                    }else if(hero.buff(Virtue.Inspire.class)!=null){
-                        Buff.extend(hero,Virtue.Inspire.class,50);
+                    }else if(this.buff(Virtue.Inspire.class)!=null){
+                        Buff.extend(this,Virtue.Inspire.class,50);
                     }
                 }
 			} else {
@@ -3910,7 +4084,8 @@ public class Hero extends Char {
 
 	@Override
 	public boolean isAlive() {
-		
+		CoopParty party = CoopParty.active();
+		if (party != null && party.incapacitated(this)) return false;
 		if (HP <= 0){
 			if (berserk == null) berserk = buff(Berserk.class);
 			return berserk != null && berserk.berserking();
@@ -3922,18 +4097,21 @@ public class Hero extends Char {
 
 	@Override
 	public void move(int step, boolean travelling) {
+		CoopParty party = CoopParty.active();
+		if (party != null && party.incapacitated(this)) return;
 		if (WarCommander.protects(this)) return;
 		boolean wasHighGrass = Dungeon.level.map[step] == Terrain.HIGH_GRASS;
 		int oldPos = pos;
 
 		super.move( step, travelling);
+		if (party != null) party.onMove(this, oldPos);
 		com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.MountainGuard
 				.onHeroMoved(this, oldPos, pos);
 		Talent.onHeroMoved(this, oldPos);
 		if (oldPos != pos) WhaleLiveEncounter.observe();
 		AgentMinRewardTracker.onHeroMove(oldPos, pos, travelling);
 		
-		if (!flying && travelling) {
+		if (!flying && travelling && (sprite != null || CoopParty.active() == null)) {
 			if (Dungeon.level.water[pos]) {
 				Sample.INSTANCE.play( Assets.Sounds.WATER, 1, Random.Float( 0.8f, 1.25f ) );
 			} else if (Dungeon.level.map[pos] == Terrain.EMPTY_SP) {
@@ -3975,7 +4153,7 @@ public class Hero extends Char {
 			return;
 		}
 		
-		AttackIndicator.target(enemy);
+		if (sprite != null || CoopParty.active() == null) AttackIndicator.target(enemy);
 		boolean wasEnemy = enemy.alignment == Alignment.ENEMY
 				|| (enemy instanceof Mimic && enemy.alignment == Alignment.NEUTRAL);
 
@@ -3986,7 +4164,8 @@ public class Hero extends Char {
 		} finally {
 			resolvingAttackAction = false;
 		}
-		Invisibility.dispel();
+		if (CoopParty.active() != null) Invisibility.dispelForActor(this);
+		else Invisibility.dispel();
 
         spend( attackDelay() );
 		if (completedWeapon instanceof MeleeWeapon) {
@@ -4007,9 +4186,9 @@ public class Hero extends Char {
 		super.onAttackComplete();
         FightStance fightStance = buff(FightStance.class);
         if(fightStance!=null){
-            if(fightStance.stance==fightStance.invasion && 3+2*hero.pointsInTalent(Talent.STANCE_MASTERY)/3>Random.Int(10)
+            if(fightStance.stance==fightStance.invasion && 3+2*pointsInTalent(Talent.STANCE_MASTERY)/3>Random.Int(10)
                     && wasEnemy && enemy!=null && enemy.isAlive()){
-                hero.attack(enemy, 1.0f, 0, 1f);
+                attack(enemy, 1.0f, 0, 1f);
             }
         }
 	}
@@ -4046,6 +4225,58 @@ public class Hero extends Char {
 		GameScene.checkKeyHold();
 	}
 	
+	private void completeKeyUnlock(int doorCell) {
+		int door = Dungeon.level.map[doorCell];
+
+		SkeletonKey.keyRecharge skele = buff(SkeletonKey.keyRecharge.class);
+		SkeletonKey.KeyReplacementTracker keyUseTrack = buff(SkeletonKey.KeyReplacementTracker.class);
+
+		if (skele != null && skele.isCursed() && Random.Int(6) != 0){
+			AgentMinRewardTracker.onLockedDoorInteraction(false, doorCell);
+			GLog.n(Messages.get(this, "key_distracted"));
+			spendAndNext(2*Key.TIME_TO_UNLOCK);
+			Buff.affect(this, Hunger.class).affectHunger(-4);
+		} else if (Dungeon.level.distance(pos, doorCell) <= 1) {
+			boolean hasKey = true;
+			if (door == Terrain.LOCKED_DOOR) {
+				hasKey = Notes.remove(new IronKey(Dungeon.depth));
+				if (hasKey) {
+					if (keyUseTrack != null){
+						keyUseTrack.processIronLockOpened();
+					}
+					Level.set(doorCell, Terrain.DOOR);
+				}
+			} else if (door == Terrain.HERO_LKD_DR) {
+				hasKey = true;
+				Level.set(doorCell, Terrain.DOOR);
+				GLog.i( Messages.get(SkeletonKey.class, "force_lock"));
+			} else if (door == Terrain.CRYSTAL_DOOR) {
+				hasKey = Notes.remove(new CrystalKey(Dungeon.depth));
+				if (hasKey) {
+					if (keyUseTrack != null){
+						keyUseTrack.processCrystalLockOpened();
+					}
+					Level.set(doorCell, Terrain.EMPTY);
+					Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
+					if (sprite != null) CellEmitter.get( doorCell ).start( Speck.factory( Speck.DISCOVER ), 0.025f, 20 );
+				}
+			} else {
+				hasKey = Notes.remove(new WornKey(Dungeon.depth));
+				if (hasKey) {
+					Level.set(doorCell, Terrain.UNLOCKED_EXIT);
+				}
+			}
+
+			if (hasKey) {
+				AgentMinRewardTracker.onLockedDoorInteraction(true, doorCell);
+				GameScene.updateKeyDisplay();
+				GameScene.updateMap(doorCell);
+				spend(Key.TIME_TO_UNLOCK);
+			}
+		}
+
+	}
+
 	@Override
 	public void onOperateComplete() {
 		if (WarCommander.protects(this)) {
@@ -4056,56 +4287,8 @@ public class Hero extends Char {
 		
 		if (curAction instanceof HeroAction.Unlock) {
 
-			int doorCell = ((HeroAction.Unlock)curAction).dst;
-			int door = Dungeon.level.map[doorCell];
+			completeKeyUnlock(((HeroAction.Unlock)curAction).dst);
 
-			SkeletonKey.keyRecharge skele = buff(SkeletonKey.keyRecharge.class);
-			SkeletonKey.KeyReplacementTracker keyUseTrack = buff(SkeletonKey.KeyReplacementTracker.class);
-
-			if (skele != null && skele.isCursed() && Random.Int(6) != 0){
-				AgentMinRewardTracker.onLockedDoorInteraction(false, doorCell);
-				GLog.n(Messages.get(this, "key_distracted"));
-				spendAndNext(2*Key.TIME_TO_UNLOCK);
-				Buff.affect(this, Hunger.class).affectHunger(-4);
-			} else if (Dungeon.level.distance(pos, doorCell) <= 1) {
-				boolean hasKey = true;
-				if (door == Terrain.LOCKED_DOOR) {
-					hasKey = Notes.remove(new IronKey(Dungeon.depth));
-					if (hasKey) {
-						if (keyUseTrack != null){
-							keyUseTrack.processIronLockOpened();
-						}
-						Level.set(doorCell, Terrain.DOOR);
-					}
-				} else if (door == Terrain.HERO_LKD_DR) {
-					hasKey = true;
-					Level.set(doorCell, Terrain.DOOR);
-					GLog.i( Messages.get(SkeletonKey.class, "force_lock"));
-				} else if (door == Terrain.CRYSTAL_DOOR) {
-					hasKey = Notes.remove(new CrystalKey(Dungeon.depth));
-					if (hasKey) {
-						if (keyUseTrack != null){
-							keyUseTrack.processCrystalLockOpened();
-						}
-						Level.set(doorCell, Terrain.EMPTY);
-						Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
-						CellEmitter.get( doorCell ).start( Speck.factory( Speck.DISCOVER ), 0.025f, 20 );
-					}
-				} else {
-					hasKey = Notes.remove(new WornKey(Dungeon.depth));
-					if (hasKey) {
-						Level.set(doorCell, Terrain.UNLOCKED_EXIT);
-					}
-				}
-				
-				if (hasKey) {
-					AgentMinRewardTracker.onLockedDoorInteraction(true, doorCell);
-					GameScene.updateKeyDisplay();
-					GameScene.updateMap(doorCell);
-					spend(Key.TIME_TO_UNLOCK);
-				}
-			}
-			
 		} else if (curAction instanceof HeroAction.OpenChest) {
 			
 			Heap heap = Dungeon.level.heaps.get( ((HeroAction.OpenChest)curAction).dst );

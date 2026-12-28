@@ -1,0 +1,189 @@
+package com.shatteredpixel.shatteredpixeldungeon.services.coop;
+
+import com.badlogic.gdx.utils.JsonValue;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import java.io.OutputStream;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.*;
+
+/** Two real wire clients, independent socket workers. Gameplay assertions use
+ * only received JSON; the authority runs on a separate single engine thread. */
+public final class CoopNativeNetworkSmoke {
+    static void check(boolean ok,String label){if(!ok)throw new AssertionError(label);}
+    static final class Remote implements AutoCloseable {
+        final CoopNativeClient client;final ArrayList<JsonValue> packets=new ArrayList<>();
+        Remote(int port,int slot,String token){client=new CoopNativeClient("127.0.0.1",port,"",slot,token);}
+        void pump(){
+            for(int i=0;i<256;i++){
+                JsonValue p=client.poll();if(p==null)break;
+                check(!"transport_error".equals(p.getString("type")),"transport error: "+p);
+                packets.add(p);
+            }
+        }
+        JsonValue f(){return client.latest();}
+        boolean ack(long seq,boolean ok){
+            for(JsonValue p:packets)if("input_ack".equals(p.getString("type"))&&p.getLong("sequence")==seq)
+                return p.getBoolean("queued")==ok;
+            return false;
+        }
+        boolean rejected(long seq){
+            for(JsonValue p:packets)if("action_rejected".equals(p.getString("type"))&&p.getLong("sequence")==seq)return true;
+            return false;
+        }
+        JsonValue event(int actor,String kind,long after){
+            for(JsonValue p:packets)if("frame".equals(p.getString("type"))&&p.getLong("revision")>after){
+                JsonValue e=p.get("event");
+                if(e.getInt("actorId")==actor&&kind.equals(e.getString("kind",""))&&"HERO".equals(e.getString("type")))return e;
+            }
+            return null;
+        }
+        @Override public void close(){client.close();}
+    }
+    static void await(BooleanSupplier predicate,Remote... remotes)throws Exception {
+        long until=System.nanoTime()+12_000_000_000L;
+        while(System.nanoTime()<until){
+            for(Remote r:remotes)r.pump();
+            if(predicate.getAsBoolean())return;
+            Thread.sleep(10);
+        }
+        throw new AssertionError("timed out: "+describe(remotes));
+    }
+    static String describe(Remote... rs){
+        StringBuilder s=new StringBuilder();
+        for(Remote r:rs){
+            JsonValue f=r.f();
+            s.append(" slot=").append(r.client.slot()).append(" ");
+            if(f!=null)s.append("revision=").append(f.getLong("revision")).append(" paused=").append(f.getBoolean("paused")).append(" due=").append(f.getInt("dueSlot"));
+        }
+        return s.toString();
+    }
+    static JsonValue player(JsonValue f,int slot){
+        for(JsonValue e:f.get("entities"))if(e.getInt("slot")==slot)return e;
+        throw new AssertionError("missing hero");
+    }
+    static boolean stable(Remote a,Remote b){
+        return a.f()!=null&&b.f()!=null&&!a.f().getBoolean("paused")&&!b.f().getBoolean("paused")
+                &&a.f().getLong("revision")==b.f().getLong("revision")&&a.f().getLong("inputEpoch")==b.f().getLong("inputEpoch")
+                &&a.f().getInt("dueSlot")>=0;
+    }
+    static int safeAdjacent(JsonValue f,int slot){
+        int width=f.getInt("width"),height=f.getInt("height"),pos=player(f,slot).getInt("cell");
+        Set<Integer> occupied=new HashSet<>();
+        for(JsonValue e:f.get("entities"))occupied.add(e.getInt("cell"));
+        for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++){
+            int x=pos%width+dx,y=pos/width+dy,cell=y*width+x;
+            if(x<=0||y<=0||x>=width-1||y>=height-1||occupied.contains(cell))continue;
+            int tile=f.get("terrain").getInt(cell);
+            if(tile==Terrain.EMPTY||tile==Terrain.EMPTY_DECO||tile==Terrain.ENTRANCE||tile==Terrain.GRASS||tile==Terrain.HIGH_GRASS)
+                return cell;
+        }
+        return -1;
+    }
+    public static void main(String[] args)throws Exception {
+        String token0=CoopNativeServer.newToken(),token1=CoopNativeServer.newToken();
+        CoopNativeServer server=new CoopNativeServer(0,token0,token1);
+        AtomicReference<Throwable> failure=new AtomicReference<>();
+        Thread authority=new Thread(()->{
+            try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-network-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    // Real native generated dungeon. This one item fixture exercises consumption over TCP.
+                    PotionOfStrength potion=new PotionOfStrength();potion.identify();potion.quantity(2).collect(run.party.heroes()[0].belongings.backpack);
+                    server.serve(run);
+                }
+            }catch(Throwable t){failure.set(t);server.close();}
+        },"native-authority-test");
+        authority.start();
+        Remote a=null,b=null,rejoin=null;
+        try{
+            // Incorrect token must never occupy either slot.
+            try(Socket bad=new Socket("127.0.0.1",server.port())){
+                bad.setSoTimeout(8000);
+                OutputStream os=bad.getOutputStream();
+                os.write((encode(object("type","hello","protocol",VERSION,"slot",0,"token",token1))+"\n").getBytes(StandardCharsets.UTF_8));os.flush();
+                check(bad.getInputStream().read()==-1,"wrong slot token rejected");
+            }
+            a=new Remote(server.port(),0,token0);
+            final Remote aa=a;
+            await(()->aa.f()!=null&&aa.f().getBoolean("paused"),a);
+            b=new Remote(server.port(),1,token1);
+            final Remote bb=b;
+            await(()->stable(aa,bb),a,b);
+            // Both clients see a real generated map with hidden cells and identical shared geometry.
+            check(a.f().getInt("depth")==1&&a.f().getInt("width")>10,"actual floor dimensions");
+            check(a.f().get("terrain").toString().equals(b.f().get("terrain").toString())
+                    &&a.f().getString("teamFov").equals(b.f().getString("teamFov")),"same shared map");
+            Set<Integer> handles=new HashSet<>();
+            for(JsonValue i:a.f().get("inventory"))handles.add(i.getInt("handle"));
+            for(JsonValue i:b.f().get("inventory"))check(!handles.contains(i.getInt("handle")),"no foreign inventory handles");
+            check(!a.f().toString().contains(token0)&&!b.f().toString().contains(token1),"credentials not in snapshots");
+
+            Remote due=a.f().getInt("dueSlot")==0?a:b,other=due==a?b:a;
+            int slot=due.client.slot(),actor=player(due.f(),slot).getInt("id");
+            long rev=due.f().getLong("revision");
+            int cell=safeAdjacent(due.f(),slot);
+            check(cell>=0,"safe visible native move available");
+            long seq=due.client.submit(Kind.CELL,cell,0);check(seq>=0,"move sent");
+            final Remote d=due,o=other;
+            await(()->d.ack(seq,true)&&d.event(actor,"CELL",rev)!=null&&o.event(actor,"CELL",rev)!=null,a,b);
+            check(d.event(actor,"CELL",rev).getInt("to")==cell&&o.event(actor,"CELL",rev).getInt("to")==cell,"both received actual move");
+            check(d.event(actor,"CELL",rev).getLong("inputSequence")==seq&&o.event(actor,"CELL",rev).getLong("inputSequence")==-1,"private input sequence");
+
+            await(()->stable(aa,bb),a,b);
+            // An inventory action using a handle from the other player's frame is rejected.
+            Remote active=a.f().getInt("dueSlot")==0?a:b,partner=active==a?b:a;
+            int foreignHandle=partner.f().get("inventory").child.getInt("handle");
+            long badSeq=active.client.submit(Kind.DROP_ITEM,foreignHandle,1);
+            final Remote act=active;
+            await(()->act.ack(badSeq,true)&&act.rejected(badSeq),a,b);
+
+            // Wait on the second hero only until P1 is the actual due actor.
+            for(int tries=0;a.f().getInt("dueSlot")!=0&&tries<12;tries++){
+                await(()->stable(aa,bb),a,b);
+                if(a.f().getInt("dueSlot")==0)break;
+                long r0=b.f().getLong("revision");
+                int id=player(b.f(),1).getInt("id");
+                long s=b.client.submit(Kind.WAIT,-1,0);check(s>=0,"wait queued");
+                await(()->bb.event(id,"WAIT",r0)!=null,a,b);
+            }
+            await(()->stable(aa,bb)&&aa.f().getInt("dueSlot")==0,a,b);
+            JsonValue p=null;
+            for(JsonValue item:a.f().get("inventory"))if("PotionOfStrength".equals(item.getString("knownType","")))p=item;
+            check(p!=null&&p.getInt("quantity")==2,"real consumable fixture projected");
+            int sourceId=p.getInt("handle"),heroId=player(a.f(),0).getInt("id");
+            long r0=a.f().getLong("revision");
+            long consume=a.client.submit(Kind.DRINK_POTION,sourceId,0);
+            await(()->aa.event(heroId,"DRINK_POTION",r0)!=null&&bb.event(heroId,"DRINK_POTION",r0)!=null,a,b);
+            int n=0;for(JsonValue i:a.f().get("inventory"))if("PotionOfStrength".equals(i.getString("knownType","")))n+=i.getInt("quantity");
+            check(n==1,"actual native drink consumed one physical unit");
+
+            await(()->stable(aa,bb),a,b);
+            b.close();
+            await(()->aa.f().getBoolean("paused"),a);
+            long pausedRevision=a.f().getLong("revision"),lastB=b.f().getLong("lastSequence");
+            Thread.sleep(250);a.pump();check(a.f().getLong("revision")==pausedRevision,"disconnect freezes world");
+            rejoin=new Remote(server.port(),1,token1);
+            final Remote cc=rejoin;
+            await(()->stable(aa,cc),a,rejoin);
+            check(rejoin.f().getLong("revision")>=pausedRevision&&rejoin.f().getLong("lastSequence")>=lastB
+                    &&rejoin.f().getString("stream").equals(a.f().getString("stream")),"rejoin same live room and sequence");
+            await(()->aHasRtt(aa)&&aHasRtt(cc),a,rejoin);
+            System.out.println("PASS real native TCP: wrong credential, dual clients/map, native movement and consumption, private handles and event sequence, foreign rejection, disconnect pause, authenticated reconnect, RTT");
+        }finally{
+            if(a!=null)a.close();if(b!=null)b.close();if(rejoin!=null)rejoin.close();
+            server.close();authority.join(5000);
+            if(failure.get()!=null)throw new AssertionError("authority failure",failure.get());
+            check(!authority.isAlive(),"authority stops");
+        }
+    }
+    static boolean aHasRtt(Remote r){return r.client.rttMillis()>=0;}
+}

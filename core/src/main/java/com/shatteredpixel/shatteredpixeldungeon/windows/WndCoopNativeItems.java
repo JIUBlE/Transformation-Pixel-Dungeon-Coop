@@ -1,0 +1,128 @@
+package com.shatteredpixel.shatteredpixeldungeon.windows;
+
+import com.badlogic.gdx.utils.JsonValue;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
+import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
+import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
+import java.util.ArrayList;
+
+/** Private inventory and server-priced shared shop, using original item atlas. */
+public final class WndCoopNativeItems extends Window {
+    private static final int W=130,PAGE=4;
+    private final CoopNativeScene scene;
+    private final String field,stream;
+    private final int page;
+    private final long generation;
+    private final JsonValue snapshot;
+    public WndCoopNativeItems(CoopNativeScene scene,String field,int requested){
+        this.scene=scene;this.field=field;snapshot=scene.frame();
+        stream=snapshot.getString("stream");generation=snapshot.getLong("floorGeneration");
+        JsonValue list=snapshot.get(field);
+        page=Math.max(0,Math.min(requested,Math.max(0,(list.size-1)/PAGE)));
+        boolean bag=field.equals("inventory"),sales=field.equals("shopSales");
+        text(bag?"个人背包":sales?"出售":"商店 · 金币 "+snapshot.getInt("gold"),0,1,W,9,TITLE_COLOR);
+        int y=16;
+        if(!bag){
+            button("购买",0,y,64,16,!sales?false:true,()->replace("shopOffers",0));
+            button("出售",66,y,64,16,!sales,()->replace("shopSales",0));y+=18;
+        }
+        if(list.size==0){text(bag?"背包暂无物品":"靠近商人查看商品",0,y,W,7,0xBBBBBB);y+=18;}
+        for(int i=page*PAGE;i<Math.min(list.size,(page+1)*PAGE);i++){
+            JsonValue row=list.get(i);
+            ItemSprite icon=new ItemSprite(row.getInt("image"));icon.x=1;icon.y=y+2;add(icon);
+            String name=row.getString("displayName")+" ×"+row.getInt("quantity");
+            if(bag){
+                if(row.getBoolean("equipped"))name+=" [装备]";
+                if(row.getBoolean("wandChargesKnown",false))name+=" "+row.getInt("wandCharges")+"/"+row.getInt("wandMaxCharges");
+                if(row.getBoolean("levelKnown")&&row.getInt("displayedLevel")!=0)name+=" ("+(row.getInt("displayedLevel")>0?"+":"")+row.getInt("displayedLevel")+")";
+                if(row.getBoolean("curseKnown")&&row.getBoolean("cursed"))name+=" [诅咒]";
+            }else if(!sales&&"PERSONAL_BAG".equals(row.getString("category")))name+=" [个人]";
+            RenderedTextBlock desc=text(name,20,y+2,74,7,0xF2DABA);
+            int rh=Math.max(24,(int)Math.ceil(desc.height())+5);
+            boolean allowed=bag||row.getBoolean(sales?"canSellHere":"canBuyHere");
+            button(bag?"操作":Integer.toString(row.getInt("price")),96,y+3,34,18,allowed,()->select(row));
+            y+=rh;
+        }
+        button("上一页",0,y,45,17,page>0,()->replace(field,page-1));
+        text((page+1)+"/"+Math.max(1,(list.size+PAGE-1)/PAGE),48,y+4,34,7,0xBBBBBB);
+        button("下一页",85,y,45,17,(page+1)*PAGE<list.size,()->replace(field,page+1));
+        resize(W,y+19);
+    }
+    @Override public void update(){
+        super.update();JsonValue f=scene.frame();
+        if(f==null||!stream.equals(f.getString("stream"))||generation!=f.getLong("floorGeneration"))hide();
+    }
+    private RenderedTextBlock text(String str,float x,float y,int width,int size,int color){
+        RenderedTextBlock t=PixelScene.renderTextBlock(str,size);t.maxWidth(width);t.hardlight(color);t.setPos(x,y);add(t);return t;
+    }
+    private void button(String label,int x,int y,int w,int h,boolean enabled,Runnable click){
+        RedButton b=new RedButton(label,7){@Override protected void onClick(){click.run();}};b.setRect(x,y,w,h);b.enable(enabled);add(b);
+    }
+    private void replace(String field,int page){hide();scene.addToFront(new WndCoopNativeItems(scene,field,page));}
+    private JsonValue live(String field,int id){
+        JsonValue latest=scene.frame();
+        if(latest==null||!stream.equals(latest.getString("stream"))||generation!=latest.getLong("floorGeneration"))return null;
+        for(JsonValue item:latest.get(field))if(item.getInt(field.equals("inventory")?"handle":"id")==id)return item;
+        return null;
+    }
+    private void select(JsonValue row){
+        if(!field.equals("inventory")){
+            int id=row.getInt("id");boolean sale=field.equals("shopSales");
+            scene.addToFront(new WndOptions(sale?"出售":"购买",row.getString("displayName")+" · "+row.getInt("price")+" 金币","确认","取消"){
+                @Override protected void onSelect(int i){
+                    JsonValue now=live(field,id);
+                    if(i==0&&now!=null&&now.getInt("price")==row.getInt("price")&&now.getBoolean(sale?"canSellHere":"canBuyHere")){
+                        if(scene.send(sale?Kind.SELL_OFFER:Kind.BUY_OFFER,id,0))WndCoopNativeItems.this.hide();
+                    }
+                }
+            });return;
+        }
+        int id=row.getInt("handle");JsonValue item=live(field,id);if(item==null){replace(field,page);return;}
+        ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
+        int mask=item.getInt("equipSlotMask");
+        String[] slots={"主武器","副武器","护甲","戒指","饰品","神器"};
+        for(int i=1;i<=slots.length;i++)if((mask&(1<<(i-1)))!=0){
+            final int s=i;labels.add("装备 · "+slots[i-1]);actions.add(()->submit(Kind.EQUIP_ITEM,id,s));
+        }
+        if(item.getBoolean("unequipAllowed")){labels.add("卸下");actions.add(()->submit(Kind.UNEQUIP_ITEM,id,0));}
+        if(item.getBoolean("dropAllowed")){
+            labels.add("丢弃 1 件");actions.add(()->submit(Kind.DROP_ITEM,id,1));
+            if(item.getInt("quantity")>1){labels.add("丢弃全部");actions.add(()->submit(Kind.DROP_ITEM,id,item.getInt("quantity")));}
+        }
+        if(item.getBoolean("drinkAllowed")){
+            labels.add("饮用");actions.add(()->scene.addToFront(new WndOptions("饮用药水","确认饮用这瓶药水？未知药水可能有负面效果。","饮用","取消"){
+                @Override protected void onSelect(int i){if(i==0)submit(Kind.DRINK_POTION,id,0);}
+            }));
+        }
+        if(item.getBoolean("zapAllowed",false)){
+            labels.add("瞄准施法");actions.add(()->{scene.beginZap(id,item.getString("zapAim","ENEMY"));hide();});
+        }
+        if(item.getBoolean("targetScrollAllowed")){
+            labels.add("阅读并选择目标");actions.add(()->scrollTargets(id,item.getString("knownType","")));
+        }
+        labels.add("返回");actions.add(()->{});
+        scene.addToFront(new WndOptions(item.getString("displayName"),"选择物品操作",labels){
+            @Override protected void onSelect(int i){actions.get(i).run();}
+        });
+    }
+    private void scrollTargets(int source,String kind){
+        JsonValue f=scene.frame();if(f==null)return;
+        ArrayList<String> names=new ArrayList<>();ArrayList<Integer> handles=new ArrayList<>();
+        boolean upgrade=kind.endsWith("ScrollOfUpgrade");
+        for(JsonValue i:f.get("inventory"))if(i.getInt("handle")!=source&&i.getBoolean(upgrade?"upgradeTargetAllowed":"identifyTargetAllowed")){
+            names.add(i.getString("displayName"));handles.add(i.getInt("handle"));
+        }
+        if(handles.isEmpty()){scene.addToFront(new WndMessage("没有适用的目标"));return;}
+        names.add("取消");
+        scene.addToFront(new WndOptions("选择目标","卷轴只作用于自己的物品。",names){
+            @Override protected void onSelect(int i){if(i<handles.size())submit(Kind.READ_TARGET_SCROLL,source,handles.get(i));}
+        });
+    }
+    private void submit(Kind kind,int id,int qty){
+        if(live("inventory",id)!=null&&scene.send(kind,id,qty))hide();
+    }
+}

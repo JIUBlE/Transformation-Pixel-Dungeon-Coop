@@ -45,6 +45,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
 
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
@@ -413,12 +414,14 @@ public abstract class Mob extends Char {
 		boolean justAlerted = alerted;
 		alerted = false;
 		
-		if (justAlerted){
-			sprite.showAlert();
-		} else {
-			sprite.hideAlert();
-			sprite.hideLost();
-			if (usingStealthGamePlay) sprite.hideInvestigate();
+		if (sprite != null) {
+			if (justAlerted){
+				sprite.showAlert();
+			} else {
+				sprite.hideAlert();
+				sprite.hideLost();
+				if (usingStealthGamePlay) sprite.hideInvestigate();
+			}
 		}
 		
 		if (paralysed > 0) {
@@ -510,7 +513,8 @@ public abstract class Mob extends Char {
 	}
 
 	protected boolean canSeeTarget(Char target) {
-		return !WarCommander.protects(target) && visibleForTargeting(target);
+		CoopParty party = CoopParty.active();
+		return (party == null || !party.incapacitated(target)) && !WarCommander.protects(target) && visibleForTargeting(target);
 	}
 
 	private boolean visibleForTargeting(Char target) {
@@ -530,12 +534,24 @@ public abstract class Mob extends Char {
 		return WarCommander.protects(choice) && !fleeingFrom(choice) ? null : choice;
 	}
 
+	private void addVisiblePlayers(HashSet<Char> candidates, CoopParty party) {
+		if (party == null) {
+			if (canSeeTarget(hero)) candidates.add(hero);
+		} else {
+			for (Hero member : party.heroes()) {
+				if (member.isAlive() && canSeeTarget(member)) candidates.add(member);
+			}
+		}
+	}
+
 	protected Char chooseEnemy() {
+
+		CoopParty party = CoopParty.active();
 
 		Dread dread = buff( Dread.class );
 		if (dread != null) {
 			Char source = Actor.findCharById( dread.object );
-			if (source != null) {
+			if (source != null && (party == null || !party.incapacitated(source))) {
 				return source;
 			}
 		}
@@ -543,19 +559,19 @@ public abstract class Mob extends Char {
 		Terror terror = buff( Terror.class );
 		if (terror != null) {
 			Char source = Actor.findCharById( terror.object );
-			if (source != null) {
+			if (source != null && (party == null || !party.incapacitated(source))) {
 				return source;
 			}
 		}
 		
 		//if we are an alert enemy, auto-hunt a target that is affected by aggression, even another enemy
 		if ((alignment == Alignment.ENEMY || buff(Amok.class) != null ) && state != PASSIVE && state != SLEEPING) {
-			if (enemy != null && !WarCommander.protects(enemy) && enemy.buff(StoneOfAggression.Aggression.class) != null){
+			if (enemy != null && (party == null || !party.incapacitated(enemy)) && !WarCommander.protects(enemy) && enemy.buff(StoneOfAggression.Aggression.class) != null){
 				state = HUNTING;
 				return enemy;
 			}
 			for (Char ch : Actor.chars()) {
-				if (ch != this && !WarCommander.protects(ch) && fieldOfView[ch.pos] &&
+				if (ch != this && (party == null || !party.incapacitated(ch)) && !WarCommander.protects(ch) && fieldOfView[ch.pos] &&
 						ch.buff(StoneOfAggression.Aggression.class) != null) {
 					state = HUNTING;
 					return ch;
@@ -569,7 +585,7 @@ public abstract class Mob extends Char {
 		if ( enemy == null || WarCommander.protects(enemy) || !enemy.isAlive() || !Actor.chars().contains(enemy) || state == WANDERING) {
 			newEnemy = true;
 		//We are amoked and current enemy is the hero
-		} else if (buff( Amok.class ) != null && enemy == hero) {
+		} else if (buff( Amok.class ) != null && (enemy == hero || party != null && party.contains(enemy))) {
 			newEnemy = true;
 		//We are charmed and current enemy is what charmed us
 		} else if (buff(Charm.class) != null && buff(Charm.class).object == enemy.id()) {
@@ -613,9 +629,7 @@ public abstract class Mob extends Char {
 					
 					if (enemies.isEmpty()) {
 						//try to find the hero third
-						if (canSeeTarget(hero)) {
-							enemies.add(hero);
-						}
+						addVisiblePlayers(enemies, party);
 					}
 				}
 				
@@ -649,9 +663,7 @@ public abstract class Mob extends Char {
 						enemies.add(mob);
 
 				//and look for the hero
-				if (canSeeTarget(hero)) {
-					enemies.add(hero);
-				}
+				addVisiblePlayers(enemies, party);
 				
 			}
 
@@ -681,7 +693,18 @@ public abstract class Mob extends Char {
 							currDist = PathFinder.distance[curr.pos+i];
 						}
 					}
-					if (closest == null){
+					if (party != null && closest != null) {
+						// Keep original reachable-target preference, then choose the
+						// closest; resolve simultaneous ties reproducibly by actor ID.
+						boolean attackable = canAttack(curr), oldAttackable = canAttack(closest);
+						boolean player = party.contains(curr), oldPlayer = party.contains(closest);
+						if (attackable != oldAttackable ? attackable
+								: currDist != closestDist ? currDist < closestDist
+								: player != oldPlayer ? player : curr.id() < closest.id()) {
+							closest = curr;
+							closestDist = currDist;
+						}
+					} else if (closest == null){
 						closest = curr;
 						closestDist = currDist;
 					} else if (canAttack(closest) && !canAttack(curr)){
@@ -1228,7 +1251,13 @@ public abstract class Mob extends Char {
 			super.damage(dmg, src, damageTags);
 			return;
 		}
-		Hero currentHero = hero;
+		Hero currentHero = src instanceof Hero ? (Hero)src : hero;
+        CoopParty coop=CoopParty.active();
+        if(coop!=null){
+            Char responsible=src instanceof Char?(Char)src:
+                    src instanceof Char.DeathAttribution?((Char.DeathAttribution)src).responsibleChar(this):null;
+            currentHero=coop.contains(responsible)?(Hero)responsible:null;
+        }
 
 		if (!isInvulnerable(src.getClass())) {
 			if (state == SLEEPING) {
@@ -1272,52 +1301,52 @@ public abstract class Mob extends Char {
 		Hero currentHero = hero;
 		refreshVisionAfterRemoval(currentHero);
 
-		if (currentHero != null && currentHero.isAlive()) {
-			
-			if (alignment == Alignment.ENEMY) {
-				Statistics.enemiesSlain++;
-				Badges.validateMonstersSlain();
-				Statistics.invalidateNoKillingForBranch(Dungeon.branch);
-				Bestiary.setSeen(getClass());
-				Bestiary.countEncounter(getClass());
+        CoopParty coop = CoopParty.active();
+        if (alignment == Alignment.ENEMY && (coop != null && !coop.failed() || currentHero != null && currentHero.isAlive())) {
+            Statistics.enemiesSlain++;
+            Badges.validateMonstersSlain();
+            Statistics.invalidateNoKillingForBranch(Dungeon.branch);
+            Bestiary.setSeen(getClass());
+            Bestiary.countEncounter(getClass());
+            AscensionChallenge.processEnemyKill(this);
+            if (coop == null) grantKillExperience(currentHero);
+            else {
+                // Shared battle progression: every living participant receives the native
+                // level-eligible reward, while kill/statistics and physical loot occur once.
+                for (Hero member : coop.heroes())
+                    if (!coop.incapacitated(member) && member.isAlive()) grantKillExperience(member);
+            }
+        }
+    }
 
-				AscensionChallenge.processEnemyKill(this);
-				int mlvl=maxLvl;
-				if(hero!=null && hero.hasTalent(Talent.FAST_BREAK)){
-					mlvl+=hero.pointsInTalent(Talent.FAST_BREAK)+1;
-				}
-				
-				int exp = currentHero.lvl <= mlvl ? EXP : 0;
+    /** Conversion consumes the same shared progression opportunity as an enemy death. */
+    public void grantCoopConversionExperience(CoopParty party) {
+        if(party==null || CoopParty.active()!=party)throw new IllegalStateException("No active cooperative party");
+        for(Hero recipient:party.heroes())if(!party.incapacitated(recipient)&&recipient.isAlive())grantKillExperience(recipient);
+    }
 
-				//during ascent, under-levelled enemies grant 10 xp each until level 30
-				// after this enemy kills which reduce the amulet curse still grant 10 effective xp
-				// for the purposes of on-exp effects, see AscensionChallenge.processEnemyKill
-				if (currentHero.buff(AscensionChallenge.class) != null &&
-						exp == 0 && mlvl > 0 && EXP > 0 && currentHero.lvl < Hero.MAX_LEVEL){
-					exp = Math.round(10 * spawningWeight());
-				}
+    private void grantKillExperience(Hero recipient) {
+        int mlvl = maxLvl;
+        if (recipient.hasTalent(Talent.FAST_BREAK)) mlvl += recipient.pointsInTalent(Talent.FAST_BREAK) + 1;
+        int exp = recipient.lvl <= mlvl ? EXP : 0;
+        if (recipient.buff(AscensionChallenge.class) != null &&
+                exp == 0 && mlvl > 0 && EXP > 0 && recipient.lvl < Hero.MAX_LEVEL) {
+            exp = Math.round(10 * spawningWeight());
+        }
+        if (exp > 0 && recipient.sprite != null) {
+            recipient.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(exp), FloatingText.EXPERIENCE);
+        }
+        recipient.earnExp(exp, getClass());
+        if (exp == 0 && VaultLevel.isActive()) {
+            float progress = Math.nextUp(0.2f);
+            Item ring = recipient.belongings.ring();
+            if (ring != null) ring.onHeroGainExp(progress, recipient);
+            Item misc = recipient.belongings.misc();
+            if (misc instanceof Ring) misc.onHeroGainExp(progress, recipient);
+        }
+        if (recipient.subClass.is(HeroSubClass.MONK)) Buff.affect(recipient, MonkEnergy.class).gainEnergy(this);
+        if (recipient.subClass.is(HeroSubClass.NINJA_MASTER)) Buff.affect(recipient, Ninja_Energy.class).gainEnergy(this);
 
-				if (exp > 0) {
-					currentHero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(exp), FloatingText.EXPERIENCE);
-				}
-				hero.earnExp(exp, getClass());
-				if (exp == 0 && VaultLevel.isActive()) {
-					//Round upward by one float step so five kills reach exactly one level of ID.
-					float progress = Math.nextUp(0.2f);
-					Item ring = hero.belongings.ring();
-					if (ring != null) ring.onHeroGainExp(progress, hero);
-					Item misc = hero.belongings.misc();
-					if (misc instanceof Ring) misc.onHeroGainExp(progress, hero);
-				}
-
-				if (hero.subClass.is(HeroSubClass.MONK)){
-					Buff.affect(hero, MonkEnergy.class).gainEnergy(this);
-				}
-				if (hero.subClass.is(HeroSubClass.NINJA_MASTER)){
-					Buff.affect(hero, Ninja_Energy.class).gainEnergy(this);
-				}
-			}
-		}
 	}
 	
 	@Override
@@ -1570,12 +1599,12 @@ public abstract class Mob extends Char {
 
 			if(Dungeon.isChallenged(Challenges.RED_ENVELOPE) && loot != DwarfToken.class){
 				Item loot = new RedEnvelope();
-				Dungeon.level.drop(loot, pos).sprite.drop();
+				Dungeon.level.dropAndAnimate(loot, pos);
 
 			}else if (Random.Float() < lootChance() ) {
 				for (Item loot : createLootDrops()) {
 					if (loot != null) {
-						Dungeon.level.drop(loot, pos).sprite.drop();
+						Dungeon.level.dropAndAnimate(loot, pos);
 					}
 				}
 			}
@@ -1599,7 +1628,7 @@ public abstract class Mob extends Char {
 				loot.level(Random.Int(4));
 				loot.cursed = false;
 				loot.cursedKnown = true;
-				Dungeon.level.drop(loot, pos).sprite.drop();
+				Dungeon.level.dropAndAnimate(loot, pos);
 			}
 		}
 
@@ -1608,8 +1637,8 @@ public abstract class Mob extends Char {
 
 		//lucky enchant logic
 		if (buff(Lucky.LuckProc.class) != null){
-			Dungeon.level.drop(buff(Lucky.LuckProc.class).genLoot(), pos).sprite.drop();
-			Lucky.showFlare(sprite);
+			Dungeon.level.dropAndAnimate(buff(Lucky.LuckProc.class).genLoot(), pos);
+			if (sprite != null) Lucky.showFlare(sprite);
 		}
 
 		//soul eater talent
@@ -1627,8 +1656,8 @@ public abstract class Mob extends Char {
 		else if (properties.contains(Property.MINIBOSS)) rolls = 5;
 		ArrayList<Item> bonus = RingOfWealth.tryForBonusDrop(hero, rolls);
 		if (bonus != null && !bonus.isEmpty()) {
-			for (Item item : bonus) Dungeon.level.drop(item, pos).sprite.drop();
-			RingOfWealth.showFlareForBonusDrop(sprite);
+			for (Item item : bonus) Dungeon.level.dropAndAnimate(item, pos);
+			if (sprite != null) RingOfWealth.showFlareForBonusDrop(sprite);
 		}
 	}
 
@@ -1717,7 +1746,7 @@ public abstract class Mob extends Char {
 	}
 
 	public void notice() {
-		sprite.showAlert();
+		if (sprite != null) sprite.showAlert();
 	}
 
 	public void yell( String str ) {
@@ -1768,9 +1797,10 @@ public abstract class Mob extends Char {
 						int distance = distance(ch);
 						boolean silentSteps = false;
 						//silent steps rogue talent, which also applies to rogue's shadow clone
-						if ((ch instanceof Hero || ch instanceof ShadowClone.ShadowAlly)
-								&& Dungeon.hero != null && Dungeon.hero.hasTalent(Talent.SILENT_STEPS)){
-							silentSteps = distance >= 4 - Dungeon.hero.pointsInTalent(Talent.SILENT_STEPS);
+						Hero stealthOwner = ch instanceof Hero ? (Hero)ch
+								: ch instanceof ShadowClone.ShadowAlly ? Dungeon.hero : null;
+						if (stealthOwner != null && stealthOwner.hasTalent(Talent.SILENT_STEPS)){
+							silentSteps = distance >= 4 - stealthOwner.pointsInTalent(Talent.SILENT_STEPS);
 						}
 						//flying characters are naturally stealthy
 						boolean flying = ch.flying && distance >= 2;
@@ -1948,7 +1978,7 @@ public abstract class Mob extends Char {
 				if (enemyInFOV) {
 					target = enemy.pos;
 				} else if (enemy == null) {
-					sprite.showLost();
+					if (sprite != null) sprite.showLost();
 					state = WANDERING;
 					target = ((Mob.Wandering)WANDERING).randomDestination();
 					spend( TICK );
@@ -2023,7 +2053,7 @@ public abstract class Mob extends Char {
 
 			spend( TICK );
 			if (!enemyInFOV) {
-				sprite.showLost();
+				if (sprite != null) sprite.showLost();
 				state = WANDERING;
 				target = ((Mob.Wandering)WANDERING).randomDestination();
 			}
@@ -2044,7 +2074,7 @@ public abstract class Mob extends Char {
 			} else {
 				//we lose our target BEFORE reaching their last known position
 				if (Dungeon.level.distance(pos, target) <= 1){
-					sprite.showLost();
+					if (sprite != null) sprite.showLost();
 					state = WANDERING;
 					target = ((Mob.Wandering)WANDERING).randomDestination();
 					spend( TICK );

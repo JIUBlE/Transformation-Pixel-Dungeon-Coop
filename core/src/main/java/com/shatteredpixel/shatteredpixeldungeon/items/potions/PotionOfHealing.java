@@ -63,8 +63,9 @@ public class PotionOfHealing extends Potion {
 	}
 
 	public static void heal(Char ch, boolean reducedByWine) {
-		if (ch == Dungeon.hero && Dungeon.isChallenged(Challenges.NO_HEALING)){
-			pharmacophobiaProc(Dungeon.hero);
+		if ((ch == Dungeon.hero || ch instanceof Hero && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null)
+                && Dungeon.isChallenged(Challenges.NO_HEALING)){
+            pharmacophobiaProc((Hero)ch);
 		} else {
 			//starts out healing 30 hp, equalizes with hero health total at level 11
 			Healing healing = Buff.affect(ch, Healing.class);

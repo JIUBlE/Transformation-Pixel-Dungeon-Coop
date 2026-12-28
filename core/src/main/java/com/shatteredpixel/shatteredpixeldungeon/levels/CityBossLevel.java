@@ -517,6 +517,11 @@ public class CityBossLevel extends Level {
 		});
 	}
 
+    /** Actual opened imp room; cooperative stock must never create a merchant. */
+    public ImpShopRoom coopImpShopRoom(int cell) {
+        return impShop != null && impShop.shopSpawned() && impShop.inside(cellToPoint(cell)) ? impShop : null;
+    }
+
 	private void spawnShop(){
 		if (impShop == null || impShop.shopSpawned() || !Imp.Quest.earnedShop()) return;
 		if (Dungeon.depth == 20 && Dungeon.branch == 0 && !Imp.Quest.isOld()

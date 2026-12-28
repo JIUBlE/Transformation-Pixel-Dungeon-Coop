@@ -75,7 +75,9 @@ public class WandOfCorrosion extends Wand {
 
 		for (int i : PathFinder.NEIGHBOURS9) {
 			Char ch = Actor.findChar(bolt.collisionPos + i);
-			if (ch != null && !ch.rejectsAttackDelivery(caster())) {
+			if (ch != null && !ch.rejectsAttackDelivery(caster())
+                    && !(cooperativePhysicalCast() && ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero
+                    && ch!=caster() && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().contains(ch))) {
 				wandProc(ch, chargesPerCast());
 
 				if (i == 0 && ch instanceof DwarfKing){

@@ -1,0 +1,106 @@
+package com.shatteredpixel.shatteredpixeldungeon.services.coop;
+
+import com.badlogic.gdx.utils.JsonReader;
+import com.badlogic.gdx.utils.JsonValue;
+
+/** Real native protocol client. Render code may read projections, but never
+ * execute native action effects locally. Call poll/submit on the render thread. */
+public final class CoopNativeClient implements AutoCloseable {
+    private final CoopWireClient wire;
+    private final int slot;
+    private final JsonReader reader=new JsonReader();
+    private long sentSequence=-1;
+    private boolean welcome,resyncPending,closed;
+    private JsonValue latest;
+    public CoopNativeClient(String host,int port,String pin,int slot,String token){
+        if(slot<0||slot>1||token==null||!token.matches("[0-9a-f]{64}"))throw new IllegalArgumentException("Invalid room credential");
+        this.slot=slot;
+        wire=new CoopWireClient(host,port,pin,CoopNativeProtocol.MAX_FRAME);
+        if(!wire.send(CoopNativeProtocol.encode(CoopNativeProtocol.object("type","hello",
+                "protocol",CoopNativeProtocol.VERSION,"slot",slot,"token",token)))){
+            wire.close();throw new IllegalStateException("Could not enqueue hello");
+        }
+    }
+    public int slot(){return slot;}
+    public long rttMillis(){return wire.rttMillis();}
+    /** Read-only by convention; the client never modifies accepted JSON projections. */
+    public JsonValue latest(){return latest;}
+    public boolean ready(){return !closed&&welcome&&latest!=null&&!resyncPending;}
+    public long submit(CoopActorInputs.Kind kind,int cell,int quantity){
+        if(!ready()||kind==null||latest.getBoolean("paused")||latest.getBoolean("spectator")||latest.getBoolean("partyFailed")
+                ||sentSequence>=Long.MAX_VALUE-1)return -1;
+        long next=sentSequence+1;
+        String request=CoopNativeProtocol.encode(CoopNativeProtocol.object("type","input",
+                "stream",latest.getString("stream"),"epoch",latest.getLong("inputEpoch"),"sequence",next,
+                "kind",kind.name(),"cell",cell,"quantity",quantity));
+        if(!wire.send(request))return -1;
+        sentSequence=next;
+        return next;
+    }
+    public boolean requestResync(){
+        if(closed||!welcome||resyncPending)return false;
+        resyncPending=wire.send("{\"type\":\"resync\"}");
+        return resyncPending;
+    }
+    /** Returns accepted packets, including acks and status. Discards duplicate
+     * or gapped incremental frames without playing their events. */
+    public JsonValue poll(){
+        String raw;
+        while((raw=wire.poll())!=null){
+            try{
+                JsonValue p=reader.parse(raw);
+                String type=p.getString("type","");
+                if("transport_error".equals(type)){closed=true;return p;}
+                if("welcome".equals(type)){
+                    if(welcome||p.getInt("protocol")!=CoopNativeProtocol.VERSION||p.getInt("slot")!=slot)throw new IllegalStateException("Bad welcome");
+                    welcome=true;return p;
+                }
+                if(!welcome)throw new IllegalStateException("Before hello");
+                if("snapshot".equals(type)||"frame".equals(type)){
+                    validate(p);
+                    boolean full="snapshot".equals(type);
+                    if(latest!=null){
+                        long generation=p.getLong("floorGeneration"),prevGeneration=latest.getLong("floorGeneration");
+                        boolean same=p.getString("stream").equals(latest.getString("stream"));
+                        long revision=p.getLong("revision"),prev=latest.getLong("revision");
+                        if(generation<prevGeneration||same&&revision<prev)continue;
+                        if(full){
+                            if(same&&generation!=prevGeneration||!same&&generation<=prevGeneration
+                                    ||same&&p.getLong("inputEpoch")<latest.getLong("inputEpoch"))continue;
+                        }else{
+                            if(same&&revision<=prev)continue;
+                            if(!same||generation!=prevGeneration||revision!=prev+1||resyncPending){
+                                requestResync();continue;
+                            }
+                        }
+                    }else if(!full){requestResync();continue;}
+                    latest=p;
+                    sentSequence=Math.max(sentSequence,p.getLong("lastSequence"));
+                    if(full)resyncPending=false;
+                    return p;
+                }
+                if("input_ack".equals(type)||"action_rejected".equals(type)||"status".equals(type))return p;
+                throw new IllegalStateException("Unknown packet");
+            }catch(RuntimeException e){
+                close();return CoopNativeProtocol.object("type","transport_error","code","BAD_NATIVE_FRAME");
+            }
+        }
+        return null;
+    }
+    private void validate(JsonValue p){
+        if(p.getInt("protocol")!=CoopNativeProtocol.VERSION||p.getInt("slot")!=slot
+                ||p.getLong("revision")<0||p.getLong("inputEpoch")<0||p.getLong("floorGeneration")<0
+                ||p.getLong("lastSequence")<-1||p.getString("stream").length()>64)
+            throw new IllegalArgumentException("frame header");
+        int w=p.getInt("width"),h=p.getInt("height");
+        if(w<=0||h<=0||(long)w*h>65536||p.get("terrain").size!=w*h)throw new IllegalArgumentException("map shape");
+        for(String field:new String[]{"personalFov","teamFov","renderFov"}){
+            String mask=p.getString(field);
+            if(mask.length()!=w*h||!mask.matches("[01]*"))throw new IllegalArgumentException("map mask");
+        }
+        if(!p.get("entities").isArray()||!p.get("inventory").isArray()||!p.get("heaps").isArray()
+                ||!p.get("shopOffers").isArray()||!p.get("shopSales").isArray()||!p.get("event").isObject())
+            throw new IllegalArgumentException("frame collections");
+    }
+    @Override public void close(){closed=true;wire.close();}
+}

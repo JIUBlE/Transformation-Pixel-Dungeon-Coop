@@ -38,20 +38,20 @@ public class Tincture extends Food {
         //GLog.i(Messages.get(this,"eat_msg"));
     }
     @Override
-    protected float eatingTime(){
+    protected float eatingTime(Hero hero){
 
-        if (Dungeon.hero.hasTalent(Talent.IRON_STOMACH)
-                || Dungeon.hero.hasTalent(Talent.ENERGIZING_MEAL)
-                || Dungeon.hero.hasTalent(Talent.MYSTICAL_MEAL)
-                || Dungeon.hero.hasTalent(Talent.INVIGORATING_MEAL)
-                || Dungeon.hero.hasTalent(Talent.FOCUSED_MEAL)
-                || Dungeon.hero.hasTalent(Talent.ENLIGHTENING_MEAL)
-                || Dungeon.hero.hasTalent(Talent.BLESS_MEAL)
-                || Dungeon.hero.hasTalent(Talent.YUNYING_MEAL)
-                || Dungeon.hero.hasTalent(Talent.ROYAL_MEAL)
-                || Dungeon.hero.hasTalent(Talent.ICE_MEAL)
-                || Dungeon.hero.hasTalent(Talent.OVER_MEAL)
-                || Dungeon.hero.hasTalent(Talent.WHISPERING_MEAL)){
+        if (hero.hasTalent(Talent.IRON_STOMACH)
+                || hero.hasTalent(Talent.ENERGIZING_MEAL)
+                || hero.hasTalent(Talent.MYSTICAL_MEAL)
+                || hero.hasTalent(Talent.INVIGORATING_MEAL)
+                || hero.hasTalent(Talent.FOCUSED_MEAL)
+                || hero.hasTalent(Talent.ENLIGHTENING_MEAL)
+                || hero.hasTalent(Talent.BLESS_MEAL)
+                || hero.hasTalent(Talent.YUNYING_MEAL)
+                || hero.hasTalent(Talent.ROYAL_MEAL)
+                || hero.hasTalent(Talent.ICE_MEAL)
+                || hero.hasTalent(Talent.OVER_MEAL)
+                || hero.hasTalent(Talent.WHISPERING_MEAL)){
             return 0;
         } else {
             return 1;

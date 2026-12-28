@@ -1,6 +1,9 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -22,13 +25,14 @@ import com.watabou.utils.Random;
 import java.util.ArrayList;
 
 /** A separate fire debuff: normal Burning immunity and water do not extinguish it. */
-public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
+public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.DeathAttribution {
 
 	public static final float DURATION = 4f;
 	private static final String REMAINING = "remaining";
 	private static final String NEXT_HITS = "next_hits";
 	private static final String ITEM_BURN_IN = "item_burn_in";
 	private float remaining;
+    private int provenCasterId;
 	private int nextHits = 2;
 	private int itemBurnIn = 2;
 
@@ -37,8 +41,10 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
 		announced = true;
 	}
 
-	public static CursedBurning apply(Char target, float turns) {
-		if (target == null || turns <= 0 || !target.isAlive()
+	public static CursedBurning apply(Char target, float turns) { return applyFrom(target,turns,null); }
+
+    public static CursedBurning applyFrom(Char target,float turns,Char caster) {
+        if (target == null || turns <= 0 || !target.isAlive()
 				|| target.isImmune(CursedBurning.class)) return null;
 		float duration = BronzeWatch.adjustDuration(target, turns)
 				* target.resist(CursedBurning.class)
@@ -47,12 +53,15 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
 		duration *= target.resist(CursedFlameDamage.class);
 		if (duration <= 0) return null;
 		CursedBurning burn = target.buff(CursedBurning.class);
+        CoopParty party=CoopParty.active();
+        int id=party!=null&&party.contains(caster)?caster.id():0;
 		if (burn == null) {
 			burn = new CursedBurning();
 			if (!burn.attachTo(target)) return null;
+            burn.provenCasterId=id;
 			burn.itemBurnIn = Random.IntRange(2, 3);
 			burn.burnItem();
-		}
+        } else if(burn.provenCasterId!=id)burn.provenCasterId=0;
 		burn.remaining = Math.max(burn.remaining, duration);
 		if (burn.remaining <= 0) burn.detach();
 		return burn;
@@ -64,6 +73,11 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
 	}
 
 	public float remaining() { return remaining; }
+
+    @Override public Char responsibleChar(Char victim){
+        Actor actor=provenCasterId>0?Actor.findById(provenCasterId):null;
+        return actor instanceof Char?(Char)actor:null;
+    }
 	int nextHits() { return nextHits; }
 	int itemBurnIn() { return itemBurnIn; }
 	void restoreReplicationState(int nextHits, int itemBurnIn) {
@@ -73,7 +87,8 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
 
 	@Override
 	public boolean act() {
-		if (target == null || !target.isAlive() || target.isImmune(CursedBurning.class)) {
+		if (target == null) { Actor.remove(this);return true; }
+        if (!target.isAlive() || target.isImmune(CursedBurning.class)) {
 			detach();
 			return true;
 		}
@@ -82,6 +97,13 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
 				CursedFlameDamage.apply(target, CursedFlameDamage.rollBurning(target), this);
 			}
 			nextHits = nextHits == 2 ? 1 : 2;
+            if(CoopParty.active()!=null && target instanceof Hero && !target.isAlive()){
+                // A fatal tick is settled before the party suspends its personal actor.
+                // It must not burn an incapacitated player's inventory or replay after rescue.
+                remaining-=TICK;
+                if(remaining<=0)detach();else spend(TICK);
+                return true;
+            }
 			if (--itemBurnIn <= 0) {
 				burnItem();
 				itemBurnIn = Random.IntRange(2, 3);
@@ -155,7 +177,8 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
 				if (Dungeon.level == null) {
 					hero.belongings.backpack.items.add(cooked);
 				} else if (!cooked.collect(hero.belongings.backpack)) {
-					Dungeon.level.drop(cooked, hero.pos).sprite.drop();
+					Heap heap=Dungeon.level.drop(cooked,hero.pos);
+                    if(heap.sprite!=null)heap.sprite.drop();
 				}
 			}
 		} else if (target instanceof Thief) {
@@ -171,7 +194,8 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
 					thief.item = SoulRoastMeat.cook(item, 1);
 				} else if (Dungeon.level != null) {
 					item.quantity(item.quantity() - 1);
-					Dungeon.level.drop(SoulRoastMeat.cook(item, 1), thief.pos).sprite.drop();
+					Heap heap=Dungeon.level.drop(SoulRoastMeat.cook(item,1),thief.pos);
+                    if(heap.sprite!=null)heap.sprite.drop();
 				}
 			}
 		}
@@ -179,7 +203,8 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
 
 	@Override public int icon() { return BuffIndicator.CURSE_BURNING; }
 	@Override public void fx(boolean on) {
-		if (on) target.sprite.add(CharSprite.State.CURSED_BURNING);
+		if(target==null||target.sprite==null)return;
+        if (on) target.sprite.add(CharSprite.State.CURSED_BURNING);
 		else target.sprite.remove(CharSprite.State.CURSED_BURNING);
 	}
 	@Override public String iconTextDisplay() { return Integer.toString((int)Math.ceil(remaining)); }
@@ -200,6 +225,7 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
 		bundle.put(REMAINING, remaining);
 		bundle.put(NEXT_HITS, nextHits);
 		bundle.put(ITEM_BURN_IN, itemBurnIn);
+        bundle.put("proven_caster_id",provenCasterId);
 	}
 
 	@Override
@@ -208,5 +234,6 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage {
 		remaining = bundle.getFloat(REMAINING);
 		nextHits = bundle.getInt(NEXT_HITS);
 		itemBurnIn = bundle.getInt(ITEM_BURN_IN);
+        provenCasterId=bundle.getInt("proven_caster_id");
 	}
 }

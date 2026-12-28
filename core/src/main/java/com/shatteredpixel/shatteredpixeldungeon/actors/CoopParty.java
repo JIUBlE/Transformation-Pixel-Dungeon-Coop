@@ -1,0 +1,838 @@
+package com.shatteredpixel.shatteredpixeldungeon.actors;
+
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TimeStasis;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
+import com.shatteredpixel.shatteredpixeldungeon.items.keys.*;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmberSeal;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
+import java.util.IdentityHashMap;
+import java.util.ArrayList;
+import com.watabou.utils.Bundle;
+import java.util.Map;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs;
+
+/**
+ * Two real Heroes on one original-engine floor. One authority process owns one
+ * floor/party; no swapping of Dungeon.hero. The floor registry owns lifetime.
+ * Creation, visibility, and actor operations are confined to the authority's
+ * simulation thread. This room persists across local mainline floor transfers and verified native checkpoint restores.
+ */
+public final class CoopParty implements AutoCloseable {
+    /** Native summoned actors resolve their persisted caster identity, never the current input slot. */
+    public interface OwnedSummon {
+        Char summonOwner();
+    }
+    private static CoopParty installed;
+    private static final float COMBAT_LINGER = 2f;
+
+    private final Hero primary, companion;
+    private Level floor;
+    private long floorGeneration;
+    public long floorGeneration() { return floorGeneration; }
+    private final CoopActorInputs inputs;
+    private final CoopResurrectionLedger ledger = new CoopResurrectionLedger();
+    public CoopResurrectionLedger ledger() { return ledger; }
+    private final CoopCombatStats combatStats = new CoopCombatStats(this);
+    private final CoopItemAccess itemAccess = new CoopItemAccess();
+    CoopItemAccess itemAccess(){return itemAccess;}
+    private final CoopShopBook shopBook = new CoopShopBook(this);
+    CoopShopBook shopBook(){return shopBook;}
+    public CoopCombatStats combatStats() { return combatStats; }
+
+    // One transient visual receipt on an authority event. Never part of persisted input.
+    static final class WandTrace {
+        final Char actor;
+        final int[] edges,displacements;
+        final int color;
+        WandTrace(Char actor,int[] edges,int color,int[] displacements){this.actor=actor;this.edges=edges.clone();this.color=color;this.displacements=displacements.clone();}
+    }
+    private WandTrace pendingWandTrace;
+    public void recordWandTrace(Char actor,int[] edges,int color){recordWandTrace(actor,edges,color,new int[0]);}
+    public void recordWandTrace(Char actor,int[] edges,int color,int[] displacements){
+        Char owner=actor instanceof OwnedSummon?((OwnedSummon)actor).summonOwner():actor;
+        if(active()!=this||!contains(owner)||!Actor.isCurrentActor(actor)||pendingWandTrace!=null
+                ||edges==null||edges.length>512||edges.length%2!=0)throw new IllegalStateException("Invalid wand trace receipt");
+        for(int cell:edges)if(cell<0||cell>=floor.length())throw new IllegalStateException("Invalid wand trace cell");
+        if(displacements==null||displacements.length>27||displacements.length%3!=0)throw new IllegalStateException("Invalid displacement receipt");
+        for(int i=0;i<displacements.length;i+=3){
+            if(displacements[i]<=0||displacements[i+1]<0||displacements[i+1]>=floor.length()
+                    ||displacements[i+2]<0||displacements[i+2]>=floor.length())throw new IllegalStateException("Invalid displacement fields");
+        }
+        pendingWandTrace=new WandTrace(actor,edges,color,displacements);
+    }
+    WandTrace takeWandTrace(Char actor,boolean committed){
+        WandTrace trace=pendingWandTrace;pendingWandTrace=null;
+        if(trace==null)return null;
+        if(!committed||actor!=trace.actor)throw new IllegalStateException("Uncommitted wand trace");
+        return trace;
+    }
+    public enum Life { ACTIVE, DOWNED, LOST }
+    public static final float BLEEDOUT_TIME = 5f;
+    public static final float RESCUE_TIME = 1f;
+    public static final float RESCUE_GUARD_TIME = 1f;
+    private final Life[] life = {Life.ACTIVE, Life.ACTIVE};
+    private final Bleedout[] expiries = new Bleedout[2];
+    private final float[] guardUntil = {-1, -1};
+    private final Map<Buff, Float> pausedBuffs = new IdentityHashMap<>();
+    private Rescue rescue;
+    private float lastThreat = Float.NEGATIVE_INFINITY;
+    private java.util.HashSet<Integer> visibleThreats = new java.util.HashSet<>();
+    private java.util.HashSet<Integer> closeThreats = new java.util.HashSet<>();
+
+    private CoopParty(Level floor, Hero primary, Hero companion) {
+        this.floor = floor;
+        this.primary = primary;
+        this.companion = companion;
+        inputs = new CoopActorInputs(primary, companion);
+    }
+
+    public static CoopParty attach(Level floor, Hero primary, Hero companion, int companionCell) {
+        if (installed != null || floor == null || floor != Dungeon.level || primary == null
+                || primary != Dungeon.hero || companion == null || companion == primary
+                || !primary.isAlive() || !companion.isAlive()
+                || !Actor.chars().contains(primary) || Actor.chars().contains(companion)
+                || companionCell < 0 || companionCell >= floor.length()
+                || !floor.insideMap(companionCell) || !floor.passable[companionCell]
+                || floor.pit[companionCell] || floor.traps.get(companionCell) != null
+                || Actor.findChar(companionCell) != null) {
+            throw new IllegalArgumentException("Invalid cooperative floor or companion spawn");
+        }
+        CoopParty party = new CoopParty(floor, primary, companion);
+        companion.pos = companionCell;
+        Actor.add(companion);
+        installed = party;
+        try {
+            party.refreshVision();
+        } catch (RuntimeException | Error failure) {
+            party.close();
+            throw failure;
+        }
+        return party;
+    }
+
+    /** Snapshot of room-owned state, not network connections or queued user inputs. */
+    public Bundle checkpoint(Map<Integer,Level> visited){
+        if(active()!=this||Actor.processing())throw new IllegalStateException("Busy cooperative room");
+        Bundle b=new Bundle();b.put("generation",floorGeneration);b.put("inputs",inputs.checkpoint());
+        b.put("life",new String[]{life[0].name(),life[1].name()});b.put("guard",guardUntil);
+        b.put("view",new int[]{primary.viewDistance,companion.viewDistance});
+        b.put("has_threat",Float.isFinite(lastThreat));if(Float.isFinite(lastThreat))b.put("last_threat",lastThreat);
+        b.put("visible",visibleThreats.stream().mapToInt(Integer::intValue).toArray());
+        b.put("close",closeThreats.stream().mapToInt(Integer::intValue).toArray());
+        Bundle debts=new Bundle();
+        for(Map.Entry<Buff,Float> e:pausedBuffs.entrySet()){
+            if(e.getKey().target!=null&&e.getKey().target.buffs().contains(e.getKey()))
+                debts.put(Integer.toString(e.getKey().id()),e.getValue());
+        }
+        b.put("buff_debts",debts);
+        for(int i=0;i<2;i++)if(expiries[i]!=null){
+            Bundle timer=new Bundle();expiries[i].storeInBundle(timer);timer.put("deadline",expiries[i].deadline);
+            b.put("bleedout_"+i,timer);
+        }
+        if(rescue!=null){
+            Bundle timer=new Bundle();rescue.storeInBundle(timer);timer.put("source",rescue.source);timer.put("target",rescue.target);
+            timer.put("action",rescue.actionId);timer.put("started",rescue.started);timer.put("finish",rescue.finish);
+            timer.put("source_cell",rescue.sourceCell);timer.put("target_cell",rescue.targetCell);
+            int index=0,found=-1;
+            for(Item item:heroes()[rescue.source].belongings){if(item==rescue.potion)found=index;index++;}
+            if(found<0)throw new IllegalStateException("Rescue potion no longer owned");
+            timer.put("potion",found);b.put("rescue",timer);
+        }
+        b.put("ledger",ledger.checkpoint());b.put("combat",combatStats.checkpoint(visited));b.put("shops",shopBook.checkpoint(visited));
+        return b;
+    }
+
+    /** Install two already decoded heroes, then reconstruct exact suspended deadlines. */
+    public static CoopParty restoreCheckpoint(Level floor,Hero primary,Hero companion,Bundle b,
+                                               Bundle schedule,Map<Integer,Level> visited){
+        if(installed!=null||floor!=Dungeon.level||primary!=Dungeon.hero||primary==companion
+                ||!Actor.chars().contains(primary)||!Actor.chars().contains(companion)||Actor.processing())
+            throw new IllegalArgumentException("Invalid restored party");
+        CoopParty p=new CoopParty(floor,primary,companion);
+        String[] states=b.getStringArray("life");float[] guard=b.getFloatArray("guard");int[] view=b.getIntArray("view");
+        long generation=b.getLong("generation");
+        if(states==null||states.length!=2||guard==null||guard.length!=2||view==null||view.length!=2
+                ||generation<0||generation>=Long.MAX_VALUE-1)throw new IllegalArgumentException("Invalid saved party fields");
+        p.floorGeneration=generation+1; // restart is a new stream; stale packets cannot cross it
+        boolean[] down=new boolean[2],lost=new boolean[2];
+        for(int i=0;i<2;i++){
+            p.life[i]=Life.valueOf(states[i]);
+            if((p.life[i]==Life.ACTIVE)!=(p.heroes()[i].HP>0)||!Float.isFinite(guard[i])||view[i]<=0)
+                throw new IllegalArgumentException("Invalid saved player life");
+            p.guardUntil[i]=guard[i];p.heroes()[i].viewDistance=view[i];
+            p.heroes()[i].fieldOfView=new boolean[floor.length()];
+            down[i]=p.life[i]!=Life.ACTIVE;lost[i]=p.life[i]==Life.LOST;
+        }
+        p.inputs.restoreCheckpoint(b.getBundle("inputs"),down,lost);
+        installed=p;
+        try{
+            Bundle debts=b.getBundle("buff_debts");
+            for(String key:debts.getKeys()){
+                Actor a=Actor.findById(Integer.parseInt(key));float value=debts.getFloat(key);
+                if(!(a instanceof Buff)||!p.incapacitated(((Buff)a).target)||!Float.isFinite(value)||value<0)
+                    throw new IllegalArgumentException("Invalid suspended buff");
+                p.pausedBuffs.put((Buff)a,value);
+            }
+            for(int i=0;i<2;i++){
+                String key="bleedout_"+i;
+                if(b.contains(key)){
+                    Bundle timer=b.getBundle(key);
+                    if(p.life[i]!=Life.DOWNED||!Float.isFinite(timer.getFloat("deadline")))throw new IllegalArgumentException("Invalid bleedout");
+                    Bleedout expiry=new Bleedout(p,i,timer.getFloat("deadline"));expiry.restoreFromBundle(timer);
+                    p.expiries[i]=expiry;Actor.add(expiry);
+                }else if(p.life[i]==Life.DOWNED)throw new IllegalArgumentException("Missing bleedout");
+            }
+            if(b.contains("rescue")){
+                Bundle r=b.getBundle("rescue");int source=r.getInt("source"),target=r.getInt("target");
+                if(source<0||source>1||target!=1-source||p.life[source]!=Life.ACTIVE||p.life[target]!=Life.DOWNED)
+                    throw new IllegalArgumentException("Invalid rescue roles");
+                int at=r.getInt("potion"),index=0;PotionOfHealing potion=null;
+                for(Item item:p.heroes()[source].belongings)if(index++==at&&item instanceof PotionOfHealing)potion=(PotionOfHealing)item;
+                if(potion==null||!Float.isFinite(r.getFloat("started"))||!Float.isFinite(r.getFloat("finish")))
+                    throw new IllegalArgumentException("Missing rescue potion");
+                p.rescue=new Rescue(p,source,target,r.getLong("action"),r.getInt("source_cell"),r.getInt("target_cell"),
+                        potion,r.getFloat("started"),r.getFloat("finish"));
+                p.rescue.restoreFromBundle(r);Actor.add(p.rescue);
+            }
+            p.lastThreat=b.getBoolean("has_threat")?b.getFloat("last_threat"):Float.NEGATIVE_INFINITY;
+            for(int id:b.getIntArray("visible"))p.visibleThreats.add(id);
+            for(int id:b.getIntArray("close"))p.closeThreats.add(id);
+            p.ledger.restoreCheckpoint(b.getBundle("ledger"));
+            p.combatStats.restoreCheckpoint(b.getBundle("combat"),visited);
+            p.shopBook.restoreCheckpoint(b.getBundle("shops"),visited);
+            Actor.restoreCoopClock(schedule);
+            Actor.validateCoopSchedule(schedule);
+            p.refreshVision();
+            return p;
+        }catch(RuntimeException|Error failure){installed=null;throw failure;}
+    }
+
+    public static CoopParty active() {
+        CoopParty party = installed;
+        if (party == null || Dungeon.level != party.floor || Dungeon.hero != party.primary
+                || Actor.findById(party.primary.id()) != party.primary
+                || Actor.findById(party.companion.id()) != party.companion) return null;
+        return party;
+    }
+
+    /** Identity-based ownership; never infer ownership from the main player. */
+    public Hero ownerOf(Item item) {
+        if (item == null) return null;
+        for (Hero h : heroes()) {
+            for (Item owned : h.belongings) {
+                if (owned == item) return h;
+                if (owned instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff
+                        && ((com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff) owned).wand() == item) return h;
+            }
+        }
+        return null;
+    }
+
+    /** Called by Actor.clear; a floor replacement must explicitly install a new party. */
+    static void floorRegistryCleared() {
+        if (installed != null) installed.inputs.invalidateWorldInput();
+        installed = null;
+    }
+
+    /** Both active members must independently consent to the same actual stair.
+     * LOST spectators cannot vote and never obstruct the surviving member.
+     * Mainline ordinary transitions only: special branch/scene paths remain closed. */
+    public com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition votedTransition() {
+        if (active() != this || failed() || floor.locked || rescue != null || inputs.paused()
+                || inputs.mode() != CoopActorInputs.Mode.EXPLORATION || hasThreat() || Dungeon.branch != 0)
+            return null;
+        com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition chosen = null;
+        boolean onStair = false;
+        for (int slot = 0; slot < 2; slot++) {
+            if (life[slot] == Life.LOST) continue;
+            Hero h = heroes()[slot];
+            if (life[slot] != Life.ACTIVE || !h.isAlive() || frozen(h) || h.rooted
+                    || h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Stasis.StasisBuff.class) != null)
+                return null;
+            int vote = inputs.transitionVote(slot);
+            if (vote < 0 || vote >= floor.length()) return null;
+            com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition transition = floor.getTransition(vote);
+            if (transition == null || chosen != null && transition != chosen
+                    || !(transition.inside(floor, h.pos) || floor.adjacent(h.pos, transition.cell()))) return null;
+            chosen = transition;
+            onStair |= transition.inside(floor, h.pos);
+        }
+        if (!onStair || chosen == null || chosen.destBranch != 0 || chosen.destDepth < 1 || chosen.destDepth > 26
+                || Math.abs(chosen.destDepth - Dungeon.depth) != 1
+                || chosen.type != com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT
+                && chosen.type != com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_ENTRANCE)
+            return null;
+        // An adjacent vote may not bypass a physically locked exit.
+        if (!legalCell(chosen.cell())) return null;
+        if (chosen.type == com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT
+                && Dungeon.bossLevel()) {
+            for (Mob mob : floor.mobs) if (mob.isAlive() && isRewardBoss(mob)) return null;
+        }
+        // The final boss floor's ascent decision is a separate native modal.
+        if (floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel
+                && chosen.type == com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_ENTRANCE
+                && com.shatteredpixel.shatteredpixeldungeon.Statistics.amuletObtained) return null;
+        return chosen;
+    }
+
+    public void leaveForTransition(com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition transition) {
+        if (transition == null || transition != votedTransition() || Actor.processing())
+            throw new IllegalStateException("Invalid cooperative transition");
+        for (Hero h : heroes()) {
+            Level.beforeCoopTransition(h);
+            h.interrupt();
+            h.curAction = h.lastAction = null;
+        }
+        pausedBuffs.keySet().removeIf(b -> b.target == null || !b.target.buffs().contains(b));
+        Dungeon.updateLevelExplored();
+        floor.onBeforeLevelLeave();
+        Actor.normalizeCoopFloorTimes();
+        Dungeon.detachCoopFloor();
+    }
+
+    /** Re-register the existing party, never resurrecting a LOST actor. */
+    public void arriveOnFloor(Level destination, int companionCell) {
+        if (installed != null || destination != Dungeon.level || Dungeon.hero != primary
+                || Actor.findById(primary.id()) != primary || Actor.chars().contains(companion))
+            throw new IllegalStateException("Invalid cooperative arrival");
+        floor = destination;
+        if (life[1] == Life.ACTIVE && (!legalCell(companionCell)
+                || Actor.findChar(companionCell) != null && !(life[0] == Life.LOST && Actor.findChar(companionCell) == primary)))
+            throw new IllegalStateException("No safe companion arrival");
+        companion.pos = life[1] == Life.LOST ? primary.pos : companionCell;
+        Actor.add(companion);
+        installed = this;
+        floorGeneration++;
+        for (Hero h : heroes()) {
+            h.curAction = h.lastAction = null;
+            h.fieldOfView = new boolean[floor.length()];
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light light = h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light.class);
+            h.viewDistance = light == null ? floor.viewDistance : Math.max(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light.DISTANCE, floor.viewDistance);
+            if (light != null && h.viewDistance == com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light.DISTANCE
+                    && Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT) && Dungeon.isChallenged(Challenges.DARKNESS)) h.viewDistance = 4;
+        }
+        visibleThreats.clear(); closeThreats.clear();
+        lastThreat = Float.NEGATIVE_INFINITY;
+        inputs.changeMode(CoopActorInputs.Mode.EXPLORATION);
+        inputs.invalidateWorldInput();
+        refreshVision();
+    }
+
+    public Hero[] heroes() { return new Hero[]{primary, companion}; }
+    public CoopActorInputs inputs() { return inputs; }
+    public boolean contains(Char ch) { return ch == primary || ch == companion; }
+
+    public Life life(int slot) { return life[slot]; }
+
+    /** The room is sealed once, but each living actor owns its own passive-effect timer. */
+    public void lockMembers(boolean locked) {
+        for (int slot=0; slot<2; slot++) {
+            Hero member = heroes()[slot];
+            if (locked && life[slot] != Life.LOST) Buff.affect(member, com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class);
+            if (!locked) {
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor lock = member.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class);
+                if (lock != null) {
+                    pausedBuffs.remove(lock);
+                    lock.detach();
+                }
+            }
+        }
+    }
+    private void synchronizeRevivedLock(int slot) {
+        if (!floor.locked) return;
+        Hero member = heroes()[slot], survivor = heroes()[1-slot];
+        com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor lock = Buff.affect(member,
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class);
+        if (lock != null) lock.synchronizeAllowance(survivor.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class));
+    }
+
+    public void extendBossLock(float time) {
+        for (int slot=0; slot<2; slot++) {
+            if (life[slot] != Life.ACTIVE) continue;
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor lock = heroes()[slot].buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class);
+            if (lock != null) lock.addTime(time);
+        }
+    }
+    public int slotOf(Char ch) { return ch == primary ? 0 : ch == companion ? 1 : -1; }
+    public boolean incapacitated(Char ch) {
+        int slot = slotOf(ch);
+        return slot >= 0 && life[slot] != Life.ACTIVE;
+    }
+    public boolean lost(Char ch) {
+        int slot = slotOf(ch);
+        return slot >= 0 && life[slot] == Life.LOST;
+    }
+    public boolean bothActive() { return life[0] == Life.ACTIVE && life[1] == Life.ACTIVE; }
+    public boolean failed() { return life[0] != Life.ACTIVE && life[1] != Life.ACTIVE; }
+    public float deadline(int slot) { return expiries[slot] == null ? -1 : expiries[slot].deadline; }
+    public float guardUntil(int slot) { return guardUntil[slot]; }
+    public Rescue rescue() { return rescue; }
+    boolean suspended(Actor actor) {
+        if (actor instanceof Char) return incapacitated((Char) actor);
+        return actor instanceof Buff && incapacitated(((Buff) actor).target);
+    }
+
+    /** Native terminal HP reached, after ordinary automatic resurrection opportunities. */
+    public void defeat(Hero hero) {
+        int slot = slotOf(hero);
+        if (slot < 0 || active() != this || hero.sprite != null) throw new IllegalStateException("Not a cooperative hero");
+        if (life[slot] != Life.ACTIVE) return;
+        hero.HP = 0;
+        hero.interrupt();
+        life[slot] = Life.DOWNED;
+        guardUntil[slot] = -1;
+        inputs.setDowned(slot, true);
+        cancelRescue(slot);
+        for (Buff b : hero.buffs()) pausedBuffs.put(b, Math.max(0f, b.cooldown()));
+        // No rescue from an invalid/pit cell. Never call the single-player
+        // death routine, which would delete the entire game.
+        if (!floor.insideMap(hero.pos) || floor.pit[hero.pos] || floor.invalidHeroPos(hero.pos)) {
+            life[slot] = Life.LOST;
+            inputs.setSpectator(slot, true);
+            return;
+        }
+        Bleedout expiry = new Bleedout(this, slot, Actor.absoluteTime() + BLEEDOUT_TIME);
+        expiries[slot] = expiry;
+        Actor.addDelayed(expiry, BLEEDOUT_TIME);
+    }
+
+    /** A buff that itself caused defeat still settles its native tick before suspension. */
+    void settlePausedBuff(Actor current){
+        if(!(current instanceof Buff))return;
+        Buff buff=(Buff)current;
+        if(pausedBuffs.containsKey(buff)){
+            if(buff.target==null||!buff.target.buffs().contains(buff))pausedBuffs.remove(buff);
+            else pausedBuffs.put(buff,Math.max(0f,buff.cooldown()));
+        }
+    }
+
+    private boolean frozen(Hero h) {
+        return h.paralysed > 0 || h.buff(TimekeepersHourglass.timeFreeze.class) != null
+                || h.buff(TimekeepersHourglass.timeStasis.class) != null
+                || h.buff(Swiftthistle.TimeBubble.class) != null || h.buff(TimeStasis.class) != null;
+    }
+    private PotionOfHealing potion(Hero h) {
+        for (Item item : h.belongings.backpack)
+            if (item.getClass() == PotionOfHealing.class && item.quantity() > 0
+                    && ((PotionOfHealing) item).isKnown()) return (PotionOfHealing) item;
+        return null;
+    }
+    public boolean canRescue(Hero h, Hero target) {
+        int source = slotOf(h), dest = slotOf(target);
+        return source >= 0 && dest >= 0 && source != dest && active() == this && rescue == null
+                && life[source] == Life.ACTIVE && h.isAlive() && life[dest] == Life.DOWNED
+                && floor.adjacent(h.pos, target.pos) && !frozen(h)
+                && !Dungeon.isChallenged(Challenges.NO_HEALING) && potion(h) != null
+                && expiries[dest] != null
+                && Actor.absoluteTime() + Math.max(0, h.cooldown()) + RESCUE_TIME <= deadline(dest) + .0001f;
+    }
+    public boolean startRescue(Hero h, Hero target, long actionId) {
+        if (!Actor.isCurrentActor(h) || !canRescue(h, target)) return false;
+        int source = slotOf(h), dest = slotOf(target);
+        Rescue action = new Rescue(this, source, dest, actionId, h.pos, target.pos, potion(h),
+                Actor.absoluteTime(), Actor.absoluteTime() + RESCUE_TIME);
+        rescue = action;
+        h.spendFixedActionTime(RESCUE_TIME);
+        Actor.addDelayed(action, RESCUE_TIME);
+        return true;
+    }
+
+    /** Cancel the channel, not the already committed native action time. */
+    public Rescue cancelRescue(int involvedSlot) {
+        Rescue action = rescue;
+        if (action == null || (involvedSlot != action.source && involvedSlot != action.target)) return null;
+        rescue = null;
+        action.cancelled = true;
+        Actor.remove(action);
+        return action;
+    }
+
+    public void onDamage(Hero h) {
+        int slot = slotOf(h);
+        if (rescue != null && rescue.source == slot) cancelRescue(slot);
+    }
+    public void onMove(Hero h, int oldCell) {
+        int slot = slotOf(h);
+        if (rescue != null && oldCell != h.pos && (rescue.source == slot || rescue.target == slot))
+            cancelRescue(slot);
+        if (slot >= 0 && oldCell != h.pos && inputs.transitionVote(slot) >= 0)
+            inputs.invalidateWorldInput();
+    }
+    public int guardDamage(Hero h, int damage, Object source, boolean unavoidable) {
+        int slot = slotOf(h);
+        if (slot >= 0 && !unavoidable && damage > 0 && guardUntil[slot] > Actor.absoluteTime()
+                && source instanceof Mob && Actor.isHostile((Char)source, h))
+            return damage / 2 + damage % 2;
+        return damage;
+    }
+
+    public static abstract class TimedEvent extends Actor {
+        final CoopParty party;
+        public final int source, target;
+        public final long actionId;
+        public boolean succeeded, cancelled;
+        TimedEvent(CoopParty party, int source, int target, long actionId, int priority) {
+            this.party = party; this.source = source; this.target = target; this.actionId = actionId;
+            actPriority = priority;
+        }
+    }
+    public static final class Rescue extends TimedEvent {
+        public final float started, finish;
+        private final int sourceCell, targetCell;
+        private final PotionOfHealing potion;
+        Rescue(CoopParty party, int source, int target, long actionId, int sourceCell, int targetCell,
+               PotionOfHealing potion, float started, float finish) {
+            super(party, source, target, actionId, HERO_PRIO + 2);
+            this.sourceCell = sourceCell; this.targetCell = targetCell; this.potion = potion;
+            this.started = started; this.finish = finish;
+        }
+        @Override protected boolean act() {
+            try {
+                Hero h = party.heroes()[source], ally = party.heroes()[target];
+                if (active() != party || party.rescue != this || party.life[source] != Life.ACTIVE
+                        || party.life[target] != Life.DOWNED || h.pos != sourceCell || ally.pos != targetCell
+                        || party.frozen(h) || !h.belongings.backpack.contains(potion)
+                        || potion.quantity() <= 0 || !potion.isKnown()) {
+                    cancelled = true;
+                    return true;
+                }
+                potion.detach(h.belongings.backpack);
+                party.revive(target);
+                succeeded = true;
+                return true;
+            } finally {
+                if (party.rescue == this) party.rescue = null;
+                Actor.remove(this);
+            }
+        }
+    }
+    public static final class Bleedout extends TimedEvent {
+        public final float deadline;
+        Bleedout(CoopParty party, int slot, float deadline) {
+            super(party, slot, slot, 0, HERO_PRIO + 1);
+            this.deadline = deadline;
+        }
+        @Override protected boolean act() {
+            if (active() == party && party.life[target] == Life.DOWNED && party.expiries[target] == this) {
+                party.life[target] = Life.LOST;
+                party.expiries[target] = null;
+                party.cancelRescue(target);
+                party.inputs.setSpectator(target, true);
+                succeeded = true;
+            }
+            Actor.remove(this);
+            return true;
+        }
+    }
+
+    private void revive(int slot) {
+        Hero hero = heroes()[slot];
+        Bleedout expiry = expiries[slot];
+        if (expiry == null || life[slot] != Life.DOWNED) throw new IllegalStateException("Invalid rescue completion");
+        Actor.remove(expiry);
+        expiries[slot] = null;
+        life[slot] = Life.ACTIVE;
+        hero.HP = Math.max(1, (int)Math.ceil(hero.HT * .35));
+        ((Char) hero).onRescuedFromZeroHP();
+        synchronizeRevivedLock(slot);
+        // Resume native actor clocks without rewinding time. The incapacitated
+        // hero cannot act, heal, or tick personal effects during the window.
+        Actor.rebaseCoopActor(hero, Math.max(0, hero.cooldown()));
+        for (Buff buff : hero.buffs()) {
+            Float debt = pausedBuffs.remove(buff);
+            Actor.rebaseCoopActor(buff, debt == null ? Math.max(0, buff.cooldown()) : debt);
+        }
+        guardUntil[slot] = Actor.absoluteTime() + RESCUE_GUARD_TIME;
+        inputs.setDowned(slot, false);
+    }
+
+    private boolean legalCell(int cell) {
+        return cell >= 0 && cell < floor.length() && floor.insideMap(cell)
+                && floor.passable[cell] && !floor.pit[cell] && floor.traps.get(cell) == null;
+    }
+
+    /** BOSS is also used for control resistance on summons and phase props. */
+    static boolean isRewardBoss(Char ch) {
+        return ch instanceof Mob && Char.hasProp(ch, Char.Property.BOSS)
+                && !Char.hasProp(ch, Char.Property.BOSS_MINION)
+                && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogFist)
+                && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.custom.ch.boss.YogRealFist)
+                && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.custom.ch.boss.SpellCaster)
+                && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.custom.ch.boss.HDKSummon.HDKStatue)
+                && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye)
+                && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.PlagueGuard)
+                && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.ElfWineCup)
+                && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.GentlemanElfIllusion)
+                && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.LittleWhale)
+                && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.TestStatue);
+    }
+
+    /** Only called after a registered native Boss actually leaves the actor registry. */
+    void bossDefeated(int id, int cell) {
+        if (active() != this || !ledger.registerBoss(Dungeon.depth, Dungeon.branch, id)) return;
+        int chosen = -1;
+        if (cell >= 0 && cell < floor.length()) {
+            // Breadth-first over connected passable cells, including a possibly
+            // impassable death cell as the search origin.
+            java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>();
+            boolean[] seen = new boolean[floor.length()];
+            queue.add(cell); seen[cell] = true;
+            while (!queue.isEmpty()) {
+                int c = queue.removeFirst();
+                Heap heap = floor.heaps.get(c);
+                if (legalCell(c) && (heap == null || heap.type == Heap.Type.HEAP)) {
+                    chosen = c; break;
+                }
+                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+                    int x = c % floor.width() + dx, y = c / floor.width() + dy;
+                    if (x < 0 || y < 0 || x >= floor.width() || y >= floor.height()) continue;
+                    int n = x + y * floor.width();
+                    if (!seen[n] && floor.insideMap(n) && floor.passable[n] && !floor.pit[n]) {
+                        seen[n] = true; queue.add(n);
+                    }
+                }
+            }
+        }
+        if (chosen < 0) ledger.collect(1); // no safe floor: retain the earned reward
+        else floor.drop(new SoulEmberSeal(), chosen);
+    }
+
+    boolean canTrade(Hero buyer) {
+        int slot = slotOf(buyer);
+        return slot >= 0 && active() == this && life[slot] == Life.ACTIVE && buyer.isAlive() && !frozen(buyer);
+    }
+    static boolean supportedKey(Item item) {
+        return item.getClass() == WornKey.class || item.getClass() == IronKey.class
+                || item.getClass() == CrystalKey.class || item.getClass() == GoldenKey.class;
+    }
+
+    private Item pickupCandidate(Hero h, Kind kind) {
+        if (!canTrade(h)) return null;
+        Heap heap = floor.heaps.get(h.pos);
+        if (heap == null || heap.type != Heap.Type.HEAP) return null;
+        for (Item item : heap.items) {
+            if (item.quantity() <= 0) continue;
+            if (kind == Kind.PICKUP_KEY && supportedKey(item)) return item;
+            if (kind == Kind.PICKUP_GOLD && item.getClass() == Gold.class
+                    && (long) Dungeon.gold + item.quantity() <= Integer.MAX_VALUE) return item;
+        }
+        return null;
+    }
+
+    private Key keyForLock(int cell) {
+        if (cell < 0 || cell >= floor.length()) return null;
+        switch (floor.map[cell]) {
+            case Terrain.LOCKED_DOOR: return new IronKey(Dungeon.depth);
+            case Terrain.CRYSTAL_DOOR: return new CrystalKey(Dungeon.depth);
+            case Terrain.LOCKED_EXIT:
+                if (floor.locked) return null;
+                if (Dungeon.bossLevel()) for (Mob mob : floor.mobs)
+                    if (mob.isAlive() && isRewardBoss(mob)) return null;
+                return new WornKey(Dungeon.depth);
+            default: return null;
+        }
+    }
+
+    public boolean canUtility(Hero h, Kind kind, int cell) {
+        return canUtility(h,kind,cell,0);
+    }
+
+    public boolean canUtility(Hero h, Kind kind, int cell, int quantity) {
+        if (!canTrade(h)) return false;
+        if(kind==Kind.ZAP_WAND)return Dungeon.branch==0 && CoopWands.canZap(this,h,cell,quantity);
+        if(kind==Kind.DRINK_POTION||kind==Kind.READ_TARGET_SCROLL)
+            return Dungeon.branch==0 && CoopConsumables.canUse(this,h,kind,cell,quantity);
+        if(kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM)
+            return Dungeon.branch==0 && CoopEquipment.candidate(this,h,kind,cell,quantity)!=null;
+        if(kind==Kind.SELL_OFFER)return Dungeon.branch==0 && quantity==0 && shopBook.canSell(floor,h,cell);
+        if(kind==Kind.BUY_OFFER)return Dungeon.branch==0 && quantity==0 && shopBook.canBuy(floor,h,cell);
+        if(kind==Kind.PICKUP_ITEM)return Dungeon.branch==0 && itemAccess.pickupCandidate(h,floor,cell)!=null;
+        if(kind==Kind.DROP_ITEM){
+            Heap at=floor.heaps.get(h.pos);
+            return Dungeon.branch==0 && floor.insideMap(h.pos)&&floor.passable[h.pos]&&!floor.pit[h.pos]
+                    &&floor.traps.get(h.pos)==null&&(at==null||at.type==Heap.Type.HEAP)
+                    &&itemAccess.dropCandidate(h,slotOf(h),cell,quantity)!=null;
+        }
+        if (kind == Kind.PICKUP_GOLD || kind == Kind.PICKUP_KEY) return pickupCandidate(h, kind) != null;
+        if (kind != Kind.UNLOCK || cell < 0 || cell >= floor.length()
+                || h.fieldOfView == null || !h.fieldOfView[cell] || !floor.adjacent(h.pos, cell)) return false;
+        Key key = keyForLock(cell);
+        return key != null && Notes.keyCount(key) > 0;
+    }
+
+    public boolean executeUtility(Hero h, Kind kind, int cell, int quantity) {
+        if (!Actor.isCurrentActor(h) || !canUtility(h, kind, cell, quantity)) return false;
+        if (kind==Kind.ZAP_WAND)return CoopWands.zap(this,h,cell,quantity);
+        if (kind==Kind.DRINK_POTION||kind==Kind.READ_TARGET_SCROLL)
+            return CoopConsumables.execute(this,h,kind,cell,quantity);
+        if (kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM)
+            return CoopEquipment.execute(this,h,kind,cell,quantity);
+        if (kind==Kind.SELL_OFFER) return shopBook.sell(floor,h,cell);
+        if (kind==Kind.BUY_OFFER) return shopBook.buy(floor,h,cell);
+        if (kind==Kind.PICKUP_ITEM) return itemAccess.pickup(h,floor,itemAccess.pickupCandidate(h,floor,cell));
+        if (kind==Kind.DROP_ITEM) return itemAccess.drop(h,itemAccess.dropCandidate(h,slotOf(h),cell,quantity),quantity);
+        if (kind == Kind.UNLOCK) return h.finishCoopUnlock(cell);
+        Heap heap = floor.heaps.get(h.pos);
+        Item item = pickupCandidate(h, kind);
+        if (item == null || !item.doPickUp(h, h.pos)) return false;
+        heap.remove(item);
+        return true;
+    }
+
+    public boolean autoPickupOrdinary(Hero h) {
+        if (!Actor.isCurrentActor(h)||!canTrade(h)||Dungeon.branch!=0)return false;
+        Heap heap=floor.heaps.get(h.pos);
+        if(heap==null||heap.type!=Heap.Type.HEAP||heap.peek()==null)return false;
+        Item item=heap.peek();
+        if(supportedKey(item)||item.getClass()==Gold.class){
+            if(item.quantity()<=0||item.getClass()==Gold.class&&(long)Dungeon.gold+item.quantity()>Integer.MAX_VALUE)return false;
+            if(!item.doPickUp(h,h.pos))return false;
+            heap.remove(item);itemAccess.invalidate(item);return true;
+        }
+        return itemAccess.pickup(h,floor,item);
+    }
+
+    public boolean canPickupAsh(Hero buyer) {
+        if (!canTrade(buyer)) return false;
+        Heap heap = floor.heaps.get(buyer.pos);
+        if (heap == null || heap.type != Heap.Type.HEAP) return false;
+        for (Item item : heap.items) if (item instanceof SoulEmberSeal && item.quantity() > 0) return true;
+        return false;
+    }
+    public boolean pickupAsh(Hero buyer) {
+        if (!Actor.isCurrentActor(buyer) || !canPickupAsh(buyer)) return false;
+        Heap heap = floor.heaps.get(buyer.pos);
+        for (java.util.Iterator<Item> it = heap.items.iterator(); it.hasNext();) {
+            Item item = it.next();
+            if (!(item instanceof SoulEmberSeal) || item.quantity() <= 0) continue;
+            ledger.collect(item.quantity());
+            it.remove();
+            if (heap.items.isEmpty()) heap.destroy();
+            else if (heap.sprite != null) heap.sprite.view(heap).place(heap.pos);
+            buyer.spendFixedActionTime(1);
+            return true;
+        }
+        return false;
+    }
+
+    private int recallCell(Hero buyer, Shopkeeper shop) {
+        if (!canTrade(buyer) || Dungeon.depth < 6 || ledger.seals() <= 0
+                || Dungeon.gold < CoopResurrectionLedger.priceAt(Dungeon.depth)
+                || life[1 - slotOf(buyer)] != Life.LOST || shop == null || !shop.isAlive()
+                || !floor.mobs.contains(shop) || Actor.findById(shop.id()) != shop
+                || !floor.adjacent(buyer.pos, shop.pos)) return -1;
+        // Spawn beside the buyer, not in a wall, pit, trap, or occupied tile.
+        for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+            int cell = buyer.pos + dy * floor.width() + dx;
+            if (legalCell(cell) && Actor.findChar(cell) == null && floor.getTransition(cell) == null) return cell;
+        }
+        return -1;
+    }
+    public boolean canRecall(Hero buyer, Shopkeeper shop) { return recallCell(buyer, shop) >= 0; }
+    public boolean recall(Hero buyer, Shopkeeper shop) {
+        if (!Actor.isCurrentActor(buyer)) return false;
+        int cell = recallCell(buyer, shop);
+        if (cell < 0) return false;
+        int slot = 1 - slotOf(buyer);
+        Hero target = heroes()[slot];
+        buyer.spendFixedActionTime(1);
+        ledger.redeem();
+        Dungeon.gold -= CoopResurrectionLedger.priceAt(Dungeon.depth);
+        life[slot] = Life.ACTIVE;
+        target.pos = cell;
+        target.HP = Math.max(1, (int)Math.ceil(target.HT * .5));
+        ((Char)target).onRescuedFromZeroHP();
+        synchronizeRevivedLock(slot);
+        Actor.rebaseCoopActor(target, 0);
+        for (Buff buff : target.buffs()) {
+            Float debt = pausedBuffs.remove(buff);
+            Actor.rebaseCoopActor(buff, debt == null ? Math.max(0, buff.cooldown()) : debt);
+        }
+        guardUntil[slot] = -1;
+        inputs.setSpectator(slot, false);
+        inputs.setDowned(slot, false);
+        return true;
+    }
+
+    public void refreshVision() {
+        if (active() != this) throw new IllegalStateException("Party no longer occupies this floor");
+        // Never let a character's personal visibility alias the shared rendering mask.
+        for (Hero h : heroes()) {
+            if (h.fieldOfView == null || h.fieldOfView.length != floor.length()
+                    || h.fieldOfView == floor.heroFOV || primary.fieldOfView == companion.fieldOfView) {
+                h.fieldOfView = new boolean[floor.length()];
+            }
+            if (h.isAlive()) floor.updateFieldOfView(h, h.fieldOfView);
+            else {
+                if (incapacitated(h)) h.HP = 0;
+                java.util.Arrays.fill(h.fieldOfView, false);
+            }
+        }
+        for (int cell = 0; cell < floor.length(); cell++) {
+            floor.heroFOV[cell] = primary.fieldOfView[cell] || companion.fieldOfView[cell];
+            floor.visited[cell] |= floor.heroFOV[cell];
+        }
+        java.util.HashSet<Integer> nowVisible = new java.util.HashSet<>();
+        java.util.HashSet<Integer> nowClose = new java.util.HashSet<>();
+        for (Mob mob : floor.mobs.toArray(new Mob[0])) {
+            if (!visibleThreat(mob)) continue;
+            nowVisible.add(mob.id());
+            if (life[0] != Life.LOST && floor.adjacent(mob.pos, primary.pos)
+                    || life[1] != Life.LOST && floor.adjacent(mob.pos, companion.pos))
+                nowClose.add(mob.id());
+        }
+        boolean newThreat = !visibleThreats.containsAll(nowVisible) || !closeThreats.containsAll(nowClose);
+        visibleThreats = nowVisible;
+        closeThreats = nowClose;
+        if (hasThreat()) lastThreat = Actor.absoluteTime();
+        boolean combat = life[0] == Life.DOWNED || life[1] == Life.DOWNED || Actor.absoluteTime() - lastThreat < COMBAT_LINGER;
+        CoopActorInputs.Mode next = combat ? CoopActorInputs.Mode.COMBAT : CoopActorInputs.Mode.EXPLORATION;
+        if (next != inputs.mode()) inputs.changeMode(next);
+        else if (newThreat) inputs.invalidateWorldInput();
+        GameScene.updateFog();
+    }
+
+    private boolean visibleThreat(Mob mob) {
+        return mob.isAlive() && mob.alignment == Char.Alignment.ENEMY
+                && mob.pos >= 0 && mob.pos < floor.length() && floor.heroFOV[mob.pos]
+                && mob.isVisibleEnemyForHero();
+    }
+
+    public boolean hasThreat() {
+        for (Mob mob : floor.mobs.toArray(new Mob[0])) {
+            if (!mob.isAlive() || mob.alignment != Char.Alignment.ENEMY) continue;
+            if (visibleThreat(mob)) return true;
+            if (mob.state == mob.HUNTING && contains(mob.enemy()) && !incapacitated(mob.enemy())) return true;
+        }
+        return false;
+    }
+
+    @Override public void close() {
+        if (installed != this) return;
+        inputs.invalidateWorldInput();
+        cancelRescue(0);
+        if (rescue != null) cancelRescue(1);
+        for (Bleedout timer : expiries) if (timer != null) Actor.remove(timer);
+        installed = null;
+        if (Actor.findById(companion.id()) == companion) Actor.remove(companion);
+        if (Dungeon.level == floor && Dungeon.hero == primary) {
+            primary.fieldOfView = floor.heroFOV;
+            floor.updateFieldOfView(primary, floor.heroFOV);
+        }
+    }
+}

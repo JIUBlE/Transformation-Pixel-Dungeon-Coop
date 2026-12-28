@@ -2677,7 +2677,7 @@ public enum Talent {
 		}
 		if (hero.hasTalent(LIQUID_WILLPOWER)){
 			int shieldToGive = Math.round( factor * hero.HT * (0.035f * (hero.pointsInTalent(LIQUID_WILLPOWER)) + 0.03f));
-				hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(shieldToGive), FloatingText.SHIELDING);
+				if (hero.sprite != null) hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(shieldToGive), FloatingText.SHIELDING);
 				Buff.affect(hero, Barrier.class).setShield(shieldToGive);
 }
 		if (hero.hasTalent(LIQUID_NATURE)){
@@ -2698,7 +2698,7 @@ public enum Talent {
 					Level.set(grassCell, Terrain.GRASS);
 					GameScene.updateMap(grassCell);
 				}
-				CellEmitter.get(grassCell).burst(LeafParticle.LEVEL_SPECIFIC, 4);
+				if (hero.sprite != null) CellEmitter.get(grassCell).burst(LeafParticle.LEVEL_SPECIFIC, 4);
 			}
 			// 4/6 cells total
 			int totalGrassCells = (int) (factor * (2 + 2 * hero.pointsInTalent(LIQUID_NATURE)));
@@ -2757,7 +2757,7 @@ public enum Talent {
 				}
 				
 			}
-			GameScene.show(new WndDivination(IDed,LIQUID_PERCEPTION));
+			if (hero.sprite != null) GameScene.show(new WndDivination(IDed,LIQUID_PERCEPTION));
 		}
 	}
 
@@ -2810,11 +2810,13 @@ public enum Talent {
 			}
 		}
 		if(hero.hasTalent(GOLDOFBOOK) ){
-			Dungeon.level.drop(new Gold().quantity(50*hero.pointsInTalent(GOLDOFBOOK)), hero.pos).sprite.drop();
+			Heap reward = Dungeon.level.drop(new Gold().quantity(50*hero.pointsInTalent(GOLDOFBOOK)), hero.pos);
+            if (reward.sprite != null) reward.sprite.drop();
 		}
 		if(hero.hasTalent(CHANGQI_BOOKSTORE) && hero.pointsInTalent(CHANGQI_BOOKSTORE)*3+3>Random.Int(20)&& Dungeon.talent_item<max_item){
 			Dungeon.talent_item++;
-			Dungeon.level.drop(Generator.randomUsingDefaults( Generator.Category.STONE ), hero.pos).sprite.drop();
+			Heap reward = Dungeon.level.drop(Generator.randomUsingDefaults( Generator.Category.STONE ), hero.pos);
+            if (reward.sprite != null) reward.sprite.drop();
 		}
 		if(hero.hasTalent(XIA)){
 			Buff.affect(hero,XiaDef.class,(1+2*hero.pointsInTalent(XIA))*factor);
@@ -2840,7 +2842,7 @@ public enum Talent {
 				}
 
 			}
-			GameScene.show(new WndDivination(IDed,OVER_CODE));
+			if (hero.sprite != null) GameScene.show(new WndDivination(IDed,OVER_CODE));
 		}
 	}
 	public static void onRunestoneUsed( Hero hero, int pos, Class<?extends Item> cls ){
@@ -4120,6 +4122,11 @@ public enum Talent {
 	}
 
 	public static int onDamage(int dmg, Object src, DamageTag... damageTags) {
+		return onDamage(Dungeon.hero, dmg, src, damageTags);
+	}
+
+	public static int onDamage(Hero hero, int dmg, Object src, DamageTag... damageTags) {
+		if (hero == null) return dmg;
 		EnumSet<DamageTag> tags = DamageTag.of(damageTags);
 		boolean unavoidable = tags.contains(DamageTag.UNAVOIDABLE);
 		if (unavoidable) {
@@ -4348,6 +4355,10 @@ public enum Talent {
 	}
 
 	public static void onWandProc( Char target, int wandLevel, int chargesUsed,int dmg){
+        onWandProc(hero,target,wandLevel,chargesUsed,dmg);
+    }
+
+    public static void onWandProc(Hero hero, Char target, int wandLevel, int chargesUsed,int dmg){
 		if(hero != null && hero.hasTalent(Talent.INSINUATION) && target instanceof Mob && ((Mob) target).state== ((Mob) target).SLEEPING){
 			Buff.affect(target, Poison.class).set(1+2*hero.pointsInTalent(Talent.INSINUATION));
 		}
@@ -4425,9 +4436,12 @@ public enum Talent {
 	}
 
 	public static void ontryToZap( Hero owner, int target ){
+        Hero hero = owner;
 		if (hero.hasTalent(Talent.GAS_SPURT) && hero.buff(Talent.GasCooldown.class)==null && Dungeon.level.distance(hero.pos,target)>2){
 			if(hero.pointsInTalent(Talent.GAS_SPURT)==2){
-				GameScene.add( Blob.seed( target, 100, CorrosiveGas.class ).setStrength( 2 + Dungeon.scalingDepth()/5));
+				if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null)
+                    GameScene.add(CorrosiveGas.seedFromCast(target,100,owner).setStrength(2+Dungeon.scalingDepth()/5,null,owner));
+                else GameScene.add( Blob.seed( target, 100, CorrosiveGas.class ).setStrength( 2 + Dungeon.scalingDepth()/5));
 				Buff.affect(hero, Talent.GasCooldown.class,15);
 			}else if(hero.pointsInTalent(Talent.GAS_SPURT)==1){
 				GameScene.add( Blob.seed( target, 100, ToxicGas.class ) );
@@ -4436,7 +4450,9 @@ public enum Talent {
 		}
 
 		if(hero.hasTalent(FIRE_BALL) && Dungeon.level.flamable[target]){
-			GameScene.add(Blob.seed(target, hero.pointsInTalent(FIRE_BALL), Fire.class));
+			GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null
+                    ? Fire.seedFromCast(target,hero.pointsInTalent(FIRE_BALL),owner)
+                    : Blob.seed(target,hero.pointsInTalent(FIRE_BALL),Fire.class));
 		}
 	}
 
@@ -4455,6 +4471,10 @@ public enum Talent {
         }
     }
 	public static int onWandDamage(Wand wand, Char target, int dmg){
+        return onWandDamage(hero,wand,target,dmg);
+    }
+
+    public static int onWandDamage(Hero hero,Wand wand, Char target, int dmg){
 		if (hero == null){
 			return dmg;
 		}

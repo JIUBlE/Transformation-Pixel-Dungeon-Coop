@@ -51,15 +51,16 @@ public class Rotberry extends Plant {
 	}
 	
 	@Override
-	public void wither() {
+	public void wither(Char source) {
 		Dungeon.level.uproot( pos );
 		
-		if (Dungeon.level.heroFOV[pos]) {
+		if (com.watabou.noosa.Game.instance!=null&&com.watabou.noosa.Game.scene() instanceof GameScene&&Dungeon.level.heroFOV[pos]) {
 			CellEmitter.get( pos ).burst( LeafParticle.GENERAL, 6 );
 		}
 
 		//seed always drops, no lotus benefit
-		Dungeon.level.drop( new Seed(), pos ).sprite.drop();
+		com.shatteredpixel.shatteredpixeldungeon.items.Heap heap=Dungeon.level.drop(new Seed(),pos);
+        if(heap.sprite!=null)heap.sprite.drop();
 	}
 
 	public static class Seed extends Plant.Seed {

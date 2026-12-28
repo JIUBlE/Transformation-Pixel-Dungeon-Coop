@@ -1,0 +1,396 @@
+package com.shatteredpixel.shatteredpixeldungeon.actors;
+
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+
+import com.watabou.utils.Bundle;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Single-authority-thread projection of committed native events. Immutable frames
+ * are safe to hand to a later transport; this class is not a network endpoint.
+ * Only the team's observed terrain/visible NPCs and the recipient's own
+ * inventory are published. Neither client can mutate gameplay by replaying them.
+ */
+public final class CoopWorldJournal {
+    public enum EventType { INITIAL, HERO, WORLD, RECOVERY_COMPLETE, REJECTED_BOUNDARY, RESCUE_COMPLETE, RESCUE_CANCELLED, BLEEDOUT }
+
+    public static final class Event {
+        public final EventType type;
+        public final long actionId, inputSequence;
+        public final int actorId, from, to, targetId, targetCell;
+        public final Kind kind;
+        public final int castColor;
+        private final int[] castTrace,displacements;
+        public int[] castTrace(){return castTrace.clone();}
+        public int[] displacements(){return displacements.clone();}
+        private Event(EventType type, long actionId, long inputSequence,
+                      int actorId, int from, int to, int targetId, int targetCell, Kind kind,int[] castTrace,int castColor,int[] displacements) {
+            this.type = type; this.actionId = actionId; this.inputSequence = inputSequence;
+            this.actorId = actorId; this.from = from; this.to = to; this.targetId = targetId; this.targetCell = targetCell; this.kind = kind;
+            this.castTrace=castTrace.clone();this.castColor=castColor;this.displacements=displacements.clone();
+        }
+    }
+
+    public static final class Entity {
+        public final int id, cell, hp, maxHp, slot, hunger, heroLevel, armorTier, summonOwnerSlot, summonTier;
+        public final String type, spriteType, alignment;
+        public final boolean hostile;
+        public final float nextTime, recoveryStarted, recoveryEnd, bleedoutDeadline, guardUntil;
+        public final long recoveryActionId, rescueActionId;
+        public final Kind recoveryKind;
+        public final CoopParty.Life life;
+        public final float rescueStarted, rescueFinish;
+        public final int rescueTargetSlot;
+        public final List<String> buffs;
+        public final CoopCombatStats.Totals runCombat, floorCombat;
+        private Entity(Char ch, int slot, CoopFloorDriver.Recovery recovery, float now, CoopParty party) {
+            id = ch.id(); cell = ch.pos; hp = ch.HP; maxHp = ch.HT; this.slot = slot;
+            type = ch instanceof Hero ? ((Hero) ch).heroClass.name() : ch.getClass().getSimpleName();
+            heroLevel = ch instanceof Hero ? ((Hero)ch).lvl : -1;
+            armorTier = ch instanceof Hero ? ((Hero)ch).tier() : -1;
+            spriteType = ch instanceof Mob && ((Mob)ch).spriteClass != null ? ((Mob)ch).spriteClass.getSimpleName() : null;
+            alignment = ch.alignment.name();
+            summonOwnerSlot=ch instanceof CoopParty.OwnedSummon ? party.slotOf(((CoopParty.OwnedSummon)ch).summonOwner()) : -1;
+            summonTier=ch instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward
+                    ? ((com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward)ch).tier : -1;
+            hostile = slot < 0 && Actor.isHostile(party.heroes()[0],ch);
+            Hunger h = slot < 0 ? null : ch.buff(Hunger.class);
+            hunger = h == null ? -1 : h.hunger();
+            life = slot < 0 ? CoopParty.Life.ACTIVE : party.life(slot);
+            runCombat = slot < 0 ? null : party.combatStats().run(slot);
+            floorCombat = slot < 0 ? null : party.combatStats().floor(slot, Dungeon.level);
+            nextTime = life == CoopParty.Life.ACTIVE ? now + Math.max(0, ch.cooldown()) : -1;
+            bleedoutDeadline = slot < 0 ? -1 : party.deadline(slot);
+            guardUntil = slot < 0 ? -1 : party.guardUntil(slot);
+            CoopParty.Rescue channel = party.rescue();
+            if (slot < 0 || channel == null || channel.source != slot) channel = null;
+            rescueActionId = channel == null ? 0 : channel.actionId;
+            rescueStarted = channel == null ? -1 : channel.started;
+            rescueFinish = channel == null ? -1 : channel.finish;
+            rescueTargetSlot = channel == null ? -1 : channel.target;
+            recoveryKind = recovery == null ? null : recovery.kind;
+            recoveryActionId = recovery == null ? 0 : recovery.actionId;
+            recoveryStarted = recovery == null ? -1 : recovery.started;
+            // Derive from actual actor debt so a native time modification is reflected.
+            recoveryEnd = recovery == null ? -1 : nextTime;
+            ArrayList<String> names = new ArrayList<>();
+            for (Buff buff : ch.buffs()) names.add(buff.getClass().getSimpleName());
+            Collections.sort(names);
+            buffs = Collections.unmodifiableList(names);
+        }
+    }
+
+    public static final class InventoryItem {
+        public final String knownType, displayName;
+        public final int image, quantity, quickSlot, handle, displayedLevel;
+        public final boolean levelKnown, curseKnown, cursed;
+        public final boolean equipped, dropAllowed, unequipAllowed, drinkAllowed, targetScrollAllowed, upgradeTargetAllowed, identifyTargetAllowed;
+        public final int equippedSlot, equipSlotMask, wandCharges, wandMaxCharges;
+        public final boolean zapAllowed, wandChargesKnown;
+        public final String zapAim;
+        private InventoryItem(Item item, Hero owner,CoopParty party,int slot) {
+            knownType = item.isIdentified() ? item.getClass().getSimpleName() : null;
+            // Do not sample temporary buffedLvl during frame capture (some
+            // native weapon/wand boosts can consume RNG). The view exposes the
+            // known native level separately from the name and stack quantity.
+            displayName = item.name();
+            levelKnown = item.levelKnown;
+            displayedLevel = levelKnown ? item.level() : 0;
+            curseKnown = item.cursedKnown;
+            cursed = curseKnown && item.cursed;
+            image = item.image; quantity = item.quantity();
+            quickSlot = owner.quickSlots().getSlot(item); equipped = item.isEquipped(owner);
+            handle=party.itemAccess().inventoryHandle(item,owner,slot);
+            dropAllowed=CoopItemAccess.supportsDrop(item,owner);
+            equippedSlot=CoopEquipment.slot(owner,item);
+            equipSlotMask=CoopEquipment.mask(owner,item);
+            unequipAllowed=CoopEquipment.canUnequip(owner,item);
+            drinkAllowed=CoopConsumables.canDrink(owner,item);
+            targetScrollAllowed=CoopConsumables.canRead(owner,item);
+            upgradeTargetAllowed=CoopConsumables.upgradeTarget(owner,item);
+            identifyTargetAllowed=CoopConsumables.identifyTarget(owner,item);
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand wand=CoopWands.wand(item);
+            zapAllowed=wand!=null&&wand.coopAimAllowed(owner);
+            zapAim=zapAllowed?wand.coopAim().name():null;
+            wandChargesKnown=wand!=null&&wand.curChargeKnown;
+            wandCharges=wandChargesKnown?wand.curCharges:-1;
+            wandMaxCharges=wandChargesKnown?wand.maxCharges:-1;
+        }
+    }
+
+    public static final class HeapView {
+        public final int cell, image, ashQuantity, goldQuantity, keyQuantity, itemHandle, itemQuantity, pickupSlotMask;
+        public final String type;
+        private HeapView(Heap heap,CoopParty party) {
+            cell = heap.pos; type = heap.type.name();
+            Item top = heap.peek();
+            image = heap.type == Heap.Type.HEAP && top != null ? top.image : -1;
+            itemHandle=heap.type==Heap.Type.HEAP&&top!=null?party.itemAccess().groundHandle(top,heap.pos):-1;
+            itemQuantity=itemHandle>0?top.quantity():0;
+            int pickupMask=0;
+            if(itemHandle>0) for(int slot=0;slot<2;slot++)
+                if(CoopItemAccess.supportsPickup(top,party.heroes()[slot]))pickupMask|=1<<slot;
+            pickupSlotMask=pickupMask;
+            int ash = 0, gold = 0, keys = 0;
+            if (heap.type == Heap.Type.HEAP) for (Item item : heap.items) {
+                if (item instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmberSeal) ash += item.quantity();
+                if (item.getClass() == com.shatteredpixel.shatteredpixeldungeon.items.Gold.class) gold += item.quantity();
+                if (CoopParty.supportedKey(item)) keys += item.quantity();
+            }
+            ashQuantity = ash; goldQuantity = gold; keyQuantity = keys;
+        }
+    }
+
+    public static final class Frame {
+        public final String stream, tilesTexture, waterTexture;
+        public final int selfStrength,selfExp,selfMaxExp;
+        public final long revision, inputEpoch, floorGeneration;
+        public final int firstTransitionVote, secondTransitionVote;
+        public final int slot, width, height, depth, branch, dueSlot;
+        public final float time, decisionTime;
+        public final boolean paused, partyFailed, spectator;
+        public final int cameraTargetId, ashCredits, gold, recallPrice, ironKeys, goldenKeys, crystalKeys, wornKeys;
+        public final CoopActorInputs.Mode mode;
+        public final Event event;
+        public final List<Entity> entities;
+        public final List<InventoryItem> inventory;
+        public final List<CoopShopBook.OfferView> shopOffers;
+        public final List<CoopShopBook.SaleView> shopSales;
+        public final List<HeapView> visibleHeaps;
+        private final int[] terrain, hazards;
+        private final boolean[] personal, team, renderFov;
+        private Frame(String stream, long revision, int slot, Level level, Event event,
+                      CoopParty party, CoopFloorDriver driver, int[] known,
+                      List<Entity> entities, List<HeapView> heaps) {
+            this.stream = stream; this.revision = revision; this.slot = slot; this.event = event;
+            width = level.width(); height = level.height(); depth = Dungeon.depth; branch = Dungeon.branch;
+            tilesTexture = level.tilesTex(); waterTexture = level.waterTex();
+            floorGeneration = party.floorGeneration();
+            firstTransitionVote = party.inputs().transitionVote(0); secondTransitionVote = party.inputs().transitionVote(1);
+            inputEpoch = party.inputs().epoch(); paused = party.inputs().paused(); mode = party.inputs().mode();
+            partyFailed = party.failed();
+            spectator = party.life(slot) == CoopParty.Life.LOST;
+            int cameraSlot = spectator && !partyFailed ? 1-slot : slot;
+            cameraTargetId = party.heroes()[cameraSlot].id();
+            renderFov = party.heroes()[cameraSlot].fieldOfView.clone();
+            hazards = visibleHazards(level,renderFov);
+            ashCredits = party.ledger().seals(); gold = Dungeon.gold;
+            recallPrice = CoopResurrectionLedger.priceAt(depth);
+            ironKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey(depth));
+            goldenKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey(depth));
+            crystalKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey(depth));
+            wornKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.WornKey(depth));
+            time = Actor.absoluteTime();
+            Actor due = driver.due();
+            dueSlot = due instanceof Hero ? party.inputs().slotOf((Hero) due) : -1;
+            decisionTime = due == null ? time : time + Math.max(0, due.cooldown());
+            terrain = known.clone(); personal = party.heroes()[slot].fieldOfView.clone(); team = level.heroFOV.clone();
+            this.entities = Collections.unmodifiableList(new ArrayList<>(entities));
+            visibleHeaps = Collections.unmodifiableList(new ArrayList<>(heaps));
+            Hero owner = party.heroes()[slot];
+            selfStrength=owner.STR();selfExp=owner.exp;selfMaxExp=owner.maxExp();
+            ArrayList<InventoryItem> inv = new ArrayList<>();
+            for (Item item : owner.belongings) inv.add(new InventoryItem(item, owner,party,slot));
+            inventory = Collections.unmodifiableList(inv);
+            shopOffers=party.shopBook().views(level,slot);
+            shopSales=party.shopBook().sales(level,slot);
+        }
+        public int[] terrain() { return terrain.clone(); }
+        /** Flat [cell, bitmask] pairs, only in this recipient’s current render FOV. */
+        public int[] hazards() { return hazards.clone(); }
+        public boolean[] personalFov() { return personal.clone(); }
+        public boolean[] teamFov() { return team.clone(); }
+        public boolean[] renderFov() { return renderFov.clone(); }
+        public Entity entity(int id) {
+            for (Entity e : entities) if (e.id == id) return e;
+            return null;
+        }
+        public Entity player(int slot) {
+            for (Entity e : entities) if (e.slot == slot) return e;
+            return null;
+        }
+    }
+
+    static int[] visibleTrace(int[] edges,boolean[] fov){
+        int[] result=new int[edges.length];int n=0;
+        for(int i=0;i+1<edges.length;i+=2){
+            int a=edges[i],b=edges[i+1];
+            if(a>=0&&b>=0&&a<fov.length&&b<fov.length&&fov[a]&&fov[b]){
+                result[n++]=a;result[n++]=b;
+            }
+        }
+        return Arrays.copyOf(result,n);
+    }
+
+    static int[] visibleDisplacements(int[] motions,boolean[] fov){
+        int[] result=new int[motions.length];int n=0;
+        for(int i=0;i+2<motions.length;i+=3){
+            int a=motions[i+1],b=motions[i+2];
+            if(a>=0&&b>=0&&a<fov.length&&b<fov.length&&fov[a]&&fov[b]){
+                result[n++]=motions[i];result[n++]=a;result[n++]=b;
+            }
+        }
+        return Arrays.copyOf(result,n);
+    }
+
+    /** Native environmental state; no invisible gas or fire cells leave the authority. */
+    static int[] visibleHazards(Level level,boolean[] fov) {
+        int[] masks=new int[level.length()];
+        for(Blob blob:level.blobs.values()){
+            int bit=blob instanceof CorrosiveGas?1:blob instanceof Fire?2:blob instanceof ToxicGas?4:
+                    blob instanceof ParalyticGas?8:blob instanceof Freezing?16:blob instanceof Web?32:
+                    blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame?64:0;
+            if(bit==0||blob.volume<=0||blob.cur==null)continue;
+            for(int cell=0;cell<masks.length&&cell<blob.cur.length;cell++)
+                if(fov[cell]&&blob.cur[cell]>0)masks[cell]|=bit;
+        }
+        int count=0;for(int mask:masks)if(mask!=0)count++;
+        int[] out=new int[count*2];int n=0;
+        for(int cell=0;cell<masks.length;cell++)if(masks[cell]!=0){out[n++]=cell;out[n++]=masks[cell];}
+        return out;
+    }
+
+    private final String stream = UUID.randomUUID().toString();
+    private static final int LIMIT = 64;
+    private final CoopParty party;
+    private final CoopFloorDriver driver;
+    private final Level floor;
+    private final long generation;
+    private final int[] known;
+    private final ArrayDeque<Frame[]> history = new ArrayDeque<>();
+    private long revision;
+
+    CoopWorldJournal(CoopParty party, CoopFloorDriver driver) { this(party,driver,null); }
+    CoopWorldJournal(CoopParty party, CoopFloorDriver driver,Bundle saved) {
+        this.party = party; this.driver = driver; floor = Dungeon.level; generation = party.floorGeneration();
+        if(saved==null){known = new int[floor.length()]; Arrays.fill(known, -1);}
+        else{
+            known=saved.getIntArray("known");revision=saved.getLong("revision");
+            if(known==null||known.length!=floor.length()||revision<0||revision>=Long.MAX_VALUE-1)
+                throw new IllegalArgumentException("Invalid saved journal");
+            for(int tile:known)if(tile< -1||tile>=Terrain.flags.length)throw new IllegalArgumentException("Invalid saved terrain");
+        }
+        capture(EventType.INITIAL, null, null, 0, -1, -1, -1, -1);
+    }
+    Bundle checkpoint(){Bundle b=new Bundle();b.put("known",known);b.put("revision",revision);return b;}
+
+    public long nextRevision() { return revision + 1; }
+
+    void commit(EventType type, Actor actor, Kind kind, long actionId, long inputSequence,
+                int from, int to, int target) {
+        revision++;
+        capture(type, actor, kind, actionId, inputSequence, from, to, target);
+    }
+
+    private void capture(EventType type, Actor actor, Kind kind, long actionId, long inputSequence,
+                         int from, int to, int target) {
+        if (party != CoopParty.active() || floor != Dungeon.level || generation != party.floorGeneration())
+            throw new IllegalStateException("Stale journal");
+        updateKnown();
+        party.shopBook().refresh(floor);
+        party.itemAccess().refresh(party,floor);
+        party.shopBook().refreshSales(floor);
+        List<Entity> entities = entities();
+        List<HeapView> heaps = heaps();
+        Frame[] previous = history.peekLast();
+        Char source = actor instanceof Char ? (Char) actor : actor instanceof Buff ? ((Buff) actor).target
+                : actor instanceof CoopParty.TimedEvent ? party.heroes()[((CoopParty.TimedEvent)actor).source] : null;
+        int sourceId = source == null ? 0 : source.id();
+        Entity before = previous == null ? null : previous[0].entity(sourceId);
+        Entity after = find(entities, sourceId);
+        // Never leak an unseen enemy's actor ID, exact origin, destination or type.
+        int publicId = before == null && after == null ? 0 : sourceId;
+        int publicFrom = publicId == 0 ? -1 : from >= 0 ? from : before == null ? -1 : before.cell;
+        int publicTo = publicId == 0 ? -1 : to >= 0 ? to : after == null ? -1 : after.cell;
+        int publicTarget = kind != Kind.UNLOCK && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
+        int targetCell = kind == Kind.UNLOCK ? target
+                : kind == Kind.ZAP_WAND && target>=0 && target<floor.length() && floor.heroFOV[target] ? target
+                : kind == Kind.PICKUP_ITEM || kind == Kind.DROP_ITEM ? publicTo : -1;
+        CoopParty.WandTrace trace=party.takeWandTrace(source,type==EventType.HERO&&kind==Kind.ZAP_WAND || type==EventType.WORLD&&source instanceof CoopParty.OwnedSummon);
+        Frame[] pair = new Frame[2];
+        for (int slot = 0; slot < 2; slot++) {
+            long seq = source == party.heroes()[slot] ? inputSequence : -1;
+            int viewer=party.life(slot)==CoopParty.Life.LOST&&!party.failed()?1-slot:slot;
+            int[] edges=trace==null?new int[0]:visibleTrace(trace.edges,party.heroes()[viewer].fieldOfView);
+            int[] pushes=trace==null?new int[0]:visibleDisplacements(trace.displacements,party.heroes()[viewer].fieldOfView);
+            Event event = new Event(type, actionId, seq, publicId, publicFrom, publicTo, publicTarget, targetCell, kind,edges,trace==null?0:trace.color,pushes);
+            pair[slot] = new Frame(stream, revision, slot, floor, event, party, driver, known, entities, heaps);
+        }
+        history.addLast(pair);
+        while (history.size() > LIMIT) history.removeFirst();
+    }
+
+    /** Current full state for a (re)joining local recipient, including live pause/epoch. */
+    public Frame snapshot(int slot) {
+        validateSlot(slot);
+        if (party != CoopParty.active() || floor != Dungeon.level || generation != party.floorGeneration()) throw new IllegalStateException("Stale journal");
+        Event recent = history.peekLast()[slot].event;
+        updateKnown();
+        party.shopBook().refresh(floor);
+        party.itemAccess().refresh(party,floor);
+        party.shopBook().refreshSales(floor);
+        return new Frame(stream, revision, slot, floor, recent, party, driver, known, entities(), heaps());
+    }
+
+    /** Ordered retained frames after an acknowledged revision; null means full resync. */
+    public List<Frame> after(int slot, long acknowledged) {
+        validateSlot(slot);
+        if (acknowledged < history.peekFirst()[slot].revision - 1 || acknowledged > revision) return null;
+        ArrayList<Frame> result = new ArrayList<>();
+        for (Frame[] pair : history) if (pair[slot].revision > acknowledged) result.add(pair[slot]);
+        return Collections.unmodifiableList(result);
+    }
+
+    private void validateSlot(int slot) {
+        if (slot < 0 || slot > 1) throw new IllegalArgumentException("slot");
+    }
+    private void updateKnown() {
+        for (int cell = 0; cell < known.length; cell++) {
+            if (!floor.heroFOV[cell] && !(known[cell] < 0 && (floor.visited[cell] || floor.mapped[cell]))) continue;
+            int tile = floor.map[cell];
+            // Original hidden door/trap geometry must remain concealed.
+            known[cell] = tile == Terrain.SECRET_DOOR ? Terrain.WALL : tile == Terrain.SECRET_TRAP ? Terrain.EMPTY : tile;
+        }
+    }
+    private List<Entity> entities() {
+        ArrayList<Entity> all = new ArrayList<>();
+        Hero[] heroes = party.heroes();
+        float now = Actor.absoluteTime();
+        for (int slot = 0; slot < 2; slot++) all.add(new Entity(heroes[slot], slot, driver.recovery(slot), now, party));
+        for (Char ch : Actor.chars()) {
+            if (party.contains(ch) || !ch.isAlive() || ch.invisible != 0 || ch.pos < 0
+                    || ch.pos >= floor.length() || !floor.heroFOV[ch.pos]
+                    || ch instanceof Mob && !((Mob)ch).isVisibleEnemyForHero()) continue;
+            all.add(new Entity(ch, -1, null, now, party));
+        }
+        all.sort(Comparator.comparingInt(e -> e.id));
+        return all;
+    }
+    private List<HeapView> heaps() {
+        ArrayList<HeapView> result = new ArrayList<>();
+        for (Heap heap : floor.heaps.valueList()) if (floor.heroFOV[heap.pos]) result.add(new HeapView(heap,party));
+        result.sort(Comparator.comparingInt(h -> h.cell));
+        return result;
+    }
+    private static Entity find(List<Entity> entities, int id) {
+        for (Entity e : entities) if (e.id == id) return e;
+        return null;
+    }
+}

@@ -74,7 +74,11 @@ public class FloatingText extends RenderedTextBlock {
 
 	public static final int ICON_WIDTH = 7;
 	public static final int ICON_HEIGHT = 8;
-	public static TextureFilm iconFilm = new TextureFilm( Assets.Effects.TEXT_ICONS, ICON_WIDTH, ICON_HEIGHT );
+	private static TextureFilm iconFilm;
+	public static synchronized TextureFilm iconFilm() {
+		if (iconFilm == null) iconFilm = new TextureFilm(Assets.Effects.TEXT_ICONS, ICON_WIDTH, ICON_HEIGHT);
+		return iconFilm;
+	}
 
 	public static int NO_ICON   = -1;
 
@@ -247,7 +251,7 @@ public class FloatingText extends RenderedTextBlock {
 
 		if (iconIdx != NO_ICON){
 			icon = new Image( Assets.Effects.TEXT_ICONS);
-			icon.frame(iconFilm.get(iconIdx));
+			icon.frame(iconFilm().get(iconIdx));
 			add(icon);
 			iconLeft = left;
 			if (iconLeft){

@@ -232,9 +232,9 @@ public class Hunger extends Buff implements Hero.Doom {
 
 	public void satisfy( float energy ) {
         if(Dungeon.isChallenged(Challenges.NO_FOOD)){
-            Reason.gainReason(hero,Math.max(1,(int)(energy/33)));
+            Reason.gainReason(target,Math.max(1,(int)(energy/33)));
         }else{
-            Reason.gainReason(hero,Math.max(1,(int)(energy/100)));
+            Reason.gainReason(target,Math.max(1,(int)(energy/100)));
         }
 
 		affectHunger( energy, false );
@@ -260,6 +260,7 @@ public class Hunger extends Buff implements Hero.Doom {
 	}
 
 	private void affectHunger(float energy, boolean overrideLimits, boolean suppressOverflowDamage) {
+		Hero hero = target instanceof Hero ? (Hero) target : Dungeon.hero;
 
 		if (energy < 0 && target.buff(NewCycleHungerProtection.class) != null) {
 			return;

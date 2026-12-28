@@ -111,8 +111,13 @@ public abstract class AllyBuff extends Buff {
 
 			AscensionChallenge.processEnemyKill(enemy);
 
-			int exp = hero.lvl <= enemy.maxLvl ? enemy.EXP : 0;
-			if (exp > 0) {
+			com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+            if(party!=null && party.contains(hero)){
+                enemy.grantCoopConversionExperience(party);
+                return true;
+            }
+            int exp = hero.lvl <= enemy.maxLvl ? enemy.EXP : 0;
+			if (exp > 0 && hero.sprite!=null) {
 				hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(exp), FloatingText.EXPERIENCE);
 			}
 			hero.earnExp(exp, enemy.getClass());

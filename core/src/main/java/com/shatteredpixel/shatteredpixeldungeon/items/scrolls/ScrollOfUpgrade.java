@@ -83,9 +83,13 @@ public class ScrollOfUpgrade extends InventoryScroll {
 	}
 
 	public Item upgradeItem( Item item ){
-		upgrade( curUser );
+        return upgradeItem(curUser, item);
+    }
 
-		Degrade.detach( curUser, Degrade.class );
+    public Item upgradeItem(Hero user, Item item){
+        Hero hero = user;
+        upgrade(user);
+        Degrade.detach(user, Degrade.class);
 		Item originalItem = item;
 		Item upgradeScrollCreditTarget = item instanceof Armor
 				? ((Armor) item).upgradeScrollCreditTarget()
@@ -169,17 +173,17 @@ public class ScrollOfUpgrade extends InventoryScroll {
 	}
 
 	public static void upgrade( Hero hero ) {
-		hero.sprite.emitter().start( Speck.factory( Speck.UP ), 0.2f, 3 );
+		if (hero.sprite != null) hero.sprite.emitter().start( Speck.factory( Speck.UP ), 0.2f, 3 );
 	}
 
 	public static void weakenCurse( Hero hero ){
 		GLog.p( Messages.get(ScrollOfUpgrade.class, "weaken_curse") );
-		hero.sprite.emitter().start( ShadowParticle.UP, 0.05f, 5 );
+		if (hero.sprite != null) hero.sprite.emitter().start( ShadowParticle.UP, 0.05f, 5 );
 	}
 
 	public static void removeCurse( Hero hero ){
 		GLog.p( Messages.get(ScrollOfUpgrade.class, "remove_curse") );
-		hero.sprite.emitter().start( ShadowParticle.UP, 0.05f, 10 );
+		if (hero.sprite != null) hero.sprite.emitter().start( ShadowParticle.UP, 0.05f, 10 );
 		Badges.validateClericUnlock();
 	}
 	

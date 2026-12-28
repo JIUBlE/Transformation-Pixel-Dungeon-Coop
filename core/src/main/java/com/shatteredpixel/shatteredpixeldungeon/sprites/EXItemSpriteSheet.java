@@ -113,6 +113,8 @@ public final class EXItemSpriteSheet {
 	public static final int TALENT_CATALOG = encode(496, 13, 13);
 	public static final int HERO_HALL = encode(497, 14, 14);
 
+	public static final int SOUL_EMBER_SEAL = encode(65535, 16, 16);
+
 	public static final int SEAL = encode(ItemSpriteSheet.SEAL, 16, 16);
 
 	private EXItemSpriteSheet() {
@@ -141,11 +143,11 @@ public final class EXItemSpriteSheet {
 	}
 
 	static int frameFor(int image) {
-		return isEX(image) ? image & INDEX_MASK : image;
+		return image == SOUL_EMBER_SEAL ? 0 : isEX(image) ? image & INDEX_MASK : image;
 	}
 
 	static String textureFor(int image) {
-		return isEX(image) ? Assets.Sprites.EX_ITEMS : Assets.Sprites.ITEMS;
+		return image == SOUL_EMBER_SEAL ? "sprites/coop/soul_ember_seal.png" : isEX(image) ? Assets.Sprites.EX_ITEMS : Assets.Sprites.ITEMS;
 	}
 
 	static int frameX(int image) {
@@ -160,13 +162,13 @@ public final class EXItemSpriteSheet {
 	static int frameWidth(int image) {
 		return isEX(image)
 				? image >> WIDTH_SHIFT & DIMENSION_MASK
-				: (int) ItemSpriteSheet.film.width(image);
+				: (int) ItemSpriteSheet.film().width(image);
 	}
 
 	static int frameHeight(int image) {
 		return isEX(image)
 				? image >> HEIGHT_SHIFT & DIMENSION_MASK
-				: (int) ItemSpriteSheet.film.height(image);
+				: (int) ItemSpriteSheet.film().height(image);
 	}
 
 }

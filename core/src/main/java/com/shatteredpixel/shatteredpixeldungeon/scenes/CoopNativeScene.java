@@ -1,0 +1,509 @@
+package com.shatteredpixel.shatteredpixeldungeon.scenes;
+
+import com.badlogic.gdx.utils.JsonValue;
+import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopCombatStats.Totals;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTileSheet;
+import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopCombatStats;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeItems;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndMessage;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
+import com.watabou.input.PointerEvent;
+import com.watabou.noosa.*;
+import com.watabou.utils.PointF;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+
+/** Native server projection, not a second dungeon simulation. All actions go to authority. */
+public final class CoopNativeScene extends PixelScene {
+    private static final int TILE=16, TOP=43, BOTTOM=57;
+    private static Session incoming;
+    private static final class Session{
+        final String host,pin,token; final int port,slot;
+        Session(String h,int p,String f,int s,String t){host=h;port=p;pin=f;slot=s;token=t;}
+        CoopNativeClient open(){return new CoopNativeClient(host,port,pin,slot,token);}
+    }
+    public static void connect(String host,int port,String pin,int slot,String token){
+        incoming=new Session(host,port,pin,slot,token);
+        ShatteredPixelDungeon.switchNoFade(CoopNativeScene.class);
+    }
+    private Session session;
+    private CoopNativeClient client;
+    private JsonValue shown;
+    private Group map;
+    private RenderedTextBlock header,heroes,status,latency;
+    private int left,top,cols,rows,originX,originY,goal=-1;
+    private long pending=-1;
+    private Kind pendingKind;
+    private boolean disconnected;
+    private String notice="";
+    private int zapHandle=-1;
+    private String zapAim="ENEMY";
+    private long zapGeneration=-1;
+    private String atlasName;
+    private TextureFilm atlas;
+    private final Map<Integer,Motion> motions=new HashMap<>();
+    private final Map<Integer,Image> drawn=new HashMap<>();
+    private final java.util.ArrayList<ZapFlash> zapFlashes=new java.util.ArrayList<>();
+    private static final class ZapFlash {
+        final int from,target,color;
+        final long generation;
+        float elapsed;
+        ColorBlock visual;
+        ZapFlash(int from,int target,long generation,int color){this.from=from;this.target=target;this.generation=generation;this.color=color;}
+    }
+    private static final class Motion {
+        final int from,to; final float duration; float elapsed;
+        Motion(int from,int to){this(from,to,.10f);}
+        Motion(int from,int to,float duration){this.from=from;this.to=to;this.duration=duration;}
+    }
+    @Override public void create(){
+        super.create();
+        session=incoming;incoming=null;
+        if(session==null){ShatteredPixelDungeon.switchNoFade(TitleScene.class);return;}
+        try{client=session.open();}catch(RuntimeException e){disconnected=true;notice="连接配置无效";}
+        int w=uiCamera.width,h=uiCamera.height;
+        header=label(0,1,w-35,7,0xE9D492);
+        latency=label(w-35,1,35,7,0xA5CB98);
+        heroes=label(0,13,w,7,0xD8E8D7);
+        status=label(0,30,w,6,0xE0C59A);
+        cols=Math.max(1,w/TILE);rows=Math.max(1,(h-TOP-BOTTOM)/TILE);
+        originX=(w-cols*TILE)/2;originY=TOP;
+        map=new Group();map.camera=uiCamera;add(map);
+        PointerArea area=new PointerArea(originX,originY,cols*TILE,rows*TILE){
+            @Override protected void onClick(PointerEvent event){
+                PointF p=uiCamera.screenToCamera((int)event.current.x,(int)event.current.y);
+                int x=(int)Math.floor((p.x-originX)/TILE),y=(int)Math.floor((p.y-originY)/TILE);
+                if(shown!=null&&x>=0&&x<cols&&y>=0&&y<rows){
+                    int xx=left+x,yy=top+y;
+                    if(xx>=0&&yy>=0&&xx<shown.getInt("width")&&yy<shown.getInt("height"))tap(xx+yy*shown.getInt("width"));
+                }
+            }
+        };
+        area.camera=uiCamera;add(area);
+        int y=h-BOTTOM;
+        RedButton wait=new RedButton("等待",7){
+            private boolean holding;
+            @Override protected boolean onLongClick(){
+                holding=send(Kind.STANDBY_ON,-1,0);
+                if(holding)clickReady=false;
+                // Do not reset the pointer: the real release must stop personal standby.
+                return false;
+            }
+            @Override protected void onPointerUp(){
+                super.onPointerUp();
+                if(holding){holding=false;send(Kind.STANDBY_OFF,-1,0);}
+            }
+            @Override protected void onClick(){send(Kind.WAIT,-1,0);}
+        };
+        wait.camera=uiCamera;wait.setRect(0,y,w/4-1,18);add(wait);
+        button("待命",w/4,y,w/4,18,()->send(Kind.STANDBY_ON,-1,0));
+        button("跟随",w/2,y,w/4,18,()->send(Kind.FOLLOW,-1,0));
+        button("取消",3*w/4,y,w-3*w/4,18,()->send(Kind.CANCEL,-1,0));
+        button("背包",0,y+19,w/4,18,()->itemMenu("inventory"));
+        button("商店",w/4,y+19,w/4,18,()->itemMenu("shopOffers"));
+        button("拾取",w/2,y+19,w/4,18,this::pickup);
+        button("战报",3*w/4,y+19,w-3*w/4,18,()->addToFront(new WndCoopCombatStats(this::report)));
+        button("进食",0,y+38,w/3,18,()->send(Kind.EAT_RATION,-1,0));
+        button("队友",w/3,y+38,w/3,18,this::partyMenu);
+        button("连接",2*w/3,y+38,w-2*w/3,18,this::connectionMenu);
+        refreshHeader();
+    }
+    private RenderedTextBlock label(float x,float y,int width,int size,int color){
+        RenderedTextBlock t=renderTextBlock("",size);t.maxWidth(width);t.hardlight(color);t.setPos(x,y);t.camera=uiCamera;add(t);return t;
+    }
+    private void button(String name,int x,int y,int w,int h,Runnable action){
+        RedButton b=new RedButton(name,7){@Override protected void onClick(){action.run();}};
+        b.camera=uiCamera;b.setRect(x,y,w-1,h);add(b);
+    }
+    @Override public void update(){
+        super.update();
+        if(client==null)return;
+        JsonValue p,frame=shown;int budget=128;
+        while(budget-->0&&(p=client.poll())!=null){
+            switch(p.getString("type")){
+                case "frame":case "snapshot":
+                    if(frame!=null&&(!frame.getString("stream").equals(p.getString("stream"))||frame.getLong("inputEpoch")!=p.getLong("inputEpoch"))){goal=-1;pending=-1;zapHandle=-1;zapFlashes.clear();}
+                    if("snapshot".equals(p.getString("type"))){motions.clear();zapFlashes.clear();}
+                    else {
+                        JsonValue move=p.get("event");
+                        int from=move.getInt("from"),to=move.getInt("to"),actor=move.getInt("actorId");
+                        String vis=p.getString("renderFov");
+                        // Only interpolate accepted, currently visible adjacent committed movement.
+                        if(actor>0&&from>=0&&to>=0&&from<vis.length()&&to<vis.length()&&from!=to
+                                &&vis.charAt(from)=='1'&&vis.charAt(to)=='1'&&near(from,to,p.getInt("width")))
+                            motions.put(actor,new Motion(from,to));
+                        JsonValue pushes=move.get("displacements");
+                        if(pushes!=null)for(int i=0;i+2<pushes.size&&i<27;i+=3){
+                            int id=pushes.getInt(i),a=pushes.getInt(i+1),b=pushes.getInt(i+2);
+                            JsonValue e=entity(p,id);
+                            if(id>0&&e!=null&&e.getInt("cell")==b&&a>=0&&b>=0&&a<vis.length()&&b<vis.length()
+                                    &&a!=b&&vis.charAt(a)=='1'&&vis.charAt(b)=='1')
+                                motions.put(id,new Motion(a,b,.18f));
+                        }
+                        if(move.getInt("castColor",0)!=0&&actor>0){
+                            JsonValue trace=move.get("castTrace");
+                            if(trace!=null)for(int i=0;i+1<trace.size&&i<512;i+=2){
+                                int a=trace.getInt(i),b=trace.getInt(i+1);
+                                if(a>=0&&a<vis.length()&&b>=0&&b<vis.length()&&a!=b&&vis.charAt(a)=='1'&&vis.charAt(b)=='1'){
+                                    if(zapFlashes.size()>=256)zapFlashes.remove(0);
+                                    zapFlashes.add(new ZapFlash(a,b,p.getLong("floorGeneration"),move.getInt("castColor",0xFFD4E9FF)));
+                                }
+                            }
+                        }
+                    }
+                    frame=p;
+                    JsonValue e=p.get("event"),me=player(p,session.slot);
+                    if(me!=null&&e.getInt("actorId")==me.getInt("id")&&e.getLong("inputSequence")==pending){
+                        pending=-1;
+                        if("REJECTED_BOUNDARY".equals(e.getString("type"))){goal=-1;notice="行动未执行";}
+                    }
+                    if(!"EXPLORATION".equals(p.getString("mode"))||p.getBoolean("paused")||p.getBoolean("spectator"))goal=-1;
+                    break;
+                case "input_ack":
+                    if(p.getLong("sequence")==pending&&(!p.getBoolean("queued")||automation(pendingKind))){
+                        if(!p.getBoolean("queued")){goal=-1;notice="行动未被接收";}
+                        pending=-1;
+                    }break;
+                case "action_rejected":
+                    if(p.getLong("sequence")==pending){pending=-1;goal=-1;notice="行动不满足条件";}break;
+                case "transport_error": disconnected=true;pending=-1;goal=-1;notice="连接中断，请重连";break;
+                case "status": notice="服务端状态："+p.getString("code","未知");break;
+                default:break;
+            }
+        }
+        if(frame!=shown){if(shown==null||frame==null||shown.getLong("floorGeneration")!=frame.getLong("floorGeneration")||frame.getBoolean("spectator"))zapHandle=-1;shown=frame;rebuildMap();}
+        animateMotions();animateZaps();
+        if(goal>=0&&pending<0&&shown!=null&&client.ready())advancePath();
+        refreshHeader();
+    }
+    private boolean automation(Kind k){return k==Kind.STANDBY_ON||k==Kind.STANDBY_OFF||k==Kind.FOLLOW||k==Kind.CANCEL||k==Kind.TRANSITION;}
+    public JsonValue frame(){return shown;}
+    public boolean send(Kind kind,int target,int amount){zapHandle=-1;goal=-1;return sendInternal(kind,target,amount);}
+    private boolean sendInternal(Kind kind,int target,int amount){
+        if(client==null||disconnected){notice="未连接";return false;}
+        if(pending>=0&&kind!=Kind.CANCEL&&kind!=Kind.STANDBY_OFF){notice="等待上个行动";return false;}
+        long seq=client.submit(kind,target,amount);
+        if(seq<0){notice="当前不能行动";return false;}
+        pending=seq;pendingKind=kind;notice="";return true;
+    }
+    private static JsonValue player(JsonValue f,int slot){
+        if(f!=null)for(JsonValue e:f.get("entities"))if(e.getInt("slot")==slot)return e;
+        return null;
+    }
+    private JsonValue self(){return session==null?null:player(shown,session.slot);}
+    private static JsonValue entity(JsonValue f,int id){
+        if(f!=null)for(JsonValue e:f.get("entities"))if(e.getInt("id")==id)return e;
+        return null;
+    }
+    private void refreshHeader(){
+        if(header==null)return;
+        long rtt=client==null?-1:client.rttMillis();
+        String line=shown==null?"等待地牢":"地下 "+shown.getInt("depth")+" 层 · 金 "+shown.getInt("gold")+" · 灰烬 "+shown.getInt("ashCredits");
+        header.text(line);
+        latency.text(rtt<0?"—":rtt+"ms");
+        if(shown==null){heroes.text("玩家 "+(session.slot+1));status.text(notice.isEmpty()?"正在连接…":notice);return;}
+        StringBuilder s=new StringBuilder();
+        for(int i=0;i<2;i++){
+            JsonValue e=player(shown,i);
+            if(e==null)continue;
+            if(s.length()>0)s.append("  ");
+            s.append(i==session.slot?"★":"").append(i+1).append(" Lv").append(e.getInt("heroLevel")).append(" ").append(e.getInt("hp")).append("/").append(e.getInt("maxHp"));
+            if(!"ACTIVE".equals(e.getString("life")))s.append(" 倒地/离场");
+        }
+        heroes.text(s.toString());
+        String mode=shown.getBoolean("partyFailed")?"队伍失败":shown.getBoolean("spectator")?"观战":shown.getBoolean("paused")?"等待队友":shown.getString("mode").equals("COMBAT")?"战斗":"探索";
+        JsonValue me=self();
+        if(me!=null&&!me.get("recoveryKind").isNull())mode+=" · 持续行动至 "+Math.round(me.getFloat("recoveryEnd")*10)/10f;
+        if(pending>=0)mode+=" · 等待行动";
+        status.text(disconnected?"连接中断 · "+notice:mode+(notice.isEmpty()?"":" · "+notice));
+    }
+    private static String safeTexture(String requested){
+        switch(requested){
+            case Assets.Environment.TILES_SEWERS:case Assets.Environment.TILES_PRISON:case Assets.Environment.TILES_CAVES:
+            case Assets.Environment.TILES_CITY:case Assets.Environment.TILES_HALLS:case Assets.Environment.TILES_UES:
+            case Assets.Environment.TILES_CHINESE_HALL:case Assets.Environment.TILES_GOTHIC_CASTLE:
+            case Assets.Environment.TILES_ASTRAL_LIBRARY:case Assets.Environment.TILES_TOWER_CORE_GEARWORKS:
+            case Assets.Environment.TILES_SKY_ALCHEMY_GREENHOUSE:case Assets.Environment.TILES_FROST_ARCHIVE:
+            case Assets.Environment.TILES_CAVES_CRYSTAL:case Assets.Environment.TILES_CAVES_GNOLL:
+                return requested;
+            default:return Assets.Environment.TILES_SEWERS;
+        }
+    }
+    private static String safeWater(String requested){
+        switch(requested){
+            case Assets.Environment.WATER_SEWERS:case Assets.Environment.WATER_PRISON:case Assets.Environment.WATER_CAVES:
+            case Assets.Environment.WATER_CITY:case Assets.Environment.WATER_HALLS:case Assets.Environment.WATER_UES:
+            case Assets.Environment.WATER_CHINESE_HALL:case Assets.Environment.WATER_GOTHIC_CASTLE:
+            case Assets.Environment.WATER_ASTRAL_LIBRARY:case Assets.Environment.WATER_TOWER_CORE_GEARWORKS:
+            case Assets.Environment.WATER_SKY_ALCHEMY_GREENHOUSE:case Assets.Environment.WATER_FROST_ARCHIVE:
+                return requested;
+            default:return Assets.Environment.WATER_SEWERS;
+        }
+    }
+    private int visual(int t){
+        if(t==Terrain.WATER)return DungeonTileSheet.WATER;
+        if(t==Terrain.CHASM)return DungeonTileSheet.CHASM;
+        Integer v=DungeonTileSheet.directFlatVisuals.get(t);
+        if(v==null)v=DungeonTileSheet.directVisuals.get(t);
+        return v==null?DungeonTileSheet.FLOOR:v;
+    }
+    private void rebuildMap(){
+        if(map!=null){erase(map);map.destroy();}
+        map=new Group();map.camera=uiCamera;drawn.clear();
+        // Insert below pointer and controls so they remain above the projection.
+        addToBack(map);
+        if(shown==null)return;
+        int w=shown.getInt("width"),h=shown.getInt("height");
+        int[] terrain=shown.get("terrain").asIntArray();
+        String seen=shown.getString("renderFov");
+        JsonValue eye=entity(shown,shown.getInt("cameraTargetId"));
+        if(eye==null)eye=self();
+        int c=eye==null?0:eye.getInt("cell");
+        left=Math.max(0,Math.min(Math.max(0,w-cols),c%w-cols/2));
+        top=Math.max(0,Math.min(Math.max(0,h-rows),c/w-rows/2));
+        String tex=safeTexture(shown.getString("tilesTexture",""));
+        if(!tex.equals(atlasName)){atlasName=tex;atlas=new TextureFilm(tex,TILE,TILE);}
+        for(int y=0;y<rows&&top+y<h;y++)for(int x=0;x<cols&&left+x<w;x++){
+            int at=left+x+(top+y)*w,t=terrain[at];
+            if(t<0)continue;
+            if(t==Terrain.WATER){
+                Image water=new Image(safeWater(shown.getString("waterTexture","")),0,0,TILE,TILE);
+                water.x=originX+x*TILE;water.y=originY+y*TILE;
+                if(seen.charAt(at)!='1')water.hardlight(0x585858);
+                map.add(water);
+            }
+            Image im=new Image(tex);
+            if(atlas.get(visual(t))==null)continue;
+            im.frame(atlas.get(visual(t)));
+            im.x=originX+x*TILE;im.y=originY+y*TILE;
+            if(seen.charAt(at)!='1')im.hardlight(0x585858);
+            map.add(im);
+        }
+        // Small colored cell markers preserve the authoritative hazard extent;
+        // they are purely cosmetic and never run a second blob simulation.
+        JsonValue hazardData=shown.get("hazards");
+        if(hazardData!=null){
+            int[] colors={0xFFAC7DD5,0xFFFF905B,0xFF77AF5C,0xFFE0BD5C,0xFF8BD6F2,0xFFDBD1BA,0xFF61E94B};
+            for(int i=0;i+1<hazardData.size;i+=2){
+                int at=hazardData.getInt(i),mask=hazardData.getInt(i+1);
+                if(!visible(at,w,seen))continue;
+                int count=Integer.bitCount(mask&127),j=0;if(count==0)continue;
+                for(int bit=0;bit<colors.length;bit++)if((mask&(1<<bit))!=0){
+                    float stripe=12f/count;
+                    ColorBlock mark=new ColorBlock(stripe,12,colors[bit]);
+                    mark.x=originX+(at%w-left)*TILE+2+j++*stripe;
+                    mark.y=originY+(at/w-top)*TILE+2;mark.alpha(.40f);map.add(mark);
+                }
+            }
+        }
+        for(JsonValue heap:shown.get("heaps")){
+            int at=heap.getInt("cell");
+            if(visible(at,w,seen)){ItemSprite im=new ItemSprite(heap.getInt("image"));place(im,at,w);map.add(im);}
+        }
+        for(JsonValue e:shown.get("entities")){
+            int at=e.getInt("cell"),slot=e.getInt("slot");
+            if(!visible(at,w,seen)||"LOST".equals(e.getString("life","")))continue;
+            Image im=null;
+            if(slot>=0)try{im=HeroSprite.avatar(HeroClass.valueOf(e.getString("type")),Math.max(0,Math.min(5,e.getInt("armorTier"))),0);}catch(RuntimeException ignored){}
+            else if("WardSprite".equals(e.getString("spriteType",null))) im=CoopNativeSpriteCatalog.ward(e.getInt("summonTier",1));
+            else im=CoopNativeSpriteCatalog.image(e.getString("spriteType",null));
+            if(im!=null){place(im,at,w);if("DOWNED".equals(e.getString("life")))im.alpha(.45f);map.add(im);drawn.put(e.getInt("id"),im);}
+            else {
+                ColorBlock mark=new ColorBlock(8,8,e.getBoolean("hostile")?0xFFC87B5A:0xFF82A7B9);
+                mark.x=originX+(at%w-left)*TILE+4;mark.y=originY+(at/w-top)*TILE+4;map.add(mark);
+            }
+            int hp=e.getInt("hp"),max=e.getInt("maxHp"),summonOwner=e.getInt("summonOwnerSlot",-1);
+            ColorBlock bar=new ColorBlock(TILE*Math.max(0,Math.min(1f,hp/(float)Math.max(1,max))),2,slot>=0?(slot==session.slot?0xFF72D58A:0xFF83B9F0):summonOwner>=0?(summonOwner==session.slot?0xFF72D58A:0xFF83B9F0):0xFFDD625B);
+            bar.x=originX+(at%w-left)*TILE;bar.y=originY+(at/w-top)*TILE+14;map.add(bar);
+        }
+        // Retain a short, cosmetic cast trace across authoritative map rebuilds.
+        // Never project an unseen endpoint or replay socket reconnect snapshots.
+        for(ZapFlash flash:zapFlashes){
+            flash.visual=null;
+            if(flash.generation!=shown.getLong("floorGeneration")||flash.elapsed>=.24f
+                    ||!visible(flash.from,w,seen)||!visible(flash.target,w,seen))continue;
+            float x=originX+(flash.from%w-left)*TILE+TILE/2f,y=originY+(flash.from/w-top)*TILE+TILE/2f;
+            float dx=(flash.target%w-flash.from%w)*TILE,dy=(flash.target/w-flash.from/w)*TILE;
+            flash.visual=new ColorBlock((float)Math.hypot(dx,dy),2,flash.color);
+            flash.visual.origin.set(0,1);flash.visual.x=x;flash.visual.y=y-1;
+            flash.visual.angle=(float)Math.toDegrees(Math.atan2(dy,dx));
+            flash.visual.alpha(1-flash.elapsed/.24f);map.add(flash.visual);
+        }
+    }
+    private void animateZaps(){
+        Iterator<ZapFlash> iter=zapFlashes.iterator();
+        while(iter.hasNext()){
+            ZapFlash f=iter.next();f.elapsed+=Math.min(Game.elapsed,.1f);
+            if(f.elapsed>=.24f){
+                if(f.visual!=null)f.visual.killAndErase();
+                iter.remove();
+            }else if(f.visual!=null)f.visual.alpha(1-f.elapsed/.24f);
+        }
+    }
+    private void animateMotions(){
+        if(shown==null)return;
+        int w=shown.getInt("width");
+        Iterator<Map.Entry<Integer,Motion>> iter=motions.entrySet().iterator();
+        while(iter.hasNext()){
+            Map.Entry<Integer,Motion> entry=iter.next();
+            Motion m=entry.getValue();
+            Image im=drawn.get(entry.getKey());
+            JsonValue e=entity(shown,entry.getKey());
+            if(im==null||e==null||e.getInt("cell")!=m.to){iter.remove();continue;}
+            m.elapsed+=Math.min(Game.elapsed,.1f);
+            float rem=1-Math.min(1,m.elapsed/m.duration);
+            place(im,m.to,w);
+            im.x+=(m.from%w-m.to%w)*TILE*rem;
+            im.y+=(m.from/w-m.to/w)*TILE*rem;
+            if(rem<=0)iter.remove();
+        }
+    }
+    private boolean visible(int cell,int w,String fov){return cell>=0&&cell<fov.length()&&cell%w>=left&&cell%w<left+cols&&cell/w>=top&&cell/w<top+rows&&fov.charAt(cell)=='1';}
+    private void place(Image im,int at,int w){
+        float scale=Math.min(1f,16f/Math.max(im.width,im.height));im.scale.set(scale);
+        im.x=originX+(at%w-left)*TILE+(TILE-im.width*scale)/2;
+        im.y=originY+(at/w-top)*TILE+TILE-im.height*scale;
+    }
+    private boolean near(int a,int b,int w){return Math.abs(a%w-b%w)<=1&&Math.abs(a/w-b/w)<=1;}
+    public void beginZap(int handle,String aim){
+        if(shown==null || shown.getBoolean("spectator"))return;
+        goal=-1;zapHandle=handle;zapGeneration=shown.getLong("floorGeneration");
+        zapAim=aim;
+        notice=("GROUND".equals(aim)?"点击可见地格瞄准":"CHARACTER".equals(aim)?"点击可见队友、友军或敌人":"点击视野内敌人施法")+"，取消键退出";
+    }
+    private void tap(int cell){
+        JsonValue me=self();if(me==null||shown.getBoolean("spectator"))return;
+        int my=me.getInt("cell"),w=shown.getInt("width"),t=shown.get("terrain").getInt(cell);
+        if(zapHandle>=0){
+            if(zapGeneration!=shown.getLong("floorGeneration")){zapHandle=-1;notice="楼层已变化";return;}
+            if(cell!=my&&shown.getString("renderFov").charAt(cell)=='1'){
+                if("GROUND".equals(zapAim)){send(Kind.ZAP_WAND,zapHandle,cell);return;}
+                for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell
+                        &&(e.getBoolean("hostile")||"CHARACTER".equals(zapAim)&&"ALLY".equals(e.getString("alignment",""))&&e.getInt("hp")>0)){
+                    send(Kind.ZAP_WAND,zapHandle,cell);return;
+                }
+            }
+            notice="请选择视野内有效目标";return;
+        }
+        if(cell==my){
+            if(stair(t))transitionMenu(cell,true);
+            else pickup();
+            return;
+        }
+        for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell&&shown.getString("renderFov").charAt(cell)=='1'){
+            if(e.getBoolean("hostile")){send(Kind.ATTACK,e.getInt("id"),0);return;}
+            if(e.getInt("slot")>=0){partyMenu();return;}
+            if(e.getString("type").contains("Shopkeeper")){itemMenu("shopOffers");return;}
+        }
+        if(near(my,cell,w)&&(t==Terrain.LOCKED_DOOR||t==Terrain.CRYSTAL_DOOR||t==Terrain.LOCKED_EXIT||t==Terrain.HERO_LKD_DR)){send(Kind.UNLOCK,cell,0);return;}
+        if(near(my,cell,w)&&stair(t)){transitionMenu(cell,false);return;}
+        if(near(my,cell,w)){send(Kind.CELL,cell,0);return;}
+        if("EXPLORATION".equals(shown.getString("mode"))&&t>=0&&pending<0){goal=cell;advancePath();}
+    }
+    private boolean stair(int t){return t==Terrain.ENTRANCE||t==Terrain.EXIT||t==Terrain.UNLOCKED_EXIT||t==Terrain.ENTRANCE_SP;}
+    private void transitionMenu(int cell,boolean standing){
+        addToFront(new WndOptions("转层","一人站在楼梯上，另一人在附近；两个人都确认同一楼梯。",standing?"拾取":"移动到这里","确认转层","取消"){
+            @Override protected void onSelect(int index){
+                if(index==0){if(standing)pickup();else send(Kind.CELL,cell,0);}
+                else if(index==1)send(Kind.TRANSITION,cell,0);
+            }
+        });
+    }
+    private void advancePath(){
+        JsonValue me=self();if(me==null){goal=-1;return;}
+        int src=me.getInt("cell"),w=shown.getInt("width"),h=shown.getInt("height");
+        if(src==goal){goal=-1;return;}
+        int[] terrain=shown.get("terrain").asIntArray();
+        for(JsonValue e:shown.get("entities")){
+            int at=e.getInt("cell");if(at!=src&&at>=0&&at<terrain.length&&!"LOST".equals(e.getString("life","")))terrain[at]=-1;
+        }
+        int step=nextStep(terrain,w,h,src,goal);
+        if(step<0){goal=-1;notice="无法安全寻路";return;}
+        if(!sendInternal(Kind.CELL,step,0))goal=-1;
+    }
+    /** Only already-known passable terrain; no speculation into unrevealed cells. */
+    static int nextStep(int[] t,int w,int h,int start,int end){
+        if(start<0||end<0||start>=t.length||end>=t.length||start==end)return -1;
+        int[] q=new int[t.length],parent=new int[t.length];Arrays.fill(parent,-1);
+        int head=0,tail=1;q[0]=start;parent[start]=start;
+        while(head<tail){
+            int c=q[head++];
+            if(c==end){while(parent[c]!=start)c=parent[c];return c;}
+            for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                int x=c%w+dx,y=c/w+dy;
+                if(x<0||y<0||x>=w||y>=h)continue;
+                int n=x+y*w,v=t[n];
+                if(parent[n]!=-1||v<0||v>=Terrain.flags.length||(Terrain.flags[v]&Terrain.PASSABLE)==0)continue;
+                parent[n]=c;q[tail++]=n;
+            }
+        }
+        return -1;
+    }
+    private void pickup(){
+        JsonValue me=self();if(me==null)return;
+        for(JsonValue heap:shown.get("heaps"))if(heap.getInt("cell")==me.getInt("cell")){
+            if(heap.getInt("ashQuantity")>0)send(Kind.PICKUP_ASH,-1,0);
+            else if(heap.getInt("goldQuantity")>0)send(Kind.PICKUP_GOLD,-1,0);
+            else if(heap.getInt("keyQuantity")>0)send(Kind.PICKUP_KEY,-1,0);
+            else if(heap.getInt("itemHandle")>0)send(Kind.PICKUP_ITEM,heap.getInt("itemHandle"),0);
+            return;
+        }
+        notice="这里没有可拾取物品";
+    }
+    private void partyMenu(){
+        JsonValue teammate=player(shown,1-session.slot);
+        if(teammate==null)return;
+        int id=teammate.getInt("id");
+        String life=teammate.getString("life");
+        if("DOWNED".equals(life))addToFront(new WndOptions("队友倒地","靠近队友才能救援。","救援","取消"){
+            @Override protected void onSelect(int i){if(i==0)send(Kind.RESCUE,id,0);}
+        });
+        else if("LOST".equals(life)){
+            JsonValue me=self();int shop=-1;
+            if(me!=null)for(JsonValue e:shown.get("entities"))
+                if(e.getString("type").contains("Shopkeeper")&&near(me.getInt("cell"),e.getInt("cell"),shown.getInt("width"))){shop=e.getInt("id");break;}
+            if(shop<0){notice="请先靠近商人召回队友";return;}
+            final int merchant=shop;
+            addToFront(new WndOptions("召回队友","需消耗灰烬凭证和 "+shown.getInt("recallPrice")+" 金币。","召回","取消"){
+                @Override protected void onSelect(int i){if(i==0)send(Kind.RECALL,merchant,0);}
+            });
+        }
+        else send(Kind.FOLLOW,-1,0);
+    }
+    private void itemMenu(String field){if(shown!=null)addToFront(new WndCoopNativeItems(this,field,0));}
+    private static Totals totals(JsonValue v){return new Totals(v.getLong("dealt"),v.getLong("taken"),v.getLong("shieldAbsorbed"),v.getLong("otherLoss"));}
+    private WndCoopCombatStats.Report report(){
+        if(shown==null)return null;
+        Totals[] run=new Totals[2],floor=new Totals[2];
+        for(int i=0;i<2;i++){JsonValue p=player(shown,i);if(p==null)return null;run[i]=totals(p.get("runCombat"));floor[i]=totals(p.get("floorCombat"));}
+        return new WndCoopCombatStats.Report(shown.getString("stream"),shown.getLong("revision"),shown.getInt("depth"),new String[]{"玩家 1","玩家 2"},floor,run);
+    }
+    private void connectionMenu(){
+        addToFront(new WndOptions("联机连接","重连使用本次席位令牌。离开会暂停队伍，服务端不会推进你的回合。","重新连接","退出联机","返回"){
+            @Override protected void onSelect(int index){
+                if(index==0){if(client!=null)client.close();client=session.open();shown=null;pending=-1;goal=-1;motions.clear();zapFlashes.clear();zapHandle=-1;disconnected=false;notice="正在重连";rebuildMap();}
+                if(index==1)ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+            }
+        });
+    }
+    @Override public void onPause(){
+        // No held or pathing intent should continue after losing the foreground.
+        goal=-1;
+        if(client!=null&&client.ready()&&!disconnected)send(Kind.CANCEL,-1,0);
+        super.onPause();
+    }
+    @Override protected void onBackPressed(){connectionMenu();}
+    @Override public void destroy(){if(client!=null)client.close();session=null;super.destroy();}
+}

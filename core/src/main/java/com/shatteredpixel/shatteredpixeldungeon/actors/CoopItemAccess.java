@@ -1,0 +1,127 @@
+package com.shatteredpixel.shatteredpixeldungeon.actors;
+
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+
+import java.util.IdentityHashMap;
+
+/** Authority-issued item handles. A handle describes a specific observed object
+ * and quantity at its current location. It is not a client-owned item ID. */
+final class CoopItemAccess {
+    private static final class Entry {
+        final int handle, location, quantity;
+        final boolean equipped;
+        Entry(int handle,int location,Item item,boolean equipped) {
+            this.handle=handle;this.location=location;this.quantity=item.quantity();this.equipped=equipped;
+        }
+        boolean matches(int location,Item item,boolean equipped){
+            return this.location==location&&quantity==item.quantity()&&this.equipped==equipped;
+        }
+    }
+    private IdentityHashMap<Item,Entry> current=new IdentityHashMap<>();
+    private int next=1;
+
+    private static int inventoryLocation(int slot){return -2-slot;}
+    private void observe(IdentityHashMap<Item,Entry> entries,Item item,int location,boolean equipped) {
+        if(item==null||item.quantity()<=0)return;
+        Entry old=current.get(item);
+        if(old==null||!old.matches(location,item,equipped)){
+            if(next==Integer.MAX_VALUE)throw new IllegalStateException("Item handle space exhausted");
+            old=new Entry(next++,location,item,equipped);
+        }
+        if(entries.put(item,old)!=null)throw new IllegalStateException("Item appears in multiple locations");
+    }
+
+    void refresh(CoopParty party,Level floor) {
+        IdentityHashMap<Item,Entry> entries=new IdentityHashMap<>();
+        for(int slot=0;slot<2;slot++){
+            Hero h=party.heroes()[slot];
+            for(Item item:h.belongings)observe(entries,item,inventoryLocation(slot),item.isEquipped(h));
+        }
+        for(Heap heap:floor.heaps.valueList()){
+            // Do not publish or keep handles for contents of closed/sale containers.
+            if(heap.type==Heap.Type.HEAP&&floor.heroFOV[heap.pos])observe(entries,heap.peek(),heap.pos,false);
+        }
+        current=entries;
+    }
+    void invalidate(Item item){current.remove(item);}
+    private int id(Item item,int location,boolean equipped){
+        Entry e=current.get(item);return e!=null&&e.matches(location,item,equipped)?e.handle:-1;
+    }
+    int inventoryHandle(Item item,Hero owner,int slot){return id(item,inventoryLocation(slot),item.isEquipped(owner));}
+    int groundHandle(Item item,int cell){return id(item,cell,false);}
+
+    private static boolean ordinary(Item item) {
+        return item!=null&&item.quantity()>0&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()
+                &&!Challenges.isItemBlocked(item)
+                && !(item instanceof ClassArmor)
+                && !(item instanceof Armor && ((Armor)item).checkSeal()!=null)
+                && (item instanceof Food||item instanceof Scroll||item instanceof Potion
+                || !item.unique&&(item instanceof MeleeWeapon||item instanceof Armor||item instanceof Ring
+                ||item instanceof Wand||item instanceof Artifact));
+    }
+
+    static boolean supportsPickup(Item item,Hero owner) {
+        if(!ordinary(item))return false;
+        // Forced auto-equipping invokes the legacy selector/equipment path.
+        if(item instanceof MeleeWeapon&&owner.pointsNegative(Talent.BE_INCONSTANT)>0)return false;
+        try {
+            Class<?> declaring=item.getClass().getMethod("doPickUp",Hero.class,int.class).getDeclaringClass();
+            return declaring==Item.class||declaring==EquipableItem.class||declaring==MeleeWeapon.class;
+        }catch(NoSuchMethodException impossible){throw new AssertionError(impossible);}
+    }
+    static boolean supportsDrop(Item item,Hero owner) {
+        if(!ordinary(item)||item.isEquipped(owner)||!owner.belongings.backpack.contains(item))return false;
+        try {
+            Class<?> declaring=item.getClass().getMethod("doDrop",Hero.class).getDeclaringClass();
+            return declaring==Item.class||declaring==EquipableItem.class;
+        }catch(NoSuchMethodException impossible){throw new AssertionError(impossible);}
+    }
+
+    Item pickupCandidate(Hero owner,Level floor,int handle) {
+        Heap heap=floor.heaps.get(owner.pos);
+        if(heap==null||heap.type!=Heap.Type.HEAP)return null;
+        Item item=heap.peek();
+        return handle>0&&groundHandle(item,owner.pos)==handle&&supportsPickup(item,owner)?item:null;
+    }
+
+    Item dropCandidate(Hero owner,int slot,int handle,int amount) {
+        if(handle<=0||amount<=0)return null;
+        for(Item item:owner.belongings.backpack){
+            if(inventoryHandle(item,owner,slot)!=handle)continue;
+            if(!supportsDrop(item,owner)||amount>item.quantity()||amount!=item.quantity()&&!item.stackable)return null;
+            return item;
+        }
+        return null;
+    }
+
+    boolean pickup(Hero owner,Level floor,Item item) {
+        Heap heap=floor.heaps.get(owner.pos);
+        if(heap==null||heap.type!=Heap.Type.HEAP||heap.peek()!=item||!supportsPickup(item,owner))return false;
+        if(!item.doPickUp(owner,owner.pos))return false;
+        heap.remove(item);
+        invalidate(item);
+        return true;
+    }
+
+    boolean drop(Hero owner,Item item,int amount) {
+        if(!supportsDrop(item,owner)||amount<=0||amount>item.quantity()||amount!=item.quantity()&&!item.stackable)return false;
+        if(!item.dropFromCoopInventory(owner,amount))return false;
+        invalidate(item);
+        return true;
+    }
+}

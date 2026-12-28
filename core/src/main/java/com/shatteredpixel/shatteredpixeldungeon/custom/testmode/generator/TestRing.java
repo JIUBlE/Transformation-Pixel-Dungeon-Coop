@@ -368,7 +368,7 @@ public class TestRing extends TestGenerator {
 
             void typeIcon(int frame) {
                 typeIcon = new Image(Assets.Sprites.ITEM_ICONS);
-                typeIcon.frame(ItemSpriteSheet.Icons.film.get(frame));
+                typeIcon.frame(ItemSpriteSheet.Icons.film().get(frame));
                 add(typeIcon);
                 layout();
             }

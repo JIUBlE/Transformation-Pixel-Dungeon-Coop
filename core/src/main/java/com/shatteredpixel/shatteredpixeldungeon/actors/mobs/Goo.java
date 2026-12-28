@@ -305,11 +305,13 @@ public class Goo extends Mob implements PhysicalRangedAttack {
             yell(Messages.get(this, "gluuurp"));
         }
         LockedFloor lock = Dungeon.hero.buff(LockedFloor.class);
-        if (lock != null && !isImmune(src.getClass()) && !isInvulnerable(src.getClass())){
-            if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES))   lock.addTime(dmg);
-            else                                                    lock.addTime(dmg*1.5f);
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if ((party != null || lock != null) && src != null && !isImmune(src.getClass()) && !isInvulnerable(src.getClass())) {
+            float lockTime = Dungeon.isChallenged(Challenges.STRONGER_BOSSES) ? dmg : dmg*1.5f;
+            if (party != null) party.extendBossLock(lockTime);
+            else if (lock != null) lock.addTime(lockTime);
         }
-		super.damage(dmg, src, damageTags);
+        super.damage(dmg, src, damageTags);
         if (!BossHealthBar.isAssigned() && this.isAlive()){
             BossHealthBar.assignBoss( this );
             Dungeon.level.seal();
@@ -368,23 +370,26 @@ public class Goo extends Mob implements PhysicalRangedAttack {
 	public void die( Object cause ) {
 
 		
-		super.die( cause );
+		boolean coop = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null;
+        if (coop && Actor.findById(id()) != this) return;
+        super.die( cause );
+        if (coop && Actor.findById(id()) == this) return;
 		if(!Statistics.subLimation[0]){
-			Dungeon.level.drop( new ScrollOfSublimation().type("GOO"), pos ).sprite.drop();
+			Dungeon.level.dropAndAnimate( new ScrollOfSublimation().type("GOO"), pos );
 			Statistics.subLimation[0] = true;
 		}
 		Dungeon.level.unseal();
 		
 		GameScene.bossSlain();
 		if (!Dungeon.level.dropContentRewards(Goo.class, pos)) {
-			Dungeon.level.drop( new WornKey( Dungeon.depth ), pos ).sprite.drop();
+			Dungeon.level.dropAndAnimate( new WornKey( Dungeon.depth ), pos );
 			int blobs = Random.chances(new float[]{0, 0, 6, 3, 1});
 			for (int i = 0; i < blobs; i++){
 				int ofs;
 				do {
 					ofs = PathFinder.NEIGHBOURS8[Random.Int(8)];
 				} while (!Dungeon.level.passable[pos + ofs]);
-				Dungeon.level.drop( new GooBlob(), pos + ofs ).sprite.drop( pos );
+				Dungeon.level.dropAndAnimate( new GooBlob(), pos + ofs , pos);
 			}
 		}
 		

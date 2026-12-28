@@ -30,6 +30,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -57,12 +59,13 @@ import com.watabou.utils.Random;
 
 import java.util.ArrayList;
 
-public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage {
+public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.DeathAttribution {
 	
 	private static final float DURATION = 8f;
 	
 	private float left;
 	private boolean acted = false; //whether the debuff has done any damage at all yet
+	private int provenCasterId;
 	private int burnIncrement = 0; //for tracking burning of hero items
 	
 	private static final String LEFT	= "left";
@@ -80,6 +83,7 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage {
 		bundle.put( LEFT, left );
 		bundle.put( ACTED, acted );
 		bundle.put( BURN, burnIncrement );
+        bundle.put("proven_caster_id",provenCasterId);
 	}
 	
 	@Override
@@ -88,6 +92,7 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage {
 		left = bundle.getFloat( LEFT );
 		acted = bundle.getBoolean( ACTED );
 		burnIncrement = bundle.getInt( BURN );
+        provenCasterId=bundle.getInt("proven_caster_id");
 	}
 
 	@Override
@@ -102,12 +107,13 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage {
 		left = Math.max(duration, left);
 		this.acted = acted;
 		this.burnIncrement = burnIncrement;
+        provenCasterId=0;
 	}
 
 	@Override
 	public void detach() {
 		super.detach();
-		if(target instanceof Hero && ((Hero) target).hasTalent(Talent.NIRVANA)){
+        if(target instanceof Hero && (CoopParty.active()==null||target.isAlive()) && ((Hero) target).hasTalent(Talent.NIRVANA)){
 			Hero hero = (Hero) target;
 			if (hero.HP < hero.HT ) {
 				hero.heal(Math.round(hero.lvl/2));
@@ -120,8 +126,9 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage {
 	public boolean act() {
 
 		if (acted && Dungeon.level.water[target.pos] && !target.flying){
-			if (target !=null && target instanceof Hero && hero.pointsNegative(Talent.UPDRAFT)>0){
-				Buff levitation=hero.buff(Levitation.class);
+			Hero owner=target instanceof Hero?(Hero)target:null;
+            if (owner!=null && owner.pointsNegative(Talent.UPDRAFT)>0){
+				Buff levitation=owner.buff(Levitation.class);
 				if(levitation!=null){
 					levitation.detach();
 				}
@@ -129,8 +136,9 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage {
 			detach();
 			return true;
 		} else if (target.isAlive() && !target.isImmune(getClass())) {
-			if(target !=null && target instanceof Hero && hero.pointsNegative(Talent.UPDRAFT)>0 && hero.buffs(Levitation.class).isEmpty() && left>1){
-				Buff.affect(hero, Levitation.class,left);
+			Hero owner=target instanceof Hero?(Hero)target:null;
+            if(owner!=null && owner.pointsNegative(Talent.UPDRAFT)>0 && owner.buffs(Levitation.class).isEmpty() && left>1){
+				Buff.affect(owner, Levitation.class,left);
 			}
 
 			acted = true;
@@ -144,6 +152,12 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage {
 				Hero hero = (Hero)target;
 
 				hero.damage( damage, this , DamageTag.PHYSICAL, DamageTag.FIRE);
+                if(CoopParty.active()!=null && !hero.isAlive()){
+                    // This tick caused incapacitation. Settle the tick but do not
+                    // mutate a downed hero's backpack after the life transition.
+                    if(target!=null){spend(TICK);left-=TICK;if(left<=0)detach();}
+                    return true;
+                }
 
 				burnIncrement++;
 
@@ -171,7 +185,8 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage {
 						if (toBurn instanceof MysteryMeat || toBurn instanceof FrozenCarpaccio){
 							ChargrilledMeat steak = new ChargrilledMeat();
 							if (!steak.collect( hero.belongings.backpack )) {
-								Dungeon.level.drop( steak, hero.pos ).sprite.drop();
+								Heap heap=Dungeon.level.drop(steak,hero.pos);
+                                if(heap.sprite!=null)heap.sprite.drop();
 							}
 						}
 						Heap.burnFX( hero.pos );
@@ -193,10 +208,10 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage {
 				Item item = ((Thief) target).item;
 
 				if (!item.unique && item instanceof Scroll) {
-					target.sprite.emitter().burst( ElmoParticle.FACTORY, 6 );
+					if(target.sprite!=null)target.sprite.emitter().burst( ElmoParticle.FACTORY, 6 );
 					((Thief)target).item = null;
 				} else if (item instanceof MysteryMeat) {
-					target.sprite.emitter().burst( ElmoParticle.FACTORY, 6 );
+					if(target.sprite!=null)target.sprite.emitter().burst( ElmoParticle.FACTORY, 6 );
 					((Thief)target).item = new ChargrilledMeat();
 				}
 
@@ -209,7 +224,9 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage {
 		}
 		
 		if (Dungeon.level.flamable[target.pos] && Blob.volumeAt(target.pos, Fire.class) == 0) {
-			GameScene.add( Blob.seed( target.pos, 4, Fire.class ) );
+			Char caster=responsibleChar(target);
+            GameScene.add(CoopParty.active()!=null && caster!=null
+                    ? Fire.seedFromCast(target.pos,4,caster) : Blob.seed(target.pos,4,Fire.class));
 		}
 		
 		spend( TICK );
@@ -252,7 +269,16 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage {
 	}
 	
 	public void reignite( Char ch, float duration ) {
-		duration = BronzeWatch.adjustDuration(ch, duration);
+        reigniteFrom(ch,duration,null);
+    }
+
+    public void reigniteFrom(Char ch,Char caster) { reigniteFrom(ch,DURATION,caster); }
+
+    private void reigniteFrom(Char ch,float duration,Char caster) {
+        int nextCaster=CoopParty.active()!=null&&CoopParty.active().contains(caster)?caster.id():0;
+        if(left<=0)provenCasterId=nextCaster;
+        else if(provenCasterId!=nextCaster)provenCasterId=0;
+        duration = BronzeWatch.adjustDuration(ch, duration);
 		if (ch.isImmune(Burning.class)){
 			/*
 			if (ch.glyphLevel(Brimstone.class) >= 0){
@@ -295,8 +321,14 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage {
 
 	public void extend( float duration ) {
 		left += BronzeWatch.adjustDuration(target, duration);
+        if(duration>0)provenCasterId=0;
 	}
 	
+    @Override public Char responsibleChar(Char victim){
+        Actor caster=provenCasterId>0?Actor.findById(provenCasterId):null;
+        return caster instanceof Char?(Char)caster:null;
+    }
+
 	@Override
 	public int icon() {
 		return BuffIndicator.FIRE;
@@ -314,6 +346,7 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage {
 
 	@Override
 	public void fx(boolean on) {
+        if(target==null||target.sprite==null)return;
 		if (on) target.sprite.add(CharSprite.State.BURNING);
 		else target.sprite.remove(CharSprite.State.BURNING);
 	}

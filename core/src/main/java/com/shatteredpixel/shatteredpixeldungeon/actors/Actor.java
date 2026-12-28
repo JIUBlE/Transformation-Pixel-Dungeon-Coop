@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -201,6 +202,7 @@ public abstract class Actor implements Bundlable {
 		rebasedTime += now;
 		now = 0;
 
+		CoopParty.floorRegistryCleared();
 		all.clear();
 		chars.clear();
 
@@ -257,6 +259,56 @@ public abstract class Actor implements Bundlable {
 		
 		current = null;
 	}
+
+    /** All persisted native actors are registered at local time zero, then the saved clock
+     * is installed. Both heroes must exist before retained mob target IDs are resolved. */
+    public static void initCoopRestored(Hero companion) {
+        if (com.badlogic.gdx.Gdx.app != null || Dungeon.hero == null || Dungeon.level == null
+                || !all.isEmpty() || now != 0 || companion == Dungeon.hero)
+            throw new IllegalStateException("Invalid cooperative actor restore");
+        add(Dungeon.hero);
+        add(companion);
+        for (Mob mob : Dungeon.level.mobs) add(mob);
+        for (Mob mob : Dungeon.level.mobs) mob.restoreEnemy();
+        for (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot record : Dungeon.level.sweeperReboots)
+            if (record.isPending()) add(record);
+        for (Blob blob : Dungeon.level.blobs.values()) add(blob);
+        current=null;
+    }
+
+    /** Read-only exact scheduler receipt for verifying native rehydration. */
+    public static Bundle coopSchedule() {
+        if (current != null || CoopParty.active() == null) throw new IllegalStateException("Busy scheduler");
+        Bundle saved=new Bundle();
+        saved.put("now",now);
+        saved.put("rebased",rebasedTime);
+        Bundle actors=new Bundle();
+        for(Actor actor:all){
+            Bundle a=new Bundle();a.put("class",actor.getClass().getName());a.put("time",actor.time);
+            actors.put(Integer.toString(actor.id()),a);
+        }
+        saved.put("actors",actors);
+        return saved;
+    }
+
+    public static void restoreCoopClock(Bundle saved){
+        if(current!=null||CoopParty.active()==null||!Float.isFinite(saved.getFloat("now"))
+                ||saved.getFloat("now")<0||!Float.isFinite(saved.getFloat("rebased")))
+            throw new IllegalArgumentException("Invalid saved clock");
+        now=saved.getFloat("now");rebasedTime=saved.getFloat("rebased");
+    }
+
+    /** Fail closed rather than silently granting turns or dropping a persisted native effect. */
+    public static void validateCoopSchedule(Bundle saved) {
+        Bundle expected=saved.getBundle("actors");
+        if(expected.getKeys().size()!=all.size())
+            throw new IllegalStateException("Restored actor count differs: "+all.size()+" / "+expected.getKeys().size());
+        for(Actor a:all){
+            Bundle e=expected.getBundle(Integer.toString(a.id()));
+            if(e.isNull()||!a.getClass().getName().equals(e.getString("class"))||Float.compare(a.time,e.getFloat("time"))!=0)
+                throw new IllegalStateException("Actor restore mismatch: "+a.getClass().getSimpleName()+" #"+a.id()+" at "+a.time+" expected "+(e.isNull()?"missing":e.toString()));
+        }
+    }
 
 	private static final String NEXTID = "nextid";
 	private static final String REBASED_TIME = "rebased_time";
@@ -316,6 +368,68 @@ public abstract class Actor implements Bundlable {
 				actor == null ? null : actor.getClass(), absoluteTime());
 	}
 
+	/** Selects the next event using the original virtual time and priority ordering.
+	 * Package access allows headless scheduler regression tests without a render thread.
+	 */
+	static synchronized Actor earliestScheduledActor() {
+		float earliest = Float.MAX_VALUE;
+		Actor selected = null;
+		CoopParty party = CoopParty.active();
+		boolean cooperative = party != null;
+		for (Actor actor : all) {
+			if (cooperative && party.suspended(actor)) continue;
+			if (actor.time < earliest ||
+					actor.time == earliest && (selected == null || actor.actPriority() > selected.actPriority()
+							|| cooperative && actor.actPriority() == selected.actPriority()
+							&& actor.id < selected.id)) {
+				earliest = actor.time;
+				selected = actor;
+			}
+		}
+		return selected;
+	}
+
+	/** One real scheduled event for the headless cooperative authority. No render
+	 * thread may be running this registry at the same time. */
+	static void enterCoopBoundary(Actor scheduled) {
+		if (CoopParty.active() == null || scheduled == null || current != null
+				|| scheduled != earliestScheduledActor()) {
+			throw new IllegalStateException("Not the due cooperative actor");
+		}
+		now = scheduled.time;
+	}
+
+	static void rebaseCoopActor(Actor actor, float debt) {
+		if (CoopParty.active() == null || !Float.isFinite(debt) || debt < 0)
+			throw new IllegalArgumentException("Invalid cooperative actor clock");
+		actor.time = now + debt;
+	}
+
+    /** A room transition freezes the old floor's remaining local debts and
+     * carries the two heroes' debts through the next Actor.init. No virtual
+     * time is awarded or refunded by moving between maps. */
+    static synchronized void normalizeCoopFloorTimes() {
+        if (CoopParty.active() == null || current != null)
+            throw new IllegalStateException("Not a cooperative decision boundary");
+        for (Actor a : all) {
+            float debt = a.time - now;
+            if (!Float.isFinite(debt)) throw new IllegalStateException("Invalid actor debt");
+        }
+        for (Actor a : all) a.time = Math.max(0, a.time - now);
+    }
+
+	public static boolean isCurrentActor(Actor actor) { return actor != null && current == actor; }
+
+	static boolean runCoopEvent(Actor scheduled) {
+		enterCoopBoundary(scheduled);
+		current = scheduled;
+		try {
+			return scheduled.actScheduled();
+		} finally {
+			current = null;
+		}
+	}
+
 	public static void process() {
 		threadIdle = false;
 		
@@ -327,20 +441,7 @@ public abstract class Actor implements Bundlable {
 			current = null;
 			if (!interrupted && !Game.switchingScene()
 					&& !com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleChallengeRun.resolveActorBoundary()) {
-				float earliest = Float.MAX_VALUE;
-
-				synchronized (Actor.class) {
-					for (Actor actor : all) {
-
-						//some actors will always go before others if time is equal.
-						if (actor.time < earliest ||
-								actor.time == earliest && (current == null || actor.actPriority() > current.actPriority())) {
-							earliest = actor.time;
-							current = actor;
-						}
-
-					}
-				}
+				current = earliestScheduledActor();
 			}
 
 			Actor acting = current;
@@ -531,8 +632,9 @@ public abstract class Actor implements Bundlable {
 	}
 	
 	public static synchronized Char findChar( int pos ) {
+		CoopParty party = CoopParty.active();
 		for (Char ch : chars){
-			if (ch.pos == pos)
+			if (ch.pos == pos && (party == null || !party.lost(ch)))
 				return ch;
 		}
 		return null;

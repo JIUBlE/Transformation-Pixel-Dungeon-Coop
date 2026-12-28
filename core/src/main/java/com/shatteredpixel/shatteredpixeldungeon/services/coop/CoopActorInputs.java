@@ -1,0 +1,212 @@
+package com.shatteredpixel.shatteredpixeldungeon.services.coop;
+
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.watabou.utils.Bundle;
+
+/**
+ * Session-owned input boundary for the original Java actor engine.
+ *
+ * The transport authenticates the player slot; only the authority's actor thread
+ * consumes a command for the Hero selected by the original scheduler. This class
+ * never advances time, changes Dungeon.hero, or invokes an action from a socket
+ * thread. World validation and action execution belong to the authority.
+ */
+public final class CoopActorInputs {
+    public enum Mode { EXPLORATION, COMBAT }
+    public enum Kind { CELL, ATTACK, WAIT, EAT_RATION, RESCUE, PICKUP_ASH, PICKUP_GOLD, PICKUP_KEY, PICKUP_ITEM, DROP_ITEM, BUY_OFFER, SELL_OFFER, EQUIP_ITEM, UNEQUIP_ITEM, DRINK_POTION, READ_TARGET_SCROLL, ZAP_WAND, UNLOCK, RECALL, TRANSITION, FOLLOW, STANDBY_ON, STANDBY_OFF, CANCEL }
+
+    public static final class Intent {
+        public final Kind kind;
+        /** CELL destination, or actor ID for ATTACK. */
+        public final int cell;
+        /** DROP_ITEM: exact stack quantity; EQUIP_ITEM: explicit native slot code; READ_TARGET_SCROLL: own target item handle; ZAP_WAND: target map cell; otherwise zero. */
+        public final int quantity;
+        public final long sequence;
+        public final long epoch;
+        public final boolean automatic;
+
+        private Intent(Kind kind, int cell, int quantity, long sequence, long epoch, boolean automatic) {
+            this.kind = kind;
+            this.cell = cell;
+            this.quantity = quantity;
+            this.sequence = sequence;
+            this.epoch = epoch;
+            this.automatic = automatic;
+        }
+    }
+
+    private static final class Slot {
+        final Hero hero;
+        long lastSequence = -1;
+        Intent pending;
+        boolean standby;
+        boolean follow;
+        boolean connected = true;
+        boolean downed;
+        boolean spectator;
+        boolean cancelRequested;
+        int transitionCell = -1;
+
+        Slot(Hero hero) { this.hero = hero; }
+
+        void cancelAutomation() {
+            pending = null;
+            standby = false;
+            follow = false;
+            cancelRequested = false;
+            transitionCell = -1;
+        }
+    }
+
+    private final Slot[] slots;
+    private long epoch;
+    private Mode mode = Mode.EXPLORATION;
+
+    public CoopActorInputs(Hero first, Hero second) {
+        if (first == null || second == null || first == second)
+            throw new IllegalArgumentException("Two distinct heroes required");
+        slots = new Slot[]{new Slot(first), new Slot(second)};
+    }
+
+    private Slot slot(int index) {
+        if (index < 0 || index >= slots.length) throw new IllegalArgumentException("slot");
+        return slots[index];
+    }
+
+    public int slotOf(Hero hero) {
+        return slots[0].hero == hero ? 0 : slots[1].hero == hero ? 1 : -1;
+    }
+
+    public Hero hero(int index) { return slot(index).hero; }
+
+    public synchronized long epoch() { return epoch; }
+    public synchronized long lastSequence(int index) { return slot(index).lastSequence; }
+    public synchronized Mode mode() { return mode; }
+
+    public synchronized boolean paused() {
+        return (!slots[0].connected && !slots[0].spectator) || (!slots[1].connected && !slots[1].spectator);
+    }
+
+    /** Connections and automation are intentionally never persisted. */
+    public synchronized Bundle checkpoint(){
+        Bundle b=new Bundle();b.put("last_sequence",new long[]{slots[0].lastSequence,slots[1].lastSequence});
+        b.put("epoch",epoch);b.put("mode",mode);
+        return b;
+    }
+    public synchronized void restoreCheckpoint(Bundle b,boolean[] downed,boolean[] spectator){
+        long[] seq=b.getLongArray("last_sequence");
+        long prior=b.getLong("epoch");
+        if(seq==null||seq.length!=2||prior<0||prior>=Long.MAX_VALUE-2||seq[0]<-1||seq[1]<-1)
+            throw new IllegalArgumentException("Invalid checkpoint input receipt");
+        mode=b.getEnum("mode",Mode.class);epoch=prior+1;
+        for(int i=0;i<2;i++){
+            Slot s=slots[i];s.lastSequence=seq[i];s.downed=downed[i];s.spectator=spectator[i];s.connected=false;s.cancelAutomation();
+        }
+    }
+
+    /** Latest explicit input wins; a repeated packet cannot queue extra waits. */
+    public synchronized boolean submit(int authenticatedSlot, long sequence, long expectedEpoch,
+                                       Kind kind, int cell) {
+        return submit(authenticatedSlot,sequence,expectedEpoch,kind,cell,0);
+    }
+
+    public synchronized boolean submit(int authenticatedSlot,long sequence,long expectedEpoch,
+                                       Kind kind,int cell,int quantity) {
+        Slot s = slot(authenticatedSlot);
+        if (kind == null || sequence < 0 || expectedEpoch != epoch || sequence <= s.lastSequence
+                || paused() || s.downed || !s.hero.isAlive()) return false;
+        if ((kind==Kind.DROP_ITEM ? quantity<=0 : kind==Kind.EQUIP_ITEM ? quantity<1||quantity>6 : kind==Kind.READ_TARGET_SCROLL ? quantity<=0 : kind==Kind.ZAP_WAND ? quantity<0 : quantity!=0)
+                || (kind==Kind.PICKUP_ITEM||kind==Kind.DROP_ITEM||kind==Kind.BUY_OFFER||kind==Kind.SELL_OFFER||kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM||kind==Kind.DRINK_POTION||kind==Kind.READ_TARGET_SCROLL||kind==Kind.ZAP_WAND)&&cell<=0) return false;
+        if ((kind == Kind.CELL || kind == Kind.TRANSITION || kind == Kind.UNLOCK) && cell < 0 || (kind == Kind.ATTACK || kind == Kind.RESCUE || kind == Kind.RECALL) && cell <= 0) return false;
+        if ((kind == Kind.FOLLOW || kind == Kind.TRANSITION) && mode != Mode.EXPLORATION) return false;
+        s.lastSequence = sequence;
+        s.cancelAutomation();
+
+        switch (kind) {
+            case STANDBY_ON: s.standby = true; break;
+            case FOLLOW: s.follow = true; break;
+            case TRANSITION: s.transitionCell = cell; break;
+            case STANDBY_OFF: break;
+            case CANCEL: s.cancelRequested = true; break;
+            default: s.pending = new Intent(kind, cell, quantity, sequence, epoch, false);
+        }
+        return true;
+    }
+
+    /**
+     * Called only for the hero whose actor opportunity is being resolved.
+     * null means wait for that player, never give away their due opportunity.
+     * A sustained intent is synthesized once per call; the engine must invoke
+     * this once per actual decision, with its normal action/batch budget.
+     */
+    public synchronized Intent takeForScheduledHero(Hero scheduledHero) {
+        int index = slotOf(scheduledHero);
+        if (index < 0 || paused()) return null;
+        Slot s = slots[index];
+        if (s.downed || !s.hero.isAlive()) return null;
+        if (s.pending != null) {
+            Intent result = s.pending;
+            s.pending = null;
+            return result;
+        }
+        if (s.standby) return new Intent(Kind.WAIT, -1, 0, s.lastSequence, epoch, true);
+        if (s.follow && mode == Mode.EXPLORATION)
+            return new Intent(Kind.FOLLOW, -1, 0, s.lastSequence, epoch, true);
+        return null;
+    }
+
+    public synchronized int transitionVote(int index) { return slot(index).transitionCell; }
+
+    public synchronized boolean consumeCancelRequest(int slot) {
+        Slot s = slot(slot);
+        boolean result = s.cancelRequested;
+        s.cancelRequested = false;
+        return result;
+    }
+
+    /** Invalidate all old input across visibility/mode transitions and floor changes. */
+    public synchronized void changeMode(Mode newMode) {
+        if (newMode == null) throw new IllegalArgumentException("mode");
+        if (newMode != mode) {
+            mode = newMode;
+            invalidateWorldInput();
+        }
+    }
+
+    public synchronized void invalidateWorldInput() {
+        epoch++;
+        for (Slot s : slots) s.cancelAutomation();
+    }
+
+    /** Threats or damage are handled by the authority, not by untrusted clients. */
+    public synchronized void interruptPlayer(int index) {
+        // A hazard may affect both pending paths. Invalidate in-flight packets too.
+        slot(index);
+        invalidateWorldInput();
+    }
+
+    public synchronized void setDowned(int index, boolean downed) {
+        Slot s = slot(index);
+        if (s.downed != downed) {
+            s.downed = downed;
+            invalidateWorldInput();
+        }
+    }
+
+    public synchronized void setSpectator(int index, boolean spectator) {
+        Slot s = slot(index);
+        if (s.spectator != spectator) {
+            s.spectator = spectator;
+            invalidateWorldInput();
+        }
+    }
+
+    public synchronized void setConnected(int index, boolean connected) {
+        Slot s = slot(index);
+        if (s.connected != connected) {
+            s.connected = connected;
+            if (!s.spectator) invalidateWorldInput();
+            else s.cancelAutomation();
+        }
+    }
+}

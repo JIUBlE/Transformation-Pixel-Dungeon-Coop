@@ -44,6 +44,31 @@ public class Random {
 		generators.push(new java.util.Random());
 	}
 
+    /** Headless cooperative base stream only: retain Java Random's 48-bit state exactly
+     * without reflective access or deserializing arbitrary Java objects. Seeded generation
+     * scopes and the single-player base generator remain unchanged. */
+    private static final class CoopBase extends java.util.Random {
+        private static final long MASK=(1L<<48)-1,MULT=0x5DEECE66DL,ADD=0xBL;
+        private long state;
+        CoopBase(long state){super(0);this.state=state;}
+        @Override protected synchronized int next(int bits){state=(state*MULT+ADD)&MASK;return (int)(state>>>(48-bits));}
+        @Override public synchronized void setSeed(long seed){state=(seed^MULT)&MASK;}
+        synchronized long state(){return state;}
+    }
+    public static synchronized void initCoopBase(){
+        if(generators.size()!=1)throw new IllegalStateException("Nested RNG scope");
+        long state=new java.security.SecureRandom().nextLong()&((1L<<48)-1);
+        generators.pop();generators.push(new CoopBase(state));
+    }
+    public static synchronized long coopBaseState(){
+        if(generators.size()!=1||!(generators.peek() instanceof CoopBase))throw new IllegalStateException("Unsettled coop RNG");
+        return ((CoopBase)generators.peek()).state();
+    }
+    public static synchronized void restoreCoopBase(long state){
+        if(state<0||state>=(1L<<48)||generators.size()!=1)throw new IllegalArgumentException("Invalid coop RNG");
+        generators.pop();generators.push(new CoopBase(state));
+    }
+
 	/** Detach all caller streams, including the base; restore nested scopes in reverse order. */
 	public static synchronized Runnable isolateGenerators() {
 		ArrayDeque<java.util.Random> previous = generators;

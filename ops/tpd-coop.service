@@ -1,0 +1,30 @@
+[Unit]
+Description=Transformation Pixel Dungeon cooperative trial (isolated)
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=tpd-coop
+Group=tpd-coop
+WorkingDirectory=/opt/tpd-coop
+ExecStart=/usr/bin/python3 -I /opt/tpd-coop/coop_server.py --host 0.0.0.0 --port 27182 --cert /opt/tpd-coop/tls/cert.pem --key /opt/tpd-coop/tls/key.pem
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+MemoryMax=160M
+CPUQuota=25%
+TasksMax=24
+LimitNOFILE=160
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

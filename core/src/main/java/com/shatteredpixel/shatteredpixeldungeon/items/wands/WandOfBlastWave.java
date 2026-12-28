@@ -31,6 +31,12 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinGameplayDiagnostics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.RuneWeb;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import java.util.ArrayList;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
@@ -82,6 +88,7 @@ public class WandOfBlastWave extends DamageWand {
 
 	@Override
 	public void onZap(Ballistica bolt) {
+        if(cooperativePhysicalCast()){coopZap(bolt);return;}
 		Sample.INSTANCE.play( Assets.Sounds.BLAST );
 		if (hasCastVisuals()) BlastWave.blast(bolt.collisionPos);
 
@@ -125,6 +132,83 @@ public class WandOfBlastWave extends DamageWand {
 		}
 		
 	}
+
+    // Only graphics receipts. The actual Char positions and native damage are
+    // settled synchronously before the authority commits its single action.
+    private transient ArrayList<Integer> coopPushes;
+
+    private static boolean auditedCell(int cell,boolean landing){
+        Level level=Dungeon.level;
+        if(cell<0||cell>=level.length()||level.traps.get(cell)!=null||level.plants.get(cell)!=null)return false;
+        int terrain=level.map[cell];
+        if(terrain==Terrain.TRAP||terrain==Terrain.SECRET_TRAP||terrain==Terrain.WELL
+                ||terrain==Terrain.HIGH_GRASS||terrain==Terrain.FURROWED_GRASS)return false;
+        if(landing&&(level.pit[cell]||Blob.volumeAt(cell,RuneWeb.class)>0
+                ||Blob.volumeAt(cell,SacrificialFire.class)>0))return false;
+        return true;
+    }
+
+    /** Conservative preflight for as-yet unaudited trap, plant and chasm callbacks.
+     * Scan all possible landings, not just the first current character obstruction:
+     * earlier affected enemies may move or die before a later push. */
+    boolean coopBlastAllowed(Hero owner,Ballistica bolt){
+        int center=bolt.collisionPos;
+        for(int offset:PathFinder.NEIGHBOURS9){
+            int cell=center+offset;
+            if(!auditedCell(cell,false))return false;
+            Char ch=Actor.findChar(cell);
+            if(ch==null||!Actor.isHostile(owner,ch)||!ch.isAlive()||ch.rooted
+                    ||Char.hasProp(ch,Char.Property.IMMOVABLE))continue;
+            if(ch.rejectsAttackDelivery(owner)||WarCommander.protects(ch))continue;
+            if(offset==0&&bolt.path.size()<=bolt.dist+1)continue;
+            int aim=offset==0?bolt.path.get(bolt.dist+1):cell+offset;
+            int strength=offset==0?buffedLvl()+3:Math.round(1.5f+buffedLvl()/2f);
+            if(Char.hasProp(ch,Char.Property.BOSS))strength=(strength+1)/2;
+            Ballistica path=new Ballistica(cell,aim,Ballistica.WONT_STOP);
+            for(int i=1;i<path.path.size()&&i<=strength;i++){
+                int c=path.path.get(i);
+                if(!auditedCell(c,true))return false;
+                // A closed door may be opened by the blast itself; solid
+                // barriers cannot be passed by the native landing trajectory.
+                if(Dungeon.level.solid[c]&&Dungeon.level.map[c]!=Terrain.DOOR)break;
+            }
+        }
+        return true;
+    }
+
+    private void coopZap(Ballistica bolt){
+        coopPushes=new ArrayList<>();
+        Sample.INSTANCE.play(Assets.Sounds.BLAST);
+        int center=bolt.collisionPos;
+        // Native press precedes damage. Preflight ruled out unsafe callbacks.
+        for(int offset:PathFinder.NEIGHBOURS9)Dungeon.level.pressCell(center+offset);
+        // Use the original neighbor order and the actual native trajectories.
+        for(int offset:PathFinder.NEIGHBOURS8)coopHit(bolt,center,offset);
+        coopHit(bolt,center,0);
+    }
+
+    private void coopHit(Ballistica bolt,int center,int offset){
+        int cell=center+offset;
+        Char victim=Actor.findChar(cell);
+        if(victim==null||!victim.isAlive()||!Actor.isHostile(caster(),victim)
+                ||victim.rejectsAttackDelivery(caster())||WarCommander.protects(victim))return;
+        wandProc(victim,chargesPerCast());
+        if(!victim.isAlive()||victim.pos!=cell)return;
+        victim.damage(damageRoll(victim),this,DamageTag.MAGICAL);
+        if(!victim.isAlive()||victim.pos!=cell||offset==0&&bolt.path.size()<=bolt.dist+1)return;
+        Ballistica trajectory=new Ballistica(cell,offset==0?bolt.path.get(bolt.dist+1):cell+offset,Ballistica.MAGIC_BOLT);
+        int strength=offset==0?buffedLvl()+3:Math.round(1.5f+buffedLvl()/2f);
+        throwChar(victim,trajectory,strength,false,true,this,null,null,false,true);
+        if(victim.isAlive()&&victim.pos!=cell&&Actor.findById(victim.id())==victim){
+            coopPushes.add(victim.id());coopPushes.add(cell);coopPushes.add(victim.pos);
+        }
+    }
+
+    @Override protected int[] coopCastDisplacements(){
+        int[] result=coopPushes==null?new int[0]:coopPushes.stream().mapToInt(Integer::intValue).toArray();
+        coopPushes=null;
+        return result;
+    }
 
 	public static void throwChar(final Char ch, final Ballistica trajectory, int power,
 	                             boolean closeDoors, boolean collideDmg, Object cause){
@@ -223,6 +307,12 @@ public class WandOfBlastWave extends DamageWand {
 		final boolean finalCollided = collided && collideDmg;
 		final int initialpos = ch.pos;
 		final CharSprite pushingSprite = ch.sprite;
+        final Char coopCaster=cause instanceof WandOfBlastWave && ((WandOfBlastWave)cause).cooperativePhysicalCast()
+                ? ((WandOfBlastWave)cause).caster():null;
+        if(coopCaster!=null&&!auditedCell(newPos,true)){
+            // Exceptional movement callbacks may change a landing after preflight.
+            completeKnockback(callback,knockbackCallback,false,0);return;
+        }
 
 		Callback land = new Callback() {
 			public void call() {
@@ -242,7 +332,7 @@ public class WandOfBlastWave extends DamageWand {
 			AgentMinGameplayDiagnostics trace = AgentMinGameplayDiagnostics.current();
 			if (trace != null) trace.knockback(ch.diagnosticId(), oldPos, newPos);
 				if (finalCollided && ch.isActive()) {
-					ch.damage(Random.NormalIntRange(finalDist, 2*finalDist), new Knockback(), DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
+					ch.damage(Random.NormalIntRange(finalDist, 2*finalDist), new Knockback(coopCaster), DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
 					if (ch.isActive()) {
 						Paralysis.prolong(ch, Paralysis.class, 1 + finalDist/2f);
 					} else if (ch == Dungeon.hero){
@@ -256,7 +346,8 @@ public class WandOfBlastWave extends DamageWand {
 				if (closeDoors && Dungeon.level.map[oldPos] == Terrain.OPEN_DOOR){
 					Door.leave(oldPos);
 				}
-				Dungeon.level.occupyCell(ch);
+				if(coopCaster==null||ch.isAlive())Dungeon.level.occupyCell(ch);
+                if(coopCaster!=null)CoopParty.active().refreshVision();
 				if (ch.sprite != null && ch.sprite == pushingSprite) {
 					pushingSprite.place(ch.pos);
 				}
@@ -290,7 +381,12 @@ public class WandOfBlastWave extends DamageWand {
 		}
 	}
 
-	public static class Knockback{}
+	public static class Knockback implements Char.DeathAttribution {
+        private final Char caster;
+        public Knockback(){this(null);}
+        private Knockback(Char caster){this.caster=caster;}
+        @Override public Char responsibleChar(Char victim){return caster;}
+    }
 
 	@Override
 	public void onHit(MagesStaff staff, Char attacker, Char defender, int damage) {

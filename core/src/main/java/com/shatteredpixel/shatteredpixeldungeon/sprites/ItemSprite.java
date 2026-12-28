@@ -263,13 +263,13 @@ public class ItemSprite extends MovieClip {
 			frame(targetTexture.uvRect(left, top, left + width, top + height));
 		} else {
 			image = EXItemSpriteSheet.frameFor(image);
-			RectF itemFrame = ItemSpriteSheet.film.get(image);
+			RectF itemFrame = ItemSpriteSheet.film().get(image);
 			if (itemFrame == null) {
 				image = ItemSpriteSheet.SOMETHING;
-				itemFrame = ItemSpriteSheet.film.get(image);
+				itemFrame = ItemSpriteSheet.film().get(image);
 			}
 			frame(itemFrame);
-			height = ItemSpriteSheet.film.height(itemFrame);
+			height = ItemSpriteSheet.film().height(itemFrame);
 		}
 		//adds extra raise to very short items, so they are visible
 		if (height < 8f){

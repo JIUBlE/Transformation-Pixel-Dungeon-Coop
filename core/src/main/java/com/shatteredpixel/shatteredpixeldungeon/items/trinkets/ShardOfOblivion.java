@@ -172,7 +172,11 @@ public class ShardOfOblivion extends Trinket {
 		}
 	}
 
-	public static boolean passiveIDDisabled(){
+	public static boolean passiveIDDisabled(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner){
+        return trinketLevel(owner,ShardOfOblivion.class)>=0;
+    }
+
+    public static boolean passiveIDDisabled(){
 		return trinketLevel(ShardOfOblivion.class) >= 0;
 	}
 
