@@ -497,7 +497,13 @@ public final class CoopNativeScene extends PixelScene {
         }
         for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell&&shown.getString("renderFov").charAt(cell)=='1'){
             if(e.getBoolean("hostile")){send(Kind.ATTACK,e.getInt("id"),0);return;}
-            if(e.getInt("slot")>=0){partyMenu();return;}
+            if(e.getInt("slot")>=0){
+                // An occupied stair is precisely the normal co-op confirmation
+                // case: one hero stands on it, the partner taps it from nearby.
+                if(near(my,cell,w)&&stair(t)&&"ACTIVE".equals(e.getString("life")))transitionMenu(cell,false);
+                else partyMenu();
+                return;
+            }
             if(e.getString("type").contains("Shopkeeper")){itemMenu("shopOffers");return;}
             if("DiedTengu".equals(e.getString("type"))&&near(my,cell,w)){
                 send(Kind.INTERACT_BOSS,e.getInt("id"),0);return;
@@ -515,9 +521,11 @@ public final class CoopNativeScene extends PixelScene {
         boolean surface=shown.getInt("depth")==1&&shown.getBoolean("ascending",false)&&shown.get("terrain").getInt(cell)==Terrain.ENTRANCE;
         String title=ascentPrompt?"开启返程挑战":surface?"返回地表":"转层";
         String desc=ascentPrompt?"队伍将共同承担护符诅咒，不能中途直接结算。所有未离场队员须确认。":surface?"两名未离场队员确认后完成返程通关。":"一人站在楼梯上，另一人在附近；两个人都确认同一楼梯。";
-        addToFront(new WndOptions(title,desc,standing?"拾取":"移动到这里",ascentPrompt?"开始返程":"确认转层","取消"){
+        JsonValue partner=player(shown,1-session.slot);
+        boolean occupied=!standing&&partner!=null&&partner.getInt("cell")==cell&&"ACTIVE".equals(partner.getString("life"));
+        addToFront(new WndOptions(title,desc,standing?"拾取":occupied?"队友操作":"移动到这里",ascentPrompt?"开始返程":"确认转层","取消"){
             @Override protected void onSelect(int index){
-                if(index==0){if(standing)pickup();else send(Kind.CELL,cell,0);}
+                if(index==0){if(standing)pickup();else if(occupied)partyMenu();else send(Kind.CELL,cell,0);}
                 else if(index==1)send(ascentPrompt?Kind.START_ASCENT:Kind.TRANSITION,cell,0);
             }
         });

@@ -2541,13 +2541,34 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 			return true;
 		}
 
+		// A flying hawk can use avoided terrain, so physical gate tiles
+		// alone do not confine its orbit/flee/wander path in co-op. Apply
+		// the same strict encounter region as native co-op spawn allocation.
+		private boolean legalCoopArenaCell(int cell) {
+			return !coop() || !Dungeon.level.locked
+					|| ((HuntressBossLevel)Dungeon.level).coopSealedCombatCell(cell);
+		}
+
+		@Override public boolean[] modifyPassable(boolean[] passable) {
+			boolean[] result=super.modifyPassable(passable);
+			if (coop() && Dungeon.level.locked)
+				for (int cell=0;cell<result.length;cell++)
+					if (!legalCoopArenaCell(cell)) result[cell]=false;
+			return result;
+		}
+
+		@Override protected boolean getCloser(int target) {
+			// The original adjacent-target fast path bypasses the mask.
+			return legalCoopArenaCell(target) && super.getCloser(target);
+		}
+
 		private int chooseWaitingOrbitCell(Char reference) {
 			int bestCell = -1;
 			int bestDistanceFromThree = Integer.MAX_VALUE;
 			for (int offset : PathFinder.NEIGHBOURS8) {
 				int cell = pos + offset;
 				if (!Dungeon.level.insideMap(cell) || !Dungeon.level.passable[cell]
-						|| Actor.findChar(cell) != null) {
+						|| !legalCoopArenaCell(cell) || Actor.findChar(cell) != null) {
 					continue;
 				}
 				int distance = Dungeon.level.distance(cell, reference.pos);

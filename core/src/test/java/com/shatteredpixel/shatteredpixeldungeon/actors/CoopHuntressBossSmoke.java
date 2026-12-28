@@ -92,7 +92,7 @@ public final class CoopHuntressBossSmoke {
         boolean[] visible=new boolean[r.floor.length()];
         r.floor.updateFieldOfView(b,visible);
         int near=-1,far=-1;
-        for(int c=0;c<r.floor.length();c++)if(safe(r,c)&&floor(r).containsCombatCell(c)){
+        for(int c=0;c<r.floor.length();c++)if(safe(r,c)&&floor(r).coopSealedCombatCell(c)){
             int d=r.floor.distance(b.pos,c);
             if(visible[c]&&d>=2&&d<=5&&new com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica(b.pos,c,
                     com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica.PROJECTILE).collisionPos==c)near=c;
@@ -126,7 +126,7 @@ public final class CoopHuntressBossSmoke {
     static void fire(CoopGeneratedRun r){
         HuntressBoss b=boss(r);Hero[] h=r.party.heroes();
         int[] ray=b.coopGaleWarningCells();
-        int[] cells=Arrays.stream(ray).filter(c->r.floor.insideMap(c)&&r.floor.passable[c]&&!r.floor.pit[c]&&
+        int[] cells=Arrays.stream(ray).filter(c->r.floor.insideMap(c)&&floor(r).coopSealedCombatCell(c)&&r.floor.passable[c]&&!r.floor.pit[c]&&
                 (Actor.findChar(c)==null||r.party.contains(Actor.findChar(c)))).toArray();
         check(cells.length>=2,"two legal gale ray cells");
         int a=cells[0],d=cells[1];
@@ -154,10 +154,14 @@ public final class CoopHuntressBossSmoke {
             if(m instanceof HuntressBoss.DistractingHawk)hawks++;
             if(m instanceof HuntressBoss.HuntressTentacle)tentacles++;
             if(m instanceof HuntressBoss.DistractingHawk||m instanceof HuntressBoss.HuntressTentacle)
-                check(Actor.findById(m.id())==m&&m.pos/r.floor.width()<=trigger(r)/r.floor.width(),"native summons scheduled inside gate");
+                check(Actor.findById(m.id())==m&&floor(r).coopSealedCombatCell(m.pos),
+                        "native summons scheduled inside gate: "+m.getClass().getSimpleName()+" cell="+m.pos+" trigger="+trigger(r)+" registered="+(Actor.findById(m.id())==m));
         }
         check(hawks>0&&tentacles>0,"both summon types");
         Mob hawk=r.floor.mobs.stream().filter(m->m instanceof HuntressBoss.DistractingHawk).findFirst().get();
+        boolean[] mask=r.floor.passable.clone();
+        hawk.modifyPassable(mask);
+        for(int c=0;c<mask.length;c++)if(mask[c])check(floor(r).coopSealedCombatCell(c),"hawk native passability stays inside gate");
         int hawkHP=hawk.HP;
         {
             CoopDM300Smoke.hit(r,hawk,h[0],10000);check(hawk.HP==hawkHP,"hawk first protected hit");

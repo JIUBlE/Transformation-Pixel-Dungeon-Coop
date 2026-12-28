@@ -1,0 +1,393 @@
+package com.shatteredpixel.shatteredpixeldungeon.desktop;
+
+import com.badlogic.gdx.Files;
+import com.badlogic.gdx.backends.lwjgl3.*;
+import com.badlogic.gdx.utils.JsonValue;
+import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
+import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
+import com.watabou.noosa.Game;
+import com.watabou.utils.FileUtils;
+import java.io.File;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.file.*;
+import java.util.*;
+import static com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalSeatSmoke.*;
+
+/**
+ * Two real graphical seats play a fixed, normally generated D1 using only
+ * disclosed projection data and actual user action handlers. No authority
+ * fixtures, hidden map, injected items, cleared mobs or direct coordinates.
+ * This is a deterministic scripted journey, NOT complete human acceptance.
+ */
+public final class CoopGraphicalJourneySmoke {
+    static int dist(int a,int b,int w){
+        return Math.max(Math.abs(a%w-b%w),Math.abs(a/w-b/w));
+    }
+    static boolean stair(int t){return t==Terrain.ENTRANCE||t==Terrain.ENTRANCE_SP||t==Terrain.EXIT||t==Terrain.UNLOCKED_EXIT;}
+    static boolean passable(int t){return t>=0&&t<Terrain.flags.length&&(Terrain.flags[t]&Terrain.PASSABLE)!=0;}
+    static long damage(JsonValue f){
+        return hero(f,0).get("runCombat").getLong("dealt")+hero(f,1).get("runCombat").getLong("dealt");
+    }
+    static long edge(int a,int b){return (((long)a)<<32)|(b&0xffffffffL);}
+    static class Routes {
+        final int w,h,src;
+        final int[] terrain,distance,first;
+        final boolean[] occupied,unsafe;
+        Routes(JsonValue f,int slot,Set<Long> reject,boolean ignorePartner){
+            w=f.getInt("width");h=f.getInt("height");src=hero(f,slot).getInt("cell");
+            terrain=f.get("terrain").asIntArray();distance=new int[terrain.length];first=new int[terrain.length];
+            Arrays.fill(distance,-1);Arrays.fill(first,-1);
+            occupied=new boolean[terrain.length];unsafe=new boolean[terrain.length];
+            for(JsonValue e:f.get("entities")){
+                int at=e.getInt("cell");
+                if(at!=src&&at>=0&&at<terrain.length&&!"LOST".equals(e.getString("life",""))
+                        &&!(ignorePartner&&e.getInt("slot",-1)==1-slot))occupied[at]=true;
+            }
+            JsonValue hazards=f.get("hazards");
+            for(int i=0;i<hazards.size;i+=2)unsafe[hazards.getInt(i)]=true;
+            ArrayDeque<Integer> q=new ArrayDeque<>();q.add(src);distance[src]=0;first[src]=src;
+            while(!q.isEmpty()){
+                int p=q.remove();
+                for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                    int x=p%w+dx,y=p/w+dy,c=x+y*w;
+                    if(x<=0||x>=w-1||y<=0||y>=h-1||distance[c]>=0||occupied[c]||unsafe[c]
+                            ||!passable(terrain[c])||reject.contains(edge(p,c)))continue;
+                    // Never enter an unrevealed cell or a known trap. Authority
+                    // remains responsible for secrets and legal native movement.
+                    distance[c]=distance[p]+1;first[c]=p==src?c:first[p];q.add(c);
+                }
+            }
+        }
+        int adjacent(int target){
+            int best=-1;
+            for(int c=0;c<distance.length;c++)if(distance[c]>=0&&dist(c,target,w)==1
+                    &&(best<0||distance[c]<distance[best]))best=c;
+            return best<0?-1:first[best];
+        }
+        int unknown(int at){
+            int count=0;for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                int x=at%w+dx,y=at/w+dy;if(x>0&&x<w-1&&y>0&&y<h-1&&terrain[x+y*w]<0)count++;
+            }
+            return count;
+        }
+        int frontier(int[] visits){
+            int best=-1,score=Integer.MAX_VALUE;
+            for(int c=0;c<distance.length;c++){
+                if(distance[c]<=0||visits[c]>0||stair(terrain[c]))continue;
+                int priority=distance[c]*12-unknown(c)*5;
+                if(terrain[c]==Terrain.DOOR)priority-=18;
+                if(terrain[c]==Terrain.HIGH_GRASS)priority-=4;
+                if(priority<score){score=priority;best=c;}
+            }
+            return best<0?-1:first[best];
+        }
+        int sideStep(int leader,int exit){
+            int best=-1,score=Integer.MIN_VALUE;
+            for(int c=0;c<distance.length;c++)if(distance[c]==1&&c!=exit){
+                int s=dist(c,leader,w)*5;
+                if(terrain[c]==Terrain.DOOR)s-=15;
+                if(unknown(c)>0)s+=2;
+                if(s>score){score=s;best=c;}
+            }
+            return best;
+        }
+        int exit(){
+            int best=-1;
+            for(int c=0;c<terrain.length;c++)if(terrain[c]==Terrain.EXIT||terrain[c]==Terrain.UNLOCKED_EXIT){
+                if(best<0||distance[c]>=0&&(distance[best]<0||distance[c]<distance[best]))best=c;
+            }
+            return best;
+        }
+    }
+    static boolean visible(JsonValue f,int c){
+        return c>=0&&c<f.getString("personalFov").length()&&f.getString("personalFov").charAt(c)=='1';
+    }
+    static boolean clearShot(JsonValue f,int from,int to){
+        int w=f.getInt("width"),x=from%w,y=from/w,tx=to%w,ty=to/w;
+        int dx=Math.abs(tx-x),dy=-Math.abs(ty-y),sx=x<tx?1:-1,sy=y<ty?1:-1,error=dx+dy;
+        while(x!=tx||y!=ty){
+            int e=2*error;if(e>=dy){error+=dy;x+=sx;}if(e<=dx){error+=dx;y+=sy;}
+            int c=x+y*w;if(c==to)return true;
+            int t=f.get("terrain").getInt(c);
+            if(t<0||(Terrain.flags[t]&(Terrain.LOS_BLOCKING|Terrain.SOLID))!=0)return false;
+            for(JsonValue other:f.get("entities"))if(other.getInt("cell")==c)return false;
+        }
+        return false;
+    }
+    static JsonValue enemy(JsonValue f,int slot,boolean adjacent){
+        int at=hero(f,slot).getInt("cell"),w=f.getInt("width");
+        JsonValue best=null;int score=Integer.MAX_VALUE;
+        for(JsonValue e:f.get("entities"))if(e.getBoolean("hostile")&&e.getInt("hp")>0&&visible(f,e.getInt("cell"))){
+            int d=dist(at,e.getInt("cell"),w);
+            if(adjacent&&d!=1)continue;
+            int s=d*200+e.getInt("hp");
+            if(s<score){score=s;best=e;}
+        }
+        return best;
+    }
+    static String map(JsonValue f){
+        int w=f.getInt("width"),h=f.getInt("height");
+        StringBuilder out=new StringBuilder();
+        for(int y=0;y<h;y++){
+            for(int x=0;x<w;x++){
+                int c=x+y*w,t=f.get("terrain").getInt(c);
+                char ch=t<0?'?':t==Terrain.DOOR?'+':t==Terrain.LOCKED_DOOR?'L':
+                    t==Terrain.EXIT||t==Terrain.UNLOCKED_EXIT?'>':t==Terrain.ENTRANCE?'<':
+                    passable(t)?'.':'#';
+                for(JsonValue e:f.get("entities"))if(e.getInt("cell")==c)
+                    ch=e.getInt("slot",-1)==0?'A':e.getInt("slot",-1)==1?'B':e.getBoolean("hostile")?'m':ch;
+                out.append(ch);
+            }
+            out.append('\n');
+        }
+        return out.toString();
+    }
+    public static void main(String[] args)throws Exception{
+        if(args.length!=3)throw new IllegalArgumentException("port slot private-test-directory");
+        int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]);
+        Path root=Paths.get(args[2]).toAbsolutePath(),profile=root.resolve("profile-"+slot);
+        java.nio.file.Files.createDirectories(profile);
+        String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");
+        check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral test seat token");
+        String base=profile+File.separator;
+        Game.version="0.3.2fix1";Game.versionCode=1006;
+        SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+        FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+        Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();
+        config.setTitle("Native graphical journey "+slot);config.setWindowedMode(900,600);
+        config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(45);
+        config.setInitialVisible(true);
+        Field shown=field("shown"),drawn=field("drawn"),pending=field("pending"),client=field("client");
+        Method tap=CoopNativeScene.class.getDeclaredMethod("tap",int.class);tap.setAccessible(true);
+        long deadline=System.nanoTime()+210_000_000_000L;
+        new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){
+            @Override public void updateSystemUI(){}
+        }){
+            int[] visits,ids,arrival;
+            int current=-1,target=-1,attemptFrom=-1,attemptTarget=-1,actions=0,steps=0,attacks=0,loots=0;
+            int leaderLast=-1,leaderStill=0;
+            int arrivedMove=-1;
+            long generation=-1,priorSequence=-1,issuedRevision=-1;
+            String originalStream,priorInventory="";
+            String lastAttempt="";
+            boolean complete=false,arrived=false;
+            Set<Long> rejected=new HashSet<>();
+            Set<Integer> refusedLoot=new HashSet<>(),refusedWand=new HashSet<>();
+            @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+            void mark(String name,String value)throws Exception{marker(root,name+"-"+slot,value);}
+            boolean both(String name){return CoopGraphicalSeatSmoke.both(root,name);}
+            String cells(JsonValue f){return hero(f,0).getInt("cell")+" "+hero(f,1).getInt("cell");}
+            boolean actReady(CoopNativeScene s,JsonValue f)throws Exception{
+                return f.getInt("dueSlot")==slot&&pending.getLong(s)<0&&!f.getBoolean("paused");
+            }
+            void attempt(CoopNativeScene s,JsonValue f,String what,int cell)throws Exception{
+                lastAttempt=what;attemptFrom=hero(f,slot).getInt("cell");attemptTarget=cell;
+                issuedRevision=f.getLong("revision");actions++;
+                check(actions<550,"journey action budget");
+                if(actions%20==0)System.out.println("seat "+slot+" actions="+actions+" cells="+cells(f)+" hp="+hero(f,slot).getInt("hp")+" team dealt="+damage(f)+" mode="+f.getString("mode")+" next="+what);
+            }
+            void move(CoopNativeScene s,JsonValue f,int cell)throws Exception{
+                check(cell>=0&&cell!=hero(f,slot).getInt("cell")&&dist(cell,hero(f,slot).getInt("cell"),f.getInt("width"))==1,"native adjacent move");
+                attempt(s,f,"move",cell);tap.invoke(s,cell);
+                if(stair(f.get("terrain").getInt(cell))){
+                    WndOptions menu=window(s,WndOptions.class);
+                    check(menu.agentMinSelectOption(0),"actual stair move menu");
+                }
+            }
+            void waitTurn(CoopNativeScene s,JsonValue f)throws Exception{
+                attempt(s,f,"wait",-1);gesture(button(s,"等待"),"onClick");
+            }
+            void inspectAttempt(CoopNativeScene s,JsonValue f)throws Exception{
+                if(lastAttempt.isEmpty()||pending.getLong(s)>=0)return;
+                int pos=hero(f,slot).getInt("cell");
+                if("move".equals(lastAttempt)){
+                    if(pos==attemptTarget){steps++;target=-1;}
+                    else if(pos==attemptFrom){
+                        rejected.add(edge(attemptFrom,attemptTarget));
+                        System.out.println("seat "+slot+" actual rejected move "+attemptFrom+" -> "+attemptTarget+" (no hidden data read)");
+                    }
+                }else if("loot".equals(lastAttempt)){
+                    JsonValue heap=heapAt(f,attemptFrom);
+                    if(heap!=null&&f.getLong("revision")==issuedRevision)refusedLoot.add(attemptFrom);
+                    else loots++;
+                }else if("zap".equals(lastAttempt)&&f.getLong("revision")==issuedRevision)refusedWand.add(attemptTarget);
+                else if("attack".equals(lastAttempt)&&f.getLong("revision")>issuedRevision)attacks++;
+                lastAttempt="";
+            }
+            void vote(CoopNativeScene s,JsonValue f,int stair)throws Exception{
+                int existing=f.getInt(slot==0?"firstTransitionVote":"secondTransitionVote");
+                if(existing==stair||pending.getLong(s)>=0)return;
+                priorInventory=inventory(f);priorSequence=f.getLong("lastSequence");
+                tap.invoke(s,stair);
+                WndOptions menu=window(s,WndOptions.class);
+                check(menu.agentMinSelectOption(1),"actual co-op stair confirmation, including occupied teammate stair");
+                System.out.println("seat "+slot+" voted native stair "+stair+" positions "+cells(f)+" dealt "+damage(f));
+            }
+            void play(CoopNativeScene s,JsonValue f)throws Exception{
+                JsonValue me=hero(f,slot),mate=hero(f,1-slot);
+                int pos=me.getInt("cell"),other=mate.getInt("cell"),w=f.getInt("width");
+                if(pos!=current){current=pos;visits[pos]++;}
+                inspectAttempt(s,f);
+                Routes route=new Routes(f,slot,rejected,false);
+                int exit=route.exit();
+                if(exit>=0&&damage(f)>0&&"EXPLORATION".equals(f.getString("mode"))
+                        &&("ACTIVE".equals(me.getString("life"))&&"ACTIVE".equals(mate.getString("life")))
+                        &&(pos==exit||other==exit)&&dist(pos,exit,w)<=1&&dist(other,exit,w)<=1){
+                    vote(s,f,exit);return;
+                }
+                if(!actReady(s,f))return;
+                check(!"LOST".equals(me.getString("life"))&&!"LOST".equals(mate.getString("life")),"journey lost hero");
+                if(!"ACTIVE".equals(me.getString("life")))return;
+                if(me.getInt("hp")*3<me.getInt("maxHp")*2){
+                    for(JsonValue i:f.get("inventory"))if(i.getBoolean("drinkAllowed")&&"PotionOfHealing".equals(i.getString("knownType",""))){
+                        attempt(s,f,"heal",i.getInt("handle"));check(s.send(Kind.DRINK_POTION,i.getInt("handle"),0),"owned identified healing input");return;
+                    }
+                }
+                JsonValue adjacent=enemy(f,slot,true);
+                if(adjacent!=null){
+                    attempt(s,f,"attack",adjacent.getInt("cell"));tap.invoke(s,adjacent.getInt("cell"));return;
+                }
+                if("DOWNED".equals(mate.getString("life"))){
+                    if(dist(pos,other,w)==1){
+                        attempt(s,f,"rescue",other);tap.invoke(s,other);
+                        check(window(s,WndOptions.class).agentMinSelectOption(0),"actual rescue menu");return;
+                    }
+                    int next=route.adjacent(other);if(next>=0&&next!=pos){move(s,f,next);return;}
+                }
+                JsonValue threat=enemy(f,slot,false);
+                if(threat!=null){
+                    int cell=threat.getInt("cell");
+                    if(dist(pos,cell,w)<=7&&clearShot(f,pos,cell)&&!refusedWand.contains(cell))
+                        for(JsonValue i:f.get("inventory"))if(i.getBoolean("zapAllowed")&&i.getInt("wandCharges",-1)!=0
+                                &&!"PARTY".equals(i.getString("zapAim",""))){
+                            attempt(s,f,"zap",cell);s.beginZap(i.getInt("handle"),i.getString("zapAim","ENEMY"));tap.invoke(s,cell);return;
+                        }
+                    int next=route.adjacent(cell);
+                    if(next>=0&&next!=pos&&dist(pos,other,w)<=4){move(s,f,next);return;}
+                    // Let mobile opponents approach rather than blindly
+                    // repeatedly attacking beyond native melee reach.
+                    waitTurn(s,f);return;
+                }
+                JsonValue pile=heapAt(f,pos);
+                if(pile!=null&&!refusedLoot.contains(pos)&&(pile.getInt("goldQuantity")>0||pile.getInt("keyQuantity")>0
+                        ||pile.getInt("itemHandle")>0&&(pile.getInt("pickupSlotMask")&(1<<slot))!=0)){
+                    attempt(s,f,"loot",pos);gesture(button(s,"拾取"),"onClick");return;
+                }
+                if(me.getInt("hunger",0)>280&&food(f)>0){
+                    attempt(s,f,"eat",-1);gesture(button(s,"进食"),"onClick");return;
+                }
+                if(slot==1){
+                    if(leaderLast==other)leaderStill++;else{leaderStill=0;leaderLast=other;}
+                    if(exit>=0&&damage(f)>0&&dist(pos,exit,w)<=1&&other!=exit){
+                        if(leaderStill>=3&&dist(other,exit,w)>1){
+                            int aside=route.sideStep(other,exit);if(aside>=0){move(s,f,aside);return;}
+                        }
+                        waitTurn(s,f);return;
+                    }
+                    if(dist(pos,other,w)>1){
+                        int next=route.adjacent(other);if(next>=0&&next!=pos){move(s,f,next);return;}
+                    }
+                    if(leaderStill>=2){
+                        int aside=route.sideStep(other,exit);
+                        if(aside>=0){move(s,f,aside);return;}
+                    }
+                    waitTurn(s,f);return;
+                }
+                // Leader moves toward an exit after actually dealing damage.
+                // If a teammate blocks the sole route, wait for its side-step.
+                if(exit>=0&&damage(f)>0){
+                    if(pos==exit){waitTurn(s,f);return;}
+                    if(route.distance[exit]>=0){move(s,f,route.first[exit]);return;}
+                    Routes ignoringMate=new Routes(f,slot,rejected,true);
+                    if(ignoringMate.distance[exit]>=0){waitTurn(s,f);return;}
+                }
+                // Obtain visible native keys before a locked door.
+                int key=-1;
+                for(JsonValue h:f.get("heaps"))if(h.getInt("keyQuantity")>0&&route.distance[h.getInt("cell")]>0
+                        &&(key<0||route.distance[h.getInt("cell")]<route.distance[key]))key=h.getInt("cell");
+                if(key>=0){move(s,f,route.first[key]);return;}
+                int door=-1,doorStep=-1;
+                if(f.getInt("ironKeys")>0)for(int c=0;c<route.terrain.length;c++)if(route.terrain[c]==Terrain.LOCKED_DOOR){
+                    int next=route.adjacent(c);if(next>=0){door=c;doorStep=next;break;}
+                }
+                if(door>=0){
+                    if(doorStep==pos){attempt(s,f,"unlock",door);tap.invoke(s,door);}
+                    else move(s,f,doorStep);
+                    return;
+                }
+                int next=route.frontier(visits);
+                if(next>=0){move(s,f,next);return;}
+                // Shared map can have an occupied bottleneck; only route
+                // computation ignores a teammate, never the submitted move.
+                if(new Routes(f,slot,rejected,true).frontier(visits)>=0){waitTurn(s,f);return;}
+                if(exit>=0&&route.distance[exit]>=0&&pos!=exit){move(s,f,route.first[exit]);return;}
+                throw new AssertionError("no disclosed reachable frontier or eligible exit\n"+map(f));
+            }
+            void afterArrival(CoopNativeScene s,JsonValue f)throws Exception{
+                check(f.getInt("depth")==2&&f.getLong("floorGeneration")>generation
+                        &&!originalStream.equals(f.getString("stream")),"new native floor generation and stream");
+                check(hero(f,0).getInt("id")==ids[0]&&hero(f,1).getInt("id")==ids[1]
+                        &&"WARRIOR".equals(hero(f,0).getString("type"))&&"MAGE".equals(hero(f,1).getString("type")),
+                        "same two original hero identities after actual transition");
+                if(!arrived){
+                    check(damage(f)>0&&priorSequence>=0&&f.getLong("lastSequence")>priorSequence,"real combat carried into D2 and accepted stair sequence");
+                    check(inventory(f).equals(priorInventory),"own inventory preserved across floor");
+                    check("ACTIVE".equals(hero(f,0).getString("life"))&&"ACTIVE".equals(hero(f,1).getString("life")),"both alive on D2");
+                    arrival=new int[]{hero(f,0).getInt("cell"),hero(f,1).getInt("cell")};
+                    check(arrival[0]!=arrival[1],"separate D2 arrival positions");
+                    mark("arrival",f.getString("stream")+" "+f.getLong("floorGeneration")+" "+cells(f)+" "+damage(f));
+                    arrived=true;lastAttempt="";
+                    System.out.println("PASS native D1 -> D2; seat "+slot+" decisions="+actions+" map moves="+steps+" melee="+attacks+" loot="+loots+" team dealt="+damage(f));
+                }
+                if(!both("arrival"))return;
+                check(receipt(root,"arrival-0").equals(receipt(root,"arrival-1")),"both independently observed same D2 arrival");
+                boolean a=hero(f,0).getInt("cell")!=arrival[0],b=hero(f,1).getInt("cell")!=arrival[1];
+                if(hero(f,slot).getInt("cell")!=arrival[slot])check(hero(f,slot).getInt("cell")==arrivedMove,"fresh D2 native movement");
+                if(a&&b){
+                    CoopNativeClient c=(CoopNativeClient)client.get(s);
+                    if(c.rttMillis()<0)return;
+                    check(((Map<?,?>)drawn.get(s)).containsKey(ids[slot])&&rendered(),"D2 GL sprite and rendered contents");
+                    marker(root,"seat-"+slot+".done",f.getString("stream")+" "+cells(f)+" "+slot+" "+f.getLong("revision")+" "+c.rttMillis());
+                    complete=true;return;
+                }
+                if(actReady(s,f)){
+                    if(arrivedMove<0){arrivedMove=safeStep(f,slot);tap.invoke(s,arrivedMove);}
+                    else if(hero(f,slot).getInt("cell")!=arrival[slot])gesture(button(s,"等待"),"onClick");
+                }
+            }
+            @Override public void render(){
+                super.render();
+                JsonValue f=null;
+                try{
+                    check(System.nanoTime()<deadline,"journey timeout, seat "+slot+" decisions "+actions);
+                    if(complete){if(java.nio.file.Files.exists(root.resolve("stop")))finish();return;}
+                    if(!(Game.scene() instanceof CoopNativeScene))return;
+                    CoopNativeScene s=(CoopNativeScene)Game.scene();
+                    f=(JsonValue)shown.get(s);if(f==null||f.getBoolean("paused"))return;
+                    check(f.getInt("slot")==slot&&!f.getBoolean("partyFailed"),"authenticated live party");
+                    if(visits==null){
+                        check(f.getInt("depth")==1,"starts on generated D1");
+                        generation=f.getLong("floorGeneration");originalStream=f.getString("stream");
+                        ids=new int[]{hero(f,0).getInt("id"),hero(f,1).getInt("id")};
+                        visits=new int[f.getInt("width")*f.getInt("height")];
+                        mark("journey-start",originalStream+" "+cells(f));
+                    }
+                    if(!both("journey-start"))return;
+                    if(f.getInt("depth")==2){afterArrival(s,f);return;}
+                    check(f.getInt("depth")==1&&f.getString("stream").equals(originalStream),"D1 journey stream");
+                    play(s,f);
+                }catch(Throwable failure){
+                    if(f!=null)System.err.println("Last disclosed map (seat "+slot+"):\n"+map(f));
+                    failure.printStackTrace(System.err);System.exit(1);
+                }
+            }
+        },config);
+        check(java.nio.file.Files.exists(root.resolve("seat-"+slot+".done")),"journey exited before D2");
+    }
+}

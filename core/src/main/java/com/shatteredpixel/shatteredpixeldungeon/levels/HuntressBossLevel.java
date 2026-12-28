@@ -1938,6 +1938,9 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 		return arenaCell(TRIGGER_X, TRIGGER_Y);
 	}
 
+	/** Strict sealed encounter bounds, distinct from the wider return arena. */
+	public boolean coopSealedCombatCell(int cell) { return triggersFightAt(cell); }
+
 	boolean triggersFightAt(int cell) {
 		return isArenaCell(cell) && cell / width() <= TRIGGER_Y + arenaOffset();
 	}
