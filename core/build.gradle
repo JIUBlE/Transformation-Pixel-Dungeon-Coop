@@ -683,3 +683,13 @@ tasks.register('runCoopResourceBudgetSmoke') {
         } finally { delete room }
     }
 }
+
+// Isolated original search and worn dart authority timing, no scene dependency.
+tasks.register('runCoopDartSearchSmoke', JavaExec) {
+    group='verification'
+    dependsOn testClasses
+    classpath=sourceSets.test.runtimeClasspath
+    mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopDartSearchSmoke'
+    workingDir=rootProject.projectDir
+    systemProperty 'file.encoding','UTF-8'
+}

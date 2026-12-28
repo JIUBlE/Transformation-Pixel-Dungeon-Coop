@@ -317,10 +317,15 @@ public final class CoopFloorDriver {
 
     private boolean safeStep(Hero hero, int cell) {
         Level floor = Dungeon.level;
-        return cell >= 0 && cell < floor.length() && floor.insideMap(cell)
-                && floor.adjacent(hero.pos, cell) && floor.passable[cell] && !floor.pit[cell]
-                && (floor.traps.get(cell) == null || floor.traps.get(cell) instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.PoisonDartTrap)
-                && Actor.findChar(cell) == null;
+        if(cell<0||cell>=floor.length()||!floor.insideMap(cell)||!floor.adjacent(hero.pos,cell)
+                ||floor.pit[cell]||Actor.findChar(cell)!=null)return false;
+        com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap trap=floor.traps.get(cell);
+        if(trap==null||!trap.active)return floor.passable[cell];
+        // Explicit native steps may enter supported live traps, including
+        // Terrain.TRAP (AVOID rather than PASSABLE). Never block spent traps.
+        return (floor.passable[cell]||floor.avoid[cell])
+                && (trap instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.PoisonDartTrap
+                    ||trap instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap);
     }
 
     private int followCell(Hero hero, Hero[] members) {
@@ -339,7 +344,7 @@ public final class CoopFloorDriver {
             if (dx == 0 && dy == 0) continue;
             int cell = hero.pos + dx + dy * floor.width();
             if (safeStep(hero, cell) && !cautions.contains(cell)
-                    && (floor.traps.get(cell)==null || !floor.traps.get(cell).visible)
+                    && (floor.traps.get(cell)==null || !floor.traps.get(cell).active || !floor.traps.get(cell).visible)
                     && (!(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel)
                         || !((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel)floor).coopTrapVisible(cell))
                     && floor.distance(cell, other.pos) < distance) {

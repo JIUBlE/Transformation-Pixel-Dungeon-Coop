@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -65,7 +66,9 @@ public class WornDartTrap extends Trap {
 			@Override
 			protected boolean act() {
 				Actor.remove(this);
+				CoopParty party = CoopParty.active();
 				Char target = Actor.findChar(pos);
+				if (party != null && target != null && (!target.isAlive() || party.incapacitated(target))) target = null;
 
 				//find the closest char that can be aimed at
 				//can't target beyond view distance, with a min of 6 (torch range)
@@ -74,7 +77,7 @@ public class WornDartTrap extends Trap {
 				if (target == null){
 					float closestDist = Float.MAX_VALUE;
 					for (Char ch : Actor.chars()){
-						if (!ch.isAlive()) continue;
+						if (!ch.isAlive() || party != null && party.incapacitated(ch)) continue;
 						float curDist = Dungeon.level.trueDistance(pos, ch.pos);
 						//invis targets are considered to be at max range
 						if (ch.invisible > 0) curDist = Math.max(curDist, range);
@@ -95,6 +98,12 @@ public class WornDartTrap extends Trap {
 						Buff.prolong(target, Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);
 					}
 					final Char finalTarget = target;
+                    if (party != null) {
+                        // Keep the native VFX-priority actor and damage roll,
+                        // but do not wait for a graphical projectile callback.
+                        finalTarget.damage(Random.NormalIntRange(4, 8) - finalTarget.drRoll(), WornDartTrap.this, DamageTag.PHYSICAL);
+                        return true;
+                    }
 					if (Dungeon.level.heroFOV[pos] || Dungeon.level.heroFOV[target.pos]) {
 						((MissileSprite) ShatteredPixelDungeon.scene().recycle(MissileSprite.class)).
 								reset(pos, finalTarget.sprite, new Dart(), new Callback() {

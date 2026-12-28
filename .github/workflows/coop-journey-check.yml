@@ -33,6 +33,6 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Native Huntress and D20 route regression (multiple independent JVMs)
-        run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopHuntressBossSmoke :core:runCoopHuntressBossNetworkSmoke :core:runCoopDwarfKingRecoverySmoke --no-problems-report --console=plain --no-daemon --configure-on-demand
+        run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopDartSearchSmoke :core:runCoopHuntressBossSmoke :core:runCoopHuntressBossNetworkSmoke :core:runCoopDwarfKingRecoverySmoke --no-problems-report --console=plain --no-daemon --configure-on-demand
       - name: Repeat D20 route to exercise alternate boss RNG
         run: bash ./gradlew :core:runCoopDwarfKingRecoverySmoke --no-problems-report --console=plain --no-daemon --configure-on-demand --rerun-tasks
