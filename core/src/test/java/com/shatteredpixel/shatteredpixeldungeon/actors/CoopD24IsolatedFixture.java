@@ -4,6 +4,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopGeneratedRun;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHeadlessRuntime;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore;
@@ -16,7 +18,8 @@ import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopFirstShopSmoke
 /**
  * Isolated late-game fixture. Uses original generated levels and original
  * authority transitions, but deliberately skips the D20 encounter by relocating
- * actors to its exit BEFORE sealing. Never counted as D20 coverage or a full
+ * actors to its exit BEFORE sealing and opening its fixture gates for revisits.
+ * Never counted as D20 coverage or a full
  * run. Exists only to exercise D25, D26 and ascent while the D20 workspace is
  * unavailable. Do not ship this test harness as a gameplay option.
  */
@@ -42,7 +45,12 @@ public final class CoopD24IsolatedFixture {
                 if(depth==20){
                     check(r.floor instanceof CityBossLevel&&!r.floor.locked,
                             "isolated fixture only uses an unsealed D20, no production bypass");
-                    System.out.println("FIXTURE LIMITATION: skipping the D20 encounter; no D20 acceptance");
+                    // The reverse route must use the actual reciprocal stair. The real
+                    // D20 boss integration is absent, so open gates ONLY in this fixture.
+                    for(int cell=0;cell<r.floor.length();cell++)
+                        if(r.floor.map[cell]==Terrain.LOCKED_DOOR)Level.set(cell,Terrain.DOOR,r.floor);
+                    check(!r.floor.invalidHeroPos(r.floor.exit()),"isolated D20 reciprocal stair");
+                    System.out.println("FIXTURE LIMITATION: D20 encounter skipped; gates opened in fixture for return route; no D20 acceptance");
                 }
                 CoopTransitionSmoke.clearThreats(r);
                 for(Hero member:r.party.heroes())member.HP=member.HT=2000;
