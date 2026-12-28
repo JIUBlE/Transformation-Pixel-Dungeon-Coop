@@ -18,3 +18,5 @@
 - [`coop/ci-economy`](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/tree/coop/ci-economy) 在其基础上开发；v2 固定提交 `4dd669fa3dcd70c80612a37ba3d1ee28ae62bc47` CI 52395437413 全绿（真实成长与食物、旧核心/商店/网络回归）。不是最终发布 SHA，勿部署。
 
 最新已验证经济候选 `322865a86804e3263a32b4cc8cb6071862307768`（7/7 CI 52398042410）和单机 D1 图形存档/恢复 `ecdd448b4b015b8b4ce5029584bd832417ea1bcb`（CI 52398847432）详细记录见 CI_RECOVERY.md。统一候选须继续完整实战验收，不是部署版本。
+
+统一绿色候选：`b039fecfafd32229fcc723293f0c507da3510e4d` 的 [CI 52399542401](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52399542401) 七项成功，APK/桌面/Java ZIP、双窗口 D1 与独立原版单机存档重载一并通过；仅为开发候选。另有源码+制品候选离线 ZIP 生成器 `scripts/coop_make_handoff.py`，详见 LOCAL_BUILD_HANDOFF.md；不具备部署开关。

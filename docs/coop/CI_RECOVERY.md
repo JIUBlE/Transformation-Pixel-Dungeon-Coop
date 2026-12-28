@@ -49,3 +49,9 @@
 - [候选 CI 制品 18093996169](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52398042410/artifacts/18093996169)，187941967 bytes，外层 SHA-256 `a1fc3663d82d5d59fc0d98ccf9fbd1f9b3c3e0a26b3e57005a885b8973a7a360`；临时保留至 2027-01-04T22:27:41Z。不是最终交付包，不可部署。
 - 原版单机独立分支 `ecdd448b4b015b8b4ce5029584bd832417ea1bcb`，[CI 52398847432](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52398847432) 通过。真实 HeroSelectScene、剧情继续按钮、GameScene、原版地图输入、保存并退出标题；第二个全新 JVM 使用原版 CONTINUE 入口恢复同一 seed / 地图 / 角色位置 / HP / 基础力量 / 背包类型数量等级，继续真实移动；原生单机不附加联机资源。这个测试使用私有临时存档目录，无玩家历史存档，无世界状态注入。范围为 D1，不能代替完整原版通关或老版本档案兼容。
 - 将单机测试合入经济分支候选流程；合并后的新提交需再次验证。正式门槛仍有图形双人完整随机通关、Android 实机、单机长局及历史存档、全物品/分支、完整经济实测与最终离线包。**未连接 VPS。**
+
+## 统一单机兼容和联机经济候选
+
+- 固定提交 `b039fecfafd32229fcc723293f0c507da3510e4d`，[CI 52399542401](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52399542401) 七项成功，隐私检查 52399542320 成功。候选 artifact 18093752116，187939504 字节，外层 SHA-256 `75f785b03eb1037f58b7f61b4bb3e674ad1cee9fa3164a20ac15e947aa235bc7`，有效期 2027-01-04T22:35:26Z。包含实际 Android debug APK、桌面 JAR 和独立 Java ZIP，与完整本机回归统一；仍不等于双 Android 真机完整通关。
+- 在后续检查点实现队友恢复余量、个人待命/跟随投影及 HUD，并扩展真实双窗口 D1 进食、独立行动、长按释放和重连。新验收尚待对应固定提交的 CI 结果。先保留上述全绿检查点，绝不覆盖旧执行器分支。
+- 候选交接工具只打包固定 Git tree、三种经哈希和结构检查的本地构建物、必要公开文档与有限报告。候选包无部署开关，不复制 Git 历史、机器私有日志、凭据或运行房间。

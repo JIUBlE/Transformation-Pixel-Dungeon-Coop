@@ -5,6 +5,7 @@
 你是负责本地构建与随后部署的 Agent。目标是让两位玩家获得各自可安装客户端和可验证的联机连接资料。先读 START_HERE.md、FINAL_DELIVERY_CONTRACT.md、LOCAL_BUILD_HANDOFF.md、NATIVE_SERVER_RUNTIME.md、ACCEPTANCE_MATRIX.md。核对最终固定提交、许可证、构建制品哈希与完整验收证据。没有固定发布 SHA 或证据缺失时，只执行本地构建和测试，不登录 VPS，不承诺“可以玩了”。
 
 1. 使用干净固定 Git 提交运行 scripts/coop_build_verify.py，保留完整日志、报告、APK、桌面 JAR、原生 Java 服务端 ZIP 与 SHA-256。拒绝跳过失败测试、伪造成功或将原生 headless 夹具当作两人真实通关。实际测试两个独立客户端在回环服务器上的完整原生随机地牢（职业、物品、时停、疾速、待命、多回合、救援、召回、转层、断线、Boss、通关、存档），以及单机模式、至少两个 Android 实机客户端。无法完成时如实说明阻碍。
+   如需把已通过全部自动构建与双桌面图形测试的候选制品交给另一台本机，运行 `scripts/coop_make_handoff.py --commit <固定SHA> --report <build-report.json>`。候选 ZIP 不包含 Git 历史或任何登录凭据，且 releaseReady/deploymentAllowed 均为 false；不能以打包成功当作发布证据。
 2. 最终验收通过并明确得到用户的部署授权后，从用户的本地私有配置/授权秘密存储读取公网地址、SSH 映射端口、游戏 NAT 外部端口及身份验证资料，核对 SSH 映射到内部 22，游戏 NAT TCP 映射到内部 27182。不得把此前聊天中的 root 密码复制到仓库、压缩包、命令行或日志；让用户使用安全输入，优先 SSH 密钥并轮换曾暴露的密码。
 3. VPS 的现有独立游戏服务器与自动交易程序优先。只读核实本次内部端口、资源余量、系统/JDK 版本、专用目录与专用服务名有无冲突。不要查看原服务配置、交易数据或秘密。冲突、资源不足或需要系统级修改就暂停并询问；不杀进程、不重启主机、不重置防火墙或 SSH，不修改已有服务。
 4. 仅在前置条件齐备时配置独立 Java 17 服务，使用 tpd-coop-native 专用无登录账户、独立 release/current、房间存档、专用 TLS 私钥库、严格文件权限及 CPU/内存上限。参考 NATIVE_SERVER_RUNTIME.md 的单元模板，先验证模板和资源预算。TLS 指纹独立核验，各自生成随机席位凭证，不使用共享 root 密码作为游戏凭证。只对本服务做原子切换、备份与回滚。

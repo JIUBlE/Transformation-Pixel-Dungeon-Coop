@@ -1,0 +1,32 @@
+name: Candidate handoff archive regression
+on:
+  push:
+    branches:
+      - coop/ci-handoff
+      - coop/ci-economy
+    paths:
+      - 'scripts/coop_make_handoff.py'
+      - 'scripts/coop_handoff_selftest.py'
+      - '.github/workflows/coop-handoff-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate-package:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate current tracked public paths
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Candidate archive receipt and tamper regression
+        run: python3 scripts/coop_handoff_selftest.py
+      - name: Full exact source snapshot on actual repo
+        run: python3 scripts/coop_handoff_selftest.py --source "$GITHUB_SHA"
+      - name: Scope
+        run: echo "Source and synthetic receipt tests only; no APK/desktop/full-game or deployment acceptance."

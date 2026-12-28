@@ -4,13 +4,14 @@
 
 给它公开 fork 的固定提交（如下）及本说明，以及你本地 Android SDK/JDK、Gradle 缓存或允许访问依赖仓库的环境。**不需要 VPS 密码、不需要重新配置 NAT、不需要签名私钥。** 只构建 debug APK、桌面客户端和本地 Java authority，先做真实双客户端测试。当前不要部署公网服务。
 
-上游原版仓库：`https://github.com/dongyusangyu/transformation-pixel-dungeon-master.git`，基线 `91a78b3`（上游 0.3.2fix1），开发分支 `coop/development`。保留 GPL 代码和原版贴图。所有已同步的联机修改、测试及说明均在开发分支的固定公开提交中。不要用旧版“试炼 v0.1”当成正式分支。
+上游原版仓库：`https://github.com/dongyusangyu/transformation-pixel-dungeon-master.git`，基线 `91a78b3`（上游 0.3.2fix1），原开发分支 `coop/development`，执行器离线后在独立 `coop/ci-economy` 恢复及继续开发。保留 GPL 代码和原版贴图。所有已同步的联机修改、测试及说明均在明确指定的固定公开提交中；不要误用旧分支。不要用旧版“试炼 v0.1”当成正式分支。
 
 ## 从公开仓库直接取出源码（推荐）
 
 ```powershell
-git clone --branch coop/development https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop.git tpd-coop
+git clone --no-checkout https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop.git tpd-coop
 cd tpd-coop
+git switch --detach <交付方指定的完整公开提交SHA>
 git log -1 --oneline
 git status --short
 ```
@@ -32,7 +33,13 @@ python scripts/coop_build_verify.py --commit <同一个完整公开提交SHA> --
 
 `--graphics` 可在本地有图形桌面的环境中额外打开两个真实联机窗口及两个顺序独立的原版单机存档测试 JVM；Linux 无桌面时由本地 agent 提供 Xvfb，仍需人工完整两人通关和 Android 实机。只做无图形构建时可省略此选项。
 
-脚本不会登录服务器，也不会从构建成功推断游戏完整可玩；报告固定标记 `releaseReady=false`、`deploymentAllowed=false`，等待人工真实双机、单机兼容及完整玩法验收。一旦有失败立即停止，不跳过检查。经确认的最终离线源码包和发布物应在正式验收后另外生成。
+脚本不会登录服务器，也不会从构建成功推断游戏完整可玩；报告固定标记 `releaseReady=false`、`deploymentAllowed=false`，等待人工真实双机、单机兼容及完整玩法验收。一旦有失败立即停止，不跳过检查。经确认的最终正式发布包仍应在完整验收后另外生成。若需要本地测试候选的无秘密离线交接包，在上述带 `--graphics` 的构建报告全部通过后执行：
+
+```powershell
+python scripts/coop_make_handoff.py --commit <同一完整公开提交SHA> --report <输出目录>/build-report.json
+```
+
+生成 `TPD-coop-CANDIDATE-<SHA前12位>.zip`，内含完整固定提交的跟踪源码 ZIP、Android debug APK、桌面 JAR、原生 Java 服务端 ZIP、中文交接/Agent 提示词、结构化验收报告和逐文件 SHA-256。源代码 ZIP 是离线可编译快照，不是 Git 历史；在线复现仍应取精确提交。无实机/全流程验收、未授权部署的报告不会被提升为正式发布。构建日志留在本机，不包含在候选包中；真实 VPS 信息和玩家凭证永不进入公开源码或候选包。
 
 ## 环境与实际构建
 
