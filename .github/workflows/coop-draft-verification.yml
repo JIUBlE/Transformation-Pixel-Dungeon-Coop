@@ -1,0 +1,62 @@
+name: Coop draft verification (not release)
+
+on:
+  push:
+    branches:
+      - coop/ci-ascent
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coop-draft-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-verify:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android compile SDK
+        run: sdkmanager "platforms;android-33" "build-tools;33.0.1"
+      - name: Mandatory UTF-8 and Java compile checks
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --no-problems-report --console=plain --no-daemon
+      - name: Existing native authority and loopback regressions
+        run: >
+          bash ./gradlew
+          :core:runCoopCoreSmoke
+          :core:runCoopNativeNetworkSmoke
+          :core:runCoopNativeProjectionSmoke
+          :core:runCoopNativeRestartSmoke
+          :core:runCoopRoomPersistenceSmoke
+          :core:runCoopNativeTlsSmoke
+          --no-problems-report --console=plain --no-daemon
+      - name: Candidate build only (not release or deploy)
+        run: >
+          bash ./gradlew
+          :android:assembleDebug
+          :core:coopNativeServerDist
+          --no-problems-report --console=plain --no-daemon
+      - name: Candidate artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: unverified-coop-draft-candidates-${{ github.sha }}
+          path: |
+            android/build/outputs/apk/debug/*.apk
+            core/build/distributions/*.zip
+          if-no-files-found: error
+          retention-days: 3
+      - name: Limits of this verification
+        if: always()
+        run: |
+          echo "This verifies only the checked-out draft. It does not recover D20 work from the disconnected executor."
+          echo "D25/endgame/ascent fixtures need the real D24 checkpoint; full native two-client acceptance is not covered."
+          echo "No server deployment or production credentials are involved."
