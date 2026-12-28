@@ -34,3 +34,11 @@
 - 新增双 TCP 客户端 D20 入场、个人召唤预警和断线重连测试；结果待后续 CI。下一轮将同时覆盖全部已有核心、职业、法杖、前期 Boss、持久化以及 TLS 测试，成功后仅生成候选 APK/Java 发行包供本地验证。
 - 公开仓库隐私检查原先会将全部新增合成测试、公开协作说明都判为私人路径。已审阅这些精确路径并且未检测出项目私有 VPS 地址/密码或常见凭证；拟对明确发布的文件做精确路径许可，保留私有目录禁止、凭证内容和历史检测。不得自动批准其他测试/文档或发布任何真实部署数据。
 - 尚未找回离线工作区 D20 原修改；此分支不是最终交付或对稳定开发分支的覆盖。D20 商店老板可正常交易；可选返回挑战的重封竞技场暂未适配（联机模式不触发该特殊挑战）。
+
+## 已验证的综合候选与图形测试
+
+- `coop/ci-d20-recovery` 固定提交 `04905616742c9e17095cdd88c269dde976c5f367`，Actions [52389067413](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52389067413) 六个 job 全部成功：核心与持久化、职业与投掷、法杖、前期首领、D20/后期/返程、候选构建。隐私路径和历史检查 [52389067312](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52389067312) 通过。
+- 使用原生打包 Java 服务端 ZIP 启动独立进程，两套真实 TCP 客户端成功握手；协议探针不再写死旧版本。Android debug APK、桌面 debug JAR 及 Java 服务端 ZIP 实际构建。
+- 两个独立 LWJGL3 图形 JVM 的真实联机场景在虚拟显示内完成 D1 地图点选移动、自身精灵渲染、双方一致坐标与 RTT 验证；未使用伪造客户端图形。仍是脚本首层 smoke，不等同于两名玩家完整地牢通关，不是 Android 实机测试。
+- [候选 artifact 18088439347](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52389067413/artifacts/18088439347)，187922624 bytes，SHA-256 `464456e10cee5b1331c1922cab4f548756529aa1e998b9fbf19b6a21dc8249d9`，2027-01-04 到期；包含单独构建物及 SHA256 清单。仅候选物，不是可部署最终交付包。
+- 下一独立分支 `coop/ci-economy` 从上述提交开展资源预算；保留综合候选检查点，不修改稳定开发分支，不访问 VPS。
