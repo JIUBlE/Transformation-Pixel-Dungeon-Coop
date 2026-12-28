@@ -40,7 +40,7 @@ public final class CoopResourceBudget {
                 ||extraUpgrade(floor.context.seed,depth,floor.profile.challenges)==0)return;
         if(item.getClass()!=ScrollOfUpgrade.class||item.quantity()!=1)
             throw new IllegalStateException("Native scheduled upgrade changed type or quantity");
-        ScrollOfUpgrade extra=new ScrollOfUpgrade();
+        Item extra=new ScrollOfUpgrade();
         extra.setGenerationSource(drop.sourceId+"/coop-extra/0");
         item.merge(extra);
         if(item.quantity()!=2||extra.quantity()!=0||item.generationSources().size()!=2)
