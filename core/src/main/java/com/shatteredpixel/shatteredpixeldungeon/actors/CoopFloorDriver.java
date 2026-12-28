@@ -193,7 +193,7 @@ public final class CoopFloorDriver {
                 if (intent.cell != target.id() || !party.canRescue(hero, target)) return Result.INVALID_ACTION;
                 hero.queueCoopRescue(target, journal.nextRevision());
                 firstOfPair = null;
-            } else if (intent.kind == Kind.PICKUP_GOLD || intent.kind == Kind.PICKUP_KEY || intent.kind == Kind.UNLOCK
+            } else if (intent.kind == Kind.SEARCH || intent.kind == Kind.PICKUP_GOLD || intent.kind == Kind.PICKUP_KEY || intent.kind == Kind.UNLOCK
                     || intent.kind == Kind.PICKUP_ITEM || intent.kind == Kind.DROP_ITEM || intent.kind == Kind.BUY_OFFER || intent.kind == Kind.SELL_OFFER || intent.kind == Kind.EQUIP_ITEM || intent.kind == Kind.UNEQUIP_ITEM || intent.kind == Kind.DRINK_POTION || intent.kind == Kind.READ_TARGET_SCROLL || intent.kind == Kind.ZAP_WAND || intent.kind == Kind.SHOOT_BOW || intent.kind == Kind.TOGGLE_CLOAK || intent.kind == Kind.THROW_MISSILE || intent.kind == Kind.WEAPON_ABILITY || intent.kind == Kind.INTERACT_BOSS || intent.kind.clericSpell()) {
                 if (!party.canUtility(hero, intent.kind, intent.cell,intent.quantity)) return Result.INVALID_ACTION;
                 hero.queueCoopUtility(intent.kind, intent.cell,intent.quantity);
@@ -239,10 +239,10 @@ public final class CoopFloorDriver {
             Kind effective = intent == null || controlled ? null : intent.kind;
             if (effective == Kind.EAT_RATION && !hero.coopRationConsumed()) effective = null;
             if (effective == Kind.RESCUE && !hero.coopRescueStarted()) effective = null;
-            if ((effective == Kind.PICKUP_ASH || effective == Kind.RECALL || effective == Kind.PICKUP_GOLD
+            if ((effective == Kind.SEARCH || effective == Kind.PICKUP_ASH || effective == Kind.RECALL || effective == Kind.PICKUP_GOLD
                     || effective == Kind.PICKUP_KEY || effective == Kind.UNLOCK || effective == Kind.PICKUP_ITEM
                     || effective == Kind.DROP_ITEM || effective == Kind.BUY_OFFER || effective == Kind.SELL_OFFER || effective == Kind.EQUIP_ITEM || effective == Kind.UNEQUIP_ITEM || effective == Kind.DRINK_POTION || effective == Kind.READ_TARGET_SCROLL || effective == Kind.ZAP_WAND || effective == Kind.SHOOT_BOW || effective == Kind.TOGGLE_CLOAK || effective == Kind.THROW_MISSILE || effective == Kind.WEAPON_ABILITY || effective == Kind.INTERACT_BOSS || (effective!=null&&effective.clericSpell())) && !hero.coopCommerceSucceeded()) effective = null;
-            if ((effective == Kind.EAT_RATION || effective == Kind.EQUIP_ITEM || effective == Kind.UNEQUIP_ITEM || effective == Kind.DRINK_POTION || effective == Kind.READ_TARGET_SCROLL || effective == Kind.ZAP_WAND || effective == Kind.SHOOT_BOW || effective == Kind.TOGGLE_CLOAK || effective == Kind.THROW_MISSILE || effective == Kind.WEAPON_ABILITY || (effective!=null&&effective.clericSpell())) && hero.cooldown() > 0) {
+            if ((effective == Kind.SEARCH || effective == Kind.EAT_RATION || effective == Kind.EQUIP_ITEM || effective == Kind.UNEQUIP_ITEM || effective == Kind.DRINK_POTION || effective == Kind.READ_TARGET_SCROLL || effective == Kind.ZAP_WAND || effective == Kind.SHOOT_BOW || effective == Kind.TOGGLE_CLOAK || effective == Kind.THROW_MISSILE || effective == Kind.WEAPON_ABILITY || (effective!=null&&effective.clericSpell())) && hero.cooldown() > 0) {
                 recoveries[slot] = new Recovery(actionId, effective, scheduledTime);
             }
             for (int i = 0; i < 2; i++) if (party.incapacitated(members[i])) recoveries[i] = null;

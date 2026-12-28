@@ -118,9 +118,10 @@ public final class CoopNativeScene extends PixelScene {
         commerceOrEnd=button("商店",w/4,y+19,w/4,18,this::commerceOrEndMenu);
         button("拾取",w/2,y+19,w/4,18,this::pickup);
         button("战报",3*w/4,y+19,w-3*w/4,18,()->addToFront(new WndCoopCombatStats(this::report)));
-        button("进食",0,y+38,w/3,18,()->send(Kind.EAT_RATION,-1,0));
-        button("队友",w/3,y+38,w/3,18,this::partyMenu);
-        button("连接",2*w/3,y+38,w-2*w/3,18,this::connectionMenu);
+        button("进食",0,y+38,w/4,18,()->send(Kind.EAT_RATION,-1,0));
+        button("搜索",w/4,y+38,w/4,18,()->send(Kind.SEARCH,-1,0));
+        button("队友",w/2,y+38,w/4,18,this::partyMenu);
+        button("连接",3*w/4,y+38,w-3*w/4,18,this::connectionMenu);
         refreshHeader();
     }
     private RenderedTextBlock label(float x,float y,int width,int size,int color){
@@ -257,7 +258,7 @@ public final class CoopNativeScene extends PixelScene {
             JsonValue e=player(shown,i);
             if(e==null)continue;
             if(s.length()>0)s.append("  ");
-            s.append(i==session.slot?"★":"").append(i+1).append(" Lv").append(e.getInt("heroLevel")).append(" ").append(e.getInt("hp")).append("/").append(e.getInt("maxHp"));
+            s.append(i==session.slot?"我":"").append(i+1).append(" Lv").append(e.getInt("heroLevel")).append(" ").append(e.getInt("hp")).append("/").append(e.getInt("maxHp"));
             if(!"ACTIVE".equals(e.getString("life")))s.append(" 倒地/离场");
             else if(e.getLong("rescueActionId",0)>0)s.append(" 救援").append(remaining(e.getFloat("rescueFinish")));
             else if(!e.get("recoveryKind").isNull())s.append(" ").append(recoveryLabel(e.getString("recoveryKind"))).append(remaining(e.getFloat("recoveryEnd")));
@@ -272,7 +273,7 @@ public final class CoopNativeScene extends PixelScene {
             if(due>=0)mode+=due==session.slot?" · 轮到你":" · 轮到队友";
         }
         if(shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false))mode+=" · 诅咒 "+shown.getFloat("ascentPressure")+" · 返程 "+shown.getInt("ascentDepth")+" 层";
-        else if(shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("partyWon",false))mode+=" · 护符已取得 "+(shown.getBoolean("firstFinishVote",false)?"1✓":"1○")+"/"+(shown.getBoolean("secondFinishVote",false)?"2✓":"2○");
+        else if(shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("partyWon",false))mode+=" · 护符已取得 "+(shown.getBoolean("firstFinishVote",false)?"1已":"1未")+"/"+(shown.getBoolean("secondFinishVote",false)?"2已":"2未");
         if(pending>=0)mode+=" · 等待行动";
         status.text(disconnected?"连接中断 · "+notice:mode+(notice.isEmpty()?"":" · "+notice));
     }
@@ -282,6 +283,7 @@ public final class CoopNativeScene extends PixelScene {
     private static String recoveryLabel(String kind){
         switch(kind){
             case "EAT_RATION":return "进食";
+            case "SEARCH":return "搜索";
             case "EQUIP_ITEM":case "UNEQUIP_ITEM":return "换装";
             case "DRINK_POTION":return "饮药";
             case "READ_TARGET_SCROLL":return "读卷";

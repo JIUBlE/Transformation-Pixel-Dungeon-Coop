@@ -87,6 +87,19 @@ public final class CoopGraphicalJourneySmoke {
             }
             return best<0?-1:first[best];
         }
+        boolean wallAdjacent(int c){
+            for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                int x=c%w+dx,y=c/w+dy;
+                if((dx!=0||dy!=0)&&x>0&&x<w-1&&y>0&&y<h-1&&terrain[x+y*w]==Terrain.WALL)return true;
+            }
+            return false;
+        }
+        int searchPosition(boolean[] searched){
+            int best=-1;
+            for(int c=0;c<distance.length;c++)if(distance[c]>=0&&!searched[c]&&wallAdjacent(c)
+                    &&(best<0||distance[c]<distance[best]))best=c;
+            return best<0?-1:first[best];
+        }
         int sideStep(int leader,int exit){
             int best=-1,score=Integer.MIN_VALUE;
             for(int c=0;c<distance.length;c++)if(distance[c]==1&&c!=exit){
@@ -169,7 +182,10 @@ public final class CoopGraphicalJourneySmoke {
         new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){
             @Override public void updateSystemUI(){}
         }){
-            int[] visits,ids,arrival;
+            int[] visits,ids,arrival,searchTerrain;
+            boolean[] searched;
+            int searches=0,searchDisclosures=0;
+            boolean searchRecoveryObserved=false;
             int current=-1,target=-1,attemptFrom=-1,attemptTarget=-1,actions=0,steps=0,attacks=0,loots=0;
             int leaderLast=-1,leaderStill=0;
             int arrivedMove=-1;
@@ -203,6 +219,14 @@ public final class CoopGraphicalJourneySmoke {
             void waitTurn(CoopNativeScene s,JsonValue f)throws Exception{
                 attempt(s,f,"wait",-1);gesture(button(s,"等待"),"onClick");
             }
+            void search(CoopNativeScene s,JsonValue f)throws Exception{
+                int pos=hero(f,slot).getInt("cell");
+                check(!searched[pos],"not repeatedly searching the same location");
+                attempt(s,f,"search",pos);searchTerrain=f.get("terrain").asIntArray();
+                gesture(button(s,"搜索"),"onClick");
+                check(pending.getLong(s)>=0,"actual search button submitted");
+                searched[pos]=true;
+            }
             void inspectAttempt(CoopNativeScene s,JsonValue f)throws Exception{
                 if(lastAttempt.isEmpty()||pending.getLong(s)>=0)return;
                 int pos=hero(f,slot).getInt("cell");
@@ -212,6 +236,16 @@ public final class CoopGraphicalJourneySmoke {
                         rejected.add(edge(attemptFrom,attemptTarget));
                         System.out.println("seat "+slot+" actual rejected move "+attemptFrom+" -> "+attemptTarget+" (no hidden data read)");
                     }
+                }else if("search".equals(lastAttempt)){
+                    check(pos==attemptFrom,"search is stationary");
+                    check(f.getLong("revision")>issuedRevision,"native search advanced authority");
+                    searches++;
+                    int[] after=f.get("terrain").asIntArray();
+                    for(int c=0;c<after.length;c++)if(searchTerrain[c]==Terrain.WALL&&after[c]==Terrain.DOOR){
+                        searchDisclosures++;
+                        System.out.println("seat "+slot+" discovered native secret door "+c+" after search");
+                    }
+                    searchTerrain=null;
                 }else if("loot".equals(lastAttempt)){
                     JsonValue heap=heapAt(f,attemptFrom);
                     if(heap!=null&&f.getLong("revision")==issuedRevision)refusedLoot.add(attemptFrom);
@@ -233,6 +267,8 @@ public final class CoopGraphicalJourneySmoke {
                 JsonValue me=hero(f,slot),mate=hero(f,1-slot);
                 int pos=me.getInt("cell"),other=mate.getInt("cell"),w=f.getInt("width");
                 if(pos!=current){current=pos;visits[pos]++;}
+                JsonValue recovery=hero(f,0).get("recoveryKind");
+                if(recovery!=null&&!recovery.isNull()&&"SEARCH".equals(recovery.asString()))searchRecoveryObserved=true;
                 inspectAttempt(s,f);
                 Routes route=new Routes(f,slot,rejected,false);
                 int exit=route.exit();
@@ -321,13 +357,22 @@ public final class CoopGraphicalJourneySmoke {
                     else move(s,f,doorStep);
                     return;
                 }
+                // Exercise the real search control before relying on passive
+                // observation, and survey unexplored walls when an area has no exit.
+                if(searches==0&&route.wallAdjacent(pos)&&!searched[pos]){search(s,f);return;}
                 int next=route.frontier(visits);
                 if(next>=0){move(s,f,next);return;}
                 // Shared map can have an occupied bottleneck; only route
                 // computation ignores a teammate, never the submitted move.
                 if(new Routes(f,slot,rejected,true).frontier(visits)>=0){waitTurn(s,f);return;}
                 if(exit>=0&&route.distance[exit]>=0&&pos!=exit){move(s,f,route.first[exit]);return;}
-                throw new AssertionError("no disclosed reachable frontier or eligible exit\n"+map(f));
+                int searchStep=route.searchPosition(searched);
+                if(searchStep>=0){
+                    if(searchStep==pos)search(s,f);else move(s,f,searchStep);
+                    return;
+                }
+                if(new Routes(f,slot,rejected,true).searchPosition(searched)>=0){waitTurn(s,f);return;}
+                throw new AssertionError("no disclosed reachable frontier, eligible exit or unsearched wall after "+searches+" searches\n"+map(f));
             }
             void afterArrival(CoopNativeScene s,JsonValue f)throws Exception{
                 check(f.getInt("depth")==2&&f.getLong("floorGeneration")>generation
@@ -337,13 +382,14 @@ public final class CoopGraphicalJourneySmoke {
                         "same two original hero identities after actual transition");
                 if(!arrived){
                     check(damage(f)>0&&priorSequence>=0&&f.getLong("lastSequence")>priorSequence,"real combat carried into D2 and accepted stair sequence");
+                    if(slot==0)check(searches>0&&searchRecoveryObserved,"real intentional search committed with native recovery");
                     check(inventory(f).equals(priorInventory),"own inventory preserved across floor");
                     check("ACTIVE".equals(hero(f,0).getString("life"))&&"ACTIVE".equals(hero(f,1).getString("life")),"both alive on D2");
                     arrival=new int[]{hero(f,0).getInt("cell"),hero(f,1).getInt("cell")};
                     check(arrival[0]!=arrival[1],"separate D2 arrival positions");
                     mark("arrival",f.getString("stream")+" "+f.getLong("floorGeneration")+" "+cells(f)+" "+damage(f));
                     arrived=true;lastAttempt="";
-                    System.out.println("PASS native D1 -> D2; seat "+slot+" decisions="+actions+" map moves="+steps+" melee="+attacks+" loot="+loots+" team dealt="+damage(f));
+                    System.out.println("PASS native D1 -> D2; seat "+slot+" decisions="+actions+" map moves="+steps+" melee="+attacks+" loot="+loots+" searches="+searches+" search doors="+searchDisclosures+" search recovery observed="+searchRecoveryObserved+" team dealt="+damage(f));
                 }
                 if(!both("arrival"))return;
                 check(receipt(root,"arrival-0").equals(receipt(root,"arrival-1")),"both independently observed same D2 arrival");
@@ -375,7 +421,7 @@ public final class CoopGraphicalJourneySmoke {
                         check(f.getInt("depth")==1,"starts on generated D1");
                         generation=f.getLong("floorGeneration");originalStream=f.getString("stream");
                         ids=new int[]{hero(f,0).getInt("id"),hero(f,1).getInt("id")};
-                        visits=new int[f.getInt("width")*f.getInt("height")];
+                        visits=new int[f.getInt("width")*f.getInt("height")];searched=new boolean[visits.length];
                         mark("journey-start",originalStream+" "+cells(f));
                     }
                     if(!both("journey-start"))return;

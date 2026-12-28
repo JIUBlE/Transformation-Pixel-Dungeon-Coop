@@ -1850,7 +1850,7 @@ public class Hero extends Char {
     public void queueCoopUtility(Kind kind, int cell, int quantity) {
         CoopParty party = CoopParty.active();
         if (party == null || !party.contains(this) || sprite != null
-                || (kind != Kind.PICKUP_GOLD && kind != Kind.PICKUP_KEY && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.THROW_MISSILE && kind != Kind.WEAPON_ABILITY && kind != Kind.INTERACT_BOSS && !kind.clericSpell()))
+                || (kind != Kind.SEARCH && kind != Kind.PICKUP_GOLD && kind != Kind.PICKUP_KEY && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.THROW_MISSILE && kind != Kind.WEAPON_ABILITY && kind != Kind.INTERACT_BOSS && !kind.clericSpell()))
             throw new IllegalStateException("Invalid cooperative utility");
         curAction = lastAction = null;
         coopUtility = kind; coopUtilityCell = cell; coopUtilityQuantity=quantity;
@@ -4366,6 +4366,11 @@ public class Hero extends Char {
 
 		if (!isAlive()) return false;
 		
+		// In co-op the native actor runs without a scene or sprite; search still uses
+		// this hero's own FOV, talents, RNG, hunger and ordinary native clock.
+		boolean coop = CoopParty.active() != null && CoopParty.active().contains(this);
+		boolean headless = coop && sprite == null;
+		Hero searchOwner = coop ? this : hero;
 		boolean smthFound = false;
 
 		boolean circular = pointsInTalent(Talent.WIDE_SEARCH) == 1;
@@ -4412,9 +4417,9 @@ public class Hero extends Char {
 
 				if ((foresight || fieldOfView[curr]) && curr != pos) {
 
-					if ((foresight && (!Dungeon.level.mapped[curr] || foresightScan))){
+					if (!headless && (foresight && (!Dungeon.level.mapped[curr] || foresightScan))){
 						GameScene.effectOverFog(GameScene.checkedCell(curr, foresightScan ? pos : curr));
-					} else if (intentional) {
+					} else if (!headless && intentional) {
 						GameScene.effectOverFog(GameScene.checkedCell(curr, pos));
 					}
 
@@ -4454,7 +4459,7 @@ public class Hero extends Char {
 						}
 
 						//don't want to let the player search though hidden doors in tutorial
-						if (SPDSettings.intro()){
+						if (!coop && SPDSettings.intro()){
 							chance = 0;
 						}
 						
@@ -4462,11 +4467,11 @@ public class Hero extends Char {
 						
 							int oldValue = Dungeon.level.map[curr];
 							
-							GameScene.discoverTile( curr, oldValue );
+							if (!headless) GameScene.discoverTile( curr, oldValue );
 							
 							Dungeon.level.discover( curr );
 							
-							ScrollOfMagicMapping.discover( curr );
+							if (!headless) ScrollOfMagicMapping.discover( curr );
 							
 							if (fieldOfView[curr]) smthFound = true;
 	
@@ -4484,14 +4489,16 @@ public class Hero extends Char {
 		}
 		
 		if (intentional) {
-			sprite.showStatus( CharSprite.DEFAULT, Messages.get(this, "search") );
-			sprite.operate( pos );
+			if (!headless) {
+				sprite.showStatus( CharSprite.DEFAULT, Messages.get(this, "search") );
+				sprite.operate( pos );
+			}
 			if (!Dungeon.level.locked) {
 				if (cursed) {
 					GLog.n(Messages.get(this, "search_distracted"));
 					Buff.affect(this, Hunger.class).affectHunger(TIME_TO_SEARCH - (2 * HUNGER_FOR_SEARCH));
 				} else {
-					if(hero.hasTalent(Talent.QUICK_SEARCH)){
+					if(searchOwner.hasTalent(Talent.QUICK_SEARCH)){
 						Buff.affect(this, Hunger.class).affectHunger(pointsInTalent(Talent.QUICK_SEARCH) == 2 ? 0 : -1);
 					}else{
 						Buff.affect(this, Hunger.class).affectHunger(TIME_TO_SEARCH - HUNGER_FOR_SEARCH);
@@ -4499,7 +4506,7 @@ public class Hero extends Char {
 
 				}
 			}
-			if(hero.hasTalent(Talent.QUICK_SEARCH)){
+			if(searchOwner.hasTalent(Talent.QUICK_SEARCH)){
 				spendAndNext(1f);
 			}else{
 				spendAndNext(TIME_TO_SEARCH);
@@ -4510,11 +4517,11 @@ public class Hero extends Char {
 		
 		if (smthFound) {
 			GLog.w( Messages.get(this, "noticed_smth") );
-			Sample.INSTANCE.play( Assets.Sounds.SECRET );
+			if (!headless) Sample.INSTANCE.play( Assets.Sounds.SECRET );
 			interrupt();
 		}
 
-		if (foresight){
+		if (foresight && !headless){
 			GameScene.updateFog(pos, Foresight.DISTANCE+1);
 		}
 

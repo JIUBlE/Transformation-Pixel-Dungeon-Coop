@@ -826,6 +826,7 @@ public final class CoopParty implements AutoCloseable {
 
     public boolean canUtility(Hero h, Kind kind, int cell, int quantity) {
         if (!canTrade(h)) return false;
+        if(kind==Kind.SEARCH)return cell==-1&&quantity==0;
         if(kind==Kind.INTERACT_BOSS)return Dungeon.branch==0 && quantity==0
                 && floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel
                 && ((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel)floor).canCoopTrigger(h,cell);
@@ -857,6 +858,11 @@ public final class CoopParty implements AutoCloseable {
 
     public boolean executeUtility(Hero h, Kind kind, int cell, int quantity) {
         if (!Actor.isCurrentActor(h) || !canUtility(h, kind, cell, quantity)) return false;
+        if (kind==Kind.SEARCH){
+            long before=h.actionSpendCount();
+            h.search(true); // false means no secret found, not an unspent action
+            return h.actionSpendCount()!=before;
+        }
         if(kind==Kind.INTERACT_BOSS){
             if(!((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel)floor).coopTrigger(h,cell))return false;
             h.spendFixedActionTime(0);
