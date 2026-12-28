@@ -54,7 +54,7 @@ patch 包含二进制变更（如有）和全部阶段的最终状态；不能�
 java -version
 .\gradlew.bat --version
 .\gradlew.bat :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --no-problems-report --console=plain
-.\gradlew.bat :core:runCoopNativeNetworkSmoke :core:runCoopNativeProjectionSmoke :core:runCoopRoomPersistenceSmoke :core:runCoopNativeRestartSmoke :core:runCoopWandSmoke :core:runCoopWandNetworkSmoke :core:runCoopWandAreaSmoke :core:runCoopWandSupportNetworkSmoke :core:runCoopWandFireNetworkSmoke :core:runCoopWandCursedNetworkSmoke :core:runCoopWandBlastNetworkSmoke :core:runCoopWandRegrowthNetworkSmoke :core:runCoopHuntressSmoke :core:runCoopHuntressNetworkSmoke :core:runCoopRogueSmoke :core:runCoopRogueNetworkSmoke --console=plain
+.\gradlew.bat :core:runCoopNativeNetworkSmoke :core:runCoopNativeProjectionSmoke :core:runCoopRoomPersistenceSmoke :core:runCoopNativeRestartSmoke :core:runCoopWandSmoke :core:runCoopWandNetworkSmoke :core:runCoopWandAreaSmoke :core:runCoopWandSupportNetworkSmoke :core:runCoopWandFireNetworkSmoke :core:runCoopWandCursedNetworkSmoke :core:runCoopWandBlastNetworkSmoke :core:runCoopWandRegrowthNetworkSmoke :core:runCoopHuntressSmoke :core:runCoopHuntressNetworkSmoke :core:runCoopRogueSmoke :core:runCoopRogueNetworkSmoke :core:runCoopMissileSmoke :core:runCoopMissileNetworkSmoke --console=plain
 .\gradlew.bat :android:assembleDebug :desktop:debugJar --console=plain
 ```
 

@@ -388,6 +388,9 @@ public final class CoopNativeScene extends PixelScene {
         im.y=originY+(at/w-top)*TILE+TILE-im.height*scale;
     }
     private boolean near(int a,int b,int w){return Math.abs(a%w-b%w)<=1&&Math.abs(a/w-b/w)<=1;}
+    public void beginMissile(int handle){
+        beginZap(handle,"GROUND");aimedKind=Kind.THROW_MISSILE;notice="点击可见敌人或空地投掷，取消键退出";
+    }
     public void beginBow(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.SHOOT_BOW;notice="点击可见敌人或空地射箭，取消键退出";
     }

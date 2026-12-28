@@ -1,0 +1,93 @@
+package com.shatteredpixel.shatteredpixeldungeon.services.coop;
+
+import com.badlogic.gdx.utils.JsonValue;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.concurrent.atomic.AtomicReference;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke.*;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+
+public final class CoopMissileNetworkSmoke {
+    static JsonValue knife(Remote remote){
+        for(JsonValue i:remote.f().get("inventory"))if("ThrowingKnife".equals(i.getString("knownType","")))return i;
+        throw new AssertionError("missing private physical knife");
+    }
+    static JsonValue enemy(Remote r,int cell){
+        for(JsonValue e:r.f().get("entities"))if(e.getInt("cell")==cell&&e.getBoolean("hostile"))return e;
+        throw new AssertionError("missing enemy");
+    }
+    static JsonValue heap(Remote r,int cell){
+        for(JsonValue h:r.f().get("heaps"))if(h.getInt("cell")==cell)return h;
+        throw new AssertionError("missing landed item");
+    }
+    static void due(Remote a,Remote b,int slot)throws Exception{
+        await(()->stable(a,b),a,b);
+        for(int i=0;a.f().getInt("dueSlot")!=slot&&i<16;i++){
+            Remote d=a.f().getInt("dueSlot")==0?a:b;
+            int id=player(d.f(),d.client.slot()).getInt("id");long rev=d.f().getLong("revision");
+            d.client.submit(Kind.WAIT,-1,0);await(()->d.event(id,"WAIT",rev)!=null,a,b);await(()->stable(a,b),a,b);
+        }
+        check(a.f().getInt("dueSlot")==slot,"requested shooter due");
+    }
+    static void fire(Remote a,Remote b,int cell)throws Exception{
+        due(a,b,1);long rev=b.f().getLong("revision");
+        int id=player(b.f(),1).getInt("id");long seq=b.client.submit(Kind.THROW_MISSILE,knife(b).getInt("handle"),cell);
+        await(()->b.event(id,"THROW_MISSILE",rev)!=null&&a.event(id,"THROW_MISSILE",rev)!=null,a,b);
+        JsonValue e=b.event(id,"THROW_MISSILE",rev),other=a.event(id,"THROW_MISSILE",rev);
+        check(e.getLong("actionId")==other.getLong("actionId")&&e.getLong("inputSequence")==seq&&other.getLong("inputSequence")==-1
+                &&e.getInt("targetCell")==cell&&e.get("castTrace").size>=2,"shared receipt and private sequence");
+        await(()->stable(a,b),a,b);
+    }
+    public static void main(String[] args)throws Exception{
+        String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+        CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+        AtomicReference<Throwable> failure=new AtomicReference<>();
+        Thread authority=new Thread(()->{
+            try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-missile-tcp-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                    for(Mob m:run.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+                    Hero owner=run.party.heroes()[1],partner=run.party.heroes()[0];
+                    int c=CoopWandAreaSmoke.blastCenter(run),w=run.floor.width();
+                    owner.pos=c-2;partner.pos=c-w;owner.HT=owner.HP=100;partner.HT=partner.HP=100;
+                    Rat rat=new Rat();rat.pos=c+1;rat.HT=rat.HP=500;rat.state=rat.PASSIVE;
+                    run.floor.mobs.add(rat);Actor.add(rat);run.party.refreshVision();server.serve(run);
+                }
+            }catch(Throwable t){failure.set(t);server.close();}
+        },"missile-authority");
+        authority.start();
+        try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+            due(a,b,1);
+            int at=player(b.f(),1).getInt("cell"),c=at+2,empty=c+b.f().getInt("width"),ally=player(b.f(),0).getInt("cell");
+            int hb=knife(b).getInt("handle"),ha=knife(a).getInt("handle");
+            check(ha!=hb&&knife(a).getBoolean("missileAllowed")&&knife(b).getBoolean("missileAllowed"),"independent physical handles");
+            long forged=b.client.submit(Kind.THROW_MISSILE,ha,c+1);await(()->b.rejected(forged),a,b);
+            long friendly=b.client.submit(Kind.THROW_MISSILE,hb,ally);await(()->b.rejected(friendly),a,b);
+            check(knife(b).getInt("quantity")==3,"rejection spends no ammo");
+            fire(a,b,empty);
+            check(knife(b).getInt("quantity")==2&&knife(a).getInt("quantity")==3
+                    &&heap(a,empty).getInt("itemQuantity")==1&&heap(b,empty).getInt("itemQuantity")==1,"same actual landed unit on both clients");
+            fire(a,b,c+1);
+            int hp=enemy(b,c+1).getInt("hp");
+            check(knife(b).getInt("quantity")==1&&enemy(a,c+1).getInt("hp")==hp,"same world impact and one physical unit");
+            b.close();await(()->a.f().getBoolean("paused"),a);
+            try(Remote rejoin=new Remote(server.port(),1,t1)){
+                await(()->stable(a,rejoin),a,rejoin);
+                check(rejoin.f().get("event").get("castTrace").size==0&&knife(rejoin).getInt("quantity")==1
+                        &&heap(rejoin,empty).getInt("itemQuantity")==1&&enemy(rejoin,c+1).getInt("hp")==hp,"reconnect never repeats throw or ammo");
+            }
+            System.out.println("PASS dual TCP physical missile: forged/friendly rejection, actual ammo and landing, synchronized impact and reconnect");
+        }finally{
+            server.close();authority.join(5000);
+            if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+            check(!authority.isAlive(),"authority stopped");
+        }
+    }
+}

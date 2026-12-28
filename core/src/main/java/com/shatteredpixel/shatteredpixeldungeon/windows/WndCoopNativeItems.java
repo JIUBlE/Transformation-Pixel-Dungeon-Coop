@@ -37,6 +37,7 @@ public final class WndCoopNativeItems extends Window {
             String name=row.getString("displayName")+" ×"+row.getInt("quantity");
             if(bag){
                 if(row.getBoolean("equipped"))name+=" [装备]";
+                if(row.getFloat("missileDurability",-1)>=0&&row.getFloat("missileUseCost",-1)>0)name+=" · "+(int)Math.ceil(row.getFloat("missileDurability")/row.getFloat("missileUseCost"))+" 次";
                 if(row.getInt("cloakCharge",-1)>=0)name+=" "+row.getInt("cloakCharge")+"/"+row.getInt("cloakMaxCharge");
                 if(row.getBoolean("wandChargesKnown",false))name+=" "+row.getInt("wandCharges")+"/"+row.getInt("wandMaxCharges");
                 if(row.getBoolean("levelKnown")&&row.getInt("displayedLevel")!=0)name+=" ("+(row.getInt("displayedLevel")>0?"+":"")+row.getInt("displayedLevel")+")";
@@ -100,6 +101,7 @@ public final class WndCoopNativeItems extends Window {
             }));
         }
         if(item.getBoolean("cloakAllowed",false)){labels.add(item.getBoolean("cloakActive")?"解除隐身":"暗影潜行");actions.add(()->submit(Kind.TOGGLE_CLOAK,id,0));}
+        if(item.getBoolean("missileAllowed",false)){labels.add("瞄准投掷");actions.add(()->{scene.beginMissile(id);hide();});}
         if(item.getBoolean("bowAllowed",false)){labels.add("拉弓瞄准");actions.add(()->{scene.beginBow(id);hide();});}
         if(item.getBoolean("zapAllowed",false)){
             labels.add("瞄准施法");actions.add(()->{scene.beginZap(id,item.getString("zapAim","ENEMY"));hide();});

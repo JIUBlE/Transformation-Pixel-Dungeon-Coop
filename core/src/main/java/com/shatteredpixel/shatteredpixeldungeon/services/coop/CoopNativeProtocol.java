@@ -65,7 +65,7 @@ public final class CoopNativeProtocol {
                 "equipped",i.equipped,"equippedSlot",i.equippedSlot,"equipSlotMask",i.equipSlotMask,"unequipAllowed",i.unequipAllowed,
                 "dropAllowed",i.dropAllowed,"drinkAllowed",i.drinkAllowed,"targetScrollAllowed",i.targetScrollAllowed,
                 "upgradeTargetAllowed",i.upgradeTargetAllowed,"identifyTargetAllowed",i.identifyTargetAllowed,
-                "bowAllowed",i.bowAllowed,"cloakAllowed",i.cloakAllowed,"cloakActive",i.cloakActive,"cloakCharge",i.cloakCharge,"cloakMaxCharge",i.cloakMaxCharge,"zapAllowed",i.zapAllowed,"zapAim",i.zapAim,"wandChargesKnown",i.wandChargesKnown,"wandCharges",i.wandCharges,"wandMaxCharges",i.wandMaxCharges));
+                "bowAllowed",i.bowAllowed,"missileAllowed",i.missileAllowed,"missileDurability",i.missileDurability,"missileUseCost",i.missileUseCost,"cloakAllowed",i.cloakAllowed,"cloakActive",i.cloakActive,"cloakCharge",i.cloakCharge,"cloakMaxCharge",i.cloakMaxCharge,"zapAllowed",i.zapAllowed,"zapAim",i.zapAim,"wandChargesKnown",i.wandChargesKnown,"wandCharges",i.wandCharges,"wandMaxCharges",i.wandMaxCharges));
         for(CoopWorldJournal.HeapView h:f.visibleHeaps)heaps.addChild(object(
                 "cell",h.cell,"image",h.image,"type",h.type,"ashQuantity",h.ashQuantity,"goldQuantity",h.goldQuantity,"keyQuantity",h.keyQuantity,
                 "itemHandle",h.itemHandle,"itemQuantity",h.itemQuantity,"pickupSlotMask",h.pickupSlotMask));

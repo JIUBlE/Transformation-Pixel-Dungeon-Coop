@@ -657,6 +657,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.ZAP_WAND)return Dungeon.branch==0 && CoopWands.canZap(this,h,cell,quantity);
         if(kind==Kind.SHOOT_BOW)return Dungeon.branch==0 && CoopBows.canShoot(this,h,cell,quantity);
         if(kind==Kind.TOGGLE_CLOAK)return Dungeon.branch==0 && CoopCloaks.canToggle(this,h,cell);
+        if(kind==Kind.THROW_MISSILE)return Dungeon.branch==0&&CoopMissiles.canThrow(this,h,cell,quantity);
         if(kind==Kind.DRINK_POTION||kind==Kind.READ_TARGET_SCROLL)
             return Dungeon.branch==0 && CoopConsumables.canUse(this,h,kind,cell,quantity);
         if(kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM)
@@ -682,6 +683,7 @@ public final class CoopParty implements AutoCloseable {
         if (kind==Kind.ZAP_WAND)return CoopWands.zap(this,h,cell,quantity);
         if (kind==Kind.SHOOT_BOW)return CoopBows.shoot(this,h,cell,quantity);
         if (kind==Kind.TOGGLE_CLOAK)return CoopCloaks.toggle(this,h,cell);
+        if (kind==Kind.THROW_MISSILE)return CoopMissiles.throwItem(this,h,cell,quantity);
         if (kind==Kind.DRINK_POTION||kind==Kind.READ_TARGET_SCROLL)
             return CoopConsumables.execute(this,h,kind,cell,quantity);
         if (kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM)

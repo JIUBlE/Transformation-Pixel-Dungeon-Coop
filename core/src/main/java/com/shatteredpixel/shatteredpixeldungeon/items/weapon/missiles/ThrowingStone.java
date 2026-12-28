@@ -46,6 +46,7 @@ public class ThrowingStone extends MissileWeapon {
 	public float pickupDelay() {
 		return 0; //picked up instantly
 	}
+    @Override public float pickupDelay(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner){return 0f;}
 
 	@Override
 	public int max(int lvl) {

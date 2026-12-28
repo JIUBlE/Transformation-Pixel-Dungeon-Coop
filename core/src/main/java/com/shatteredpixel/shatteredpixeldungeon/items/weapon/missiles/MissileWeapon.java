@@ -32,6 +32,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -639,6 +641,7 @@ abstract public class MissileWeapon extends Weapon {
 	public int min() {
 		if (charExecution != null) return Math.max(0, min(charExecution.effectiveLevel));
 		if (hasNativeExecutionContext()) return Math.max(0, min(buffedLvl()));
+        Hero hero=effectOwner();
 		if (hero != null){
 			int ringBonus = benefitsFromSharpshooting()
 					? RingOfSharpshooting.levelDamageBonus(hero) : 0;
@@ -658,6 +661,7 @@ abstract public class MissileWeapon extends Weapon {
 	public int max() {
 		if (charExecution != null) return Math.max(0, max(charExecution.effectiveLevel));
 		if (hasNativeExecutionContext()) return Math.max(0, max(buffedLvl()));
+        Hero hero=effectOwner();
 		if (hero != null){
 			int ringBonus = benefitsFromSharpshooting()
 					? RingOfSharpshooting.levelDamageBonus(hero) : 0;
@@ -691,6 +695,7 @@ abstract public class MissileWeapon extends Weapon {
 		if (hasNativeExecutionContext()) return super.buffedLvl();
 		if (isCrystalExhausted()) return 0;
 		int level = parent != null && !hasCrystalEnchantment() ? parent.buffedLvl() : super.buffedLvl();
+        Hero hero=effectOwner();
 		if (hero != null && hero.hasTalent(Talent.LIGHT_BOX) && hero.buff(Talent.LightBox.class) != null) {
 			level += hero.pointsInTalent(Talent.LIGHT_BOX);
 		}
@@ -842,6 +847,84 @@ abstract public class MissileWeapon extends Weapon {
 			return super.throwPos(user, dst);
 		}
 	}
+
+    // Scoped executor while a real projectile is detached from its backpack.
+    private transient Hero coopThrowOwner;
+    @Override protected Hero effectOwner(){
+        return CoopParty.active()!=null&&coopThrowOwner!=null ? coopThrowOwner : super.effectOwner();
+    }
+
+    /** Simple native physical projectile families, not returning/effect-only or consumable magic. */
+    public boolean coopOrdinaryMissile(){
+        Class<?> type=getClass();
+        return type==ThrowingKnife.class||type==ThrowingStone.class||type==ThrowingSpike.class
+                ||type==Shuriken.class||type==Kunai.class||type==ThrowingSpear.class
+                ||type==Javelin.class||type==ThrowingClub.class||type==ThrowingHammer.class
+                ||type==Trident.class||type==FishingSpear.class;
+    }
+
+    /** Until party-wide upgraded-set rules are migrated, only ordinary base sets can be fired. */
+    public boolean coopThrowAllowed(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&party.ownerOf(this)==owner
+                &&owner.belongings.backpack.contains(this)&&!owner.belongings.lostInventory()
+                &&coopOrdinaryMissile()&&!spawnedForEffect&&quantity()>0&&whaleOwner()==0&&!isExtractionRaidLoot()
+                &&isIdentified()&&!cursed&&level()==0&&truelevel()==0&&enchantment==null&&augment!=Augment.MAGIC
+                &&owner.pointsInTalent(Talent.QIANFA_THROWING)==0&&owner.pointsInTalent(Talent.PHANTOM_SHOOTER)==0
+                &&owner.pointsInTalent(Talent.SHARED_ENCHANTMENT)==0
+                &&owner.belongings.getItem(TwinDemonEyes.class)==null
+                &&owner.buff(Ninja_Energy.Throw_Skill.class)==null;
+    }
+
+    public boolean coopCanThrow(Hero owner,int cell){
+        if(!coopThrowAllowed(owner)||!owner.isAlive()||WarCommander.protects(owner)
+                ||!Dungeon.level.insideMap(cell)||cell==owner.pos||owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
+        Char victim=Actor.findChar(cell);
+        if(victim!=null&&(!(victim instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)
+                ||!Actor.isHostile(owner,victim)||!victim.isAlive()||victim.invisible!=0||victim.rejectsAttackDelivery(owner)
+                ||WarCommander.protects(victim)||victim.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.class)!=null))return false;
+        if(victim==null&&(!Dungeon.level.passable[cell]||Dungeon.level.pit[cell]||Dungeon.level.traps.get(cell)!=null))return false;
+        return throwPos(owner,cell)==cell;
+    }
+
+    public boolean throwForCoop(Hero owner,int cell){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopCanThrow(owner,cell))return false;
+        Hero previousUser=curUser;
+        Item previousItem=curItem;
+        MissileWeapon projectile=null;
+        coopThrowOwner=owner;
+        try{
+            curUser=owner;curItem=this;
+            clearSharedEnchantment();
+            boolean occupied=Actor.findChar(cell)!=null;
+            owner.beginRangedAction();
+            float delay=castDelay(owner,cell)+TwoHandedGreatsword.extraActionDelay(owner);
+            Ballistica shot=new Ballistica(owner.pos,cell,Ballistica.WONT_STOP);
+            int dist=Math.min(256,shot.path.indexOf(cell));int[] edges=new int[Math.max(0,dist)*2];
+            for(int i=0;i<dist;i++){edges[2*i]=shot.path.get(i);edges[2*i+1]=shot.path.get(i+1);}
+            Item detached=detach(owner.belongings.backpack);
+            if(!(detached instanceof MissileWeapon))throw new IllegalStateException("Owned native missile could not detach");
+            projectile=(MissileWeapon)detached;
+            projectile.coopThrowOwner=owner;
+            if(!occupied)owner.spend(delay);
+            projectile.onThrow(cell);
+            if(occupied){
+                if(owner.buff(Talent.LethalMomentumTracker.class)!=null){
+                    owner.buff(Talent.LethalMomentumTracker.class).detach();
+                    delay=0f;
+                }
+                owner.spend(delay);
+            }
+            CoopParty.active().recordWandTrace(owner,edges,0xFFC6D2E8);
+            owner.next();
+            return true;
+        }finally{
+            if(projectile!=null)projectile.coopThrowOwner=null;
+            coopThrowOwner=null;
+            clearSharedEnchantment();
+            curUser=previousUser;curItem=previousItem;
+        }
+    }
 
 	@Override
 	public void cast(final Hero user, final int dst) {
@@ -1191,6 +1274,7 @@ abstract public class MissileWeapon extends Weapon {
 				&& Actor.findChar(cell) == null) {
 			RevealedArea a = Buff.affect(curUser, RevealedArea.class, 5 * curUser.pointsInTalent(Talent.SEER_SHOT));
 			a.depth = Dungeon.depth;
+            a.branch = Dungeon.branch;
 			a.pos = cell;
 			Buff.affect(curUser, Talent.SeerShotCooldown.class, 20f);
 		}
@@ -1199,6 +1283,7 @@ abstract public class MissileWeapon extends Weapon {
 	@Override
 	public int proc(Char attacker, Char defender, int damage) {
 		damage = procSharedEnchantment(attacker, defender, damage);
+        Hero hero=CoopParty.active()!=null&&attacker instanceof Hero?(Hero)attacker:Dungeon.hero;
 
 		if ((cursed || hasCurseEnchant()) && !cursedKnown){
 			GLog.n(Messages.get(this, "curse_discover"));
@@ -1207,7 +1292,7 @@ abstract public class MissileWeapon extends Weapon {
 		if (parent != null) parent.cursedKnown = true;
 
 		//instant ID with the right talent
-		if (attacker == Dungeon.hero && Dungeon.hero.pointsInTalent(Talent.HUNTING_INTUITION) == 2 && !((this instanceof Shuriken_Box.SmallShuriken)|| (this instanceof Tatteki.Tamaru) || (this instanceof SpiritBow.SpiritArrow))){
+		if (attacker == hero && hero!=null && hero.pointsInTalent(Talent.HUNTING_INTUITION) == 2 && !((this instanceof Shuriken_Box.SmallShuriken)|| (this instanceof Tatteki.Tamaru) || (this instanceof SpiritBow.SpiritArrow))){
 			usesLeftToID = Math.min(usesLeftToID, 0);
 			availableUsesToID =  Math.max(usesLeftToID, 0);
 		}
@@ -1220,7 +1305,7 @@ abstract public class MissileWeapon extends Weapon {
 			parent.usesLeftToID -= diff;
 			parent.availableUsesToID -= diff;
 			if (usesLeftToID <= 0) {
-				if (ShardOfOblivion.passiveIDDisabled()){
+				if (ShardOfOblivion.passiveIDDisabled(hero)){
 					parent.setIDReady();
 				} else {
 					parent.identify();
@@ -1228,7 +1313,7 @@ abstract public class MissileWeapon extends Weapon {
 			}
 		}
 
-		if (!isIdentified() && ShardOfOblivion.passiveIDDisabled()){
+		if (!isIdentified() && ShardOfOblivion.passiveIDDisabled(hero)){
 			Buff.prolong(curUser, ShardOfOblivion.ThrownUseTracker.class, 50f);
 		}
 		if(attacker == hero && hero.pointsInTalent(Talent.SURPRISE_THROW)>0 && ((Hero) attacker).justMoved){
@@ -1325,7 +1410,8 @@ abstract public class MissileWeapon extends Weapon {
 			return WarVictory.attackDelay(user, delay);
 		} else {
 			//忍者技能
-			if(user instanceof Hero && hero.buff(Ninja_Energy.Throw_Skill.class)!=null && Dungeon.level.water[user.pos]){
+			Hero hero=CoopParty.active()!=null&&user instanceof Hero?(Hero)user:Dungeon.hero;
+            if(user instanceof Hero && hero!=null && hero.buff(Ninja_Energy.Throw_Skill.class)!=null && Dungeon.level.water[user.pos]){
 				if(hero.buff(Ninja_Energy.Gas_Storage.class)!=null){
 					Ninja_Energy.Gas_Storage gas_storage=hero.buff(Ninja_Energy.Gas_Storage.class);
 					for(Blob blob:gas_storage.blobs.values()){
@@ -1447,10 +1533,11 @@ abstract public class MissileWeapon extends Weapon {
 
 	public float durabilityPerUse( int level ){
 		float usages = baseUses * (float)(Math.pow(2f, level));
+        Hero owner=effectOwner();
 
 		//+50%/75% durability
-		if (Dungeon.hero != null && Dungeon.hero.hasTalent(Talent.DURABLE_PROJECTILES)){
-			usages *= 1f + (1+Dungeon.hero.pointsInTalent(Talent.DURABLE_PROJECTILES))/4f;
+		if (owner != null && owner.hasTalent(Talent.DURABLE_PROJECTILES)){
+			usages *= 1f + (1+owner.pointsInTalent(Talent.DURABLE_PROJECTILES))/4f;
 		}
 		if (holster) {
 			usages *= MagicalHolster.HOLSTER_DURABILITY_FACTOR;
@@ -1459,8 +1546,8 @@ abstract public class MissileWeapon extends Weapon {
 		//+50% durability on speed aug, -33% durability on damage aug
 		usages /= augment.delayFactor(1f);
 
-		if (Dungeon.hero != null && benefitsFromSharpshooting()) {
-			usages *= RingOfSharpshooting.durabilityMultiplier(Dungeon.hero);
+		if (owner != null && benefitsFromSharpshooting()) {
+			usages *= RingOfSharpshooting.durabilityMultiplier(owner);
 		}
 
 		//at 100 uses, items just last forever.

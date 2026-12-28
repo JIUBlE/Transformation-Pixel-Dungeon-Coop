@@ -72,7 +72,7 @@ tasks.register('runCoopNativeServer', JavaExec) {
 }
 
 // Repeat native network and projection checks on the developer's local Gradle environment.
-['CoopNativeNetworkSmoke':'services.coop', 'CoopNativeProjectionSmoke':'scenes', 'CoopWandNetworkSmoke':'services.coop', 'CoopWandSupportNetworkSmoke':'services.coop', 'CoopWandFireNetworkSmoke':'services.coop', 'CoopWandBlastNetworkSmoke':'services.coop', 'CoopWandRegrowthNetworkSmoke':'services.coop', 'CoopHuntressNetworkSmoke':'services.coop', 'CoopRogueNetworkSmoke':'services.coop'].each { smoke, pkg ->
+['CoopNativeNetworkSmoke':'services.coop', 'CoopNativeProjectionSmoke':'scenes', 'CoopWandNetworkSmoke':'services.coop', 'CoopWandSupportNetworkSmoke':'services.coop', 'CoopWandFireNetworkSmoke':'services.coop', 'CoopWandBlastNetworkSmoke':'services.coop', 'CoopWandRegrowthNetworkSmoke':'services.coop', 'CoopHuntressNetworkSmoke':'services.coop', 'CoopRogueNetworkSmoke':'services.coop', 'CoopMissileNetworkSmoke':'services.coop'].each { smoke, pkg ->
     tasks.register("run${smoke}", JavaExec) {
         group = 'verification'
         dependsOn testClasses
@@ -212,6 +212,46 @@ tasks.register('runCoopRogueSmoke') {
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke'
+                    workingDir = rootProject.projectDir
+                    args phase, room.absolutePath
+                    systemProperty 'file.encoding', 'UTF-8'
+                }
+            }
+        } finally {
+            delete room
+        }
+    }
+}
+
+// Ordinary physical projectile authority, transfer and fresh-process restoration.
+tasks.register('runCoopMissileSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            [false, true].each { stones ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopMissileSmoke'
+                    workingDir = rootProject.projectDir
+                    args(stones ? [slot, 'stones'] : [slot])
+                    systemProperty 'file.encoding', 'UTF-8'
+                }
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopMissileFamiliesSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
+        def room = java.nio.file.Files.createTempDirectory('tpd-missile-persistence-').toFile()
+        try {
+            ['write','read'].each { phase ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopMissilePersistenceSmoke'
                     workingDir = rootProject.projectDir
                     args phase, room.absolutePath
                     systemProperty 'file.encoding', 'UTF-8'

@@ -258,9 +258,9 @@ public class Item implements Bundlable {
             doDrop(owner);
             return !owner.belongings.backpack.contains(this);
         }
-        Item part=split(amount);
+        Item part=this instanceof MissileWeapon?((MissileWeapon)this).splitForTransfer(amount):split(amount);
         if(part==null)return false;
-        part.onDetach();
+        if(!(this instanceof MissileWeapon))part.onDetach();
         AgentMinRewardTracker.onDrop(part,owner.pos);
         Heap heap=Dungeon.level.drop(part,owner.pos);
         if(heap.sprite!=null)heap.sprite.drop(owner.pos);
