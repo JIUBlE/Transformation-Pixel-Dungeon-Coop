@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Bones;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -277,6 +278,7 @@ public class CityBossLevel extends Level {
 	//returns a random pedestal that doesn't already have a summon inbound on it
 	public int getSummoningPos(){
 		Mob king = getKing();
+		if (king == null) return -1;
 		HashSet<DwarfKing.Summoning> summons = king.buffs(DwarfKing.Summoning.class);
 		ArrayList<Integer> positions = new ArrayList<>();
 		for (int pedestal : pedestals) {
@@ -357,8 +359,62 @@ public class CityBossLevel extends Level {
 		return super.invalidHeroPos(tile);
 	}
 
-	@Override
-	public void occupyCell( Char ch ) {
+    public boolean coopArenaCell(int cell) {
+        if (!insideMap(cell)) return false;
+        int x=cell%width(),y=cell/width();
+        return x>arena.left&&x<arena.right-1&&y>arena.top&&y<arena.bottom-1;
+    }
+
+    private boolean coopCanSeal(Char instigator) {
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(instigator)||party.incapacitated(instigator)||locked
+                ||map[bottomDoor]==Terrain.LOCKED_DOOR||map[topDoor]!=Terrain.LOCKED_DOOR)return false;
+        for(Hero member:party.heroes())
+            if(!party.lost(member)&&(party.incapacitated(member)||!coopArenaCell(member.pos)))return false;
+        return true;
+    }
+
+    /** Nearest legal native arena cell; no overlapping or teleporting a downed member. */
+    public int coopFreeArenaCell(int preferred,Char moving) {
+        int best=-1;float distance=Float.POSITIVE_INFINITY;
+        for(int cell=0;cell<length();cell++)if(coopArenaCell(cell)&&passable[cell]&&!pit[cell]
+                &&traps.get(cell)==null&&(Actor.findChar(cell)==null||Actor.findChar(cell)==moving)
+                &&(!Char.hasProp(moving,Char.Property.LARGE)||openSpace[cell])){
+            float d=trueDistance(preferred,cell);
+            if(d<distance){best=cell;distance=d;}
+        }
+        return best;
+    }
+
+    public void coopRegisterSubject(Mob mob,int cell,float delay) {
+        if(CoopParty.active()==null||Dungeon.level!=this||!insideMap(cell)||!passable[cell]
+                ||pit[cell]||Actor.findChar(cell)!=null)throw new IllegalStateException("Invalid native dwarf subject spawn");
+        mob.pos=cell;mobs.add(mob);Actor.addDelayed(mob,delay);
+    }
+
+    private void coopSeal(Char instigator) {
+        if(!coopCanSeal(instigator))return;
+        DwarfKing boss=new DwarfKing();boss.state=boss.WANDERING;
+        int spawn=coopFreeArenaCell(throne,boss);
+        if(spawn<0)throw new IllegalStateException("No Dwarf King arena spawn");
+        super.seal();
+        Statistics.qualifiedForBossChallengeBadge=true;
+        set(bottomDoor,Terrain.LOCKED_DOOR);
+        Heap heap=heaps.get(bottomDoor);
+        if(heap!=null){for(Item item:new ArrayList<>(heap.items))drop(item,bottomDoor-width());heap.destroy();}
+        coopRegisterSubject(boss,spawn,1f);
+        boss.beckon(instigator.pos);
+        CoopParty.active().refreshVision();
+        boss.notice();
+        CoopParty.active().inputs().invalidateWorldInput();
+    }
+
+    @Override
+    public void occupyCell( Char ch ) {
+        if(CoopParty.active()!=null){
+            if(coopCanSeal(ch))coopSeal(ch);
+            super.occupyCell(ch);return;
+        }
 		if (map[bottomDoor] != Terrain.LOCKED_DOOR && map[topDoor] == Terrain.LOCKED_DOOR
 				&& ch.pos < bottomDoor && ch == Dungeon.hero) {
 			seal();
@@ -369,6 +425,7 @@ public class CityBossLevel extends Level {
 
 	@Override
 	public void seal() {
+        if(CoopParty.active()!=null){for(Hero h:CoopParty.active().heroes())if(coopCanSeal(h)){coopSeal(h);break;}return;}
 		super.seal();
 		Statistics.qualifiedForBossChallengeBadge = true;
 
@@ -411,6 +468,7 @@ public class CityBossLevel extends Level {
 
 	@Override
 	public void reseal() {
+        if(CoopParty.active()!=null)return; // optional single-player return challenge is not enabled in coop
 		super.reseal();
 		int doorPos = pointToCell(new Point(arena.left + arena.width()/2, arena.bottom));
 		Mob.holdAllies(this, doorPos);
@@ -450,6 +508,16 @@ public class CityBossLevel extends Level {
 
 	@Override
 	public void unseal() {
+        if(CoopParty.active()!=null){
+            if(!locked)return;
+            super.unseal();set(bottomDoor,Terrain.DOOR);set(topDoor,Terrain.DOOR);
+            spawnShop();
+            ShopBoss npc=new ShopBoss();
+            int cell=coopFreeArenaCell(throne,npc);
+            if(cell>=0)coopRegisterSubject(npc,cell,1);
+            CoopParty.active().refreshVision();CoopParty.active().inputs().invalidateWorldInput();
+            return;
+        }
 		super.unseal();
 
 		set( bottomDoor, Terrain.DOOR );
@@ -494,6 +562,7 @@ public class CityBossLevel extends Level {
 	}
 
 	public void reunseal() {
+        if(CoopParty.active()!=null){super.reunseal();set(bottomDoor,Terrain.DOOR);set(topDoor,Terrain.DOOR);CoopParty.active().refreshVision();return;}
 		super.reunseal();
 
 		set( bottomDoor, Terrain.DOOR );
