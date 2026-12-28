@@ -192,6 +192,8 @@ dependencies {
 tasks.register('writeCoopGraphicsClasspath') {
     group = 'verification'
     dependsOn testClasses
+    // Resolve project runtime artifacts as task dependencies, not just path strings.
+    dependsOn sourceSets.test.runtimeClasspath
     def cpFile=layout.buildDirectory.file('coop-graphics/classpath.txt')
     outputs.file(cpFile)
     doLast {
