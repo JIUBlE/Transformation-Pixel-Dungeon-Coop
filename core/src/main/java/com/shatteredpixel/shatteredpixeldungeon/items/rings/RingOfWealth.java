@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CounterBuff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
@@ -151,8 +152,9 @@ public class RingOfWealth extends Ring {
 						equipBonus += Math.min(w.buffedLvl(), 2);
 					}
 				}
-                if(target.buffs(Wealth.class).size()>1 && hero.hasTalent(Talent.RING_BOND) && hero.heroClass != HeroClass.PRINCESS){
-                    equipBonus += hero.pointsInTalent(Talent.RING_BOND);
+                Hero owner=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null&&target instanceof Hero?(Hero)target:hero;
+                if(target.buffs(Wealth.class).size()>1 && owner.hasTalent(Talent.RING_BOND) && owner.heroClass != HeroClass.PRINCESS){
+                    equipBonus += owner.pointsInTalent(Talent.RING_BOND);
                 }
 				Item i;
 				do {

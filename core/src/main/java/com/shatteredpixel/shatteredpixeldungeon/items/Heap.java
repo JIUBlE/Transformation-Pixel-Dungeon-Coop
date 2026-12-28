@@ -88,27 +88,28 @@ public class Heap implements Bundlable {
 	public LinkedList<Item> items = new LinkedList<>();
 	
 	public void open( Hero hero ) {
+        boolean coop=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null;
 		switch (type) {
 		case TOMB:
 			Wraith.spawnAround( hero.pos );
 			break;
 		case REMAINS:
 		case SKELETON:
-			CellEmitter.center( pos ).start(Speck.factory(Speck.RATTLE), 0.1f, 3);
+			if(!coop) CellEmitter.center( pos ).start(Speck.factory(Speck.RATTLE), 0.1f, 3);
 			break;
 		default:
 		}
 		
 		if (haunted){
 			if (Wraith.spawnAt( pos ) == null) {
-				hero.sprite.emitter().burst( ShadowParticle.CURSE, 6 );
+				if(!coop) hero.sprite.emitter().burst( ShadowParticle.CURSE, 6 );
 				hero.damage( hero.HP / 2, this , DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
-				if (!hero.isAlive()){
+				if (!coop && !hero.isAlive()){
 					Dungeon.fail(Wraith.class);
 					GLog.n( Messages.capitalize(Messages.get(Char.class, "kill", Messages.get(Wraith.class, "name"))));
 				}
 			}
-			Sample.INSTANCE.play( Assets.Sounds.CURSED );
+			if(!coop) Sample.INSTANCE.play( Assets.Sounds.CURSED );
 		}
 
 		type = Type.HEAP;
@@ -117,8 +118,10 @@ public class Heap implements Bundlable {
 			items.addAll(0, bonus);
 			RingOfWealth.showFlareForBonusDrop(sprite);
 		}
-		sprite.link();
-		sprite.drop();
+		if(!coop){
+			sprite.link();
+			sprite.drop();
+		}
 	}
 	
 	public Heap setHauntedIfCursed(){

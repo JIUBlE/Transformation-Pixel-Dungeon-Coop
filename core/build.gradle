@@ -693,3 +693,12 @@ tasks.register('runCoopDartSearchSmoke', JavaExec) {
     workingDir=rootProject.projectDir
     systemProperty 'file.encoding','UTF-8'
 }
+
+tasks.register('runCoopContainerSmoke', JavaExec) {
+    group='verification'
+    dependsOn testClasses
+    classpath=sourceSets.test.runtimeClasspath
+    mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopContainerSmoke'
+    workingDir=rootProject.projectDir
+    systemProperty 'file.encoding','UTF-8'
+}

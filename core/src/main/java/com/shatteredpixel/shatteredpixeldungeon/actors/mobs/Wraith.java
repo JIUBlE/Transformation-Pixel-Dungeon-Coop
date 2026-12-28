@@ -30,6 +30,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -103,7 +104,8 @@ public class Wraith extends Mob {
 	}
 	@Override
 	public int attackProc( Char enemy, int damage , DamageTag... damageTags) {
-		if(hero.pointsNegative(Talent.HUNGRY_GHOST)==2 && enemy instanceof Hero && enemy.buff(Hunger.class)!=null){
+        Hero owner=CoopParty.active()!=null&&enemy instanceof Hero?(Hero)enemy:hero;
+		if(owner.pointsNegative(Talent.HUNGRY_GHOST)==2 && enemy instanceof Hero && enemy.buff(Hunger.class)!=null){
 			enemy.buff(Hunger.class).affectHunger(-5f);
 		}
 		return super.attackProc(enemy, damage, damageTags);
@@ -201,6 +203,12 @@ public class Wraith extends Mob {
 			w.pos = pos;
 			w.state = w.HUNTING;
 			WarOwned.inherit(w, sourceParent);
+            if(CoopParty.active()!=null){
+                Dungeon.level.mobs.add(w);
+                Actor.addDelayed(w,SPAWN_DELAY);
+                Dungeon.level.occupyCell(w);
+                return w;
+            }
 			GameScene.add( w, SPAWN_DELAY );
 			Dungeon.level.occupyCell(w);
 

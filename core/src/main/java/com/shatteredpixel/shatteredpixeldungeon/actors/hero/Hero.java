@@ -1850,7 +1850,7 @@ public class Hero extends Char {
     public void queueCoopUtility(Kind kind, int cell, int quantity) {
         CoopParty party = CoopParty.active();
         if (party == null || !party.contains(this) || sprite != null
-                || (kind != Kind.SEARCH && kind != Kind.PICKUP_GOLD && kind != Kind.PICKUP_KEY && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.THROW_MISSILE && kind != Kind.WEAPON_ABILITY && kind != Kind.INTERACT_BOSS && !kind.clericSpell()))
+                || (kind != Kind.OPEN_CHEST && kind != Kind.SEARCH && kind != Kind.PICKUP_GOLD && kind != Kind.PICKUP_KEY && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.THROW_MISSILE && kind != Kind.WEAPON_ABILITY && kind != Kind.INTERACT_BOSS && !kind.clericSpell()))
             throw new IllegalStateException("Invalid cooperative utility");
         curAction = lastAction = null;
         coopUtility = kind; coopUtilityCell = cell; coopUtilityQuantity=quantity;
@@ -1863,6 +1863,14 @@ public class Hero extends Char {
         long before = actionSpendCount();
         completeKeyUnlock(cell);
         return actionSpendCount() != before;
+    }
+    public boolean finishCoopOpenChest(int cell) {
+        CoopParty party=CoopParty.active();
+        if(party==null||sprite!=null||!Actor.isCurrentActor(this)
+                ||!party.canUtility(this,Kind.OPEN_CHEST,cell))return false;
+        long before=actionSpendCount();
+        completeChestOpen(cell);
+        return actionSpendCount()!=before;
     }
     public void queueCoopCommerce(boolean pickup, com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper shop) {
         CoopParty party = CoopParty.active();
@@ -4285,6 +4293,55 @@ public class Hero extends Char {
 
 	}
 
+	/** Shared native chest completion for graphics callback and authoritative action. */
+	private void completeChestOpen(int cell) {
+		Heap heap = Dungeon.level.heaps.get(cell);
+		if(heap == null) return;
+
+		SkeletonKey.keyRecharge skele = buff(SkeletonKey.keyRecharge.class);
+		SkeletonKey.KeyReplacementTracker keyUseTrack = buff(SkeletonKey.KeyReplacementTracker.class);
+
+		if (skele != null && skele.isCursed()
+				&& (heap.type == Type.LOCKED_CHEST || heap.type == Type.CRYSTAL_CHEST)
+				&& Random.Int(6) != 0){
+			AgentMinRewardTracker.onLockedChestInteraction(false, heap.pos);
+			GLog.n(Messages.get(this, "key_distracted"));
+			spend(2*Key.TIME_TO_UNLOCK);
+			Buff.affect(this, Hunger.class).affectHunger(-4);
+		} else if (Dungeon.level.distance(pos, heap.pos) <= 1){
+			boolean hasKey = true;
+			if (heap.type == Type.SKELETON || heap.type == Type.REMAINS) {
+				Sample.INSTANCE.play( Assets.Sounds.BONES );
+			} else if (heap.type == Type.LOCKED_CHEST){
+				hasKey = Notes.remove(new GoldenKey(Dungeon.depth));
+				if (!hasKey && isLegacyTowerSecretChest(heap, heap.pos)) {
+					int legacyDepth = TowerLevel.legacyContentDepthForFloor(Dungeon.depth);
+					if (legacyDepth != Dungeon.depth) {
+						hasKey = Notes.remove(new GoldenKey(legacyDepth));
+					}
+				}
+				if (hasKey && keyUseTrack != null){
+					keyUseTrack.processGoldLockOpened();
+				}
+			} else if (heap.type == Type.CRYSTAL_CHEST){
+				hasKey = Notes.remove(new CrystalKey(Dungeon.depth));
+				if (hasKey && keyUseTrack != null){
+					keyUseTrack.processCrystalLockOpened();
+				}
+			}
+
+			if (hasKey) {
+				if (heap.type == Type.LOCKED_CHEST || heap.type == Type.CRYSTAL_CHEST) {
+					AgentMinRewardTracker.onLockedChestInteraction(true, heap.pos);
+				}
+				GameScene.updateKeyDisplay();
+				heap.open(this);
+				spend(Key.TIME_TO_UNLOCK);
+			}
+		}
+
+	}
+
 	@Override
 	public void onOperateComplete() {
 		if (WarCommander.protects(this)) {
@@ -4298,51 +4355,7 @@ public class Hero extends Char {
 			completeKeyUnlock(((HeroAction.Unlock)curAction).dst);
 
 		} else if (curAction instanceof HeroAction.OpenChest) {
-			
-			Heap heap = Dungeon.level.heaps.get( ((HeroAction.OpenChest)curAction).dst );
-
-			SkeletonKey.keyRecharge skele = buff(SkeletonKey.keyRecharge.class);
-			SkeletonKey.KeyReplacementTracker keyUseTrack = buff(SkeletonKey.KeyReplacementTracker.class);
-
-			if (skele != null && skele.isCursed()
-					&& (heap.type == Type.LOCKED_CHEST || heap.type == Type.CRYSTAL_CHEST)
-					&& Random.Int(6) != 0){
-				AgentMinRewardTracker.onLockedChestInteraction(false, heap.pos);
-				GLog.n(Messages.get(this, "key_distracted"));
-				spend(2*Key.TIME_TO_UNLOCK);
-				Buff.affect(this, Hunger.class).affectHunger(-4);
-			} else if (Dungeon.level.distance(pos, heap.pos) <= 1){
-				boolean hasKey = true;
-				if (heap.type == Type.SKELETON || heap.type == Type.REMAINS) {
-					Sample.INSTANCE.play( Assets.Sounds.BONES );
-				} else if (heap.type == Type.LOCKED_CHEST){
-					hasKey = Notes.remove(new GoldenKey(Dungeon.depth));
-					if (!hasKey && isLegacyTowerSecretChest(heap, heap.pos)) {
-						int legacyDepth = TowerLevel.legacyContentDepthForFloor(Dungeon.depth);
-						if (legacyDepth != Dungeon.depth) {
-							hasKey = Notes.remove(new GoldenKey(legacyDepth));
-						}
-					}
-					if (hasKey && keyUseTrack != null){
-						keyUseTrack.processGoldLockOpened();
-					}
-				} else if (heap.type == Type.CRYSTAL_CHEST){
-					hasKey = Notes.remove(new CrystalKey(Dungeon.depth));
-					if (hasKey && keyUseTrack != null){
-						keyUseTrack.processCrystalLockOpened();
-					}
-				}
-
-				if (hasKey) {
-					if (heap.type == Type.LOCKED_CHEST || heap.type == Type.CRYSTAL_CHEST) {
-						AgentMinRewardTracker.onLockedChestInteraction(true, heap.pos);
-					}
-					GameScene.updateKeyDisplay();
-					heap.open(this);
-					spend(Key.TIME_TO_UNLOCK);
-				}
-			}
-
+			completeChestOpen(((HeroAction.OpenChest)curAction).dst);
 		}
 		curAction = null;
 

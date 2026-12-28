@@ -173,7 +173,15 @@ public final class CoopWorldJournal {
         private HeapView(Heap heap,CoopParty party) {
             cell = heap.pos; type = heap.type.name();
             Item top = heap.peek();
-            image = heap.type == Heap.Type.HEAP && top != null ? top.image : -1;
+            switch(heap.type){
+                case CHEST:image=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.CHEST;break;
+                case LOCKED_CHEST:image=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.LOCKED_CHEST;break;
+                case CRYSTAL_CHEST:image=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.CRYSTAL_CHEST;break;
+                case TOMB:image=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.TOMB;break;
+                case SKELETON:image=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.BONES;break;
+                case REMAINS:image=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.REMAINS_CHEST;break;
+                default:image=heap.type==Heap.Type.HEAP&&top!=null?top.image:0;
+            }
             itemHandle=heap.type==Heap.Type.HEAP&&top!=null?party.itemAccess().groundHandle(top,heap.pos):-1;
             itemQuantity=itemHandle>0?top.quantity():0;
             int pickupMask=0;

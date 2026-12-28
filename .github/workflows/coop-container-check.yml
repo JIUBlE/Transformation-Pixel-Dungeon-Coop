@@ -1,0 +1,25 @@
+name: Native container authority and graphical regression
+on:
+  push:
+    branches: [coop/ci-containers]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mechanics:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Native container and independent clock regressions
+        run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopContainerSmoke :core:runCoopDartSearchSmoke --no-problems-report --console=plain --no-daemon
+      - name: Build and run independent graphical seats
+        run: bash ./gradlew :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Real GL journey
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --journey --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt

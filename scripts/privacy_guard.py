@@ -28,6 +28,7 @@ ENCODING_TEST = (
 PUBLIC_COOP_PATHS = frozenset({
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopResourceBudgetSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopDartSearchSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopContainerSmoke.java",
     "desktop/src/test/java/com/shatteredpixel/shatteredpixeldungeon/desktop/CoopGraphicalSeatSmoke.java",
     "desktop/src/test/java/com/shatteredpixel/shatteredpixeldungeon/desktop/CoopGraphicalJourneySmoke.java",
     "desktop/src/test/java/com/shatteredpixel/shatteredpixeldungeon/desktop/CoopSoloSaveSmoke.java",

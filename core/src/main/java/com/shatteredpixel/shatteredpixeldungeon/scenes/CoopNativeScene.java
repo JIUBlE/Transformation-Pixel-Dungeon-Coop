@@ -284,6 +284,7 @@ public final class CoopNativeScene extends PixelScene {
         switch(kind){
             case "EAT_RATION":return "进食";
             case "SEARCH":return "搜索";
+            case "OPEN_CHEST":return "开箱";
             case "EQUIP_ITEM":case "UNEQUIP_ITEM":return "换装";
             case "DRINK_POTION":return "饮药";
             case "READ_TARGET_SCROLL":return "读卷";
@@ -512,6 +513,9 @@ public final class CoopNativeScene extends PixelScene {
             }
         }
         if(near(my,cell,w)&&(t==Terrain.LOCKED_DOOR||t==Terrain.CRYSTAL_DOOR||t==Terrain.LOCKED_EXIT||t==Terrain.HERO_LKD_DR)){send(Kind.UNLOCK,cell,0);return;}
+        if(near(my,cell,w))for(JsonValue heap:shown.get("heaps"))if(heap.getInt("cell")==cell&&container(heap)){
+            openChest(heap);return;
+        }
         if(near(my,cell,w)&&stair(t)){transitionMenu(cell,false);return;}
         if(near(my,cell,w)){send(Kind.CELL,cell,0);return;}
         if("EXPLORATION".equals(shown.getString("mode"))&&t>=0&&pending<0){goal=cell;advancePath();}
@@ -565,13 +569,27 @@ public final class CoopNativeScene extends PixelScene {
     private void pickup(){
         JsonValue me=self();if(me==null)return;
         for(JsonValue heap:shown.get("heaps"))if(heap.getInt("cell")==me.getInt("cell")){
-            if(heap.getInt("ashQuantity")>0)send(Kind.PICKUP_ASH,-1,0);
+            if(container(heap))openChest(heap);
+            else if(heap.getInt("ashQuantity")>0)send(Kind.PICKUP_ASH,-1,0);
             else if(heap.getInt("goldQuantity")>0)send(Kind.PICKUP_GOLD,-1,0);
             else if(heap.getInt("keyQuantity")>0)send(Kind.PICKUP_KEY,-1,0);
             else if(heap.getInt("itemHandle")>0)send(Kind.PICKUP_ITEM,heap.getInt("itemHandle"),0);
             return;
         }
         notice="这里没有可拾取物品";
+    }
+    private static boolean container(JsonValue heap){
+        String type=heap.getString("type");
+        return "CHEST".equals(type)||"LOCKED_CHEST".equals(type)||"CRYSTAL_CHEST".equals(type)
+                ||"TOMB".equals(type)||"SKELETON".equals(type)||"REMAINS".equals(type);
+    }
+    private void openChest(JsonValue heap){
+        String type=heap.getString("type");
+        if(("LOCKED_CHEST".equals(type)&&shown.getInt("goldenKeys")==0)
+                ||("CRYSTAL_CHEST".equals(type)&&shown.getInt("crystalKeys")==0)){
+            notice="需要对应的团队钥匙";return;
+        }
+        send(Kind.OPEN_CHEST,heap.getInt("cell"),0);
     }
     private void partyMenu(){
         JsonValue teammate=player(shown,1-session.slot);
