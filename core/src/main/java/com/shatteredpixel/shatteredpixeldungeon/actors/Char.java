@@ -1755,7 +1755,12 @@ public abstract class Char extends Actor {
 			for (LifeLink link : links){
 				Char ch = (Char)Actor.findById(link.object);
 				if (ch != null) {
-					ch.damage(dmg, link, DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
+					CoopParty coop=CoopParty.active();
+                    if(coop!=null){
+                        final int linkDamage=dmg;
+                        coop.combatStats().withLinkedEffect(this,src,ch,link,
+                                ()->ch.damage(linkDamage,link,DamageTag.PHYSICAL,DamageTag.NO_ARMOR));
+                    }else ch.damage(dmg, link, DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
 					if (!ch.isAlive()) {
 						link.detach();
 						if (ch == Dungeon.hero){
