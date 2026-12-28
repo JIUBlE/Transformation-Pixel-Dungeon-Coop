@@ -106,12 +106,16 @@ public final class CoopHuntressBossSmoke {
         // Put the secondary hero in a legal visible corridor near the actual boss.
         positionForGale(r,b,h);
         boolean targeted=false;
-        for(int i=0;b.galeState()!=HuntressBoss.GaleState.AIMED;i++){
-            check(i<600,"natural native gale aim, "+b.galeState());
+        // A legitimate short warning can be unable to fit two targets. Let
+        // it resolve naturally and seek a later valid two-character corridor.
+        for(int i=0;b.galeState()!=HuntressBoss.GaleState.AIMED||legalRay(r,b).length<2;i++){
+            check(i<1200,"natural native gale aim, "+b.galeState());
+            if(b.galeState()==HuntressBoss.GaleState.AIMED)
+                check(b.coopGaleWarningCells().length>0,"actual co-op aim cannot be an empty ray");
             // A sniper can seek cover and break LOS. Keep the scripted target
             // looking for a real visible corridor, rather than waiting forever
             // behind the same cover. The boss's native cadence still runs.
-            if(i%8==0&&b.galeState()==HuntressBoss.GaleState.READY){
+            if(b.galeState()==HuntressBoss.GaleState.READY){
                 boolean[] visible=new boolean[r.floor.length()];
                 r.floor.updateFieldOfView(b,visible);
                 if(!visible[h[1].pos]||r.floor.distance(b.pos,h[1].pos)<2)positionForGale(r,b,h);
@@ -123,11 +127,13 @@ public final class CoopHuntressBossSmoke {
         hud(r,b);
         System.out.println("PASS natural Huntress AI targets second hero and aims original gale");
     }
+    static int[] legalRay(CoopGeneratedRun r,HuntressBoss b){
+        return Arrays.stream(b.coopGaleWarningCells()).filter(c->r.floor.insideMap(c)&&floor(r).coopSealedCombatCell(c)&&r.floor.passable[c]&&!r.floor.pit[c]&&
+                (Actor.findChar(c)==null||r.party.contains(Actor.findChar(c)))).toArray();
+    }
     static void fire(CoopGeneratedRun r){
         HuntressBoss b=boss(r);Hero[] h=r.party.heroes();
-        int[] ray=b.coopGaleWarningCells();
-        int[] cells=Arrays.stream(ray).filter(c->r.floor.insideMap(c)&&floor(r).coopSealedCombatCell(c)&&r.floor.passable[c]&&!r.floor.pit[c]&&
-                (Actor.findChar(c)==null||r.party.contains(Actor.findChar(c)))).toArray();
+        int[] cells=legalRay(r,b);
         check(cells.length>=2,"two legal gale ray cells");
         int a=cells[0],d=cells[1];
         if(h[1].pos==a){a=cells[1];d=cells[0];}

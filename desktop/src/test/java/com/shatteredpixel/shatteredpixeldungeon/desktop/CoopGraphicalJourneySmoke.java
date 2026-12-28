@@ -403,7 +403,16 @@ public final class CoopGraphicalJourneySmoke {
                     complete=true;return;
                 }
                 if(actReady(s,f)){
-                    if(arrivedMove<0){arrivedMove=safeStep(f,slot);tap.invoke(s,arrivedMove);}
+                    if(arrivedMove<0){
+                        // The earlier D1 seat helper allowed only four terrain
+                        // types; D2 can spawn in water/empty-special rooms.
+                        Routes route=new Routes(f,slot,Collections.emptySet(),false);
+                        for(int c=0;c<route.distance.length;c++)if(route.distance[c]==1&&visible(f,c)&&!stair(route.terrain[c])){
+                            arrivedMove=c;break;
+                        }
+                        check(arrivedMove>=0,"D2 has a visible nonhazardous adjacent native step: "+Arrays.toString(route.terrain));
+                        tap.invoke(s,arrivedMove);
+                    }
                     else if(hero(f,slot).getInt("cell")!=arrival[slot])gesture(button(s,"等待"),"onClick");
                 }
             }

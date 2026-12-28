@@ -1503,6 +1503,13 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 		refreshGaleFieldOfView();
 		for (Char candidate : Actor.chars()) {
 			if (isEligibleGaleTarget(candidate)) {
+                // Shadow casting may see around an edge that blocks the actual
+                // projectile. Never telegraph a co-op gale with no reachable
+                // target/ray; solo targeting is intentionally unchanged.
+                if (coop()) {
+                    Ballistica ray = new Ballistica(pos, candidate.pos, Ballistica.STOP_SOLID);
+                    if (ray.dist < 1 || !ray.subPath(1, ray.dist).contains(candidate.pos)) continue;
+                }
 				targets.add(candidate);
 			}
 		}
