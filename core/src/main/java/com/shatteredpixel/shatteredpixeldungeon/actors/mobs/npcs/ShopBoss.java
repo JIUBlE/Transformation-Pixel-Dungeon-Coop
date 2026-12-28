@@ -7,6 +7,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
@@ -49,6 +50,11 @@ public class ShopBoss extends NPC {
     }
     @Override
     public boolean interact(Char c) {
+        if(CoopParty.active()!=null){
+            // The optional single-player reseal challenge is deliberately unavailable.
+            if(CoopParty.active().contains(c))yell(Messages.get(this,"hello",Messages.titleCase(c.name())));
+            return true;
+        }
         sprite.turnTo( pos, hero.pos );
         if (c != hero) return true;
         if (hero.belongings.getItem(Amulet.class) == null) {
