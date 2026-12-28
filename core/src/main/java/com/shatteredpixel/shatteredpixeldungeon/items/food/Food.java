@@ -83,24 +83,39 @@ public class Food extends Item {
 		if (action.equals( AC_EAT )) consume(hero);
 	}
 
-	/** Only the authority's scheduled, owned plain ration; no selector or static item user. */
+	/** Whitelist only audited native foods; unsupported custom subclasses never use the authority path. */
+	public static boolean supportedCoopFood(Item item) {
+		if (item == null) return false;
+		Class<?> c=item.getClass();
+		return c==Food.class||c==SmallRation.class||c==Pasty.class||c==Pasty.FishLeftover.class
+				||c==MysteryMeat.class||c==StewedMeat.class||c==ChargrilledMeat.class||c==FrozenCarpaccio.class;
+	}
+	public static boolean canCoopEat(Hero hero,Item item) {
+		return supportedCoopFood(item)&&item.quantity()>0&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()
+				&&!hero.belongings.lostInventory()&&hero.belongings.backpack.contains(item)
+				&&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(hero);
+	}
+
+	/** Only the authority's scheduled, owned native food; no selector or static item user. */
 	public boolean consumeCoopRation(Hero hero) {
 		CoopParty party = CoopParty.active();
 		if (party == null || !party.contains(hero) || hero.sprite != null || !Actor.isCurrentActor(hero)
-				|| getClass() != Food.class || quantity() <= 0
-				|| !hero.belongings.backpack.contains(this)) return false;
-		consume(hero);
-		return true;
+				|| !canCoopEat(hero,this)) return false;
+		return consume(hero);
 	}
 
-	private void consume(Hero hero) {
+	private boolean consume(Hero hero) {
 		AgentMinDatasetRecorder.onFoodEaten(this);
 		AgentMinRewardTracker.onFoodEaten(hero);
 
-		detach( hero.belongings.backpack );
+		Item detached=detach( hero.belongings.backpack );
+		boolean coop=CoopParty.active()!=null;
+		if (coop && !(detached instanceof Food)) return false;
+		// Use the actual detached portion in coop; seasonal or talent effects may mutate its energy.
+		Food portion=coop?(Food)detached:this;
 		Catalog.countUse(getClass());
 
-		satisfy(hero);
+		portion.satisfy(hero);
 		GLog.i( Messages.get(this, "eat_msg") );
 
 		if (hero.sprite != null) hero.sprite.operate(hero.pos);
@@ -112,15 +127,16 @@ public class Food extends Item {
 
 		spendEatingTime(hero);
 		if (Dungeon.level != null) {
-			Dungeon.level.onHeroConsumableUsed(hero, this);
+			Dungeon.level.onHeroConsumableUsed(hero, portion);
 		}
 
-		Talent.onFoodEaten(hero, energy, this);
+		Talent.onFoodEaten(hero, portion.energy, portion);
 
 		Statistics.foodEaten++;
 		Badges.validateFoodEaten();
 		//Buff.affect(hero, HeroDisguise.class,10);
 		//Buff.affect(hero, Awareness.class,10);
+		return true;
 	}
 
 	protected void eatSFX(){

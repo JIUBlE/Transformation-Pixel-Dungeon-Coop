@@ -63,7 +63,7 @@ public final class CoopNativeProtocol {
                 "handle",i.handle,"image",i.image,"quantity",i.quantity,"quickSlot",i.quickSlot,"knownType",i.knownType,
                 "displayName",i.displayName,"levelKnown",i.levelKnown,"displayedLevel",i.displayedLevel,"curseKnown",i.curseKnown,"cursed",i.cursed,
                 "equipped",i.equipped,"equippedSlot",i.equippedSlot,"equipSlotMask",i.equipSlotMask,"unequipAllowed",i.unequipAllowed,
-                "dropAllowed",i.dropAllowed,"drinkAllowed",i.drinkAllowed,"targetScrollAllowed",i.targetScrollAllowed,
+                "dropAllowed",i.dropAllowed,"drinkAllowed",i.drinkAllowed,"eatAllowed",i.eatAllowed,"targetScrollAllowed",i.targetScrollAllowed,
                 "upgradeTargetAllowed",i.upgradeTargetAllowed,"identifyTargetAllowed",i.identifyTargetAllowed,
                 "bowAllowed",i.bowAllowed,"tomeCharge",i.tomeCharge,"tomeMaxCharge",i.tomeMaxCharge,"tomeSpellMask",i.tomeSpellMask,"abilityAllowed",i.abilityAllowed,"abilityCharges",i.abilityCharges,"abilityMaxCharges",i.abilityMaxCharges,"abilityPartialCharge",i.abilityPartialCharge,"abilityCost",i.abilityCost,"missileAllowed",i.missileAllowed,"missileDurability",i.missileDurability,"missileUseCost",i.missileUseCost,"cloakAllowed",i.cloakAllowed,"cloakActive",i.cloakActive,"cloakCharge",i.cloakCharge,"cloakMaxCharge",i.cloakMaxCharge,"zapAllowed",i.zapAllowed,"zapAim",i.zapAim,"wandChargesKnown",i.wandChargesKnown,"wandCharges",i.wandCharges,"wandMaxCharges",i.wandMaxCharges));
         for(CoopWorldJournal.HeapView h:f.visibleHeaps)heaps.addChild(object(

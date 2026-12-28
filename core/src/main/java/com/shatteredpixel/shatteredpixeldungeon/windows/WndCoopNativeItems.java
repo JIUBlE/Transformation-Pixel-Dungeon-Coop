@@ -97,6 +97,9 @@ public final class WndCoopNativeItems extends Window {
             labels.add("丢弃 1 件");actions.add(()->submit(Kind.DROP_ITEM,id,1));
             if(item.getInt("quantity")>1){labels.add("丢弃全部");actions.add(()->submit(Kind.DROP_ITEM,id,item.getInt("quantity")));}
         }
+        if(item.getBoolean("eatAllowed",false)){
+            labels.add("食用");actions.add(()->submit(Kind.EAT_RATION,id,0));
+        }
         if(item.getBoolean("drinkAllowed")){
             labels.add("饮用");actions.add(()->scene.addToFront(new WndOptions("饮用药水","确认饮用这瓶药水？未知药水可能有负面效果。","饮用","取消"){
                 @Override protected void onSelect(int i){if(i==0)submit(Kind.DRINK_POTION,id,0);}

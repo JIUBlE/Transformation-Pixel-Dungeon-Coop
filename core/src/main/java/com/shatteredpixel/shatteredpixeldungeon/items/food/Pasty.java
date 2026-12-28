@@ -127,12 +127,13 @@ public class Pasty extends Food {
 			case LUNAR_NEW_YEAR:
 				//...but it also awards an extra item that restores 150 hunger
 				FishLeftover left = new FishLeftover();
-				if (!left.collect()){
-					Dungeon.level.drop(left, hero.pos).sprite.drop();
+				if (!left.collect(hero.belongings.backpack)){
+					com.shatteredpixel.shatteredpixeldungeon.items.Heap heap=Dungeon.level.drop(left, hero.pos);
+					if(heap.sprite!=null)heap.sprite.drop();
 				}
 				break;
 			case APRIL_FOOLS:
-				Sample.INSTANCE.play(Assets.Sounds.MIMIC);
+				if(hero.sprite!=null)Sample.INSTANCE.play(Assets.Sounds.MIMIC);
 				if(hero.hasTalent(Talent.VEGETARIANISM)){
 					energy*=2f;
 					Buff.affect(hero, WellFed.class).reset();
@@ -167,7 +168,8 @@ public class Pasty extends Food {
 							&& !Char.hasProp(ch, Char.Property.MINIBOSS)
 							&& ch.alignment == Char.Alignment.ENEMY
 							&& Dungeon.level.adjacent(hero.pos, ch.pos)){
-						if (target == null || ch == TargetHealthIndicator.instance.target()){
+						if (target == null || (hero.sprite!=null && TargetHealthIndicator.instance!=null && ch == TargetHealthIndicator.instance.target())
+								|| (hero.sprite==null && ch.id()<target.id())){
 							target = ch;
 						}
 					}
@@ -176,13 +178,13 @@ public class Pasty extends Food {
 				if (target != null){
 					Buff.affect(target, Charm.class, 5f).object = hero.id();
 				}
-				hero.sprite.emitter().burst(RainbowParticle.BURST, 15);
+				if(hero.sprite!=null)hero.sprite.emitter().burst(RainbowParticle.BURST, 15);
 				break;
 			case SHATTEREDPD_BIRTHDAY:
 			case PD_BIRTHDAY:
 				//gives 10% of level in exp, min of 2
 				int expToGive = Math.max(2, hero.maxExp()/10);
-				hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(expToGive), FloatingText.EXPERIENCE);
+				if(hero.sprite!=null)hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(expToGive), FloatingText.EXPERIENCE);
 				hero.earnExp(expToGive, PotionOfExperience.class);
 				break;
 			case HALLOWEEN:
@@ -212,7 +214,7 @@ public class Pasty extends Food {
 				//shields for 10% of max hp, min of 5
 				int toShield = Math.max(5, hero.HT/10);
 				Buff.affect(hero, Barrier.class).setShield(toShield);
-				hero.sprite.showStatusWithIcon( CharSprite.POSITIVE, Integer.toString(toShield), FloatingText.SHIELDING );
+				if(hero.sprite!=null)hero.sprite.showStatusWithIcon( CharSprite.POSITIVE, Integer.toString(toShield), FloatingText.SHIELDING );
 				break;
             case TRAN_BIRTHDAY:
                 GLog.p(Messages.get(this, "tran_eat"));

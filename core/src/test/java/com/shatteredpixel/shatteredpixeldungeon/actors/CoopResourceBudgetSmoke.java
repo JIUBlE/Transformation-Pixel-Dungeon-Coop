@@ -5,6 +5,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.items.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -34,6 +37,61 @@ public final class CoopResourceBudgetSmoke {
             check(Integer.bitCount(CoopResourceBudget.strengthSources(seed,ch))==10,"ten real strength source opportunities");
         }
         System.out.println("PASS 1000 seeds: exact native upgrade budget 22/12 and ten unique strength sources; no suppressed-floor additions");
+    }
+    static void foodSchedule(){
+        int profiles=0;
+        for(long seed=1;seed<=40;seed++)for(int ch:new int[]{0,Challenges.NO_FOOD,Challenges.NO_FOOD|Challenges.HARSH_ENVIRONMENT}){
+            ContentPlan.Profile p=new ContentPlan.Profile(seed,ch,HeroClass.WARRIOR,false);
+            java.util.Map<String,Integer> supplement=CoopResourceBudget.foodSupplement(p,25);
+            int base=0,shops=0,extra=0;
+            java.util.Set<String> ids=new java.util.HashSet<>();
+            for(int depth=1;depth<=25;depth++){
+                ContentPlan.Floor floor=p.floor(depth);
+                if((ch&Challenges.NO_FOOD)==0&&floor.sources.stream().anyMatch(x->x.kind==ContentPlan.Kind.SHOP))shops++;
+                String prefix=floor.context.generationVersion+"/"+seed+"/0/"+depth+"/food/";
+                for(ContentPlan.Source source:floor.sources)for(GenerationPlan.Drop drop:source.inventory)
+                    if((prefix+"0").equals(drop.sourceId)||(prefix+"1").equals(drop.sourceId)){
+                        check(ids.add(drop.sourceId)&&drop.quantity==1,"unique native food unit");
+                        int unit=CoopResourceBudget.foodUnits(drop.type);base+=unit;
+                        if(supplement.containsKey(drop.sourceId)){
+                            check(supplement.get(drop.sourceId)==unit,"same-type nominal supplementary food");
+                            extra+=unit;
+                        }
+                    }
+                check(extra+shops<=base*3/4+1,"cumulative nominal food budget incl optional shop units");
+            }
+            check(base>=20&&ids.containsAll(supplement.keySet()),"food only on real native sources");
+            check(extra+shops<=base*3/4&&extra+shops>=base*3/4-3,"whole-run food budget within one large ration of target");
+            profiles++;
+        }
+        System.out.println("PASS "+profiles+" native food profiles, optional shop rations included, challenge and food source cap");
+    }
+    static void foodActions(CoopGeneratedRun r){
+        Hero a=r.party.heroes()[0],b=r.party.heroes()[1];
+        CoopTransitionSmoke.clearThreats(r);
+        Item portion=new SmallRation().quantity(2);
+        check(portion.collect(a.belongings.backpack),"food selection fixture");
+        portion=a.belongings.getItem(SmallRation.class);
+        int id=CoopItemTransferSmoke.handle(r,a,portion);
+        boolean allowed=false;
+        for(CoopWorldJournal.InventoryItem v:r.driver.journal().snapshot(0).inventory)if(v.handle==id)allowed=v.eatAllowed;
+        check(allowed,"food action published to owner");
+        CoopEquipmentSmoke.act(r,b,Kind.EAT_RATION,id,0,false);
+        check(portion.quantity()==2,"foreign handle cannot eat partner food");
+        CoopConsumableSmoke.waitDue(r,a);
+        Hunger ha=Buff.affect(a,Hunger.class),hb=Buff.affect(b,Hunger.class);ha.level=400;hb.level=400;
+        CoopEquipmentSmoke.act(r,a,Kind.EAT_RATION,id,0,true);
+        check(portion.quantity()==1&&ha.level<350&&hb.level==400,"actual single personal food unit and hunger isolation");
+        check(r.driver.recovery(0)!=null&&r.driver.recovery(1)==null,"only eater has recovery");
+        settle(r);
+        CoopEquipmentSmoke.act(r,a,Kind.EAT_RATION,id,0,false);
+        check(portion.quantity()==1,"stale food handle cannot consume another portion");
+        Item pasty=new Pasty();check(pasty.collect(b.belongings.backpack),"pasty fixture");
+        CoopConsumableSmoke.waitDue(r,b);hb.level=400;float before=ha.level;
+        CoopEquipmentSmoke.act(r,b,Kind.EAT_RATION,CoopItemTransferSmoke.handle(r,b,b.belongings.getItem(Pasty.class)),0,true);
+        check(b.belongings.getItem(Pasty.class)==null&&hb.level<350&&ha.level==before,"native seasonal food on secondary seat");
+        settle(r);
+        System.out.println("PASS selected actual SmallRation and Pasty, own hunger and personal recovery, foreign/stale handles rejected");
     }
     static int[] sourceFloors(ContentPlan.Profile profile){
         int strength=-1,upgrade=-1;
@@ -90,9 +148,19 @@ public final class CoopResourceBudgetSmoke {
         check(r.party.resourceBudgetVersion()==CoopResourceBudget.VERSION,"new room economy");
         Hero a=r.party.heroes()[0],b=r.party.heroes()[1];Level upgradeFloor=null;
         String upgrade=CoopResourceBudget.sourceId(Dungeon.generationVersion,Dungeon.seed,d[1],"upgrade");
+        int actualFoodExtras=0;
         for(int depth=1;depth<=Math.max(d[0],d[1]);depth++){
             check(Dungeon.depth==depth,"actual generated floor");
             CoopTransitionSmoke.clearThreats(r);
+            java.util.Map<String,Integer> food=CoopResourceBudget.foodSupplement(Dungeon.contentProfile,depth);
+            String foodPrefix=Dungeon.generationVersion+"/"+Dungeon.seed+"/0/"+depth+"/food/";
+            for(int slot=0;slot<2;slot++){
+                String foodId=foodPrefix+slot;
+                if(units(r.floor,foodId)>0){
+                    check(units(r.floor,foodId)==1&&units(r.floor,foodId+"/coop-extra/0")==(food.containsKey(foodId)?1:0),"actual physical food ledger in carrier");
+                    actualFoodExtras+=units(r.floor,foodId+"/coop-extra/0");
+                }
+            }
             if(depth==d[0]){
                 int sa=a.STR,sb=b.STR,ha=a.HP,hb=b.HP;
                 Item potion=takeStrength(r,depth,a);
@@ -113,7 +181,8 @@ public final class CoopResourceBudgetSmoke {
         check(upgradeFloor!=null&&r.floor==upgradeFloor,"original upgrade floor object");
         CoopTransitionSmoke.clearThreats(r);ascend(r);CoopTransitionSmoke.clearThreats(r);descend(r);
         check(r.floor==upgradeFloor&&units(r.floor,upgrade)==1&&units(r.floor,upgrade+"/coop-extra/0")==1,"revisit not regenerated");
-        System.out.println("PASS actual extra upgrade source and floor revisit: exact original + one supplemental unit");
+        check(actualFoodExtras>0,"observed actual supplemental food heap");
+        System.out.println("PASS actual extra upgrade source and floor revisit: exact original + one supplemental unit; actual food sources checked");
     }
     static void verifyRestore(CoopGeneratedRun r){
         int mask=r.party.sharedStrengthSources();
@@ -136,7 +205,8 @@ public final class CoopResourceBudgetSmoke {
     public static void main(String[] args)throws Exception{
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-budget-"),"0.3.2fix1",1006);
         if("read".equals(args[0])){try(CoopGeneratedRun r=CoopYogBossSmoke.restore(Paths.get(args[1]))){verifyRestore(r);}return;}
-        schedule();
+        schedule();foodSchedule();
+        try(CoopGeneratedRun food=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){foodActions(food);}
         try(CoopGeneratedRun r=CoopGeneratedRun.start(seed(),HeroClass.WARRIOR,HeroClass.MAGE)){
             actual(r);try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[1]))){room.write(r.checkpoint());}
         }

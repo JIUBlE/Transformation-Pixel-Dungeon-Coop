@@ -180,7 +180,7 @@ public final class CoopFloorDriver {
             } else if (intent.kind == Kind.EAT_RATION) {
                 Food ration = null;
                 for (Item item : hero.belongings.backpack) {
-                    if (item.getClass() == Food.class && item.quantity() > 0) {
+                    if (Food.canCoopEat(hero,item) && (intent.cell==-1 || party.itemAccess().inventoryHandle(item,hero,slot)==intent.cell)) {
                         ration = (Food) item;
                         break;
                     }

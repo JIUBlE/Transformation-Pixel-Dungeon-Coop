@@ -19,7 +19,7 @@ public final class CoopActorInputs {
 
     public static final class Intent {
         public final Kind kind;
-        /** CELL destination, or actor ID for ATTACK. */
+        /** CELL destination, actor ID for ATTACK, or owned food handle for EAT_RATION (-1 quick eat). */
         public final int cell;
         /** DROP_ITEM: exact stack quantity; EQUIP_ITEM: explicit native slot code; READ_TARGET_SCROLL: own target item handle; ZAP_WAND/SHOOT_BOW/THROW_MISSILE/WEAPON_ABILITY and cleric spells: target map cell; otherwise zero. */
         public final int quantity;
@@ -124,6 +124,7 @@ public final class CoopActorInputs {
         if ((kind == Kind.CELL || kind == Kind.TRANSITION || kind==Kind.START_ASCENT || kind == Kind.UNLOCK) && cell < 0 || (kind == Kind.ATTACK || kind == Kind.RESCUE || kind == Kind.RECALL || kind == Kind.INTERACT_BOSS) && cell <= 0) return false;
         if ((kind == Kind.FOLLOW || kind == Kind.TRANSITION || kind==Kind.FINISH_RUN || kind==Kind.START_ASCENT) && mode != Mode.EXPLORATION) return false;
         if(kind==Kind.FINISH_RUN&&cell!=-1)return false;
+        if(kind==Kind.EAT_RATION&&cell!=-1&&cell<=0)return false;
         s.lastSequence = sequence;
         s.cancelAutomation();
 

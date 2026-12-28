@@ -101,7 +101,7 @@ public final class CoopWorldJournal {
         public final String knownType, displayName;
         public final int image, quantity, quickSlot, handle, displayedLevel;
         public final boolean levelKnown, curseKnown, cursed;
-        public final boolean equipped, dropAllowed, unequipAllowed, drinkAllowed, targetScrollAllowed, upgradeTargetAllowed, identifyTargetAllowed;
+        public final boolean equipped, dropAllowed, unequipAllowed, drinkAllowed, eatAllowed, targetScrollAllowed, upgradeTargetAllowed, identifyTargetAllowed;
         public final int equippedSlot, equipSlotMask, wandCharges, wandMaxCharges;
         public final boolean zapAllowed, wandChargesKnown, bowAllowed, cloakAllowed, cloakActive, missileAllowed;
         public final float missileDurability,missileUseCost;
@@ -129,6 +129,7 @@ public final class CoopWorldJournal {
             equipSlotMask=CoopEquipment.mask(owner,item);
             unequipAllowed=CoopEquipment.canUnequip(owner,item);
             drinkAllowed=CoopConsumables.canDrink(owner,item);
+            eatAllowed=com.shatteredpixel.shatteredpixeldungeon.items.food.Food.canCoopEat(owner,item);
             targetScrollAllowed=CoopConsumables.canRead(owner,item);
             upgradeTargetAllowed=CoopConsumables.upgradeTarget(owner,item);
             identifyTargetAllowed=CoopConsumables.identifyTarget(owner,item);
