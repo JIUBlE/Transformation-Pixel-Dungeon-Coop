@@ -28,7 +28,7 @@ REQUIRED_STEPS = {
     "java-version", "gradle-version", "message-encoding", "core-tests",
     "native-gameplay", "native-network", "native-d20-to-d24", "native-late-game",
     "build-artifacts", "standalone-native-probe", "graphical-runtime-classpath",
-    "two-real-desktop-clients", "native-solo-graphical-save",
+    "two-real-desktop-clients", "two-real-desktop-journey", "native-solo-graphical-save",
 }
 DOCS = (
     "START_HERE.md", "AGENT_PROMPT.md", "LOCAL_BUILD_HANDOFF.md",
@@ -37,7 +37,7 @@ DOCS = (
 CI_CHECKS = {
     "economy", "late-game", "full-regressions", "privacy", "build-artifacts",
     "standalone-native-probe", "graphical-runtime-classpath",
-    "two-real-desktop-clients", "native-solo-graphical-save",
+    "two-real-desktop-clients", "two-real-desktop-journey", "native-solo-graphical-save",
 }
 SHA = re.compile(r"[a-f0-9]{40}")
 HASH = re.compile(r"[a-f0-9]{64}")

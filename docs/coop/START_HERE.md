@@ -24,3 +24,7 @@
 更新：`9a11f2f8692b912162005e0cf073eb458c437abc` [CI 52401420915](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52401420915) 全绿，验证了真实图形两席 D1 私人背包、三回合进食与队友行动、长按待命/释放、断开暂停并使用真实连接菜单重连。交接生成器已通过源码快照和收据篡改测试；统一 CI 会尝试生成实际源码+三种二进制的离线候选压缩包，依然只限本地测试。
 
 实际离线候选整包：固定提交 `83fe0ac9d1fc1d69fe8428d891a67c25fb9d044d`，[CI 52403073765](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52403073765) 七项成功。可下载 [本地试测用完整候选（非最终交付）](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52403073765/artifacts/18096355310)，内层 ZIP SHA-256 `ac8ab845100c4c36c526652f26d962ed757a1428a9b53e9cdc4c40ff652c4eb9`。此 artifact 到期时间 2027-01-04T22:59:45Z；源码长期保存在 Git，CI/本地脚本可重新生成。不要部署。随后 `51e281276788e07262378774d0c6f4de7d475072` 在独立分支 [CI 52403943456](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52403943456) 通过真实双窗口扔出与拾取物品测试，下一统一候选须重新包含该验收。
+
+- 最新独立图形跨层验证：[`coop/ci-journey`](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/tree/coop/ci-journey)，固定提交 `a175cef4f7d5701a497f01708fe7171f08930cb5`，[CI 52409273783](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52409273783) 两项全绿。两个真实 GL 客户端从正常生成的随机 D1 经过原版探索、搜索、战斗、楼梯双确认进入 D2，并继续实际移动；未使用权威状态夹具。D15/D20 边界回归亦通过。完整主线、Android 真机和所有职业/物品仍未通过正式验收，禁止部署。
+
+- 在 `89bb415d5728e1617464d762d0d55bb079d334d1` 的 [CI 52410138664](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52410138664) 中跨层场景与原版搜索/磨损飞镖机关隔离回归再次通过。整包脚本新增天然跨层图形测试门槛，更新 CI 收据；新的统一整包结果待完整构建，旧包不自动包含新修改。
