@@ -918,7 +918,7 @@ public class Hero extends Char {
 		if (enemy instanceof HungerKnight) {
 			((HungerKnight) enemy).onThrownWeaponResolved(hit, bossHpBefore, bossShieldBefore);
 		}
-		Invisibility.dispel();
+		if(CoopParty.active()!=null)Invisibility.dispelForActor(this);else Invisibility.dispel();
 		belongings.thrownWeapon = null;
 
 		if (hit && subClass.is(HeroSubClass.GLADIATOR) && wasEnemy){
@@ -1850,7 +1850,7 @@ public class Hero extends Char {
     public void queueCoopUtility(Kind kind, int cell, int quantity) {
         CoopParty party = CoopParty.active();
         if (party == null || !party.contains(this) || sprite != null
-                || (kind != Kind.PICKUP_GOLD && kind != Kind.PICKUP_KEY && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND))
+                || (kind != Kind.PICKUP_GOLD && kind != Kind.PICKUP_KEY && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW))
             throw new IllegalStateException("Invalid cooperative utility");
         curAction = lastAction = null;
         coopUtility = kind; coopUtilityCell = cell; coopUtilityQuantity=quantity;

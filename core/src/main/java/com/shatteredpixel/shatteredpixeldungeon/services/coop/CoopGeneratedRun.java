@@ -132,7 +132,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
         if (Gdx.app != null || Gdx.files == null || Dungeon.hero != null || Dungeon.level != null)
             throw new IllegalStateException("A fresh headless room is required");
         if (!supported(first) || !supported(second))
-            throw new IllegalArgumentException("Only warrior and mage are currently enabled");
+            throw new IllegalArgumentException("Only warrior, mage and huntress are currently enabled");
         GamesInProgress.selectedClass = first;
         Dungeon.seed = seed;
         Dungeon.daily = Dungeon.dailyReplay = false;
@@ -198,7 +198,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
     }
 
     private static boolean supported(HeroClass type) {
-        return type == HeroClass.WARRIOR || type == HeroClass.MAGE;
+        return type == HeroClass.WARRIOR || type == HeroClass.MAGE || type==HeroClass.HUNTRESS;
     }
 
     private static int spawnBeside(Level floor, int primary) {

@@ -65,7 +65,7 @@ public final class CoopNativeProtocol {
                 "equipped",i.equipped,"equippedSlot",i.equippedSlot,"equipSlotMask",i.equipSlotMask,"unequipAllowed",i.unequipAllowed,
                 "dropAllowed",i.dropAllowed,"drinkAllowed",i.drinkAllowed,"targetScrollAllowed",i.targetScrollAllowed,
                 "upgradeTargetAllowed",i.upgradeTargetAllowed,"identifyTargetAllowed",i.identifyTargetAllowed,
-                "zapAllowed",i.zapAllowed,"zapAim",i.zapAim,"wandChargesKnown",i.wandChargesKnown,"wandCharges",i.wandCharges,"wandMaxCharges",i.wandMaxCharges));
+                "bowAllowed",i.bowAllowed,"zapAllowed",i.zapAllowed,"zapAim",i.zapAim,"wandChargesKnown",i.wandChargesKnown,"wandCharges",i.wandCharges,"wandMaxCharges",i.wandMaxCharges));
         for(CoopWorldJournal.HeapView h:f.visibleHeaps)heaps.addChild(object(
                 "cell",h.cell,"image",h.image,"type",h.type,"ashQuantity",h.ashQuantity,"goldQuantity",h.goldQuantity,"keyQuantity",h.keyQuantity,
                 "itemHandle",h.itemHandle,"itemQuantity",h.itemQuantity,"pickupSlotMask",h.pickupSlotMask));

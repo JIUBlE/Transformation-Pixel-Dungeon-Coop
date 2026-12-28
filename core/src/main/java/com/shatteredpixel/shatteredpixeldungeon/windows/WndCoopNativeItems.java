@@ -98,6 +98,7 @@ public final class WndCoopNativeItems extends Window {
                 @Override protected void onSelect(int i){if(i==0)submit(Kind.DRINK_POTION,id,0);}
             }));
         }
+        if(item.getBoolean("bowAllowed",false)){labels.add("拉弓瞄准");actions.add(()->{scene.beginBow(id);hide();});}
         if(item.getBoolean("zapAllowed",false)){
             labels.add("瞄准施法");actions.add(()->{scene.beginZap(id,item.getString("zapAim","ENEMY"));hide();});
         }

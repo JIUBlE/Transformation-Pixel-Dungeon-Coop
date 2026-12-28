@@ -25,6 +25,12 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.TwoHandedGreatsword;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RevealedArea;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -167,10 +173,11 @@ public class SpiritBow extends Weapon {
 				Math.round(augment.damageFactor(max())),
 				STRReq());
 		
-		if (STRReq() > Dungeon.hero.STR()) {
+		Hero infoOwner=effectOwner();
+        if (infoOwner!=null && STRReq() > infoOwner.STR()) {
 			info += " " + Messages.get(Weapon.class, "too_heavy");
-		} else if (Dungeon.hero.STR() > STRReq()){
-			info += " " + Messages.get(Weapon.class, "excess_str", Dungeon.hero.STR() - STRReq());
+		} else if (infoOwner!=null && infoOwner.STR() > STRReq()){
+			info += " " + Messages.get(Weapon.class, "excess_str", infoOwner.STR() - STRReq());
 		}
 		info += RingOfForce.weaponBonusInfo(this);
 		
@@ -192,7 +199,7 @@ public class SpiritBow extends Weapon {
 			info += "\n\n" + Messages.get(Weapon.class, "hardened_no_enchant");
 		}
 		
-		if (cursed && isEquipped( Dungeon.hero )) {
+		if (cursed && infoOwner!=null && isEquipped(infoOwner)) {
 			info += "\n\n" + Messages.get(Weapon.class, "cursed_worn");
 		} else if (cursedKnown && cursed) {
 			info += "\n\n" + Messages.get(Weapon.class, "cursed");
@@ -212,17 +219,19 @@ public class SpiritBow extends Weapon {
 	
 	@Override
 	public int min(int lvl) {
-		int dmg = 1 + (isCrystalExhausted() ? 0 : Dungeon.hero.lvl/5)
-				+ RingOfSharpshooting.levelDamageBonus(Dungeon.hero)
-				+ (!isCrystalExhausted() && curseInfusionBonus ? 1 + Dungeon.hero.lvl/30 : 0);
+		Hero owner=effectOwner();int heroLevel=owner==null?1:owner.lvl;
+        int dmg = 1 + (isCrystalExhausted() ? 0 : heroLevel/5)
+				+ (owner==null?0:RingOfSharpshooting.levelDamageBonus(owner))
+				+ (!isCrystalExhausted() && curseInfusionBonus ? 1 + heroLevel/30 : 0);
 		return Math.max(0, dmg);
 	}
 	
 	@Override
 	public int max(int lvl) {
-		int dmg = 6 + (isCrystalExhausted() ? 0 : (int)(Dungeon.hero.lvl/2.5f))
-				+ 2*RingOfSharpshooting.levelDamageBonus(Dungeon.hero)
-				+ (!isCrystalExhausted() && curseInfusionBonus ? 2 + Dungeon.hero.lvl/15 : 0);
+		Hero owner=effectOwner();int heroLevel=owner==null?1:owner.lvl;
+        int dmg = 6 + (isCrystalExhausted() ? 0 : (int)(heroLevel/2.5f))
+				+ 2*(owner==null?0:RingOfSharpshooting.levelDamageBonus(owner))
+				+ (!isCrystalExhausted() && curseInfusionBonus ? 2 + heroLevel/15 : 0);
 		return Math.max(0, dmg);
 	}
 
@@ -298,7 +307,8 @@ public class SpiritBow extends Weapon {
 
 	@Override
 	public int level() {
-		int level = Dungeon.hero == null ? 0 : Dungeon.hero.lvl/5;
+		Hero owner=effectOwner();
+        int level=owner==null?0:owner.lvl/5;
 		if (curseInfusionBonus) level += 1 + level/6;
 		return level;
 	}
@@ -314,6 +324,63 @@ public class SpiritBow extends Weapon {
 		return false;
 	}
 	
+    /** Physical native bow, no unequipping, no consumed arrow, no graphics callbacks. */
+    public boolean coopAimAllowed(Hero owner) {
+        CoopParty party=CoopParty.active();
+        return party!=null && owner!=null && party.contains(owner) && party.ownerOf(this)==owner
+                && owner.belongings.contains(this) && !owner.belongings.lostInventory()
+                && quantity()==1 && !sniperSpecial && owner.buff(NaturesPower.naturesPowerTracker.class)==null
+                // Repeat volleys, phantom follow-ups and their special UI require separate authority adapters.
+                && owner.pointsInTalent(Talent.QIANFA_THROWING)==0 && owner.pointsInTalent(Talent.PHANTOM_SHOOTER)==0
+                && owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes.class)==null;
+    }
+
+    public boolean coopCanShoot(Hero owner,int cell){
+        if(!coopAimAllowed(owner)||WarCommander.protects(owner)||!owner.isAlive()
+                ||!Dungeon.level.insideMap(cell)||cell==owner.pos||owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
+        Char victim=Actor.findChar(cell);
+        if(victim!=null && (!(victim instanceof Mob)||!Actor.isHostile(owner,victim)||!victim.isAlive()
+                ||victim.invisible!=0||victim.rejectsAttackDelivery(owner)
+                ||WarCommander.protects(victim)||victim.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.class)!=null))return false;
+        // The native projectile's collision or explicitly supported penetration decides reach.
+        SpiritArrow arrow=knockArrow();
+        return arrow.throwPos(owner,cell)==cell;
+    }
+
+    public boolean shootForCoop(Hero owner,int cell){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopCanShoot(owner,cell))return false;
+        SpiritArrow arrow=knockArrow();
+        targetPos=cell;
+        Char enemy=Actor.findChar(cell);
+        owner.beginRangedAction();
+        if(enemy==null&&owner.hasTalent(Talent.SEER_SHOT)&&owner.buff(Talent.SeerShotCooldown.class)==null){
+            RevealedArea area=Buff.affect(owner,RevealedArea.class,5*owner.pointsInTalent(Talent.SEER_SHOT));
+            area.depth=Dungeon.depth;area.branch=Dungeon.branch;area.pos=cell;
+            Buff.affect(owner,Talent.SeerShotCooldown.class,20f);
+        }
+        float delay=arrow.castDelay(owner,cell)+TwoHandedGreatsword.extraActionDelay(owner);
+        // Capture trajectory prior to impact; authority, never a client, sets the geometry.
+        Ballistica shot=new Ballistica(owner.pos,cell,Ballistica.WONT_STOP);
+        int dist=Math.min(256,shot.path.indexOf(cell));int[] edges=new int[Math.max(0,dist)*2];
+        for(int i=0;i<dist;i++){edges[2*i]=shot.path.get(i);edges[2*i+1]=shot.path.get(i+1);}
+        if(enemy==null){
+            owner.spend(delay);
+            Talent.onRangedAttackLanded(owner,cell,arrow);
+        }else{
+            Crystal.AttackWear wear=Crystal.prepareAttack(this,owner);
+            boolean hit=owner.shoot(enemy,arrow);
+            if(hit&&wear!=null)wear.consume(owner);
+            if(owner.buff(Talent.LethalMomentumTracker.class)!=null){
+                owner.buff(Talent.LethalMomentumTracker.class).detach();
+                delay=0;
+            }
+            owner.spend(delay);
+        }
+        CoopParty.active().recordWandTrace(owner,edges,0xFFC7EFA6);
+        owner.next();
+        return true;
+    }
+
 	public SpiritArrow knockArrow(){
 		return new SpiritArrow();
 	}
@@ -323,6 +390,7 @@ public class SpiritBow extends Weapon {
 		public SpiritBow sourceBow() {
 			return SpiritBow.this;
 		}
+        @Override protected Hero effectOwner(){return CoopParty.active()==null?super.effectOwner():SpiritBow.this.effectOwner();}
 		
 		{
 			image = ItemSpriteSheet.SPIRIT_ARROW;
@@ -347,7 +415,8 @@ public class SpiritBow extends Weapon {
 		}
 		@Override
 		public int min(int lvl) {
-			int dmg = 1 + (SpiritBow.this.isCrystalExhausted() ? 0 : Dungeon.hero.lvl/5)
+			if(CoopParty.active()!=null)return SpiritBow.this.min(lvl);
+            int dmg = 1 + (SpiritBow.this.isCrystalExhausted() ? 0 : Dungeon.hero.lvl/5)
 					+ RingOfSharpshooting.levelDamageBonus(Dungeon.hero)
 					+ (!SpiritBow.this.isCrystalExhausted() && curseInfusionBonus ? 1 + Dungeon.hero.lvl/30 : 0);
 			return Math.max(0, dmg);
@@ -355,7 +424,8 @@ public class SpiritBow extends Weapon {
 
 		@Override
 		public int max(int lvl) {
-			int dmg = 6 + (SpiritBow.this.isCrystalExhausted() ? 0 : (int)(Dungeon.hero.lvl/2.5f))
+			if(CoopParty.active()!=null)return SpiritBow.this.max(lvl);
+            int dmg = 6 + (SpiritBow.this.isCrystalExhausted() ? 0 : (int)(Dungeon.hero.lvl/2.5f))
 					+ 2*RingOfSharpshooting.levelDamageBonus(Dungeon.hero)
 					+ (!SpiritBow.this.isCrystalExhausted() && curseInfusionBonus ? 2 + Dungeon.hero.lvl/15 : 0);
 			return Math.max(0, dmg);

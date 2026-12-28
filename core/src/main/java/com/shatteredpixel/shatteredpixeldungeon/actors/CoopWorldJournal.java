@@ -103,7 +103,7 @@ public final class CoopWorldJournal {
         public final boolean levelKnown, curseKnown, cursed;
         public final boolean equipped, dropAllowed, unequipAllowed, drinkAllowed, targetScrollAllowed, upgradeTargetAllowed, identifyTargetAllowed;
         public final int equippedSlot, equipSlotMask, wandCharges, wandMaxCharges;
-        public final boolean zapAllowed, wandChargesKnown;
+        public final boolean zapAllowed, wandChargesKnown, bowAllowed;
         public final String zapAim;
         private InventoryItem(Item item, Hero owner,CoopParty party,int slot) {
             knownType = item.isIdentified() ? item.getClass().getSimpleName() : null;
@@ -128,6 +128,7 @@ public final class CoopWorldJournal {
             identifyTargetAllowed=CoopConsumables.identifyTarget(owner,item);
             com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand wand=CoopWands.wand(item);
             zapAllowed=wand!=null&&wand.coopAimAllowed(owner);
+            bowAllowed=item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow&&((com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow)item).coopAimAllowed(owner);
             zapAim=zapAllowed?wand.coopAim().name():null;
             wandChargesKnown=wand!=null&&wand.curChargeKnown;
             wandCharges=wandChargesKnown?wand.curCharges:-1;
@@ -332,18 +333,18 @@ public final class CoopWorldJournal {
         int publicId = before == null && after == null ? 0 : sourceId;
         int publicFrom = publicId == 0 ? -1 : from >= 0 ? from : before == null ? -1 : before.cell;
         int publicTo = publicId == 0 ? -1 : to >= 0 ? to : after == null ? -1 : after.cell;
-        int publicTarget = kind != Kind.UNLOCK && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
+        int publicTarget = kind != Kind.UNLOCK && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
         int targetCell = kind == Kind.UNLOCK ? target
-                : kind == Kind.ZAP_WAND && target>=0 && target<floor.length() && floor.heroFOV[target] ? target
+                : (kind == Kind.ZAP_WAND || kind == Kind.SHOOT_BOW) && target>=0 && target<floor.length() && floor.heroFOV[target] ? target
                 : kind == Kind.PICKUP_ITEM || kind == Kind.DROP_ITEM ? publicTo : -1;
-        CoopParty.WandTrace trace=party.takeWandTrace(source,type==EventType.HERO&&kind==Kind.ZAP_WAND || type==EventType.WORLD&&source instanceof CoopParty.OwnedSummon);
+        CoopParty.WandTrace trace=party.takeWandTrace(source,type==EventType.HERO&&(kind==Kind.ZAP_WAND||kind==Kind.SHOOT_BOW) || type==EventType.WORLD&&source instanceof CoopParty.OwnedSummon);
         Frame[] pair = new Frame[2];
         for (int slot = 0; slot < 2; slot++) {
             long seq = source == party.heroes()[slot] ? inputSequence : -1;
             int viewer=party.life(slot)==CoopParty.Life.LOST&&!party.failed()?1-slot:slot;
             int[] edges=trace==null?new int[0]:visibleTrace(trace.edges,party.heroes()[viewer].fieldOfView);
             int[] pushes=trace==null?new int[0]:visibleDisplacements(trace.displacements,party.heroes()[viewer].fieldOfView);
-            Event event = new Event(type, actionId, seq, publicId, publicFrom, publicTo, publicTarget, targetCell, kind,edges,trace==null?0:trace.color,pushes);
+            Event event = new Event(type, actionId, seq, publicId, publicFrom, publicTo, publicTarget, kind==Kind.SHOOT_BOW&&targetCell>=0&&!party.heroes()[viewer].fieldOfView[targetCell]?-1:targetCell, kind,edges,trace==null?0:trace.color,pushes);
             pair[slot] = new Frame(stream, revision, slot, floor, event, party, driver, known, entities, heaps);
         }
         history.addLast(pair);

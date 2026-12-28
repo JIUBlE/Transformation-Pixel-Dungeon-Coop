@@ -26,6 +26,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -143,9 +144,10 @@ public class Invisibility extends FlavourBuff {
 	}
 
 	private static void dispel(Char ch, boolean preserveTargetingTurn, boolean actorOnly){
-		boolean hasinvis = false;
+		CoopParty party = CoopParty.active();
+		Hero effectHero = party == null ? hero : (ch instanceof Hero && party.contains((Hero)ch) ? (Hero)ch : null);
 		for ( Buff invis : ch.buffs( Invisibility.class )){
-			if(hero != null && ch==hero && hero.hasTalent(Talent.CICADA_DANCE) && hero.buff(Talent.EnemyDies.class)!=null){
+			if(effectHero != null && ch==effectHero && effectHero.hasTalent(Talent.CICADA_DANCE) && effectHero.buff(Talent.EnemyDies.class)!=null){
 
 			}else{
 
@@ -161,11 +163,11 @@ public class Invisibility extends FlavourBuff {
 		if(prep != null){
 			prep.detach();
 		}
-		if(hero != null && ch==hero && hero.hasTalent(Talent.CICADA_DANCE) && hero.buff(Talent.EnemyDies.class)!= null && hero.subClass.is(HeroSubClass.ASSASSIN)){
+		if(effectHero != null && ch==effectHero && effectHero.hasTalent(Talent.CICADA_DANCE) && effectHero.buff(Talent.EnemyDies.class)!= null && effectHero.subClass.is(HeroSubClass.ASSASSIN)){
 			Buff.affect(ch, Preparation.class);
 		}
-		if(hero != null && (!actorOnly || ch == hero) && hero.buff(Talent.EnemyDies.class)!=null){
-			hero.buff(Talent.EnemyDies.class).detach();
+		if(effectHero != null && (!actorOnly || ch == effectHero) && effectHero.buff(Talent.EnemyDies.class)!=null){
+			effectHero.buff(Talent.EnemyDies.class).detach();
 		}
 
 		//these aren't forms of invisibility, but do dispel at the same time as it.
@@ -178,8 +180,8 @@ public class Invisibility extends FlavourBuff {
 
 		Swiftthistle.TimeBubble bubble =  ch.buff( Swiftthistle.TimeBubble.class );
 		if (bubble != null){
-			if(hero != null && hero.pointsInTalent(Talent.SWIFT_CHURCH)>1 && ch instanceof Hero){
-				int time1 = 8 - 2 * hero.pointsInTalent(Talent.SWIFT_CHURCH);
+			if(effectHero != null && effectHero.pointsInTalent(Talent.SWIFT_CHURCH)>1 && ch instanceof Hero){
+				int time1 = 8 - 2 * effectHero.pointsInTalent(Talent.SWIFT_CHURCH);
 				if (preserveTargetingTurn) {
 					bubble.processTimeForTargeting(time1);
 				} else {

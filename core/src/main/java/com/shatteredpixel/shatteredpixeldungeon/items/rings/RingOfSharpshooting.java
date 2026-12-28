@@ -23,6 +23,8 @@ package com.shatteredpixel.shatteredpixeldungeon.items.rings;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 
@@ -39,9 +41,10 @@ public class RingOfSharpshooting extends Ring {
 		if (isIdentified()){
 			String info = Messages.get(this, "stats",
 					soloBuffedBonus(), durabilityBonusText(soloBonus()));
-			if (isEquipped(Dungeon.hero)){
-				int damageBonus = levelDamageBonus(Dungeon.hero);
-				int durabilityBonus = getBonus(Dungeon.hero, Aim.class);
+			Hero owner = CoopParty.active() == null ? Dungeon.hero : CoopParty.active().ownerOf(this);
+			if (owner != null && isEquipped(owner)){
+				int damageBonus = levelDamageBonus(owner);
+				int durabilityBonus = getBonus(owner, Aim.class);
 				if (soloBuffedBonus() != damageBonus || soloBonus() != durabilityBonus){
 					info += "\n\n" + Messages.get(this, "combined_stats",
 							damageBonus, durabilityBonusText(durabilityBonus));

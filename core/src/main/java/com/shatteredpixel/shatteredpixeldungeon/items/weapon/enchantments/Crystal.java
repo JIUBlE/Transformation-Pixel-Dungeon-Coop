@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.BodyForm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -60,7 +61,11 @@ public class Crystal extends Weapon.Enchantment {
 		if (defender == null || !defender.isAlive()) return false;
 		int bonus = magicDamage(damage, genericProcChanceMultiplier(attacker));
 		if (bonus <= 0) return false;
-		defender.damage(bonus, this, DamageTag.MAGICAL);
+		if (CoopParty.active()!=null && attacker instanceof Hero && CoopParty.active().contains(attacker)) {
+			defender.damageFromHeroCast((Hero)attacker, bonus, this, DamageTag.MAGICAL);
+		} else {
+			defender.damage(bonus, this, DamageTag.MAGICAL);
+		}
 		return true;
 	}
 
@@ -98,7 +103,9 @@ public class Crystal extends Weapon.Enchantment {
 
 	public static AttackWear prepareAttack(Weapon weapon, Char attacker) {
 		if (weapon == null || attacker == null || weapon instanceof MissileWeapon) return null;
-		if (attacker != Dungeon.hero && !(attacker instanceof DriedRose.GhostHero)) return null;
+		if (attacker != Dungeon.hero && !(attacker instanceof DriedRose.GhostHero)
+                && !(CoopParty.active()!=null
+                     && CoopParty.active().ownerOf(weapon)==attacker)) return null;
 		if (weapon.hasCrystalEnchantment()) {
 			if (weapon.isCrystalExhausted() || !weapon.hasEnchant(Crystal.class, attacker)) return null;
 			return new AttackWear(weapon, attacker, null);

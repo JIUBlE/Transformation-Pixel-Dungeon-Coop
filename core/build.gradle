@@ -72,7 +72,7 @@ tasks.register('runCoopNativeServer', JavaExec) {
 }
 
 // Repeat native network and projection checks on the developer's local Gradle environment.
-['CoopNativeNetworkSmoke':'services.coop', 'CoopNativeProjectionSmoke':'scenes', 'CoopWandNetworkSmoke':'services.coop', 'CoopWandSupportNetworkSmoke':'services.coop', 'CoopWandFireNetworkSmoke':'services.coop', 'CoopWandBlastNetworkSmoke':'services.coop', 'CoopWandRegrowthNetworkSmoke':'services.coop'].each { smoke, pkg ->
+['CoopNativeNetworkSmoke':'services.coop', 'CoopNativeProjectionSmoke':'scenes', 'CoopWandNetworkSmoke':'services.coop', 'CoopWandSupportNetworkSmoke':'services.coop', 'CoopWandFireNetworkSmoke':'services.coop', 'CoopWandBlastNetworkSmoke':'services.coop', 'CoopWandRegrowthNetworkSmoke':'services.coop', 'CoopHuntressNetworkSmoke':'services.coop'].each { smoke, pkg ->
     tasks.register("run${smoke}", JavaExec) {
         group = 'verification'
         dependsOn testClasses
@@ -157,4 +157,37 @@ tasks.register('runCoopWandCursedNetworkSmoke', JavaExec) {
     mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopWandFireNetworkSmoke'
     workingDir = rootProject.projectDir
     args 'cursed'
+}
+
+// Independent original huntress actors in either slot and same-class parties.
+tasks.register('runCoopHuntressSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            [false, true].each { dual ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke'
+                    workingDir = rootProject.projectDir
+                    args(dual ? [slot, 'both'] : [slot])
+                    systemProperty 'file.encoding', 'UTF-8'
+                }
+            }
+        }
+        def room = java.nio.file.Files.createTempDirectory('tpd-huntress-persistence-').toFile()
+        try {
+            ['write', 'read'].each { phase ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressPersistenceSmoke'
+                    workingDir = rootProject.projectDir
+                    args phase, room.absolutePath
+                    systemProperty 'file.encoding', 'UTF-8'
+                }
+            }
+        } finally {
+            delete room
+        }
+    }
 }

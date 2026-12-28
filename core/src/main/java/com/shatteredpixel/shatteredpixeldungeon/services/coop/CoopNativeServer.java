@@ -293,7 +293,7 @@ public final class CoopNativeServer implements AutoCloseable {
 
     /** Local-only entry point. Tokens are provided via environment; never print secrets. */
     public static void main(String[] args)throws Exception{
-        if(args.length!=6)throw new IllegalArgumentException("Usage: assets room port seed WARRIOR MAGE");
+        if(args.length!=6)throw new IllegalArgumentException("Usage: assets room port seed HERO0 HERO1");
         String t0=System.getenv("TPD_NATIVE_SLOT0_TOKEN"),t1=System.getenv("TPD_NATIVE_SLOT1_TOKEN");
         if(t0==null||t1==null)throw new IllegalArgumentException("Set TPD_NATIVE_SLOT0_TOKEN and TPD_NATIVE_SLOT1_TOKEN");
         long seed=Long.parseLong(args[3]);HeroClass a=HeroClass.valueOf(args[4]),b=HeroClass.valueOf(args[5]);

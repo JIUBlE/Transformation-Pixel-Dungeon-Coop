@@ -54,7 +54,7 @@ patch 包含二进制变更（如有）和全部阶段的最终状态；不能�
 java -version
 .\gradlew.bat --version
 .\gradlew.bat :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --no-problems-report --console=plain
-.\gradlew.bat :core:runCoopNativeNetworkSmoke :core:runCoopNativeProjectionSmoke :core:runCoopRoomPersistenceSmoke :core:runCoopNativeRestartSmoke :core:runCoopWandSmoke :core:runCoopWandNetworkSmoke :core:runCoopWandAreaSmoke :core:runCoopWandSupportNetworkSmoke :core:runCoopWandFireNetworkSmoke :core:runCoopWandCursedNetworkSmoke :core:runCoopWandBlastNetworkSmoke :core:runCoopWandRegrowthNetworkSmoke --console=plain
+.\gradlew.bat :core:runCoopNativeNetworkSmoke :core:runCoopNativeProjectionSmoke :core:runCoopRoomPersistenceSmoke :core:runCoopNativeRestartSmoke :core:runCoopWandSmoke :core:runCoopWandNetworkSmoke :core:runCoopWandAreaSmoke :core:runCoopWandSupportNetworkSmoke :core:runCoopWandFireNetworkSmoke :core:runCoopWandCursedNetworkSmoke :core:runCoopWandBlastNetworkSmoke :core:runCoopWandRegrowthNetworkSmoke :core:runCoopHuntressSmoke :core:runCoopHuntressNetworkSmoke --console=plain
 .\gradlew.bat :android:assembleDebug :desktop:debugJar --console=plain
 ```
 
@@ -77,7 +77,7 @@ $env:TPD_NATIVE_SLOT1_TOKEN = New-CoopToken
 .\gradlew.bat :core:runCoopNativeServer -PcoopPort=27182 -PcoopSeed=123456789 -PcoopHero0=WARRIOR -PcoopHero1=MAGE --console=plain
 ```
 
-服务端仅监听 `127.0.0.1:27182`。当前只支持战士和法师；一房间一 JVM。房间目录默认为 `core/build/coop-native-room`，不要误指向现有存档；正式 CLI 已启用独立原子检查点，同目录自动续档，必须使用相同种子和职业；要开新局请选择全新房间目录。完整原版状态仍须逐项持久化回归。两套客户端必须用不同 token。桌面端可以在两个独立进程运行 debug jar（或 `:desktop:debug`），优先用两个独立模拟器/设备测试，避免桌面程序共享设置目录。Android 模拟器/设备使用 ADB USB 反向转发，保持应用连接地址为 127.0.0.1：
+服务端仅监听 `127.0.0.1:27182`。当前支持基础战士、法师和女猎手（WARRIOR、MAGE、HUNTRESS；支持同职业）；一房间一 JVM。房间目录默认为 `core/build/coop-native-room`，不要误指向现有存档；正式 CLI 已启用独立原子检查点，同目录自动续档，必须使用相同种子和职业；要开新局请选择全新房间目录。完整原版状态仍须逐项持久化回归。两套客户端必须用不同 token。桌面端可以在两个独立进程运行 debug jar（或 `:desktop:debug`），优先用两个独立模拟器/设备测试，避免桌面程序共享设置目录。Android 模拟器/设备使用 ADB USB 反向转发，保持应用连接地址为 127.0.0.1：
 
 ```powershell
 adb devices

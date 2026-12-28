@@ -183,7 +183,7 @@ public final class CoopFloorDriver {
                 hero.queueCoopRescue(target, journal.nextRevision());
                 firstOfPair = null;
             } else if (intent.kind == Kind.PICKUP_GOLD || intent.kind == Kind.PICKUP_KEY || intent.kind == Kind.UNLOCK
-                    || intent.kind == Kind.PICKUP_ITEM || intent.kind == Kind.DROP_ITEM || intent.kind == Kind.BUY_OFFER || intent.kind == Kind.SELL_OFFER || intent.kind == Kind.EQUIP_ITEM || intent.kind == Kind.UNEQUIP_ITEM || intent.kind == Kind.DRINK_POTION || intent.kind == Kind.READ_TARGET_SCROLL || intent.kind == Kind.ZAP_WAND) {
+                    || intent.kind == Kind.PICKUP_ITEM || intent.kind == Kind.DROP_ITEM || intent.kind == Kind.BUY_OFFER || intent.kind == Kind.SELL_OFFER || intent.kind == Kind.EQUIP_ITEM || intent.kind == Kind.UNEQUIP_ITEM || intent.kind == Kind.DRINK_POTION || intent.kind == Kind.READ_TARGET_SCROLL || intent.kind == Kind.ZAP_WAND || intent.kind == Kind.SHOOT_BOW) {
                 if (!party.canUtility(hero, intent.kind, intent.cell,intent.quantity)) return Result.INVALID_ACTION;
                 hero.queueCoopUtility(intent.kind, intent.cell,intent.quantity);
                 firstOfPair = null;
@@ -230,8 +230,8 @@ public final class CoopFloorDriver {
             if (effective == Kind.RESCUE && !hero.coopRescueStarted()) effective = null;
             if ((effective == Kind.PICKUP_ASH || effective == Kind.RECALL || effective == Kind.PICKUP_GOLD
                     || effective == Kind.PICKUP_KEY || effective == Kind.UNLOCK || effective == Kind.PICKUP_ITEM
-                    || effective == Kind.DROP_ITEM || effective == Kind.BUY_OFFER || effective == Kind.SELL_OFFER || effective == Kind.EQUIP_ITEM || effective == Kind.UNEQUIP_ITEM || effective == Kind.DRINK_POTION || effective == Kind.READ_TARGET_SCROLL || effective == Kind.ZAP_WAND) && !hero.coopCommerceSucceeded()) effective = null;
-            if ((effective == Kind.EAT_RATION || effective == Kind.EQUIP_ITEM || effective == Kind.UNEQUIP_ITEM || effective == Kind.DRINK_POTION || effective == Kind.READ_TARGET_SCROLL || effective == Kind.ZAP_WAND) && hero.cooldown() > 0) {
+                    || effective == Kind.DROP_ITEM || effective == Kind.BUY_OFFER || effective == Kind.SELL_OFFER || effective == Kind.EQUIP_ITEM || effective == Kind.UNEQUIP_ITEM || effective == Kind.DRINK_POTION || effective == Kind.READ_TARGET_SCROLL || effective == Kind.ZAP_WAND || effective == Kind.SHOOT_BOW) && !hero.coopCommerceSucceeded()) effective = null;
+            if ((effective == Kind.EAT_RATION || effective == Kind.EQUIP_ITEM || effective == Kind.UNEQUIP_ITEM || effective == Kind.DRINK_POTION || effective == Kind.READ_TARGET_SCROLL || effective == Kind.ZAP_WAND || effective == Kind.SHOOT_BOW) && hero.cooldown() > 0) {
                 recoveries[slot] = new Recovery(actionId, effective, scheduledTime);
             }
             for (int i = 0; i < 2; i++) if (party.incapacitated(members[i])) recoveries[i] = null;
@@ -265,7 +265,7 @@ public final class CoopFloorDriver {
             } else if (recovering() || hero != null && !ordinary
                     || mode != party.inputs().mode() || epoch != party.inputs().epoch()) firstOfPair = null;
             CoopWorldJournal.EventType event = hero == null ? CoopWorldJournal.EventType.WORLD : CoopWorldJournal.EventType.HERO;
-            int target = effective == Kind.ZAP_WAND ? intent.quantity : effective == Kind.ATTACK || effective == Kind.RESCUE || effective == Kind.RECALL || effective == Kind.UNLOCK ? intent.cell : -1;
+            int target = (effective == Kind.ZAP_WAND || effective == Kind.SHOOT_BOW) ? intent.quantity : effective == Kind.ATTACK || effective == Kind.RESCUE || effective == Kind.RECALL || effective == Kind.UNLOCK ? intent.cell : -1;
             if (scheduled instanceof CoopParty.TimedEvent) {
                 CoopParty.TimedEvent timer = (CoopParty.TimedEvent) scheduled;
                 actionId = timer.actionId;

@@ -3859,7 +3859,7 @@ public enum Talent {
 		if (bow != null && !(projectile instanceof SpiritBow.SpiritArrow)) return;
 
 		RejuvenatingStepsFurrow furrow = hero.buff(RejuvenatingStepsFurrow.class);
-		boolean canGrowHighGrass = Regeneration.regenOn()
+		boolean canGrowHighGrass = (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?Regeneration.regenOn():Regeneration.regenOn(hero))
 				&& (furrow == null || furrow.count() < 200);
 		int planted = 0;
 		for (int offset : PathFinder.NEIGHBOURS9) {
@@ -3869,10 +3869,11 @@ public enum Talent {
 			boolean canGrow = terrain == Terrain.EMPTY || terrain == Terrain.EMBERS
 					|| terrain == Terrain.EMPTY_DECO || terrain == Terrain.GRASS
 					|| terrain == Terrain.FURROWED_GRASS;
-			if (!canGrow || Dungeon.level.plants.get(targetCell) != null) continue;
+			if (!canGrow || Dungeon.level.plants.get(targetCell) != null
+                    || (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null&&Dungeon.level.traps.get(targetCell)!=null)) continue;
 			Level.set(targetCell, canGrowHighGrass ? Terrain.HIGH_GRASS : Terrain.FURROWED_GRASS);
 			GameScene.updateMap(targetCell);
-			CellEmitter.get(targetCell).burst(LeafParticle.LEVEL_SPECIFIC, 4);
+			if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null||hero.sprite!=null)CellEmitter.get(targetCell).burst(LeafParticle.LEVEL_SPECIFIC, 4);
 			planted++;
 			if (canGrowHighGrass) {
 				if (furrow == null) furrow = Buff.affect(hero, RejuvenatingStepsFurrow.class);

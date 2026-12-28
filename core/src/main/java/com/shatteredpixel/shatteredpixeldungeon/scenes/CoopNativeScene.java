@@ -50,6 +50,7 @@ public final class CoopNativeScene extends PixelScene {
     private String notice="";
     private int zapHandle=-1;
     private String zapAim="ENEMY";
+    private Kind aimedKind=Kind.ZAP_WAND;
     private long zapGeneration=-1;
     private String atlasName;
     private TextureFilm atlas;
@@ -387,7 +388,11 @@ public final class CoopNativeScene extends PixelScene {
         im.y=originY+(at/w-top)*TILE+TILE-im.height*scale;
     }
     private boolean near(int a,int b,int w){return Math.abs(a%w-b%w)<=1&&Math.abs(a/w-b/w)<=1;}
+    public void beginBow(int handle){
+        beginZap(handle,"GROUND");aimedKind=Kind.SHOOT_BOW;notice="点击可见敌人或空地射箭，取消键退出";
+    }
     public void beginZap(int handle,String aim){
+        aimedKind=Kind.ZAP_WAND;
         if(shown==null || shown.getBoolean("spectator"))return;
         goal=-1;zapHandle=handle;zapGeneration=shown.getLong("floorGeneration");
         zapAim=aim;
@@ -399,10 +404,10 @@ public final class CoopNativeScene extends PixelScene {
         if(zapHandle>=0){
             if(zapGeneration!=shown.getLong("floorGeneration")){zapHandle=-1;notice="楼层已变化";return;}
             if(cell!=my&&shown.getString("renderFov").charAt(cell)=='1'){
-                if("GROUND".equals(zapAim)){send(Kind.ZAP_WAND,zapHandle,cell);return;}
+                if("GROUND".equals(zapAim)){send(aimedKind,zapHandle,cell);return;}
                 for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell
                         &&(e.getBoolean("hostile")||"CHARACTER".equals(zapAim)&&"ALLY".equals(e.getString("alignment",""))&&e.getInt("hp")>0)){
-                    send(Kind.ZAP_WAND,zapHandle,cell);return;
+                    send(aimedKind,zapHandle,cell);return;
                 }
             }
             notice="请选择视野内有效目标";return;

@@ -56,7 +56,7 @@ final class CoopEquipment {
         if(item==null)return false;
         Class<?> c=item.getClass();
         return c==RingOfHaste.class||c==RingOfFuror.class||c==RingOfMight.class||c==RingOfAccuracy.class
-                ||c==RingOfEvasion.class||c==RingOfTenacity.class||c==RingOfElements.class||c==RingOfEnergy.class;
+                ||c==RingOfEvasion.class||c==RingOfTenacity.class||c==RingOfElements.class||c==RingOfEnergy.class||c==RingOfSharpshooting.class;
     }
     static boolean upgradeTarget(Hero h,Item item) {
         if(!ordinary(item)||!item.isUpgradable()||!h.belongings.contains(item))return false;
