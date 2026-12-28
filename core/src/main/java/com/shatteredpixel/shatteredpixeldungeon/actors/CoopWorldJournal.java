@@ -194,6 +194,7 @@ public final class CoopWorldJournal {
         public final boolean supercharged;
         public final String huntressPhase,galeState,plantHuntState,activeBoon;
         public final int yogPhase;
+        public final int kingPhase,kingShield,kingShieldMax,kingSummons,kingDeferred;
         public final boolean yogShielded;
         public final float momentum,momentumRecovery;
         private BossView(Mob boss){
@@ -214,6 +215,9 @@ public final class CoopWorldJournal {
             activeBoon=hunt==null||hunt.activeBoon()==null?"NONE":hunt.activeBoon().name();
             com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa yog=boss instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa?(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa)boss:null;
             yogPhase=yog==null?-1:yog.coopPhase();yogShielded=yog!=null&&yog.coopShielded();
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing king=boss instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing?(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing)boss:null;
+            kingPhase=king==null?-1:king.coopPhase();kingShield=king==null?0:king.shielding();kingShieldMax=king==null?0:king.HT;
+            kingSummons=king==null?0:king.coopSummonsMade();kingDeferred=king==null?0:king.coopDeferredDamage();
         }
     }
 
@@ -358,7 +362,9 @@ public final class CoopWorldJournal {
             for(int cell=0;cell<masks.length;cell++)if(fov[cell]&&com.watabou.utils.PathFinder.distance[cell]<Integer.MAX_VALUE)masks[cell]|=1024;
         }
         for(Mob mob:level.mobs){
-            // 65536 deliberately reserved for the pending D20 integration.
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing)
+                for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing)mob).coopSummoningCells())
+                    if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=65536;
             if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa)
                 for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa)mob).coopBeamWarningCells())
                     if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=131072;
