@@ -1505,11 +1505,13 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
         // Native movement then applies terrain and movement hooks exactly once.
         if (CoopParty.active() != null) {
             if (!canAuthorityTeleport(boss) || !canAuthorityTeleport(target)
-                    || destinations.bossCell == destinations.targetCell) return false;
+                    || destinations.bossCell == destinations.targetCell
+                    || destinations.bossCell == boss.pos || destinations.targetCell == target.pos) return false;
             boss.move(destinations.bossCell, false);
             target.move(destinations.targetCell, false);
             refreshEncounter();
-            return boss.pos == destinations.bossCell && target.pos == destinations.targetCell;
+            return boss.pos == destinations.bossCell && target.pos == destinations.targetCell
+                    && distance(boss.pos, target.pos) > previousDistance;
         }
         int oldBossPos = boss.pos;
 		int oldTargetPos = target.pos;
@@ -1768,6 +1770,7 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 	boolean isLegalFadeleafCell(Char ch, int cell) {
 		Char occupant = Actor.findChar(cell);
 		return isBasicArenaDestinationCell(cell)
+                && (CoopParty.active() == null || cell != ch.pos)
 				&& (occupant == null || occupant == ch)
 				&& (!Char.hasProp(ch, Char.Property.LARGE) || openSpace[cell]);
 	}
