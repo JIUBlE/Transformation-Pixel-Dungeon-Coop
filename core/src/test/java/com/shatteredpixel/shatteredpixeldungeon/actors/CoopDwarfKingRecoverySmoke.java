@@ -66,6 +66,15 @@ public final class CoopDwarfKingRecoverySmoke {
         moveFixture(r,h[1],gate(r));
         return trigger;
     }
+    public static void prepareWarningForNetwork(CoopGeneratedRun r){
+        prepare(r,0);enter(r);DwarfKing b=boss(r);phase2(r,b,false);
+        int warning=b.coopSummoningCells()[0];
+        Hero h=r.party.heroes()[1];
+        // Place a threatened seat near an existing native summon warning.
+        // Do not alter the warning, boss phase, or actor clock.
+        if(Actor.findChar(warning)==null&&r.floor.passable[warning])moveFixture(r,h,warning);
+        check(r.driver.journal().snapshot(1).renderFov()[warning],"network warning in personal view");
+    }
     static void enter(CoopGeneratedRun r){
         Hero[] h=r.party.heroes();int trigger=inside(r),gate=gate(r);
         moveFixture(r,h[0],r.floor.entrance());moveFixture(r,h[1],gate);
