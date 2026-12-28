@@ -26,12 +26,12 @@ NETWORK_TASKS = [
     "runCoopWandFireNetworkSmoke", "runCoopWandCursedNetworkSmoke",
     "runCoopWandBlastNetworkSmoke", "runCoopWandRegrowthNetworkSmoke",
     "runCoopHuntressNetworkSmoke", "runCoopRogueNetworkSmoke",
-    "runCoopMissileNetworkSmoke", "runCoopDuelistNetworkSmoke", "runCoopClericNetworkSmoke", "runCoopRogueBossNetworkSmoke", "runCoopDM300NetworkSmoke", "runCoopHuntressBossNetworkSmoke",
+    "runCoopMissileNetworkSmoke", "runCoopDuelistNetworkSmoke", "runCoopClericNetworkSmoke", "runCoopRogueBossNetworkSmoke", "runCoopDM300NetworkSmoke", "runCoopHuntressBossNetworkSmoke", "runCoopDwarfKingNetworkSmoke",
 ]
 GAMEPLAY_TASKS = [
     "runCoopCoreSmoke", "runCoopRoomPersistenceSmoke", "runCoopWandSmoke",
     "runCoopWandAreaSmoke", "runCoopHuntressSmoke", "runCoopRogueSmoke",
-    "runCoopMissileSmoke", "runCoopDuelistSmoke", "runCoopClericSmoke", "runCoopTenguSmoke", "runCoopRogueBossSmoke", "runCoopDM300Smoke", "runCoopHuntressBossSmoke",
+    "runCoopMissileSmoke", "runCoopDuelistSmoke", "runCoopClericSmoke", "runCoopTenguSmoke", "runCoopRogueBossSmoke", "runCoopDM300Smoke", "runCoopHuntressBossSmoke", "runCoopDwarfKingRecoverySmoke",
 ]
 STEPS = [
     ("gradle-version", ["--version"]),
@@ -90,8 +90,18 @@ def verify_archive(path: Path, native: bool) -> None:
 
 
 
+def native_protocol_version() -> int:
+    # Match the pinned, built checkout. Never silently negotiate an older protocol.
+    source = ROOT / "core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopNativeProtocol.java"
+    match = re.search(r"\bpublic\s+static\s+final\s+int\s+VERSION\s*=\s*(\d+)\s*;", source.read_text(encoding="utf-8"))
+    if not match or not 1 <= int(match[1]) <= 100:
+        raise RuntimeError("Cannot determine native protocol version from pinned source.")
+    return int(match[1])
+
+
 def probe_distribution(path: Path, java: str, environment: dict[str, str], log_path: Path) -> None:
     """Run the actual standalone ZIP in disposable storage on an OS-assigned loopback port."""
+    protocol = native_protocol_version()
     with tempfile.TemporaryDirectory(prefix="tpd-native-dist-") as tmp:
         root = Path(tmp)
         with zipfile.ZipFile(path) as archive:
@@ -128,7 +138,7 @@ def probe_distribution(path: Path, java: str, environment: dict[str, str], log_p
                     b.settimeout(10)
                     with a.makefile("rb") as fa, b.makefile("rb") as fb:
                         def hello(sock, slot, token):
-                            sock.sendall((json.dumps({"type": "hello", "protocol": 2, "slot": slot, "token": token}) + "\n").encode("utf-8"))
+                            sock.sendall((json.dumps({"type": "hello", "protocol": protocol, "slot": slot, "token": token}) + "\n").encode("utf-8"))
                         def active_frame(incoming, slot):
                             welcomed = False
                             for _ in range(32):
@@ -137,7 +147,7 @@ def probe_distribution(path: Path, java: str, environment: dict[str, str], log_p
                                     raise RuntimeError("Standalone native authority sent invalid frame")
                                 packet = json.loads(line)
                                 if packet["type"] == "welcome":
-                                    if packet["slot"] != slot or packet["protocol"] != 2:
+                                    if packet["slot"] != slot or packet["protocol"] != protocol:
                                         raise RuntimeError("Incorrect authority welcome")
                                     welcomed = True
                                 if packet["type"] == "snapshot" and not packet["paused"]:
@@ -161,6 +171,7 @@ def probe_distribution(path: Path, java: str, environment: dict[str, str], log_p
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", required=True, help="Exact 40-character published Git commit")
+    parser.add_argument("--probe-native-archive", type=Path, help="Only verify and probe a prebuilt native ZIP on loopback")
     args = parser.parse_args()
     expected = args.commit.lower()
     if not re.fullmatch(r"[a-f0-9]{40}", expected):
@@ -220,10 +231,30 @@ def main() -> int:
         if not java:
             raise RuntimeError("Java 17 not found; configure JAVA_HOME.")
         execute("java-version", [str(java), "-version"])
+        if args.probe_native_archive is not None:
+            archive = args.probe_native_archive.resolve(strict=True)
+            verify_archive(archive, True)
+            entry = {"name": "standalone-native-probe", "log": "standalone-native-probe.log", "status": "running"}
+            report["steps"].append(entry)
+            save()
+            try:
+                probe_distribution(archive, str(java), environment, out / entry["log"])
+            except BaseException:
+                entry["status"] = "failed"
+                raise
+            entry["status"] = "passed"
+            report["artifacts"].append({"type": "native-server", "filename": archive.name, "bytes": archive.stat().st_size, "sha256": digest(archive)})
+            report["status"] = "standalone-loopback-passed-not-release"
+            print("PASS standalone native ZIP, pinned protocol, two loopback clients; NO deployment.")
+            return 0
         for name, arguments in STEPS:
             # --version is a separate invocation; all actual tasks run without skipping tests.
             extra = [] if name == "gradle-version" else ["--no-problems-report", "--console=plain", "--rerun-tasks"]
             execute(name, wrapper + arguments + extra)
+            if name == "native-network":
+                room = out / "fixture-d24"
+                execute("native-d20-to-d24", wrapper + [":core:runCoopD24NativeRecovery", "-PcoopD24Room=" + str(room)] + extra)
+                execute("native-late-game", wrapper + [":core:runCoopYogBossDraftSmoke", ":core:runCoopEndgameDraftSmoke", ":core:runCoopAscentDraftSmoke", "-PcoopD24Room=" + str(room)] + extra)
         if git("rev-parse", "HEAD") != actual or git("status", "--porcelain", "--untracked-files=normal"):
             raise RuntimeError("Source changed during the build; discard this candidate.")
         paths = [
