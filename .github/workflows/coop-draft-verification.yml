@@ -1,4 +1,4 @@
-name: Native D20 recovery and late-game regression
+name: Native co-op regression and candidate build
 
 on:
   push:
@@ -30,6 +30,8 @@ jobs:
       - name: Native D20 phase and persistence tests
         id: d20
         run: bash ./gradlew :core:runCoopDwarfKingRecoverySmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+      - name: Two TCP clients and D20 reconnect
+        run: bash ./gradlew :core:runCoopDwarfKingNetworkSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
       - name: Generate native D24 after actual D20 encounter
         if: ${{ !cancelled() && steps.d20.outcome == 'success' }}
         id: fixture
@@ -61,3 +63,62 @@ jobs:
           echo "D20 now exercises the original boss via scripted fixture actions."
           echo "These are isolated fixture-assisted checks, never a playable-release acceptance."
           echo "No VPS access, deployment, or production credentials."
+
+  full-regressions:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: core-and-persistence
+            tasks: ":core:runCoopCoreSmoke :core:runCoopNativeNetworkSmoke :core:runCoopNativeProjectionSmoke :core:runCoopNativeRestartSmoke :core:runCoopRoomPersistenceSmoke :core:runCoopNativeTlsSmoke :core:runCoopLatencySmoke"
+          - group: classes-and-missile
+            tasks: ":core:runCoopHuntressSmoke :core:runCoopHuntressNetworkSmoke :core:runCoopRogueSmoke :core:runCoopRogueNetworkSmoke :core:runCoopMissileSmoke :core:runCoopMissileNetworkSmoke :core:runCoopDuelistSmoke :core:runCoopDuelistNetworkSmoke :core:runCoopClericSmoke :core:runCoopClericNetworkSmoke"
+          - group: wands
+            tasks: ":core:runCoopWandSmoke :core:runCoopWandAreaSmoke :core:runCoopWandNetworkSmoke :core:runCoopWandSupportNetworkSmoke :core:runCoopWandFireNetworkSmoke :core:runCoopWandBlastNetworkSmoke :core:runCoopWandCursedNetworkSmoke :core:runCoopWandRegrowthNetworkSmoke"
+          - group: early-bosses
+            tasks: ":core:runCoopTenguSmoke :core:runCoopRogueBossSmoke :core:runCoopRogueBossNetworkSmoke :core:runCoopDM300Smoke :core:runCoopDM300NetworkSmoke :core:runCoopHuntressBossSmoke :core:runCoopHuntressBossNetworkSmoke"
+    name: ${{ matrix.group }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Run native regression group
+        run: bash ./gradlew ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon
+
+  candidate-build:
+    needs: [late-game, full-regressions]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy paths and credentials gate
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Install Android compile SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-33 build-tools;33.0.1
+      - name: Candidate APK and Java authority only (not a release)
+        run: bash ./gradlew :android:assembleDebug :core:coopNativeServerDist --no-problems-report --console=plain --no-daemon
+      - name: Candidate checksums
+        run: sha256sum android/build/outputs/apk/debug/*.apk core/build/distributions/*.zip > COOP-CANDIDATE-SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unverified-coop-draft-candidates-${{ github.sha }}
+          path: |
+            android/build/outputs/apk/debug/*.apk
+            core/build/distributions/*.zip
+            COOP-CANDIDATE-SHA256.txt
+          if-no-files-found: error
+          retention-days: 7
