@@ -12,7 +12,7 @@ import java.util.Map;
  * content plan and its RNG remain untouched, as do all single-player runs.
  * Version 0 is the legacy cooperative economy. */
 public final class CoopResourceBudget {
-    public static final int VERSION=2;
+    public static final int VERSION=3;
     private static final ThreadLocal<Integer> generation=new ThreadLocal<>();
     private CoopResourceBudget(){}
     public static boolean supported(int version){return version>=0&&version<=VERSION;}
@@ -34,6 +34,17 @@ public final class CoopResourceBudget {
         int mask=0;
         for(int d=1;d<=25;d++)if(GenerationPlan.supplies(seed,d,0,challenges).emits(GenerationPlan.Supply.STRENGTH))mask|=1<<d;
         return mask;
+    }
+    /** Conservative finite supplement to four native monster healing sources.
+     * Preserve original chance at zero and the same linear decay family; no
+     * extra source opportunity for NO_HEALING, old cooperative saves or solo. */
+    public static int healingCap(int original){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty p=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        return p!=null&&p.resourceBudgetVersion()>=3&&!com.shatteredpixel.shatteredpixeldungeon.Dungeon.isChallenged(Challenges.NO_HEALING)?original*5/4:original;
+    }
+    public static float healingFactor(int original,int spent){
+        int cap=healingCap(original);
+        return (cap-(float)spent)/cap;
     }
     /** Nominal half-ration units. Native seasonal, class, curse and challenge
      * effects still apply when the physical food is eaten. */

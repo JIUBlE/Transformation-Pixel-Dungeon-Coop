@@ -162,7 +162,7 @@ public class Swarm extends Mob {
 	@Override
 	public float lootChance() {
 		lootChance = 1f/(6 * (generation+1) );
-		return super.lootChance() * (5f - Dungeon.LimitedDrops.SWARM_HP.count) / 5f;
+		return super.lootChance() * com.shatteredpixel.shatteredpixeldungeon.items.CoopResourceBudget.healingFactor(5,Dungeon.LimitedDrops.SWARM_HP.count);
 	}
 
 	@Override

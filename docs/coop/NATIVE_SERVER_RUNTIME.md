@@ -25,3 +25,51 @@ PowerShell 使用 `"lib/*"`。房间目录不能与 assets 互相嵌套，需独
 ## 校验
 
 用构建 Agent 运行 `:core:runCoopNativeTlsSmoke`，其在本机生成临时证书并测试两个真实 TCP/TLS 客户端的游戏同步、拒绝错误指纹/明文/错误令牌，身份隔离、移动、消费、断线暂停和重连。不是两个图形客户端的完整验收。
+
+## 专用 systemd 服务模板（最终验收并由用户另行授权后才使用）
+
+本模板不是已部署的服务；开发阶段一律不连接 VPS。先根据现有工作负载实测确定 Java 堆及 cgroup 限制；下面数值是上限候选，不保证适合用户 VPS。若余量不足，必须停下商议，不占用现有两项工作的预算。需要 Java 17，不允许为了本项目全局升级系统或其他软件。
+
+```ini
+[Unit]
+Description=TPD Native Cooperative Authority
+After=network.target
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=tpd-coop-native
+Group=tpd-coop-native
+WorkingDirectory=/opt/tpd-coop-native/current
+EnvironmentFile=/etc/tpd-coop-native/room.env
+ExecStart=/usr/bin/java -Xms128m -Xmx384m -cp lib/* com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer assets /var/lib/tpd-coop-native/room 27182 ${TPD_NATIVE_SEED} ${TPD_NATIVE_CLASS0} ${TPD_NATIVE_CLASS1}
+StateDirectory=tpd-coop-native
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=640M
+CPUQuota=100%
+TasksMax=128
+Nice=10
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+专用 root 拥有、服务用户只读的 /opt/tpd-coop-native/releases/COMMIT_SHA 保存每个版本，current 是指向其中一个版本的原子链接。/var/lib/tpd-coop-native/room 由专用服务用户独占；禁止和资产、单机或其他应用目录混用。/etc/tpd-coop-native/room.env 必须 root:root 0600（由 systemd 读取），私钥库只能 root 与专用服务用户读取。环境文件需要 TPD_NATIVE_SEED、TPD_NATIVE_CLASS0、TPD_NATIVE_CLASS1、TPD_NATIVE_BIND、TPD_NATIVE_TLS_KEYSTORE、TPD_NATIVE_TLS_PASSWORD、两个独立席位 token；实际密码和地址由部署 agent 私下取得，绝不放入 Git 或公开包。
+
+首次安装前先核对专用用户、目录、单元名均未被其他用途占用，内部 TCP 27182 空闲，外部 NAT TCP 映射和服务商安全策略与用户私有配置一致。本项目不需要 UDP、数据库、容器、系统反向代理或修改全局 SSH/防火墙。不得清理已有端口、终止任何其他进程、读取交易秘密或重启机器。若服务端绑定非回环必须启用 TLS。证书 SHA-256 指纹从受信任的管理渠道取得，绝不关闭证书校验。
+
+升级仅在两个玩家退出房间后停止本专用 unit，备份完整房间目录（含原子存档及备份文件）、当前版本链接、独立配置和证书到专用权限目录；先验证新制品 SHA-256、磁盘余量与权限，再原子切换 current，启动相同房间和同样的 seed/职业。若新版本不能启动或健康检查失败，停止本 unit、恢复旧链接及升级前存档快照（保留失败后的副本供审计），再启动旧版本。绝不覆盖原有工作负载；不得把生产房间用于破坏性探针。实际公网验收必须用独立外网客户端，通过真实 TLS 指纹连接两席并检查同步，不允许用 VPS 自身 NAT 回环假装公网成功。

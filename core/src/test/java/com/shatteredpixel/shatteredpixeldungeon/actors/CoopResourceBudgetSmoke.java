@@ -8,6 +8,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
+import com.watabou.utils.Random;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -92,6 +95,39 @@ public final class CoopResourceBudgetSmoke {
         check(b.belongings.getItem(Pasty.class)==null&&hb.level<350&&ha.level==before,"native seasonal food on secondary seat");
         settle(r);
         System.out.println("PASS selected actual SmallRation and Pasty, own hunger and personal recovery, foreign/stale handles rejected");
+    }
+    static int healingOnGround(Level floor){
+        int n=0;
+        for(Heap heap:floor.heaps.valueList())for(Item item:heap.items)if(item.getClass()==PotionOfHealing.class)n+=item.quantity();
+        return n;
+    }
+    static void healingActions(CoopGeneratedRun r){
+        CoopTransitionSmoke.clearThreats(r);
+        Hero a=r.party.heroes()[0];
+        Mob[] mobs={new Swarm(),new Necromancer(),new Bat(),new Warlock()};
+        Dungeon.LimitedDrops[] drops={Dungeon.LimitedDrops.SWARM_HP,Dungeon.LimitedDrops.NECRO_HP,Dungeon.LimitedDrops.BAT_HP,Dungeon.LimitedDrops.WARLOCK_HP};
+        int[] base={5,6,7,7},cap={6,7,8,8};
+        Random.pushGenerator(Random.seeded(0x434f4f504845414cL));
+        try{
+            for(int i=0;i<mobs.length;i++){
+                check(CoopResourceBudget.healingCap(base[i])==cap[i],"modest per-enemy source cap");
+                check(CoopResourceBudget.healingFactor(base[i],0)==1f,"original initial chance preserved");
+                drops[i].count=base[i];
+                Mob mob=mobs[i];mob.pos=CoopTransitionSmoke.adjacent(r.floor,a.pos);
+                int before=healingOnGround(r.floor);
+                // Test fixture repeatedly supplies native loot rolls at the old
+                // limit. The original drop and count code determines the reward.
+                for(int n=0;n<5000&&drops[i].count<cap[i];n++)mob.rollToDropLoot();
+                check(drops[i].count==cap[i],"native extra healing source consumed");
+                check(healingOnGround(r.floor)>before,"actual native healing potion in the world");
+                for(int n=0;n<200;n++)mob.rollToDropLoot();
+                check(drops[i].count==cap[i],"source cap cannot be exceeded");
+                int old=Dungeon.challenges;Dungeon.challenges|=Challenges.NO_HEALING;
+                check(CoopResourceBudget.healingCap(base[i])==base[i],"forbidden healing not supplemented");
+                Dungeon.challenges=old;
+            }
+        }finally{Random.popGenerator();}
+        System.out.println("PASS real native Swarm/Necromancer/Bat/Warlock loot rolls: one finite supplemental healing opportunity each, cap and NO_HEALING");
     }
     static int[] sourceFloors(ContentPlan.Profile profile){
         int strength=-1,upgrade=-1;
@@ -206,7 +242,8 @@ public final class CoopResourceBudgetSmoke {
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-budget-"),"0.3.2fix1",1006);
         if("read".equals(args[0])){try(CoopGeneratedRun r=CoopYogBossSmoke.restore(Paths.get(args[1]))){verifyRestore(r);}return;}
         schedule();foodSchedule();
-        try(CoopGeneratedRun food=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){foodActions(food);}
+        try(CoopGeneratedRun food=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){foodActions(food);healingActions(food);}
+        check(CoopResourceBudget.healingCap(5)==5&&CoopResourceBudget.healingCap(7)==7,"no party preserves native cap");
         try(CoopGeneratedRun r=CoopGeneratedRun.start(seed(),HeroClass.WARRIOR,HeroClass.MAGE)){
             actual(r);try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[1]))){room.write(r.checkpoint());}
         }
