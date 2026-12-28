@@ -517,3 +517,37 @@ tasks.register('runCoopYogBossDraftSmoke') {
         } finally { delete room }
     }
 }
+
+
+// Fixture-assisted endgame draft, dependent on native D20->D24 checkpoint.
+tasks.register('runCoopEndgameDraftSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        if(!project.hasProperty('coopD24Room'))throw new GradleException('Supply -PcoopD24Room with a real native D24 checkpoint directory')
+        def src=file(project.property('coopD24Room'))
+        if(!src.isDirectory())throw new GradleException('Invalid D24 checkpoint directory')
+        def run = { String clazz, List arguments ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass=clazz
+                workingDir=rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        def rooms=java.nio.file.Files.createTempDirectory('tpd-endgame-draft-').toFile()
+        def cleared=new File(rooms,'cleared')
+        def won=new File(rooms,'won')
+        cleared.mkdirs();won.mkdirs()
+        def actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEndgameSmoke'
+        try {
+            run('com.shatteredpixel.shatteredpixeldungeon.actors.CoopYogBossSmoke',['write-cleared',src.absolutePath,cleared.absolutePath])
+            run(actor,['normal',cleared.absolutePath])
+            run(actor,['lost-owner',cleared.absolutePath])
+            run(actor,['write-victory',cleared.absolutePath,won.absolutePath])
+            run(actor,['read-victory',won.absolutePath])
+            run('com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopEndgameNetworkSmoke',[cleared.absolutePath])
+        } finally { delete rooms }
+    }
+}

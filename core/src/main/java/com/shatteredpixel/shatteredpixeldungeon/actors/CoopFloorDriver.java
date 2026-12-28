@@ -18,7 +18,7 @@ import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Mo
  * are migrated and the full original game passes integration tests.
  */
 public final class CoopFloorDriver {
-    public enum Result { ADVANCED, TRANSITIONED, NEED_INPUT, INVALID_ACTION, PAUSED, STOPPED }
+    public enum Result { ADVANCED, TRANSITIONED, VICTORY, NEED_INPUT, INVALID_ACTION, PAUSED, STOPPED }
 
     private final CoopParty party;
     private final Level floor;
@@ -86,10 +86,10 @@ public final class CoopFloorDriver {
         return b;
     }
 
-    public Actor due() { return failed || !currentFloor() || party.failed() ? null : Actor.earliestScheduledActor(); }
+    public Actor due() { return failed || !currentFloor() || party.failed() || party.won() ? null : Actor.earliestScheduledActor(); }
 
     public Result advanceOne() {
-        if (failed || !currentFloor() || party.failed()) return Result.STOPPED;
+        if (failed || !currentFloor() || party.failed() || party.won()) return Result.STOPPED;
         if (party.inputs().paused()) return Result.PAUSED;
         for (int slot = 0; slot < 2; slot++) {
             if (party.inputs().consumeCancelRequest(slot)) {
@@ -107,6 +107,12 @@ public final class CoopFloorDriver {
         reconcileModeAtBoundary();
         Actor scheduled = due();
         if (scheduled == null) return Result.STOPPED;
+        if (scheduled instanceof Hero && !recovering() && party.votedFinish()) {
+            Actor.enterCoopBoundary(scheduled);
+            party.finishVictory();
+            journal.commit(CoopWorldJournal.EventType.VICTORY,null,Kind.FINISH_RUN,journal.nextRevision(),-1,-1,-1,-1);
+            return Result.VICTORY;
+        }
         if (transitionHandler != null && scheduled instanceof Hero && !recovering()) {
             com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition transition = party.votedTransition();
             if (transition != null) {

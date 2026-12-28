@@ -169,7 +169,13 @@ public final class CoopYogBossSmoke {
                 if("write-warning".equals(mode)){
                     check(args.length==3,"output checkpoint directory");
                     try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
-                }else{finishWarning(r);phases(r);}
+                }else{
+                    finishWarning(r);phases(r);
+                    if("write-cleared".equals(mode)){
+                        check(args.length==3,"cleared D25 checkpoint directory");
+                        try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+                    }
+                }
             }
             System.out.println("PASS native Yog phase/warning regression mode "+mode+" (fixture-assisted)");
         }

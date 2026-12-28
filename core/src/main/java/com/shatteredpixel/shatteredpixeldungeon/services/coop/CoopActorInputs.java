@@ -13,7 +13,7 @@ import com.watabou.utils.Bundle;
  */
 public final class CoopActorInputs {
     public enum Mode { EXPLORATION, COMBAT }
-    public enum Kind { CELL, ATTACK, WAIT, EAT_RATION, RESCUE, PICKUP_ASH, PICKUP_GOLD, PICKUP_KEY, PICKUP_ITEM, DROP_ITEM, BUY_OFFER, SELL_OFFER, EQUIP_ITEM, UNEQUIP_ITEM, DRINK_POTION, READ_TARGET_SCROLL, ZAP_WAND, UNLOCK, RECALL, TRANSITION, FOLLOW, STANDBY_ON, STANDBY_OFF, CANCEL, SHOOT_BOW, TOGGLE_CLOAK, THROW_MISSILE, WEAPON_ABILITY, GUIDING_LIGHT, HOLY_WEAPON, HOLY_WARD, BLESS_SPELL, INTERACT_BOSS;
+    public enum Kind { CELL, ATTACK, WAIT, EAT_RATION, RESCUE, PICKUP_ASH, PICKUP_GOLD, PICKUP_KEY, PICKUP_ITEM, DROP_ITEM, BUY_OFFER, SELL_OFFER, EQUIP_ITEM, UNEQUIP_ITEM, DRINK_POTION, READ_TARGET_SCROLL, ZAP_WAND, UNLOCK, RECALL, TRANSITION, FOLLOW, STANDBY_ON, STANDBY_OFF, CANCEL, SHOOT_BOW, TOGGLE_CLOAK, THROW_MISSILE, WEAPON_ABILITY, GUIDING_LIGHT, HOLY_WEAPON, HOLY_WARD, BLESS_SPELL, INTERACT_BOSS, FINISH_RUN;
         public boolean clericSpell(){return this==GUIDING_LIGHT||this==HOLY_WEAPON||this==HOLY_WARD||this==BLESS_SPELL;}
     }
 
@@ -48,6 +48,7 @@ public final class CoopActorInputs {
         boolean spectator;
         boolean cancelRequested;
         int transitionCell = -1;
+        boolean finishVote;
 
         Slot(Hero hero) { this.hero = hero; }
 
@@ -57,6 +58,7 @@ public final class CoopActorInputs {
             follow = false;
             cancelRequested = false;
             transitionCell = -1;
+            finishVote = false;
         }
     }
 
@@ -120,7 +122,8 @@ public final class CoopActorInputs {
         if ((kind==Kind.DROP_ITEM ? quantity<=0 : kind==Kind.EQUIP_ITEM ? quantity<1||quantity>6 : kind==Kind.READ_TARGET_SCROLL ? quantity<=0 : (kind==Kind.ZAP_WAND||kind==Kind.SHOOT_BOW||kind==Kind.THROW_MISSILE||kind==Kind.WEAPON_ABILITY||kind.clericSpell()) ? quantity<0 : quantity!=0)
                 || (kind==Kind.PICKUP_ITEM||kind==Kind.DROP_ITEM||kind==Kind.BUY_OFFER||kind==Kind.SELL_OFFER||kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM||kind==Kind.DRINK_POTION||kind==Kind.READ_TARGET_SCROLL||kind==Kind.ZAP_WAND||kind==Kind.SHOOT_BOW||kind==Kind.TOGGLE_CLOAK||kind==Kind.THROW_MISSILE||kind==Kind.WEAPON_ABILITY||kind.clericSpell())&&cell<=0) return false;
         if ((kind == Kind.CELL || kind == Kind.TRANSITION || kind == Kind.UNLOCK) && cell < 0 || (kind == Kind.ATTACK || kind == Kind.RESCUE || kind == Kind.RECALL || kind == Kind.INTERACT_BOSS) && cell <= 0) return false;
-        if ((kind == Kind.FOLLOW || kind == Kind.TRANSITION) && mode != Mode.EXPLORATION) return false;
+        if ((kind == Kind.FOLLOW || kind == Kind.TRANSITION || kind==Kind.FINISH_RUN) && mode != Mode.EXPLORATION) return false;
+        if(kind==Kind.FINISH_RUN&&cell!=-1)return false;
         s.lastSequence = sequence;
         s.cancelAutomation();
 
@@ -128,6 +131,7 @@ public final class CoopActorInputs {
             case STANDBY_ON: s.standby = true; break;
             case FOLLOW: s.follow = true; break;
             case TRANSITION: s.transitionCell = cell; break;
+            case FINISH_RUN: s.finishVote = true; break;
             case STANDBY_OFF: break;
             case CANCEL: s.cancelRequested = true; break;
             default: s.pending = new Intent(kind, cell, quantity, sequence, epoch, false);
@@ -158,6 +162,7 @@ public final class CoopActorInputs {
     }
 
     public synchronized int transitionVote(int index) { return slot(index).transitionCell; }
+    public synchronized boolean finishVote(int index){return slot(index).finishVote;}
 
     public synchronized boolean consumeCancelRequest(int slot) {
         Slot s = slot(slot);

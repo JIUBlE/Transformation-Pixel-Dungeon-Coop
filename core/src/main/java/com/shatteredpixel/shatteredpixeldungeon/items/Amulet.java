@@ -56,7 +56,7 @@ public class Amulet extends Item {
 		ArrayList<String> actions = super.actions( hero );
 		if (hero.buff(AscensionChallenge.class) != null){
 			actions.clear();
-		} else if (!WhaleChallengeRun.protectsHero(hero)) {
+		} else if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null && !WhaleChallengeRun.protectsHero(hero)) {
 			actions.add(AC_END);
 		}
 		return actions;
@@ -65,6 +65,7 @@ public class Amulet extends Item {
 	@Override
 	public void execute( Hero hero, String action ) {
 
+		if (AC_END.equals(action) && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null) return;
 		super.execute( hero, action );
 
 		if (action.equals(AC_END)) {
@@ -74,6 +75,12 @@ public class Amulet extends Item {
 	
 	@Override
 	public boolean doPickUp(Hero hero, int pos) {
+		com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+		if(party!=null){
+			if(!party.canPickUpAmulet(hero,this,pos)||!super.doPickUp(hero,pos))return false;
+			party.recordAmulet(hero,this);
+			return true;
+		}
 		if (super.doPickUp( hero, pos )) {
 			Journal.loadGlobal();
 			String story = null;

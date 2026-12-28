@@ -114,6 +114,7 @@ public final class CoopNativeServer implements AutoCloseable {
         roomStore=store;started=true;room=run;
         room.party.inputs().setConnected(0,false);
         room.party.inputs().setConnected(1,false);
+        if(room.party.won()){frozen=true;terminalCode="PARTY_VICTORY";}
         if(!persist()){
             close();
             throw new IllegalStateException("Initial cooperative checkpoint failed");
@@ -150,6 +151,10 @@ public final class CoopNativeServer implements AutoCloseable {
                     if(result==CoopFloorDriver.Result.ADVANCED){
                         if(!persist())break;
                         publish(false);advanced++;
+                    }else if(result==CoopFloorDriver.Result.VICTORY){
+                        if(!persist())break;
+                        frozen=true;terminalCode="PARTY_VICTORY";
+                        publish(true);status(terminalCode);break;
                     }else if(result==CoopFloorDriver.Result.TRANSITIONED){
                         if(!persist())break;
                         publish(true);advanced++;break;
@@ -252,11 +257,12 @@ public final class CoopNativeServer implements AutoCloseable {
             boolean queued=false;
             if(!frozen){
                 CoopWorldJournal.Frame frame=room.driver.journal().snapshot(p.slot);
-                queued=frame.stream.equals(stream)&&room.party.inputs().submit(p.slot,sequence,epoch,kind,cell,amount);
+                queued=frame.stream.equals(stream)&&(kind!=CoopActorInputs.Kind.FINISH_RUN||room.party.canVoteFinish(p.slot))
+                        &&room.party.inputs().submit(p.slot,sequence,epoch,kind,cell,amount);
             }
             send(p,object("type","input_ack","sequence",sequence,"queued",queued,"epoch",room.party.inputs().epoch()));
             // Votes/automation are live input state, not additional world events.
-            if(!frozen&&queued&&(kind==CoopActorInputs.Kind.TRANSITION||kind==CoopActorInputs.Kind.STANDBY_ON
+            if(!frozen&&queued&&(kind==CoopActorInputs.Kind.TRANSITION||kind==CoopActorInputs.Kind.FINISH_RUN||kind==CoopActorInputs.Kind.STANDBY_ON
                     ||kind==CoopActorInputs.Kind.STANDBY_OFF||kind==CoopActorInputs.Kind.FOLLOW||kind==CoopActorInputs.Kind.CANCEL))
                 publish(true);
         }catch(IllegalArgumentException error){p.close();}

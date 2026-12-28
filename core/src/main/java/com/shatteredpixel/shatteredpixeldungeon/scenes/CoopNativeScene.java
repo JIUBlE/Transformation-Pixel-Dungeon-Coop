@@ -43,6 +43,7 @@ public final class CoopNativeScene extends PixelScene {
     private JsonValue shown;
     private Group map;
     private RenderedTextBlock header,heroes,status,latency,bossStatus;
+    private RedButton commerceOrEnd;
     private int left,top,cols,rows,originX,originY,goal=-1;
     private long pending=-1;
     private Kind pendingKind;
@@ -114,7 +115,7 @@ public final class CoopNativeScene extends PixelScene {
         button("跟随",w/2,y,w/4,18,()->send(Kind.FOLLOW,-1,0));
         button("取消",3*w/4,y,w-3*w/4,18,()->send(Kind.CANCEL,-1,0));
         button("背包",0,y+19,w/4,18,()->itemMenu("inventory"));
-        button("商店",w/4,y+19,w/4,18,()->itemMenu("shopOffers"));
+        commerceOrEnd=button("商店",w/4,y+19,w/4,18,this::commerceOrEndMenu);
         button("拾取",w/2,y+19,w/4,18,this::pickup);
         button("战报",3*w/4,y+19,w-3*w/4,18,()->addToFront(new WndCoopCombatStats(this::report)));
         button("进食",0,y+38,w/3,18,()->send(Kind.EAT_RATION,-1,0));
@@ -125,9 +126,9 @@ public final class CoopNativeScene extends PixelScene {
     private RenderedTextBlock label(float x,float y,int width,int size,int color){
         RenderedTextBlock t=renderTextBlock("",size);t.maxWidth(width);t.hardlight(color);t.setPos(x,y);t.camera=uiCamera;add(t);return t;
     }
-    private void button(String name,int x,int y,int w,int h,Runnable action){
+    private RedButton button(String name,int x,int y,int w,int h,Runnable action){
         RedButton b=new RedButton(name,7){@Override protected void onClick(){action.run();}};
-        b.camera=uiCamera;b.setRect(x,y,w-1,h);add(b);
+        b.camera=uiCamera;b.setRect(x,y,w-1,h);add(b);return b;
     }
     @Override public void update(){
         super.update();
@@ -181,7 +182,7 @@ public final class CoopNativeScene extends PixelScene {
                         pending=-1;
                         if("REJECTED_BOUNDARY".equals(e.getString("type"))){goal=-1;notice="行动未执行";}
                     }
-                    if(!"EXPLORATION".equals(p.getString("mode"))||p.getBoolean("paused")||p.getBoolean("spectator"))goal=-1;
+                    if(!"EXPLORATION".equals(p.getString("mode"))||p.getBoolean("paused")||p.getBoolean("spectator")||p.getBoolean("partyWon",false))goal=-1;
                     break;
                 case "input_ack":
                     if(p.getLong("sequence")==pending&&(!p.getBoolean("queued")||automation(pendingKind))){
@@ -191,7 +192,7 @@ public final class CoopNativeScene extends PixelScene {
                 case "action_rejected":
                     if(p.getLong("sequence")==pending){pending=-1;goal=-1;notice="行动不满足条件";}break;
                 case "transport_error": disconnected=true;pending=-1;goal=-1;notice="连接中断，请重连";break;
-                case "status": notice="服务端状态："+p.getString("code","未知");break;
+                case "status": notice="PARTY_VICTORY".equals(p.getString("code",""))?"共同通关，权威结算已确认":"服务端状态："+p.getString("code","未知");break;
                 default:break;
             }
         }
@@ -200,7 +201,7 @@ public final class CoopNativeScene extends PixelScene {
         if(goal>=0&&pending<0&&shown!=null&&client.ready())advancePath();
         refreshHeader();
     }
-    private boolean automation(Kind k){return k==Kind.STANDBY_ON||k==Kind.STANDBY_OFF||k==Kind.FOLLOW||k==Kind.CANCEL||k==Kind.TRANSITION;}
+    private boolean automation(Kind k){return k==Kind.STANDBY_ON||k==Kind.STANDBY_OFF||k==Kind.FOLLOW||k==Kind.CANCEL||k==Kind.TRANSITION||k==Kind.FINISH_RUN;}
     public JsonValue frame(){return shown;}
     public boolean send(Kind kind,int target,int amount){zapHandle=-1;goal=-1;return sendInternal(kind,target,amount);}
     private boolean sendInternal(Kind kind,int target,int amount){
@@ -257,9 +258,11 @@ public final class CoopNativeScene extends PixelScene {
             if(!"ACTIVE".equals(e.getString("life")))s.append(" 倒地/离场");
         }
         heroes.text(s.toString());
-        String mode=shown.getBoolean("partyFailed")?"队伍失败":shown.getBoolean("spectator")?"观战":shown.getBoolean("paused")?"等待队友":shown.getString("mode").equals("COMBAT")?"战斗":"探索";
+        if(commerceOrEnd!=null){String label=shown.getInt("amuletHolder",-1)>=0?"结算":"商店";if(!label.equals(commerceOrEnd.text()))commerceOrEnd.text(label);}
+        String mode=shown.getBoolean("partyWon",false)?"共同通关":shown.getBoolean("partyFailed")?"队伍失败":shown.getBoolean("spectator")?"观战":shown.getBoolean("paused")?"等待队友":shown.getString("mode").equals("COMBAT")?"战斗":"探索";
         JsonValue me=self();
         if(me!=null&&!me.get("recoveryKind").isNull())mode+=" · 持续行动至 "+Math.round(me.getFloat("recoveryEnd")*10)/10f;
+        if(shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("partyWon",false))mode+=" · 护符已取得 "+(shown.getBoolean("firstFinishVote",false)?"1✓":"1○")+"/"+(shown.getBoolean("secondFinishVote",false)?"2✓":"2○");
         if(pending>=0)mode+=" · 等待行动";
         status.text(disconnected?"连接中断 · "+notice:mode+(notice.isEmpty()?"":" · "+notice));
     }
@@ -551,6 +554,19 @@ public final class CoopNativeScene extends PixelScene {
             });
         }
         else send(Kind.FOLLOW,-1,0);
+    }
+    private void commerceOrEndMenu(){
+        if(shown==null)return;
+        if(shown.getInt("amuletHolder",-1)<0){itemMenu("shopOffers");return;}
+        if(shown.getBoolean("partyWon",false)){
+            addToFront(new WndOptions("共同通关","护符已取得。服务端已确认唯一通关结果。","战报","返回"){
+                @Override protected void onSelect(int i){if(i==0)addToFront(new WndCoopCombatStats(CoopNativeScene.this::report));}
+            });
+            return;
+        }
+        addToFront(new WndOptions("通关结算","结束本局需所有未离场队员确认。在危险、倒地或持续行动中不能结算。确认后将保留这局存档和战报。","确认结束","继续探索","取消"){
+            @Override protected void onSelect(int i){if(i==0)send(Kind.FINISH_RUN,-1,0);else if(i==1)send(Kind.CANCEL,-1,0);}
+        });
     }
     private void itemMenu(String field){if(shown!=null)addToFront(new WndCoopNativeItems(this,field,0));}
     private static Totals totals(JsonValue v){return new Totals(v.getLong("dealt"),v.getLong("taken"),v.getLong("shieldAbsorbed"),v.getLong("otherLoss"));}

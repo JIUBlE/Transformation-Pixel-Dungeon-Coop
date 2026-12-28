@@ -27,7 +27,7 @@ public final class CoopNativeClient implements AutoCloseable {
     public JsonValue latest(){return latest;}
     public boolean ready(){return !closed&&welcome&&latest!=null&&!resyncPending;}
     public long submit(CoopActorInputs.Kind kind,int cell,int quantity){
-        if(!ready()||kind==null||latest.getBoolean("paused")||latest.getBoolean("spectator")||latest.getBoolean("partyFailed")
+        if(!ready()||kind==null||latest.getBoolean("paused")||latest.getBoolean("spectator")||latest.getBoolean("partyFailed")||latest.getBoolean("partyWon",false)
                 ||sentSequence>=Long.MAX_VALUE-1)return -1;
         long next=sentSequence+1;
         String request=CoopNativeProtocol.encode(CoopNativeProtocol.object("type","input",
@@ -98,6 +98,14 @@ public final class CoopNativeClient implements AutoCloseable {
             String mask=p.getString(field);
             if(mask.length()!=w*h||!mask.matches("[01]*"))throw new IllegalArgumentException("map mask");
         }
+        int holder=p.getInt("amuletHolder"),victoryDepth=p.getInt("victoryDepth");
+        float victoryTime=p.getFloat("victoryTime");
+        boolean won=p.getBoolean("partyWon"),failed=p.getBoolean("partyFailed");
+        if(holder< -1||holder>1||!Float.isFinite(victoryTime)
+                ||won&&(failed||holder<0||victoryDepth!=p.getInt("depth")||victoryTime<0||p.getInt("dueSlot")!=-1)
+                ||!won&&(victoryDepth!=-1||victoryTime!=-1)
+                ||!p.get("firstFinishVote").isBoolean()||!p.get("secondFinishVote").isBoolean())
+            throw new IllegalArgumentException("endgame receipt");
         JsonValue boss=p.get("boss");
         if(boss!=null&&!boss.isNull()){
             if(!boss.isObject()||(boss.size!=6&&boss.size!=8&&boss.size!=9&&boss.size!=10)||boss.getString("name").isEmpty()||boss.getString("name").length()>256

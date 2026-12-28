@@ -81,6 +81,86 @@ public final class CoopParty implements AutoCloseable {
         if(!committed||actor!=trace.actor)throw new IllegalStateException("Uncommitted wand trace");
         return trace;
     }
+    // The unique native Amulet stays in its actual owner's backpack (including a retained LOST seat).
+    // Acquisition is a room receipt, not a duplicated item or a unilateral victory.
+    private int amuletHolder=-1;
+    private boolean won;
+    private int victoryDepth=-1;
+    private float victoryTime=-1;
+    public int amuletHolder(){return amuletHolder;}
+    public boolean won(){return won;}
+    public int victoryDepth(){return victoryDepth;}
+    public float victoryTime(){return victoryTime;}
+
+    public boolean availableAmulet(Hero owner,Item item){
+        return active()==this&&!won&&amuletHolder==-1&&!com.shatteredpixel.shatteredpixeldungeon.Statistics.amuletObtained
+                &&Dungeon.branch==0&&Dungeon.depth==26&&floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.LastLevel
+                &&canTrade(owner)&&item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Amulet.class
+                &&item.quantity()==1&&ownerOf(item)==null;
+    }
+
+    public boolean canPickUpAmulet(Hero owner,Item item,int cell){
+        if(!availableAmulet(owner,item)||!Actor.isCurrentActor(owner)||owner.pos!=cell) return false;
+        Heap heap=floor.heaps.get(cell);
+        return heap!=null&&heap.type==Heap.Type.HEAP&&heap.peek()==item;
+    }
+
+    public void recordAmulet(Hero owner,Item item){
+        if(active()!=this||won||amuletHolder!=-1||Dungeon.depth!=26||Dungeon.branch!=0
+                ||ownerOf(item)!=owner
+                ||floor.heaps.get(owner.pos)==null||floor.heaps.get(owner.pos).peek()!=item
+                ||item.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.Amulet.class||item.quantity()!=1)
+            throw new IllegalStateException("Invalid native Amulet receipt");
+        amuletHolder=slotOf(owner);
+        com.shatteredpixel.shatteredpixeldungeon.Statistics.amuletObtained=true;
+        inputs.invalidateWorldInput();
+    }
+
+    private void validateEndgame(){
+        int count=0,holder=-1;
+        for(int slot=0;slot<2;slot++)for(Item item:heroes()[slot].belongings){
+            if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Amulet.class){
+                if(item.quantity()!=1)throw new IllegalArgumentException("Invalid Amulet stack");
+                holder=slot;count++;
+            }
+        }
+        if(count>1||holder!=amuletHolder||amuletHolder<-1||amuletHolder>1
+                ||com.shatteredpixel.shatteredpixeldungeon.Statistics.amuletObtained!=(amuletHolder>=0)
+                ||com.shatteredpixel.shatteredpixeldungeon.Statistics.gameWon!=won
+                ||won&&(amuletHolder<0||failed()||victoryDepth!=Dungeon.depth||victoryTime<0||!Float.isFinite(victoryTime))
+                ||!won&&(victoryDepth!=-1||victoryTime!=-1))
+            throw new IllegalArgumentException("Invalid cooperative endgame receipt");
+    }
+
+    public boolean canVoteFinish(int slot){
+        if(slot<0||slot>1||active()!=this||won||failed()||amuletHolder<0||floor.locked||rescue!=null
+                ||Dungeon.branch!=0||inputs.paused()||inputs.mode()!=CoopActorInputs.Mode.EXPLORATION||hasThreat()
+                ||life[slot]!=Life.ACTIVE)return false;
+        Hero h=heroes()[slot];
+        return h.isAlive()&&!frozen(h)&&!h.rooted
+                &&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Stasis.StasisBuff.class)==null;
+    }
+
+    public boolean votedFinish(){
+        if(amuletHolder<0||won||failed())return false;
+        for(int slot=0;slot<2;slot++){
+            if(life[slot]==Life.LOST)continue;
+            if(!canVoteFinish(slot)||!inputs.finishVote(slot))return false;
+        }
+        return true;
+    }
+
+    void finishVictory(){
+        if(Actor.processing()||!votedFinish())throw new IllegalStateException("Invalid endgame boundary");
+        validateEndgame();
+        Dungeon.updateLevelExplored();
+        won=true;victoryDepth=Dungeon.depth;victoryTime=Actor.absoluteTime();
+        com.shatteredpixel.shatteredpixeldungeon.Statistics.gameWon=true;
+        // No single-player scene, global Rankings submit, slot deletion or saving outside the room.
+        inputs.invalidateWorldInput();
+        validateEndgame();
+    }
+
     public enum Life { ACTIVE, DOWNED, LOST }
     public static final float BLEEDOUT_TIME = 5f;
     public static final float RESCUE_TIME = 1f;
@@ -128,7 +208,9 @@ public final class CoopParty implements AutoCloseable {
     /** Snapshot of room-owned state, not network connections or queued user inputs. */
     public Bundle checkpoint(Map<Integer,Level> visited){
         if(active()!=this||Actor.processing())throw new IllegalStateException("Busy cooperative room");
+        validateEndgame();
         Bundle b=new Bundle();b.put("generation",floorGeneration);b.put("inputs",inputs.checkpoint());
+        b.put("amulet_holder",amuletHolder);b.put("won",won);b.put("victory_depth",victoryDepth);b.put("victory_time",victoryTime);
         b.put("life",new String[]{life[0].name(),life[1].name()});b.put("guard",guardUntil);
         b.put("view",new int[]{primary.viewDistance,companion.viewDistance});
         b.put("has_threat",Float.isFinite(lastThreat));if(Float.isFinite(lastThreat))b.put("last_threat",lastThreat);
@@ -178,6 +260,11 @@ public final class CoopParty implements AutoCloseable {
             p.heroes()[i].fieldOfView=new boolean[floor.length()];
             down[i]=p.life[i]!=Life.ACTIVE;lost[i]=p.life[i]==Life.LOST;
         }
+        p.amuletHolder=b.contains("amulet_holder")?b.getInt("amulet_holder"):-1;
+        p.won=b.getBoolean("won");
+        p.victoryDepth=b.contains("victory_depth")?b.getInt("victory_depth"):-1;
+        p.victoryTime=b.contains("victory_time")?b.getFloat("victory_time"):-1;
+        p.validateEndgame();
         p.inputs.restoreCheckpoint(b.getBundle("inputs"),down,lost);
         installed=p;
         try{
@@ -217,6 +304,7 @@ public final class CoopParty implements AutoCloseable {
             p.shopBook.restoreCheckpoint(b.getBundle("shops"),visited);
             Actor.restoreCoopClock(schedule);
             Actor.validateCoopSchedule(schedule);
+            if(p.won&&Math.abs(p.victoryTime-Actor.absoluteTime())>.0001f)throw new IllegalArgumentException("Victory clock changed");
             p.refreshVision();
             return p;
         }catch(RuntimeException|Error failure){installed=null;throw failure;}
@@ -253,7 +341,7 @@ public final class CoopParty implements AutoCloseable {
      * LOST spectators cannot vote and never obstruct the surviving member.
      * Mainline ordinary transitions only: special branch/scene paths remain closed. */
     public com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition votedTransition() {
-        if (active() != this || failed() || floor.locked || rescue != null || inputs.paused()
+        if (active() != this || won || failed() || floor.locked || rescue != null || inputs.paused()
                 || inputs.mode() != CoopActorInputs.Mode.EXPLORATION || hasThreat() || Dungeon.branch != 0)
             return null;
         com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition chosen = null;
@@ -470,7 +558,7 @@ public final class CoopParty implements AutoCloseable {
         int slot = slotOf(h);
         if (rescue != null && oldCell != h.pos && (rescue.source == slot || rescue.target == slot))
             cancelRescue(slot);
-        if (slot >= 0 && oldCell != h.pos && inputs.transitionVote(slot) >= 0)
+        if (slot >= 0 && oldCell != h.pos && (inputs.transitionVote(slot) >= 0 || inputs.finishVote(slot)))
             inputs.invalidateWorldInput();
     }
     public int guardDamage(Hero h, int damage, Object source, boolean unavoidable) {
@@ -615,7 +703,7 @@ public final class CoopParty implements AutoCloseable {
 
     boolean canTrade(Hero buyer) {
         int slot = slotOf(buyer);
-        return slot >= 0 && active() == this && life[slot] == Life.ACTIVE && buyer.isAlive() && !frozen(buyer);
+        return slot >= 0 && active() == this && !won && life[slot] == Life.ACTIVE && buyer.isAlive() && !frozen(buyer);
     }
     static boolean supportedKey(Item item) {
         return item.getClass() == WornKey.class || item.getClass() == IronKey.class

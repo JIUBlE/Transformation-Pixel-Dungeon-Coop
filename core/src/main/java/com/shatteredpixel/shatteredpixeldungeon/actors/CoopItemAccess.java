@@ -77,6 +77,9 @@ final class CoopItemAccess {
     }
 
     static boolean supportsPickup(Item item,Hero owner) {
+        if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Amulet.class){
+            CoopParty party=CoopParty.active();return party!=null&&party.availableAmulet(owner,item);
+        }
         if(!ordinary(item))return false;
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon)return true;
         // Forced auto-equipping invokes the legacy selector/equipment path.
