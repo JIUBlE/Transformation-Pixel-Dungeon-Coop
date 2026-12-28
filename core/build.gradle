@@ -604,3 +604,45 @@ tasks.register('runCoopD24IsolatedFixture', JavaExec) {
         args room.absolutePath
     }
 }
+
+// Recovered original D20 encounter, not the isolated bypass fixture.
+tasks.register('runCoopDwarfKingRecoverySmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        def run = { List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke'
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
+        ['normal','stronger','harsh'].each { mode -> run([mode]) }
+        def rooms=java.nio.file.Files.createTempDirectory('tpd-d20-persistence-').toFile()
+        try {
+            ['wave','deferred'].each { mode ->
+                def room=new File(rooms,mode);room.mkdirs()
+                run(["write-${mode}".toString(),room.absolutePath])
+                run(["read-${mode}".toString(),room.absolutePath])
+            }
+        } finally {delete rooms}
+    }
+}
+
+tasks.register('runCoopD24NativeRecovery', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke'
+    workingDir = rootProject.projectDir
+    systemProperty 'file.encoding','UTF-8'
+    doFirst {
+        if(!project.hasProperty('coopD24Room'))throw new GradleException('Supply -PcoopD24Room for native D24 fixture')
+        def room=file(project.property('coopD24Room'))
+        if(room.exists()&&!room.isDirectory())throw new GradleException('Invalid fixture directory')
+        room.mkdirs()
+        args 'write-d24',room.absolutePath
+    }
+}
