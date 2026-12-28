@@ -79,7 +79,7 @@ def main():
                 seats.append(launch([java]+(["-XstartOnFirstThread"] if sys.platform=="darwin" else [])+[f"-Dorg.lwjgl.system.SharedLibraryExtractPath={native}",f"-Djava.io.tmpdir={tmp}","-cp",classpath,
                     "com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalSeatSmoke",str(port),str(slot),str(root)],
                     ROOT,dict(env,TPD_GRAPHICAL_TEST_TOKEN=tokens[slot]),f"seat-{slot}"))
-            deadline=time.monotonic()+110
+            deadline=time.monotonic()+150
             markers=[root/f"seat-{slot}.done" for slot in range(2)]
             while time.monotonic()<deadline:
                 if authority.poll() is not None or any(p.poll() is not None for p in seats):
@@ -97,7 +97,7 @@ def main():
             for p in seats:
                 if p.wait(timeout=15)!=0:
                     raise RuntimeError("Graphical JVM failed on shutdown")
-            print("PASS two independent desktop GL windows: shared D1, map taps, both hero moves, RTT, real rendered sprites")
+            print("PASS two independent desktop GL windows: shared D1, map taps, private inventories, food recovery, partner movement, personal hold/release, reconnect, RTT, real rendered sprites")
             print("Scope: scripted first-floor graphical smoke, not complete human or Android acceptance.")
         except BaseException:
             for log in logs:

@@ -12,6 +12,9 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.watabou.noosa.Game;
+import com.watabou.noosa.Gizmo;
+import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.utils.FileUtils;
 import java.io.File;
 import java.lang.reflect.Field;
@@ -19,6 +22,8 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.HashSet;
+import java.util.TreeSet;
+import java.util.TreeMap;
 import java.util.Map;
 
 /** A real LWJGL render context and the shipping co-op scene. Each seat is a
@@ -50,6 +55,38 @@ public final class CoopGraphicalSeatSmoke {
         for(int i=4;i+3<pixels.length;i+=64)if(pixels[i]!=pixels[0]||pixels[i+1]!=pixels[1]||pixels[i+2]!=pixels[2])return true;
         return false;
     }
+    static RedButton button(CoopNativeScene scene,String label){
+        for(Gizmo g:scene.members)if(g instanceof RedButton&&label.equals(((RedButton)g).text()))return (RedButton)g;
+        throw new AssertionError("missing live button "+label);
+    }
+    static void gesture(RedButton b,String name)throws Exception{
+        Method method=b.getClass().getDeclaredMethod(name);
+        method.setAccessible(true);method.invoke(b);
+    }
+    static int food(JsonValue f){
+        int q=0;for(JsonValue i:f.get("inventory"))if(i.getBoolean("eatAllowed"))q+=i.getInt("quantity");
+        return q;
+    }
+    static String handles(JsonValue f){
+        TreeSet<Integer> ids=new TreeSet<>();
+        for(JsonValue i:f.get("inventory"))check(ids.add(i.getInt("handle"))&&i.getInt("handle")>0,"unique owned item handle");
+        return ids.toString().replaceAll("[^0-9,]","");
+    }
+    static String inventory(JsonValue f){
+        // Ignore handles: reconnection may safely reissue a handle without changing an item.
+        TreeMap<String,Integer> contents=new TreeMap<>();
+        for(JsonValue i:f.get("inventory"))
+            contents.merge(i.getInt("image")+":"+i.getString("displayName")+":"+i.getInt("equippedSlot")+":"+i.getInt("displayedLevel"),i.getInt("quantity"),Integer::sum);
+        return contents.toString();
+    }
+    static boolean recovery(JsonValue e){return "EAT_RATION".equals(e.getString("recoveryKind",""));}
+    static void marker(Path root,String name,String value)throws Exception{
+        Path dest=root.resolve(name),tmp=root.resolve(name+".tmp");
+        java.nio.file.Files.writeString(tmp,value,StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+        java.nio.file.Files.move(tmp,dest,StandardCopyOption.ATOMIC_MOVE);
+    }
+    static boolean both(Path root,String phase){return java.nio.file.Files.exists(root.resolve(phase+"-0"))&&java.nio.file.Files.exists(root.resolve(phase+"-1"));}
+    static String receipt(Path root,String name)throws Exception{return java.nio.file.Files.readString(root.resolve(name),StandardCharsets.UTF_8);}
     public static void main(String[] args)throws Exception{
         if(args.length!=3)throw new IllegalArgumentException("port slot private-test-directory");
         int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]);
@@ -66,7 +103,7 @@ public final class CoopGraphicalSeatSmoke {
         config.setInitialVisible(true);
         Field shown=field("shown"),drawn=field("drawn"),pending=field("pending"),client=field("client");
         Method tap=CoopNativeScene.class.getDeclaredMethod("tap",int.class);tap.setAccessible(true);
-        final long deadline=System.nanoTime()+90_000_000_000L;
+        final long deadline=System.nanoTime()+120_000_000_000L;
         new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){
             @Override public void updateSystemUI(){}
         }){
@@ -74,6 +111,159 @@ public final class CoopGraphicalSeatSmoke {
             int intended=-1,renderFrames=0;
             long sentAt=-1;
             boolean complete=false;
+            int phase=0,ownFood,partnerFrom=-1,partnerTarget=-1,afterReconnectTarget=-1,afterReconnectSlot=-1;
+            long recoveryId=-1,stableSince=-1,stableRevision=-1,reconnectEpoch=-1;
+            float stableTime,stableNext,preDisconnectTime;
+            int[] preDisconnectCells;
+            String stream,preDisconnectInventory;
+            boolean ate=false,held=false,released=false,waited=false,cut=false,rejoining=false;
+            RedButton heldWait;
+            void mark(String p,String value)throws Exception{marker(root,p+"-"+slot,value);}
+            boolean both(String p){return CoopGraphicalSeatSmoke.both(root,p);}
+            void same(String p)throws Exception{
+                check(receipt(root,p+"-0").equals(receipt(root,p+"-1")),"both views agree: "+p);
+            }
+            String cells(JsonValue f){return hero(f,0).getInt("cell")+" "+hero(f,1).getInt("cell");}
+            boolean readyToAct(CoopNativeScene s,JsonValue f)throws Exception{
+                return !f.getBoolean("paused")&&f.getInt("dueSlot")==slot&&pending.getLong(s)<0;
+            }
+            void actions(CoopNativeScene s,JsonValue f)throws Exception{
+                if(f==null)return;
+                JsonValue eater=hero(f,0),partner=hero(f,1);
+                check(f.getInt("slot")==slot&&f.getInt("depth")==1&&f.getString("stream").equals(stream),"authenticated stationary D1 room");
+                check("ACTIVE".equals(eater.getString("life"))&&"ACTIVE".equals(partner.getString("life")),"both test heroes active");
+                if(phase<7&&f.getBoolean("paused"))return;
+                switch(phase){
+                    case 1:
+                        if(!both("moved"))return;
+                        String[] a=receipt(root,"moved-0").split(","),b=receipt(root,"moved-1").split(",");
+                        HashSet<String> own=new HashSet<>(java.util.Arrays.asList(a));
+                        for(String id:b)check(!own.contains(id),"no partner inventory handles disclosed");
+                        if(recovery(eater)){
+                            recoveryId=eater.getLong("recoveryActionId");
+                            check(recoveryId>0&&eater.getFloat("recoveryEnd")-eater.getFloat("recoveryStarted")>=2.9f,"native three-turn food recovery");
+                            check(food(f)==ownFood-(slot==0?1:0),"one ration consumed only by its owner");
+                            partnerFrom=partner.getInt("cell");
+                            mark("recover",recoveryId+" "+eater.getFloat("recoveryStarted")+" "+eater.getFloat("recoveryEnd"));
+                            phase=2;
+                        }else if(readyToAct(s,f)){
+                            if(slot==0&&!ate){ate=true;gesture(button(s,"进食"),"onClick");}
+                            else if(slot==1)gesture(button(s,"等待"),"onClick");
+                        }
+                        return;
+                    case 2:
+                        if(!both("recover"))return;
+                        same("recover");
+                        check(recovery(eater)&&eater.getLong("recoveryActionId")==recoveryId,"recovery still visible");
+                        if(partner.getInt("cell")!=partnerFrom){
+                            if(slot==1)check(partner.getInt("cell")==partnerTarget,"teammate map action committed during recovery");
+                            mark("during",cells(f)+" "+recoveryId);
+                            phase=3;
+                        }else if(slot==1&&partnerTarget<0&&readyToAct(s,f)){
+                            partnerTarget=safeStep(f,slot);tap.invoke(s,partnerTarget);
+                        }
+                        return;
+                    case 3:
+                        if(!both("during"))return;
+                        same("during");
+                        if(!recovery(eater)){
+                            check(food(f)==ownFood-(slot==0?1:0),"no repeated ration consumption");
+                            mark("recovered",cells(f));
+                            phase=4;
+                        }else if(slot==1&&readyToAct(s,f))gesture(button(s,"等待"),"onClick");
+                        return;
+                    case 4:
+                        if(!both("recovered"))return;
+                        same("recovered");
+                        if(slot==0&&!held){
+                            held=true;heldWait=button(s,"等待");
+                            gesture(heldWait,"onLongClick");
+                        }
+                        if(!eater.getBoolean("standby",false)||partner.getBoolean("standby",false)||f.getInt("dueSlot")!=1)return;
+                        if(stableSince<0){
+                            stableSince=System.nanoTime();stableRevision=f.getLong("revision");
+                            stableTime=f.getFloat("time");stableNext=eater.getFloat("nextTime");
+                        }
+                        check(stableRevision==f.getLong("revision")&&stableTime==f.getFloat("time"),"personal hold cannot advance idle partner/world");
+                        if(System.nanoTime()-stableSince>700_000_000L){
+                            mark("held",stableRevision+" "+stableTime+" "+stableNext);
+                            phase=5;
+                        }
+                        return;
+                    case 5:
+                        if(!both("held"))return;
+                        same("held");
+                        if(eater.getFloat("nextTime")>stableNext&&f.getInt("dueSlot")==1){
+                            check(eater.getBoolean("standby",false)&&!partner.getBoolean("standby",false),"only held seat remains automatic");
+                            mark("auto",f.getLong("revision")+" "+f.getFloat("time")+" "+eater.getFloat("nextTime"));
+                            phase=6;
+                        }else if(slot==1&&!waited&&readyToAct(s,f)){
+                            waited=true;gesture(button(s,"等待"),"onClick");
+                        }
+                        return;
+                    case 6:
+                        if(!both("auto"))return;
+                        same("auto");
+                        if(slot==0&&!released){
+                            released=true;gesture(heldWait,"onPointerUp");
+                        }
+                        if(eater.getBoolean("standby",false))return;
+                        check(!partner.getBoolean("standby",false),"release stops personal automation");
+                        preDisconnectTime=f.getFloat("time");
+                        preDisconnectCells=new int[]{eater.getInt("cell"),partner.getInt("cell")};
+                        preDisconnectInventory=inventory(f);
+                        reconnectEpoch=f.getLong("inputEpoch");
+                        mark("released",cells(f)+" "+reconnectEpoch+" "+preDisconnectTime);
+                        phase=7;
+                        return;
+                    case 7:
+                        if(!both("released"))return;
+                        same("released");
+                        phase=8;
+                        return;
+                    case 8:
+                        if(slot==1){
+                            if(!cut){cut=true;((CoopNativeClient)client.get(s)).close();}
+                            if(!rejoining&&java.nio.file.Files.exists(root.resolve("paused-0"))){
+                                rejoining=true;gesture(button(s,"连接"),"onClick");
+                                WndOptions menu=null;for(Gizmo g:s.members)if(g instanceof WndOptions)menu=(WndOptions)g;
+                                check(menu!=null&&menu.agentMinSelectOption(0),"actual reconnect menu");
+                                phase=9;
+                            }
+                        }else if(f.getBoolean("paused")){
+                            check(f.getFloat("time")==preDisconnectTime&&f.getLong("inputEpoch")>reconnectEpoch,"disconnect pauses original clock and invalidates stale input");
+                            check(cells(f).equals(preDisconnectCells[0]+" "+preDisconnectCells[1])&&inventory(f).equals(preDisconnectInventory),"pause preserves position and private contents");
+                            mark("paused",cells(f)+" "+f.getFloat("time"));
+                            phase=9;
+                        }
+                        return;
+                    case 9:
+                        if(f.getBoolean("paused")||f.getLong("inputEpoch")<=reconnectEpoch||!((CoopNativeClient)client.get(s)).ready())return;
+                        check(f.getFloat("time")==preDisconnectTime&&cells(f).equals(preDisconnectCells[0]+" "+preDisconnectCells[1])&&inventory(f).equals(preDisconnectInventory),"rejoin preserves floor, time, own inventory");
+                        check(!eater.getBoolean("standby",false)&&!partner.getBoolean("standby",false),"no stale automation after reconnect");
+                        afterReconnectSlot=f.getInt("dueSlot");
+                        check(afterReconnectSlot>=0,"rejoin at hero decision");
+                        mark("rejoined",cells(f)+" "+f.getLong("inputEpoch")+" "+afterReconnectSlot);
+                        phase=10;
+                        return;
+                    case 10:
+                        if(!both("rejoined"))return;
+                        same("rejoined");
+                        if(hero(f,afterReconnectSlot).getInt("cell")!=preDisconnectCells[afterReconnectSlot]){
+                            if(slot==afterReconnectSlot)check(hero(f,slot).getInt("cell")==afterReconnectTarget,"post-rejoin fresh map input");
+                            CoopNativeClient c=(CoopNativeClient)client.get(s);
+                            if(c.rttMillis()<0)return;
+                            check(rendered(),"rendered framebuffer after reconnect");
+                            String result=f.getString("stream")+" "+cells(f)+" "+slot+" "+f.getLong("revision")+" "+c.rttMillis();
+                            mark("seat-final",result);
+                            java.nio.file.Files.move(root.resolve("seat-final-"+slot),root.resolve("seat-"+slot+".done"),StandardCopyOption.ATOMIC_MOVE);
+                            complete=true;
+                            System.out.println("PASS rendered seat "+slot+": private inventory, food recovery and partner movement, held/released wait, pause and reconnect");
+                        }else if(slot==afterReconnectSlot&&afterReconnectTarget<0&&readyToAct(s,f)){
+                            afterReconnectTarget=safeStep(f,slot);tap.invoke(s,afterReconnectTarget);
+                        }
+                }
+            }
             @Override public void create(){
                 super.create();
                 CoopNativeScene.connect("127.0.0.1",port,"",slot,token);
@@ -81,7 +271,7 @@ public final class CoopGraphicalSeatSmoke {
             @Override public void render(){
                 super.render();
                 try{
-                    check(System.nanoTime()<deadline,"graphical seat timeout");
+                    check(System.nanoTime()<deadline,"graphical seat timeout at phase "+phase);
                     if(complete){
                         if(java.nio.file.Files.exists(root.resolve("stop")))finish();
                         return;
@@ -89,6 +279,7 @@ public final class CoopGraphicalSeatSmoke {
                     if(!(Game.scene() instanceof CoopNativeScene))return;
                     CoopNativeScene projection=(CoopNativeScene)Game.scene();
                     JsonValue frame=(JsonValue)shown.get(projection);
+                    if(phase>0){actions(projection,frame);return;}
                     if(frame==null||frame.getBoolean("paused"))return;
                     check(frame.getInt("slot")==slot&&frame.getInt("depth")==1,"real authenticated D1 view");
                     int[] cells={hero(frame,0).getInt("cell"),hero(frame,1).getInt("cell")};
@@ -108,9 +299,10 @@ public final class CoopGraphicalSeatSmoke {
                         if(++renderFrames<3||connection.rttMillis()<0)return;
                         check(rendered(),"real framebuffer contains drawn content");
                         // No credential or environment is recorded.
-                        String result=frame.getString("stream")+" "+cells[0]+" "+cells[1]+" "+slot+" "+frame.getLong("revision")+" "+connection.rttMillis();
-                        java.nio.file.Files.write(root.resolve("seat-"+slot+".done"),result.getBytes(StandardCharsets.UTF_8),StandardOpenOption.CREATE_NEW);
-                        complete=true;
+                        stream=frame.getString("stream");ownFood=food(frame);
+                        check(ownFood>=1,"native starting ration");
+                        mark("moved",handles(frame));
+                        phase=1;
                         System.out.println("PASS rendered seat "+slot+" authoritative movement, sprite and RTT");
                         return;
                     }

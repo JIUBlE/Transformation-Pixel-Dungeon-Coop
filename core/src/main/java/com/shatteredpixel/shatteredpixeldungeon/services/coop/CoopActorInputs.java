@@ -86,6 +86,8 @@ public final class CoopActorInputs {
     public synchronized long epoch() { return epoch; }
     public synchronized long lastSequence(int index) { return slot(index).lastSequence; }
     public synchronized Mode mode() { return mode; }
+    public synchronized boolean standby(int index) { return slot(index).standby; }
+    public synchronized boolean follow(int index) { return slot(index).follow; }
 
     public synchronized boolean paused() {
         return (!slots[0].connected && !slots[0].spectator) || (!slots[1].connected && !slots[1].spectator);

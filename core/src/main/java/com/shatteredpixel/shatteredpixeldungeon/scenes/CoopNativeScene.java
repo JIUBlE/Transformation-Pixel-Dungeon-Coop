@@ -259,16 +259,35 @@ public final class CoopNativeScene extends PixelScene {
             if(s.length()>0)s.append("  ");
             s.append(i==session.slot?"★":"").append(i+1).append(" Lv").append(e.getInt("heroLevel")).append(" ").append(e.getInt("hp")).append("/").append(e.getInt("maxHp"));
             if(!"ACTIVE".equals(e.getString("life")))s.append(" 倒地/离场");
+            else if(e.getLong("rescueActionId",0)>0)s.append(" 救援").append(remaining(e.getFloat("rescueFinish")));
+            else if(!e.get("recoveryKind").isNull())s.append(" ").append(recoveryLabel(e.getString("recoveryKind"))).append(remaining(e.getFloat("recoveryEnd")));
+            else if(e.getBoolean("standby",false))s.append(" 待命");
+            else if(e.getBoolean("following",false))s.append(" 跟随");
         }
         heroes.text(s.toString());
         if(commerceOrEnd!=null){String label=shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false)?"返程":shown.getInt("amuletHolder",-1)>=0?"结算":"商店";if(!label.equals(commerceOrEnd.text()))commerceOrEnd.text(label);}
         String mode=shown.getBoolean("partyWon",false)?"共同通关":shown.getBoolean("partyFailed")?"队伍失败":shown.getBoolean("spectator")?"观战":shown.getBoolean("paused")?"等待队友":shown.getString("mode").equals("COMBAT")?"战斗":"探索";
-        JsonValue me=self();
-        if(me!=null&&!me.get("recoveryKind").isNull())mode+=" · 持续行动至 "+Math.round(me.getFloat("recoveryEnd")*10)/10f;
+        if(!shown.getBoolean("paused")&&!shown.getBoolean("spectator")&&!shown.getBoolean("partyWon",false)&&!shown.getBoolean("partyFailed")){
+            int due=shown.getInt("dueSlot");
+            if(due>=0)mode+=due==session.slot?" · 轮到你":" · 轮到队友";
+        }
         if(shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false))mode+=" · 诅咒 "+shown.getFloat("ascentPressure")+" · 返程 "+shown.getInt("ascentDepth")+" 层";
         else if(shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("partyWon",false))mode+=" · 护符已取得 "+(shown.getBoolean("firstFinishVote",false)?"1✓":"1○")+"/"+(shown.getBoolean("secondFinishVote",false)?"2✓":"2○");
         if(pending>=0)mode+=" · 等待行动";
         status.text(disconnected?"连接中断 · "+notice:mode+(notice.isEmpty()?"":" · "+notice));
+    }
+    private String remaining(float end){
+        return String.valueOf(Math.max(0,Math.round((end-shown.getFloat("time"))*10))/10f);
+    }
+    private static String recoveryLabel(String kind){
+        switch(kind){
+            case "EAT_RATION":return "进食";
+            case "EQUIP_ITEM":case "UNEQUIP_ITEM":return "换装";
+            case "DRINK_POTION":return "饮药";
+            case "READ_TARGET_SCROLL":return "读卷";
+            case "ZAP_WAND":return "施法";
+            default:return "恢复";
+        }
     }
     private static String safeTexture(String requested){
         switch(requested){

@@ -51,7 +51,7 @@ public final class CoopWorldJournal {
     public static final class Entity {
         public final int id, cell, hp, maxHp, slot, hunger, heroLevel, armorTier, summonOwnerSlot, summonTier;
         public final String type, spriteType, alignment;
-        public final boolean hostile;
+        public final boolean hostile, standby, following;
         public final float nextTime, recoveryStarted, recoveryEnd, bleedoutDeadline, guardUntil;
         public final long recoveryActionId, rescueActionId;
         public final Kind recoveryKind;
@@ -71,6 +71,8 @@ public final class CoopWorldJournal {
             summonTier=ch instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward
                     ? ((com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward)ch).tier : -1;
             hostile = slot < 0 && Actor.isHostile(party.heroes()[0],ch);
+            standby = slot >= 0 && party.inputs().standby(slot);
+            following = slot >= 0 && party.inputs().follow(slot);
             Hunger h = slot < 0 ? null : ch.buff(Hunger.class);
             hunger = h == null ? -1 : h.hunger();
             life = slot < 0 ? CoopParty.Life.ACTIVE : party.life(slot);

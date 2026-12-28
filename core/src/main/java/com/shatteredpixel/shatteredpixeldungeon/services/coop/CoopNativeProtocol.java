@@ -56,6 +56,7 @@ public final class CoopNativeProtocol {
                 "id",e.id,"slot",e.slot,"cell",e.cell,"hp",e.hp,"maxHp",e.maxHp,"hunger",e.hunger,"type",e.type,
                 "heroLevel",e.heroLevel,"armorTier",e.armorTier,"summonOwnerSlot",e.summonOwnerSlot,"summonTier",e.summonTier,"spriteType",e.spriteType,"alignment",e.alignment,"hostile",e.hostile,
                 "life",e.life,"nextTime",e.nextTime,"bleedoutDeadline",e.bleedoutDeadline,"guardUntil",e.guardUntil,
+                "standby",e.standby,"following",e.following,
                 "recoveryKind",e.recoveryKind,"recoveryActionId",e.recoveryActionId,"recoveryStarted",e.recoveryStarted,"recoveryEnd",e.recoveryEnd,
                 "rescueActionId",e.rescueActionId,"rescueStarted",e.rescueStarted,"rescueFinish",e.rescueFinish,"rescueTargetSlot",e.rescueTargetSlot,
                 "buffs",e.buffs,"runCombat",totals(e.runCombat),"floorCombat",totals(e.floorCombat)));
