@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Test two real desktop projection windows against a packaged local authority.
+
+Run under a real display or xvfb-run. This verifies D1 only and never contacts
+a remote host. All native/seat/profile data lives in a disposable directory.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
+import time
+import zipfile
+
+from coop_build_verify import ROOT, verify_archive
+
+def stop(process):
+    if process is None or process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--server",type=Path,required=True)
+    parser.add_argument("--classpath",type=Path,required=True)
+    args=parser.parse_args()
+    archive=args.server.resolve(strict=True)
+    verify_archive(archive,True)
+    classpath=args.classpath.resolve(strict=True).read_text(encoding="utf-8")
+    java=shutil.which("java")
+    if not java or not classpath.strip():
+        raise RuntimeError("Java and desktop test runtime classpath required")
+    env={k:v for k,v in os.environ.items() if not k.startswith("TPD_NATIVE_") and k!="TPD_GRAPHICAL_TEST_TOKEN"}
+    tokens=[secrets.token_hex(32),secrets.token_hex(32)]
+    with tempfile.TemporaryDirectory(prefix="tpd-graphics-") as temp:
+        root=Path(temp);runtime=root/"runtime";runtime.mkdir()
+        with zipfile.ZipFile(archive) as bundle:
+            for info in bundle.infolist():
+                if not (runtime/info.filename).resolve().is_relative_to(runtime):
+                    raise RuntimeError("Unsafe archive entry")
+            bundle.extractall(runtime)
+        authority=None;seats=[];handles=[];logs=[]
+        try:
+            def launch(command,cwd,child_env,name):
+                log=root/(name+".log")
+                handle=log.open("wb");handles.append(handle);logs.append(log)
+                return subprocess.Popen(command,cwd=cwd,env=child_env,stdout=handle,stderr=subprocess.STDOUT)
+            authority=launch([java,"-cp","lib/*","com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer",
+                "assets","room","0","123456789","WARRIOR","MAGE"],runtime,
+                dict(env,TPD_NATIVE_SLOT0_TOKEN=tokens[0],TPD_NATIVE_SLOT1_TOKEN=tokens[1]),"authority")
+            deadline=time.monotonic()+45
+            port=None
+            while time.monotonic()<deadline:
+                if authority.poll() is not None:
+                    raise RuntimeError("Packaged authority exited")
+                match=re.search(rb"native authority listening on 127\.0\.0\.1:(\d+) \(loopback plaintext\)",logs[0].read_bytes())
+                if match:
+                    port=int(match[1]);break
+                time.sleep(.1)
+            if port is None or not 0<port<=65535:
+                raise RuntimeError("No loopback authority port")
+            for slot in range(2):
+                seats.append(launch([java,"-cp",classpath,
+                    "com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalSeatSmoke",str(port),str(slot),str(root)],
+                    ROOT,dict(env,TPD_GRAPHICAL_TEST_TOKEN=tokens[slot]),f"seat-{slot}"))
+            deadline=time.monotonic()+110
+            markers=[root/f"seat-{slot}.done" for slot in range(2)]
+            while time.monotonic()<deadline:
+                if authority.poll() is not None or any(p.poll() is not None for p in seats):
+                    raise RuntimeError("Authority or graphical JVM exited before both seats completed")
+                if all(p.is_file() for p in markers):
+                    rows=[p.read_text(encoding="utf-8").split() for p in markers]
+                    if all(len(row)==6 for row in rows):
+                        break
+                time.sleep(.1)
+            else:
+                raise RuntimeError("Two graphical clients did not finish")
+            if rows[0][:3]!=rows[1][:3] or [row[3] for row in rows]!=["0","1"]:
+                raise RuntimeError("Rendered projections disagree about the room or hero cells")
+            (root/"stop").touch()
+            for p in seats:
+                if p.wait(timeout=15)!=0:
+                    raise RuntimeError("Graphical JVM failed on shutdown")
+            print("PASS two independent desktop GL windows: shared D1, map taps, both hero moves, RTT, real rendered sprites")
+            print("Scope: scripted first-floor graphical smoke, not complete human or Android acceptance.")
+        except BaseException:
+            for log in logs:
+                if log.exists():
+                    print(f"--- {log.name} ---")
+                    contents=log.read_text(encoding="utf-8",errors="replace")
+                    for token in tokens:
+                        contents=contents.replace(token,"[ephemeral token redacted]")
+                    print(contents[-16000:])
+            raise
+        finally:
+            for p in seats:stop(p)
+            stop(authority)
+            for handle in handles:handle.close()
+
+if __name__=="__main__":
+    main()
