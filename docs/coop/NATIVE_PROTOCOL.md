@@ -1,6 +1,6 @@
 # 原版 Java 联机协议 v2（本机开发验收）
 
-**不是正式发布或 VPS 部署说明。** v1 Python 试炼保持独立。v2 已从原版真实随机关卡及双角色 Actor 调度器输出真实 TCP 状态，仍需正式游戏画面、完整职业和行为、完整持久存档覆盖、实际 APK 与全流程验收。已有本机 TLS 运输层测试；当前禁止正式公网部署。
+**不是正式发布或 VPS 部署说明。** v1 Python 试炼保持独立。v2 已从原版真实随机关卡及双角色 Actor 调度器输出真实 TCP 状态，已验证首层独立双桌面 GL 客户端及 Android debug APK 构建；仍需实际 Android、完整原版界面、职业行为、持久存档覆盖及全流程验收。已有本机 TLS 运输层测试；当前禁止正式公网部署。
 
 ## 本机启动
 
@@ -12,7 +12,7 @@ export TPD_NATIVE_SLOT1_TOKEN="$(openssl rand -hex 32)"
 ./gradlew :core:runCoopNativeServer -PcoopPort=27182 -PcoopSeed=123456789
 ```
 
-可选 `-PcoopRoom=/absolute/isolated/room`、`-PcoopHero0=WARRIOR`、`-PcoopHero1=MAGE`。目前构建器下载在开发环境仍不可用，Gradle 任务已配置但未实际验收。JDK17 全核心手工编译及 Java 实际 TCP 测试通过。入口类也可使用已正确编译的全核心运行时 classpath 直接运行：
+可选 `-PcoopRoom=/absolute/isolated/room`、`-PcoopHero0=WARRIOR`、`-PcoopHero1=MAGE`。原离线执行器曾无法下载构建器；现 GitHub Actions 已使用 JDK17/正式 Gradle 构建 Android debug、桌面及独立 Java ZIP，并通过实际 TCP 探针。入口类也可使用已正确编译的全核心运行时 classpath 直接运行：
 
 ```bash
 java -cp "$TPD_CORE_CLASSPATH" \
@@ -45,9 +45,9 @@ java -cp "$TPD_CORE_CLASSPATH" \
 
 主菜单“双人联机 → 原版地牢联机（开发版）”进入 `CoopNativeScene`，不更换 `Dungeon.hero`，不加载本地随机副本，不使用旧试炼的格子数据作为真实地牢。仅投影协议 v2 已提交的地图、生命、物品与个人视野。原版本地贴图白名单与 92 种原版怪物首帧匹配；未知精灵使用明确的色块占位，不进行反射加载。共享探索区在个人视野之外变暗。收到修订连续、可见且相邻的移动事件时使用短插值；完整 snapshot 丢弃旧插值，不重复播放事件。高负载时合并画面，不保证每一个世界事件均动画播放。暂未使用完整原版 GameScene 的攻击特效、陷阱、自定义 Tilemap 或所有怪物状态动画。
 
-UI 支持本地端口和槽位令牌、个人短按等待 / 长按待命（松手停止）/ 明确跟随 / 取消、探索区域已知地形寻路，战斗只发送单步/攻击请求、楼梯双人确认、拾取、本人背包装备和已适配药水卷轴、商店购买/出售、战报、倒地救援、商人召回、观战镜头和 RTT 读数。输入 ACK 不等于已执行：普通动作等待同槽权威事件或拒绝；自动模式、楼梯票属于即时输入状态。离开前台发送取消，服务端仍是唯一回合来源。图形场景尚未实机启动验证，UI 布局、操作手感、更多精灵/地形表现和所有原版物品、职业、Boss 仍需开发和验证。
+UI 支持本地端口和槽位令牌、个人短按等待 / 长按待命（松手停止）/ 明确跟随 / 取消、探索区域已知地形寻路，战斗只发送单步/攻击请求、楼梯双人确认、拾取、本人背包装备和已适配药水卷轴、商店购买/出售、战报、倒地救援、商人召回、观战镜头和 RTT 读数。输入 ACK 不等于已执行：普通动作等待同槽权威事件或拒绝；自动模式、楼梯票属于即时输入状态。离开前台发送取消，服务端仍是唯一回合来源。已通过真实独立桌面 GL 首层操作验收，Android 实机、完整 UI 布局与操作手感、更多精灵/地形表现、所有原版物品、职业、Boss 仍需开发和验证。
 
-实际回归：全量 Java 主源码手工编译通过、`CoopNativeNetworkSmoke`（真实 TCP 首层）通过、`CoopNativeProjectionSmoke`（纯地图寻路）通过。Gradle 8.13 wrapper 下载被当前执行环境网络限制阻止；请本地构建 agent 在真实环境运行编码检查和 APK 任务，不准绕过编码验证。
+历史与当前实际回归：全量 Java 主源码手工编译通过、`CoopNativeNetworkSmoke`（真实 TCP 首层）通过、`CoopNativeProjectionSmoke`（纯地图寻路）通过。原执行器曾网络受限；统一 CI 已通过正式 Gradle 编码、APK、桌面和原生服务端构建。仍请本地构建 agent 使用固定提交和真实环境复核，不准绕过编码验证。
 
 ### 持久化
 
@@ -119,3 +119,9 @@ UI 支持本地端口和槽位令牌、个人短按等待 / 长按待命（松�
 
 - 公共 Boss 条目额外包含 `huntressPhase`（SNIPER/WARDEN）、`galeState`（HUNTING/READY/AIMED/RECOVERING）、`plantHuntState`（GRACE/SELECTED/BOON_ACTIVE/LOST_TRACK/NO_PLANTS）和 `activeBoon`（原版 WardenBoon 枚举或 NONE）；不附带 Boss、瞄准目标、标记植物或队员坐标。实际可见实体仍走原版 actor 投影。
 - hazards 位 16384 为原版即将发射的疾风箭 ray，按当前 Boss 位置和持久化瞄准方向计算；位 32768 为真实已选植物。两者均只公布接收方可见格。自动跟随避免可见疾风箭范围，不代替手动走位。实际攻击、植物增强、召唤物、传送与行动时间由权威原生 Actor 决定；不在客户端预测命中。
+
+### 真实双图形席位持续行动与物品交流投影
+
+- v2 的兼容增量字段：两名可见 Hero 实体携带 `standby`、`following` 布尔状态，由真实输入调度器提供；非玩家实体均为 false。旧帧缺失这两个字段时新 UI 按 false 显示，不从客户端信任这些字段。模式切换、取消、断线失效时按实际权威状态清除。
+- `recoveryKind`、`recoveryActionId`、`recoveryStarted`、`recoveryEnd` 与 `nextTime` 保持原版 Actor 时间。双方 HUD 按世界时间显示各自持续行动余量（进食、换装、饮药、读卷、施法等）与当前需输入的席位；救援余量独立显示。没有客户端自计时、额外回合或私有库存泄露。
+- CI 52401420915 在两独立真实 GL 窗口执行进食三回合期间另一名角色真实移动、单人长按等待只在其自身机会自动跳过、空闲队友使世界停止、松手停自动、断线暂停并使用真实连接菜单重连。CI 52403943456 另验证实际分页背包操作菜单丢出一份原生食物、另一席走到物品格并用拾取操作获得，双方私人数量、地面物和团队金币均核对。仅为随机种子固定的 D1 脚本验收，不是完整全层通关。

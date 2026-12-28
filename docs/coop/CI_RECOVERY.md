@@ -56,3 +56,8 @@
 - 在后续检查点实现队友恢复余量、个人待命/跟随投影及 HUD，并扩展真实双窗口 D1 进食、独立行动、长按释放和重连。固定提交 `9a11f2f8692b912162005e0cf073eb458c437abc` 的 [CI 52401420915](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52401420915) 七项全部成功；真实独立 GL 窗口、打包 Java 服务端、单机 D1 跨 JVM 读档均通过。候选 artifact 18093693063（187943630 字节，外层 SHA-256 `55a3248fe6dd2e723c2d643119b67c5c569f7864511d0af1e40e9c8706d7db4e`）。证明范围仅 D1 脚本输入和渲染，不是完整联机通关。先保留上述全绿检查点，绝不覆盖旧执行器分支。
 - 候选交接工具只打包固定 Git tree、三种经哈希和结构检查的本地构建物、必要公开文档与有限报告。候选包无部署开关，不复制 Git 历史、机器私有日志、凭据或运行房间。
 - 离线交接工具首次验证固定提交 `8e6a15f2df22951f3386d037d32a3e6163cf1b31`，[CI 52402333287](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52402333287) 三个防篡改/收据测试及实际完整 114046651 字节 Git 源码 ZIP 成功。此测试使用合成制品收据；正式三种真实二进制+源码候选整包由后续统一 CI 验证。
+
+## 实际傻瓜交接候选（仅本地测试）
+
+- 固定提交 `83fe0ac9d1fc1d69fe8428d891a67c25fb9d044d`，[CI 52403073765](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52403073765) 七项成功。真实 D1 双窗口持续行动、个人待命、同槽重连，单机 D1 重启读档，三种构建物均通过。实际整包 `TPD-coop-CANDIDATE-83fe0ac9d1fc.zip` 包含固定源码快照、实际 Android debug APK、桌面 JAR、Java 发行 ZIP、结构化 CI 收据、Agent 提示词与逐文件哈希；已按流式方式验证全部内容。内层 SHA-256 `ac8ab845100c4c36c526652f26d962ed757a1428a9b53e9cdc4c40ff652c4eb9`，GitHub 外层 artifact 18096355310（301329227 字节、SHA-256 `f03ecb75de71033f488c70d83553ea2d6c488622fd26fd2b9a8ccfeb9b9d42ee`，到期 2027-01-04T22:59:45Z）。无发布权限/无部署权限，无私有服务器数据。实际完整随机两人连贯主线、所有物品/职业组合及两 Android 实机仍未验收。
+- 固定提交 `51e281276788e07262378774d0c6f4de7d475072`，[CI 52403943456](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52403943456) 真实两 LWJGL 图形进程测试成功：在已通过的持续行动、待命及重连基础上，通过实际分页背包菜单丢弃一份原生食物、队友移动并拾取，地面物消失、私人库存一次借贷、团队金币不变。不使用直接背包/地图/角色状态修改。单独 CI 不构建 APK，也不是完整主线通关。
