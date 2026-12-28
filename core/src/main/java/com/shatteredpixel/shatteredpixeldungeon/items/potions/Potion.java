@@ -371,7 +371,7 @@ public class Potion extends Item {
 				&& !hero.buffs(PotionCooldown.class).isEmpty();
 		AgentMinDatasetRecorder.onPotionDrank(this);
 		
-		detach( hero.belongings.backpack );
+		Item consumed=detach( hero.belongings.backpack );
 		
 		hero.spend( TIME_TO_DRINK );
 		if (!anonymous && Dungeon.level != null) {
@@ -379,6 +379,8 @@ public class Potion extends Item {
 		}
 		hero.busy();
 		apply( hero );
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty room=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(room!=null&&this instanceof PotionOfStrength)room.recordStrengthDose(hero,consumed);
 		
 		Sample.INSTANCE.play( Assets.Sounds.DRINK );
 
