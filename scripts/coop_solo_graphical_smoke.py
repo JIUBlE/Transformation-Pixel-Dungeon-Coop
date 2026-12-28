@@ -22,7 +22,9 @@ def main():
     env = {k: v for k, v in os.environ.items() if not k.startswith("TPD_NATIVE_") and not k.startswith("TPD_GRAPHICAL_")}
     with tempfile.TemporaryDirectory(prefix="tpd-solo-gl-") as temp:
         for stage in ("write", "read"):
-            result = subprocess.run([java, "-cp", cp,
+            native = Path(temp) / ("native-" + stage); native.mkdir()
+            tmp = Path(temp) / ("tmp-" + stage); tmp.mkdir()
+            result = subprocess.run([java, f"-Dorg.lwjgl.system.SharedLibraryExtractPath={native}", f"-Djava.io.tmpdir={tmp}", "-cp", cp,
                 "com.shatteredpixel.shatteredpixeldungeon.desktop.CoopSoloSaveSmoke",
                 stage, temp], cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=140)
             print(result.stdout[-16000:])
