@@ -54,6 +54,39 @@ public final class CoopParty implements AutoCloseable {
     CoopShopBook shopBook(){return shopBook;}
     public CoopCombatStats combatStats() { return combatStats; }
 
+    // New-room economy only; old saved rooms retain their original budgets.
+    private int resourceBudgetVersion;
+    private int sharedStrengthSources;
+    public int resourceBudgetVersion(){return resourceBudgetVersion;}
+    public int sharedStrengthSources(){return sharedStrengthSources;}
+    public void enableNewResourceBudget(){
+        if(active()!=this||Actor.processing()||Dungeon.depth!=1||resourceBudgetVersion!=0||sharedStrengthSources!=0)
+            throw new IllegalStateException("Resource budget can be enabled only for a fresh native room");
+        resourceBudgetVersion=com.shatteredpixel.shatteredpixeldungeon.items.CoopResourceBudget.VERSION;
+    }
+    /** Only actual ingestion of a placed base-game strength source grants the
+     * other seat its personal strength. No second tradable potion is created. */
+    public void recordStrengthDose(Hero drinker,Item consumed){
+        if(resourceBudgetVersion==0||active()!=this||!contains(drinker)||!Actor.isCurrentActor(drinker)
+                ||consumed==null||consumed.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength.class
+                ||consumed.quantity()!=1||Dungeon.contentProfile==null)return;
+        java.util.List<Item.GenerationSource> sources=consumed.generationSources();
+        if(sources.size()!=1||sources.get(0).first!=0||sources.get(0).quantity!=1)return;
+        String id=sources.get(0).id;
+        int valid=com.shatteredpixel.shatteredpixeldungeon.items.CoopResourceBudget.strengthSources(Dungeon.seed,Dungeon.contentProfile.challenges);
+        for(int depth=1;depth<=25;depth++){
+            int bit=1<<depth;
+            if((valid&bit)==0||!com.shatteredpixel.shatteredpixeldungeon.items.CoopResourceBudget.sourceId(
+                    Dungeon.generationVersion,Dungeon.seed,depth,"strength").equals(id))continue;
+            if((sharedStrengthSources&bit)!=0)return;
+            sharedStrengthSources|=bit;
+            Hero partner=drinker==primary?companion:primary;
+            partner.STR++;
+            com.shatteredpixel.shatteredpixeldungeon.utils.GLog.p("队伍共享本次力量成长，队友基础力量 +1。");
+            return;
+        }
+    }
+
     // One transient visual receipt on an authority event. Never part of persisted input.
     static final class WandTrace {
         final Char actor;
@@ -227,6 +260,7 @@ public final class CoopParty implements AutoCloseable {
         if(active()!=this||Actor.processing())throw new IllegalStateException("Busy cooperative room");
         validateEndgame();
         Bundle b=new Bundle();b.put("generation",floorGeneration);b.put("inputs",inputs.checkpoint());
+        b.put("resource_budget",resourceBudgetVersion);b.put("strength_sources",sharedStrengthSources);
         b.put("amulet_holder",amuletHolder);b.put("won",won);b.put("victory_depth",victoryDepth);b.put("victory_time",victoryTime);
         if(ascending())b.put("ascent",ascent.checkpoint());
         b.put("life",new String[]{life[0].name(),life[1].name()});b.put("guard",guardUntil);
@@ -278,6 +312,12 @@ public final class CoopParty implements AutoCloseable {
             p.heroes()[i].fieldOfView=new boolean[floor.length()];
             down[i]=p.life[i]!=Life.ACTIVE;lost[i]=p.life[i]==Life.LOST;
         }
+        p.resourceBudgetVersion=b.contains("resource_budget")?b.getInt("resource_budget"):0;
+        p.sharedStrengthSources=b.contains("strength_sources")?b.getInt("strength_sources"):0;
+        if(!com.shatteredpixel.shatteredpixeldungeon.items.CoopResourceBudget.supported(p.resourceBudgetVersion)
+                ||p.resourceBudgetVersion==0&&p.sharedStrengthSources!=0
+                ||p.resourceBudgetVersion!=0&&(Dungeon.contentProfile==null||(p.sharedStrengthSources&~com.shatteredpixel.shatteredpixeldungeon.items.CoopResourceBudget.strengthSources(Dungeon.seed,Dungeon.contentProfile.challenges))!=0))
+            throw new IllegalArgumentException("Invalid saved resource budget");
         p.amuletHolder=b.contains("amulet_holder")?b.getInt("amulet_holder"):-1;
         p.won=b.getBoolean("won");
         p.victoryDepth=b.contains("victory_depth")?b.getInt("victory_depth"):-1;
