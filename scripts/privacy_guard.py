@@ -22,6 +22,87 @@ ENCODING_TEST = (
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/"
     "messages/MessageEncodingRegressionTest.java"
 )
+# Public co-op fixtures and user-facing documentation explicitly published in this fork.
+# Exact-path allowlist only; new files require review. The tracked-content secret
+# scan and the private-directory/history rejection remain independent.
+PUBLIC_COOP_PATHS = frozenset({
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopAscentSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopBlobExtentRegressionTest.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopClericSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopCombatStatsSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopConsumableSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopD24IsolatedFixture.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopDM300Smoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopDuelistSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopDwarfKingRecoverySmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopEconomyAudit.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopEndgameSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopEquipmentSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopFirstShopSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopGeneratedRunSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopHuntressBossSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopHuntressPersistenceSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopHuntressSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopItemTransferSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopMainlineArrivalSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopMissileFamiliesSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopMissilePersistenceSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopMissileSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopOriginalActorSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopPartyFloorSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopRecallSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopRecoverySyncSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopRescueSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopRogueBossSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopRogueSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopRoomPersistenceSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopTenguSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopTransitionSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopWandAreaSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopWandSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopYogBossSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/scenes/CoopNativeProjectionSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopClericNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopDM300NetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopDuelistNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopDwarfKingNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopEndgameNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopHuntressBossNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopHuntressNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopLatencySmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopMissileNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopNativeNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopNativeRestartSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopNativeTlsSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopRogueBossNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopRogueNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopWandBlastNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopWandFireNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopWandNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopWandRegrowthNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopWandSupportNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopWireSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopYogBossNetworkSmoke.java",
+    "docs/coop/ACCEPTANCE_MATRIX.md",
+    "docs/coop/AGENT_PROMPT.md",
+    "docs/coop/ASCENT_DRAFT.md",
+    "docs/coop/CI_RECOVERY.md",
+    "docs/coop/D25_DRAFT.md",
+    "docs/coop/DEPLOYMENT.md",
+    "docs/coop/DESIGN.md",
+    "docs/coop/ECONOMY.md",
+    "docs/coop/ENDGAME_DRAFT.md",
+    "docs/coop/FINAL_DELIVERY_CONTRACT.md",
+    "docs/coop/LOCAL_BUILD_HANDOFF.md",
+    "docs/coop/MULTITURN_AND_VIEW_SYNC.md",
+    "docs/coop/NATIVE_PROTOCOL.md",
+    "docs/coop/NATIVE_SERVER_RUNTIME.md",
+    "docs/coop/ORIGINAL_ENGINE_PORT.md",
+    "docs/coop/ROOM_PERSISTENCE.md",
+    "docs/coop/START_HERE.md",
+    "docs/coop/WAND_AUTHORITY.md",
+    "server/coop/test_coop_server.py",
+})
 ROOT_DOCUMENTS = {"AGENTS.md", "README.md", "PRIVACY.md"}
 SCRATCH_NAMES = {
     "%tmp", "customkeys.txt", "items_changed_zh.txt", "items_missing_ko.txt",
@@ -41,6 +122,8 @@ def forbidden_path(path):
     if not lowered:
         return False
     name = lowered[-1]
+    if "/".join(parts) in PUBLIC_COOP_PATHS:
+        return False
     if len(parts) == 1 and name.endswith(".md") and parts[0] not in ROOT_DOCUMENTS:
         return True
     if name.endswith((".log", ".tmp", ".temp", ".hprof", ".dmp")):
