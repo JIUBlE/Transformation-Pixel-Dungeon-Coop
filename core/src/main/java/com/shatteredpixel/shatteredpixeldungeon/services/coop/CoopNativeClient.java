@@ -115,12 +115,16 @@ public final class CoopNativeClient implements AutoCloseable {
             throw new IllegalArgumentException("ascent receipt");
         JsonValue boss=p.get("boss");
         if(boss!=null&&!boss.isNull()){
-            if(!boss.isObject()||(boss.size!=6&&boss.size!=8&&boss.size!=9&&boss.size!=10)||boss.getString("name").isEmpty()||boss.getString("name").length()>256
+            if(!boss.isObject()||(boss.size!=6&&boss.size!=8&&boss.size!=9&&boss.size!=10&&boss.size!=11)||boss.getString("name").isEmpty()||boss.getString("name").length()>256
                     ||boss.getInt("maxHp")<=0||boss.getInt("hp")<0||boss.getInt("hp")>boss.getInt("maxHp")
                     ||boss.getInt("executionCharge")< -1||boss.getInt("executionCharge")>10
                     ||!Float.isFinite(boss.getFloat("momentum"))||boss.getFloat("momentum")< -1
                     ||!Float.isFinite(boss.getFloat("momentumRecovery"))||boss.getFloat("momentumRecovery")< -1)
                 throw new IllegalArgumentException("boss HUD");
+            if(boss.size==11&&(boss.getInt("kingPhase")<1||boss.getInt("kingPhase")>3
+                    ||boss.getInt("kingShield")<0||boss.getInt("kingShieldMax")!=boss.getInt("maxHp")
+                    ||boss.getInt("kingSummons")<0||boss.getInt("kingDeferred")<0))
+                throw new IllegalArgumentException("Dwarf King HUD");
             if(boss.size==8&&(boss.getInt("yogPhase")<0||boss.getInt("yogPhase")>5
                     ||!boss.get("yogShielded").isBoolean()))throw new IllegalArgumentException("Yog boss HUD");
             if(boss.size==9&&(boss.getInt("pylonsTotal")<2||boss.getInt("pylonsTotal")>4
