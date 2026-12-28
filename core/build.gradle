@@ -585,3 +585,22 @@ tasks.register('runCoopAscentDraftSmoke') {
         } finally {delete rooms}
     }
 }
+
+
+// Test-only fixture for isolated late-game draft validation. Not a release gate;
+// D20 is deliberately skipped and must be independently integrated and tested.
+tasks.register('runCoopD24IsolatedFixture', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopD24IsolatedFixture'
+    workingDir = rootProject.projectDir
+    systemProperty 'file.encoding', 'UTF-8'
+    doFirst {
+        if(!project.hasProperty('coopD24Room'))throw new GradleException('Supply -PcoopD24Room for isolated D24 fixture')
+        def room=file(project.property('coopD24Room'))
+        if(room.exists()&&!room.isDirectory())throw new GradleException('Invalid fixture directory')
+        room.mkdirs()
+        args room.absolutePath
+    }
+}
