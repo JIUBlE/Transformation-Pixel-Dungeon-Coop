@@ -237,6 +237,9 @@ public final class CoopNativeScene extends PixelScene {
             else if(momentum>=0)info+=momentum>0?" · 逸动 "+(int)Math.ceil(momentum):" · 恢复 "+(int)Math.ceil(boss.getFloat("momentumRecovery"));
             if(boss.getInt("pylonsTotal",-1)>=0)info+=" · 电塔 "+boss.getInt("pylonsActivated")+"/"+boss.getInt("pylonsTotal")
                     +(boss.getBoolean("supercharged")?" · 充能无敌":"");
+            if(boss.has("kingPhase"))info+=" · 阶段 "+boss.getInt("kingPhase")+"/3"
+                    +(boss.getInt("kingPhase")==2?" · 护盾 "+boss.getInt("kingShield")+"/"+boss.getInt("kingShieldMax"):"")
+                    +(boss.getInt("kingDeferred")>0?" · 延迟伤害 "+boss.getInt("kingDeferred"):"");
             if(boss.has("yogPhase"))info+=" · 阶段 "+boss.getInt("yogPhase")+"/5"+(boss.getBoolean("yogShielded")?" · 无敌":"");
             if(boss.has("huntressPhase")){
                 if("SNIPER".equals(boss.getString("huntressPhase"))){
