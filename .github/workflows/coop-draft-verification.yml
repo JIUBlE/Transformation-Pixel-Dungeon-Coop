@@ -1,16 +1,16 @@
-name: Isolated late-game tests (D20 skipped)
+name: Native D20 recovery and late-game regression
 
 on:
   push:
     branches:
-      - coop/ci-lategame
+      - coop/ci-d20-recovery
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: coop-lategame-fixture-${{ github.ref }}
+  group: coop-d20-recovery-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -27,33 +27,37 @@ jobs:
           java-version: '17'
       - name: Mandatory UTF-8 and Java compile checks
         run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --tests '*CoopBlobExtentRegressionTest' --configure-on-demand --no-problems-report --console=plain --no-daemon
-      - name: Generate isolated D24 native room (D20 encounter skipped)
+      - name: Native D20 phase and persistence tests
+        id: d20
+        run: bash ./gradlew :core:runCoopDwarfKingRecoverySmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+      - name: Generate native D24 after actual D20 encounter
+        if: ${{ !cancelled() && steps.d20.outcome == 'success' }}
         id: fixture
         run: >
-          bash ./gradlew :core:runCoopD24IsolatedFixture
-          -PcoopD24Room="${RUNNER_TEMP}/tpd-d24-isolated"
+          bash ./gradlew :core:runCoopD24NativeRecovery
+          -PcoopD24Room="${RUNNER_TEMP}/tpd-d24-native"
           --configure-on-demand --no-problems-report --console=plain --no-daemon
       - name: D25 original Yog boss, warning persistence and TCP
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
         run: >
           bash ./gradlew :core:runCoopYogBossDraftSmoke
-          -PcoopD24Room="${RUNNER_TEMP}/tpd-d24-isolated"
+          -PcoopD24Room="${RUNNER_TEMP}/tpd-d24-native"
           --configure-on-demand --no-problems-report --console=plain --no-daemon
       - name: D26 unique Amulet and terminal team state
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
         run: >
           bash ./gradlew :core:runCoopEndgameDraftSmoke
-          -PcoopD24Room="${RUNNER_TEMP}/tpd-d24-isolated"
+          -PcoopD24Room="${RUNNER_TEMP}/tpd-d24-native"
           --configure-on-demand --no-problems-report --console=plain --no-daemon
       - name: Native return route and shared curse
         if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
         run: >
           bash ./gradlew :core:runCoopAscentDraftSmoke
-          -PcoopD24Room="${RUNNER_TEMP}/tpd-d24-isolated"
+          -PcoopD24Room="${RUNNER_TEMP}/tpd-d24-native"
           --configure-on-demand --no-problems-report --console=plain --no-daemon
       - name: Scope limitation
         if: always()
         run: |
-          echo "D20 encounter was deliberately skipped in this test-only fixture."
+          echo "D20 now exercises the original boss via scripted fixture actions."
           echo "These are isolated fixture-assisted checks, never a playable-release acceptance."
           echo "No VPS access, deployment, or production credentials."
