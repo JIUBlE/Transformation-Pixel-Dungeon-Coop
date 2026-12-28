@@ -1272,6 +1272,27 @@ public abstract class Level implements Bundlable {
 	}
 
 	public boolean spawnMob(int disLimit){
+		CoopParty party=CoopParty.active();
+		if(party!=null){
+			if(Dungeon.level!=this||party.failed()||party.won())return false;
+			// Measure distance to the closest active seat, not just Dungeon.hero.
+			int[] closest=new int[length()];java.util.Arrays.fill(closest,Integer.MAX_VALUE);
+			for(Hero member:party.heroes())if(!party.incapacitated(member)&&member.isAlive()){
+				PathFinder.buildDistanceMap(member.pos,BArray.or(passable,avoid,null));
+				for(int cell=0;cell<length();cell++)closest[cell]=Math.min(closest[cell],PathFinder.distance[cell]);
+			}
+			Mob mob=createMob();
+			if(mob==null)return false;
+			java.util.ArrayList<Integer> candidates=new java.util.ArrayList<>();
+			for(int cell=0;cell<length();cell++)if(insideMap(cell)&&passable[cell]&&!pit[cell]&&!heroFOV[cell]
+					&&closest[cell]!=Integer.MAX_VALUE&&closest[cell]>=disLimit&&Actor.findChar(cell)==null
+					&&(!Char.hasProp(mob,Char.Property.LARGE)||openSpace[cell]))candidates.add(cell);
+			if(candidates.isEmpty())return false;
+			mob.pos=Random.element(candidates);
+			if(mob.state!=mob.PASSIVE)mob.state=mob.WANDERING;
+			mobs.add(mob);Actor.add(mob);
+			return true;
+		}
 		PathFinder.buildDistanceMap(Dungeon.hero.pos, BArray.or(passable, avoid, null));
 
 		Mob mob = createMob();

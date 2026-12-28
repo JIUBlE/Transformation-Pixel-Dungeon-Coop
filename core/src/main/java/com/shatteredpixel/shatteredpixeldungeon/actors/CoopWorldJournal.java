@@ -225,7 +225,9 @@ public final class CoopWorldJournal {
         public final int slot, width, height, depth, branch, dueSlot;
         public final float time, decisionTime;
         public final boolean paused, partyFailed, partyWon, spectator, firstFinishVote, secondFinishVote;
-        public final int amuletHolder,victoryDepth;
+        public final int amuletHolder,victoryDepth,ascentDepth;
+        public final boolean ascending,firstAscentVote,secondAscentVote;
+        public final float ascentPressure;
         public final float victoryTime;
         public final int cameraTargetId, ashCredits, gold, recallPrice, ironKeys, goldenKeys, crystalKeys, wornKeys;
         public final CoopActorInputs.Mode mode;
@@ -250,6 +252,8 @@ public final class CoopWorldJournal {
             partyFailed = party.failed();
             partyWon=party.won();amuletHolder=party.amuletHolder();victoryDepth=party.victoryDepth();victoryTime=party.victoryTime();
             firstFinishVote=party.inputs().finishVote(0);secondFinishVote=party.inputs().finishVote(1);
+            ascending=party.ascending();ascentPressure=party.ascentPressure();ascentDepth=ascending?com.shatteredpixel.shatteredpixeldungeon.Statistics.highestAscent:0;
+            firstAscentVote=party.inputs().ascentVote(0);secondAscentVote=party.inputs().ascentVote(1);
             spectator = party.life(slot) == CoopParty.Life.LOST;
             int cameraSlot = spectator && !partyFailed ? 1-slot : slot;
             cameraTargetId = party.heroes()[cameraSlot].id();

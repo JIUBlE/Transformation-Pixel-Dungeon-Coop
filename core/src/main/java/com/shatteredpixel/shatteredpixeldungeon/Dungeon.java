@@ -897,7 +897,7 @@ public class Dungeon {
 	public static int scalingDepth(){
 		if (branch == TowerLevel.BRANCH) {
 			return 30;
-		} else if (Dungeon.hero != null && Dungeon.hero.buff(AscensionChallenge.class) != null){
+		} else if (AscensionChallenge.challengeActive()){
 			return 26;
 		} else {
 			return depth;
@@ -906,7 +906,7 @@ public class Dungeon {
 
 	private static boolean returnTeleportSameFloorSupported() {
 		return Dungeon.level != null
-				&& (Dungeon.hero == null || Dungeon.hero.belongings.getItem(Amulet.class) == null);
+				&& (CoopParty.active()==null?Dungeon.hero==null||Dungeon.hero.belongings.getItem(Amulet.class)==null:CoopParty.active().amuletHolder()<0);
 	}
 
 	private static boolean returnTeleportInterfloorSupported() {

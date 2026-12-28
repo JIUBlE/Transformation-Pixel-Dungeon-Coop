@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=2;
+    public static final int VERSION=3;
     public static final int MAX_REQUEST=8192;
     public static final int MAX_FRAME=CoopWireClient.MAX_NATIVE_FRAME;
     private CoopNativeProtocol(){}
@@ -92,6 +92,8 @@ public final class CoopNativeProtocol {
                 "partyFailed",f.partyFailed,"partyWon",f.partyWon,"amuletHolder",f.amuletHolder,
                 "victoryDepth",f.victoryDepth,"victoryTime",f.victoryTime,
                 "firstFinishVote",f.firstFinishVote,"secondFinishVote",f.secondFinishVote,
+                "ascending",f.ascending,"ascentPressure",f.ascentPressure,"ascentDepth",f.ascentDepth,
+                "firstAscentVote",f.firstAscentVote,"secondAscentVote",f.secondAscentVote,
                 "spectator",f.spectator,"cameraTargetId",f.cameraTargetId,
                 "firstTransitionVote",f.firstTransitionVote,"secondTransitionVote",f.secondTransitionVote,
                 "gold",f.gold,"ashCredits",f.ashCredits,"recallPrice",f.recallPrice,

@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bat;
@@ -104,8 +105,20 @@ public class AscensionChallenge extends Buff {
 		modifiers.put(Scorpio.class,        1.1f);
 	}
 
+	private static AscensionChallenge singleChallenge(){
+		return Dungeon.hero==null?null:Dungeon.hero.buff(AscensionChallenge.class);
+	}
+	public static boolean challengeActive(){
+		CoopParty party=CoopParty.active();return party==null?singleChallenge()!=null:party.ascending();
+	}
+	public static float challengePressure(){
+		CoopParty party=CoopParty.active();
+		if(party!=null)return party.ascending()?party.ascentPressure():0;
+		AscensionChallenge buff=singleChallenge();return buff==null?0:buff.stacks;
+	}
+
 	public static float statModifier(Char ch){
-		if (Dungeon.hero == null || Dungeon.hero.buff(AscensionChallenge.class) == null){
+		if (!challengeActive()){
 			return 1;
 		}
 
@@ -128,7 +141,17 @@ public class AscensionChallenge extends Buff {
 
 	//distant mobs get constantly beckoned to the hero at 2+ stacks
 	public static void beckonEnemies(){
-		if (Dungeon.hero.buff(AscensionChallenge.class) != null
+		CoopParty party=CoopParty.active();
+		if(party!=null){
+			if(!party.ascending()||party.ascentPressure()<2)return;
+			for(Mob m:Dungeon.level.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY){
+				Hero nearest=null;
+				for(Hero h:party.heroes())if(!party.incapacitated(h)&&h.isAlive()&&(nearest==null||m.distance(h)<m.distance(nearest)))nearest=h;
+				if(nearest!=null&&m.distance(nearest)>8)m.beckon(nearest.pos);
+			}
+			return;
+		}
+		if (Dungeon.hero!=null&&Dungeon.hero.buff(AscensionChallenge.class) != null
 				&& Dungeon.hero.buff(AscensionChallenge.class).stacks >= 2f){
 			for (Mob m : Dungeon.level.mobs){
 				if (m.alignment == Char.Alignment.ENEMY && m.distance(Dungeon.hero) > 8) {
@@ -140,10 +163,9 @@ public class AscensionChallenge extends Buff {
 
 	//mobs move at 2x speed when not hunting/fleeing at 4 stacks or higher
 	public static float enemySpeedModifier(Mob m){
-		if (Dungeon.hero != null
-				&& Dungeon.hero.buff(AscensionChallenge.class) != null
+		if (challengeActive()
 				&& m.alignment == Char.Alignment.ENEMY
-				&& Dungeon.hero.buff(AscensionChallenge.class).stacks >= 4f
+				&& challengePressure() >= 4f
 				&& m.state != m.HUNTING && m.state != m.FLEEING){
 			return 2;
 		}
@@ -153,9 +175,7 @@ public class AscensionChallenge extends Buff {
 
 	//hero speed is halved and capped at 1x at 6+ stacks
 	public static float modifyHeroSpeed(float speed){
-		if (Dungeon.hero != null
-				&& Dungeon.hero.buff(AscensionChallenge.class) != null
-				&& Dungeon.hero.buff(AscensionChallenge.class).stacks >= 6f){
+		if (challengeActive() && challengePressure() >= 6f){
 			return Math.min(speed/2f, 1f);
 		}
 
@@ -163,6 +183,8 @@ public class AscensionChallenge extends Buff {
 	}
 
 	public static boolean qualifiedForPacifist(){
+		CoopParty party=CoopParty.active();
+		if(party!=null)return party.ascending()&&!party.ascentLowered();
 		if (Dungeon.hero != null && Dungeon.hero.buff(AscensionChallenge.class) != null){
 			return !Dungeon.hero.buff(AscensionChallenge.class).stacksLowered;
 		}
@@ -170,8 +192,9 @@ public class AscensionChallenge extends Buff {
 	}
 
 	public static void processEnemyKill(Char enemy){
-		AscensionChallenge chal = Dungeon.hero.buff(AscensionChallenge.class);
-		if (chal == null) return;
+		CoopParty party=CoopParty.active();
+		AscensionChallenge chal=party==null?singleChallenge():null;
+		if(party==null?chal==null:!party.ascending())return;
 
 		if (enemy instanceof Ratmogrify.TransmogRat){
 			enemy = ((Ratmogrify.TransmogRat) enemy).getOriginal();
@@ -191,6 +214,7 @@ public class AscensionChallenge extends Buff {
 			}
 		}
 		if (!found) return;
+		if(party!=null){party.ascentEnemyKilled(enemy);return;}
 
 		float oldStacks = chal.stacks;
 		if (enemy instanceof Ghoul || enemy instanceof RipperDemon){
@@ -217,7 +241,7 @@ public class AscensionChallenge extends Buff {
 
 	public static int AscensionCorruptResist(Mob m){
 		//default to just using their EXP value if no ascent challenge is happening
-		if (Dungeon.hero.buff(AscensionChallenge.class) == null){
+		if (!challengeActive()){
 			return m.EXP;
 		}
 

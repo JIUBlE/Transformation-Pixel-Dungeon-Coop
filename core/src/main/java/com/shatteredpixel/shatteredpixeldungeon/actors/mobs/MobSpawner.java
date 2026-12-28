@@ -47,7 +47,13 @@ public class MobSpawner extends Actor {
 
 		if (Dungeon.level.mobCount() < Dungeon.level.mobLimit()) {
 
-			if (Dungeon.hero.buff(Challenge.DuelParticipant.class) == null && Dungeon.level.spawnMob(12)){
+			com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+			boolean duel=false;
+			if(party!=null){
+				for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero member:party.heroes())
+					if(!party.incapacitated(member)&&member.buff(Challenge.DuelParticipant.class)!=null)duel=true;
+			}else duel=Dungeon.hero!=null&&Dungeon.hero.buff(Challenge.DuelParticipant.class)!=null;
+			if (!duel && Dungeon.level.spawnMob(12)){
 				spend(Dungeon.level.respawnCooldown());
 			} else {
 				//try again in 1 turn

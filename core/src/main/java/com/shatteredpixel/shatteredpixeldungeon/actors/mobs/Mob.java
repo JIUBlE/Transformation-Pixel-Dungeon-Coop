@@ -1330,7 +1330,7 @@ public abstract class Mob extends Char {
         int mlvl = maxLvl;
         if (recipient.hasTalent(Talent.FAST_BREAK)) mlvl += recipient.pointsInTalent(Talent.FAST_BREAK) + 1;
         int exp = recipient.lvl <= mlvl ? EXP : 0;
-        if (recipient.buff(AscensionChallenge.class) != null &&
+        if ((CoopParty.active()==null ? recipient.buff(AscensionChallenge.class)!=null : CoopParty.active().ascending()) &&
                 exp == 0 && mlvl > 0 && EXP > 0 && recipient.lvl < Hero.MAX_LEVEL) {
             exp = Math.round(10 * spawningWeight());
         }

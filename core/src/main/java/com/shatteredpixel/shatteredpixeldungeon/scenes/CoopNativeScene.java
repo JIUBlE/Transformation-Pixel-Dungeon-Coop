@@ -201,7 +201,7 @@ public final class CoopNativeScene extends PixelScene {
         if(goal>=0&&pending<0&&shown!=null&&client.ready())advancePath();
         refreshHeader();
     }
-    private boolean automation(Kind k){return k==Kind.STANDBY_ON||k==Kind.STANDBY_OFF||k==Kind.FOLLOW||k==Kind.CANCEL||k==Kind.TRANSITION||k==Kind.FINISH_RUN;}
+    private boolean automation(Kind k){return k==Kind.STANDBY_ON||k==Kind.STANDBY_OFF||k==Kind.FOLLOW||k==Kind.CANCEL||k==Kind.TRANSITION||k==Kind.FINISH_RUN||k==Kind.START_ASCENT;}
     public JsonValue frame(){return shown;}
     public boolean send(Kind kind,int target,int amount){zapHandle=-1;goal=-1;return sendInternal(kind,target,amount);}
     private boolean sendInternal(Kind kind,int target,int amount){
@@ -258,11 +258,12 @@ public final class CoopNativeScene extends PixelScene {
             if(!"ACTIVE".equals(e.getString("life")))s.append(" 倒地/离场");
         }
         heroes.text(s.toString());
-        if(commerceOrEnd!=null){String label=shown.getInt("amuletHolder",-1)>=0?"结算":"商店";if(!label.equals(commerceOrEnd.text()))commerceOrEnd.text(label);}
+        if(commerceOrEnd!=null){String label=shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false)?"返程":shown.getInt("amuletHolder",-1)>=0?"结算":"商店";if(!label.equals(commerceOrEnd.text()))commerceOrEnd.text(label);}
         String mode=shown.getBoolean("partyWon",false)?"共同通关":shown.getBoolean("partyFailed")?"队伍失败":shown.getBoolean("spectator")?"观战":shown.getBoolean("paused")?"等待队友":shown.getString("mode").equals("COMBAT")?"战斗":"探索";
         JsonValue me=self();
         if(me!=null&&!me.get("recoveryKind").isNull())mode+=" · 持续行动至 "+Math.round(me.getFloat("recoveryEnd")*10)/10f;
-        if(shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("partyWon",false))mode+=" · 护符已取得 "+(shown.getBoolean("firstFinishVote",false)?"1✓":"1○")+"/"+(shown.getBoolean("secondFinishVote",false)?"2✓":"2○");
+        if(shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false))mode+=" · 诅咒 "+shown.getFloat("ascentPressure")+" · 返程 "+shown.getInt("ascentDepth")+" 层";
+        else if(shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("partyWon",false))mode+=" · 护符已取得 "+(shown.getBoolean("firstFinishVote",false)?"1✓":"1○")+"/"+(shown.getBoolean("secondFinishVote",false)?"2✓":"2○");
         if(pending>=0)mode+=" · 等待行动";
         status.text(disconnected?"连接中断 · "+notice:mode+(notice.isEmpty()?"":" · "+notice));
     }
@@ -487,10 +488,15 @@ public final class CoopNativeScene extends PixelScene {
     }
     private boolean stair(int t){return t==Terrain.ENTRANCE||t==Terrain.EXIT||t==Terrain.UNLOCKED_EXIT||t==Terrain.ENTRANCE_SP;}
     private void transitionMenu(int cell,boolean standing){
-        addToFront(new WndOptions("转层","一人站在楼梯上，另一人在附近；两个人都确认同一楼梯。",standing?"拾取":"移动到这里","确认转层","取消"){
+        boolean ascentPrompt=shown.getInt("depth")==25&&shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("ascending",false)
+                &&shown.get("terrain").getInt(cell)==Terrain.ENTRANCE;
+        boolean surface=shown.getInt("depth")==1&&shown.getBoolean("ascending",false)&&shown.get("terrain").getInt(cell)==Terrain.ENTRANCE;
+        String title=ascentPrompt?"开启返程挑战":surface?"返回地表":"转层";
+        String desc=ascentPrompt?"队伍将共同承担护符诅咒，不能中途直接结算。所有未离场队员须确认。":surface?"两名未离场队员确认后完成返程通关。":"一人站在楼梯上，另一人在附近；两个人都确认同一楼梯。";
+        addToFront(new WndOptions(title,desc,standing?"拾取":"移动到这里",ascentPrompt?"开始返程":"确认转层","取消"){
             @Override protected void onSelect(int index){
                 if(index==0){if(standing)pickup();else send(Kind.CELL,cell,0);}
-                else if(index==1)send(Kind.TRANSITION,cell,0);
+                else if(index==1)send(ascentPrompt?Kind.START_ASCENT:Kind.TRANSITION,cell,0);
             }
         });
     }
@@ -563,6 +569,11 @@ public final class CoopNativeScene extends PixelScene {
                 @Override protected void onSelect(int i){if(i==0)addToFront(new WndCoopCombatStats(CoopNativeScene.this::report));}
             });
             return;
+        }
+        if(shown.getBoolean("ascending",false)){
+            addToFront(new WndOptions("返程挑战","护符诅咒为队伍共享进度。继续通过楼梯返回第一层地表才能完成返程。","战报","返回"){
+                @Override protected void onSelect(int i){if(i==0)addToFront(new WndCoopCombatStats(CoopNativeScene.this::report));}
+            });return;
         }
         addToFront(new WndOptions("通关结算","结束本局需所有未离场队员确认。在危险、倒地或持续行动中不能结算。确认后将保留这局存档和战报。","确认结束","继续探索","取消"){
             @Override protected void onSelect(int i){if(i==0)send(Kind.FINISH_RUN,-1,0);else if(i==1)send(Kind.CANCEL,-1,0);}

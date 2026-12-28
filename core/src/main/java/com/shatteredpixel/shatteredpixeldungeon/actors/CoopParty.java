@@ -83,6 +83,11 @@ public final class CoopParty implements AutoCloseable {
     }
     // The unique native Amulet stays in its actual owner's backpack (including a retained LOST seat).
     // Acquisition is a room receipt, not a duplicated item or a unilateral victory.
+    private final CoopAscent ascent=new CoopAscent(this);
+    public boolean ascending(){return ascent.active();}
+    public float ascentPressure(){return ascent.pressure();}
+    public boolean ascentLowered(){return ascent.lowered();}
+    public void ascentEnemyKilled(Char enemy){ascent.enemyKilled(enemy);}
     private int amuletHolder=-1;
     private boolean won;
     private int victoryDepth=-1;
@@ -127,13 +132,14 @@ public final class CoopParty implements AutoCloseable {
         if(count>1||holder!=amuletHolder||amuletHolder<-1||amuletHolder>1
                 ||com.shatteredpixel.shatteredpixeldungeon.Statistics.amuletObtained!=(amuletHolder>=0)
                 ||com.shatteredpixel.shatteredpixeldungeon.Statistics.gameWon!=won
+                ||ascending()&&(amuletHolder<0||won&&victoryDepth!=1)
                 ||won&&(amuletHolder<0||failed()||victoryDepth!=Dungeon.depth||victoryTime<0||!Float.isFinite(victoryTime))
                 ||!won&&(victoryDepth!=-1||victoryTime!=-1))
             throw new IllegalArgumentException("Invalid cooperative endgame receipt");
     }
 
     public boolean canVoteFinish(int slot){
-        if(slot<0||slot>1||active()!=this||won||failed()||amuletHolder<0||floor.locked||rescue!=null
+        if(slot<0||slot>1||active()!=this||won||ascending()||failed()||amuletHolder<0||floor.locked||rescue!=null
                 ||Dungeon.branch!=0||inputs.paused()||inputs.mode()!=CoopActorInputs.Mode.EXPLORATION||hasThreat()
                 ||life[slot]!=Life.ACTIVE)return false;
         Hero h=heroes()[slot];
@@ -152,6 +158,17 @@ public final class CoopParty implements AutoCloseable {
 
     void finishVictory(){
         if(Actor.processing()||!votedFinish())throw new IllegalStateException("Invalid endgame boundary");
+        settleVictory();
+    }
+
+    void finishSurfaceVictory(com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition transition){
+        if(Actor.processing()||!ascending()||Dungeon.depth!=1||transition==null||transition!=votedTransition()
+                ||transition.type!=com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.SURFACE)
+            throw new IllegalStateException("Invalid surface victory");
+        settleVictory();
+    }
+
+    private void settleVictory(){
         validateEndgame();
         Dungeon.updateLevelExplored();
         won=true;victoryDepth=Dungeon.depth;victoryTime=Actor.absoluteTime();
@@ -211,6 +228,7 @@ public final class CoopParty implements AutoCloseable {
         validateEndgame();
         Bundle b=new Bundle();b.put("generation",floorGeneration);b.put("inputs",inputs.checkpoint());
         b.put("amulet_holder",amuletHolder);b.put("won",won);b.put("victory_depth",victoryDepth);b.put("victory_time",victoryTime);
+        if(ascending())b.put("ascent",ascent.checkpoint());
         b.put("life",new String[]{life[0].name(),life[1].name()});b.put("guard",guardUntil);
         b.put("view",new int[]{primary.viewDistance,companion.viewDistance});
         b.put("has_threat",Float.isFinite(lastThreat));if(Float.isFinite(lastThreat))b.put("last_threat",lastThreat);
@@ -268,6 +286,10 @@ public final class CoopParty implements AutoCloseable {
         p.inputs.restoreCheckpoint(b.getBundle("inputs"),down,lost);
         installed=p;
         try{
+            if(b.contains("ascent"))p.ascent.restore(b.getBundle("ascent"));
+            else if(com.shatteredpixel.shatteredpixeldungeon.Statistics.highestAscent!=0)
+                throw new IllegalArgumentException("Missing native ascent state");
+            p.validateEndgame();
             Bundle debts=b.getBundle("buff_debts");
             for(String key:debts.getKeys()){
                 Actor a=Actor.findById(Integer.parseInt(key));float value=debts.getFloat(key);
@@ -337,6 +359,19 @@ public final class CoopParty implements AutoCloseable {
         installed = null;
     }
 
+    public boolean canVoteAscent(int slot,int cell){
+        if(slot<0||slot>1||active()!=this||won||ascending()||amuletHolder<0||Dungeon.depth!=25||Dungeon.branch!=0
+                ||!(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel)||floor.locked||rescue!=null
+                ||failed()||inputs.paused()||inputs.mode()!=CoopActorInputs.Mode.EXPLORATION||hasThreat()
+                ||life[slot]!=Life.ACTIVE||cell<0||cell>=floor.length())return false;
+        Hero h=heroes()[slot];
+        com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition stair=floor.getTransition(cell);
+        return h.isAlive()&&!frozen(h)&&!h.rooted&&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Stasis.StasisBuff.class)==null
+                &&stair!=null&&stair.type==com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_ENTRANCE
+                &&stair.destDepth==24&&stair.destBranch==0&&legalCell(stair.cell())
+                &&(stair.inside(floor,h.pos)||floor.adjacent(h.pos,stair.cell()));
+    }
+
     /** Both active members must independently consent to the same actual stair.
      * LOST spectators cannot vote and never obstruct the surviving member.
      * Mainline ordinary transitions only: special branch/scene paths remain closed. */
@@ -360,7 +395,11 @@ public final class CoopParty implements AutoCloseable {
             chosen = transition;
             onStair |= transition.inside(floor, h.pos);
         }
-        if (!onStair || chosen == null || chosen.destBranch != 0 || chosen.destDepth < 1 || chosen.destDepth > 26
+        if(!onStair||chosen==null||chosen.destBranch!=0||!legalCell(chosen.cell()))return null;
+        if(chosen.type==com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.SURFACE){
+            return ascending()&&amuletHolder>=0&&Dungeon.depth==1&&chosen.destDepth==0&&com.shatteredpixel.shatteredpixeldungeon.Statistics.highestAscent==1?chosen:null;
+        }
+        if (chosen.destDepth < 1 || chosen.destDepth > 26
                 || Math.abs(chosen.destDepth - Dungeon.depth) != 1
                 || chosen.type != com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT
                 && chosen.type != com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_ENTRANCE)
@@ -371,16 +410,19 @@ public final class CoopParty implements AutoCloseable {
                 && Dungeon.bossLevel()) {
             for (Mob mob : floor.mobs) if (mob.isAlive() && isRewardBoss(mob)) return null;
         }
-        // The final boss floor's ascent decision is a separate native modal.
-        if (floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel
-                && chosen.type == com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_ENTRANCE
-                && com.shatteredpixel.shatteredpixeldungeon.Statistics.amuletObtained) return null;
+        // Starting the optional ascent is separate from an ordinary stair vote.
+        if (!ascending()&&amuletHolder>=0&&floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel
+                &&chosen.type==com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_ENTRANCE){
+            for(int slot=0;slot<2;slot++)if(life[slot]!=Life.LOST
+                    &&(!inputs.ascentVote(slot)||!canVoteAscent(slot,inputs.transitionVote(slot))))return null;
+        }else for(int slot=0;slot<2;slot++)if(inputs.ascentVote(slot))return null;
         return chosen;
     }
 
     public void leaveForTransition(com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition transition) {
         if (transition == null || transition != votedTransition() || Actor.processing())
             throw new IllegalStateException("Invalid cooperative transition");
+        if(!ascending()&&amuletHolder>=0&&Dungeon.depth==25&&transition.destDepth==24)ascent.begin();
         for (Hero h : heroes()) {
             Level.beforeCoopTransition(h);
             h.interrupt();
@@ -419,6 +461,7 @@ public final class CoopParty implements AutoCloseable {
         inputs.changeMode(CoopActorInputs.Mode.EXPLORATION);
         inputs.invalidateWorldInput();
         refreshVision();
+        if(ascending())ascent.onArrive();
     }
 
     public Hero[] heroes() { return new Hero[]{primary, companion}; }
@@ -935,6 +978,7 @@ public final class CoopParty implements AutoCloseable {
         cancelRescue(0);
         if (rescue != null) cancelRescue(1);
         for (Bleedout timer : expiries) if (timer != null) Actor.remove(timer);
+        ascent.close();
         installed = null;
         if (Actor.findById(companion.id()) == companion) Actor.remove(companion);
         if (Dungeon.level == floor && Dungeon.hero == primary) {

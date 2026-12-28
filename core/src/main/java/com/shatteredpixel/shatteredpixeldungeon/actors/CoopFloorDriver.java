@@ -118,6 +118,11 @@ public final class CoopFloorDriver {
             if (transition != null) {
                 try {
                     Actor.enterCoopBoundary(scheduled);
+                    if(transition.type==com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.SURFACE){
+                        party.finishSurfaceVictory(transition);
+                        journal.commit(CoopWorldJournal.EventType.VICTORY,null,Kind.TRANSITION,journal.nextRevision(),-1,-1,-1,-1);
+                        return Result.VICTORY;
+                    }
                     transitionHandler.accept(transition);
                     return Result.TRANSITIONED;
                 } catch (RuntimeException | Error failure) {
@@ -244,7 +249,10 @@ public final class CoopFloorDriver {
             party.refreshVision();
             reconcileModeAtBoundary();
             if (members[0].HP < hp0 || members[1].HP < hp1) {
-                party.inputs().interruptPlayer(members[0].HP < hp0 ? 0 : 1);
+                // A curse tick must not repeatedly revoke a complete safe stair agreement.
+                // Death, threats, movement and connection changes still independently revoke it.
+                if(!CoopAscent.isPulse(scheduled)||party.votedTransition()==null)
+                    party.inputs().interruptPlayer(members[0].HP < hp0 ? 0 : 1);
             }
             if (hero != null && hero.pos == from && hero.actionSpendCount() == spendCount) {
                 journal.commit(CoopWorldJournal.EventType.REJECTED_BOUNDARY, scheduled, null,

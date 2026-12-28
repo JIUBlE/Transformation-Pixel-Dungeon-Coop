@@ -106,6 +106,13 @@ public final class CoopNativeClient implements AutoCloseable {
                 ||!won&&(victoryDepth!=-1||victoryTime!=-1)
                 ||!p.get("firstFinishVote").isBoolean()||!p.get("secondFinishVote").isBoolean())
             throw new IllegalArgumentException("endgame receipt");
+        boolean ascending=p.getBoolean("ascending");
+        int ascentDepth=p.getInt("ascentDepth");float pressure=p.getFloat("ascentPressure");
+        if(!Float.isFinite(pressure)||pressure<0||pressure>48
+                ||ascending&&(holder<0||ascentDepth<1||ascentDepth>25||ascentDepth>p.getInt("depth")||won&&victoryDepth!=1)
+                ||!ascending&&(ascentDepth!=0||pressure!=0)
+                ||!p.get("firstAscentVote").isBoolean()||!p.get("secondAscentVote").isBoolean())
+            throw new IllegalArgumentException("ascent receipt");
         JsonValue boss=p.get("boss");
         if(boss!=null&&!boss.isNull()){
             if(!boss.isObject()||(boss.size!=6&&boss.size!=8&&boss.size!=9&&boss.size!=10)||boss.getString("name").isEmpty()||boss.getString("name").length()>256
