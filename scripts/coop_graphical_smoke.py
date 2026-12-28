@@ -70,7 +70,11 @@ def main():
             if port is None or not 0<port<=65535:
                 raise RuntimeError("No loopback authority port")
             for slot in range(2):
-                seats.append(launch([java,"-cp",classpath,
+                # Never let two JVMs race extracting LWJGL/libGDX native libraries
+                # into the same shared cache on a fresh executor.
+                native=root/f"native-{slot}";native.mkdir()
+                tmp=root/f"tmp-{slot}";tmp.mkdir()
+                seats.append(launch([java,f"-Dorg.lwjgl.system.SharedLibraryExtractPath={native}",f"-Djava.io.tmpdir={tmp}","-cp",classpath,
                     "com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalSeatSmoke",str(port),str(slot),str(root)],
                     ROOT,dict(env,TPD_GRAPHICAL_TEST_TOKEN=tokens[slot]),f"seat-{slot}"))
             deadline=time.monotonic()+110
