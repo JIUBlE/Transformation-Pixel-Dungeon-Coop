@@ -63,6 +63,7 @@ final class CoopNativeSpriteCatalog {
             case "GreatShoperSprite": return new Image(Assets.Sprites.GREATSHOPER,0,0,15,16);
             case "GuardSprite": return new Image(Assets.Sprites.GUARD,0,0,12,16);
             case "HermitCrabSprite": return new Image(Assets.Sprites.CRAB,0,0,16,16);
+            case "HawkSprite": return new Image(Assets.Sprites.SPIRIT_HAWK,0,0,15,15);
             case "HuntressBossSprite": return new Image(Assets.Sprites.HUNTRESSBOSS,0,0,12,15);
             case "ImpSprite": return new Image(Assets.Sprites.IMP,0,0,12,14);
             case "KingSprite": return new Image(Assets.Sprites.KING,0,0,16,16);

@@ -79,7 +79,7 @@ public class RotLasher extends Mob {
 	public void damage(int dmg, Object src, DamageTag... damageTags) {
 		if (src instanceof Burning) {
 			destroy();
-			sprite.die();
+			if (sprite != null) sprite.die();
 		} else {
 			super.damage(dmg, src, damageTags);
 		}

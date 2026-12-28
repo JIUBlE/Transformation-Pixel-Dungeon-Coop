@@ -72,7 +72,7 @@ tasks.register('runCoopNativeServer', JavaExec) {
 }
 
 // Repeat native network and projection checks on the developer's local Gradle environment.
-['CoopNativeNetworkSmoke':'services.coop', 'CoopNativeProjectionSmoke':'scenes', 'CoopWandNetworkSmoke':'services.coop', 'CoopWandSupportNetworkSmoke':'services.coop', 'CoopWandFireNetworkSmoke':'services.coop', 'CoopWandBlastNetworkSmoke':'services.coop', 'CoopWandRegrowthNetworkSmoke':'services.coop', 'CoopHuntressNetworkSmoke':'services.coop', 'CoopRogueNetworkSmoke':'services.coop', 'CoopMissileNetworkSmoke':'services.coop', 'CoopDuelistNetworkSmoke':'services.coop', 'CoopClericNetworkSmoke':'services.coop', 'CoopRogueBossNetworkSmoke':'services.coop', 'CoopDM300NetworkSmoke':'services.coop'].each { smoke, pkg ->
+['CoopNativeNetworkSmoke':'services.coop', 'CoopNativeProjectionSmoke':'scenes', 'CoopWandNetworkSmoke':'services.coop', 'CoopWandSupportNetworkSmoke':'services.coop', 'CoopWandFireNetworkSmoke':'services.coop', 'CoopWandBlastNetworkSmoke':'services.coop', 'CoopWandRegrowthNetworkSmoke':'services.coop', 'CoopHuntressNetworkSmoke':'services.coop', 'CoopRogueNetworkSmoke':'services.coop', 'CoopMissileNetworkSmoke':'services.coop', 'CoopDuelistNetworkSmoke':'services.coop', 'CoopClericNetworkSmoke':'services.coop', 'CoopRogueBossNetworkSmoke':'services.coop', 'CoopDM300NetworkSmoke':'services.coop', 'CoopHuntressBossNetworkSmoke':'services.coop'].each { smoke, pkg ->
     tasks.register("run${smoke}", JavaExec) {
         group = 'verification'
         dependsOn testClasses
@@ -456,6 +456,31 @@ tasks.register('runCoopDM300Smoke') {
         try {
             ['write','read'].each { phase -> run([phase,room.absolutePath]) }
             ['write-pending','read-pending'].each { phase -> run([phase,room.absolutePath]) }
+        } finally {
+            delete room
+        }
+    }
+}
+
+
+tasks.register('runCoopHuntressBossSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        def run = { List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressBossSmoke'
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
+        run([])
+        ['downed','challenge'].each { mode -> run([mode]) }
+        def room = java.nio.file.Files.createTempDirectory('tpd-huntressboss-persistence-').toFile()
+        try {
+            ['write-gale','read-gale','write-plant','read-plant'].each { phase -> run([phase,room.absolutePath]) }
         } finally {
             delete room
         }

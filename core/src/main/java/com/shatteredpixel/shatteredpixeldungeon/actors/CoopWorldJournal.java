@@ -192,6 +192,7 @@ public final class CoopWorldJournal {
         public final String name;
         public final int hp,maxHp,executionCharge,pylonsActivated,pylonsTotal;
         public final boolean supercharged;
+        public final String huntressPhase,galeState,plantHuntState,activeBoon;
         public final float momentum,momentumRecovery;
         private BossView(Mob boss){
             name=boss.name();hp=Math.max(0,boss.HP);maxHp=boss.HT;
@@ -204,6 +205,11 @@ public final class CoopWorldJournal {
             momentumRecovery=speed==null?-1:speed.recovery;
             com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300 dm=boss instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300?(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300)boss:null;
             pylonsActivated=dm==null?-1:dm.pylonsActivated;pylonsTotal=dm==null?-1:dm.totalPylonsToActivate();supercharged=dm!=null&&dm.supercharged;
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss hunt=boss instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss?(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss)boss:null;
+            huntressPhase=hunt==null?null:hunt.phase().name();
+            galeState=hunt==null?null:hunt.galeState().name();
+            plantHuntState=hunt==null?null:hunt.plantHuntState().name();
+            activeBoon=hunt==null||hunt.activeBoon()==null?"NONE":hunt.activeBoon().name();
         }
     }
 
@@ -340,6 +346,13 @@ public final class CoopWorldJournal {
             for(int cell=0;cell<masks.length;cell++)if(fov[cell]&&com.watabou.utils.PathFinder.distance[cell]<Integer.MAX_VALUE)masks[cell]|=1024;
         }
         for(Mob mob:level.mobs){
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss){
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss hunt=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss)mob;
+                for(int cell:hunt.coopGaleWarningCells())if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=16384;
+                int cell=hunt.markedPlantCell();
+                if(hunt.plantHuntState()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss.PlantHuntState.SELECTED
+                        &&cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=32768;
+            }
             if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon)
                 for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon)mob).nextShockCells())
                     if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=8192;

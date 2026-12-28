@@ -47,7 +47,7 @@ public final class CoopDM300Smoke {
         for(int i=0;!done[0];i++){check(i<100,"authority event");next(r);}
     }
     public static void prepare(CoopGeneratedRun r,boolean challenge){prepare(r,challenge?Challenges.STRONGER_BOSSES:0);}
-    static void prepare(CoopGeneratedRun r,int challenges){
+    static void travelToCaves(CoopGeneratedRun r,int challenges){
         CoopRogueBossSmoke.enter(r,false);
         CoopRogueBossSmoke.finish(r,false);
         for(int d=11;d<15;d++){
@@ -56,8 +56,12 @@ public final class CoopDM300Smoke {
             if(d==14)Dungeon.challenges|=challenges;
             descend(r);
         }
-        check(Dungeon.depth==15&&r.floor instanceof CavesBossLevel,"native actual D15");
+        check(Dungeon.depth==15,"native actual D15");
         Hero[] h=r.party.heroes();h[0].HT=h[1].HT=h[0].HP=h[1].HP=2000;
+    }
+    static void prepare(CoopGeneratedRun r,int challenges){
+        travelToCaves(r,challenges);
+        check(r.floor instanceof CavesBossLevel,"native DM300 floor");
     }
     static int[] entryPair(CoopGeneratedRun r){
         for(int cell=0;cell<r.floor.length();cell++){

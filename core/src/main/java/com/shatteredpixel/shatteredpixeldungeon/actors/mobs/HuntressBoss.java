@@ -20,6 +20,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity;
@@ -250,15 +253,15 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 		return combatStep;
 	}
 
-	GaleState galeState() {
+	public GaleState galeState() {
 		return galeState;
 	}
 
-	PlantHuntState plantHuntState() {
+	public PlantHuntState plantHuntState() {
 		return plantHuntState;
 	}
 
-	boolean contactArmed() {
+	public boolean contactArmed() {
 		return contactArmed;
 	}
 
@@ -266,7 +269,7 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 		return escapeCooldown;
 	}
 
-	int markedPlantCell() {
+	public int markedPlantCell() {
 		return markedPlantCell;
 	}
 
@@ -302,15 +305,36 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 		return contactTargetId;
 	}
 
-	WardenBoon activeBoon() {
+	public WardenBoon activeBoon() {
 		return activeBoon;
 	}
 
-	public void startEncounter() {
-		encounterDelay = true;
-		state = HUNTING;
-		enemy = Dungeon.hero;
-		target = Dungeon.hero.pos;
+	private static boolean coop() {
+        return CoopParty.active() != null && Dungeon.level instanceof HuntressBossLevel;
+    }
+
+    private static boolean available(Char target) {
+        return target != null && target.isAlive() && (!coop() || !CoopParty.active().incapacitated(target));
+    }
+
+    /** Actual warning ray, evaluated at the current position just like fireGale. */
+    public int[] coopGaleWarningCells() {
+        if (phase != Phase.SNIPER || galeState != GaleState.AIMED || Dungeon.level == null) return new int[0];
+        int endpoint = galeEndpointForVector(pos, galeAimDx, galeAimDy, Dungeon.level.width(), Dungeon.level.height());
+        if (endpoint < 0) return new int[0];
+        Ballistica ray = new Ballistica(pos, endpoint, Ballistica.STOP_SOLID);
+        return ray.subPath(1, ray.dist).stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    public void startEncounter() {
+        startEncounter(Dungeon.hero);
+    }
+
+    public void startEncounter(Char encounterTarget) {
+        encounterDelay = true;
+        state = HUNTING;
+        enemy = encounterTarget;
+        target = encounterTarget.pos;
 		BossHealthBar.assignBoss(this);
 	}
 
@@ -621,7 +645,7 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 			plantHuntTurns = 0;
 			plantGraceTurns = PLANT_HUNT_GRACE;
 			if (galeState == GaleState.AIMED) {
-				if (!validLevelCell(galeAimOrigin) || !validLevelCell(galeAimTarget)
+				if (galeAimOrigin < 0 || galeAimTarget < 0
 						|| galeAimOrigin == galeAimTarget
 						|| galeAimDx == 0 && galeAimDy == 0) {
 					clearGaleRhythm(GaleState.READY);
@@ -899,7 +923,13 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 	}
 
 	public void finishLevelRestore(HuntressBossLevel level) {
-		validateRestoredPlantHunt(level);
+        // A Level decodes its mobs before it becomes Dungeon.level. Validate against
+        // the actual restored map rather than discarding a valid pending shot.
+        if (galeState == GaleState.AIMED && (galeAimOrigin >= level.length()
+                || galeAimTarget >= level.length()
+                || galeEndpointForVector(pos, galeAimDx, galeAimDy, level.width(), level.height()) < 0))
+            clearGaleRhythm(GaleState.READY);
+        validateRestoredPlantHunt(level);
 	}
 
 	private void validateRestoredPlantHunt() {
@@ -1390,7 +1420,7 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 	}
 
 	protected boolean bossCanSee(Char target) {
-		return target != null && target.isAlive() && target.invisible <= 0
+		return available(target) && target.invisible <= 0
 				&& fieldOfView != null && target.pos >= 0
 				&& target.pos < fieldOfView.length && fieldOfView[target.pos];
 	}
@@ -1607,7 +1637,7 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 		meleeAttack = false;
 		try {
 			galeShot = false;
-			if (shotTarget != null && shotTarget.isAlive()
+			if (available(shotTarget)
 					&& !isProtectedHuntressSummon(shotTarget)
 					&& new Ballistica(pos, shotTarget.pos, Ballistica.PROJECTILE).collisionPos == shotTarget.pos) {
 				beginPhysicalRangedAttack();
@@ -1625,7 +1655,7 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 		}
 		int endpoint = galeEndpointForVector(pos, galeAimDx, galeAimDy,
 				Dungeon.level.width(), Dungeon.level.height());
-		if (endpoint < 0) {
+		if (endpoint < 0 || !validLevelCell(galeAimOrigin) || !validLevelCell(galeAimTarget)) {
 			return recoverFromInvalidGale();
 		}
 		final Ballistica gale = new Ballistica(pos, endpoint, Ballistica.STOP_SOLID);
@@ -1699,14 +1729,13 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 	}
 
 	static boolean galeCanDamage(Alignment attacker, Char target) {
-		return target != null && (attacker != target.alignment
+		return target != null && (!coop() || available(target)) && (attacker != target.alignment
 				|| target.buff(StoneOfAggression.Aggression.class) != null);
 	}
 
 	private static boolean isHostileOrAggressed(Char attacker, Char target) {
-		return Actor.isHostile(attacker, target)
-				|| target != null
-				&& target.buff(StoneOfAggression.Aggression.class) != null;
+		return (!coop() || available(target)) && (Actor.isHostile(attacker, target)
+				|| target != null && target.buff(StoneOfAggression.Aggression.class) != null);
 	}
 
 	private boolean isProtectedHuntressSummon(Char target) {
@@ -1886,12 +1915,21 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 	}
 
 	@Override
-	public void damage(int dmg, Object src, DamageTag... damageTags) {
-		int preHP = HP;
+	protected int limitDamageHealthLoss(int amount, Object source) {
+        int loss = super.limitDamageHealthLoss(amount, source);
+        return coop() ? cappedIncomingDamage(loss) : loss;
+    }
+
+    @Override
+    public void damage(int dmg, Object src, DamageTag... damageTags) {
+        if (coop() && (HP <= 0 || !Dungeon.level.mobs.contains(this))) return;
+        int preHP = HP;
 		super.damage(cappedIncomingDamage(dmg), src, damageTags);
 		int damageTaken = preHP - HP;
 		LockedFloor lock = Dungeon.hero == null ? null : Dungeon.hero.buff(LockedFloor.class);
-		if (damageTaken > 0 && lock != null) {
+		if (coop() && damageTaken > 0) {
+            CoopParty.active().extendBossLock(Dungeon.isChallenged(Challenges.STRONGER_BOSSES) ? damageTaken / 2f : damageTaken);
+        } else if (damageTaken > 0 && lock != null) {
 			lock.addTime(Dungeon.isChallenged(Challenges.STRONGER_BOSSES)
 					? damageTaken / 2f : damageTaken);
 		}
@@ -1956,6 +1994,7 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 
 	@Override
 	public void die(Object cause) {
+        if (coop() && (!Dungeon.level.mobs.contains(this) || HP > 0)) return;
 		super.die(cause);
 		if (!usesCampaignDeathEffects()) {
 			return;
@@ -1968,7 +2007,8 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 		}
 
 		if (!Dungeon.level.dropContentRewards(HuntressBoss.class, pos)) {
-			Dungeon.level.drop(new BowFragment(), pos).sprite.drop();
+			Heap bow = Dungeon.level.drop(new BowFragment(), pos);
+            if (bow.sprite != null) bow.sprite.drop();
 			int shards = Random.chances(new float[]{0, 0, 6, 3, 1});
 			for (int i = 0; i < shards; i++) {
 				int dropPos = pos;
@@ -1979,20 +2019,22 @@ public class HuntressBoss extends Mob implements PhysicalRangedAttack {
 						break;
 					}
 				}
-				Dungeon.level.drop(Generator.random(Generator.Category.SEED), dropPos).sprite.drop(pos);
+				Heap seed = Dungeon.level.drop(Generator.random(Generator.Category.SEED), dropPos);
+                if (seed.sprite != null) seed.sprite.drop(pos);
 			}
 		}
 		if (!Statistics.subLimation[2]) {
-			Dungeon.level.drop(sublimationDrop(), pos).sprite.drop();
+			Heap scroll = Dungeon.level.drop(sublimationDrop(), pos);
+            if (scroll.sprite != null) scroll.sprite.drop();
 			Statistics.subLimation[2] = true;
 		}
 
 		Badges.validateHeroBossSlain(Badges.BossIdentity.HUNTRESS_HERO);
 		Statistics.bossScores[2] += 3000;
-		LloydsBeacon beacon = Dungeon.hero.belongings.getItem(LloydsBeacon.class);
-		if (beacon != null) {
-			beacon.upgrade();
-		}
+		for (Hero member : coop() ? CoopParty.active().heroes() : new Hero[]{Dungeon.hero}) {
+            LloydsBeacon beacon = member.belongings.getItem(LloydsBeacon.class);
+            if (beacon != null) beacon.upgrade();
+        }
 		yell(Messages.get(this, "defeated"));
 	}
 

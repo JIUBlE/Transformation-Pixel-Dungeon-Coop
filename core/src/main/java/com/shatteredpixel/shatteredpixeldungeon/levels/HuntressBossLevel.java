@@ -16,6 +16,10 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.MeditationEncounter;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
@@ -243,6 +247,7 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 
 	private boolean isBasicArenaDestinationCell(int cell) {
 		return isArenaCell(cell)
+                && (CoopParty.active() == null || triggersFightAt(cell) && traps.get(cell) == null && !pit[cell])
 				&& passable[cell]
 				&& isLegalVegetationTerrain(map[cell])
 				&& cell != entrance()
@@ -1127,8 +1132,8 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 			}
 		}
 
-		if (ch == Dungeon.hero && state == State.START && triggersFightAt(ch.pos)) {
-			startFight();
+		if (state == State.START && triggersFightAt(ch.pos) && canStartFight(ch)) {
+			startFight(ch);
 		}
 		completeOccupyCell(ch);
 	}
@@ -1214,7 +1219,36 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 		super.occupyCell(ch);
 	}
 
-	private void startFight() {
+	private boolean canStartFight(Char ch) {
+        CoopParty party = CoopParty.active();
+        if (party == null) return ch == Dungeon.hero;
+        if (!party.contains(ch) || party.incapacitated(ch)) return false;
+        // Never wall off a living or downed teammate in the safe zone.
+        for (Hero member : party.heroes())
+            if (!party.lost(member) && (party.incapacitated(member) || !triggersFightAt(member.pos))) return false;
+        return true;
+    }
+
+    private Hero encounterHero(int cell) {
+        CoopParty party = CoopParty.active();
+        if (party == null) return Dungeon.hero;
+        Hero nearest = null;
+        for (Hero member : party.heroes())
+            if (!party.incapacitated(member) && member.isAlive()
+                    && (nearest == null || distance(cell, member.pos) < distance(cell, nearest.pos)))
+                nearest = member;
+        return nearest;
+    }
+
+    private void refreshEncounter() {
+        CoopParty party = CoopParty.active();
+        if (party != null) {
+            party.inputs().invalidateWorldInput();
+            party.refreshVision();
+        } else Dungeon.observe();
+    }
+
+    private void startFight(Char trigger) {
 		if (state != State.START) {
 			return;
 		}
@@ -1238,7 +1272,7 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 		if (gateOccupant != null) {
 			int destination = randomArenaCell(gateOccupant, gate);
 			if (destination != -1) {
-				ScrollOfTeleportation.appear(gateOccupant, destination);
+				teleportFadeleafChar(gateOccupant, destination);
 			}
 		}
 		relocateSafeZoneAllies();
@@ -1247,11 +1281,11 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 		afterOpeningGateClosed(gate);
 
 		HuntressBoss boss = createOpeningBoss();
-		boss.pos = selectBossSpawnCell(Dungeon.hero.pos);
-		boss.startEncounter();
+		boss.pos = selectBossSpawnCell(trigger.pos);
+		boss.startEncounter(trigger);
 		scheduleEncounterMob(boss, 1f);
 		for (Mob mob : mobs.toArray(new Mob[0])) {
-			if (mob instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose.GhostHero)
+			if (CoopParty.active() == null && mob instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose.GhostHero)
 				((com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose.GhostHero) mob).sayBoss();
 		}
 
@@ -1265,7 +1299,7 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 
 	private void relocateSafeZoneAllies() {
 		for (Mob mob : new ArrayList<>(mobs)) {
-			if (mob.alignment != Char.Alignment.ALLY || isArenaCell(mob.pos)) {
+			if (mob.alignment != Char.Alignment.ALLY || (CoopParty.active() == null ? isArenaCell(mob.pos) : triggersFightAt(mob.pos))) {
 				continue;
 			}
 			int destination = selectEncounterAllyCell(mob);
@@ -1276,11 +1310,12 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 	}
 
 	protected int selectEncounterAllyCell(Mob ally) {
-		return randomArenaCell(ally, Dungeon.hero.pos);
+		Hero hero = encounterHero(ally.pos);
+		return randomArenaCell(ally, hero == null ? ally.pos : hero.pos);
 	}
 
 	protected void teleportEncounterAlly(Mob ally, int destination) {
-		ScrollOfTeleportation.appear(ally, destination);
+		teleportFadeleafChar(ally, destination);
 	}
 
 	HuntressBoss createOpeningBoss() {
@@ -1289,14 +1324,19 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 
 	void afterOpeningGateClosed(int gate) {
 		GameScene.updateMap(gate);
-		Dungeon.observe();
+		refreshEncounter();
 	}
 
 	void scheduleEncounterMob(Mob mob, float delay) {
-		GameScene.add(mob, delay);
+		if (CoopParty.active() != null) {
+            mobs.add(mob);
+            Actor.addDelayed(mob, (float)Math.ceil(Actor.now() + delay) - Actor.now());
+            mob.spendToWhole();
+        } else GameScene.add(mob, delay);
 	}
 
 	void startFightMusic() {
+        if (CoopParty.active() != null) return;
 		Game.runOnRenderThread(new Callback() {
 			@Override
 			public void call() {
@@ -1318,6 +1358,7 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 	}
 
 	void startWardenPhaseMusic() {
+        if (CoopParty.active() != null) return;
 		Game.runOnRenderThread(new Callback() {
 			@Override
 			public void call() {
@@ -1333,7 +1374,8 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 		if (hawk.pos == -1) {
 			return;
 		}
-		hawk.aggro(Dungeon.hero);
+		Hero hero = encounterHero(hawk.pos);
+		if (hero != null) hawk.aggro(hero);
 		scheduleEncounterMob(hawk, 1f);
 	}
 
@@ -1358,12 +1400,12 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 	}
 
 	void submitWardenTentacle(HuntressBoss.HuntressTentacle tentacle) {
-		GameScene.add(tentacle, 1f);
+		scheduleEncounterMob(tentacle, 1f);
 	}
 
 	void finishWardenArenaUpdate() {
 		GameScene.updateMap();
-		Dungeon.observe();
+		refreshEncounter();
 	}
 
 	WardenArenaAllocation populateWardenArenaForTest() {
@@ -1424,7 +1466,8 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 			HuntressBoss.HuntressTentacle tentacle =
 					new HuntressBoss.HuntressTentacle(huntressAlignment);
 			tentacle.pos = cell;
-			tentacle.aggro(Dungeon.hero);
+			Hero hero = encounterHero(cell);
+			if (hero != null) tentacle.aggro(hero);
 			newTentacles.add(tentacle);
 		}
 		return new WardenArenaApplication(allocation, newPlants, newTentacles);
@@ -1438,7 +1481,14 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 	}
 
 	public boolean teleportBossAndHero(HuntressBoss boss) {
-		return Dungeon.hero != null && teleportBossAndTargetApart(boss, Dungeon.hero);
+		Char target = Dungeon.hero;
+        CoopParty party = CoopParty.active();
+        if (party != null) {
+            target = boss.enemy();
+            if (!party.contains(target) || party.incapacitated(target) || !target.isAlive())
+                target = encounterHero(boss.pos);
+        }
+        return target != null && teleportBossAndTargetApart(boss, target);
 	}
 
 	public boolean teleportBossAndTargetApart(HuntressBoss boss, Char target) {
@@ -1451,7 +1501,17 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 		if (destinations == null) {
 			return false;
 		}
-		int oldBossPos = boss.pos;
+		// Authority has no sprites. Preflight both legal destinations before moving either.
+        // Native movement then applies terrain and movement hooks exactly once.
+        if (CoopParty.active() != null) {
+            if (!canAuthorityTeleport(boss) || !canAuthorityTeleport(target)
+                    || destinations.bossCell == destinations.targetCell) return false;
+            boss.move(destinations.bossCell, false);
+            target.move(destinations.targetCell, false);
+            refreshEncounter();
+            return boss.pos == destinations.bossCell && target.pos == destinations.targetCell;
+        }
+        int oldBossPos = boss.pos;
 		int oldTargetPos = target.pos;
 		boolean succeeded = false;
 		try {
@@ -1722,8 +1782,16 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 		return cells;
 	}
 
-	protected boolean teleportFadeleafChar(Char ch, int destination) {
-		ScrollOfTeleportation.appear(ch, destination);
+	private boolean canAuthorityTeleport(Char ch) {
+        return ch != null && ch.isAlive() && !CoopParty.active().incapacitated(ch)
+                && !WarCommander.protects(ch) && !MeditationEncounter.preventMovement(ch);
+    }
+
+    protected boolean teleportFadeleafChar(Char ch, int destination) {
+        if (CoopParty.active() != null) {
+            if (!canAuthorityTeleport(ch)) return false;
+            ch.move(destination, false);
+        } else ScrollOfTeleportation.appear(ch, destination);
 		return ch.pos == destination;
 	}
 
@@ -1732,7 +1800,7 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 	}
 
 	protected void finishFadeleafTeleport() {
-		Dungeon.observe();
+		refreshEncounter();
 		GameScene.updateFog();
 	}
 
@@ -1740,6 +1808,7 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 		ArrayList<Integer> candidates = new ArrayList<>();
 		for (int cell : vegetationCells()) {
 			if (!passable[cell] || Actor.findChar(cell) != null
+                    || CoopParty.active()!=null && (traps.get(cell)!=null || pit[cell])
 					|| plants.get(cell) != null || distance(cell, oldPos) < 4
 					|| (ch != null && Char.hasProp(ch, Char.Property.LARGE) && !openSpace[cell])) {
 				continue;
@@ -1751,7 +1820,7 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 
 	@Override
 	public int randomRespawnCell(Char ch) {
-		return randomArenaCell(ch, Dungeon.hero == null ? -1000 : Dungeon.hero.pos);
+		return randomArenaCell(ch, CoopParty.active()!=null && ch!=null ? ch.pos : Dungeon.hero == null ? -1000 : Dungeon.hero.pos);
 	}
 
 	@Override
@@ -1805,12 +1874,13 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 	}
 
 	public void onBossDefeated() {
+        if (CoopParty.active() != null && state == State.WON) return;
 		state = State.WON;
 		runWithoutEncounterCounting(() -> {
 			for (Mob mob : new ArrayList<>(mobs)) {
 				if (mob instanceof HuntressBoss.DistractingHawk
 						|| mob instanceof HuntressBoss.HuntressTentacle) {
-					mob.die(null);
+					if (CoopParty.active() != null) mob.destroyWithoutRewards(); else mob.die(null);
 				}
 			}
 		});
@@ -1828,9 +1898,10 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 				if (tile instanceof CityFence) ((CityFence) tile).updateState(this);
 			}
 		}
-		Dungeon.observe();
+		refreshEncounter();
 
         returnEncounter.ensureNpc();
+        if (CoopParty.active() != null) return;
 
 		Game.runOnRenderThread(new Callback() {
 			@Override
@@ -1883,7 +1954,7 @@ public class HuntressBossLevel extends Level implements com.shatteredpixel.shatt
 	}
 
 	ArrayList<Integer> vegetationCells() {
-		return vegetationCells(map, this::isArenaCell, this::isReservedEncounterCell,
+		return vegetationCells(map, cell -> CoopParty.active() == null ? isArenaCell(cell) : triggersFightAt(cell), this::isReservedEncounterCell,
 				cell -> distance(cell, triggerCell()) > 2 && distance(cell, exit()) > 2);
 	}
 

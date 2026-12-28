@@ -113,3 +113,9 @@ UI 支持本地端口和槽位令牌、个人短按等待 / 长按待命（松�
 - 原版洞穴开始事件使用正常 CELL 移动触发。所有未阵亡队员进入场地、离开入口且未倒地时才可封闭入口，第二席也能触发。封门和解锁改变权威地形与输入 epoch；原版 DM-300 和四个原版能量塔由真实 Actor 驱动。
 - boss 为 DM-300 时另有三个字段 pylonsActivated（已启动数）、pylonsTotal（原版 2/3/4）、supercharged（充能无敌），其他 Boss 保持原有 6 字段对象。所有状态由真实 Boss 提供，不含隐藏电塔 ID 或坐标。两个客户端与观战者同时收到实际阶段；原版精灵的初始帧和充能帧及电塔正反状态用于地图投影。
 - hazards 新增位 2048（原版电网）、4096（原版落石 Buff 已公布范围）、8192（原版电塔下一次旋转放电的格）。同一格可多种危险重叠，按接收者当前 renderFov 过滤。客户端显示色标，不计算伤害；自动跟随避开自己已看见的毒气、电网、电塔下一次放电和落石格。实际扣血、麻痹、击退、锁层、阶段转换仍由权威 Actor 决定。毒气发射改为持久化待处理事件，记录出手时原版射线路径和落点，气体继续由原版 ToxicGas 演化。
+
+
+### 女猎手 Boss（D15 另一原版分支）
+
+- 公共 Boss 条目额外包含 `huntressPhase`（SNIPER/WARDEN）、`galeState`（HUNTING/READY/AIMED/RECOVERING）、`plantHuntState`（GRACE/SELECTED/BOON_ACTIVE/LOST_TRACK/NO_PLANTS）和 `activeBoon`（原版 WardenBoon 枚举或 NONE）；不附带 Boss、瞄准目标、标记植物或队员坐标。实际可见实体仍走原版 actor 投影。
+- hazards 位 16384 为原版即将发射的疾风箭 ray，按当前 Boss 位置和持久化瞄准方向计算；位 32768 为真实已选植物。两者均只公布接收方可见格。自动跟随避免可见疾风箭范围，不代替手动走位。实际攻击、植物增强、召唤物、传送与行动时间由权威原生 Actor 决定；不在客户端预测命中。
