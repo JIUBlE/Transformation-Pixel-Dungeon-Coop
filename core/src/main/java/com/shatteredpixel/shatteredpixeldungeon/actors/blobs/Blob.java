@@ -58,24 +58,28 @@ public class Blob extends Actor {
 		super.storeInBundle( bundle );
 		
 		if (volume > 0) {
-		
+			// A cooperative checkpoint serializes every retained floor. The
+			// active Dungeon.level may have entirely different dimensions.
+			// This blob's own array is the authoritative storage extent.
+			if (cur == null || cur.length == 0) throw new IllegalStateException("Missing blob cells");
 			int start;
-			for (start=0; start < Dungeon.level.length(); start++) {
+			for (start=0; start < cur.length; start++) {
 				if (cur[start] > 0) {
 					break;
 				}
 			}
+			if (start == cur.length) throw new IllegalStateException("Nonzero blob volume without cells");
 			int end;
-			for (end=Dungeon.level.length()-1; end > start; end--) {
+			for (end=cur.length-1; end > start; end--) {
 				if (cur[end] > 0) {
 					break;
 				}
 			}
-			
+
 			bundle.put( START, start );
 			bundle.put( LENGTH, cur.length );
 			bundle.put( CUR, trim( start, end + 1 ) );
-			
+
 		}
 	}
 	
