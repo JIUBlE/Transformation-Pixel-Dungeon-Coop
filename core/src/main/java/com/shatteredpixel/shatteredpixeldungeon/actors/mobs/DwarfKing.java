@@ -36,6 +36,8 @@ import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -90,7 +92,39 @@ import com.watabou.utils.Reflection;
 import java.util.ArrayList;
 import java.util.HashSet;
 
-public class DwarfKing extends Mob {
+public class DwarfKing extends Mob implements Char.DeathListener {
+    private static boolean coop(){return CoopParty.active()!=null;}
+    public int coopPhase(){return phase;}
+    public int coopSummonsMade(){return summonsMade;}
+    public int[] coopSummoningCells(){
+        return buffs(Summoning.class).stream().mapToInt(Summoning::getPos).sorted().toArray();
+    }
+    public int coopDeferredDamage(){
+        CoopDeferred deferred=buff(CoopDeferred.class);
+        return deferred==null?0:deferred.getDamage();
+    }
+    @Override public void onCharDied(Char deceased){}
+    @Override public void onCharDeath(Char deceased,Char.DeathContext death){
+        if(!coop()||phase!=2||deathCleanupStarted||!death.combat)return;
+        KingDamager damager=deceased.buff(KingDamager.class);
+        if(damager!=null)damager.rememberCredit(death.responsible!=null?death.responsible:
+                CoopParty.active().combatStats().originFor(deceased,death.cause));
+    }
+
+    private boolean coopFree(int cell,Char mover){
+        return ((CityBossLevel)Dungeon.level).coopArenaCell(cell)&&Dungeon.level.passable[cell]
+                &&!Dungeon.level.pit[cell]&&(Actor.findChar(cell)==null||Actor.findChar(cell)==mover)
+                &&(!Char.hasProp(mover,Property.LARGE)||Dungeon.level.openSpace[cell]);
+    }
+
+    private void coopRetireSubjects(){
+        HashSet<Mob> subjects=getSubjects();
+        Ghoul.GhoulLifeLink.TeardownPlan plan=Ghoul.GhoulLifeLink.planTeardown(Dungeon.level,subjects,
+                m->m instanceof DKGhoul||m instanceof DKMonk||m instanceof DKWarlock||m instanceof DKGolem);
+        if(plan==null||!plan.commit())throw new IllegalStateException("Cannot retire native dwarf subjects");
+        for(Mob mob:subjects)if(Actor.findById(mob.id())==mob)mob.destroyWithoutRewards();
+        CoopParty.active().refreshVision();
+    }
 
 	{
 		spriteClass = KingSprite.class;
@@ -218,8 +252,8 @@ public class DwarfKing extends Mob {
 				//challenge logic
 				if (summonsMade < 6){
 					if (summonsMade == 0) {
-						sprite.centerEmitter().start(Speck.factory(Speck.SCREAM), 0.4f, 2);
-						Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
+						if(sprite!=null)sprite.centerEmitter().start(Speck.factory(Speck.SCREAM), 0.4f, 2);
+						if(!coop())Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
 						yell(Messages.get(this, "wave_1"));
 					}
 					summonSubject(3, DKGhoul.class);
@@ -229,8 +263,8 @@ public class DwarfKing extends Mob {
 					return true;
 				} else if (shielding() <= 300 && summonsMade < 12){
 					if (summonsMade == 6) {
-						sprite.centerEmitter().start(Speck.factory(Speck.SCREAM), 0.4f, 2);
-						Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
+						if(sprite!=null)sprite.centerEmitter().start(Speck.factory(Speck.SCREAM), 0.4f, 2);
+						if(!coop())Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
 						yell(Messages.get(this, "wave_2"));
 					}
 					summonSubject(3, DKGhoul.class);
@@ -245,8 +279,8 @@ public class DwarfKing extends Mob {
 					return true;
 				} else if (shielding() <= 150 && summonsMade < 18) {
 					if (summonsMade == 12) {
-						sprite.centerEmitter().start(Speck.factory(Speck.SCREAM), 0.4f, 2);
-						Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
+						if(sprite!=null)sprite.centerEmitter().start(Speck.factory(Speck.SCREAM), 0.4f, 2);
+						if(!coop())Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
 						yell(Messages.get(this, "wave_3"));
 						summonSubject(3, DKWarlock.class);
 						summonSubject(3, DKMonk.class);
@@ -280,8 +314,8 @@ public class DwarfKing extends Mob {
 				//non-challenge logic
 				if (summonsMade < 4) {
 					if (summonsMade == 0) {
-						sprite.centerEmitter().start(Speck.factory(Speck.SCREAM), 0.4f, 2);
-						Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
+						if(sprite!=null)sprite.centerEmitter().start(Speck.factory(Speck.SCREAM), 0.4f, 2);
+						if(!coop())Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
 						yell(Messages.get(this, "wave_1"));
 					}
 					summonSubject(3, DKGhoul.class);
@@ -290,8 +324,8 @@ public class DwarfKing extends Mob {
 					return true;
 				} else if (shielding() <= 200 && summonsMade < 8) {
 					if (summonsMade == 4) {
-						sprite.centerEmitter().start(Speck.factory(Speck.SCREAM), 0.4f, 2);
-						Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
+						if(sprite!=null)sprite.centerEmitter().start(Speck.factory(Speck.SCREAM), 0.4f, 2);
+						if(!coop())Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
 						yell(Messages.get(this, "wave_2"));
 					}
 					if (summonsMade == 7) {
@@ -303,8 +337,8 @@ public class DwarfKing extends Mob {
 					spend(TICK);
 					return true;
 				} else if (shielding() <= 100 && summonsMade < 12) {
-					sprite.centerEmitter().start(Speck.factory(Speck.SCREAM), 0.4f, 2);
-					Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
+					if(sprite!=null)sprite.centerEmitter().start(Speck.factory(Speck.SCREAM), 0.4f, 2);
+					if(!coop())Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
 					yell(Messages.get(this, "wave_3"));
 					summonSubject(4, DKWarlock.class);
 					summonSubject(4, DKMonk.class);
@@ -346,6 +380,7 @@ public class DwarfKing extends Mob {
 
 	@Override
 	protected boolean doAttack(Char enemy) {
+        if(coop())return super.doAttack(enemy);
 		if (shouldResolveAttackSynchronously(SPDSettings.charAnimations())) {
 			boolean hit = attack(enemy);
 			completePhysicalAttack(enemy, hit);
@@ -445,7 +480,7 @@ public class DwarfKing extends Mob {
 			Buff.append(furthest, LifeLink.class, 100f).object = id();
 			Buff.append(this, LifeLink.class, 100f).object = furthest.id();
 			yell(Messages.get(this, "lifelink_" + Random.IntRange(1, 2)));
-			sprite.parent.add(new Beam.HealthRay(sprite.destinationCenter(), furthest.sprite.destinationCenter()));
+			if(sprite!=null&&furthest.sprite!=null&&sprite.parent!=null)sprite.parent.add(new Beam.HealthRay(sprite.destinationCenter(), furthest.sprite.destinationCenter()));
 			return true;
 
 		}
@@ -453,7 +488,7 @@ public class DwarfKing extends Mob {
 	}
 
 	private boolean teleportSubject(){
-		if (enemy == null) return false;
+		if (enemy == null||coop()&&CoopParty.active().incapacitated(enemy)) return false;
 
 		Mob furthest = null;
 
@@ -469,9 +504,9 @@ public class DwarfKing extends Mob {
 			int bestPos = pos;
 
 			Ballistica trajectory = new Ballistica(enemy.pos, pos, Ballistica.STOP_TARGET);
-			int targetCell = trajectory.path.get(trajectory.dist+1);
+			int targetCell = trajectory.dist+1<trajectory.path.size()?trajectory.path.get(trajectory.dist+1):pos;
 			//if the position opposite the direction of the hero is open, go there
-			if (Actor.findChar(targetCell) == null && !Dungeon.level.solid[targetCell]){
+			if (coop()?coopFree(targetCell,this):Actor.findChar(targetCell) == null && !Dungeon.level.solid[targetCell]){
 				bestPos = targetCell;
 
 			//Otherwise go to the neighbour cell that's open and is furthest
@@ -479,8 +514,7 @@ public class DwarfKing extends Mob {
 				bestDist = Dungeon.level.trueDistance(pos, enemy.pos);
 
 				for (int i : PathFinder.NEIGHBOURS8){
-					if (Actor.findChar(pos+i) == null
-							&& !Dungeon.level.solid[pos+i]
+					if ((coop()?coopFree(pos+i,this):Actor.findChar(pos+i) == null&&!Dungeon.level.solid[pos+i])
 							&& Dungeon.level.trueDistance(pos+i, enemy.pos) > bestDist){
 						bestPos = pos+i;
 						bestDist = Dungeon.level.trueDistance(pos+i, enemy.pos);
@@ -488,29 +522,28 @@ public class DwarfKing extends Mob {
 				}
 			}
 
-			if (shouldUseAnimationCallbacks(SPDSettings.charAnimations())) {
+			if (!coop()&&shouldUseAnimationCallbacks(SPDSettings.charAnimations())) {
 				Actor.add(new Pushing(this, pos, bestPos));
 			} else if (sprite != null) {
 				sprite.interruptMotion();
 				sprite.place(bestPos);
 				sprite.idle();
 			}
-			pos = bestPos;
-			GameScene.sortMobSprites();
+			if(coop()){if(pos!=bestPos)move(bestPos,false);}
+            else {pos = bestPos;GameScene.sortMobSprites();}
 
 			//find closest cell that's adjacent to enemy, place subject there
 			bestDist = Dungeon.level.trueDistance(enemy.pos, pos);
 			bestPos = enemy.pos;
 			for (int i : PathFinder.NEIGHBOURS8){
-				if (Actor.findChar(enemy.pos+i) == null
-						&& !Dungeon.level.solid[enemy.pos+i]
+				if ((coop()?coopFree(enemy.pos+i,furthest):Actor.findChar(enemy.pos+i) == null&&!Dungeon.level.solid[enemy.pos+i])
 						&& Dungeon.level.trueDistance(enemy.pos+i, pos) < bestDist){
 					bestPos = enemy.pos+i;
 					bestDist = Dungeon.level.trueDistance(enemy.pos+i, pos);
 				}
 			}
 
-			if (bestPos != enemy.pos) ScrollOfTeleportation.appear(furthest, bestPos);
+			if (bestPos != enemy.pos){if(coop()){furthest.move(bestPos,false);CoopParty.active().refreshVision();}else ScrollOfTeleportation.appear(furthest, bestPos);}
 			yell(Messages.get(this, "teleport_" + Random.IntRange(1, 2)));
 			return true;
 		}
@@ -519,6 +552,7 @@ public class DwarfKing extends Mob {
 
 	@Override
 	public void notice() {
+        if(coop()){BossHealthBar.assignBoss(this);return;}
 		super.notice();
 		if (!BossHealthBar.isAssigned()) {
 			BossHealthBar.assignBoss(this);
@@ -544,8 +578,62 @@ public class DwarfKing extends Mob {
 		}
 	}
 
+    @Override
+    protected int limitDamageHealthLoss(int amount,Object source){
+        int loss=super.limitDamageHealthLoss(amount,source);
+        if(!coop())return loss;
+        if(phase==2)return 0;
+        if(phase==1)return Math.min(loss,Math.max(0,HP-(Dungeon.isChallenged(Challenges.STRONGER_BOSSES)?100:50)));
+        return loss;
+    }
+
+    private void coopDamage(int dmg,Object src,DamageTag... tags){
+        if(deathCleanupStarted||!Dungeon.level.mobs.contains(this)||src==null)return;
+        CoopParty party=CoopParty.active();
+        if(src instanceof Hero&&party.contains((Hero)src)&&(!RingOfForce.fightingUnarmed((Hero)src)
+                ||((Hero)src).buff(RingOfForce.Force.class)!=null)
+                ||src instanceof Wand&&!(src instanceof WandOfLightning)||src instanceof ClericSpell)
+            Statistics.qualifiedForBossChallengeBadge=false;
+        if(isInvulnerable(src.getClass())){super.damage(dmg,src,tags);return;}
+        boolean harsh=phase==1&&Dungeon.isChallenged(Challenges.STRONGER_BOSSES)&&Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT);
+        if((phase==3||harsh)&&!(src instanceof Viscosity.DeferedDamage)){
+            if(dmg>0){
+                int slot=party.slotOf(party.combatStats().originFor(this,src));
+                Buff.affect(this,CoopDeferred.class).prolongFor(dmg,slot);
+            }
+            return;
+        }
+        int before=HP,shieldBefore=shielding();
+        super.damage(dmg,src,tags);
+        int actual=Math.max(0,before-HP)+Math.max(0,shieldBefore-shielding());
+        if(actual>0)party.extendBossLock(actual/(Dungeon.isChallenged(Challenges.STRONGER_BOSSES)?5f:3f));
+        if(deathCleanupStarted)return;
+        if(phase==1){
+            int taken=before-HP;
+            abilityCooldown-=taken/8f;summonCooldown-=taken/8f;
+            int threshold=Dungeon.isChallenged(Challenges.STRONGER_BOSSES)?100:50;
+            if(HP<=threshold){
+                HP=threshold;
+                CityBossLevel level=(CityBossLevel)Dungeon.level;
+                int throneCell=level.coopFreeArenaCell(CityBossLevel.throne,this);
+                if(throneCell<0)throw new IllegalStateException("No safe Dwarf King throne cell");
+                if(throneCell!=pos)move(throneCell,false);
+                phase=2;summonsMade=0;properties.add(Property.IMMOVABLE);
+                Buff.affect(this,DKBarrior.class).setShield(HT);
+                for(Summoning summon:buffs(Summoning.class))summon.detach();
+                coopRetireSubjects();
+                for(LifeLink link:buffs(LifeLink.class))link.detach();
+                party.inputs().invalidateWorldInput();
+            }
+        }else if(phase==2&&shielding()==0){
+            properties.remove(Property.IMMOVABLE);phase=3;summonsMade=1;
+            BossHealthBar.bleed(true);party.inputs().invalidateWorldInput();
+        }else if(phase==3&&before>20&&HP<20&&isAlive())yell(Messages.get(this,"losing"));
+    }
+
 	@Override
 	public void damage(int dmg, Object src, DamageTag... damageTags) {
+        if(coop()){coopDamage(dmg,src,damageTags);return;}
 		//hero counts as unarmed if they aren't attacking with a weapon and aren't benefiting from force
 		if (src == Dungeon.hero && (!RingOfForce.fightingUnarmed(Dungeon.hero) || Dungeon.hero.buff(RingOfForce.Force.class) != null)){
 			Statistics.qualifiedForBossChallengeBadge = false;
@@ -644,8 +732,31 @@ public class DwarfKing extends Mob {
 		return super.isAlive() || phase != 3;
 	}
 
+    private void coopDie(Object cause){
+        if(phase!=3||HP>0||!Dungeon.level.mobs.contains(this)||!beginDeathCleanup())return;
+        GameScene.bossSlain();
+        super.die(cause);
+        Heap heap=Dungeon.level.heaps.get(CityBossLevel.throne);
+        if(heap!=null){for(Item item:new ArrayList<>(heap.items))Dungeon.level.drop(item,CityBossLevel.throne+Dungeon.level.width());heap.destroy();}
+        int rewardCell=Dungeon.level.solid[pos]?pos+Dungeon.level.width():pos;
+        if(!Dungeon.level.dropContentRewards(DwarfKing.class,rewardCell))Dungeon.level.drop(new KingsCrown(),rewardCell);
+        if(!Statistics.subLimation[3]){Dungeon.level.drop(new ScrollOfSublimation().type("DWARFKING"),rewardCell);Statistics.subLimation[3]=true;}
+        Badges.validateBossSlain(Badges.BossIdentity.DWARF_KING);Badges.validatePrincessUnlock();
+        if(Statistics.qualifiedForBossChallengeBadge)Badges.validateBossChallengeCompleted();
+        Statistics.bossScores[3]+=4000;
+        Dungeon.level.unseal();
+        if(!(Dungeon.isChallenged(Challenges.STRONGER_BOSSES)&&Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT)))coopRetireSubjects();
+        for(Hero member:CoopParty.active().heroes()){
+            LloydsBeacon beacon=member.belongings.getItem(LloydsBeacon.class);
+            if(beacon!=null)beacon.upgrade();
+            Degrade degrade=member.buff(Degrade.class);if(degrade!=null)degrade.detach();
+        }
+        yell(Messages.get(this,"defeated"));
+    }
+
 	@Override
 	public void die(Object cause) {
+        if(coop()){coopDie(cause);return;}
 		if (!beginDeathCleanup()) return;
 
 		GameScene.bossSlain();
@@ -750,7 +861,7 @@ public class DwarfKing extends Mob {
 
 		@Override
 		protected void zap() {
-			if (enemy == Dungeon.hero){
+			if (coop()?CoopParty.active().contains(enemy):enemy == Dungeon.hero){
 				Statistics.bossScores[3] -= 400;
 			}
 			super.zap();
@@ -758,7 +869,7 @@ public class DwarfKing extends Mob {
 
 		@Override
 		public boolean doRangedAttack(Char enemy) {
-			if (shouldUseAnimationCallbacks(SPDSettings.charAnimations())) {
+			if (!coop()&&shouldUseAnimationCallbacks(SPDSettings.charAnimations())) {
 				return super.doRangedAttack(enemy);
 			}
 			zap();
@@ -774,7 +885,7 @@ public class DwarfKing extends Mob {
 
 		@Override
 		protected boolean shouldUseZapAnimation() {
-			return shouldUseAnimationCallbacks(SPDSettings.charAnimations());
+			return !coop()&&shouldUseAnimationCallbacks(SPDSettings.charAnimations());
 		}
 	}
 
@@ -796,6 +907,7 @@ public class DwarfKing extends Mob {
 
 			if (delay <= 0){
 
+                if(!coop()&&particles!=null){
 				if (summon == DKGolem.class){
 					particles.burst(SparkParticle.FACTORY, 10);
 					Sample.INSTANCE.play(Assets.Sounds.CHARGEUP);
@@ -809,12 +921,13 @@ public class DwarfKing extends Mob {
 					particles.burst(Speck.factory(Speck.BONE), 10);
 					Sample.INSTANCE.play(Assets.Sounds.BONES);
 				}
-				particles = null;
+				}
+                particles = null;
 
 				if (Actor.findChar(pos) != null){
 					ArrayList<Integer> candidates = new ArrayList<>();
 					for (int i : PathFinder.NEIGHBOURS8){
-						if (Dungeon.level.passable[pos+i] && Actor.findChar(pos+i) == null){
+						if ((!coop()||((CityBossLevel)Dungeon.level).coopArenaCell(pos+i))&&Dungeon.level.passable[pos+i] && Actor.findChar(pos+i) == null){
 							candidates.add(pos+i);
 						}
 					}
@@ -834,7 +947,7 @@ public class DwarfKing extends Mob {
                     m.updateSpriteState();
 					m.pos = pos;
 					m.maxLvl = -2;
-					GameScene.add(m);
+					if(coop())((CityBossLevel)Dungeon.level).coopRegisterSubject(m,pos,1f);else GameScene.add(m);
 					Dungeon.level.occupyCell(m);
 					m.state = m.HUNTING;
 					if (((DwarfKing)target).phase == 2){
@@ -842,7 +955,9 @@ public class DwarfKing extends Mob {
 					}
 				} else {
 					Char ch = Actor.findChar(pos);
-					ch.damage(Random.NormalIntRange(20, 40), this, DamageTag.PHYSICAL);
+					int hit=Random.NormalIntRange(20,40);
+                    if(coop())CoopParty.active().combatStats().withActorEffect(target,ch,this,()->ch.damage(hit,this,DamageTag.PHYSICAL));
+                    else ch.damage(hit,this,DamageTag.PHYSICAL);
 					if (((DwarfKing)target).phase == 2){
 						if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES)){
 							target.damage(target.HT/18, new KingDamager(), DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
@@ -850,7 +965,7 @@ public class DwarfKing extends Mob {
 							target.damage(target.HT/12, new KingDamager(), DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
 						}
 					}
-					if (!ch.isAlive() && ch == Dungeon.hero) {
+					if (!coop()&&!ch.isAlive() && ch == Dungeon.hero) {
 						Dungeon.fail(DwarfKing.class);
 						GLog.n( Messages.capitalize(Messages.get(Char.class, "kill", Messages.get(DwarfKing.class, "name"))));
 					}
@@ -865,6 +980,7 @@ public class DwarfKing extends Mob {
 
 		@Override
 		public void fx(boolean on) {
+            if(coop())return;
 			if (on && (particles == null || particles.parent == null)) {
 				particles = CellEmitter.get(pos);
 
@@ -904,7 +1020,42 @@ public class DwarfKing extends Mob {
 		}
 	}
 
-	public static class KingDamager extends Buff {
+	    /** Original 10% deferred-damage tick, with one shared debt pool and
+     * proportionate exact attribution to the two native source seats. */
+    public static final class CoopDeferred extends Viscosity.DeferedDamage {
+        private int[] debt=new int[3];
+        public void prolongFor(int amount,int slot){
+            if(amount<=0)return;
+            int index=slot==0||slot==1?slot:2;
+            Math.addExact(damage,amount);
+            debt[index]=Math.addExact(debt[index],amount);super.prolong(amount);
+        }
+        @Override public boolean act(){
+            if(target==null||!target.isAlive()||damage<=0){detach();return true;}
+            int hit=Math.max(1,(int)(damage*.1f));
+            int[] share=new int[3];long cumulative=0;int previous=0;
+            for(int i=0;i<3;i++){cumulative+=debt[i];int boundary=(int)((long)hit*cumulative/damage);share[i]=boundary-previous;previous=boundary;debt[i]-=share[i];}
+            if(previous!=hit)throw new IllegalStateException("Deferred dwarf damage ledger mismatch");
+            Char victim=target;
+            CoopParty.active().combatStats().withSplitEffect(victim,this,share,
+                    ()->victim.damage(hit,this,DamageTag.PHYSICAL,DamageTag.DEFERRED));
+            spend(TICK);damage-=hit;if(damage<=0)detach();return true;
+        }
+        @Override public void storeInBundle(Bundle b){super.storeInBundle(b);b.put("coop_debt",debt);}
+        @Override public void restoreFromBundle(Bundle b){
+            super.restoreFromBundle(b);debt=b.getIntArray("coop_debt");
+            if(debt==null||debt.length!=3||debt[0]<0||debt[1]<0||debt[2]<0||damage<0
+                    ||(long)debt[0]+debt[1]+debt[2]!=damage)throw new IllegalArgumentException("Invalid deferred dwarf ledger");
+        }
+    }
+
+    public static class KingDamager extends Buff {
+        private int credit=-1;
+        public void rememberCredit(Char source){
+            if(coop()){int slot=CoopParty.active().slotOf(source);if(slot>=0)credit=slot;}
+        }
+        @Override public void storeInBundle(Bundle b){super.storeInBundle(b);b.put("coop_credit",credit);}
+        @Override public void restoreFromBundle(Bundle b){super.restoreFromBundle(b);credit=b.contains("coop_credit")?b.getInt("coop_credit"):-1;if(credit< -1||credit>1)throw new IllegalArgumentException("Invalid king shield credit");}
 
 		{
 			revivePersists = true;
@@ -929,7 +1080,11 @@ public class DwarfKing extends Mob {
 				if (m instanceof DwarfKing && m.isAlive()
 						&& !((DwarfKing) m).deathCleanupStarted){
 					int damage = m.HT / (Dungeon.isChallenged(Challenges.STRONGER_BOSSES) ? 18 : 12);
-					m.damage(damage, this, DamageTag.PHYSICAL);
+					if(coop()){
+                        if(((DwarfKing)m).phase!=2)continue;
+                        Hero credited=credit<0?null:CoopParty.active().heroes()[credit];
+                        CoopParty.active().combatStats().withActorEffect(credited,m,this,()->m.damage(damage,this,DamageTag.PHYSICAL));
+                    }else m.damage(damage, this, DamageTag.PHYSICAL);
 				}
 			}
 		}
