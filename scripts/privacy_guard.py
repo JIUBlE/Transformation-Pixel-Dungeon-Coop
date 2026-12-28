@@ -160,7 +160,19 @@ def git(*arguments):
 def scan(revision=None, history=False):
     if history:
         lines = git("rev-list", "--objects", "--all").decode("utf-8", "surrogateescape").splitlines()
-        paths = [line.partition(" ")[2] for line in lines if " " in line]
+        # rev-list --objects also emits tree paths (not only tracked files).
+        # Accept an actual tree only when it is an ancestor of a reviewed file;
+        # all child blobs still undergo the same exact-path checks.
+        public_trees = {parent.as_posix() for path in PUBLIC_COOP_PATHS
+                        for parent in PurePosixPath(path).parents}
+        paths = []
+        for line in lines:
+            oid, sep, path = line.partition(" ")
+            if not sep:
+                continue
+            if path in public_trees and git("cat-file", "-t", oid).strip() == b"tree":
+                continue
+            paths.append(path)
     else:
         arguments = ("ls-tree", "-r", "--name-only", "-z", revision) if revision else ("ls-files", "--cached", "-z")
         paths = git(*arguments).decode("utf-8", "surrogateescape").split("\0")
