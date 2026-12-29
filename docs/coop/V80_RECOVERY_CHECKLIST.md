@@ -60,13 +60,13 @@
 ### NINJA
 
 - v79 真实固定池、两专精及三个王冠的天赋表已在白名单，主职业和 NINJA_MASTER 门禁仍关闭。v80 普通弹药 MAGIC 不等同 Tatteki MAGIC。
-- `items/weapon/Tatteki.java` 原版装填任意真实 Bomb 子类，Tamaru 弹实际保留原子类、委托枪的 proc、damageRoll、enchant、delayFactor。当前 co-op 精确普通 Bomb，排除所有附魔和 MAGIC，实际开火创建普通 Bomb。下一批从真实本枪的 MAGIC/已公开可审计附魔、一个已审核增强 Bomb 子类、实际载荷/爆炸/伤害时间及 KUNIKUCHI、独立 reload 和许可信号开始；不能仅去许可 guard。后续普通投掷正附魔余项、诅咒、升级套装转移保持逐项守卫，Projecting 的瞄准纯查询不得消费 ENCHANT_MEAL。
-- USE_ENVIRONMENT 还需审核 CorrosiveGas、EternalFire、SmokeScreen、StenchGas、Web、Miasma 各实际变体、Tengu.FireBlob 等候选；逐项真正捕获、消耗、释放与实际归属、免疫、隐私，冲突/危险格/混源与友伤。传送在原版安全合法位置和可见目标验证；不可用任意落点绕过锁门、陷阱、跨层或者队友许可。
+- `items/weapon/Tatteki.java` 原版装填任意真实 Bomb 子类，Tamaru 弹实际保留原子类、委托枪的 proc、damageRoll、enchant、delayFactor。当前 co-op 精确普通 Bomb，排除所有附魔和 MAGIC，实际开火创建普通 Bomb。原版 ScrollOfEnchantment 可选择 Tatteki，现 co-op stoneEnchantTarget 仅允许 MeleeWeapon/armor。StoneOfAugmentation 普通 UI 不选择 MAGIC，Tatteki 直接继承 Weapon 的 weaponTier 为 0，因此原生 MAGIC 额外命中并不适用：不得自行增加伤害。下一批从实际装填的一个已审核 Bomb 子类及已公开可审计附魔开始（SmokeBomb/Firebomb/FrostBomb 按实际危险来源验证），真实石/卷轴目标、实际载荷类/爆炸/伤害时间及 KUNIKUCHI、独立 reload 和许可信号。Tamaru 的原版附魔和 Crystal 耐久缺少完整路径，Crystal 继续门禁；保持存档实际载荷类型/1、3、5 颗数，原版 SOKO reload，爆炸后重新解析当前目标，倒地不执行第二次射击；不能仅去许可 guard 或改用普通 Bomb。后续普通投掷正附魔余项、诅咒、升级套装转移保持逐项守卫，Projecting 的瞄准纯查询不得消费 ENCHANT_MEAL。
+- USE_ENVIRONMENT 还需审核 CorrosiveGas、EternalFire、SmokeScreen、StenchGas、Web、Miasma 各实际变体、Tengu.FireBlob 等候选；SmokeScreen 与 StenchGas 可优先；CorrosiveGas 强度须保留原生逻辑，不能人为复制强化。测试 rank1 Fire→原版3 FireImbue，rank2 原版周围非火/电捕获储存，rank3 Electricity→原版 buff；双方不同类型、存档精确类型列表，实际命中释放30、空水格释放10，未命中保留原版待发状态，反复同类储存无复制。逐项真正捕获、消耗、释放与实际归属、免疫、隐私，冲突/危险格/混源与友伤。传送在原版安全合法位置和可见目标验证；不可用任意落点绕过锁门、陷阱、跨层或者队友许可。
 - 真实两席 Ninja 同类与混合席位，真实主线 D10 Mask 两专精、D20 Crown 全三、D25/返程和保存/TCP/真实图形菜单。正式门禁不能因诊断 overlay 通过而等同开启。
 
 ### RATKING（最后开放，不属于简单一项）
 
-- `HeroClass.initRatking` 462–482：布甲及 BrokenSeal、原版 MagesStaff(WandOfMagicMissile)、CloakOfShadows、SpiritBow 实体及原版三槽；现有独立 owner 入口可复用但必须两席及 Ranger/Rogue 共用神器生成池条件实际验证。Ratmogrify 是唯一当前原版冠技，ClassArmor.upgrade 的 RATKING 走原版 WarriorArmor default；保留行为直至确认上游规则。
+- `HeroClass.initRatking` 462–482：布甲及 BrokenSeal、原版 MagesStaff(WandOfMagicMissile)、CloakOfShadows、SpiritBow 实体及原版三槽；现有独立 owner 入口可复用但必须两席及 RATKING/ROGUE 共用斗篷神器生成池的条件实际验证。Ratmogrify 是唯一当前原版冠技，ClassArmor.upgrade 的 RATKING 走原版 WarriorArmor default；保留行为直至确认上游规则。
 - `HeroSubClass.is` 72–74：KING 对所有较早 enum 自动为真，包含 NONE。影响 Hero.talentPointsAvailable、className、native 子专精逻辑以及 Combo、SniperMark、Staff/Wand、移动、攻击、承伤；co-op 入口大量使用精确枚举判定。不能直接开启 KING，也不能为了通过测试偷偷关闭其实际原版复合能力。先确定上游原生等级与别名 bug 的兼容策略并记录。
 - `Talent` 5571–5575 的 RATKING T2 原版 switch fall-through 仍追加 FRIAR 三项，当前非 FRIAR 的三项 co-op 被拒；真实别名效果与许可要逐项审计。Hero 635–680 现有四 T1、五 T2、前八 RK T3 有实际别名，剩十二组缺实际映射；Talent 5843–5852 是二十组定义。不可仅凭名称猜测映射或把未运行天赋判为通过。
 - D10 原版 Mask choose （TengusMask 136–151）由于 KING.is 同时赠 Tatteki 和 RitualDagger，CoopParty.completeSubclassChoice 现在只处理 exact TATTEKI_NINJA/PIOUS。Hero.ensureSubclassBuffs 844–883 同时引入 DarkHook、Ninja_Energy、MonkEnergy、FightStance、Reason 等。需要事务性个人背包容量/赠送一次、全部实际随身 Buff、正确多能力 UI；其余职业精确枚举动作实例归属要逐项完成。
