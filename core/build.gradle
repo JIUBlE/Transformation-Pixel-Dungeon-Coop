@@ -3051,3 +3051,14 @@ tasks.register('runCoopFrozenBottleSmoke') {
     }
 }
 tasks.named('runCoopNaturesPowerSmoke') { dependsOn tasks.named('runCoopFrozenBottleSmoke') }
+
+/** Original Tower protection semantics only; no cooperative branch admission. */
+tasks.register('runCoopColdWarProtectionSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$ColdWarProtectionSmoke'
+    workingDir = rootProject.projectDir
+    systemProperty 'file.encoding','UTF-8'
+}
+tasks.named('runCoopNaturesPowerSmoke') { dependsOn tasks.named('runCoopColdWarProtectionSmoke') }

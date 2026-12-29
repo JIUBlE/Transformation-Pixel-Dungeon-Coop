@@ -1018,4 +1018,81 @@ public final class CoopConsumableSmoke {
         }
     }
 
+    /** This is a controlled test on the native unsupported Tower branch, not
+     * a cooperative transition or admission path. The original boss and its
+     * own phase token must activate the original WarCommander protection. */
+    public static final class ColdWarProtectionSmoke {
+        public static void main(String[] args)throws Exception{
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-war-cold-"),"0.3.2fix1",1006);
+            com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=HeroClass.WARRIOR;
+            Dungeon.seed=123456789L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
+            Dungeon.init();com.watabou.utils.Random.initCoopBase();
+            Dungeon.challenges|=Challenges.TEST_MODE;
+            Dungeon.branch=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH;
+            Dungeon.depth=1;
+            int target=Dungeon.scheduleTowerBossOverride(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator.WAR_KNIGHT_ID);
+            check(target>0,"native test mode can select actual War Knight floor");
+            Dungeon.depth=target;
+            Hero companion=new Hero();companion.enableIndependentQuickSlots();companion.live();
+            HeroRandomizer.setupNewRun(companion,HeroClass.WARRIOR);HeroClass.WARRIOR.initHero(companion);
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=Dungeon.newLevel();
+            check(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel,"actual generated Tower boss floor");
+            com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower=
+                    (com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)floor;
+            Dungeon.installCoopInitialLevel(tower);
+            Hero primary=Dungeon.hero;int spawn=-1;
+            for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int cell=primary.pos+offset;
+                if(tower.insideMap(cell)&&tower.passable[cell]&&!tower.pit[cell]
+                        &&tower.traps.get(cell)==null&&Actor.findChar(cell)==null){spawn=cell;break;}
+            }
+            check(spawn>=0,"real entrance companion fixture cell");
+            companion.viewDistance=tower.viewDistance;
+            try(CoopParty party=CoopParty.attach(tower,primary,companion,spawn)){
+                int arena=-1;
+                for(int cell=0;cell<tower.length();cell++)
+                    if(tower.isBossArenaCell(cell)&&tower.insideMap(cell)&&tower.passable[cell]
+                            &&tower.traps.get(cell)==null&&Actor.findChar(cell)==null){arena=cell;break;}
+                check(arena>=0,"actual open War arena cell");
+                // Controlled position only; the original occupancy callback
+                // launches the real original War boss and preparation phase.
+                primary.pos=arena;tower.occupyCell(primary);
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController battle=
+                        com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(primary);
+                check(battle!=null&&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.PREPARATION,
+                        "actual original War encounter entered preparation");
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight boss=battle.liveOwner();
+                check(boss!=null&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(boss)
+                        &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(companion),
+                        "actual phase-specific commander and boss protection, not a global or peer lock");
+                int hp=primary.HP,cell=primary.pos,paralysis=primary.paralysed;
+                primary.damage(100,boss,DamageTag.PHYSICAL);
+                check(primary.HP==hp,"original commander native damage gate");
+                int adjacent=-1;
+                for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                    int near=cell+offset;
+                    if(tower.insideMap(near)&&tower.passable[near]&&Actor.findChar(near)==null){adjacent=near;break;}
+                }
+                check(adjacent>=0,"original seat has legal neighboring cell");
+                primary.move(adjacent,false);check(primary.pos==cell,"original commander native movement gate");
+                for(Item item:new java.util.ArrayList<Item>(primary.belongings.backpack.items))
+                    if(item instanceof Potion)item.detachAll(primary.belongings.backpack);
+                Potion bottle=new PotionOfLevitation();bottle.identify(false);check(bottle.collect(primary.belongings.backpack),"actual protected bottle");
+                tower.drop(new com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat(),cell);
+                Freezing.affect(cell,null);Freezing.freeze(cell,null);Buff.affect(primary,Frost.class,Frost.DURATION);
+                check(primary.buff(Frost.class)==null&&primary.buff(Chill.class)==null
+                        &&primary.paralysed==paralysis&&primary.belongings.getItem(PotionOfLevitation.class)==bottle,
+                        "unowned native instant/periodic/legacy cold respects actual War protection and inventory");
+                check(tower.heaps.get(cell)!=null&&tower.heaps.get(cell).peek() instanceof
+                        com.shatteredpixel.shatteredpixeldungeon.items.food.FrozenCarpaccio,"native ground effect proceeds despite protected body");
+                Freezing.affect(boss.pos,null);Freezing.freeze(boss.pos,null);
+                check(boss.buff(Frost.class)==null&&boss.buff(Chill.class)==null,"actual War Knight native cold immunity");
+                Freezing.affect(companion.pos,null);
+                check(companion.buff(Frost.class)!=null,"actual unprotected companion still receives original cold");
+                check(Dungeon.hero==party.heroes()[0],"primary remains original identity");
+                System.out.println("PASS actual generated native War Knight preparation damage/move/cold guards, unprotected companion and terrain (isolated unsupported Tower branch)");
+            }finally{Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
+        }
+    }
+
 }
