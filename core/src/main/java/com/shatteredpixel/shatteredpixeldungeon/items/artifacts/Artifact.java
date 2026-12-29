@@ -170,11 +170,14 @@ public class Artifact extends KindofMisc {
 		passiveBuff.attachTo(ch);
 	}
 
+    /** Only an audited same-owner backpack artifact may retain its actor on unequip. */
+    protected boolean retainCoopPassiveOnUnequip(Hero hero,boolean collect){return false;}
+
 	@Override
 	public boolean doUnequip( Hero hero, boolean collect, boolean single ) {
 		if (super.doUnequip( hero, collect, single )) {
 
-			if (passiveBuff != null) {
+			if (passiveBuff != null&&!retainCoopPassiveOnUnequip(hero,collect)) {
 				if (passiveBuff.target != null) passiveBuff.detach();
 				passiveBuff = null;
 			}

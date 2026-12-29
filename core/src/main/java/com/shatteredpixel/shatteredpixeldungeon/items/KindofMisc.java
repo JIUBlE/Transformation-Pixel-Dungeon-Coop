@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -216,15 +217,21 @@ public abstract class KindofMisc extends EquipableItem {
                     ||hero.belongings.misc!=null&&hero.belongings.misc.getClass()==getClass()
                     ||old!=null&&!Artifact.coopEquipmentSupported(old))return false;
         } else if (old != null && !(old instanceof Ring)) return false;
-        detachAll(hero.belongings.backpack);
-        if (old != null && !old.doUnequip(hero, true, false)) {
-            collect(hero.belongings.backpack);
-            return false;
-        }
-        switch (slot) {
-            case 4: hero.belongings.ring = (Ring)this; break;
-            case 5: hero.belongings.misc = this; break;
-            case 6: hero.belongings.artifact = this; break;
+        CloakOfShadows cloak=this instanceof CloakOfShadows?(CloakOfShadows)this:null;
+        if(cloak!=null)cloak.beginCoopSameOwnerEquip(hero);
+        try{
+            detachAll(hero.belongings.backpack);
+            if (old != null && !old.doUnequip(hero, true, false)) {
+                collect(hero.belongings.backpack);
+                return false;
+            }
+            switch (slot) {
+                case 4: hero.belongings.ring = (Ring)this; break;
+                case 5: hero.belongings.misc = this; break;
+                case 6: hero.belongings.artifact = this; break;
+            }
+        }finally{
+            if(cloak!=null)cloak.endCoopSameOwnerEquip(hero);
         }
         Talent.onItemEquipped(hero, this);
         activate(hero);

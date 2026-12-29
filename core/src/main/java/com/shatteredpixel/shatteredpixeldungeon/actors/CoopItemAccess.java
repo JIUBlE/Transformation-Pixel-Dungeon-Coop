@@ -165,6 +165,8 @@ final class CoopItemAccess {
                 &&owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box.class)!=null)return false;
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.class
                 &&owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.class)!=null)return false;
+        if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows.class
+                &&owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows.class)!=null)return false;
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot.class)return true;
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon)return true;
         // Forced auto-equipping invokes the legacy selector/equipment path.

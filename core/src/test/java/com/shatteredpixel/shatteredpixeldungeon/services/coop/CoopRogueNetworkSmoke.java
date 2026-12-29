@@ -151,4 +151,69 @@ public final class CoopRogueNetworkSmoke {
             }
         }
     }
+    /** Two TCP seats using actual Rogue initial cloaks after a native tier-three rank. */
+    public static final class LightCloakNetworkSmoke {
+        private static void commit(Remote a,Remote b,int seat,Kind kind,int source,int value)throws Exception{
+            due(a,b,seat);Remote own=seat==0?a:b,peer=seat==0?b:a;
+            int actor=player(own.f(),seat).getInt("id");long rev=own.f().getLong("revision");
+            long seq=own.client.submit(kind,source,value);
+            await(()->own.event(actor,kind.name(),rev)!=null&&peer.event(actor,kind.name(),rev)!=null,a,b);
+            JsonValue x=own.event(actor,kind.name(),rev),y=peer.event(actor,kind.name(),rev);
+            check(x.getLong("actionId")==y.getLong("actionId")&&x.getLong("inputSequence")==seq&&y.getLong("inputSequence")==-1
+                    &&x.getInt("targetId")==-1&&y.getInt("targetId")==-1,"same native action receipt, private handles/sequence");
+            await(()->stable(a,b),a,b);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-light-cloak-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.LightCloakSmoke.fixture(run,seat);
+                        server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"light-cloak-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote own=seat==0?a:b,peer=seat==0?b:a;int talent=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.LIGHT_CLOAK.ordinal()+1;
+                due(a,b,seat);
+                check(!cloak(own).getBoolean("equipped")&&!cloak(own).getBoolean("cloakAllowed")
+                        &&!cloak(peer).getBoolean("cloakAllowed"),"rank-zero original backpack cloaks");
+                long invalid=own.client.submit(Kind.TOGGLE_CLOAK,cloak(own).getInt("handle"),0);await(()->own.rejected(invalid),a,b);
+                commit(a,b,seat,Kind.UPGRADE_TALENT,talent,0);
+                check(cloak(own).getBoolean("cloakAllowed")&&!cloak(peer).getBoolean("cloakAllowed")&&!cloak(own).getBoolean("equipped"),
+                        "only owning rank enables native backpack action");
+                commit(a,b,1-seat,Kind.UPGRADE_TALENT,talent,0);
+                due(a,b,seat);int stock=cloak(own).getInt("cloakCharge"),other=cloak(peer).getInt("cloakCharge");
+                long foreign=own.client.submit(Kind.TOGGLE_CLOAK,cloak(peer).getInt("handle"),0);await(()->own.rejected(foreign),a,b);
+                check(cloak(own).getInt("cloakCharge")==stock&&cloak(peer).getInt("cloakCharge")==other,"foreign handle spends neither charge");
+                toggle(a,b,seat);
+                check(cloak(own).getBoolean("cloakActive")&&stealth(own,seat)&&stealth(peer,seat)&&!cloak(peer).getBoolean("cloakActive"),
+                        "both wire views see only owner hidden");
+                commit(a,b,seat,Kind.EQUIP_ITEM,cloak(own).getInt("handle"),6);
+                check(cloak(own).getBoolean("equipped")&&cloak(own).getBoolean("cloakActive")&&stealth(own,seat)&&stealth(peer,seat),
+                        "same physical active cloak remains hidden on equip");
+                commit(a,b,seat,Kind.UNEQUIP_ITEM,cloak(own).getInt("handle"),0);
+                check(!cloak(own).getBoolean("equipped")&&cloak(own).getBoolean("cloakAllowed")&&cloak(own).getBoolean("cloakActive")&&stealth(own,seat),
+                        "same physical active cloak remains hidden in pack");
+                toggle(a,b,1-seat);
+                check(stealth(own,seat)&&stealth(peer,1-seat),"both independent active native cloaks");
+                int charge=cloak(own).getInt("cloakCharge");
+                own.close();await(()->peer.f().getBoolean("paused"),peer);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(peer,back),peer,back);
+                    check(cloak(back).getInt("cloakCharge")==charge&&!cloak(back).getBoolean("equipped")&&cloak(back).getBoolean("cloakActive")
+                            &&stealth(back,seat)&&stealth(back,1-seat),"resume exact personal backpack cloak and shared stealth states");
+                    Remote x=seat==0?back:peer,y=seat==0?peer:back;
+                    due(x,y,seat);float next=player(back.f(),seat).getFloat("nextTime");
+                    toggle(x,y,seat);
+                    check(player(back.f(),seat).getFloat("nextTime")==next&&!cloak(back).getBoolean("cloakActive")&&!stealth(back,seat)
+                            &&stealth(peer,1-seat)&&cloak(peer).getBoolean("cloakActive"),"zero-time owner cancellation after reconnect only");
+                }
+                System.out.println("PASS real TCP actual Rogue Light Cloak rank, private handles, active same-owner equipment handoff, reconnect and instant cancel seat="+seat);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority error",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
 }

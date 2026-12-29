@@ -143,8 +143,7 @@ public class TengusMask extends Item {
             }
 		}
 		if (way.is(HeroSubClass.PIOUS) && hero.belongings.getItem(RitualDagger.class) == null){
-			RitualDagger dagger = new RitualDagger();
-			dagger.identify();
+			RitualDagger dagger = createPiousDagger();
 			if (!dagger.collect(hero.belongings.backpack)){
 				Dungeon.level.drop(dagger, hero.pos).sprite.drop();
 			} else {
@@ -162,6 +161,13 @@ public class TengusMask extends Item {
 		GLog.p( Messages.get(this, "used"));
 		
 	}
+
+    /** The same identified mastery reward for solo and cooperative owners. */
+    public static RitualDagger createPiousDagger() {
+        RitualDagger dagger = new RitualDagger();
+        dagger.identify();
+        return dagger;
+    }
 
 	private void grantRandomModeKit(Hero hero, HeroSubClass way) {
 		if (!HeroRandomizer.active(hero)) {

@@ -930,6 +930,8 @@ public final class CoopNativeScene extends PixelScene {
             case "SLIME_MATERIAL":return "吞食材料";
             case "DRAGON_BREATH":return "龙息";
             case "ROYAL_RUNE_ENCHANT":case "ROYAL_RUNE_GLYPH":return "注入王储之戒";
+            case "ROYAL_RUNE_TRANSFORM":return "转换附魔符石";
+            case "STONE_ENCHANT":return "装备附魔";
             case "DRONE_MAKE":return "制造无人机";
             case "DRONE_GUIDE":return "指挥无人机";
             case "DRONE_RECYCLE":return "回收无人机";
@@ -1691,7 +1693,9 @@ public final class CoopNativeScene extends PixelScene {
         HeroSubClass chosen=HeroSubClass.valueOf(shown.getString("subclass"));
         labels.add(chosen==HeroSubClass.NONE?"个人转职":chosen.title()+" · 已转职");
         boolean berserker=chosen==HeroSubClass.BERSERKER;
+        boolean freerunner=chosen==HeroSubClass.FREERUNNER;
         if(berserker)labels.add("狂暴 · 怒气 "+(int)(shown.getFloat("rage")*100)+"%");
+        if(freerunner)labels.add("疾奔 · "+shown.getInt("momentumStacks")+"/10");
         labels.add(shown.getInt("armorAbility")==0?"个人护甲能力":"护甲能力 · "+(int)shown.getFloat("armorCharge")+"%");
         labels.add("返回");
         addToFront(new WndOptions("个人天赋","仅使用自己的原版天赋点数，加点不消耗世界回合。",labels){
@@ -1699,7 +1703,8 @@ public final class CoopNativeScene extends PixelScene {
                 if(index<4)showTalentTier(index+1);
                 else if(index==4)showSubclassChoices();
                 else if(index==5&&berserker)showBerserkAction();
-                else if(index==(berserker?6:5))showArmorChoices();
+                else if(index==5&&freerunner)showFreerunAction();
+                else if(index==(berserker||freerunner?6:5))showArmorChoices();
             }
         });
     }
@@ -1820,6 +1825,19 @@ public final class CoopNativeScene extends PixelScene {
                 allowed?new String[]{"激活狂暴","返回"}:new String[]{"返回"}){
             @Override protected void onSelect(int index){
                 if(index==0&&allowed&&shown!=null&&shown.getBoolean("berserkAllowed"))send(Kind.ACTIVATE_BERSERK,-1,0);
+                else showTalents();
+            }
+        });
+    }
+    private void showFreerunAction(){
+        if(shown==null)return;
+        boolean allowed=shown.getBoolean("freerunAllowed");
+        String stream=shown.getString("stream");long generation=shown.getLong("floorGeneration");
+        addToFront(new WndOptions("疾奔","蓄势 "+shown.getInt("momentumStacks")+"/10 · 持续 "+shown.getInt("freerunTurns")+" · 冷却 "+shown.getInt("freerunCooldown"),
+                allowed?new String[]{"激活疾奔","返回"}:new String[]{"返回"}){
+            @Override protected void onSelect(int index){
+                if(index==0&&allowed&&shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")
+                        &&shown.getBoolean("freerunAllowed"))send(Kind.ACTIVATE_FREERUN,-1,0);
                 else showTalents();
             }
         });

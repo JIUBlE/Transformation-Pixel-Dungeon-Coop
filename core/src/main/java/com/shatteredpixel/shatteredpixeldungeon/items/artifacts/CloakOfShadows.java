@@ -147,11 +147,67 @@ public class CloakOfShadows extends Artifact {
 
     private transient Bundle coopRechargeState;
     private transient Bundle coopStealthState;
+    private transient Hero coopEquipOwner;
+
+    private boolean physicallyEquipped(Hero owner){
+        return owner!=null&&(owner.belongings.artifact==this||owner.belongings.misc==this);
+    }
+    private boolean holdsBackpackRank(Hero owner){
+        return owner!=null&&owner.rawTalentPoints(Talent.LIGHT_CLOAK)>0;
+    }
+    private boolean ownsBackpackCapability(Hero owner){
+        return owner!=null&&owner.belongings.backpack.contains(this)&&holdsBackpackRank(owner);
+    }
+    private void clearCoopStealth(){
+        if(activeBuff!=null){
+            Hero owner=activeBuff.target instanceof Hero?(Hero)activeBuff.target:null;
+            if(activeBuff.target!=null)activeBuff.detach();else activeBuff=null;
+            if(owner!=null&&owner.invisible<=0&&owner.buff(Preparation.class)!=null)
+                owner.buff(Preparation.class).detach();
+        }
+    }
+    private void clearCoopActors(){
+        clearCoopStealth();
+        if(passiveBuff!=null){
+            if(passiveBuff.target!=null)passiveBuff.detach();
+            passiveBuff=null;
+        }
+    }
+
+    /** The native talent hooks also run after replacing a talent. */
+    public void coopSyncLightCloak(Hero owner){
+        if(CoopParty.active()==null||physicallyEquipped(owner)||owner==null||!owner.belongings.backpack.contains(this))return;
+        if(ownsBackpackCapability(owner)){
+            if(!owner.belongings.lostInventory()||keptThroughLostInventory())activate(owner);
+        }else clearCoopActors();
+    }
+
+    /** Equipment movement is an atomic same-owner handoff, unlike a floor drop. */
+    public void beginCoopSameOwnerEquip(Hero owner){
+        CoopParty party=CoopParty.active();
+        if(party!=null&&Actor.isCurrentActor(owner)&&party.ownerOf(this)==owner&&ownsBackpackCapability(owner))
+            coopEquipOwner=owner;
+    }
+    public void endCoopSameOwnerEquip(Hero owner){
+        if(coopEquipOwner==owner){
+            coopEquipOwner=null;
+            if(!physicallyEquipped(owner)&&!owner.belongings.backpack.contains(this))clearCoopActors();
+        }
+    }
+    @Override protected boolean retainCoopPassiveOnUnequip(Hero owner,boolean collect){
+        return CoopParty.active()!=null&&collect&&ownsBackpackCapability(owner)
+                &&passiveBuff!=null&&passiveBuff.target==owner;
+    }
 
     public boolean coopCloakAllowed(Hero owner) {
         CoopParty party=CoopParty.active();
         return party!=null&&owner!=null&&party.contains(owner)&&party.ownerOf(this)==owner
-                &&isEquipped(owner)&&!owner.belongings.lostInventory()&&isIdentified()&&!cursed
+                &&owner.isAlive()&&!party.incapacitated(owner)&&owner.paralysed==0
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
+                &&(isEquipped(owner)||ownsBackpackCapability(owner)&&(activeBuff!=null||owner.hasTalent(Talent.LIGHT_CLOAK)))
+                &&passiveBuff!=null&&passiveBuff.target==owner
+                &&!owner.belongings.lostInventory()&&isIdentified()&&!cursed
+                &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()
                 &&owner.buff(MagicImmune.class)==null&&owner.pointsInTalent(Talent.INVISIBILITY_SHADOWS)==0
                 &&(activeBuff!=null?activeBuff.target==owner:charge>0);
     }
@@ -169,9 +225,7 @@ public class CloakOfShadows extends Artifact {
             owner.spend(1f);
             Talent.onArtifactUsed(owner);
         }else{
-            activeBuff.detach();
-            activeBuff=null;
-            if(owner.invisible<=0&&owner.buff(Preparation.class)!=null)owner.buff(Preparation.class).detach();
+            clearCoopStealth();
             // Native manual cancellation is instantaneous but is still one committed input.
             owner.spendConstant(0f);
         }
@@ -181,6 +235,7 @@ public class CloakOfShadows extends Artifact {
 
 	@Override
 	public void activate(Char ch){
+        if(CoopParty.active()!=null&&passiveBuff!=null&&passiveBuff.target==ch)return;
         if(coopRechargeState!=null){
             passiveBuff=passiveBuff();
             if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore cloak recharge");
@@ -199,6 +254,11 @@ public class CloakOfShadows extends Artifact {
 	@Override
 	public boolean doUnequip(Hero hero, boolean collect, boolean single) {
 		if (super.doUnequip(hero, collect, single)){
+            if(CoopParty.active()!=null){
+                if(collect&&ownsBackpackCapability(hero))activate(hero);
+                else clearCoopActors();
+                return true;
+            }
 			if (!collect || !hero.hasTalent(Talent.LIGHT_CLOAK)){
 				if (activeBuff != null){
 					activeBuff.detach();
@@ -218,7 +278,8 @@ public class CloakOfShadows extends Artifact {
 		if (super.collect(container)){
 			if (container.owner instanceof Hero
 					&& passiveBuff == null
-					&& ((Hero) container.owner).hasTalent(Talent.LIGHT_CLOAK)){
+					&& (coopRechargeState!=null||(CoopParty.active()==null?((Hero)container.owner).hasTalent(Talent.LIGHT_CLOAK)
+                    :ownsBackpackCapability((Hero)container.owner)))){
 				activate((Hero) container.owner);
 			}
 			return true;
@@ -229,6 +290,10 @@ public class CloakOfShadows extends Artifact {
 
 	@Override
 	protected void onDetach() {
+        if(CoopParty.active()!=null){
+            if(coopEquipOwner!=null)return;
+            clearCoopActors();return;
+        }
 		if (passiveBuff != null){
 			passiveBuff.detach();
 			passiveBuff = null;
@@ -252,6 +317,9 @@ public class CloakOfShadows extends Artifact {
 	
 	@Override
 	public void charge(Hero target, float amount) {
+        if(CoopParty.active()!=null&&(target==null||CoopParty.active().ownerOf(this)!=target
+                ||!Float.isFinite(amount)||amount<=0||target.belongings.lostInventory()
+                ||!isEquipped(target)&&!target.hasTalent(Talent.LIGHT_CLOAK)))return;
 		if (cursed || target.buff(MagicImmune.class) != null) return;
 
 		if (charge < chargeCap) {
@@ -316,8 +384,19 @@ public class CloakOfShadows extends Artifact {
 	public class cloakRecharge extends ArtifactBuff{
 		@Override
 		public boolean act() {
+            Hero owner=CoopParty.active()==null?hero:target instanceof Hero?(Hero)target:null;
+            if(CoopParty.active()!=null){
+                if(owner==null||!physicallyEquipped(owner)&&!ownsBackpackCapability(owner)){
+                    if(passiveBuff==this)clearCoopActors();
+                    else detach();
+                    return true;
+                }
+                if(owner.belongings.lostInventory()&&!keptThroughLostInventory()
+                        ||!physicallyEquipped(owner)&&!owner.hasTalent(Talent.LIGHT_CLOAK)){
+                    spend(TICK);return true;
+                }
+            }
 			if (charge < chargeCap && !cursed && target.buff(MagicImmune.class) == null) {
-				Hero owner=CoopParty.active()==null?hero:(Hero)target;
                 if (activeBuff == null && Regeneration.regenOn(owner)) {
 					float missing = (chargeCap - charge);
 					if (level() > 7) missing += 5*(level() - 7)/3f;
@@ -410,6 +489,11 @@ public class CloakOfShadows extends Artifact {
 		@Override
 		public boolean act(){
 			Hero owner=CoopParty.active()==null?hero:(Hero)target;
+            if(CoopParty.active()!=null&&(!physicallyEquipped(owner)&&!ownsBackpackCapability(owner)
+                    ||owner.belongings.lostInventory()&&!keptThroughLostInventory())){
+                if(activeBuff==this)clearCoopStealth();else detach();
+                return true;
+            }
 			turnsToCost--;
 			
 			if (turnsToCost <= 0){

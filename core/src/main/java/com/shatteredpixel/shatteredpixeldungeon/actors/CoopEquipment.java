@@ -71,6 +71,21 @@ final class CoopEquipment {
         Armor current=h.belongings.armor;
         return !source.isPermanentlyBound()&&(source.checkSeal()==null||current.checkSeal()==null);
     }
+    static boolean stoneEnchantTarget(CoopParty party,Hero h,Item item){
+        return !h.belongings.lostInventory()&&ordinary(item)&&h.belongings.contains(item)
+                &&party.ownerOf(item)==h&&(weapon(item)||armor(item))
+                &&com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfEnchantment.enchantable(item);
+    }
+    static String stoneEnchantDetails(CoopParty party,Hero h,Item item){
+        if(!stoneEnchantTarget(party,h,item)||!item.isIdentified())return "";
+        if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon){
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Enchantment e=
+                    ((com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon)item).enchantment;
+            return e==null?"":e.name();
+        }
+        Armor.Glyph g=((Armor)item).glyph;
+        return g==null?"":g.name();
+    }
     static boolean upgradeTarget(Hero h,Item item) {
         if(!ordinary(item)||!item.isUpgradable()||!h.belongings.contains(item))return false;
         if(weapon(item)||armor(item)||ring(item)||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor&&h.belongings.armor==item)return true;

@@ -208,6 +208,9 @@ public final class WndCoopNativeItems extends Window {
             if(unit>0){labels.add("转化能量 · 1件 (+"+unit+")");actions.add(()->confirmEnergy(id,1,unit));
                 if(qty>1){labels.add("转化能量 · 全部 (+"+((long)unit*qty)+")");actions.add(()->confirmEnergy(id,qty,unit));}}
         }
+        int stoneCost=item.getInt("royalStoneCost",-1);
+        if(stoneCost>0){labels.add("转换附魔符石 · "+stoneCost+"能量");actions.add(()->confirmRoyalStone(id,stoneCost));}
+        if(item.getBoolean("stoneEnchantAllowed",false)){labels.add("为装备附魔");actions.add(()->stoneEnchantTargets(id));}
         if(item.getBoolean("royalRuneAllowed",false)){labels.add("为王储之戒注入符文");actions.add(()->royalRuneTargets(id));}
         if(item.getBoolean("packageChoiceAllowed",false)){labels.add("打开专属礼包");actions.add(()->packageChoices(id));}
         if(item.getBoolean("sealAffixAllowed",false)){labels.add("缀附纹章");actions.add(()->sealTargets(id));}
@@ -356,7 +359,9 @@ public final class WndCoopNativeItems extends Window {
             labels.add("阅读并选择目标");actions.add(()->scrollTargets(id,item.getString("knownType","")));
         }
         labels.add("返回");actions.add(()->{});
-        scene.addToFront(new WndOptions(item.getString("displayName"),item.getString("royalRuneDetails","").isEmpty()?"选择物品操作":item.getString("royalRuneDetails"),labels){
+        String details=item.getString("stoneEnchantDetails","");
+        if(details.isEmpty())details=item.getString("royalRuneDetails","");
+        scene.addToFront(new WndOptions(item.getString("displayName"),details.isEmpty()?"选择物品操作":details,labels){
             @Override protected void onSelect(int i){actions.get(i).run();}
         });
     }
@@ -410,6 +415,32 @@ public final class WndCoopNativeItems extends Window {
             @Override protected void onSelect(int i){
                 if(i<handles.size()&&live("inventory",source)!=null&&live("inventory",handles.get(i))!=null)
                     submit(Kind.DRONE_UPGRADE,source,handles.get(i));
+            }
+        });
+    }
+    private void confirmRoyalStone(int source,int cost){
+        scene.addToFront(new WndOptions("转换附魔符石","消耗本人一枚符石及团队 "+cost+" 点共享能量，将它转换为附魔符石。消耗一次行动。",
+                "确认","取消"){
+            @Override protected void onSelect(int i){
+                JsonValue item=live("inventory",source);
+                if(i==0&&item!=null&&item.getInt("royalStoneCost",-1)==cost)submit(Kind.ROYAL_RUNE_TRANSFORM,source,cost);
+            }
+        });
+    }
+    private void stoneEnchantTargets(int source){
+        JsonValue row=live("inventory",source),f=scene.frame();if(f==null||row==null||!row.getBoolean("stoneEnchantAllowed",false))return;
+        ArrayList<String> names=new ArrayList<>();ArrayList<Integer> handles=new ArrayList<>();
+        for(JsonValue i:f.get("inventory"))if(i.getBoolean("stoneEnchantTarget",false)){
+            names.add(i.getString("displayName")+(i.getBoolean("equipped")?"（已装备）":""));handles.add(i.getInt("handle"));
+        }
+        if(handles.isEmpty()){scene.addToFront(new WndMessage("没有可附魔的普通装备"));return;}
+        names.add("取消");
+        scene.addToFront(new WndOptions("附魔装备","选择自己的普通武器或护甲。随机获得一种已适配联机的原版效果，替换旧附魔或刻印，消耗一枚符石及一次行动。",names){
+            @Override protected void onSelect(int i){
+                if(i>=handles.size())return;
+                JsonValue s=live("inventory",source),t=live("inventory",handles.get(i));
+                if(s!=null&&t!=null&&s.getBoolean("stoneEnchantAllowed",false)&&t.getBoolean("stoneEnchantTarget",false))
+                    submit(Kind.STONE_ENCHANT,source,handles.get(i));
             }
         });
     }

@@ -183,7 +183,26 @@ public final class CoopHuntressBossSmoke {
     static void mark(CoopGeneratedRun r){
         HuntressBoss b=boss(r);
         for(int i=0;b.plantHuntState()!=HuntressBoss.PlantHuntState.SELECTED;i++){
-            check(i<800,"mark native plant");next(r);
+            check(i<800,"mark native plant; state="+b.plantHuntState()+" native plants="+r.floor.plants.keyArray().length);
+            // The Warden allocation and summon checks above already tested
+            // generated plants. Native random movement can consume every plant
+            // before this separate explicit mark/claim scenario starts.
+            // Supply an isolated *real* seed only if none is reachable; leave
+            // all selection, path checks, state transitions and claim to the boss.
+            if(!floor(r).hasReachablePlant(b)){
+                int candidate=-1;
+                for(int c=0;c<r.floor.length();c++){
+                    int d=com.watabou.utils.PathFinder.distance[c];
+                    if(d>2&&d<Integer.MAX_VALUE&&safe(r,c)&&floor(r).coopSealedCombatCell(c)
+                            &&r.floor.traps.get(c)==null&&r.floor.getTransition(c)==null&&r.floor.plants.get(c)==null){
+                        candidate=c;if(d>=4&&d<=8)break;
+                    }
+                }
+                check(candidate>=0,"controlled mark fixture has a reachable native planting cell");
+                r.floor.plant(new com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Seed(),candidate);
+                check(floor(r).hasReachablePlant(b),"actual seeded plant satisfies native reachability");
+            }
+            next(r);
         }
         check(r.floor.plants.get(b.markedPlantCell())!=null,"selected real plant");
         hud(r,b);

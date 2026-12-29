@@ -28,7 +28,7 @@ public final class CoopMetamorph {
     private static int tier(int code){return (code>>5)&7;}
     private static int id(int code){return code>>8;}
     private static Talent.TalentType type(int code){int n=code&31;return n<TYPES.length?TYPES[n]:null;}
-    /** No recurring resource-grant, global alias, or unaudited selector effects. */
+    /** No unconditional resource-grant, global alias, or unaudited selector effects. */
     public static boolean safe(Talent t){
         if(t==null||!CoopParty.portedTalent(t))return false;
         switch(t){
@@ -38,7 +38,7 @@ public final class CoopMetamorph {
             case INSCRIBED_STEALTH: case WIDE_SEARCH: case FOLLOWUP_STRIKE: case INVIGORATING_MEAL:
             case HEIGHTENED_SENSES: case STRENGTHENING_MEAL: case AGGRESSIVE_BARRIER: case FOCUSED_MEAL:
             case LIQUID_AGILITY: case WEAPON_RECHARGING: case SATIATED_SPELLS: case ENLIGHTENING_MEAL:
-            case SLIME_GREENHOUSE: case LIQUID_ARMOR: case ENERGY_ABSORPTION: case LIGHT_BOX:return true;
+            case SLIME_GREENHOUSE: case LIQUID_ARMOR: case ENERGY_ABSORPTION: case LIGHT_BOX: case RUNE_EXPERT: case LIGHT_CLOAK:return true;
             default:return false;
         }
     }

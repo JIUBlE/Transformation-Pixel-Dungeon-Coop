@@ -2211,7 +2211,10 @@ public enum Talent {
 			Buff.affect(hero, Talent.AquaticRecover.class);
 		}
 
-		if (talent == LIGHT_CLOAK && hero.heroClass == HeroClass.ROGUE){
+		if(CoopParty.active()!=null){
+            for(Item item:hero.belongings.backpack)if(item instanceof CloakOfShadows)
+                ((CloakOfShadows)item).coopSyncLightCloak(hero);
+        } else if (talent == LIGHT_CLOAK && hero.heroClass == HeroClass.ROGUE){
 			for (Item item : Dungeon.hero.belongings.backpack){
 				if (item instanceof CloakOfShadows){
 					if (!hero.belongings.lostInventory() || item.keptThroughLostInventory()) {
@@ -4681,11 +4684,12 @@ public enum Talent {
                 if(dagger!=null)dagger.onKill(owner);
             }
             onFriarKill(owner,emeny);
-        }
-        if((emeny.properties().contains(Char.Property.UNDEAD) || emeny.properties().contains(Char.Property.DEMONIC)) && hero.hasTalent(OTHERWORLD_BANE)){
-            Buff.affect( hero, MindVision.class, 1+hero.pointsInTalent(OTHERWORLD_BANE) );
-            SpellSprite.show(hero, SpellSprite.VISION, 1, 0.77f, 0.9f);
-            Dungeon.observe();
+            if((emeny.properties().contains(Char.Property.UNDEAD)||emeny.properties().contains(Char.Property.DEMONIC))
+                    &&owner.hasTalent(OTHERWORLD_BANE)){
+                Buff.affect(owner,MindVision.class,1+owner.pointsInTalent(OTHERWORLD_BANE));
+                if(owner.sprite!=null)SpellSprite.show(owner,SpellSprite.VISION,1,0.77f,0.9f);
+                if(reasonParty==null)Dungeon.observe();else reasonParty.refreshVision();
+            }
         }
 	}
 

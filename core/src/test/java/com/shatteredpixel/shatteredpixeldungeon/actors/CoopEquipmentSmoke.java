@@ -1167,4 +1167,260 @@ public final class CoopEquipmentSmoke {
             }
         }
     }
+    /** The complete native conversion and consumption chain, without making
+     * the gated princess class available through production room startup. */
+    public static final class PrincessRuneExpertSmoke {
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfBlink> BLINK=com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfBlink.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment> ENCHANT=com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfIntuition> INTUITION=com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfIntuition.class;
+        public static void fixture(CoopGeneratedRun r,int slot){
+            PrincessRingSmoke.fixture(r,slot);
+            for(Hero h:r.party.heroes())check(new com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfBlink().quantity(3).collect(h.belongings.backpack),"physical owner stone stack");
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.energy=8;
+        }
+        private static int quote(CoopGeneratedRun r,Hero h,Item stone){
+            int id=handle(r,h,stone);
+            for(CoopWorldJournal.InventoryItem item:r.driver.journal().snapshot(r.party.slotOf(h)).inventory)
+                if(item.handle==id)return item.royalStoneCost;
+            throw new AssertionError("missing native stone quote");
+        }
+        private static void frames(CoopGeneratedRun r){
+            for(int i=0;i<2;i++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(i),true,r.party.inputs().lastSequence(i))),i);
+        }
+        private static void transform(CoopGeneratedRun r,int slot,int rank,boolean saving){
+            fixture(r,slot);Hero h=r.party.heroes()[slot],mate=r.party.heroes()[1-slot];
+            com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfBlink stone=h.belongings.getItem(BLINK),peer=mate.belongings.getItem(BLINK);
+            int talent=Talent.RUNE_EXPERT.ordinal()+1;
+            for(int n=0;n<rank;n++)act(r,h,Kind.UPGRADE_TALENT,talent,n,true);
+            int cost=8-2*rank;
+            check(h.pointsInTalent(Talent.RUNE_EXPERT)==rank&&mate.pointsInTalent(Talent.RUNE_EXPERT)==0,"actual isolated native talent rank");
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.energy=cost-1;
+            int old=handle(r,h,stone);
+            check(quote(r,h,stone)==-1,"insufficient shared energy hides action");
+            act(r,h,Kind.ROYAL_RUNE_TRANSFORM,old,cost,false);
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.energy=cost*2+1;
+            check(quote(r,h,stone)==cost&&quote(r,mate,peer)==(cost*2+1>=8?8:-1),"both prices reflect actual selecting owner only");
+            com.badlogic.gdx.utils.JsonValue invalid=new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(slot),true,r.party.inputs().lastSequence(slot)));
+            for(com.badlogic.gdx.utils.JsonValue row:invalid.get("inventory"))if(row.getInt("handle")==old){
+                row.remove("royalStoneCost");row.addChild("royalStoneCost",new com.badlogic.gdx.utils.JsonValue(cost==4?6L:4L));
+            }
+            boolean rejected=false;
+            try{CoopNativeClient.validateFrame(invalid,slot);}catch(IllegalArgumentException e){rejected=true;}
+            check(rejected,"forged private rune conversion quote rejected by client");
+            act(r,h,Kind.ROYAL_RUNE_TRANSFORM,handle(r,mate,peer),cost,false);
+            act(r,h,Kind.ROYAL_RUNE_TRANSFORM,old,cost+2,false);
+            Buff.affect(h,MagicImmune.class);
+            act(r,h,Kind.ROYAL_RUNE_TRANSFORM,old,cost,false);
+            Buff.detach(h,MagicImmune.class);
+            check(stone.quantity()==3&&peer.quantity()==3&&count(h,ENCHANT)==0
+                    &&com.shatteredpixel.shatteredpixeldungeon.Dungeon.energy==cost*2+1,"invalid actions do not spend physical unit or energy");
+            CoopConsumableSmoke.waitDue(r,h);
+            float now=Actor.absoluteTime()+h.cooldown(),otherTime=Actor.absoluteTime()+mate.cooldown();
+            act(r,h,Kind.ROYAL_RUNE_TRANSFORM,old,cost,true);
+            check(stone.quantity()==2&&peer.quantity()==3&&count(h,ENCHANT)==1&&count(mate,ENCHANT)==0
+                    &&com.shatteredpixel.shatteredpixeldungeon.Dungeon.energy==cost+1,"native single-unit output and shared exact consumption");
+            CoopWorldJournal.Frame f=r.driver.journal().snapshot(slot),b=r.driver.journal().snapshot(1-slot);
+            check(f.energy==cost+1&&b.energy==f.energy&&f.event.targetId==-1&&b.event.targetId==-1
+                    &&Math.abs(f.player(slot).recoveryEnd-now-1)<.001f&&Math.abs(Actor.absoluteTime()+mate.cooldown()-otherTime)<.001f,"same team energy, private source, native owner turn only");
+            act(r,h,Kind.ROYAL_RUNE_TRANSFORM,old,cost,false);
+            if(saving)act(r,h,Kind.ROYAL_RUNE_TRANSFORM,handle(r,h,stone),cost,true);
+            RingOfKing own=h.belongings.getItem(RingOfKing.class),other=mate.belongings.getItem(RingOfKing.class);
+            Item output=h.belongings.getItem(ENCHANT);
+            check(output!=null&&((com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment)output).coopRingRuneAllowed(h),"real output can be used on royal ring");
+            int source=handle(r,h,output);
+            act(r,h,Kind.ROYAL_RUNE_ENCHANT,source,handle(r,mate,other),false);
+            act(r,h,Kind.ROYAL_RUNE_ENCHANT,source,handle(r,h,own),true);
+            check(count(h,ENCHANT)==(saving?1:0)&&own.enchantment!=null&&own.glyph==null
+                    &&other.enchantment==null&&PrincessRingSmoke.spent(h)==0
+                    &&h.cooldown()==1&&com.shatteredpixel.shatteredpixeldungeon.Dungeon.energy==(saving?1:cost+1),"native physical enchantment stone consumed with no fake spent rune");
+            frames(r);check(com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero==r.party.heroes()[0],"never replace primary Hero alias");
+        }
+        private static void metaRecipe(CoopGeneratedRun r,int slot){
+            CoopChainsSmoke.AlchemySmoke.fixture(r,slot);
+            Hero h=r.party.heroes()[slot],mate=r.party.heroes()[1-slot];
+            // Native class source rank before metamorph; the actual selector
+            // changes the stored layout, not a synthesized recipe output.
+            h.upLevel(10);
+            Talent old=slot==0?Talent.IRON_STOMACH:Talent.ENERGIZING_MEAL;
+            check(h.talents.get(1).containsKey(old),"native source tier");
+            h.talents.get(1).put(old,2);
+            Item source=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis();
+            check(source.collect(h.belongings.backpack),"actual metamorph source");
+            int code=CoopMetamorph.encode(2,old.ordinal()+1,Talent.TalentType.RESOURCE.ordinal());
+            // Choose a deterministic native weighted draw containing RUNE_EXPERT.
+            long seed=1;
+            java.util.HashSet<Talent> excluded=new java.util.HashSet<>();
+            for(java.util.Map<Talent,Integer> row:h.talents)excluded.addAll(row.keySet());
+            for(;seed<4096;seed++){
+                java.util.ArrayList<Talent> pool=Talent.metamorphCandidatePool(2,Talent.TalentType.RESOURCE,excluded,6);
+                pool.removeIf(t->!CoopMetamorph.safe(t)||t.maxPoints()<2);
+                com.watabou.utils.Random.pushGenerator(seed);
+                java.util.HashSet<Talent> picked=new java.util.HashSet<>();
+                try{
+                    com.watabou.utils.Random.Int(10);com.watabou.utils.Random.Int(2);
+                    while(picked.size()<4&&!pool.isEmpty()){Talent t=com.watabou.utils.Random.element(pool);pool.remove(t);picked.add(t);}
+                }finally{com.watabou.utils.Random.popGenerator();}
+                if(picked.contains(Talent.RUNE_EXPERT))break;
+            }
+            check(seed<4096,"deterministic native weighted rune expert draw exists");
+            CoopConsumableSmoke.waitDue(r,h);
+            int handle=handle(r,h,source);
+            com.watabou.utils.Random.pushGenerator(seed);
+            try{act(r,h,Kind.READ_TARGET_SCROLL,handle,code,true);}finally{com.watabou.utils.Random.popGenerator();}
+            CoopMetamorph.Selection s=r.party.pendingMetamorph(h);
+            check(s!=null&&java.util.Arrays.stream(s.choices).anyMatch(t->t==Talent.RUNE_EXPERT.ordinal()+1),"RUNE_EXPERT in actual native resource-weighted candidate draw");
+            act(r,h,Kind.RESOLVE_PENDING_SCROLL,Talent.RUNE_EXPERT.ordinal()+1,r.party.pendingReadToken(h),true);
+            check(h.pointsInTalent(Talent.RUNE_EXPERT)==2&&h.metamorphedTalents.get(old)==Talent.RUNE_EXPERT&&mate.pointsInTalent(Talent.RUNE_EXPERT)==0,"actual metamorph rank retained");
+            Item scroll=new ScrollOfIdentify(),other=new ScrollOfIdentify();
+            check(scroll.collect(h.belongings.backpack)&&other.collect(mate.belongings.backpack),"physical recipe input");
+            act(r,h,Kind.ALCHEMY_CRAFT,handle(r,h,scroll),3,true);
+            act(r,mate,Kind.ALCHEMY_CRAFT,handle(r,mate,other),3,true);
+            check(count(h,INTUITION)==4&&count(mate,INTUITION)==2
+                    &&com.shatteredpixel.shatteredpixeldungeon.Dungeon.energy==0,"native non-princess +rank extra output scoped to recipe owner");
+            frames(r);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);String mode=args[1];int rank=Integer.parseInt(args[2]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-rune-expert-"),"0.3.2fix1",1006);
+            if(mode.equals("read")||mode.equals("meta-read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    Hero h=r.party.heroes()[slot],mate=r.party.heroes()[1-slot];
+                    if(mode.equals("meta-read")){
+                        check(h.pointsInTalent(Talent.RUNE_EXPERT)==2&&mate.pointsInTalent(Talent.RUNE_EXPERT)==0
+                            &&count(h,INTUITION)==4&&count(mate,INTUITION)==2,"actual persisted metamorph and extra recipe output");
+                    }else{
+                        check(count(h,BLINK)==1&&count(mate,BLINK)==3&&count(h,ENCHANT)==1&&count(mate,ENCHANT)==0
+                                &&com.shatteredpixel.shatteredpixeldungeon.Dungeon.energy==1
+                                &&h.belongings.getItem(RingOfKing.class).enchantment!=null&&mate.belongings.getItem(RingOfKing.class).enchantment==null,
+                                "restored exact physical conversion, ring effect and shared cost without unsupported class save");
+                    }
+                    frames(r);
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                if(mode.equals("meta")||mode.equals("meta-write"))metaRecipe(r,slot);
+                else transform(r,slot,rank,mode.equals("write"));
+                if(mode.equals("write")||mode.equals("meta-write")){
+                    if(mode.equals("write"))for(Hero h:r.party.heroes()){
+                        h.heroClass=HeroClass.MAGE;h.talents.clear();Talent.initClassTalents(h);
+                    }
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}
+                }
+            }
+            System.out.println("PASS native Rune Expert "+mode+" seat="+slot+" rank="+rank);
+        }
+    }
+
+    public static final class StoneEnchantSmoke {
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment> STONE=
+                com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.class;
+        public static void fixture(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);
+            for(Hero h:r.party.heroes()){
+                Weapon weapon=new Shortsword();weapon.level(3);weapon.identify();
+                weapon.enchant(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Projecting());
+                Armor armor=new LeatherArmor();armor.level(2);armor.identify();armor.inscribe(new Obfuscation());
+                check(weapon.collect(h.belongings.backpack)&&armor.collect(h.belongings.backpack)
+                        &&new com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment().quantity(3).collect(h.belongings.backpack)
+                        &&new RingOfHaste().identify().collect(h.belongings.backpack),"physical individual ordinary enchantment fixtures");
+                h.belongings.armor.identify();
+                h.belongings.armor.inscribe(new Obfuscation());
+            }
+            r.party.refreshVision();
+        }
+        private static CoopWorldJournal.InventoryItem row(CoopGeneratedRun r,Hero owner,Item item){
+            int id=handle(r,owner,item);
+            for(CoopWorldJournal.InventoryItem row:r.driver.journal().snapshot(r.party.slotOf(owner)).inventory)
+                if(row.handle==id)return row;
+            throw new AssertionError("private equipment row");
+        }
+        private static void frames(CoopGeneratedRun r){
+            for(int k=0;k<2;k++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(k),true,r.party.inputs().lastSequence(k))),k);
+        }
+        private static void malformed(CoopGeneratedRun r,int seat,int id,String field,com.badlogic.gdx.utils.JsonValue value){
+            com.badlogic.gdx.utils.JsonValue f=new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(seat),true,r.party.inputs().lastSequence(seat)));
+            for(com.badlogic.gdx.utils.JsonValue row:f.get("inventory"))if(row.getInt("handle")==id){
+                row.remove(field);row.addChild(field,value);
+            }
+            boolean rejected=false;
+            try{CoopNativeClient.validateFrame(f,seat);}catch(IllegalArgumentException expected){rejected=true;}
+            check(rejected,"malformed ordinary stone permission rejected "+field);
+        }
+        private static void live(CoopGeneratedRun r,int seat){
+            fixture(r,seat);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            Weapon weapon=h.belongings.getItem(Shortsword.class),peerW=peer.belongings.getItem(Shortsword.class);
+            Armor armor=h.belongings.getItem(LeatherArmor.class),peerA=peer.belongings.getItem(LeatherArmor.class);
+            Armor equipped=h.belongings.armor;
+            Item stone=h.belongings.getItem(STONE),foreign=peer.belongings.getItem(STONE),ring=h.belongings.getItem(RingOfHaste.class);
+            equip(r,h,weapon,CoopEquipment.PRIMARY);
+            check(row(r,h,stone).stoneEnchantAllowed&&row(r,h,weapon).stoneEnchantTarget
+                    &&row(r,h,armor).stoneEnchantTarget&&row(r,h,equipped).stoneEnchantTarget
+                    &&!row(r,h,ring).stoneEnchantTarget&&!row(r,h,stone).stoneEnchantTarget,"private source and own equipped/bag choices");
+            frames(r);
+            malformed(r,seat,handle(r,h,ring),"stoneEnchantAllowed",new com.badlogic.gdx.utils.JsonValue(true));
+            malformed(r,seat,handle(r,h,ring),"stoneEnchantTarget",new com.badlogic.gdx.utils.JsonValue(true));
+            malformed(r,seat,handle(r,h,stone),"stoneEnchantDetails",new com.badlogic.gdx.utils.JsonValue("forged"));
+            int sid=handle(r,h,stone),wid=handle(r,h,weapon),aid=handle(r,h,armor),foreignW=handle(r,peer,peerW);
+            act(r,h,Kind.STONE_ENCHANT,sid,foreignW,false);
+            act(r,h,Kind.STONE_ENCHANT,handle(r,peer,foreign),wid,false);
+            act(r,h,Kind.STONE_ENCHANT,sid,handle(r,h,ring),false);
+            h.randomMode=true;
+            act(r,h,Kind.STONE_ENCHANT,sid,wid,false);
+            h.randomMode=false;
+            check(count(h,STONE)==3&&count(peer,STONE)==3,"invalid and unsupported choices cannot consume physical source");
+            act(r,h,Kind.STONE_ENCHANT,sid,wid,true);
+            check(h.cooldown()==1f&&count(h,STONE)==2&&count(peer,STONE)==3
+                    &&weapon.enchantment!=null&&!(weapon.enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Projecting)
+                    &&weapon.hasEnchant(weapon.enchantment.getClass(),h)&&weapon.trueLevel()==3,
+                    "native actual enchanted equipment and one-turn source paid");
+            check(r.driver.recovery(seat)!=null&&r.driver.recovery(seat).kind==Kind.STONE_ENCHANT
+                    &&r.driver.journal().snapshot(seat).event.targetId==-1&&r.driver.journal().snapshot(1-seat).event.targetId==-1,"public action duration private target");
+            check(!row(r,h,weapon).stoneEnchantDetails.isEmpty(),"private owner sees actual native effect");
+            act(r,h,Kind.STONE_ENCHANT,sid,wid,false);
+            int newSid=handle(r,h,stone);
+            check(sid!=newSid,"consumed stack handle invalidated");
+            act(r,h,Kind.STONE_ENCHANT,newSid,aid,true);
+            check(count(h,STONE)==1&&armor.glyph!=null&&!(armor.glyph instanceof Obfuscation)&&armor.trueLevel()==2,
+                    "physical bag armor native different glyph, unchanged level");
+            com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal seal=equipped.checkSeal();
+            act(r,h,Kind.STONE_ENCHANT,handle(r,h,stone),handle(r,h,equipped),true);
+            check(count(h,STONE)==0&&count(peer,STONE)==3&&equipped.glyph!=null&&!(equipped.glyph instanceof Obfuscation)
+                    &&equipped.hasGlyph(equipped.glyph.getClass(),h)&&h.glyphLevel(equipped.glyph.getClass())>=0
+                    &&(seal==null||seal.getGlyph()==equipped.glyph),"equipped native glyph owner and seal updated");
+            check(peerW.enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Projecting
+                    &&peerA.glyph instanceof Obfuscation&&peer.belongings.armor.glyph instanceof Obfuscation,
+                    "native peer physical effects unchanged");
+            check(com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero==r.party.heroes()[0],"never switch primary hero alias");
+            frames(r);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-stone-enchant-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    com.watabou.utils.Bundle b=store.read(),proof=b.getBundle("stoneProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(b)){
+                        Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                        check(count(h,STONE)==0&&count(peer,STONE)==3&&h.belongings.weapon.trueLevel()==3
+                                &&((Weapon)h.belongings.weapon).enchantment.getClass().getName().equals(proof.getString("weapon"))
+                                &&h.belongings.getItem(LeatherArmor.class).glyph.getClass().getName().equals(proof.getString("bagArmor"))
+                                &&h.belongings.armor.glyph.getClass().getName().equals(proof.getString("equippedArmor"))
+                                &&peer.belongings.armor.glyph instanceof Obfuscation,"fresh JVM exact effects and physical source counts");
+                        frames(r);
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                live(r,seat);
+                if(mode.equals("write")){
+                    Hero h=r.party.heroes()[seat];com.watabou.utils.Bundle state=r.checkpoint(),proof=new com.watabou.utils.Bundle();
+                    proof.put("weapon",((Weapon)h.belongings.weapon).enchantment.getClass().getName());
+                    proof.put("bagArmor",h.belongings.getItem(LeatherArmor.class).glyph.getClass().getName());
+                    proof.put("equippedArmor",h.belongings.armor.glyph.getClass().getName());state.put("stoneProof",proof);
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(state);}
+                }
+            }
+            System.out.println("PASS native ordinary stone inscription actor and save "+mode+" seat="+seat);
+        }
+    }
+
 }

@@ -640,4 +640,123 @@ public final class CoopClericSmoke {
             }
         }
     }
+    public static final class PiousPromotion {
+        static void masteryFixture(CoopGeneratedRun r)throws Exception{
+            // Isolated fixture, not a floor/Boss test or a public admission path.
+            java.lang.reflect.Field field=CoopParty.class.getDeclaredField("masteryUnlocked");
+            field.setAccessible(true);field.setBoolean(r.party,true);
+            r.party.ledger().registerBoss(10,0,100000);
+        }
+        public static void fixture(CoopGeneratedRun r,int seat,boolean actual)throws Exception{
+            FriarSpray.fixture(r,actual);masteryFixture(r);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            h.lvl=10;p.lvl=1;h.HT=h.HP=100;p.HT=100;p.HP=40;
+            FriarSpray.reason(h).reason=80;FriarSpray.reason(p).reason=65;
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,h,c);CoopFirstShopSmoke.moveFixture(r,p,c-r.floor.width());
+            FriarSpray.potion(h,new PotionOfHealing());Dungeon.energy=0;
+            r.party.refreshVision();
+        }
+        static void promoteFixture(CoopGeneratedRun r,Hero h)throws Exception{
+            check(!CoopParty.portedSubclass(HeroSubClass.PIOUS)&&!r.party.canChooseSubclass(h,HeroSubClass.PIOUS),"production admission remains closed");
+            CoopDuelistSmoke.ready(r,h);
+            // Exercise only the private production grant in a controlled fixture.
+            java.lang.reflect.Method method=CoopParty.class.getDeclaredMethod("completeSubclassChoice",Hero.class,HeroSubClass.class);
+            method.setAccessible(true);
+            check(Boolean.TRUE.equals(method.invoke(r.party,h,HeroSubClass.PIOUS)),"native grant fixture");
+            r.party.refreshVision();
+        }
+        public static void networkFixture(CoopGeneratedRun r,int seat,boolean actual)throws Exception{
+            fixture(r,seat,actual);
+            if(!actual)promoteFixture(r,r.party.heroes()[seat]);
+        }
+        static void upgrade(CoopGeneratedRun r,Hero h,Talent talent,int n) {
+            for(int i=0;i<n;i++)CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,talent.ordinal()+1,i,true);
+        }
+        static void write(CoopGeneratedRun r,int seat,boolean actual,String path)throws Exception{
+            fixture(r,seat,actual);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            SprayGun a=FriarSpray.gun(h),b=FriarSpray.gun(p);Reason ra=FriarSpray.reason(h),rb=FriarSpray.reason(p);
+            int id=handle(r,h,a);h.quickSlots().setSlot(0,a);
+            PotionOfHealing heal=h.belongings.getItem(PotionOfHealing.class);
+            FriarSpray.act(r,h,Kind.SPRAY_LOAD_POTION,id,handle(r,h,heal),true);
+            FriarSpray.act(r,h,Kind.SPRAY_GUN,id,p.pos,true);
+            check(p.HP==80&&a.charges()==7&&b.charges()==6,"native pre-promotion spray");
+            int selection=HeroSubClass.PIOUS.ordinal()+1;
+            if(actual)CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,selection,0,true);
+            else{
+                CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,selection,0,false);
+                promoteFixture(r,h);
+            }
+            RitualDagger dagger=PiousRitual.dagger(h);
+            check(h.subClass==HeroSubClass.PIOUS&&p.subClass==HeroSubClass.NONE&&dagger!=null&&dagger.killsToRitual()==13
+                    &&PiousRitual.dagger(p)==null&&FriarSpray.gun(h)==a&&FriarSpray.reason(h)==ra&&FriarSpray.reason(p)==rb
+                    &&h.quickSlots().getItem(0)==a&&a.charges()==7&&a.coopLoaded().equals("HEALING"),"promotion preserves physical gun and Reason, grants one owner dagger");
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,selection,0,false);
+            p.HP=40;
+            FriarSpray.act(r,h,Kind.SPRAY_GUN,id,p.pos,true);
+            check(p.HP==80&&a.charges()==6&&b.charges()==6,"native Pious still uses linear healing spray");
+            upgrade(r,h,Talent.FAST_RELOAD,2);
+            CoopDuelistSmoke.ready(r,h);float before=Actor.absoluteTime()+h.cooldown();
+            FriarSpray.act(r,h,Kind.SPRAY_LOAD_ENERGY,id,0,true);
+            check(ra.reason==70&&rb.reason==65&&a.charges()==8&&h.buff(GreaterHaste.class)!=null
+                    &&p.buff(GreaterHaste.class)==null&&Math.abs(Actor.absoluteTime()+h.cooldown()-before)<.0001f,"instant personal fast reload");
+            h.lvl=20;
+            upgrade(r,h,Talent.REWIND_TIME,1);upgrade(r,h,Talent.BRIGHT_WARRIOR,1);upgrade(r,h,Talent.NEVER_COMPROMISE,1);
+            CoopDuelistSmoke.ready(r,h);
+            Buff.affect(h,Suffering.Fear.class,200f);ra.reason=24;
+            Reason.loseReason(h,5);
+            check(ra.reason==49&&rb.reason==65&&h.buff(Talent.RewindTimeUsed.class)!=null&&p.buff(Talent.RewindTimeUsed.class)==null,"owner rewind upon native reason loss");
+            ra.reason=24;Reason.loseReason(h,5);
+            check(ra.reason==19,"rewind cooldown restricts repeat");
+            h.buff(Suffering.Fear.class).detach();ra.reason=80;
+            CoopDuelistSmoke.ready(r,h);
+            Buff.affect(h,Virtue.Fearless.class,100f);float old=h.buff(Virtue.Fearless.class).cooldown();
+            PiousRitual.fill(r,h,h.pos+1,1);
+            check(h.buff(Virtue.Fearless.class).cooldown()>=old+5f&&p.buff(Virtue.Fearless.class)==null&&dagger.killsToRitual()==12,"native Bright Warrior extends virtue and owner ritual charge");
+            h.HP=1;old=h.buff(Virtue.Fearless.class).cooldown();
+            h.damage(100,new Rat(),DamageTag.PHYSICAL);
+            check(h.HP==1&&r.party.life(seat)==CoopParty.Life.ACTIVE&&h.buff(Talent.DyingWill.class)!=null
+                    &&p.buff(Talent.DyingWill.class)==null&&Math.abs(h.buff(Virtue.Fearless.class).cooldown()-(old-50f))<.001f,"Never Compromise trades elapsed native virtue and prevents only owner's lethal hit");
+            h.buff(Virtue.Fearless.class).detach();
+            for(int i=0;i<1000&&h.buff(Talent.DyingWill.class)!=null;i++)CoopWandAreaSmoke.next(r);
+            check(h.buff(Talent.DyingWill.class)==null&&h.buff(Talent.HeavyWound.class)!=null&&p.buff(Talent.HeavyWound.class)==null,"actual scheduled heavy wound penalty");
+            h.HP=h.HT;
+            if(!actual)for(Hero owner:r.party.heroes()){
+                owner.heroClass=HeroClass.MAGE;owner.subClass=HeroSubClass.NONE;owner.talents.clear();Talent.initClassTalents(owner);
+            }
+            Bundle state=r.checkpoint(),proof=new Bundle();
+            proof.put("reason",ra.reason);proof.put("reasonActor",ra.id());proof.put("charges",a.charges());proof.put("kills",dagger.killsToRitual());
+            state.put("promotion_proof",proof);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(state);}
+            check(Dungeon.hero==r.party.heroes()[0],"no authority hero swap");
+            System.out.println("PASS native Pious promotion kit and personal talents seat="+seat+" actual="+actual);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>3&&args[3].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-pious-promotion-"),"0.3.2fix1",1006);
+            if(args[1].equals("write")){
+                HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){write(r,seat,actual,args[2]);}
+            }else try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                Bundle state=store.read(),proof=state.getBundle("promotion_proof");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];SprayGun gun=FriarSpray.gun(h);
+                    check(gun.coopLoaded().equals("HEALING")&&gun.charges()==proof.getInt("charges")
+                            &&FriarSpray.reason(h).id()==proof.getInt("reasonActor")&&FriarSpray.reason(h).reason==proof.getInt("reason")
+                            &&PiousRitual.dagger(h).killsToRitual()==proof.getInt("kills")&&PiousRitual.dagger(p)==null,"fresh JVM actual personal kit persistence");
+                    if(actual){
+                        check(h.heroClass==HeroClass.FRIAR&&h.subClass==HeroSubClass.PIOUS&&h.pointsInTalent(Talent.FAST_RELOAD)==2
+                                &&h.pointsInTalent(Talent.NEVER_COMPROMISE)==1,"native class, promotion and talent choices restored");
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        p.HP=1;int hp=p.HP;
+                        FriarSpray.act(r,h,Kind.SPRAY_GUN,handle(r,h,gun),p.pos,true);
+                        check(p.HP>hp&&gun.charges()==proof.getInt("charges")-1,"resumed native spray after restore");
+                    }
+                    System.out.println("PASS fresh JVM Pious promotion seat="+seat+" actual="+actual);
+                }
+            }
+        }
+    }
 }

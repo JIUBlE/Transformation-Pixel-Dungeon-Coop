@@ -26,11 +26,11 @@ public final class CoopBuffDetails {
             MagicImmune.class,Terror.class,Amok.class,MindVision.class,Light.class,
             MagicalSight.class,Levitation.class,Degrade.class,EnhancedRings.class,
             AnkhInvulnerability.class,BlobImmunity.class,Foresight.class,Charm.class,
-            Adrenaline.class,HolyWeapon.HolyWepBuff.class,HolyWard.HolyArmBuff.class,CapeOfThorns.ThornsEffect.class));
+            Adrenaline.class,Talent.RewindTimeUsed.class,Talent.HeavyWound.class,HolyWeapon.HolyWepBuff.class,HolyWard.HolyArmBuff.class,CapeOfThorns.ThornsEffect.class));
     private static final Set<Class<? extends Buff>> AUDITED=new HashSet<>(Arrays.asList(
             Hunger.class,Burning.class,Poison.class,Ooze.class,Corrosion.class,Bleeding.class,
             Barrier.class,Healing.class,Barkskin.class,AdrenalineSurge.class,
-            ArtifactRecharge.class,Berserk.class,PrismaticGuard.class,Talent.AlchemyShield.class,com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.RitualTracker.class,
+            ArtifactRecharge.class,Berserk.class,Momentum.class,GreaterHaste.class,PrismaticGuard.class,Talent.AlchemyShield.class,com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.RitualTracker.class,
             com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight.Foresight.class,com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye.MomentaryForesight.class,CloakOfShadows.cloakStealth.class,TimekeepersHourglass.timeFreeze.class,TimekeepersHourglass.timeStasis.class));
     public static final class Row {
         public final int icon;
@@ -85,6 +85,7 @@ public final class CoopBuffDetails {
         if(c==TimekeepersHourglass.timeStasis.class)return new float[]{.45f,.75f,1f};
         if(c==CloakOfShadows.cloakStealth.class)return new float[]{.6f,.6f,.6f};
         if(c==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye.MomentaryForesight.class)return new float[]{.3529f,.8941f,.9020f};
+        if(c==Momentum.class)return ((Momentum)b).recovering()?new float[]{.5f,.5f,1}:new float[]{1,1,0};
         if(c==PrismaticGuard.class)return ((PrismaticGuard)b).isEmpowered()?new float[]{3,3,2}:new float[]{1,1,2};
         return new float[]{1,1,1};
     }

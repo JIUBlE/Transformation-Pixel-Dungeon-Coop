@@ -262,4 +262,54 @@ public final class CoopClericNetworkSmoke {
             }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
         }
     }
+    public static final class PiousPromotion {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-pious-promotion-tcp-"),"0.3.2fix1",1006);
+                    HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.PiousPromotion.networkFixture(r,seat,actual);
+                        server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);server.close();}
+            });auth.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                int gun=FriarSpray.item(h,"SprayGun").getInt("handle"),peer=FriarSpray.item(p,"SprayGun").getInt("handle");
+                int ally=player(h.f(),1-seat).getInt("cell");
+                int choice=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.PIOUS.ordinal()+1;
+                if(actual)check(h.f().getString("subclass").equals("NONE")&&h.f().get("availableSubclasses").size==1
+                        &&h.f().get("availableSubclasses").getInt(0)==choice,"real selected owner eligible");
+                FriarSpray.perform(a,b,seat,Kind.SPRAY_LOAD_POTION,gun,FriarSpray.item(h,"PotionOfHealing").getInt("handle"));
+                if(actual)FriarSpray.perform(a,b,seat,Kind.CHOOSE_SUBCLASS,choice,0);
+                check(h.f().getString("subclass").equals("PIOUS")&&p.f().getString("subclass").equals("NONE")
+                        &&FriarSpray.item(h,"SprayGun").getInt("handle")==gun&&FriarSpray.item(h,"SprayGun").getString("sprayLoaded").equals("HEALING")
+                        &&FriarSpray.item(h,"RitualDagger").getInt("ritualRemaining")==13,"personal native promotion keeps exact gun handle and kit");
+                check(h.f().get("availableSubclasses").size==0&&gun!=peer,"no repeated mastery");
+                CoopMissileNetworkSmoke.due(a,b,seat);
+                long repeat=h.client.submit(Kind.CHOOSE_SUBCLASS,choice,0);await(()->h.rejected(repeat),a,b);
+                long forged=h.client.submit(Kind.SPRAY_GUN,peer,ally);await(()->h.rejected(forged),a,b);
+                FriarSpray.perform(a,b,seat,Kind.SPRAY_GUN,gun,ally);
+                check(player(a.f(),1-seat).getInt("hp")==80&&player(b.f(),1-seat).getInt("hp")==80
+                        &&FriarSpray.item(h,"SprayGun").getInt("sprayCharge")==7&&FriarSpray.item(p,"SprayGun").getInt("sprayCharge")==6,"both see Pious native heal and personal ammunition");
+                FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,Talent.FAST_RELOAD.ordinal()+1,0);
+                FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,Talent.FAST_RELOAD.ordinal()+1,1);
+                FriarSpray.perform(a,b,seat,Kind.SPRAY_LOAD_ENERGY,gun,0);
+                check(FriarSpray.reason(h).equals("75/100")&&FriarSpray.reason(p).equals("65/100")
+                        &&FriarSpray.item(h,"SprayGun").getInt("sprayCharge")==8,"actual talent and reload pay only caster");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote restored=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(p,restored),p,restored);
+                    check(restored.f().getString("subclass").equals("PIOUS")&&FriarSpray.reason(restored).equals("75/100")
+                            &&FriarSpray.item(restored,"RitualDagger").getInt("ritualRemaining")==13
+                            &&FriarSpray.item(restored,"SprayGun").getInt("sprayCharge")==8,"TCP reconnect keeps physical native kit and subclass");
+                }
+                System.out.println("PASS dual TCP Pious promotion seat="+seat+" actual="+actual);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
 }

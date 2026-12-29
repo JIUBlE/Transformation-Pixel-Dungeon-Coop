@@ -691,6 +691,127 @@ public final class CoopNativeNetworkSmoke {
             }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority error",failure.get());check(!authority.isAlive(),"authority stopped");}
         }
     }
+    public static final class PrincessRuneExpertNetworkSmoke {
+        private static JsonValue item(Remote r,String type){return FreemanStarterNetworkSmoke.item(r,type);}
+        private static void due(Remote a,Remote b,int seat)throws Exception{FreemanStarterNetworkSmoke.due(a,b,seat);}
+        private static void commit(Remote a,Remote b,int seat,Kind kind,int source,int arg)throws Exception{
+            FreemanStarterNetworkSmoke.commit(a,b,seat,kind,source,arg);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-rune-expert-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.PrincessRuneExpertSmoke.fixture(r,seat);
+                        server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"rune-expert-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote owner=seat==0?a:b,peer=seat==0?b:a;due(a,b,seat);
+                String stone="StoneOfBlink",result="StoneOfEnchantment";
+                check(item(owner,stone).getInt("royalStoneCost")==8&&item(peer,stone).getInt("royalStoneCost")==8,
+                        "native starting conversion cost");
+                int talent=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RUNE_EXPERT.ordinal()+1;
+                commit(a,b,seat,Kind.UPGRADE_TALENT,talent,0);
+                check(item(owner,stone).getInt("royalStoneCost")==6&&item(peer,stone).getInt("royalStoneCost")==8,"real rank1 quote owner only");
+                commit(a,b,seat,Kind.UPGRADE_TALENT,talent,1);
+                check(item(owner,stone).getInt("royalStoneCost")==4&&item(peer,stone).getInt("royalStoneCost")==8,"real rank2 quote owner only");
+                int source=item(owner,stone).getInt("handle"),foreign=item(peer,stone).getInt("handle");
+                long bad=owner.client.submit(Kind.ROYAL_RUNE_TRANSFORM,source,8);
+                await(()->owner.rejected(bad),a,b);
+                long foreignUse=owner.client.submit(Kind.ROYAL_RUNE_TRANSFORM,foreign,4);
+                await(()->owner.rejected(foreignUse),a,b);
+                check(owner.f().getInt("energy")==8&&item(owner,stone).getInt("quantity")==3&&item(peer,stone).getInt("quantity")==3,"no energy or physical loss on forged or stale quote");
+                commit(a,b,seat,Kind.ROYAL_RUNE_TRANSFORM,source,4);
+                check(owner.f().getInt("energy")==4&&peer.f().getInt("energy")==4&&item(owner,stone).getInt("quantity")==2
+                        &&item(owner,result).getInt("quantity")==1&&item(peer,result)==null
+                        &&item(peer,stone).getInt("royalStoneCost")==-1&&item(owner,result).getBoolean("royalRuneAllowed"),
+                        "same shared debit, private exact output, peer insufficient balance, usable native stone");
+                due(a,b,1-seat);
+                long poor=peer.client.submit(Kind.ROYAL_RUNE_TRANSFORM,foreign,8);
+                await(()->peer.rejected(poor),a,b);
+                due(a,b,seat);
+                long replay=owner.client.submit(Kind.ROYAL_RUNE_TRANSFORM,source,4);await(()->owner.rejected(replay),a,b);
+                int output=item(owner,result).getInt("handle"),ring=item(owner,"RingOfKing").getInt("handle"),
+                        peerRing=item(peer,"RingOfKing").getInt("handle");
+                String original=item(owner,"RingOfKing").getString("royalRuneDetails"),oldPeer=item(peer,"RingOfKing").getString("royalRuneDetails");
+                long badRing=owner.client.submit(Kind.ROYAL_RUNE_ENCHANT,output,peerRing);await(()->owner.rejected(badRing),a,b);
+                commit(a,b,seat,Kind.ROYAL_RUNE_ENCHANT,output,ring);
+                String detail=item(owner,"RingOfKing").getString("royalRuneDetails");
+                check(item(owner,result)==null&&!detail.equals(original)&&oldPeer.equals(item(peer,"RingOfKing").getString("royalRuneDetails"))
+                        &&owner.f().getInt("energy")==4&&peer.f().getInt("energy")==4&&item(owner,"RuneString1")==null,
+                        "native royal output usage no fake spent rune or other side effect");
+                owner.close();await(()->peer.f().getBoolean("paused"),peer);
+                try(Remote resumed=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(resumed,peer),resumed,peer);
+                    check(resumed.f().getInt("energy")==4&&item(resumed,stone).getInt("quantity")==2
+                            &&item(resumed,stone).getInt("royalStoneCost")==4&&item(resumed,result)==null
+                            &&detail.equals(item(resumed,"RingOfKing").getString("royalRuneDetails")),"reconnect retains exact cost rank sources and ring effect");
+                }
+                System.out.println("PASS owning dual TCP Rune Expert rank/quote/debit/output/use/reconnect seat="+seat);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority failure",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+    public static final class StoneEnchantNetworkSmoke {
+        private static JsonValue item(Remote r,String type){return FreemanStarterNetworkSmoke.item(r,type);}
+        private static void due(Remote a,Remote b,int seat)throws Exception{FreemanStarterNetworkSmoke.due(a,b,seat);}
+        private static void commit(Remote a,Remote b,int seat,Kind kind,int source,int arg)throws Exception{
+            FreemanStarterNetworkSmoke.commit(a,b,seat,kind,source,arg);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-stone-enchant-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.StoneEnchantSmoke.fixture(r,seat);
+                        server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"stone-enchant-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote owner=seat==0?a:b,peer=seat==0?b:a;due(a,b,seat);
+                String stone="StoneOfEnchantment",weapon="Shortsword",armor="LeatherArmor";
+                check(item(owner,stone).getBoolean("stoneEnchantAllowed")&&item(peer,stone).getBoolean("stoneEnchantAllowed")
+                        &&item(owner,weapon).getBoolean("stoneEnchantTarget")&&item(owner,armor).getBoolean("stoneEnchantTarget")
+                        &&!item(owner,"RingOfHaste").getBoolean("stoneEnchantTarget"),"private eligibility");
+                int ownSource=item(owner,stone).getInt("handle"),foreignSource=item(peer,stone).getInt("handle"),
+                        ownWeapon=item(owner,weapon).getInt("handle"),foreignWeapon=item(peer,weapon).getInt("handle");
+                String before=item(owner,weapon).getString("stoneEnchantDetails"),oldPeerWeapon=item(peer,weapon).getString("stoneEnchantDetails"),
+                        oldArmor=item(owner,armor).getString("stoneEnchantDetails"),oldPeerArmor=item(peer,armor).getString("stoneEnchantDetails");
+                long forged=owner.client.submit(Kind.STONE_ENCHANT,ownSource,foreignWeapon);await(()->owner.rejected(forged),a,b);
+                long stolen=owner.client.submit(Kind.STONE_ENCHANT,foreignSource,ownWeapon);await(()->owner.rejected(stolen),a,b);
+                long invalid=owner.client.submit(Kind.STONE_ENCHANT,ownSource,item(owner,"RingOfHaste").getInt("handle"));await(()->owner.rejected(invalid),a,b);
+                check(item(owner,stone).getInt("quantity")==3&&item(peer,stone).getInt("quantity")==3,"forged choices no item loss");
+                commit(a,b,seat,Kind.STONE_ENCHANT,ownSource,ownWeapon);
+                String weaponEffect=item(owner,weapon).getString("stoneEnchantDetails");
+                check(!before.equals(weaponEffect)&&!weaponEffect.isEmpty()&&oldPeerWeapon.equals(item(peer,weapon).getString("stoneEnchantDetails"))
+                        &&item(owner,stone).getInt("quantity")==2&&item(peer,stone).getInt("quantity")==3,
+                        "owner actual replacement and exact one-unit debit");
+                due(a,b,seat);
+                long stale=owner.client.submit(Kind.STONE_ENCHANT,ownSource,ownWeapon);await(()->owner.rejected(stale),a,b);
+                int newSource=item(owner,stone).getInt("handle");
+                long staleTarget=owner.client.submit(Kind.STONE_ENCHANT,newSource,ownWeapon);await(()->owner.rejected(staleTarget),a,b);
+                commit(a,b,seat,Kind.STONE_ENCHANT,newSource,item(owner,armor).getInt("handle"));
+                String glyph=item(owner,armor).getString("stoneEnchantDetails");
+                check(!oldArmor.equals(glyph)&&!glyph.isEmpty()&&oldPeerArmor.equals(item(peer,armor).getString("stoneEnchantDetails"))
+                        &&item(owner,stone).getInt("quantity")==1&&item(peer,stone).getInt("quantity")==3,
+                        "owner armor replacement, no other seat side effects");
+                owner.close();await(()->peer.f().getBoolean("paused"),peer);
+                try(Remote resumed=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(resumed,peer),resumed,peer);
+                    check(item(resumed,stone).getInt("quantity")==1&&weaponEffect.equals(item(resumed,weapon).getString("stoneEnchantDetails"))
+                            &&glyph.equals(item(resumed,armor).getString("stoneEnchantDetails")),
+                            "reconnect retains exact native wearer and backpack effects");
+                }
+                System.out.println("PASS native ordinary stone dual TCP private source/target/save receipt and reconnect seat="+seat);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority failure",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
     public static final class RatmogrifyNetworkSmoke {
         private static JsonValue entityAt(JsonValue f,int cell,String type){
             for(JsonValue e:f.get("entities"))if(e.getInt("cell")==cell&&type.equals(e.getString("type")))return e;

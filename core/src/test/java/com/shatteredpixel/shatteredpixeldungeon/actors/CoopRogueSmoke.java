@@ -449,4 +449,201 @@ public final class CoopRogueSmoke {
         }
     }
 
+    /** Actual Rogue starter cloaks: Light Cloak, same-owner handoff and both native buff timers. */
+    public static final class LightCloakSmoke {
+        private static final Talent LIGHT=Talent.LIGHT_CLOAK;
+        private static int tid(){return LIGHT.ordinal()+1;}
+        private static CloakOfShadows item(Hero h){return h.belongings.getItem(CloakOfShadows.class);}
+        private static Buff recharge(Hero h){return h.buff(CloakOfShadows.cloakRecharge.class);}
+        private static Buff stealth(Hero h){return h.buff(CloakOfShadows.cloakStealth.class);}
+        private static void act(CoopGeneratedRun r,Hero h,Kind k,int source,int target,boolean ok){CoopEquipmentSmoke.act(r,h,k,source,target,ok);}
+        private static void rank(CoopGeneratedRun r,Hero h,int n){act(r,h,Kind.UPGRADE_TALENT,tid(),n,true);}
+        private static void tick(CoopGeneratedRun r){
+            Actor due=r.driver.due();
+            if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+            CoopFloorDriver.Result result=r.driver.advanceOne();
+            check(result==CoopFloorDriver.Result.ADVANCED||result==CoopFloorDriver.Result.NEED_INPUT,"native scheduler");
+        }
+        private static void nextBuff(CoopGeneratedRun r,Buff expected){
+            check(expected!=null,"actual native buff");
+            for(int i=0;i<1000;i++){Actor due=r.driver.due();tick(r);if(due==expected)return;}
+            throw new AssertionError("native cloak buff not scheduled");
+        }
+        private static float partial(CloakOfShadows c){Bundle state=new Bundle();c.storeInBundle(state);return state.getFloat("partialcharge");}
+        private static int turns(Buff b){Bundle state=new Bundle();b.storeInBundle(state);return state.getInt("turnsToCost");}
+        private static void separate(CoopGeneratedRun r,Hero a,Hero b){
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,a,c-1);CoopFirstShopSmoke.moveFixture(r,b,c-r.floor.width());
+        }
+        public static void fixture(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);
+            for(Hero h:r.party.heroes()){
+                check(h.heroClass==HeroClass.ROGUE&&h.belongings.artifact==item(h),"real native Rogue starter");
+                h.upLevel(15);
+                // Test-only early subclass selection; real mastery requires the native mask.
+                check(!r.party.masteryUnlocked(),"fixture has not earned the real mask");
+                h.subClass=HeroSubClass.FREERUNNER;Talent.initSubclassTalents(h);
+                CoopEquipmentSmoke.remove(r,h,item(h));
+                check(recharge(h)==null&&!item(h).coopCloakAllowed(h),"rank-zero packed original cloak unavailable");
+            }
+            separate(r,r.party.heroes()[seat],r.party.heroes()[1-seat]);r.party.refreshVision();
+        }
+        private static void startSpend(CoopGeneratedRun r,Hero h,CloakOfShadows c){
+            int stock=c.coopCharge();
+            toggle(r,h,c,true);
+            check(h.cooldown()==1f&&stealth(h)!=null&&h.invisible==1,"native start spends one turn, only actual owner invisible");
+            nextBuff(r,stealth(h));
+            check(c.coopCharge()==stock-1,"one real native stealth upkeep charge");
+        }
+        private static void cancel(CoopGeneratedRun r,Hero h,CloakOfShadows c){
+            toggle(r,h,c,true);
+            check(h.cooldown()==0f&&stealth(h)==null&&!c.coopCloaked()&&h.invisible==0,"instant cancellation removes personal native buff");
+        }
+        private static void checkRecharge(CoopGeneratedRun r,Hero h,CloakOfShadows c,int rank){
+            float before=partial(c);int charge=c.coopCharge();
+            float expected=(0.75f*rank/3f)/(45f-(c.coopChargeCap()-charge));
+            nextBuff(r,recharge(h));
+            check(c.coopCharge()==charge&&Math.abs(partial(c)-before-expected)<.0001f,
+                    "native fractional backpack recharge rank="+rank);
+        }
+        private static void checkpoint(CoopGeneratedRun r,int seat,String path)throws Exception{
+            fixture(r,seat);Hero a=r.party.heroes()[seat],b=r.party.heroes()[1-seat];
+            CloakOfShadows c=item(a),d=item(b);
+            act(r,a,Kind.TOGGLE_CLOAK,handle(r,a,c),0,false);
+            rank(r,a,0);Buff passive=recharge(a);
+            check(c.coopCloakAllowed(a)&&passive.target==a&&recharge(b)==null&&!d.coopCloakAllowed(b),"only invested Rogue receives packed ability");
+            rank(r,b,0);rank(r,b,1);rank(r,b,2);
+            check(b.buffs(CloakOfShadows.cloakRecharge.class).size()==1,"higher talent ranks keep single native passive");
+            act(r,b,Kind.TOGGLE_CLOAK,handle(r,a,c),0,false);
+            startSpend(r,a,c);cancel(r,a,c);startSpend(r,b,d);cancel(r,b,d);
+            checkRecharge(r,a,c,1);checkRecharge(r,b,d,3);
+            // Seal is temporary: do not delete the exact actor.
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightTalentSeal seal=Buff.affect(a,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightTalentSeal.class);
+            seal.add(LIGHT);float before=partial(c);nextBuff(r,recharge(a));
+            check(recharge(a)==passive&&partial(c)==before&&!c.coopCloakAllowed(a),"temporary seal pauses native packed recharge");
+            seal.detach();check(c.coopCloakAllowed(a)&&recharge(a)==passive,"same actor resumes");
+            startSpend(r,a,c);Buff active=stealth(a);int activeId=active.id(),passiveId=passive.id();
+            CoopEquipmentSmoke.equip(r,a,c,CoopEquipment.ARTIFACT);
+            check(c.isEquipped(a)&&stealth(a)==active&&recharge(a)==passive&&a.invisible==1,"pack->equipped preserves both native actors");
+            CoopEquipmentSmoke.remove(r,a,c);
+            check(!c.isEquipped(a)&&stealth(a)==active&&recharge(a)==passive&&a.invisible==1
+                    &&active.id()==activeId&&passive.id()==passiveId,"equipped->pack preserves same native active/passive identity");
+            cancel(r,a,c);
+            // Exercise a genuine active cloak drop and physical transfer.
+            c.fillBattleCharge();startSpend(r,a,c);
+            int at=a.pos,other=b.pos;
+            act(r,a,Kind.DROP_ITEM,handle(r,a,c),1,true);
+            check(recharge(a)==null&&stealth(a)==null&&a.invisible==0&&!a.belongings.contains(c),"active physical drop ends former owner stealth/recharge");
+            int park=CoopTransitionSmoke.adjacent(r.floor,at);
+            CoopFirstShopSmoke.moveFixture(r,a,park);CoopFirstShopSmoke.moveFixture(r,b,at);
+            act(r,b,Kind.PICKUP_ITEM,ground(r,at),0,false);
+            check(!b.belongings.contains(c)&&b.buffs(CloakOfShadows.cloakRecharge.class).size()==1,"duplicate unique cloak rejected");
+            CoopFirstShopSmoke.moveFixture(r,b,other);
+            act(r,b,Kind.DROP_ITEM,handle(r,b,d),1,true);
+            CoopFirstShopSmoke.moveFixture(r,b,at);
+            act(r,b,Kind.PICKUP_ITEM,ground(r,at),0,true);
+            check(c.coopCloakAllowed(b)&&!c.coopCloaked()&&recharge(b).target==b&&recharge(a)==null,"pickup attaches only new owner's passive, never transfers stealth");
+            act(r,b,Kind.DROP_ITEM,handle(r,b,c),1,true);
+            CoopFirstShopSmoke.moveFixture(r,b,other);
+            act(r,b,Kind.PICKUP_ITEM,ground(r,other),0,true);
+            CoopFirstShopSmoke.moveFixture(r,a,at);
+            act(r,a,Kind.PICKUP_ITEM,ground(r,at),0,true);
+            check(a.belongings.contains(c)&&recharge(a).target==a&&c.coopCloakAllowed(a),"exact physical original cloak returned");
+            // Top up explicit test fixture before constructing two mid-stealth save states.
+            c.fillBattleCharge();d.fillBattleCharge();toggle(r,a,c,true);toggle(r,b,d,true);
+            check(stealth(a)!=null&&stealth(b)!=null,"both independently hidden");
+            Bundle state=r.checkpoint(),proof=new Bundle();
+            for(int i=0;i<2;i++){
+                Hero h=r.party.heroes()[i];CloakOfShadows u=item(h);
+                proof.put("passive"+i,recharge(h).id());proof.put("pTime"+i,recharge(h).cooldown());
+                proof.put("active"+i,stealth(h).id());proof.put("aTime"+i,stealth(h).cooldown());proof.put("turns"+i,turns(stealth(h)));
+                proof.put("charge"+i,u.coopCharge());proof.put("cap"+i,u.coopChargeCap());proof.put("partial"+i,partial(u));
+            }
+            state.put("lightCloakProof",proof);try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(state);}
+            System.out.println("PASS actual Rogue Light Cloak rank, native upkeep/regen, seal, same actor equip conversion and transfer seat="+seat);
+        }
+        private static void meta(CoopGeneratedRun r,int seat,String path)throws Exception{
+            CoopTransitionSmoke.clearThreats(r);
+            Hero a=r.party.heroes()[seat],b=r.party.heroes()[1-seat];
+            check(a.heroClass==HeroClass.WARRIOR&&b.heroClass==HeroClass.ROGUE,"actual native class pair");
+            a.upLevel(15);a.subClass=HeroSubClass.BERSERKER;Talent.initSubclassTalents(a);
+            CloakOfShadows c=item(b);CoopEquipmentSmoke.remove(r,b,c);separate(r,a,b);
+            int at=b.pos;act(r,b,Kind.DROP_ITEM,handle(r,b,c),1,true);
+            CoopFirstShopSmoke.moveFixture(r,b,CoopTransitionSmoke.adjacent(r.floor,at));
+            CoopFirstShopSmoke.moveFixture(r,a,at);act(r,a,Kind.PICKUP_ITEM,ground(r,at),0,true);
+            check(a.belongings.contains(c)&&!c.coopCloakAllowed(a)&&recharge(a)==null,"physical transferred original cloak only");
+            com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis scroll=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis();
+            check(scroll.collect(a.belongings.backpack),"physical native metamorph scroll");
+            act(r,a,Kind.READ_TARGET_SCROLL,handle(r,a,scroll),CoopMetamorph.encode(3,Talent.HOLD_FAST.ordinal()+1,Talent.TalentType.ASSIST.ordinal()),true);
+            check(r.party.pendingMetamorph(a)!=null,"actual native selection");
+            act(r,a,Kind.RESOLVE_PENDING_SCROLL,tid(),r.party.pendingReadToken(a),true);
+            rank(r,a,0);
+            float multiplier=com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy.artifactChargeMultiplier(a);
+            check(Math.abs(multiplier-(1f+.2f/3f))<.0001f&&c.coopCloakAllowed(a)&&recharge(a).target==a,
+                    "non-Rogue native general artifact multiplier and actual acquired backpack cloak");
+            startSpend(r,a,c);
+            Bundle state=r.checkpoint(),proof=new Bundle();
+            proof.put("passive",recharge(a).id());proof.put("active",stealth(a).id());
+            proof.put("pTime",recharge(a).cooldown());proof.put("aTime",stealth(a).cooldown());
+            proof.put("charge",c.coopCharge());proof.put("turns",turns(stealth(a)));
+            state.put("lightCloakMetaProof",proof);try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(state);}
+            System.out.println("PASS actual non-Rogue metamorph acquisition, transferred original cloak and general charge bonus seat="+seat);
+        }
+        private static void metaRead(CoopGeneratedRun r,int seat,Bundle proof)throws Exception{
+            Hero a=r.party.heroes()[seat];CloakOfShadows c=item(a);
+            check(a.heroClass==HeroClass.WARRIOR&&a.hasTalent(LIGHT)&&!c.isEquipped(a)&&c.coopCloakAllowed(a)&&c.coopCloaked()
+                    &&a.invisible==1&&recharge(a).id()==proof.getInt("passive")&&stealth(a).id()==proof.getInt("active")
+                    &&Math.abs(recharge(a).cooldown()-proof.getFloat("pTime"))<.001f&&Math.abs(stealth(a).cooldown()-proof.getFloat("aTime"))<.001f
+                    &&c.coopCharge()==proof.getInt("charge")&&turns(stealth(a))==proof.getInt("turns")
+                    &&Math.abs(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy.artifactChargeMultiplier(a)-(1f+.2f/3f))<.0001f,
+                    "fresh JVM actual non-Rogue acquired active/passive cloak and general multiplier");
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+            com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis scroll=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis();
+            check(scroll.collect(a.belongings.backpack),"second physical native metamorph scroll");
+            act(r,a,Kind.READ_TARGET_SCROLL,handle(r,a,scroll),CoopMetamorph.encode(3,tid(),Talent.TalentType.ASSIST.ordinal()),true);
+            int replacement=r.party.pendingMetamorph(a).choices[0];
+            act(r,a,Kind.RESOLVE_PENDING_SCROLL,replacement,r.party.pendingReadToken(a),true);
+            check(!a.hasTalent(LIGHT)&&!c.coopCloakAllowed(a)&&recharge(a)==null&&stealth(a)==null&&a.invisible==0
+                    &&a.belongings.contains(c)&&com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy.artifactChargeMultiplier(a)==1f,
+                    "real native replacement immediately ends obsolete buff and bonus, keeps physical cloak");
+            System.out.println("PASS fresh JVM actual non-Rogue native cloak plus real metamorph replacement cleanup seat="+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-light-cloak-"),"0.3.2fix1",1006);
+            if(mode.equals("meta")){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.WARRIOR:HeroClass.ROGUE,seat==0?HeroClass.ROGUE:HeroClass.WARRIOR)){meta(r,seat,args[2]);}
+            }else if(mode.equals("meta-read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    Bundle state=store.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){metaRead(r,seat,state.getBundle("lightCloakMetaProof"));}
+                }
+            }else if(mode.equals("write")){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){checkpoint(r,seat,args[2]);}
+            }else try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                Bundle state=store.read(),proof=state.getBundle("lightCloakProof");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                    for(int i=0;i<2;i++){
+                        Hero h=r.party.heroes()[i];CloakOfShadows c=item(h);Buff p=recharge(h),a=stealth(h);
+                        check(h.heroClass==HeroClass.ROGUE&&h.hasTalent(LIGHT)&&!c.isEquipped(h)&&c.coopCloakAllowed(h)&&c.coopCloaked()
+                                &&h.invisible==1&&h.buffs(CloakOfShadows.cloakRecharge.class).size()==1&&h.buffs(CloakOfShadows.cloakStealth.class).size()==1
+                                &&p.target==h&&a.target==h&&p.id()==proof.getInt("passive"+i)&&a.id()==proof.getInt("active"+i)
+                                &&Math.abs(p.cooldown()-proof.getFloat("pTime"+i))<.001f&&Math.abs(a.cooldown()-proof.getFloat("aTime"+i))<.001f
+                                &&turns(a)==proof.getInt("turns"+i)&&c.coopCharge()==proof.getInt("charge"+i)&&c.coopChargeCap()==proof.getInt("cap"+i)
+                                &&Math.abs(partial(c)-proof.getFloat("partial"+i))<.00001f,"fresh JVM exact native cloak actors and meter");
+                        r.party.inputs().setConnected(i,true);
+                    }
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];cancel(r,h,item(h));
+                    check(stealth(peer)!=null&&peer.invisible==1&&item(peer).coopCloaked(),"post-restart cancellation affects only actual owner");
+                    System.out.println("PASS fresh JVM native active/passive backpack cloak exact timers, charge and own cancellation seat="+seat);
+                }
+            }
+        }
+    }
+
 }

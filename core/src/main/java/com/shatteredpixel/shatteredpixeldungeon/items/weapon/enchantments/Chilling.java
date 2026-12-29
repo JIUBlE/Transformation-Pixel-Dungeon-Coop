@@ -47,7 +47,10 @@ public class Chilling extends Weapon.Enchantment {
 		// lvl 1 - 40%
 		// lvl 2 - 50%
 		float procChance = (level+1f)/(level+4f) * procChanceMultiplier(attacker);
-		if(hero.hasTalent(Talent.DEEP_FREEZE) && attacker==hero){
+		com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner=party==null?(attacker==hero?hero:null):
+                party.contains(attacker)?(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero)attacker:null;
+        if(owner!=null&&owner.hasTalent(Talent.DEEP_FREEZE)){
 			damage=(int)(1.2f*damage);
 		}
 		if (procChance(procChance)) {

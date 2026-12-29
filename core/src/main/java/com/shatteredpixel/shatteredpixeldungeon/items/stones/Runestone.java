@@ -121,6 +121,46 @@ public abstract class Runestone extends Item {
 		} : null);
 	}
 
+    public static boolean coopTransformType(String name){
+        if(name==null)return false;
+        switch(name){
+            case "StoneOfIntuition": case "StoneOfDetectMagic": case "StoneOfFlock":
+            case "StoneOfShock": case "StoneOfBlink": case "StoneOfDeepSleep":
+            case "StoneOfClairvoyance": case "StoneOfAggression": case "StoneOfBlast":
+            case "StoneOfFear": case "StoneOfDisarming": case "StoneOfAugmentation": return true;
+            default:return false;
+        }
+    }
+
+    /** A private, current affordable quote on one physical native runestone. */
+    public int coopTransformCost(Hero owner){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||owner==null||!party.contains(owner)||party.incapacitated(owner)||party.won()
+                ||!owner.isAlive()||owner.paralysed>0||owner.heroClass!=HeroClass.PRINCESS
+                ||Dungeon.branch!=0||owner.buff(MagicImmune.class)!=null||WarCommander.protects(owner)
+                ||owner.belongings.lostInventory()||!owner.belongings.backpack.contains(this)||party.ownerOf(this)!=owner
+                ||anonymous||whaleOwner()!=0||isExtractionRaidLoot()||quantity()<=0||!isIdentified()
+                ||!coopTransformType(getClass().getSimpleName()))return -1;
+        int rank=owner.pointsInTalent(Talent.RUNE_EXPERT);
+        if(rank<0||rank>Talent.RUNE_EXPERT.maxPoints())return -1;
+        int cost=8-2*rank;
+        return Dungeon.energy>=cost?cost:-1;
+    }
+
+    public boolean transformForCoop(Hero owner,int confirmedCost){
+        if(!Actor.isCurrentActor(owner)||confirmedCost<=0||coopTransformCost(owner)!=confirmedCost)return false;
+        if(detach(owner.belongings.backpack)==null)return false;
+        Dungeon.energy-=confirmedCost;
+        Item result=new StoneOfEnchantment();
+        if(!result.collect(owner.belongings.backpack))Dungeon.level.drop(result,owner.pos);
+        // This is native princess conversion, not crafting. Do not add recipe
+        // rewards, consume toolkit charge, or count this as using an inscription.
+        owner.spend(1f);owner.busy();
+        updateQuickslot();
+        return true;
+    }
+
 	private boolean canTransform(Hero hero, Level level) {
 		return level != null && Dungeon.level == level && Dungeon.hero == hero && hero.isAlive()
 				&& hero.heroClass == HeroClass.PRINCESS && !(this instanceof StoneOfEnchantment)

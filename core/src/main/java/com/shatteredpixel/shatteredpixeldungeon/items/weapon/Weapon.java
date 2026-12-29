@@ -753,6 +753,7 @@ abstract public class Weapon extends KindOfWeapon {
 			crystalState = null;
 		}
 		updateQuickslot();
+		Hero hero=effectOwner();
 		if (ench != null && isIdentified() && hero != null
 				&& hero.isAlive() && hero.belongings.contains(this)){
 			Catalog.setSeen(ench.getClass());

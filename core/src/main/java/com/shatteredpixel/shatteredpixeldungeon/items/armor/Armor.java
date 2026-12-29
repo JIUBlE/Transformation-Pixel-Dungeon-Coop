@@ -990,6 +990,7 @@ public class Armor extends EquipableItem {
 		if (seal != null){
 			seal.setGlyph(glyph);
 		}
+		Hero hero=effectOwner();
 		if (glyph != null && isIdentified() && hero != null
 				&& hero.isAlive() && hero.belongings.contains(this)){
 			Catalog.setSeen(glyph.getClass());

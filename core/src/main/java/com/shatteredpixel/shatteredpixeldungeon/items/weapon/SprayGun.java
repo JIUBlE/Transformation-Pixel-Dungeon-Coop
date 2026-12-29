@@ -375,7 +375,7 @@ public class SprayGun extends Weapon {
         CoopParty party=CoopParty.active();
         return party!=null&&owner!=null&&party.contains(owner)&&party.ownerOf(this)==owner
                 &&!party.incapacitated(owner)&&owner.isAlive()&&owner.heroClass==HeroClass.FRIAR
-                &&(owner.subClass==HeroSubClass.NONE||owner.subClass==HeroSubClass.ALCHEMIST)&&owner.paralysed==0&&!WarCommander.protects(owner)&&!owner.belongings.lostInventory()
+                &&(owner.subClass==HeroSubClass.NONE||owner.subClass==HeroSubClass.ALCHEMIST||owner.subClass==HeroSubClass.PIOUS)&&owner.paralysed==0&&!WarCommander.protects(owner)&&!owner.belongings.lostInventory()
                 &&owner.belongings.backpack.contains(this)&&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()
                 &&!cursed&&enchantment==null&&!concentratedPotion&&owner.buff(MagicImmune.class)==null;
     }

@@ -299,6 +299,14 @@ public final class CoopNativeClient implements AutoCloseable {
         if(berserk.asBoolean()&&(!"BERSERKER".equals(chosen.name())||rage.asFloat()<1f)
                 ||!"BERSERKER".equals(chosen.name())&&rage.asFloat()!=0f)
             throw new IllegalArgumentException("rage authorization");
+        JsonValue stacks=p.get("momentumStacks"),running=p.get("freerunTurns"),recovery=p.get("freerunCooldown"),freerun=p.get("freerunAllowed");
+        if(stacks==null||!stacks.isLong()||stacks.asLong()<0||stacks.asLong()>10
+                ||running==null||!running.isLong()||running.asLong()<0||running.asLong()>20
+                ||recovery==null||!recovery.isLong()||recovery.asLong()<0||recovery.asLong()>50
+                ||freerun==null||!freerun.isBoolean()
+                ||freerun.asBoolean()&&(stacks.asInt()<=0||running.asInt()>0||recovery.asInt()>0)
+                ||!"FREERUNNER".equals(chosen.name())&&(stacks.asInt()!=0||running.asInt()!=0||recovery.asInt()!=0||freerun.asBoolean()))
+            throw new IllegalArgumentException("personal momentum authorization");
         JsonValue crown=p.get("crownUnlocked"),ability=p.get("armorAbility"),charge=p.get("armorCharge"),
                 cost=p.get("armorChargeUse"),armorAllowed=p.get("armorActionAllowed"),armorChoices=p.get("availableArmorChoices"),armorTarget=p.get("armorTargeting");
         if(crown==null||!crown.isBoolean()||ability==null||!ability.isLong()||ability.asLong()<0||ability.asLong()>3
@@ -331,7 +339,10 @@ public final class CoopNativeClient implements AutoCloseable {
             throw new IllegalArgumentException("talent points");
         com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] nativeTalents=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.values();
         java.util.HashSet<Integer> talentIds=new java.util.HashSet<>();
-        boolean lightBox=false,quickTool=false;
+        int runeExpertRank=0;
+        boolean ownPrincess=false;
+        for(JsonValue e:p.get("entities"))if(e.getInt("slot",-1)==slot)ownPrincess="PRINCESS".equals(e.getString("type",""));
+        boolean lightBox=false,quickTool=false,lightCloak=false;
         for(JsonValue row:talents){
             for(String key:new String[]{"id","tier","rank","max","metamorphTypeMask"})
                 if(row.get(key)==null||!row.get(key).isLong()||row.getLong(key)<0||row.getLong(key)>Integer.MAX_VALUE)
@@ -341,6 +352,8 @@ public final class CoopNativeClient implements AutoCloseable {
             int id=row.getInt("id"),tier=row.getInt("tier"),rank=row.getInt("rank"),max=row.getInt("max");
             if(id==com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.LIGHT_BOX.ordinal()+1&&rank>0)lightBox=true;
             if(id==com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.QUICK_TOOL.ordinal()+1&&rank>0)quickTool=true;
+            if(id==com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RUNE_EXPERT.ordinal()+1)runeExpertRank=rank;
+            if(id==com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.LIGHT_CLOAK.ordinal()+1&&rank>0)lightCloak=true;
             if(id<=0||id>nativeTalents.length||!talentIds.add(id)||tier<1||tier>4||rank>max||row.getInt("metamorphTypeMask")>127
                     ||max!=nativeTalents[id-1].maxPoints()
                     ||row.getBoolean("ported")!=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedTalent(nativeTalents[id-1])
@@ -462,7 +475,7 @@ public final class CoopNativeClient implements AutoCloseable {
             String throwType=item.getString("knownType","");
             JsonValue royal=item.get("royalRuneAllowed"),royalTarget=item.get("royalRuneTarget"),royalDetails=item.get("royalRuneDetails");
             if(royal==null||!royal.isBoolean()||royalTarget==null||!royalTarget.isBoolean()||royalDetails==null||!royalDetails.isString()
-                    ||royal.asBoolean()&&!"RuneString".equals(throwType)
+                    ||royal.asBoolean()&&!"RuneString".equals(throwType)&&!"StoneOfEnchantment".equals(throwType)
                     ||(royalTarget.asBoolean()||!royalDetails.asString().isEmpty())&&!"RingOfKing".equals(throwType)
                     ||royalDetails.asString().length()>1024)throw new IllegalArgumentException("royal rune permission");
             JsonValue ritual=item.get("ritualRemaining"),ritualAttack=item.get("ritualAttackAllowed"),ritualStab=item.get("ritualStabAllowed");
@@ -472,6 +485,18 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||!dagger&&(ritual.asLong()!=-1||ritualAttack.asBoolean()||ritualStab.asBoolean())
                     ||ritualStab.asBoolean()&&(!ritualAttack.asBoolean()||ritual.asLong()!=0))
                 throw new IllegalArgumentException("personal ritual dagger permission");
+            JsonValue enchant=item.get("stoneEnchantAllowed"),enchantTarget=item.get("stoneEnchantTarget"),enchantDetails=item.get("stoneEnchantDetails");
+            if(enchant==null||!enchant.isBoolean()||enchantTarget==null||!enchantTarget.isBoolean()||enchantDetails==null||!enchantDetails.isString()
+                    ||enchant.asBoolean()&&(!"StoneOfEnchantment".equals(throwType)||item.getBoolean("equipped"))
+                    ||enchantTarget.asBoolean()&&(item.getInt("equipmentTier",-1)<1||item.getInt("quantity")!=1)
+                    ||!enchantDetails.asString().isEmpty()&&(!enchantTarget.asBoolean()||throwType.isEmpty())
+                    ||enchantDetails.asString().length()>1024)throw new IllegalArgumentException("stone enchant permission");
+            JsonValue stoneCost=item.get("royalStoneCost");
+            if(stoneCost==null||!stoneCost.isLong()||stoneCost.asLong()!=-1&&stoneCost.asLong()!=4&&stoneCost.asLong()!=6&&stoneCost.asLong()!=8
+                    ||stoneCost.asLong()>0&&(!com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone.coopTransformType(throwType)
+                        ||!ownPrincess||stoneCost.asLong()!=8-2*runeExpertRank
+                        ||stoneCost.asLong()>energy.asLong()||item.getBoolean("equipped")))
+                throw new IllegalArgumentException("royal stone transform quote");
             JsonValue spr=item.get("sprayCharge"),cap=item.get("sprayCap"),loaded=item.get("sprayLoaded"),
                     canSpray=item.get("sprayAllowed"),canEnergy=item.get("sprayEnergyAllowed"),
                     canLoad=item.get("sprayPotionAllowed"),potionCandidate=item.get("sprayPotionCandidate");
@@ -526,6 +551,13 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue quick=item.get("quickSlot");
             if(quick==null||!quick.isLong()||quick.asLong()< -1||quick.asLong()>=6||quick.asInt()>=0&&!quickSlots.add(quick.asInt()))
                 throw new IllegalArgumentException("owner quickslot projection");
+            JsonValue lc=item.get("cloakCharge"),lm=item.get("cloakMaxCharge"),la=item.get("cloakActive"),lo=item.get("cloakAllowed");
+            if(lc==null||!lc.isLong()||lm==null||!lm.isLong()||la==null||!la.isBoolean()||lo==null||!lo.isBoolean()
+                    ||lc.asLong() < -1||lc.asLong()>10
+                    ||lc.asLong()==-1&&(lm.asLong()!=-1||la.asBoolean()||lo.asBoolean())
+                    ||lc.asLong()>=0&&(!"CloakOfShadows".equals(throwType)||lm.asLong()<3||lm.asLong()>10||lc.asLong()>lm.asLong())
+                    ||lo.asBoolean()&&(!item.getBoolean("equipped")&&!lightCloak||item.getBoolean("cursed")||!la.asBoolean()&&lc.asLong()==0))
+                throw new IllegalArgumentException("native owner cloak projection");
             JsonValue sc=item.get("shurikenCharge"),ss=item.get("shurikenSoftCap"),sa=item.get("shurikenThrowAllowed");
             if(sc==null||!sc.isLong()||sc.asLong()<-1||sc.asLong()>Integer.MAX_VALUE
                     ||ss==null||!ss.isLong()||sa==null||!sa.isBoolean()
