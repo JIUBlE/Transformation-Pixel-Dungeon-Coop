@@ -2661,6 +2661,17 @@ public abstract class Char extends Actor {
 			boolean animateStep = sprite != null && animateVertigoStep();
 			if (animateStep) sprite.interruptMotion();
 			int newPos = pos + PathFinder.NEIGHBOURS8[Random.Int( 8 )];
+			// A redirected native step must obey the same floor boundary as
+			// an explicit cooperative step. In particular a single hero
+			// cannot invoke the solo InterlevelScene fall or enter a trap
+			// whose authority adapter is not ready. Keep the original random
+			// draw and failed-step time; don't reroll, teleport, or swap heroes.
+			CoopParty coop = CoopParty.active();
+			if (coop != null && this instanceof Hero && coop.contains(this)
+					&& !CoopFloorDriver.safeStep((Hero)this, newPos)) {
+				if (animateStep) sprite.place(pos);
+				return;
+			}
 			if (!(Dungeon.level.passable[newPos] || Dungeon.level.avoid[newPos])
 					|| (properties().contains(Property.LARGE) && !Dungeon.level.openSpace[newPos])
 					|| Actor.findChar( newPos ) != null)

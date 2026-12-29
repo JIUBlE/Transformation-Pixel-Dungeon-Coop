@@ -325,7 +325,9 @@ public final class CoopFloorDriver {
         precedingMode = mode;
     }
 
-    private boolean safeStep(Hero hero, int cell) {
+    /** Shared by explicit movement, following and native Vertigo redirection.
+     * A lone hero may not change the shared floor through a pit. */
+    static boolean safeStep(Hero hero, int cell) {
         Level floor = Dungeon.level;
         if(cell<0||cell>=floor.length()||!floor.insideMap(cell)||!floor.adjacent(hero.pos,cell)
                 ||floor.pit[cell]||Actor.findChar(cell)!=null)return false;

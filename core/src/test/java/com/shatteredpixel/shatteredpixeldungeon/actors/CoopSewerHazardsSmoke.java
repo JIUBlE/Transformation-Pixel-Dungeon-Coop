@@ -177,6 +177,69 @@ public final class CoopSewerHazardsSmoke {
             CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(frame,true,r.party.inputs().lastSequence(slot))),slot);
         }
         System.out.println("PASS native regional trap "+kind+" with real secondary authority step");
+        if(kind.equals("confusion")) {
+            // Separate controlled fixture after original gas evolution.
+            // Verify both heroes, without changing the natural journey.
+            for(Blob blob:new java.util.ArrayList<>(l.blobs.values())) {
+                if(blob instanceof ConfusionGas){blob.fullyClear();Actor.remove(blob);}
+            }
+            redirectedPit(r,a);
+            redirectedPit(r,b);
+        }
+    }
+    private static void redirectedPit(CoopGeneratedRun r,Hero h) {
+        Level l=r.floor;Hero other=r.party.heroes()[1-r.party.slotOf(h)];
+        CoopDartSearchSmoke.untilDecision(r,h);
+        int center=-1;
+        for(int p=0;p<l.length()&&center<0;p++){
+            if(!l.insideMap(p)||l.distance(other.pos,p)<4)continue;
+            boolean clean=true;
+            for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                int n=p+dx+dy*l.width();
+                if(!l.insideMap(n)||!l.passable[n]||l.pit[n]||l.traps.get(n)!=null
+                        ||l.heaps.get(n)!=null||l.plants.get(n)!=null||Actor.findChar(n)!=null
+                        ||n==l.entrance()||n==l.exit())clean=false;
+            }
+            if(clean)center=p;
+        }
+        check(center>=0,"generated clear room for redirected pit fixture");
+        moveFixture(r,h,center);
+        int safe=center+1,pit=center-1,old=l.map[pit],partner=other.pos,depth=Dungeon.depth;
+        Level.set(pit,Terrain.CHASM,l);
+        check(l.pit[pit]&&CoopFloorDriver.safeStep(h,safe)&&!CoopFloorDriver.safeStep(h,pit),"one valid move, one forbidden shared floor fall");
+        try {
+            Buff.prolong(h,Vertigo.class,20f);
+            // Predict only the random draw used by actual Char.move, then
+            // replay that draw. This forced geometry/RNG fixture would have
+            // invoked Chasm.heroFall and crashed the headless primary seat.
+            long seed=-1;
+            for(long s=0;s<1000;s++){
+                com.watabou.utils.Random.pushGenerator(s);
+                int cell;
+                try{cell=center+com.watabou.utils.PathFinder.NEIGHBOURS8[com.watabou.utils.Random.Int(8)];}
+                finally{com.watabou.utils.Random.popGenerator();}
+                if(cell==pit){seed=s;break;}
+            }
+            check(seed>=0,"deterministic native Vertigo pit draw");
+            com.watabou.utils.Random.pushGenerator(seed);
+            try{h.move(safe,true);}finally{com.watabou.utils.Random.popGenerator();}
+            check(h.pos==center&&Actor.findChar(center)==h&&other.pos==partner&&Dungeon.level==l&&Dungeon.depth==depth,
+                    "redirected pit draw remains in place, no solo scene transition or actor overlap");
+            // A real scheduled command must still spend the hero's native
+            // movement time, whether it redirects to a legal cell or fails.
+            long spend=h.actionSpendCount();
+            CoopTransitionSmoke.submit(r,r.party.slotOf(h),Kind.CELL,safe);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED
+                    &&h.actionSpendCount()>spend&&Dungeon.level==l&&Dungeon.depth==depth&&!l.pit[h.pos]
+                    &&Actor.findChar(h.pos)==h&&other.pos==partner,"real scheduled Vertigo move preserves party floor and native time");
+            for(int slot=0;slot<2;slot++)CoopNativeClient.validateFrame(new JsonReader().parse(
+                    CoopNativeProtocol.frame(r.driver.journal().snapshot(slot),true,r.party.inputs().lastSequence(slot))),slot);
+            System.out.printf("PASS slot=%d native Vertigo pit redirect rejects solo floor fall and keeps movement time%n",r.party.slotOf(h));
+        } finally {
+            Level.set(pit,old,l);
+            Buff.detach(h,Vertigo.class);
+            r.party.refreshVision();
+        }
     }
     public static void main(String[] args)throws Exception{
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-coop-sewer-hazard-"),"0.3.2fix1",1006);

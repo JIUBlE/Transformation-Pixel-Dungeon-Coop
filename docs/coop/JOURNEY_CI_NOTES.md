@@ -46,3 +46,19 @@ permanent edge blacklisting for moves made under visible temporary hazards.
 It attempts a disclosed safe boundary first and waits for temporary gas only
 for a bounded number of decisions. Native actor, Buff and trap simulation
 remain unchanged. D6 has not passed.
+
+## Real authority failure exposed by confusion escape
+Run 52427585791 passed encoding, native/core/network tests and graphical build.
+Both native clients reached D3, then the authority failed on a real
+Vertigo-redirection into a pit: Char.move -> Level.occupyCell ->
+Chasm.heroFall -> solo graphical scene switch (no Game instance).
+This is distinct from the earlier planner-only failure. Explicit co-op
+steps already forbid crossing a pit because a lone player cannot change
+the shared floor. Apply that same native legal-step predicate to the
+randomly redirected step; preserve the original single random draw,
+failed-movement time, supported live traps, and solo behavior.
+The controlled confusion trap regression now also forces an actual native
+pit draw for each seat and follows with a real scheduled move.
+Independent co-op pitfall travel and the original special fall-room
+transition remain unsupported; do not advertise this guard as full pit
+adaptation. D6 still not verified.
