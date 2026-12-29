@@ -214,15 +214,11 @@ public final class CoopFloorDriver {
                 if (intent.cell != target.id() || !party.canRescue(hero, target)) return Result.INVALID_ACTION;
                 hero.queueCoopRescue(target, journal.nextRevision());
                 firstOfPair = null;
-            } else if (intent.kind == Kind.OPEN_CHEST || intent.kind == Kind.SEARCH || intent.kind == Kind.PICKUP_GOLD || intent.kind == Kind.PICKUP_KEY || intent.kind == Kind.UNLOCK
+            } else if (intent.kind == Kind.OPEN_CHEST || intent.kind == Kind.SEARCH || intent.kind.sharedPickup() || intent.kind == Kind.UNLOCK
                     || intent.kind == Kind.PICKUP_ITEM || intent.kind == Kind.DROP_ITEM || intent.kind == Kind.BUY_OFFER || intent.kind == Kind.SELL_OFFER || intent.kind == Kind.EQUIP_ITEM || intent.kind == Kind.UNEQUIP_ITEM || intent.kind == Kind.DRINK_POTION || intent.kind == Kind.READ_SCROLL || intent.kind == Kind.READ_TARGET_SCROLL || intent.kind.pendingScrollAction() || intent.kind == Kind.ZAP_WAND || intent.kind == Kind.SHOOT_BOW || intent.kind == Kind.TOGGLE_CLOAK || intent.kind == Kind.UPGRADE_TALENT || intent.kind == Kind.SET_QUICK_SLOT || intent.kind == Kind.TRANSFER_CLASS_ARMOR || intent.kind == Kind.CHOOSE_ARMOR_ABILITY || intent.kind == Kind.TARGET_ARMOR_ABILITY || intent.kind == Kind.ACTIVATE_ARMOR_ABILITY || intent.kind == Kind.CHOOSE_SUBCLASS || intent.kind == Kind.ACTIVATE_BERSERK || intent.kind == Kind.THROW_MISSILE || intent.kind == Kind.THROW_POTION || intent.kind == Kind.WEAPON_ABILITY || intent.kind == Kind.INTERACT_BOSS || intent.kind.clericSpell()) {
                 if (!party.canUtility(hero, intent.kind, intent.cell,intent.quantity)) return Result.INVALID_ACTION;
                 hero.queueCoopUtility(intent.kind, intent.cell,intent.quantity);
                 if(intent.kind!=Kind.UPGRADE_TALENT&&intent.kind!=Kind.SET_QUICK_SLOT&&intent.kind!=Kind.ACTIVATE_BERSERK)firstOfPair = null;
-            } else if (intent.kind == Kind.PICKUP_ASH) {
-                if (!party.canPickupAsh(hero)) return Result.INVALID_ACTION;
-                hero.queueCoopCommerce(true, null);
-                firstOfPair = null;
             } else if (intent.kind == Kind.RECALL) {
                 Char shop = Actor.findCharById(intent.cell);
                 if (!(shop instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper)

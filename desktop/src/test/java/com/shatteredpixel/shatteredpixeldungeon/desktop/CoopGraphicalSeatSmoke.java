@@ -211,7 +211,7 @@ public final class CoopGraphicalSeatSmoke {
             boolean assigned=false,ate=false,held=false,released=false,waited=false,cut=false,rejoining=false;
             RedButton heldWait;
             int dropCell=-1,dropHandle=-1,foodBeforeTransfer=-1,roundGold=-1;
-            boolean dropSent=false,vacateSent=false,collectSent=false,pickSent=false;
+            boolean dropSent=false,vacateSent=false,collectSent=false;
             void result(CoopNativeScene s,JsonValue f)throws Exception{
                 CoopNativeClient c=(CoopNativeClient)client.get(s);
                 if(c.rttMillis()<0)return;
@@ -221,7 +221,7 @@ public final class CoopGraphicalSeatSmoke {
                 mark("seat-final",result);
                 java.nio.file.Files.move(root.resolve("seat-final-"+slot),root.resolve("seat-"+slot+".done"),StandardCopyOption.ATOMIC_MOVE);
                 complete=true;
-                System.out.println("PASS rendered seat "+slot+": private inventory, owner quickslot assignment/use, food recovery and partner movement, held/released wait, pause and reconnect, physical ration transfer");
+                System.out.println("PASS rendered seat "+slot+": private inventory, owner quickslot assignment/use, food recovery and partner movement, held/released wait, pause and reconnect, single-tap physical ration transfer");
             }
             void mark(String p,String value)throws Exception{marker(root,p+"-"+slot,value);}
             boolean both(String p){return CoopGraphicalSeatSmoke.both(root,p);}
@@ -441,8 +441,7 @@ public final class CoopGraphicalSeatSmoke {
                             mark("transferred",cells(f)+" "+roundGold);
                             phase=16;
                         }else if(readyToAct(s,f)){
-                            if(slot==0&&!pickSent){pickSent=true;menuAction(s,"拾取");}
-                            else if(slot==1)gesture(button(s,"等待"),"onClick");
+                            if(slot==1)gesture(button(s,"等待"),"onClick");
                         }
                         return;
                     case 16:

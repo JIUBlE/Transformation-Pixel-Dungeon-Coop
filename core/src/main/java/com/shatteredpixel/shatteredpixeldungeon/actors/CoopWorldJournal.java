@@ -205,7 +205,7 @@ public final class CoopWorldJournal {
     }
 
     public static final class HeapView {
-        public final int cell, image, ashQuantity, goldQuantity, keyQuantity, itemHandle, itemQuantity, pickupSlotMask;
+        public final int cell, image, ashQuantity, goldQuantity, keyQuantity, ashHandle, goldHandle, keyHandle, itemHandle, itemQuantity, pickupSlotMask;
         public final String type;
         private HeapView(Heap heap,CoopParty party) {
             cell = heap.pos; type = heap.type.name();
@@ -232,6 +232,9 @@ public final class CoopWorldJournal {
                 if (CoopParty.supportedKey(item)) keys += item.quantity();
             }
             ashQuantity = ash; goldQuantity = gold; keyQuantity = keys;
+            ashHandle=party.itemAccess().groundHandle(CoopItemAccess.sharedGroundItem(heap,Kind.PICKUP_ASH),heap.pos);
+            goldHandle=party.itemAccess().groundHandle(CoopItemAccess.sharedGroundItem(heap,Kind.PICKUP_GOLD),heap.pos);
+            keyHandle=party.itemAccess().groundHandle(CoopItemAccess.sharedGroundItem(heap,Kind.PICKUP_KEY),heap.pos);
         }
     }
 

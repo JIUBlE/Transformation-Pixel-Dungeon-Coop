@@ -193,6 +193,33 @@ public final class CoopNativeClient implements AutoCloseable {
         if(!p.get("entities").isArray()||!p.get("inventory").isArray()||!p.get("heaps").isArray()
                 ||!p.get("shopOffers").isArray()||!p.get("shopSales").isArray()||!p.get("event").isObject())
             throw new IllegalArgumentException("frame collections");
+        java.util.HashSet<Integer> heapCells=new java.util.HashSet<>(),groundHandles=new java.util.HashSet<>();
+        String teamVisibility=p.getString("teamFov");
+        for(JsonValue heap:p.get("heaps")){
+            JsonValue cell=heap.get("cell"),type=heap.get("type");
+            if(cell==null||!cell.isLong()||cell.asLong()<0||cell.asLong()>=w*h||!heapCells.add(cell.asInt())
+                    ||teamVisibility.charAt(cell.asInt())!='1'||type==null||!type.isString())
+                throw new IllegalArgumentException("heap projection");
+            java.util.HashSet<Integer> localHandles=new java.util.HashSet<>();
+            for(String prefix:new String[]{"ash","gold","key","item"}){
+                JsonValue quantity=heap.get(prefix+"Quantity"),handle=heap.get(prefix+"Handle");
+                if(quantity==null||!quantity.isLong()||quantity.asLong()<0||quantity.asLong()>Integer.MAX_VALUE
+                        ||handle==null||!handle.isLong()||handle.asLong()>Integer.MAX_VALUE
+                        ||(quantity.asLong()==0?handle.asLong()!=-1:handle.asLong()<=0)
+                        ||quantity.asLong()>0&&!"HEAP".equals(type.asString()))
+                    throw new IllegalArgumentException("ground resource handle");
+                if(handle.asLong()>0){
+                    // The ordinary top may be the same shared object; no two
+                    // different cells or shared categories may reuse a handle.
+                    if(!localHandles.add(handle.asInt())&&!"item".equals(prefix))
+                        throw new IllegalArgumentException("shared resource handle alias");
+                }
+            }
+            for(int handle:localHandles)if(!groundHandles.add(handle))throw new IllegalArgumentException("duplicate ground handle");
+            JsonValue pickup=heap.get("pickupSlotMask");
+            if(pickup==null||!pickup.isLong()||pickup.asLong()<0||pickup.asLong()>3
+                    ||pickup.asLong()>0&&heap.getInt("itemHandle")<=0)throw new IllegalArgumentException("heap pickup permission");
+        }
         JsonValue unlocked=p.get("masteryUnlocked"),subclass=p.get("subclass"),choices=p.get("subclassChoices"),
                 available=p.get("availableSubclasses"),rage=p.get("rage"),berserk=p.get("berserkAllowed");
         if(unlocked==null||!unlocked.isBoolean()||subclass==null||!subclass.isString()

@@ -71,6 +71,43 @@ public final class CoopNativeScene extends PixelScene {
         }
     }
     private int left,top,cols,rows,originX,originY,goal=-1;
+    private GroundPickup groundGoal;
+    /** An exact, player-visible item chosen by one map tap. No operation is
+     * inferred from a newly exposed or replaced object after walking. */
+    static final class GroundPickup {
+        final int cell,handle;
+        final Kind kind;
+        final String stream;
+        final long generation,epoch;
+        private GroundPickup(JsonValue frame,int cell,Kind kind,int handle){
+            this.cell=cell;this.kind=kind;this.handle=handle;
+            stream=frame.getString("stream");generation=frame.getLong("floorGeneration");epoch=frame.getLong("inputEpoch");
+        }
+        static GroundPickup select(JsonValue frame,int slot,int cell){
+            if(frame==null||slot<0||slot>1||cell<0||cell>=frame.getString("renderFov").length()
+                    ||frame.getString("renderFov").charAt(cell)!='1'||frame.getString("personalFov").charAt(cell)!='1')return null;
+            for(JsonValue heap:frame.get("heaps"))if(heap.getInt("cell")==cell&&"HEAP".equals(heap.getString("type"))){
+                int handle=heap.getInt("ashHandle",-1);
+                if(handle>0)return new GroundPickup(frame,cell,Kind.PICKUP_ASH,handle);
+                handle=heap.getInt("goldHandle",-1);
+                if(handle>0)return new GroundPickup(frame,cell,Kind.PICKUP_GOLD,handle);
+                handle=heap.getInt("keyHandle",-1);
+                if(handle>0)return new GroundPickup(frame,cell,Kind.PICKUP_KEY,handle);
+                handle=heap.getInt("itemHandle",-1);
+                if(handle>0&&(heap.getInt("pickupSlotMask",0)&(1<<slot))!=0)
+                    return new GroundPickup(frame,cell,Kind.PICKUP_ITEM,handle);
+                return null;
+            }
+            return null;
+        }
+        boolean matches(JsonValue frame,int slot){
+            if(frame==null||!stream.equals(frame.getString("stream"))||generation!=frame.getLong("floorGeneration")
+                    ||epoch!=frame.getLong("inputEpoch"))return false;
+            GroundPickup current=select(frame,slot,cell);
+            return current!=null&&kind==current.kind&&handle==current.handle;
+        }
+    }
+    private void clearPath(){goal=-1;groundGoal=null;}
     private long pending=-1;
     private int lastReadToken;
     private int lastDivinationSerial;
@@ -231,6 +268,7 @@ public final class CoopNativeScene extends PixelScene {
         };portrait.camera=uiCamera;add(portrait);
     }
     private void heroMenu(){
+        clearPath();
         JsonValue me=self();if(me==null)return;
         addToFront(new WndOptions("角色", "等级 "+me.getInt("heroLevel")+" · 经验 "+shown.getInt("selfExp")+"/"+shown.getInt("selfMaxExp")
                 +" · 力量 "+shown.getInt("selfStrength")+" · 饥饿 "+me.getInt("hunger"),"天赋与能力","个人背包","返回"){
@@ -301,6 +339,7 @@ public final class CoopNativeScene extends PixelScene {
         }
     }
     private void assignQuickSlot(int slot,int page){
+        clearPath();
         if(shown==null||shown.getBoolean("spectator"))return;
         if(shown.getInt("pendingScrollToken",0)>0){pendingReadMenu();return;}
         String stream=shown.getString("stream");long gen=shown.getLong("floorGeneration");
@@ -324,10 +363,18 @@ public final class CoopNativeScene extends PixelScene {
     }
     private void cancelAction(){
         if(shown!=null&&shown.getInt("pendingScrollToken",0)>0){pendingReadMenu();return;}
-        if(zapHandle>=0||goal>=0){zapHandle=-1;goal=-1;notice="";return;}
+        if(zapHandle>=0||goal>=0){
+            boolean queuedPath=goal>=0&&pending>=0;
+            zapHandle=-1;clearPath();notice="";
+            // A committed move cannot be undone, but a still-queued action
+            // must not remain active after the user's cancel gesture.
+            if(queuedPath)send(Kind.CANCEL,-1,0);
+            return;
+        }
         send(Kind.CANCEL,-1,0);
     }
     private void moreMenu(){
+        clearPath();
         String commerce=shown!=null&&shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false)?"返程":shown!=null&&shown.getInt("amuletHolder",-1)>=0?"结算":"商店";
         addToFront(new WndOptions("联机菜单","选择操作","队友","跟随","待命","取消","拾取","进食",commerce,"战报","连接","返回"){
             @Override protected void onSelect(int index){
@@ -352,7 +399,7 @@ public final class CoopNativeScene extends PixelScene {
         while(budget-->0&&(p=client.poll())!=null){
             switch(p.getString("type")){
                 case "frame":case "snapshot":
-                    if(frame!=null&&(!frame.getString("stream").equals(p.getString("stream"))||frame.getLong("inputEpoch")!=p.getLong("inputEpoch"))){goal=-1;pending=-1;if(!frame.getString("stream").equals(p.getString("stream")))lastReadToken=0;zapHandle=-1;zapFlashes.clear();}
+                    if(frame!=null&&(!frame.getString("stream").equals(p.getString("stream"))||frame.getLong("inputEpoch")!=p.getLong("inputEpoch"))){clearPath();pending=-1;if(!frame.getString("stream").equals(p.getString("stream")))lastReadToken=0;zapHandle=-1;zapFlashes.clear();}
                     if("snapshot".equals(p.getString("type"))){motions.clear();zapFlashes.clear();}
                     else {
                         JsonValue move=p.get("event");
@@ -393,37 +440,44 @@ public final class CoopNativeScene extends PixelScene {
                             }
                         }
                     }
+                    if(goal>=0&&frame!=null){
+                        JsonValue previousOwn=player(frame,session.slot),currentOwn=player(p,session.slot);
+                        if(currentOwn==null||!"ACTIVE".equals(currentOwn.getString("life"))
+                                ||previousOwn!=null&&currentOwn.getInt("hp")<previousOwn.getInt("hp")){
+                            clearPath();notice="受伤或失去行动能力，停止自动移动";
+                        }
+                    }
                     frame=p;
                     JsonValue e=p.get("event"),me=player(p,session.slot);
                     if(me!=null&&e.getInt("actorId")==me.getInt("id")&&e.getLong("inputSequence")==pending){
                         pending=-1;
-                        if("REJECTED_BOUNDARY".equals(e.getString("type"))){goal=-1;notice="行动未执行";}
+                        if("REJECTED_BOUNDARY".equals(e.getString("type"))){clearPath();notice="行动未执行";}
                     }
-                    if(!"EXPLORATION".equals(p.getString("mode"))||p.getBoolean("paused")||p.getBoolean("spectator")||p.getBoolean("partyWon",false))goal=-1;
+                    if(!"EXPLORATION".equals(p.getString("mode"))||p.getBoolean("paused")||p.getBoolean("spectator")||p.getBoolean("partyWon",false))clearPath();
                     break;
                 case "input_ack":
                     if(p.getLong("sequence")==pending&&(!p.getBoolean("queued")||automation(pendingKind))){
-                        if(!p.getBoolean("queued")){goal=-1;notice="行动未被接收";}
+                        if(!p.getBoolean("queued")){clearPath();notice="行动未被接收";}
                         pending=-1;
                     }break;
                 case "action_rejected":
-                    if(p.getLong("sequence")==pending){pending=-1;goal=-1;notice="行动不满足条件";}break;
-                case "transport_error": closePendingReadWindow();disconnected=true;pending=-1;goal=-1;notice="连接中断，请重连";break;
+                    if(p.getLong("sequence")==pending){pending=-1;clearPath();notice="行动不满足条件";}break;
+                case "transport_error": closePendingReadWindow();disconnected=true;pending=-1;clearPath();notice="连接中断，请重连";break;
                 case "status": notice="PARTY_VICTORY".equals(p.getString("code",""))?"共同通关，权威结算已确认":"服务端状态："+p.getString("code","未知");break;
                 default:break;
             }
         }
-        if(frame!=shown){if(shown==null||frame==null||shown.getLong("floorGeneration")!=frame.getLong("floorGeneration")||frame.getBoolean("spectator"))zapHandle=-1;shown=frame;rebuildMap();}
+        if(frame!=shown){if(shown==null||frame==null||shown.getLong("floorGeneration")!=frame.getLong("floorGeneration")||frame.getBoolean("spectator")){zapHandle=-1;clearPath();}shown=frame;rebuildMap();}
         if(shown!=null){
             int readToken=shown.getInt("pendingScrollToken",0);
             if(readToken!=lastReadToken){
                 lastReadToken=readToken;closePendingReadWindow();
-                if(readToken>0){goal=-1;zapHandle=-1;pendingReadMenu();}
+                if(readToken>0){clearPath();zapHandle=-1;pendingReadMenu();}
             }
             int divinationSerial=shown.getInt("divinationSerial",0);
             if(divinationSerial>0&&divinationSerial!=lastDivinationSerial&&readToken==0&&!disconnected){
                 lastDivinationSerial=divinationSerial;
-                goal=-1;zapHandle=-1;showDivination();
+                clearPath();zapHandle=-1;showDivination();
             }
         }
         animateMotions();
@@ -434,7 +488,7 @@ public final class CoopNativeScene extends PixelScene {
     }
     private boolean automation(Kind k){return k==Kind.STANDBY_ON||k==Kind.STANDBY_OFF||k==Kind.FOLLOW||k==Kind.CANCEL||k==Kind.TRANSITION||k==Kind.FINISH_RUN||k==Kind.START_ASCENT;}
     public JsonValue frame(){return shown;}
-    public boolean send(Kind kind,int target,int amount){zapHandle=-1;goal=-1;return sendInternal(kind,target,amount);}
+    public boolean send(Kind kind,int target,int amount){zapHandle=-1;clearPath();return sendInternal(kind,target,amount);}
     private boolean sendInternal(Kind kind,int target,int amount){
         if(client==null||disconnected){notice="未连接";return false;}
         if(shown!=null&&(shown.getInt("pendingScrollToken",0)>0)!=kind.pendingScrollAction()){
@@ -507,6 +561,7 @@ public final class CoopNativeScene extends PixelScene {
             if((hazard&8388608)!=0)mode+=" · 跃击危险，撤离";
             else if((hazard&ETERNAL_FIRE_HEAT)!=0)mode+=" · 火墙热区，撤离";
         }
+        if(goal>=0)mode+=groundGoal==null?" · 自动移动":" · 前往拾取";
         status.text(disconnected?"连接中断 · "+notice:mode+(notice.isEmpty()?"":" · "+notice));
     }
     private String remaining(float end){
@@ -841,12 +896,13 @@ public final class CoopNativeScene extends PixelScene {
     public void beginZap(int handle,String aim){
         aimedKind=Kind.ZAP_WAND;
         if(shown==null || shown.getBoolean("spectator"))return;
-        goal=-1;zapHandle=handle;zapGeneration=shown.getLong("floorGeneration");
+        clearPath();zapHandle=handle;zapGeneration=shown.getLong("floorGeneration");
         zapAim=aim;
         notice=("GROUND".equals(aim)?"点击可见地格瞄准":"CHARACTER".equals(aim)?"点击可见队友、友军或敌人":"点击视野内敌人施法")+"，取消键退出";
     }
     private void tap(int cell){
-        JsonValue me=self();if(me==null||shown.getBoolean("spectator"))return;
+        JsonValue me=self();if(me==null||shown.getBoolean("spectator")||!"ACTIVE".equals(me.getString("life"))
+                ||cell<0||cell>=shown.get("terrain").size)return;
         int my=me.getInt("cell"),w=shown.getInt("width"),t=shown.get("terrain").getInt(cell);
         if(zapHandle>=0){
             if(zapGeneration!=shown.getLong("floorGeneration")){zapHandle=-1;notice="楼层已变化";return;}
@@ -867,6 +923,8 @@ public final class CoopNativeScene extends PixelScene {
             }
             notice="请选择视野内有效目标";return;
         }
+        // A new map tap supersedes the previous local route/loot selection.
+        clearPath();
         if(cell==my){
             if(stair(t))transitionMenu(cell,true);
             else pickup();
@@ -891,11 +949,22 @@ public final class CoopNativeScene extends PixelScene {
             openChest(heap);return;
         }
         if(near(my,cell,w)&&stair(t)){transitionMenu(cell,false);return;}
+        boolean exploring="EXPLORATION".equals(shown.getString("mode"));
+        GroundPickup selected=exploring&&!stair(t)?GroundPickup.select(shown,session.slot,cell):null;
+        if(selected!=null){
+            // An explicit adjacent dangerous move remains possible, but it
+            // must never turn into an unattended second action in that cell.
+            if(near(my,cell,w)&&unsafePickupCell(shown,cell)){
+                send(Kind.CELL,cell,0);notice="危险地格，抵达后手动拾取";return;
+            }
+            groundGoal=selected;goal=cell;advancePath();return;
+        }
         if(near(my,cell,w)){send(Kind.CELL,cell,0);return;}
-        if("EXPLORATION".equals(shown.getString("mode"))&&t>=0&&pending<0){goal=cell;advancePath();}
+        if(exploring&&t>=0){goal=cell;advancePath();}
     }
     private boolean stair(int t){return t==Terrain.ENTRANCE||t==Terrain.EXIT||t==Terrain.UNLOCKED_EXIT||t==Terrain.ENTRANCE_SP;}
     private void transitionMenu(int cell,boolean standing){
+        clearPath();
         boolean ascentPrompt=shown.getInt("depth")==25&&shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("ascending",false)
                 &&shown.get("terrain").getInt(cell)==Terrain.ENTRANCE;
         boolean surface=shown.getInt("depth")==1&&shown.getBoolean("ascending",false)&&shown.get("terrain").getInt(cell)==Terrain.ENTRANCE;
@@ -910,19 +979,47 @@ public final class CoopNativeScene extends PixelScene {
             }
         });
     }
+    private static boolean unsafePickupCell(JsonValue frame,int cell){
+        int terrain=frame.get("terrain").getInt(cell);
+        if(terrain==Terrain.TRAP||terrain==Terrain.SECRET_TRAP||terrain==Terrain.CHASM)return true;
+        JsonValue hazards=frame.get("hazards");
+        for(int i=0;i+1<hazards.size;i+=2)if(hazards.getInt(i)==cell
+                &&(hazards.getInt(i+1)&AUTO_PATH_CAUTION_MASK)!=0)return true;
+        return false;
+    }
     private void advancePath(){
-        JsonValue me=self();if(me==null){goal=-1;return;}
-        if(!"EXPLORATION".equals(shown.getString("mode"))){goal=-1;notice="进入战斗，停止自动寻路";return;}
+        JsonValue me=self();
+        if(me==null||goal<0||!"ACTIVE".equals(me.getString("life"))){clearPath();return;}
+        if(!"EXPLORATION".equals(shown.getString("mode"))||shown.getBoolean("paused")||shown.getBoolean("spectator")
+                ||shown.getBoolean("partyFailed")||shown.getBoolean("partyWon",false)){
+            clearPath();notice="进入战斗或队伍暂停，停止自动移动";return;
+        }
+        if(groundGoal!=null&&!groundGoal.matches(shown,session.slot)){
+            clearPath();notice="拾取目标已变化，停止自动移动";return;
+        }
+        // Submit only at our actual turn boundary, not while the other seat
+        // is moving or this one is recovering. One click cannot queue an
+        // extra pickup action during combat or behind a long recovery.
+        if(pending>=0||shown.getInt("dueSlot")!=session.slot||!me.get("recoveryKind").isNull()
+                ||me.getLong("rescueActionId",0)>0)return;
         int src=me.getInt("cell"),w=shown.getInt("width"),h=shown.getInt("height");
-        if(src==goal){goal=-1;return;}
+        if(src==goal){
+            GroundPickup picked=groundGoal;clearPath();
+            if(picked!=null&&!unsafePickupCell(shown,src))sendInternal(picked.kind,picked.handle,0);
+            else if(picked!=null)notice="危险地格，请手动拾取";
+            return;
+        }
         int[] terrain=shown.get("terrain").asIntArray();
         for(JsonValue e:shown.get("entities")){
             int at=e.getInt("cell");if(at!=src&&at>=0&&at<terrain.length&&!"LOST".equals(e.getString("life","")))terrain[at]=-1;
         }
+        for(JsonValue heap:shown.get("heaps")){
+            int at=heap.getInt("cell");if(at!=src&&container(heap))terrain[at]=-1;
+        }
         applyPathHazards(terrain,shown.get("hazards").asIntArray(),src);
         int step=nextStep(terrain,w,h,src,goal);
-        if(step<0){goal=-1;notice="无法安全寻路";return;}
-        if(!sendInternal(Kind.CELL,step,0))goal=-1;
+        if(step<0){clearPath();notice="无法安全寻路";return;}
+        if(!sendInternal(Kind.CELL,step,0))clearPath();
     }
     /** Declared hazards stay display-only for manual input, but unattended
      * pathfinding must not enter them. Keep the source so a safe exit works. */
@@ -952,15 +1049,13 @@ public final class CoopNativeScene extends PixelScene {
     }
     private void pickup(){
         JsonValue me=self();if(me==null)return;
-        for(JsonValue heap:shown.get("heaps"))if(heap.getInt("cell")==me.getInt("cell")){
-            if(container(heap))openChest(heap);
-            else if(heap.getInt("ashQuantity")>0)send(Kind.PICKUP_ASH,-1,0);
-            else if(heap.getInt("goldQuantity")>0)send(Kind.PICKUP_GOLD,-1,0);
-            else if(heap.getInt("keyQuantity")>0)send(Kind.PICKUP_KEY,-1,0);
-            else if(heap.getInt("itemHandle")>0)send(Kind.PICKUP_ITEM,heap.getInt("itemHandle"),0);
-            return;
+        int cell=me.getInt("cell");
+        for(JsonValue heap:shown.get("heaps"))if(heap.getInt("cell")==cell&&container(heap)){
+            openChest(heap);return;
         }
-        notice="这里没有可拾取物品";
+        GroundPickup selected=GroundPickup.select(shown,session.slot,cell);
+        if(selected!=null)send(selected.kind,selected.handle,0);
+        else notice="这里没有可拾取物品";
     }
     private static boolean container(JsonValue heap){
         String type=heap.getString("type");
@@ -976,6 +1071,7 @@ public final class CoopNativeScene extends PixelScene {
         send(Kind.OPEN_CHEST,heap.getInt("cell"),0);
     }
     private void partyMenu(){
+        clearPath();
         JsonValue teammate=player(shown,1-session.slot);
         if(teammate==null)return;
         int id=teammate.getInt("id");
@@ -1301,6 +1397,7 @@ public final class CoopNativeScene extends PixelScene {
         addToFront(readSelectionWindow);
     }
     private void itemMenu(String field){
+        clearPath();
         if(shown==null)return;
         if(shown.getInt("pendingScrollToken",0)>0)pendingReadMenu();
         else addToFront(new WndCoopNativeItems(this,field,0));
@@ -1313,16 +1410,17 @@ public final class CoopNativeScene extends PixelScene {
         return new WndCoopCombatStats.Report(shown.getString("stream"),shown.getLong("revision"),shown.getInt("depth"),new String[]{"玩家 1","玩家 2"},floor,run);
     }
     private void connectionMenu(){
+        clearPath();
         addToFront(new WndOptions("联机连接","重连使用本次席位令牌。离开会暂停队伍，服务端不会推进你的回合。","重新连接","退出联机","返回"){
             @Override protected void onSelect(int index){
-                if(index==0){if(client!=null)client.close();client=session.open();shown=null;lastReadToken=0;pending=-1;goal=-1;motions.clear();zapFlashes.clear();zapHandle=-1;disconnected=false;notice="正在重连";rebuildMap();}
+                if(index==0){if(client!=null)client.close();client=session.open();shown=null;lastReadToken=0;pending=-1;clearPath();motions.clear();zapFlashes.clear();zapHandle=-1;disconnected=false;notice="正在重连";rebuildMap();}
                 if(index==1)ShatteredPixelDungeon.switchNoFade(TitleScene.class);
             }
         });
     }
     @Override public void onPause(){
         // No held or pathing intent should continue after losing the foreground.
-        goal=-1;
+        clearPath();
         if(client!=null&&client.ready()&&!disconnected)send(Kind.CANCEL,-1,0);
         super.onPause();
     }

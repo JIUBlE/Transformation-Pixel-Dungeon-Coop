@@ -93,6 +93,52 @@ public final class CoopNativeNetworkSmoke {
         }
         return -1;
     }
+    static JsonValue groundAt(JsonValue f,int slot){
+        int cell=player(f,slot).getInt("cell");
+        for(JsonValue heap:f.get("heaps"))if(heap.getInt("cell")==cell)return heap;
+        return null;
+    }
+    static void reachTurn(Remote a,Remote b,int slot)throws Exception{
+        for(int i=0;i<12;i++){
+            await(()->stable(a,b),a,b);
+            if(a.f().getInt("dueSlot")==slot)return;
+            Remote due=slot==0?b:a;
+            int actor=player(due.f(),due.client.slot()).getInt("id");
+            long rev=due.f().getLong("revision");
+            check(due.client.submit(Kind.WAIT,-1,0)>=0,"partner wait");
+            await(()->due.event(actor,"WAIT",rev)!=null,a,b);
+        }
+        throw new AssertionError("slot never due");
+    }
+    static void exactSharedPickup(Remote a,Remote b)throws Exception{
+        int slot=a.f().getInt("dueSlot");
+        Remote actor=slot==0?a:b,other=slot==0?b:a;
+        for(String prefix:new String[]{"ash","gold","key"}){
+            reachTurn(a,b,slot);
+            JsonValue own=groundAt(actor.f(),slot),foreign=groundAt(actor.f(),1-slot);
+            Kind kind=Kind.valueOf("PICKUP_"+prefix.toUpperCase(java.util.Locale.ROOT));
+            String field="ash".equals(prefix)?"ashCredits":"gold".equals(prefix)?"gold":"wornKeys";
+            int handle=own.getInt(prefix+"Handle"),wrong=foreign.getInt(prefix+"Handle"),quantity=own.getInt(prefix+"Quantity");
+            check(handle>0&&wrong>0&&handle!=wrong&&quantity>0,"distinct physical resource "+prefix);
+            int before=actor.f().getInt(field),id=player(actor.f(),slot).getInt("id");
+            float time=player(actor.f(),slot).getFloat("nextTime");
+            long missing=actor.client.submit(kind,-1,0);
+            await(()->actor.ack(missing,false),a,b);
+            long forged=actor.client.submit(kind,wrong,0);
+            await(()->actor.ack(forged,true)&&actor.rejected(forged),a,b);
+            check(actor.f().getInt(field)==before&&player(actor.f(),slot).getFloat("nextTime")==time,
+                    "unbound and foreign resource consume no time or currency");
+            long rev=actor.f().getLong("revision"),seq=actor.client.submit(kind,handle,0);
+            await(()->actor.ack(seq,true)&&actor.event(id,kind.name(),rev)!=null&&other.event(id,kind.name(),rev)!=null,a,b);
+            check(actor.f().getInt(field)==before+quantity&&other.f().getInt(field)==before+quantity,"one physical shared credit: "+prefix);
+            reachTurn(a,b,slot);
+            int now=actor.f().getInt(field);float nowTime=player(actor.f(),slot).getFloat("nextTime");
+            long stale=actor.client.submit(kind,handle,0);
+            await(()->actor.ack(stale,true)&&actor.rejected(stale),a,b);
+            check(actor.f().getInt(field)==now&&player(actor.f(),slot).getFloat("nextTime")==nowTime,"stale resource never credited twice");
+        }
+        System.out.println("PASS exact shared pickup over TCP: ash, gold, key, foreign/unbound/stale handle rejection");
+    }
     public static void main(String[] args)throws Exception {
         String token0=CoopNativeServer.newToken(),token1=CoopNativeServer.newToken();
         final boolean tls=args.length==2;
@@ -114,6 +160,13 @@ public final class CoopNativeNetworkSmoke {
                     Shortsword weapon=new Shortsword();weapon.level(3);weapon.enchant(new Annoying());weapon.cursed=true;weapon.identify(false);
                     check(uncurse.quantity(2).collect(run.party.heroes()[0].belongings.backpack)
                             &&weapon.collect(run.party.heroes()[0].belongings.backpack),"known curse scroll and actual owned cursed weapon fixture");
+                    // Deterministic physical shared resources in two distinct actor cells.
+                    for(int i=0;i<2;i++){
+                        int at=run.party.heroes()[i].pos;
+                        run.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.Gold(17+i),at);
+                        run.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.keys.WornKey(1),at);
+                        run.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmberSeal(),at);
+                    }
                     server.serve(run);
                 }
             }catch(Throwable t){failure.set(t);server.close();}
@@ -149,6 +202,8 @@ public final class CoopNativeNetworkSmoke {
             for(JsonValue i:b.f().get("inventory"))check(!handles.contains(i.getInt("handle")),"no foreign inventory handles");
             check(!a.f().toString().contains(token0)&&!b.f().toString().contains(token1),"credentials not in snapshots");
 
+            exactSharedPickup(a,b);
+            await(()->stable(aa,bb),a,b);
             Remote due=a.f().getInt("dueSlot")==0?a:b,other=due==a?b:a;
             int slot=due.client.slot(),actor=player(due.f(),slot).getInt("id");
             long rev=due.f().getLong("revision");

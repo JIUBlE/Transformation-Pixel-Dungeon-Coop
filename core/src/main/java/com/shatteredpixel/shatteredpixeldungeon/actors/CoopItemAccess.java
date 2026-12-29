@@ -16,6 +16,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmberSeal;
 
 import java.util.IdentityHashMap;
 
@@ -60,6 +63,17 @@ final class CoopItemAccess {
         }
         return heap.peek();
     }
+    /** First collectible candidate per already disclosed shared resource.
+     * Unlike the top-only ordinary handle, these preserve explicit shared
+     * resource identity even when a different item is rendered on top. */
+    static Item sharedGroundItem(Heap heap,Kind kind){
+        if(heap==null||heap.type!=Heap.Type.HEAP)return null;
+        for(Item item:heap.items)if(item.quantity()>0&&(
+                kind==Kind.PICKUP_ASH&&item instanceof SoulEmberSeal
+                ||kind==Kind.PICKUP_GOLD&&item.getClass()==Gold.class
+                ||kind==Kind.PICKUP_KEY&&CoopParty.supportedKey(item)))return item;
+        return null;
+    }
     void refresh(CoopParty party,Level floor) {
         IdentityHashMap<Item,Entry> entries=new IdentityHashMap<>();
         for(int slot=0;slot<2;slot++){
@@ -68,7 +82,14 @@ final class CoopItemAccess {
         }
         for(Heap heap:floor.heaps.valueList()){
             // Do not publish or keep handles for contents of closed/sale containers.
-            if(heap.type==Heap.Type.HEAP&&floor.heroFOV[heap.pos])observe(entries,selectedGroundItem(heap),heap.pos,false);
+            if(heap.type==Heap.Type.HEAP&&floor.heroFOV[heap.pos]){
+                Item top=selectedGroundItem(heap);
+                observe(entries,top,heap.pos,false);
+                for(Kind kind:new Kind[]{Kind.PICKUP_ASH,Kind.PICKUP_GOLD,Kind.PICKUP_KEY}){
+                    Item shared=sharedGroundItem(heap,kind);
+                    if(shared!=top)observe(entries,shared,heap.pos,false);
+                }
+            }
         }
         current=entries;
     }

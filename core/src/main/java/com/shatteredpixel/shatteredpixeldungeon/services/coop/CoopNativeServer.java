@@ -312,7 +312,7 @@ public final class CoopNativeServer implements AutoCloseable {
             boolean queued=false;
             if(!frozen){
                 CoopWorldJournal.Frame frame=room.driver.journal().snapshot(p.slot);
-                queued=frame.stream.equals(stream)&&(kind!=CoopActorInputs.Kind.FINISH_RUN||room.party.canVoteFinish(p.slot))
+                queued=frame.stream.equals(stream)&&(!kind.sharedPickup()||cell>0)&&(kind!=CoopActorInputs.Kind.FINISH_RUN||room.party.canVoteFinish(p.slot))
                         &&(kind!=CoopActorInputs.Kind.START_ASCENT||room.party.canVoteAscent(p.slot,cell))
                         &&room.party.inputs().submit(p.slot,sequence,epoch,kind,cell,amount);
             }

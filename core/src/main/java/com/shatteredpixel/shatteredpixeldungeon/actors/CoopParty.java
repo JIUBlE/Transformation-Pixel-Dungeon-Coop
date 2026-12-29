@@ -1047,17 +1047,14 @@ public final class CoopParty implements AutoCloseable {
                 || item.getClass() == CrystalKey.class || item.getClass() == GoldenKey.class;
     }
 
-    private Item pickupCandidate(Hero h, Kind kind) {
+    private Item pickupCandidate(Hero h, Kind kind,int handle) {
         if (!canTrade(h)) return null;
         Heap heap = floor.heaps.get(h.pos);
-        if (heap == null || heap.type != Heap.Type.HEAP) return null;
-        for (Item item : heap.items) {
-            if (item.quantity() <= 0) continue;
-            if (kind == Kind.PICKUP_KEY && supportedKey(item)) return item;
-            if (kind == Kind.PICKUP_GOLD && item.getClass() == Gold.class
-                    && (long) Dungeon.gold + item.quantity() <= Integer.MAX_VALUE) return item;
-        }
-        return null;
+        Item item=CoopItemAccess.sharedGroundItem(heap,kind);
+        if(item==null||kind==Kind.PICKUP_GOLD&&(long)Dungeon.gold+item.quantity()>Integer.MAX_VALUE)return null;
+        // Legacy direct authority fixtures may use -1; real socket clients
+        // must supply a positive current handle (server validates that).
+        return handle==-1||handle>0&&itemAccess.groundHandle(item,h.pos)==handle?item:null;
     }
 
     private Key keyForLock(int cell) {
@@ -1163,7 +1160,7 @@ public final class CoopParty implements AutoCloseable {
                     &&floor.traps.get(h.pos)==null&&(at==null||at.type==Heap.Type.HEAP)
                     &&itemAccess.dropCandidate(h,slotOf(h),cell,quantity)!=null;
         }
-        if (kind == Kind.PICKUP_GOLD || kind == Kind.PICKUP_KEY) return pickupCandidate(h, kind) != null;
+        if(kind.sharedPickup())return quantity==0&&pickupCandidate(h,kind,cell)!=null;
         if (kind != Kind.UNLOCK || cell < 0 || cell >= floor.length()
                 || h.fieldOfView == null || !h.fieldOfView[cell] || !floor.adjacent(h.pos, cell)) return false;
         Key key = keyForLock(cell);
@@ -1239,9 +1236,10 @@ public final class CoopParty implements AutoCloseable {
         if (kind==Kind.DROP_ITEM) return itemAccess.drop(h,itemAccess.dropCandidate(h,slotOf(h),cell,quantity),quantity);
         if (kind == Kind.UNLOCK) return h.finishCoopUnlock(cell);
         Heap heap = floor.heaps.get(h.pos);
-        Item item = pickupCandidate(h, kind);
+        if(kind==Kind.PICKUP_ASH)return pickupAsh(h,cell);
+        Item item = pickupCandidate(h, kind,cell);
         if (item == null || !item.doPickUp(h, h.pos)) return false;
-        heap.remove(item);
+        heap.remove(item);itemAccess.invalidate(item);
         return true;
     }
 
@@ -1258,27 +1256,17 @@ public final class CoopParty implements AutoCloseable {
         return itemAccess.pickup(h,floor,item);
     }
 
-    public boolean canPickupAsh(Hero buyer) {
-        if (!canTrade(buyer)) return false;
-        Heap heap = floor.heaps.get(buyer.pos);
-        if (heap == null || heap.type != Heap.Type.HEAP) return false;
-        for (Item item : heap.items) if (item instanceof SoulEmberSeal && item.quantity() > 0) return true;
-        return false;
-    }
-    public boolean pickupAsh(Hero buyer) {
-        if (!Actor.isCurrentActor(buyer) || !canPickupAsh(buyer)) return false;
-        Heap heap = floor.heaps.get(buyer.pos);
-        for (java.util.Iterator<Item> it = heap.items.iterator(); it.hasNext();) {
-            Item item = it.next();
-            if (!(item instanceof SoulEmberSeal) || item.quantity() <= 0) continue;
-            ledger.collect(item.quantity());
-            it.remove();
-            if (heap.items.isEmpty()) heap.destroy();
-            else if (heap.sprite != null) heap.sprite.view(heap).place(heap.pos);
-            buyer.spendFixedActionTime(1);
-            return true;
-        }
-        return false;
+    public boolean canPickupAsh(Hero buyer) {return pickupCandidate(buyer,Kind.PICKUP_ASH,-1)!=null;}
+    public boolean pickupAsh(Hero buyer) {return pickupAsh(buyer,-1);}
+    private boolean pickupAsh(Hero buyer,int handle){
+        if(!Actor.isCurrentActor(buyer))return false;
+        Item item=pickupCandidate(buyer,Kind.PICKUP_ASH,handle);
+        if(item==null)return false;
+        Heap heap=floor.heaps.get(buyer.pos);
+        ledger.collect(item.quantity());
+        heap.remove(item);itemAccess.invalidate(item);
+        buyer.spendFixedActionTime(1);
+        return true;
     }
 
     private int recallCell(Hero buyer, Shopkeeper shop) {
