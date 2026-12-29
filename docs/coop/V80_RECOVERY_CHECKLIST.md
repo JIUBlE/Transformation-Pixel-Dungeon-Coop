@@ -6,7 +6,7 @@
 
 本文件为执行器断线时的只读源码审计及恢复计划，不是生产改动、构建证明、可玩声明或部署授权。v80 四个本地工作树尚未统一提交，必须在环境恢复后先检查文件、Git 状态与日志，不能用本文替换遗失或不完整的代码。不要用公开仓库保存服务器凭据。未接触 VPS、现有游戏服务、自动交易程序。
 
-- v79 两个运行 52600378857 与 52600366862 的九类正式 Gradle 回归任务（economy、classes-and-missile、princess-admission、late-game、friar-admission、wands、early-bosses、coop-items-and-economy、core-and-persistence）已报告 success；对应候选构建仍进行中。52600358077 的 candidate-build success，scroll 正在执行。以 Actions 最终结果为准。
+- v79 两个运行 52600378857 与 52600366862 的九类正式 Gradle 回归任务（economy、classes-and-missile、princess-admission、late-game、friar-admission、wands、early-bosses、coop-items-and-economy、core-and-persistence）已报告 success；两条候选构建及 52600358077 的 candidate-build/scroll 也均最终 success。编译 debug APK、独立 Java 权威、桌面、打包服务器探针、真实两桌面 GL、受控完整生成地牢/终局 TCP/返程、竖屏 HUD/个人头顶血条/快捷栏、救援/观战/第6层商人召回、跟随、友伤、炼金、盗窃及独立 JVM 单机读档均有 CI 成功记录。自然 D1–D3 旅程、可选 D11 压力测试显示 skipped，未进行 Android 真机验证；不能把这些标记为已完成。以 Actions 实际步骤为准。
 - v80 本地 Routine/HoneyComb 相关五个生产文件 Java8 target 编译通过；完整测试写入命令中断，必须检查是否已实际写入并重编运行。未证明正式双席行为。
 - v80 Bomb/Chaos 工作树：修改的 10 个生产文件编译通过，尚无双席真实运行、存档、TCP。
 - v80 MAGIC 投掷：生产文件编译及 seat0 Actor 定向测试通过；seat1、跨 JVM 和 TCP 未完成。
