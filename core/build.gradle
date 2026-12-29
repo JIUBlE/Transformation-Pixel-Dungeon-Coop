@@ -2930,3 +2930,30 @@ tasks.register('runCoopDamageGearSmoke') {
 
 // Include the isolated native repair diagnostic when the full rogue-tool suite runs.
 tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopDamageGearSmoke') }
+
+/** Isolated native Ninja SmokeScreen/StenchGas diagnostics, with production gate closed. */
+tasks.register('runCoopNinjaCloudSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            ['gas','gas-empty','clouds','clouds-ff','unsupported'].each { scenario ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$CoopNinjaThrowSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, (scenario.startsWith('clouds')?'0':'2'), scenario, 'knife'
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$CoopNinjaCloudNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopNinjaCloudSmoke') }

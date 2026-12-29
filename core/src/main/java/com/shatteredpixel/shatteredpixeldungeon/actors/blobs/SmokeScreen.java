@@ -21,11 +21,16 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors.blobs;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 
-public class SmokeScreen extends Blob {
+public class SmokeScreen extends OwnedCloud {
+    /** Same native diffusion and concealment; retain proven cast ownership. */
+    public static SmokeScreen seedFromCast(int cell,int amount,Hero caster){
+        return seedOwned(cell,amount,SmokeScreen.class,caster);
+    }
 	
 	@Override
 	public void use( BlobEmitter emitter ) {
