@@ -27,6 +27,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.watabou.utils.PathFinder;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.MeditationEncounter;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -123,6 +126,9 @@ public class Chasm implements Hero.Doom {
 	}
 	
 	public static void heroFall( int pos ) {
+        // This legacy entry point cannot identify a secondary seat. A party
+        // uses either its unanimous native migration or coopForcedChasm.
+        if(CoopParty.active()!=null){jumpConfirmed=false;return;}
 		if ((Dungeon.depth == 0 && Dungeon.branch == 0) || WhaleChallengeRun.protectsHero(Dungeon.hero)) {
 			jumpConfirmed = false;
 			GLog.w(Messages.get(PitfallTrap.class, "no_pit"));
@@ -173,6 +179,57 @@ public class Chasm implements Hero.Doom {
         if(party==null||!party.contains(hero)||party.incapacitated(hero))
             throw new IllegalStateException("Expected active cooperative trap victim");
         land(hero,false,false);
+    }
+
+    /**
+     * A forced arrival on a real chasm must never invoke the solo transition,
+     * or leave a live non-flying seat stranded on invalid ground. Resolve the
+     * original landing consequences on the same floor. Prefer a known safe
+     * take-off/knockback bank, otherwise search the connected chasm's shore.
+     */
+    public static void coopForcedChasm(Hero hero,int preferred){
+        CoopParty party=CoopParty.active();Level level=Dungeon.level;
+        if(party==null||!party.contains(hero)||party.incapacitated(hero)||hero.flying
+                ||!level.insideMap(hero.pos)||!level.pit[hero.pos])return;
+        int origin=hero.pos;
+        int bank=coopBank(level,hero,preferred)?preferred:nearbyBank(level,hero);
+        if(bank<0){
+            // An isolated, fully occupied or sealed chasm has no legal
+            // landing. Use the established invalid-cell LOST rule instead
+            // of relocating a teammate or creating a duplicate occupant.
+            party.defeat(hero);
+        }else{
+            hero.pos=bank;
+            party.onMove(hero,origin);
+            hero.interrupt();
+            land(hero,false,false);
+        }
+        party.refreshVision();
+    }
+
+    private static boolean coopBank(Level level,Hero hero,int cell){
+        if(!level.insideMap(cell)||!level.passable[cell]||level.pit[cell]||level.solid[cell]
+                ||level.traps.get(cell)!=null||level.getTransition(cell)!=null)return false;
+        Char occupied=Actor.findChar(cell);
+        return occupied==null||occupied==hero;
+    }
+
+    private static int nearbyBank(Level level,Hero hero){
+        // Traverse the connected pit, never walls or unrelated rooms.
+        int[] queue=new int[level.length()];
+        boolean[] seen=new boolean[level.length()];
+        int front=0,back=0;queue[back++]=hero.pos;seen[hero.pos]=true;
+        while(front<back){
+            int cell=queue[front++];
+            for(int offset:PathFinder.NEIGHBOURS8){
+                int n=cell+offset;
+                if(!level.insideMap(n)||seen[n])continue;
+                seen[n]=true;
+                if(coopBank(level,hero,n))return n;
+                if(level.pit[n]&&!level.solid[n])queue[back++]=n;
+            }
+        }
+        return -1;
     }
 
     private static void land(Hero hero,boolean visual,boolean occupy){

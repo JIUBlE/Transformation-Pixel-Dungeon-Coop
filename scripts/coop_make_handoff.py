@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create an offline SOURCE + BUILD candidate handoff, never a deployment package.
+"""Create an offline SOURCE-INPUT or verified SOURCE + BUILD candidate, never a deployment package.
 
 A green automated report is necessary but not sufficient for release. This tool
 has no option to promote a candidate, access SSH, or authorize deployment.
@@ -7,6 +7,7 @@ has no option to promote a candidate, access SSH, or authorize deployment.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -18,6 +19,9 @@ import tempfile
 import zipfile
 
 from coop_build_verify import ROOT, digest, verify_archive, one
+from coop_portable_handoff import (PROVENANCE_NAME, PORTABLE_NAME, PORTABLE_DOC, PLAN_NAME,
+                                   CONFIG_NAME, UNIT_NAME, PREFLIGHT_NAME, SOURCE_INPUT_NAME, verify_provenance,
+                                   verify_source_archive, verify_package)
 
 ARTIFACTS = {
     "android-debug": ".apk",
@@ -29,6 +33,8 @@ REQUIRED_STEPS = {
     "native-gameplay", "native-network", "native-d20-to-d24", "native-late-game",
     "build-artifacts", "standalone-native-probe", "graphical-runtime-classpath",
     "two-real-desktop-clients", "assisted-full-dungeon", "native-solo-graphical-save",
+    "native-friendly-fire-seat0", "native-friendly-fire-seat1", "native-alchemy-seat0",
+    "native-alchemy-seat1", "native-alchemy-toolkit0", "native-alchemy-toolkit1",
 }
 DOCS = (
     "START_HERE.md", "AGENT_PROMPT.md", "LOCAL_BUILD_HANDOFF.md",
@@ -38,6 +44,8 @@ CI_CHECKS = {
     "economy", "late-game", "full-regressions", "privacy", "build-artifacts",
     "standalone-native-probe", "graphical-runtime-classpath",
     "two-real-desktop-clients", "assisted-full-dungeon", "native-solo-graphical-save",
+    "native-friendly-fire-seat0", "native-friendly-fire-seat1", "native-alchemy-seat0",
+    "native-alchemy-seat1", "native-alchemy-toolkit0", "native-alchemy-toolkit1",
 }
 SHA = re.compile(r"[a-f0-9]{40}")
 HASH = re.compile(r"[a-f0-9]{64}")
@@ -98,11 +106,12 @@ def check_report(report: dict, commit: str, tree: str, directory: Path,
     return result
 
 
-def source_snapshot(commit: str, destination: Path) -> None:
+def source_snapshot(commit: str, destination: Path) -> dict:
     # Include tracked source only, not local Git config, room files, log files,
     # ignored files, credentials, or unrelated branches. No old Git history.
     rows = git("ls-tree", "-r", "--full-tree", "-z", commit).split(b"\0")
     expected = set()
+    entries = []
     for row in rows:
         if not row:
             continue
@@ -114,6 +123,8 @@ def source_snapshot(commit: str, destination: Path) -> None:
         if p.is_absolute() or ".." in p.parts or "\\" in path:
             raise ValueError("Unsafe source entry")
         expected.add("tpd-source/" + path)
+        mode, _, blob = meta.decode("ascii").split()
+        entries.append({"path": path, "mode": mode, "blob": blob})
     if not expected:
         raise ValueError("Empty source tree")
     subprocess.run(["git", "archive", "--format=zip", "--prefix=tpd-source/",
@@ -122,6 +133,12 @@ def source_snapshot(commit: str, destination: Path) -> None:
         regular = [i.filename for i in z.infolist() if not i.is_dir()]
         if len(regular) != len(set(regular)) or set(regular) != expected or z.testzip() is not None:
             raise ValueError("Source archive does not match the complete pinned Git tree")
+    provenance = {"schema": 1, "commit": commit, "tree": git("rev-parse", commit+"^{tree}").decode().strip(),
+                  "commitObject": base64.b64encode(git("cat-file", "commit", commit)).decode("ascii"),
+                  "files": entries}
+    verify_provenance(provenance, commit)
+    verify_source_archive(destination, provenance, commit)
+    return provenance
 
 
 def safe_report(report: dict, commit: str, tree: str) -> dict:
@@ -147,26 +164,43 @@ def sha_bytes(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
-def write_candidate(destination: Path, commit: str, tree: str, report: dict,
-                    files: dict[str, Path], snapshot: Path, docs: dict[str, bytes]) -> None:
-    readme = (
-        "蜕变地牢双人联机 MOD —— 本地构建候选，不是正式版\n"
+def write_candidate(destination: Path, commit: str, tree: str, report: dict | None,
+                    files: dict[str, Path], snapshot: Path, docs: dict[str, bytes],
+                    provenance: dict, portable: dict[str, bytes]) -> None:
+    source_only = report is None
+    if source_only and files:
+        raise ValueError("SOURCE-INPUT cannot contain any prebuilt binaries")
+    package_type = "source-input" if source_only else "tested-candidate"
+    readme = (("蜕变地牢双人联机 MOD —— SOURCE-INPUT：仅源码，尚未构建、未验收，没有 APK 或服务端二进制\n"
+               if source_only else "蜕变地牢双人联机 MOD —— 本地构建候选，不是正式版\n") +
+
         "固定 Git 提交: " + commit + "\n"
-        "源码: source.zip（完整固定提交的跟踪文件，可离线解压编译；不含 Git 历史）。\n"
+        "源码: source.zip（完整固定提交的跟踪文件；无 Git 历史）。\n"
+        "离线重建: 先通过外部可信 SHA-256 校验整包；解出 coop_portable_handoff.py，"
+        "参照 agent/LOCAL_BUILD_HANDOFF.md 验证原始提交、Git 树和每个文件后自动本地构建。\n"
         "在线复现: git clone https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop.git tpd-coop\n"
         "随后 git -C tpd-coop switch --detach " + commit + "\n"
         "在干净检出中运行 python scripts/coop_build_verify.py --commit " + commit + " --graphics\n"
         "阅读 agent/AGENT_PROMPT.md 和 agent/ACCEPTANCE_MATRIX.md。\n"
-        "本包仅供本地测试。已有自动回归和真实 D1 图形窗口不等于完整通关。\n"
+        "本包仅供本地测试。受控原版功能链与自然无辅助压力测试独立；Android 实机及剩余功能仍须验收。\n"
         "禁止登录 VPS、部署公网、自动生成正式连接凭据或声称发布完成。\n"
         "不含私有 VPS 配置、房间存档、完整构建日志、TLS 私钥或席位密钥。\n"
         "MANIFEST.json 中的 SHA-256 检查包内文件完整性；它不是发布签名。\n"
     ).encode("utf-8")
     payload: dict[str, Path | bytes] = {
         "START_HERE.txt": readme, "source.zip": snapshot,
-        "build-report.json": (json.dumps(safe_report(report, commit, tree),
-                                      ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+        PROVENANCE_NAME: (json.dumps(provenance, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
     }
+    if source_only:
+        payload[SOURCE_INPUT_NAME] = (json.dumps({
+            "schema": 1, "commit": commit, "tree": tree,
+            "status": "source-input-not-built", "releaseReady": False,
+            "deploymentAllowed": False,
+            "buildPerformed": False, "artifacts": []
+        }, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    else:
+        payload["build-report.json"] = (json.dumps(safe_report(report, commit, tree),
+                                                  ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     for kind in sorted(files):
         p = files[kind]
         payload["artifacts/" + p.name] = p
@@ -174,9 +208,12 @@ def write_candidate(destination: Path, commit: str, tree: str, report: dict,
         if name not in DOCS:
             raise ValueError("Unexpected public document")
         payload["agent/" + name] = contents
+    if set(portable) != {PORTABLE_NAME, PLAN_NAME, CONFIG_NAME, UNIT_NAME, PREFLIGHT_NAME}:
+        raise ValueError("Portable handoff tools not complete")
+    payload.update(portable)
     manifest = {
         "schema": 1, "commit": commit, "tree": tree,
-        "releaseReady": False, "deploymentAllowed": False,
+        "packageType": package_type, "releaseReady": False, "deploymentAllowed": False,
         "files": [{"path": name, "bytes": value.stat().st_size if isinstance(value, Path) else len(value),
                    "sha256": digest(value) if isinstance(value, Path) else sha_bytes(value)}
                   for name, value in sorted(payload.items())],
@@ -184,7 +221,7 @@ def write_candidate(destination: Path, commit: str, tree: str, report: dict,
     binary_rows = {r["path"]: (r["bytes"], r["sha256"]) for r in manifest["files"]
                    if r["path"].startswith("artifacts/")}
     if binary_rows != {"artifacts/" + a["filename"]: (a["bytes"], a["sha256"])
-                       for a in report["artifacts"]}:
+                       for a in ([] if source_only else report["artifacts"])}:
         raise ValueError("Candidate binaries changed since the build report")
     with zipfile.ZipFile(destination, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
         for name, value in sorted(payload.items()):
@@ -206,6 +243,7 @@ def write_candidate(destination: Path, commit: str, tree: str, report: dict,
                     h.update(chunk)
             if archive.getinfo(row["path"]).file_size != row["bytes"] or h.hexdigest() != row["sha256"]:
                 raise ValueError("Handoff verification failed: " + row["path"])
+        verify_package(archive, commit)
 
 
 def make_candidate(commit: str, report_path: Path, destination: Path | None) -> Path:
@@ -265,7 +303,7 @@ def make_ci_candidate(commit: str, destination: Path | None) -> Path:
                              destination or directory / f"TPD-coop-CANDIDATE-{commit[:12]}.zip")
 
 
-def publish_candidate(commit: str, tree: str, report: dict,
+def publish_candidate(commit: str, tree: str, report: dict | None,
                       files: dict[str, Path], destination: Path) -> Path:
     subprocess.run([sys.executable, str(ROOT / "scripts" / "privacy_guard.py"),
                     "--revision", commit], cwd=ROOT, check=True)
@@ -275,10 +313,15 @@ def publish_candidate(commit: str, tree: str, report: dict,
     with tempfile.TemporaryDirectory(prefix=".tpd-handoff-", dir=out.parent) as temp:
         tempdir = Path(temp)
         snapshot = tempdir / "source.zip"
-        source_snapshot(commit, snapshot)
+        provenance = source_snapshot(commit, snapshot)
         docs = {name: git("show", commit + ":docs/coop/" + name) for name in DOCS}
         package = tempdir / "candidate.zip"
-        write_candidate(package, commit, tree, report, files, snapshot, docs)
+        portable = {PORTABLE_NAME: git("show", commit + ":scripts/" + PORTABLE_NAME),
+                    PLAN_NAME: git("show", commit + ":scripts/coop_deployment_plan.py"),
+                    CONFIG_NAME: git("show", commit + ":ops/private-deployment.example.json"),
+                    UNIT_NAME: git("show", commit + ":ops/tpd-coop-native.service"),
+                    PREFLIGHT_NAME: git("show", commit + ":ops/tpd-coop-native-preflight.sh")}
+        write_candidate(package, commit, tree, report, files, snapshot, docs, provenance, portable)
         # The source tree should not have changed. Creating an untracked
         # temporary directory inside the repository would fail this test, so
         # use the ignored build output path (default) or an external directory.
@@ -289,18 +332,36 @@ def publish_candidate(commit: str, tree: str, report: dict,
     return out
 
 
+def make_source_input(commit: str, destination: Path | None) -> Path:
+    """Source preparation only. No report, artifact, or fabricated build evidence."""
+    tree = require_checkout(commit)
+    directory = ROOT / "build" / "coop-handoff" / ("source-" + commit[:12])
+    directory.mkdir(parents=True, exist_ok=True)
+    output = destination or directory / f"TPD-coop-SOURCE-INPUT-{commit[:12]}.zip"
+    # Preserve the visible distinction even if a custom filename is requested.
+    if "SOURCE-INPUT" not in output.name:
+        raise ValueError("Source preparation ZIP filename must visibly include SOURCE-INPUT")
+    return publish_candidate(commit, tree, None, {}, output)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", required=True)
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--report", type=Path)
     modes.add_argument("--ci-candidate", action="store_true")
+    modes.add_argument("--source-input", action="store_true", help="Only exact source and handoff tools; no build result")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     try:
-        p = (make_ci_candidate(args.commit, args.output) if args.ci_candidate
-             else make_candidate(args.commit, args.report, args.output))
-        print(f"Candidate: {p}\nSHA-256: {digest(p)}\nNOT RELEASE READY; NO DEPLOYMENT.")
+        if args.source_input:
+            p = make_source_input(args.commit, args.output)
+            label = "SOURCE-INPUT (not built; no artifacts)"
+        else:
+            p = (make_ci_candidate(args.commit, args.output) if args.ci_candidate
+                 else make_candidate(args.commit, args.report, args.output))
+            label = "Candidate (automated checks only)"
+        print(f"{label}: {p}\nSHA-256: {digest(p)}\nNOT RELEASE READY; NO DEPLOYMENT.")
         return 0
     except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError, zipfile.BadZipFile) as exc:
         print(f"Candidate packaging stopped: {exc}", file=sys.stderr)

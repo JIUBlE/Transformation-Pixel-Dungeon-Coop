@@ -1893,6 +1893,11 @@ public abstract class Level implements Bundlable {
 	}
 
 	private void occupyCell(Char ch,boolean hardSummonPress) {
+        CoopParty room=CoopParty.active();
+        if(room!=null&&ch instanceof Hero&&room.contains(ch)&&!ch.flying&&insideMap(ch.pos)&&pit[ch.pos]){
+            Chasm.coopForcedChasm((Hero)ch,-1);
+            return;
+        }
 		com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SwampEntanglement.sync(ch, this);
 		claimHuntressBossPlant(ch);
 		BlacksmithWebAnchor.trample(ch);

@@ -31,7 +31,7 @@ python scripts/coop_build_verify.py --commit <同一个完整公开提交SHA> --
 
 脚本拒绝非固定提交、非干净工作区；执行强制编码校验、JUnit、原版核心救援/经济/战斗/角色/持久化场景、双 TCP/TLS 测试、Android debug、桌面 debug、独立 Java 服务端 ZIP 构建。独立 ZIP 还会解压至临时目录、启动回环随机端口、用两个客户端完成真实房间握手。输出在 `build/coop-handoff/<提交>-<时间>/`，包含原始日志、APK、JAR、Java 服务端 ZIP、SHA-256 与 `build-report.json`。
 
-`--graphics` 可在本地有图形桌面的环境中额外打开两个真实联机窗口、执行连续 D1→D3 自然跨层图形回归及两个顺序独立的原版单机存档测试 JVM；Linux 无桌面时由本地 agent 提供 Xvfb，仍需人工完整两人通关和 Android 实机。只做无图形构建时可省略此选项。
+`--graphics` 可在本地有图形桌面的环境中额外打开两个真实联机窗口、执行两席友伤及原版炼金/便携工具图形回归与两个顺序独立的原版单机存档测试 JVM；Linux 无桌面时由本地 agent 提供 Xvfb，仍需 Android 实机与未覆盖的完整功能验收；自然无辅助压力测试不是发布硬门槛。只做无图形构建时可省略此选项。
 
 脚本不会登录服务器，也不会从构建成功推断游戏完整可玩；报告固定标记 `releaseReady=false`、`deploymentAllowed=false`，等待人工真实双机、单机兼容及完整玩法验收。一旦有失败立即停止，不跳过检查。经确认的最终正式发布包仍应在完整验收后另外生成。若需要本地测试候选的无秘密离线交接包，在上述带 `--graphics` 的构建报告全部通过后执行：
 
@@ -93,6 +93,57 @@ adb -s <设备B序列号> reverse tcp:27182 tcp:27182
 
 你负责蜕变地牢双人 MOD 的本地构建与双客户端集成测试。先读 LOCAL_BUILD_HANDOFF.md、docs/coop/NATIVE_PROTOCOL.md 和 ORIGINAL_ENGINE_PORT.md。从公开 fork 检出明确给定的 40 位提交 SHA 到干净独立工作副本；不要覆盖原版或用户其他工作。运行 python scripts/coop_build_verify.py --commit <固定公开提交 SHA>，不得绕过编码或测试。利用随机席位 token、127.0.0.1:27182 的 Java 权威房间与 ADB reverse 或独立桌面进程验证真实双客户端。记录实际测试结果和失败信息、APK/校验值，并回传源码修改（如必要）。不要接触、登录、配置或部署 VPS；不读取任何现有交易程序或其他游戏服务器的凭证，不使用 VPS root 密码，不创建 NAT 转发。不能把旧试炼、编译成功或夹具测试当成完整原版联机通关。
 
+### 仅源码输入包（SOURCE-INPUT，必须由本地 agent 构建）
+
+如果当前提交未取得实际构建产物，可以在干净、固定 Git 检出中运行：
+
+```text
+python scripts/coop_make_handoff.py --commit <固定完整SHA> --source-input
+```
+
+生成 `TPD-coop-SOURCE-INPUT-<SHA前12位>.zip`，输出目录为 `build/coop-handoff/source-<SHA前12位>/`。包内只有精确源码、校验清单、部署计划模板和本地构建入口；`SOURCE_INPUT.json` 明确标为 `source-input-not-built`、`buildPerformed=false`、`releaseReady=false`、`deploymentAllowed=false`。没有 APK、桌面 JAR、服务器二进制、旧版混装制品或任何构建成功收据。不得用作发布包。交给本地 agent 与可信整包 SHA-256，它用下节相同启动器的 `--build` 入口完成实际编译、测试、制品生成。若失败只返回真实失败报告。不会登录 VPS。
+
 ### CI 离线候选（不用先在本地重新构建即可进行本机测试）
 
-绿色的统一 Actions 工作流会尝试生成名为 `local-test-handoff-CANDIDATE-<完整SHA>` 的 artifact。外层由 GitHub Actions 打包，内有 `TPD-coop-CANDIDATE-<SHA前12位>.zip` 与 `SHA256SUMS.txt`。CI 收据使用 schema 2，记录实际 CI run ID 和十项检查结果；它不是 schema 1 的本地构建报告，也不是发布证明。请核对固定 SHA、该工作流完整成功及包内 MANIFEST，并逐项落实实机和完整通关验收。不要将公开候选与用户私密服务器配置合并上传。
+绿色的统一 Actions 工作流会尝试生成名为 `local-test-handoff-CANDIDATE-<完整SHA>` 的 artifact。外层由 GitHub Actions 打包，内有 `TPD-coop-CANDIDATE-<SHA前12位>.zip` 与 `SHA256SUMS.txt`。CI 收据使用 schema 2，记录实际 CI run ID 和十六项检查结果；它不是 schema 1 的本地构建报告，也不是发布证明。请核对固定 SHA、该工作流完整成功及包内 MANIFEST，并逐项落实 Android 实机和完整受控功能验收。不要将公开候选与用户私密服务器配置合并上传。
+
+## 从完整候选压缩包直接启动（不需要 Git 历史）
+
+新候选包与仅源码输入包另含 `SOURCE_PROVENANCE.json`、`coop_portable_handoff.py` 与私有部署计划模板。先通过可信交付渠道得到固定 40 位 SHA **和整个 ZIP 的 SHA-256**。在解压、执行包内程序之前用本机 `Get-FileHash -Algorithm SHA256`（Windows）或 `sha256sum`（Linux）核对整个 ZIP；包内自带哈希并非外部信任依据。只解出顶层的 `coop_portable_handoff.py`，将其与候选 ZIP 放在同一临时目录。不要让陌生包替你运行任意程序。
+
+使用 Python 3.10+、JDK 17、Android SDK 平台 33/build-tools 33.0.1、Gradle 8.13 缓存或可访问依赖仓库的网络，以及真实桌面或 Linux Xvfb：
+
+```text
+python coop_portable_handoff.py --package <实际CANDIDATE或SOURCE-INPUT压缩包> --sha256 <外部可信ZIP哈希> --commit <完整40位公开SHA> --output <全新工作目录> --build
+```
+
+不带 `--build` 则仅校验和安全解包。程序逐文件核对候选、原始 Git commit 对象、递归 Git 树、源文件 Git blob ID 和可执行位；拒绝路径穿越、符号链接、不一致哈希及覆盖旧目录。它不会伪造 Git 仓库、将移动分支伪装为固定提交或访问 VPS。生成目录含 `tpd-source/`、中文说明及私有部署模板；只有实际构建成功的 CANDIDATE 包才有三个已验证候选制品。启动器发现缺失 JDK/Android SDK/桌面环境会先报告需要准备什么，不安装系统软件。压缩包含完整源文件与 Gradle wrapper，但**不含**所有第三方依赖缓存或系统工具。离线重建需本机已有相应工具与全部依赖缓存。已有制品可以不重建作本地试测。
+
+如工具环境刚配置完成，需要继续在刚解出的全新源码快照中构建，运行：
+
+```text
+python scripts/coop_build_verify.py --commit <同一完整SHA> --snapshot-provenance ../SOURCE_PROVENANCE.json --graphics
+```
+
+启动器与离线构建脚本均保留实际提交身份；不需要创建新的 Git 历史。若上一次本地构建留下生成文件或失败，重新解到新的目录，不清理用户已有项目。Linux 无桌面时用 `xvfb-run -a` 包裹命令。脚本执行完整受控权威功能链以及真实两桌面回归，不要求测试助手无辅助通关；自然无辅助压力测试与 Android 实机、剩余功能验收分别记录。候选报告仍固定为非发布、未授权部署，需要最终验收证据。
+
+## 给本地 Agent 的私有部署准备入口（候选阶段只生成计划）
+
+在独立于 Git 与整个候选包的私有目录（Linux 权限 0700）复制 `agent/private-deployment.example.json`，改为自己的私有配置 JSON（权限 0600）；Windows 需本机 ACL 限制为当前用户。让用户安全确认 SSH 的公网 IP/域名及映射端口、授权用户名，以及游戏 NAT 的公网域名/IP 与 TCP 外部端口，游戏内部端口固定 27182。SSH 对应内部 22，两个外部端口不可猜测。SSH 私钥由用户管理；`sshIdentityFile` 只接受本机私钥文件路径或 null（已有 SSH agent 或交互认证），不要复制私钥或密码。没有密码配置字段。
+
+```text
+python agent/coop_deployment_plan.py --private-config <私有目录/config.json> --commit <固定SHA> --output <私有目录/plan.json>
+```
+
+脚本只验证并生成私有计划，不会连接任何远端，也不会尝试用户旧密码。计划标记 `deploymentAllowed=false`、`releaseReady=false`，即使你填了正确的地址也不自动获得部署授权。请以独立可信渠道核对 SSH host key；在最终验收和用户明确授权之后，另一位部署 agent 才能使用计划中的 SSH 参数，将 `agent/tpd-coop-native-preflight.sh` 作为标准输入执行只读的首次安装检查。该脚本检查专用端口、专用账户/目录/单元名及 CPU、内存、磁盘余量；任何已有专用对象、端口监听或资源不足都需区分升级与冲突，**不能自动覆盖**。仅执行无敏感输出的只读检查，不读取旧游戏服务器/交易程序配置、进程参数或环境。
+
+### 最终授权后本地部署 agent 的隔离执行顺序
+
+1. 固定正式提交与 APK/JAR/Java ZIP 的外部可信哈希，完整通过验收；取得独立部署授权。若尚未获得，不运行下面任何 VPS 命令。
+2. 核对提供商的公网 TCP 映射和 SSH host key；运行只读预检。确认 Java 17 和稳定资源余量，并为现有工作负载保留所需 CPU/RAM/磁盘。遇到冲突、未知对象或缺少运行环境，停止并询问，不自动改防火墙、安装全局软件、重启主机、停止其他服务。
+3. 独立建立 `tpd-coop-native` 无登录非 root 用户、`/opt/tpd-coop-native/releases/<commit>`、`/var/lib/tpd-coop-native/room`、`/etc/tpd-coop-native`，均不复用其他应用。把经过逐文件验证的 Java ZIP 解到新的 staging 目录，拒绝路径穿越和特殊文件，验证哈希和权限后才原子置入 releases。首次启动前独立生成 PKCS#12 证书及两个不同的 32 字节随机席位 token，用权限 0600 的专用秘密环境文件供 systemd 读取；证书密钥只授权专用服务账户，绝不上传公开包、写入命令行或日志。公网上必须 TLS。
+4. 使用候选附带的 `agent/tpd-coop-native.service` 模板并按实测资源收紧预算；核对 systemd 语法和 UID/路径。只安装/启动本专用 unit，不替换旧 Python 试炼单元或用户其他服务。升级要先确认双方退出、完整私有备份房间及配置/证书，保留前版 current；只停止本专用 unit，原子切换 current。失败只恢复本专用 unit 的旧链接及存档，不恢复整机。
+5. 真实公网 TLS 两独立席位测试需由非 VPS 自身的客户端执行；验证可信指纹、两人同步和重连，使用独立测试房间，不能在用户生产存档做破坏性测试。失败停止或回滚本单元。复验现有两项服务未受影响。
+6. 只有所有验收和远端健康检查通过，才生成分别私有的两个连接包：客户端安装包及哈希、固定版本、游戏公网地址与端口、经可信渠道确认的 TLS SHA-256 指纹及到期日、本席位和本席位 token、中文安装连接说明。不要把两个 token 打成一个公开包或包含 SSH 私钥、root 密码、TLS 私钥或旧服务凭据。最终向用户报告成功证据与本 MOD 单元回滚方法。
+
+当前候选不会自动执行第 1–6 步；最终 agent 必须重新核验验收与授权，不能修改候选收据来制造成功。

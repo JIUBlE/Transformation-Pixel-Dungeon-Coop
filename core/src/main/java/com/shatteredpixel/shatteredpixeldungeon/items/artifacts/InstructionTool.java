@@ -8,6 +8,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArtifactRecharge;
@@ -408,9 +409,29 @@ public class InstructionTool extends Artifact {
 
     private static final String SCROLL =   "scroll";
 
+    // Keep the native item-bound recharge actor's identity and exact deadline
+    // when a co-op room is restored. Char's generic buff decoder cannot create
+    // this non-static artifact-bound buff, and a new actor would desync the schedule.
+    private transient Bundle coopRechargeState;
+
+    @Override
+    public void activate(Char ch){
+        if(coopRechargeState!=null){
+            if(passiveBuff!=null)throw new IllegalStateException("Duplicate native recharge actor");
+            passiveBuff=passiveBuff();
+            if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore native recharge actor");
+            passiveBuff.restoreFromBundle(coopRechargeState);
+            coopRechargeState=null;
+        }else super.activate(ch);
+    }
+
     @Override
     public void storeInBundle( Bundle bundle ) {
         super.storeInBundle(bundle);
+        if(CoopParty.active()!=null&&passiveBuff!=null){
+            Bundle recharge=new Bundle();passiveBuff.storeInBundle(recharge);bundle.put("coop_recharge",recharge);
+        }
+        if(CoopParty.active()!=null)bundle.put("coop_tool_cooldown",cooldown);
         bundle.put( SCROLLS, scrolls.toArray(new Class[scrolls.size()]) );
         bundle.put( SCROLL, scroll );
 
@@ -419,6 +440,8 @@ public class InstructionTool extends Artifact {
     @Override
     public void restoreFromBundle( Bundle bundle ) {
         super.restoreFromBundle(bundle);
+        if(bundle.contains("coop_recharge"))coopRechargeState=bundle.getBundle("coop_recharge");
+        if(bundle.contains("coop_tool_cooldown"))cooldown=bundle.getInt("coop_tool_cooldown");
         scrolls.clear();
         if (bundle.contains(SCROLLS) && bundle.getClassArray(SCROLLS) != null) {
             for (Class<?> scroll : bundle.getClassArray(SCROLLS)) {
@@ -532,15 +555,16 @@ public class InstructionTool extends Artifact {
 
         @Override
         public boolean act() {
+            Hero owner=CoopParty.active()==null?hero:target instanceof Hero?(Hero)target:null;
             if (charge < chargeCap && !cursed && target.buff(MagicImmune.class) == null) {
-                if (activeBuff == null && Regeneration.regenOn()) {
+                if (activeBuff == null && owner!=null && Regeneration.regenOn(owner)) {
 
                     float turnsToCharge = 80-4*level();
                     turnsToCharge /= RingOfEnergy.continuousArtifactChargeMultiplier(target);
                     float chargeToGain = (1f / turnsToCharge);
 
-                    if (!isEquipped(hero)){
-                        chargeToGain *= 0.75f* hero.pointsInTalent(Talent.QUICK_TOOL)/3f;
+                    if (!isEquipped(owner)){
+                        chargeToGain *= 0.75f* owner.pointsInTalent(Talent.QUICK_TOOL)/3f;
                     }
 
                     partialCharge += chargeToGain;

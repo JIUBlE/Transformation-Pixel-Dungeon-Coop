@@ -3434,6 +3434,14 @@ public class Hero extends Char {
 
 			if (Dungeon.level.pit[step] && !Dungeon.level.solid[step]
 					&& (!flying || buff(Levitation.class) != null && buff(Levitation.class).detachesWithinDelay(delay))){
+                // The cooperative floor authority owns deliberate pit votes.
+                // Never call the single-player jump confirmation from a
+                // directly queued/redirected native action.
+                CoopParty room=CoopParty.active();
+                if(room!=null&&room.contains(this)){
+                    canSelfTrample=false;
+                    return false;
+                }
 				if (!Chasm.jumpConfirmed && !AgentMinBridgeConfig.ENABLED){
 					Chasm.heroJump(this, step);
 				} else {

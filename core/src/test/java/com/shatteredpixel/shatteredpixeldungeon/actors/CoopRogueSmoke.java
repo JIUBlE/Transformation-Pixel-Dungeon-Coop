@@ -90,4 +90,71 @@ public final class CoopRogueSmoke {
             System.out.println("PASS native rogue slot="+slot+" gear, forged/immune/empty rejection, charge, dual stealth, own melee reveal, recharge");
         }
     }
+
+    /** Explicit future-class equipment fixtures; class entry gates stay closed.
+     * Verifies the actual item-bound actors and personal armor scaling without
+     * claiming that Shuriken Box shooting, drones or slime planting are exposed. */
+    public static final class FutureClassPrerequisites {
+        private static com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact artifact(Hero h,int relative){
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact a=(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact)h.belongings.artifact;
+            check(relative==0?a instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box
+                    :a instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool,"native equipped artifact fixture");
+            return a;
+        }
+        private static Buff recharge(Hero h,int relative){
+            Buff b=relative==0?h.buff(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box.shurikenRecharge.class)
+                    :h.buff(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.toolRecharge.class);
+            check(b!=null&&b.target==h,"item-bound recharge actor attached to actual owner");return b;
+        }
+        static void armor(Hero h,Hero p){
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.SlimeArmor own=new com.shatteredpixel.shatteredpixeldungeon.items.armor.SlimeArmor(),
+                    other=new com.shatteredpixel.shatteredpixeldungeon.items.armor.SlimeArmor();
+            own.identify(false);other.identify(false);
+            check(own.collect(h.belongings.backpack)&&other.collect(p.belongings.backpack),"personal armor fixtures");
+            int a=h.lvl,b=p.lvl;
+            h.lvl=3;p.lvl=15;
+            check(own.level()==1&&other.level()==3,"slime level uses item owner, never global primary");
+            HeroClass cls=h.heroClass;int strength=h.STR;
+            h.heroClass=HeroClass.SLIMEGIRL;h.STR=9;
+            check(own.STRReq(0)==9,"slime armor strength requirement uses the actual slime owner");
+            h.heroClass=cls;h.STR=strength;h.lvl=a;p.lvl=b;
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-class-prereq-"),"0.3.2fix1",1006);
+            if("write".equals(args[1]))try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                CoopTransitionSmoke.clearThreats(r);
+                Hero owner=r.party.heroes()[slot],partner=r.party.heroes()[1-slot];
+                owner.belongings.artifact=new com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box();
+                partner.belongings.artifact=new com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool();
+                armor(owner,partner);
+                for(int rel=0;rel<2;rel++){
+                    Hero h=r.party.heroes()[rel==0?slot:1-slot];
+                    com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact a=artifact(h,rel);
+                    a.identify(false);a.clearBattleCharge();a.activate(h);h.quickSlots().setSlot(0,a);
+                    check(a.getArtifactCharge()==0,"empty meter fixture");recharge(h,rel);
+                }
+                for(int i=0;i<6000&&(artifact(owner,0).getArtifactCharge()==0||artifact(partner,1).getArtifactCharge()==0);i++)CoopWandAreaSmoke.next(r);
+                check(artifact(owner,0).getArtifactCharge()>0&&artifact(partner,1).getArtifactCharge()>0,"both owned native recharge actors actually produce charge");
+                Bundle state=r.checkpoint(),proof=new Bundle();
+                for(int rel=0;rel<2;rel++){
+                    Hero h=r.party.heroes()[rel==0?slot:1-slot];
+                    Buff b=recharge(h,rel);proof.put("id"+rel,b.id());proof.put("cooldown"+rel,b.cooldown());proof.put("charge"+rel,artifact(h,rel).getArtifactCharge());
+                }
+                state.put("classPrereqProof",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(state);}
+                System.out.println("PASS native future class artifact passive recharge and armor owner isolation seat="+slot);
+            }else try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                Bundle state=store.read(),proof=state.getBundle("classPrereqProof");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                    for(int rel=0;rel<2;rel++){
+                        Hero h=r.party.heroes()[rel==0?slot:1-slot];Buff b=recharge(h,rel);
+                        check(b.id()==proof.getInt("id"+rel)&&Math.abs(b.cooldown()-proof.getFloat("cooldown"+rel))<.001f
+                                &&artifact(h,rel).getArtifactCharge()==proof.getFloat("charge"+rel)&&h.quickSlots().getItem(0)==artifact(h,rel),"exact persisted native actor and charge/quickslot");
+                    }
+                    System.out.println("PASS fresh JVM future class artifact actors restore seat="+slot);
+                }
+            }
+        }
+    }
 }

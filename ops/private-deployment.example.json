@@ -1,0 +1,12 @@
+{
+  "sshHost": "REPLACE_WITH_USER_CONFIRMED_SSH_HOST",
+  "sshPort": null,
+  "sshUser": "REPLACE_WITH_AUTHORIZED_SSH_USER",
+  "sshIdentityFile": null,
+  "gameHost": "REPLACE_WITH_USER_CONFIRMED_GAME_HOST",
+  "gameExternalPort": null,
+  "gameInternalPort": 27182,
+  "seed": 123456789,
+  "hero0": "WARRIOR",
+  "hero1": "MAGE"
+}

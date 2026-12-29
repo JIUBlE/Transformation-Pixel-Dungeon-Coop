@@ -26,6 +26,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
@@ -49,8 +50,9 @@ public class Levitation extends FlavourBuff {
 			target.flying = true;
 			Buff.detach(target, SwampEntanglement.class);
 			Roots.detach( target, Roots.class );
-			if(hero !=null && target instanceof Hero && hero.pointsNegative(Talent.UPDRAFT)>1 && target.buffs(Burning.class).isEmpty()){
-				Buff.affect(hero, Burning.class).reignite(hero,DURATION);
+            Hero owner=CoopParty.active()!=null&&target instanceof Hero?(Hero)target:hero;
+			if(owner!=null && target instanceof Hero && owner.pointsNegative(Talent.UPDRAFT)>1 && target.buffs(Burning.class).isEmpty()){
+				Buff.affect(owner, Burning.class).reignite(owner,DURATION);
 			}
 
 			return true;
@@ -63,13 +65,18 @@ public class Levitation extends FlavourBuff {
 	public void detach() {
 		target.flying = false;
 		super.detach();
-        if(hero !=null && target instanceof Hero && hero.pointsNegative(Talent.HANDON_GROUND)>1 && target.buffs(Burning.class).isEmpty()){
-            Buff.affect(hero, Bleeding.class).set(0.1f*target.HP*hero.pointsNegative(Talent.HANDON_GROUND));
+        CoopParty party=CoopParty.active();
+        Hero owner=party!=null&&target instanceof Hero?(Hero)target:hero;
+        if(owner!=null && target instanceof Hero && owner.pointsNegative(Talent.HANDON_GROUND)>1 && target.buffs(Burning.class).isEmpty()){
+            Buff.affect(owner, Bleeding.class).set(0.1f*target.HP*owner.pointsNegative(Talent.HANDON_GROUND));
         }
-		//only press tiles if we're current in the game screen
-		if (ShatteredPixelDungeon.scene() instanceof GameScene) {
-			Dungeon.level.occupyCell(target );
-		}
+        // In a headless room the natural expiry must still resolve a real
+        // unsupported-ground fall, using the actual levitating owner.
+        if(party!=null&&party.contains(target)){
+            if(!party.incapacitated(target)&&Dungeon.level.insideMap(target.pos)&&Dungeon.level.pit[target.pos])Dungeon.level.occupyCell(target);
+        }else if (ShatteredPixelDungeon.scene() instanceof GameScene) {
+            Dungeon.level.occupyCell(target);
+        }
 	}
 
 	//used to determine if levitation is about to end

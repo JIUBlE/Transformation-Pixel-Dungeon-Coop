@@ -542,6 +542,20 @@ tasks.register('runCoopRogueSmoke') {
         } finally {
             delete room
         }
+        ['0','1'].each { slot ->
+            def prereqRoom = java.nio.file.Files.createTempDirectory('tpd-class-prereq-').toFile()
+            try {
+                ['write','read'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$FutureClassPrerequisites'
+                        workingDir = rootProject.projectDir
+                        args slot, phase, prereqRoom.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            } finally { delete prereqRoom }
+        }
     }
 }
 
@@ -1372,6 +1386,9 @@ tasks.register('runCoopSewerHazardsSmoke') {
         def rooms=java.nio.file.Files.createTempDirectory('tpd-coop-sentry-').toFile()
         try {
             ['0','1'].each { slot ->
+                ['move','occupy','flight','blast','move-feather','flight-feather','blast-feather','blast-off'].each { mode ->
+                    runSentry(['forced-pit',slot,mode])
+                }
                 def fireRoom=new File(rooms,'eternal-'+slot)
                 runSentry(['eternal-follow',slot])
                 runSentry(['eternal',slot,fireRoom.absolutePath])

@@ -173,6 +173,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", required=True, help="Exact 40-character published Git commit")
     parser.add_argument("--probe-native-archive", type=Path, help="Only verify and probe a prebuilt native ZIP on loopback")
+    parser.add_argument("--snapshot-provenance", type=Path,
+                        help="Verify extracted exact source snapshot against original Git objects (no Git required)")
     parser.add_argument("--graphics", action="store_true", help="Also run real desktop co-op and original solo graphical smokes (requires a display)")
     args = parser.parse_args()
     if args.graphics and args.probe_native_archive is not None:
@@ -180,16 +182,31 @@ def main() -> int:
     expected = args.commit.lower()
     if not re.fullmatch(r"[a-f0-9]{40}", expected):
         parser.error("--commit must be an exact Git SHA, not a moving branch")
-    actual = git("rev-parse", "HEAD")
-    if actual != expected:
-        parser.error("HEAD differs from requested commit; use the pinned source checkout")
-    if git("status", "--porcelain", "--untracked-files=normal"):
-        parser.error("The checkout is not clean. Use a separate, clean worktree; do not discard existing changes.")
+    if args.snapshot_provenance:
+        sys.dont_write_bytecode = True
+        from coop_portable_handoff import verify_source_checkout
+        manifest = args.snapshot_provenance.resolve(strict=True)
+        actual = expected
+        tree = verify_source_checkout(ROOT, manifest, actual)
+        def verify_pinned_source():
+            if verify_source_checkout(ROOT, manifest, actual, generated=True) != tree:
+                raise RuntimeError("Source tree changed during build")
+    else:
+        actual = git("rev-parse", "HEAD")
+        tree = git("rev-parse", "HEAD^{tree}")
+        if actual != expected:
+            parser.error("HEAD differs from requested commit; use the pinned source checkout")
+        if git("status", "--porcelain", "--untracked-files=normal"):
+            parser.error("The checkout is not clean. Use a separate, clean worktree; do not discard existing changes.")
+        def verify_pinned_source():
+            if git("rev-parse", "HEAD") != actual or git("status", "--porcelain", "--untracked-files=normal"):
+                raise RuntimeError("Source changed during the build; discard this candidate.")
     run_id = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     out = ROOT / "build" / "coop-handoff" / f"{actual[:12]}-{run_id}"
     out.mkdir(parents=True, exist_ok=False)
     report = {
-        "schema": 1, "commit": actual, "tree": git("rev-parse", "HEAD^{tree}"),
+        "schema": 1, "commit": actual, "tree": tree,
+        "sourceMode": "verified-offline-tree" if args.snapshot_provenance else "git-checkout",
         "startedUtc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "status": "running", "releaseReady": False, "deploymentAllowed": False,
         "manualAcceptance": "Not performed: real desktop UI, assisted full functional acceptance, and physical Android compatibility.",
@@ -259,8 +276,7 @@ def main() -> int:
                 room = out / "fixture-d24"
                 execute("native-d20-to-d24", wrapper + [":core:runCoopD24NativeRecovery", "-PcoopD24Room=" + str(room)] + extra)
                 execute("native-late-game", wrapper + [":core:runCoopYogBossDraftSmoke", ":core:runCoopEndgameDraftSmoke", ":core:runCoopAscentDraftSmoke", "-PcoopD24Room=" + str(room)] + extra)
-        if git("rev-parse", "HEAD") != actual or git("status", "--porcelain", "--untracked-files=normal"):
-            raise RuntimeError("Source changed during the build; discard this candidate.")
+        verify_pinned_source()
         paths = [
             ("android-debug", one("android/build/outputs/apk/debug/*.apk")),
             ("desktop-debug", one("desktop/build/libs/*-debug.jar")),
@@ -289,6 +305,7 @@ def main() -> int:
             execute("native-solo-graphical-save", [sys.executable, str(ROOT / "scripts" / "coop_solo_graphical_smoke.py"), "--classpath", str(cp)])
             report["manualAcceptance"] = "Scripted D1 co-op GL, assisted generated D1-to-D26/return functional suite and original solo save/reload passed; physical Android and remaining functional compatibility still need acceptance. Natural unassisted journey is optional stress evidence."
             save()
+        verify_pinned_source()
         for kind, src in paths:
             dst = out / src.name
             shutil.copyfile(src, dst)

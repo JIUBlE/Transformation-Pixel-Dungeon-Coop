@@ -1,8 +1,5 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.armor;
 
-import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
-
-import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
@@ -27,6 +24,7 @@ public class SlimeArmor extends Armor {
 
     @Override
     public int level() {
+        Hero hero=effectOwner();
         if(hero != null){
             return super.level() + Math.min((hero.lvl+3)/6,5);
         }else{
@@ -41,6 +39,7 @@ public class SlimeArmor extends Armor {
 
     @Override
     public int STRReq(int lvl){
+        Hero hero=effectOwner();
         /*
         int req = STRReq(tier, lvl);
         if (masteryPotionBonus){

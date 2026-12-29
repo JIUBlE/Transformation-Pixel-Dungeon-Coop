@@ -49,6 +49,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Elasti
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.Door;
+import com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.TenguDartTrap;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -137,13 +138,14 @@ public class WandOfBlastWave extends DamageWand {
     // settled synchronously before the authority commits its single action.
     private transient ArrayList<Integer> coopPushes;
 
-    private static boolean auditedCell(int cell,boolean landing){
+    private static boolean auditedCell(int cell,boolean landing,Char moving){
         Level level=Dungeon.level;
         if(cell<0||cell>=level.length()||level.traps.get(cell)!=null||level.plants.get(cell)!=null)return false;
         int terrain=level.map[cell];
         if(terrain==Terrain.TRAP||terrain==Terrain.SECRET_TRAP||terrain==Terrain.WELL
                 ||terrain==Terrain.HIGH_GRASS||terrain==Terrain.FURROWED_GRASS)return false;
-        if(landing&&(level.pit[cell]||Blob.volumeAt(cell,RuneWeb.class)>0
+        if(landing&&(level.pit[cell]&&!(CoopParty.active()!=null&&moving instanceof Hero&&CoopParty.active().contains(moving))
+                ||Blob.volumeAt(cell,RuneWeb.class)>0
                 ||Blob.volumeAt(cell,SacrificialFire.class)>0))return false;
         return true;
     }
@@ -155,7 +157,7 @@ public class WandOfBlastWave extends DamageWand {
         int center=bolt.collisionPos;
         for(int offset:PathFinder.NEIGHBOURS9){
             int cell=center+offset;
-            if(!auditedCell(cell,false))return false;
+            if(!auditedCell(cell,false,null))return false;
             Char ch=Actor.findChar(cell);
             if(ch==null||!CoopParty.attackTarget(owner,ch)||!ch.isAlive()||ch.rooted
                     ||Char.hasProp(ch,Char.Property.IMMOVABLE))continue;
@@ -167,7 +169,7 @@ public class WandOfBlastWave extends DamageWand {
             Ballistica path=new Ballistica(cell,aim,Ballistica.WONT_STOP);
             for(int i=1;i<path.path.size()&&i<=strength;i++){
                 int c=path.path.get(i);
-                if(!auditedCell(c,true))return false;
+                if(!auditedCell(c,true,ch))return false;
                 // A closed door may be opened by the blast itself; solid
                 // barriers cannot be passed by the native landing trajectory.
                 if(Dungeon.level.solid[c]&&Dungeon.level.map[c]!=Terrain.DOOR)break;
@@ -262,7 +264,7 @@ public class WandOfBlastWave extends DamageWand {
         if(caster!=null){
             if(!party.contains(caster)||!Actor.isCurrentActor(caster)||party.blocksFriendlyEffect(caster,ch))return;
             int strength=Char.hasProp(ch,Char.Property.BOSS)?(power+1)/2:power;
-            for(int i=1;i<=Math.min(trajectory.dist,strength);i++)if(!auditedCell(trajectory.path.get(i),true))return;
+            for(int i=1;i<=Math.min(trajectory.dist,strength);i++)if(!auditedCell(trajectory.path.get(i),true,ch))return;
         }
         throwChar(ch,trajectory,power,true,true,caster==null?cause:new GeyserImpact(caster,cause),null,null,false,true);
     }
@@ -281,7 +283,7 @@ public class WandOfBlastWave extends DamageWand {
         int dist=Math.min(trajectory.dist,Char.hasProp(victim,Char.Property.BOSS)?(power+1)/2:power);
         // A trap, chasm or unaudited plant may change floors or invoke a solo callback.
         // An individual unsafe push is withheld, not the entire ability.
-        for(int i=1;i<=dist;i++)if(!auditedCell(trajectory.path.get(i),true))return;
+        for(int i=1;i<=dist;i++)if(!auditedCell(trajectory.path.get(i),true,victim))return;
         throwChar(victim,trajectory,power,true,true,new LeapImpact(owner),null,null,false,true);
     }
     private static final class LeapImpact {
@@ -336,11 +338,22 @@ public class WandOfBlastWave extends DamageWand {
 		}
 
 		final int newPos = trajectory.path.get(dist);
-		// Separate pit traversal is not yet a supported two-seat transition.
-		if(CoopParty.active()!=null&&ch instanceof Hero&&CoopParty.active().contains(ch)
-				&&Dungeon.level.pit[newPos]){
-			completeKnockback(callback,knockbackCallback,false,0);return;
-		}
+        final boolean coopHeroPit=CoopParty.active()!=null&&ch instanceof Hero
+                &&CoopParty.active().contains(ch)&&Dungeon.level.pit[newPos]&&!ch.flying;
+        // When the original trajectory ends in a pit, retain all valid
+        // displacement before the hole. Choose the last safe bank on that
+        // trajectory, never a teammate or a new trap.
+        int bank=-1;
+        if(coopHeroPit)for(int i=dist-1;i>=0;i--){
+            int candidate=trajectory.path.get(i);
+            Level f=Dungeon.level;
+            if(f.insideMap(candidate)&&f.passable[candidate]&&!f.pit[candidate]&&!f.solid[candidate]
+                    &&f.traps.get(candidate)==null&&f.getTransition(candidate)==null
+                    &&(Actor.findChar(candidate)==null||Actor.findChar(candidate)==ch)){
+                bank=candidate;break;
+            }
+        }
+        final int lastBank=bank;
 
 		if (newPos == ch.pos) {
 			completeKnockback(callback, knockbackCallback, true, 0);
@@ -353,7 +366,7 @@ public class WandOfBlastWave extends DamageWand {
 		final CharSprite pushingSprite = ch.sprite;
         final Char coopCaster=cause instanceof WandOfBlastWave && ((WandOfBlastWave)cause).cooperativePhysicalCast()
                 ? ((WandOfBlastWave)cause).caster():cause instanceof LeapImpact?((LeapImpact)cause).owner:cause instanceof GeyserImpact?((GeyserImpact)cause).owner:null;
-        if(coopCaster!=null&&!auditedCell(newPos,true)){
+        if(coopCaster!=null&&!auditedCell(newPos,true,ch)){
             // Exceptional movement callbacks may change a landing after preflight.
             completeKnockback(callback,knockbackCallback,false,0);return;
         }
@@ -379,7 +392,11 @@ public class WandOfBlastWave extends DamageWand {
                 }
 			AgentMinGameplayDiagnostics trace = AgentMinGameplayDiagnostics.current();
 			if (trace != null) trace.knockback(ch.diagnosticId(), oldPos, newPos);
-				if (finalCollided && ch.isActive()) {
+                // Falling into an open pit isn't a wall collision. Resolve
+                // the real landing injury only after the seat is on safe
+                // ground, so a lethal hit can follow normal rescue rules.
+                if(coopHeroPit&&ch.isAlive())Chasm.coopForcedChasm((Hero)ch,lastBank);
+				if (finalCollided && !coopHeroPit && ch.isActive()) {
 					ch.damage(Random.NormalIntRange(finalDist, 2*finalDist), new Knockback(coopCaster), DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
 					if (ch.isActive()) {
 						Paralysis.prolong(ch, Paralysis.class, 1 + finalDist/2f);
@@ -394,7 +411,7 @@ public class WandOfBlastWave extends DamageWand {
 				if (closeDoors && Dungeon.level.map[oldPos] == Terrain.OPEN_DOOR){
 					Door.leave(oldPos);
 				}
-				if(CoopParty.active()==null||ch.isAlive())Dungeon.level.occupyCell(ch);
+				if(!coopHeroPit&&(CoopParty.active()==null||ch.isAlive()))Dungeon.level.occupyCell(ch);
                 if(coopCaster!=null)CoopParty.active().refreshVision();
 				if (ch.sprite != null && ch.sprite == pushingSprite) {
 					pushingSprite.place(ch.pos);
@@ -405,7 +422,7 @@ public class WandOfBlastWave extends DamageWand {
 				} else if (Dungeon.level.heroFOV[initialpos] != Dungeon.level.heroFOV[newPos]){
 					Dungeon.observe();
 				}
-				completeKnockback(callback, knockbackCallback, true, finalDist);
+				completeKnockback(callback, knockbackCallback, true, coopHeroPit?Dungeon.level.distance(initialpos,ch.pos):finalDist);
 			}
 		};
 		if (immediatePlacement) {

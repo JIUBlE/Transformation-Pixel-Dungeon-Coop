@@ -8,6 +8,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
@@ -303,15 +304,35 @@ public class Shuriken_Box extends Artifact {
     }
     private static final String BUFF = "buff";
 
+    // Keep the native item-bound recharge actor's identity and exact deadline
+    // when a co-op room is restored. Char's generic buff decoder cannot create
+    // this non-static artifact-bound buff, and a new actor would desync the schedule.
+    private transient Bundle coopRechargeState;
+
+    @Override
+    public void activate(Char ch){
+        if(coopRechargeState!=null){
+            if(passiveBuff!=null)throw new IllegalStateException("Duplicate native recharge actor");
+            passiveBuff=passiveBuff();
+            if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore native recharge actor");
+            passiveBuff.restoreFromBundle(coopRechargeState);
+            coopRechargeState=null;
+        }else super.activate(ch);
+    }
+
     @Override
     public void storeInBundle( Bundle bundle ) {
         super.storeInBundle(bundle);
+        if(CoopParty.active()!=null&&passiveBuff!=null){
+            Bundle recharge=new Bundle();passiveBuff.storeInBundle(recharge);bundle.put("coop_recharge",recharge);
+        }
         if (activeBuff != null) bundle.put(BUFF, activeBuff);
     }
 
     @Override
     public void restoreFromBundle( Bundle bundle ) {
         super.restoreFromBundle(bundle);
+        if(bundle.contains("coop_recharge"))coopRechargeState=bundle.getBundle("coop_recharge");
         if (bundle.contains(BUFF)){
             activeBuff = new shurikenRecharge();
             activeBuff.restoreFromBundle(bundle.getBundle(BUFF));
@@ -376,17 +397,18 @@ public class Shuriken_Box extends Artifact {
 
         @Override
         public boolean act() {
+            Hero owner=CoopParty.active()==null?hero:target instanceof Hero?(Hero)target:null;
             int chargeTarget = 5+(level()*2);
             if (charge < chargeTarget
                     && !cursed
                     && target.buff(MagicImmune.class) == null
-                    && Regeneration.regenOn()) {
+                    && owner!=null && Regeneration.regenOn(owner)) {
 
                 //gains a charge in 40 - 2*missingCharge turns
 
                 float chargeGain = (1 / Math.max((40f - 2*(chargeTarget - charge)),10));
-                if (!isEquipped(hero)){
-                    chargeGain *= 0.75f* hero.pointsInTalent(Talent.LIGHT_BOX)/3f;
+                if (!isEquipped(owner)){
+                    chargeGain *= 0.75f* owner.pointsInTalent(Talent.LIGHT_BOX)/3f;
                 }
                 chargeGain *= (float)(RingOfEnergy.continuousArtifactChargeMultiplier(target));
                 partialCharge += chargeGain;
@@ -406,7 +428,8 @@ public class Shuriken_Box extends Artifact {
         }
 
         public void gainExp( float levelPortion ) {
-            if (cursed || target.buff(MagicImmune.class) != null || levelPortion == 0) return;
+            Hero owner=CoopParty.active()==null?hero:target instanceof Hero?(Hero)target:null;
+            if (owner==null || cursed || target.buff(MagicImmune.class) != null || levelPortion == 0) return;
 
             exp += Math.round(levelPortion*100);
 
@@ -414,8 +437,8 @@ public class Shuriken_Box extends Artifact {
             if (charge > 5+(level()*2)){
                 levelPortion *= (5+((float)level()*2))/charge;
             }
-            if (!isEquipped(hero)){
-                levelPortion *= 0.75f* hero.pointsInTalent(Talent.LIGHT_BOX)/3f;
+            if (!isEquipped(owner)){
+                levelPortion *= 0.75f* owner.pointsInTalent(Talent.LIGHT_BOX)/3f;
             }
             partialCharge += levelPortion*6f;
 

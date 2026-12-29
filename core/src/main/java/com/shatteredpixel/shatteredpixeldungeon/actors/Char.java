@@ -2697,7 +2697,10 @@ public abstract class Char extends Actor {
 			sprite.visible = Dungeon.level.heroFOV[pos];
 		}
 		
-		Dungeon.level.occupyCell(this );
+        CoopParty room=CoopParty.active();
+        if(room!=null&&this instanceof Hero&&room.contains(this)&&!flying&&moveLevel.pit[pos]){
+            com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm.coopForcedChasm((Hero)this,oldPos);
+        }else Dungeon.level.occupyCell(this );
 		if (travelling && moveLevel == Dungeon.level && oldPos != step && pos == step) {
 			Flow.onStep(this);
 		}

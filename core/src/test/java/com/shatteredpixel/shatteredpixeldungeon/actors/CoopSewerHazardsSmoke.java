@@ -11,6 +11,11 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.
 import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.items.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfFeatherFall;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopFirstShopSmoke.moveFixture;
 import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopFirstShopSmoke.descend;
@@ -524,6 +529,7 @@ public final class CoopSewerHazardsSmoke {
         }
     }
     public static void main(String[] args)throws Exception{
+        if(args[0].equals("forced-pit")){ForcedPitSmoke.main(new String[]{args[1],args[2]});return;}
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-coop-sewer-hazard-"),"0.3.2fix1",1006);
         if(args[0].equals("eternal-read")){
             eternalRestore(Paths.get(args[2]),Integer.parseInt(args[1]),Boolean.parseBoolean(args[3]));return;
@@ -721,6 +727,77 @@ public final class CoopSewerHazardsSmoke {
             check(a.actionSpendCount()>spend,"partner still has independent action");
             for(int slot=0;slot<2;slot++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(slot),true,r.party.inputs().lastSequence(slot))),slot);
             System.out.println("PASS native D7 "+kind+" actual secondary victim and independent authority clock");
+        }
+    }
+    /** Local pit geometry fixture; real native movement, buff, and wand path. */
+    public static final class ForcedPitSmoke {
+        private static void drink(CoopGeneratedRun run,Hero h,Potion potion){
+            potion.identify(false);check(potion.collect(h.belongings.backpack),"actual bottle collected");
+            CoopEquipmentSmoke.act(run,h,Kind.DRINK_POTION,CoopItemTransferSmoke.handle(run,h,potion),0,true);
+            CoopDartSearchSmoke.untilDecision(run,h);
+        }
+        private static void nativeCallback(CoopGeneratedRun run,Runnable callback){
+            Actor due=run.driver.due();
+            check(due instanceof Hero,"native fixture input boundary");
+            Actor.addDelayed(new Actor(){
+                { actPriority=VFX_PRIO;}
+                @Override protected boolean act(){callback.run();Actor.remove(this);return true;}
+            },0);
+            CoopTransitionSmoke.advance(run);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);String mode=args[1];
+            boolean feather=mode.endsWith("-feather");if(feather)mode=mode.substring(0,mode.length()-8);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-coop-forced-pit-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                CoopTransitionSmoke.clearThreats(run);
+                Hero victim=run.party.heroes()[slot],peer=run.party.heroes()[1-slot];Level floor=run.floor;int depth=Dungeon.depth;
+                int center=CoopWandAreaSmoke.blastCenter(run);
+                victim.HP=victim.HT=400;peer.HP=peer.HT=400;
+                victim.pos=center;peer.pos=center-2;run.party.refreshVision();
+                if(feather)drink(run,victim,new ElixirOfFeatherFall());
+                if(mode.equals("flight"))drink(run,victim,new PotionOfLevitation());
+                int pit=center+(mode.startsWith("blast")?3:1);
+                Level.set(pit,Terrain.CHASM,floor);run.party.refreshVision();
+                CoopDartSearchSmoke.untilDecision(run,victim);
+                int hp=victim.HP,other=peer.HP,otherPos=peer.pos;
+                if(mode.equals("move")||mode.equals("flight")){
+                    nativeCallback(run,()->victim.move(pit,false));
+                    if(mode.equals("flight")){
+                        check(victim.flying&&victim.pos==pit&&victim.HP==hp,"flying displaced hero may remain above pit");
+                        for(int i=0;victim.buff(Levitation.class)!=null;i++){
+                            check(i<1000,"natural levitation expires");
+                            CoopWandAreaSmoke.next(run);
+                        }
+                        check(!victim.flying,"native levitation expiry");
+                    }else check(victim.pos==center,"native movement recovered at actual origin bank");
+                }else if(mode.equals("occupy")){
+                    nativeCallback(run,()->{victim.pos=pit;floor.occupyCell(victim);});
+                }else if(mode.equals("blast-off")){
+                    Wand wand=CoopWandAreaSmoke.collect(peer,new WandOfBlastWave(),4);
+                    CoopDartSearchSmoke.untilDecision(run,peer);int charges=wand.curCharges;
+                    CoopWandAreaSmoke.zap(run,peer,wand,center,false);
+                    check(wand.curCharges==charges&&victim.HP==hp&&victim.pos==center&&!run.party.inputs().friendlyFire(),
+                            "disabled friendly fire rejects direct chasm blast");
+                    System.out.println("PASS disabled friendly chasm blast seat="+slot);
+                    return;
+                }else if(mode.equals("blast")){
+                    Wand wand=CoopWandAreaSmoke.collect(peer,new WandOfBlastWave(),4);
+                    CoopDartSearchSmoke.untilDecision(run,peer);
+                    check(run.party.inputs().submit(0,++CoopTransitionSmoke.seq,run.party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1)
+                            &&run.party.inputs().submit(1,++CoopTransitionSmoke.seq,run.party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1),"both friendly fire votes");
+                    int charges=wand.curCharges;
+                    CoopWandAreaSmoke.zap(run,peer,wand,center,true);
+                    check(wand.curCharges==charges-1&&victim.pos==center+2,"real native blast displacement to last solid bank");
+                    if(feather) check(victim.HP<hp,"direct wand damage is not prevented by feather");
+                }else throw new AssertionError(mode);
+                check(run.floor==floor&&Dungeon.depth==depth&&Dungeon.hero==run.party.heroes()[0],"same map native authority");
+                check(victim.isAlive()&&floor.passable[victim.pos]&&!floor.pit[victim.pos]&&Actor.findChar(victim.pos)==victim,"actual own legal bank");
+                check(peer.HP==other&&peer.pos==otherPos&&peer.buff(Bleeding.class)==null,"unaffected peer never moved or damaged");
+                if(feather)check(victim.buff(Bleeding.class)==null&&(mode.equals("blast")||victim.HP==hp),"owner feather blocks only landing injury");
+                else check(victim.HP<hp&&victim.buff(Bleeding.class)!=null,"native injury and bleeding on actual victim");
+                System.out.println("PASS actual native "+mode+" forced chasm, seat="+slot+" feather="+feather);
+            }
         }
     }
 }
