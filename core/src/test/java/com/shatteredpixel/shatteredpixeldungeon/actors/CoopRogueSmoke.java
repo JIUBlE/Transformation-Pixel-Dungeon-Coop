@@ -2604,7 +2604,8 @@ public final class CoopRogueSmoke {
             ((ClassArmor)h.belongings.armor).charge=100;((ClassArmor)p.belongings.armor).charge=100;
             rank(r,h,new int[]{2,2,2,3});rank(r,p,new int[]{1,1,3,4});
             CoopFirstShopSmoke.untilDue(r,h);r.party.refreshVision();
-            reject(r,h,h.pos);reject(r,h,p.pos);reject(r,h,hostile.pos);reject(r,h,-1);
+            reject(r,h,h.pos);reject(r,h,p.pos);reject(r,h,hostile.pos);
+            check(!r.party.canUtility(h,Kind.TARGET_ARMOR_ABILITY,-1,0),"malformed negative target forbidden before queuing");
             int vis=h.viewDistance;h.viewDistance=1;r.party.refreshVision();
             check(!h.fieldOfView[c+2]&&p.fieldOfView[c+2],"peer-only target fixture");
             reject(r,h,c+2);h.viewDistance=vis;r.party.refreshVision();

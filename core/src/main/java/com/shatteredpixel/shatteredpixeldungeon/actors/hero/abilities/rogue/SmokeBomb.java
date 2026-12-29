@@ -119,6 +119,10 @@ public class SmokeBomb extends ArmorAbility {
         // cannot install this state. A replacement also needs a non-redirecting
         // landing so the source remains reserved for the native log.
         if(replacement&&(target==owner.pos||!quietCell(floor,owner.pos)||!quietCell(floor,target)))return false;
+        if(target==owner.pos){
+            Trap trap=floor.traps.get(target);
+            if(trap!=null&&trap.active)return false; // no unreviewed re-press while standing on a live trap
+        }
         if(target!=owner.pos&&(owner.rooted||MeditationEncounter.preventMovement(owner)
                 ||!CoopFloorDriver.safeAbilityLanding(owner,target)))return false;
         PathFinder.buildDistanceMap(owner.pos,BArray.or(floor.passable,floor.avoid,null),6);
