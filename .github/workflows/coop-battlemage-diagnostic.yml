@@ -1,0 +1,25 @@
+name: Native Battlemage staff attribution diagnostic (not release)
+on:
+  push:
+    branches:
+      - coop/v80-battlemage-ci
+  workflow_dispatch:
+
+permissions:
+  contents: read
+jobs:
+  battlemage-smokes:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy scan
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Run native family and actual dual socket attribution diagnostics
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopBattlemageAttributionSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon

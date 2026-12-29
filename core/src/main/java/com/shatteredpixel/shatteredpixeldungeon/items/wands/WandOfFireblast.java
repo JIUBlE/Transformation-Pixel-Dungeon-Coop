@@ -231,7 +231,10 @@ public class WandOfFireblast extends DamageWand {
 						}
 						if (ch.alignment == Char.Alignment.ENEMY || party!=null&&party.friendlyTarget(attacker,ch)) {
 							//damage of a 2-charge zap
-							ch.damage(Math.round(powerMulti*Hero.heroDamageIntRange(owner,2 + 2*buffedLvl(),8 + 4*buffedLvl())), this, DamageTag.MAGICAL);
+							int procDamage=Math.round(powerMulti*Hero.heroDamageIntRange(owner,2 + 2*buffedLvl(),8 + 4*buffedLvl()));
+                            if(party!=null&&owner!=null)
+                                ch.damageFromHeroCast(owner,procDamage,this,DamageTag.MAGICAL);
+                            else ch.damage(procDamage,this,DamageTag.MAGICAL);
 						}
 					}
 				}

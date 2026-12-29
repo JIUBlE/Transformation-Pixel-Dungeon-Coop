@@ -1336,4 +1336,60 @@ public final class CoopWandNetworkSmoke {
         }
     }
 
+    /** Actual attack and its two recipient projections, not a direct proc invocation. */
+    public static final class BattlemageAttributionNetworkSmoke {
+        static long output(JsonValue f,int slot){return player(f,slot).get("runCombat").getLong("dealt");}
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String type=args[1];
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-staff-owner-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.BattlemageSmoke.attributionFixture(r,seat,type);
+                        server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"staff-attribution-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote owner=seat==0?a:b,peer=seat==0?b:a;
+                CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                JsonValue initial=owner.f(),mob=enemy(initial);
+                int target=mob.getInt("id"),actor=player(initial,seat).getInt("id"),hp=mob.getInt("hp");
+                long ownBefore=output(initial,seat),peerBefore=output(initial,1-seat),rev=initial.getLong("revision");
+                float otherTime=player(initial,1-seat).getFloat("nextTime");
+                long seq=owner.client.submit(Kind.ATTACK,target,0);
+                await(()->FractionalClockNetworkSmoke.receipt(owner,actor,Kind.ATTACK,rev)!=null
+                        &&FractionalClockNetworkSmoke.receipt(peer,actor,Kind.ATTACK,rev)!=null,a,b);
+                JsonValue f=FractionalClockNetworkSmoke.receipt(owner,actor,Kind.ATTACK,rev);
+                JsonValue q=FractionalClockNetworkSmoke.receipt(peer,actor,Kind.ATTACK,rev);
+                FractionalClockNetworkSmoke.checkViews(f,q);
+                JsonValue after=FractionalClockNetworkSmoke.entity(f,target);
+                check(after.getInt("hp")<hp && after.getInt("hp")==FractionalClockNetworkSmoke.entity(q,target).getInt("hp"),
+                        "real native proc and melee HP loss replicated");
+                check(output(f,seat)-ownBefore==hp-after.getInt("hp")&&output(q,seat)==output(f,seat)
+                        &&output(f,1-seat)==peerBefore&&output(q,1-seat)==peerBefore,
+                        "real total damage is credited exactly once to the actual attacker, not the primary");
+                check(player(f,1-seat).getFloat("nextTime")==otherTime&&f.get("event").getLong("inputSequence")==seq
+                        &&q.get("event").getLong("inputSequence")==-1,
+                        "same combat action, personal time, private input acknowledgement");
+                await(()->stable(a,b),a,b);
+                long stored=output(owner.f(),seat);
+                owner.close();await(()->peer.f().getBoolean("paused"),peer);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(peer,back),peer,back);
+                    check(output(back.f(),seat)==output(peer.f(),seat)&&output(back.f(),seat)>=stored
+                            &&output(back.f(),1-seat)==peerBefore,"actual combat ledger remains synchronized on reconnect");
+                }
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+            System.out.println("PASS native Battlemage proc output/HP/TCP/reconnect "+type+" seat "+seat);
+        }
+    }
+
 }

@@ -800,7 +800,7 @@ public final class CoopWandAreaSmoke {
             CoopEquipmentSmoke.equip(r,owner,staff,CoopEquipment.PRIMARY);
         }
         static void ready(CoopGeneratedRun r,Rat enemy){
-            CoopFirstShopSmoke.untilDue(r,owner);
+            CoopDuelistSmoke.ready(r,owner);
             enemy.defenseSkill=0;
             Wand w=staff.wand();w.curCharges=0;w.partialCharge=0;
             com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.EmpoweredStrikeTracker marker=
@@ -842,13 +842,26 @@ public final class CoopWandAreaSmoke {
                 check(staff.reachFactor(owner)==4&&staff.reachFactor(peer)==1,"native empowered reach before hit");
             int hp=enemy.HP,peerHp=peer.HP;
             long spent=owner.actionSpendCount();
+            long output=r.party.combatStats().run(r.party.slotOf(owner)).dealt,peerOutput=r.party.combatStats().run(r.party.slotOf(peer)).dealt;
             act(r,owner,Kind.ATTACK,enemy.id(),0,true);
+            if("blastwave".equals(type)||"fireblast".equals(type)||"cursedflame".equals(type)){
+                check(r.party.combatStats().run(r.party.slotOf(owner)).dealt-output==hp-enemy.HP
+                        &&r.party.combatStats().run(r.party.slotOf(peer)).dealt==peerOutput,
+                        "native staff proc and melee share actual owner, no omitted or double-counted damage: "+type);
+            }
             check(enemy.HP<hp&&staff.wand().partialCharge>=.499f
                     &&owner.actionSpendCount()==spent+1&&peer.HP==peerHp,"actual staff damage, native half-charge, one attack, default FF off; hp="+hp+"->"+enemy.HP+" partial="+staff.wand().partialCharge+" spends="+(owner.actionSpendCount()-spent)+" peer="+peerHp+"->"+peer.HP);
             switch(type){
                 case "missile": check(another.curCharges==2&&Math.abs(another.partialCharge-.25f)<.001f&&otherPeer.curCharges==1&&otherPeer.partialCharge==0,"native 1.25 other-wand recharge only actual owner");break;
                 case "blastwave":check(enemy.buff(WandOfBlastWave.BWaveOnHitTracker.class)!=null&&enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class)==null,"native blast consumes paralysis and applies immunity");break;
-                case "corrosion":check(enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze.class)!=null,"native acidic ooze");break;
+                case "corrosion":
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze dose=enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze.class);
+                    check(dose!=null&&dose.provenOwner()==owner,"native acidic ooze and proven actual owner");
+                    Bundle oozeState=new Bundle();dose.storeInBundle(oozeState);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze reconstructed=new com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze();
+                    reconstructed.restoreFromBundle(oozeState);
+                    check(reconstructed.provenOwner()==owner,"owner survives native buff serialization");
+                    break;
                 case "corruption":check(enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok.class)!=null,"native amok");break;
                 case "cursedflame":check(enemy.buff(CursedBurning.class)!=null&&enemy.buff(CursedBurning.class).responsibleChar(enemy)==owner,"native ignition keeps actual owner");break;
                 case "disintegration":check(staff.reachFactor(owner)==2&&staff.reachFactor(peer)==1,"native unempowered reach only owner");break;
@@ -864,6 +877,23 @@ public final class CoopWandAreaSmoke {
                 case "transfusion":check(owner.buff(Barrier.class)!=null&&peer.buff(Barrier.class)==null,"native charmed target self shield");break;
                 case "warding":check(ward(r,owner).totalZaps<beforeWard&&ward(r,peer).totalZaps==beforePeerWard,"only owner's ward repaired");break;
             }
+        }
+        /** Controlled placement/status for two real sockets; native ATTACK remains the only delivery. */
+        public static void attributionFixture(CoopGeneratedRun r,int seat,String type){
+            fixture(r,seat,type);
+            Rat enemy=rat(r,center,5000,5000);
+            ready(r,enemy);
+            switch(type){
+                case "blastwave": Buff.prolong(enemy,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class,30f);break;
+                case "cursedflame": CursedBurning.applyFrom(enemy,8f,owner);break;
+                case "fireblast":
+                    GameScene.add(Blob.seed(center,8,Fire.class));
+                    Buff.affect(enemy,Burning.class).reigniteFrom(enemy,owner);
+                    Buff.affect(owner,Burning.class).reigniteFrom(owner,enemy);
+                    GameScene.add(Blob.seed(center+1,8,Fire.class));break;
+                default:throw new IllegalArgumentException(type);
+            }
+            r.party.refreshVision();
         }
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]);String type=args[1];

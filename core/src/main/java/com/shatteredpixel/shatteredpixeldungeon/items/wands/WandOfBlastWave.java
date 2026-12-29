@@ -499,7 +499,10 @@ public class WandOfBlastWave extends DamageWand {
 			defender.buff(Paralysis.class).detach();
             Hero owner = CoopParty.active() == null ? Dungeon.hero : attacker instanceof Hero ? (Hero)attacker : null;
             int dmg = Hero.heroDamageIntRange(owner,8+2*buffedLvl(),12+3*buffedLvl());
-			defender.damage(Math.round(procChanceMultiplier(attacker) * dmg), this, DamageTag.MAGICAL);
+			int procDamage=Math.round(procChanceMultiplier(attacker) * dmg);
+            if(CoopParty.active()!=null&&owner!=null)
+                defender.damageFromHeroCast(owner,procDamage,this,DamageTag.MAGICAL);
+            else defender.damage(procDamage,this,DamageTag.MAGICAL);
 			if (attacker.sprite != null) BlastWave.blast(defender.pos);
 			Sample.INSTANCE.play( Assets.Sounds.BLAST );
 

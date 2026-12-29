@@ -2930,3 +2930,29 @@ tasks.register('runCoopDamageGearSmoke') {
 
 // Include the isolated native repair diagnostic when the full rogue-tool suite runs.
 tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopDamageGearSmoke') }
+
+/** Native Battlemage diagnostic: verify every staff family before admission. */
+tasks.register('runCoopBattlemageAttributionSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String smoke, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { slot ->
+            ['missile','blastwave','corrosion','corruption','cursedflame','disintegration','fireblast','frost','lightning','earth','prismatic','regrowth','transfusion','warding'].each { type ->
+                run('actors.CoopWandAreaSmoke$BattlemageSmoke',[slot,type])
+            }
+            run('actors.CoopWandAreaSmoke$StaffTalentSmoke',[slot,'original'])
+            ['blastwave','cursedflame','fireblast'].each { type ->
+                run('services.coop.CoopWandNetworkSmoke$BattlemageAttributionNetworkSmoke',[slot,type])
+            }
+        }
+    }
+}
