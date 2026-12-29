@@ -7,6 +7,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword;
@@ -110,6 +112,30 @@ public final class CoopEquipmentSmoke {
             check(leather.DRMax()==base+leather.tier,"owner armor talent applied");
             a.talents.remove(armorTalent);
             remove(r,a,leather);
+            // Scroll of Identify's original native Shard interaction must
+            // follow the reader's belongings, never the primary seat. Run
+            // with both choices of the Shard owner.
+            ShardOfOblivion shard=new ShardOfOblivion();
+            check(shard.collect(a.belongings.backpack),"private shard fixture");
+            check(ShardOfOblivion.passiveIDDisabled(a)&&!ShardOfOblivion.passiveIDDisabled(b),
+                    "only shard owner's passive ID disabled");
+            Shortsword ownUnID=new Shortsword(),mateUnID=new Shortsword();
+            check(ownUnID.collect(a.belongings.backpack)&&mateUnID.collect(b.belongings.backpack),
+                    "separate unidentified equipment");
+            check(!ownUnID.isIdentified()&&!mateUnID.isIdentified(),"initially unidentified");
+            ScrollOfIdentify readA=new ScrollOfIdentify(),readB=new ScrollOfIdentify();
+            readA.identify();readB.identify();
+            check(readA.collect(a.belongings.backpack)&&readB.collect(b.belongings.backpack),"separate identify scrolls");
+            readA=a.belongings.getItem(ScrollOfIdentify.class);readB=b.belongings.getItem(ScrollOfIdentify.class);
+            int qtyA=readA.quantity(),qtyB=readB.quantity();
+            act(r,a,Kind.READ_TARGET_SCROLL,handle(r,a,readA),handle(r,a,ownUnID),true);
+            check(!ownUnID.isIdentified()&&ownUnID.readyToIdentify()&&!mateUnID.isIdentified(),
+                    "shard owner becomes ready, not fully identified; partner unaffected");
+            act(r,b,Kind.READ_TARGET_SCROLL,handle(r,b,readB),handle(r,b,mateUnID),true);
+            check(mateUnID.isIdentified()&&!ownUnID.isIdentified(),"partner without shard identifies normally");
+            check(CoopItemTransferSmoke.count(a,ScrollOfIdentify.class)==qtyA-1
+                     &&CoopItemTransferSmoke.count(b,ScrollOfIdentify.class)==qtyB-1,"each consumed one actual scroll");
+            System.out.printf("PASS slot=%d private shard owner identification rule via real scroll action%n",who);
             System.out.printf("PASS slot=%d real equip/unequip, private equipment handles and quickslots, +12 haste, ring buff isolation, might stats, curse lock, weapon/armor, shared recovery%n",who);
         }
     }

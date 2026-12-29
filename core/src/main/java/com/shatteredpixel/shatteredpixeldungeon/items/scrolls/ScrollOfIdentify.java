@@ -22,6 +22,9 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.scrolls;
 
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Identification;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
@@ -55,7 +58,15 @@ public class ScrollOfIdentify extends InventoryScroll {
 	}
 
 	public static void IDItem( Item item ){
-		if (ShardOfOblivion.passiveIDDisabled()) {
+		CoopParty party = CoopParty.active();
+		// The co-op authority already validated ownership before reading.
+		// Other native callers may identify an unowned item: in a party,
+		// that has no owner's trinket and must not inherit seat zero's.
+		IDItem(party == null ? Dungeon.hero : party.ownerOf(item), item);
+	}
+
+	public static void IDItem( Hero owner, Item item ){
+		if (ShardOfOblivion.passiveIDDisabled(owner)) {
 			if (item instanceof Weapon){
 				((Weapon) item).setIDReady();
 				GLog.p(Messages.get(ShardOfOblivion.class, "identify_ready"), item.name());
