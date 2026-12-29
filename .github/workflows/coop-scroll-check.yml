@@ -31,6 +31,12 @@ jobs:
         env:
           TPD_GRAPHICAL_PORTRAIT: '1'
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --buff-fixture --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
+      - name: Native portrait rescue confirmation and missing-potion reason (controlled fixtures)
+        env:
+          TPD_GRAPHICAL_PORTRAIT: '1'
+        run: |
+          xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --rescue-fixture seat0 --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
+          xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --rescue-fixture no-potion1 --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
       - name: Original single-player GL save and separate JVM reload
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_solo_graphical_smoke.py --classpath desktop/build/coop-graphics/classpath.txt
       - name: Natural two-client two-region journey to D11

@@ -10,6 +10,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.*;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.*;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.Game;
 import com.watabou.utils.FileUtils;
 import java.io.File;
@@ -46,6 +47,7 @@ public final class CoopGraphicalBuffSmoke {
         else config.setWindowedMode(900,600);
         config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
         Method tap=CoopNativeScene.class.getDeclaredMethod("statusTap",float.class,float.class);tap.setAccessible(true);
+        Method partyTap=CoopNativeScene.class.getDeclaredMethod("partyStatusTap");partyTap.setAccessible(true);
         new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
             final long deadline=System.nanoTime()+45_000_000_000L;
             int phase=0,frames=0;float time;long sequence;
@@ -54,7 +56,7 @@ public final class CoopGraphicalBuffSmoke {
                 super.render();
                 try{
                     check(System.nanoTime()<deadline,"status UI timeout at "+phase);
-                    if(phase==3){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                    if(phase==4){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
                     if(!(Game.scene() instanceof CoopNativeScene))return;
                     CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();
                     if(f==null||f.getBoolean("paused"))return;
@@ -79,18 +81,25 @@ public final class CoopGraphicalBuffSmoke {
                         gesture(button(w,"关闭"),"onClick");
                         scene.showBuffDetails(-1);phase=2;frames=0;return;
                     }
-                    CoopNativeScene.BuffDetailsWindow w=window(scene,CoopNativeScene.BuffDetailsWindow.class);
-                    check(w.displayedRows()==f.get("selfBuffDetails").size,"all-status list stays personal");
-                    if(++frames<3)return;
-                    capture(root,"game-D1-all-buffs-seat-"+slot);
+                    if(phase==2){
+                        CoopNativeScene.BuffDetailsWindow w=window(scene,CoopNativeScene.BuffDetailsWindow.class);
+                        check(w.displayedRows()==f.get("selfBuffDetails").size,"all-status list stays personal");
+                        if(++frames<3)return;
+                        capture(root,"game-D1-all-buffs-seat-"+slot);
+                        gesture(button(w,"关闭"),"onClick");
+                        partyTap.invoke(scene);phase=3;frames=0;return;
+                    }
+                    WndOptions party=window(scene,WndOptions.class);
+                    check("跟随队友".equals(party.agentMinCliOptionButtons()[0].agentMinControlText()),"explicit active-party follow option");
                     CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
-                    if(client.rttMillis()<0)return;
-                    gesture(button(w,"关闭"),"onClick");
+                    if(client.rttMillis()<0||++frames<3)return;
+                    capture(root,"game-D1-party-status-seat-"+slot);
+                    check(party.agentMinSelectOption(1),"close party inspection without silently following");
                     String receipt=f.getString("stream")+" "+hero(f,0).getInt("cell")+" "+hero(f,1).getInt("cell")+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis();
                     Path temporary=root.resolve("buff-result-"+slot);
                     java.nio.file.Files.write(temporary,receipt.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                    java.nio.file.Files.move(temporary,root.resolve("seat-"+slot+".done"),StandardCopyOption.ATOMIC_MOVE);phase=3;
-                    System.out.println("PASS live native status icon, owner details, same-icon rows, all-status list, no input/time spend, seat "+slot);
+                    java.nio.file.Files.move(temporary,root.resolve("seat-"+slot+".done"),StandardCopyOption.ATOMIC_MOVE);phase=4;
+                    System.out.println("PASS live native status icon, owner details, same-icon rows, all-status list, party status inspection, no input/time spend, seat "+slot);
                 }catch(Throwable e){e.printStackTrace();System.exit(1);}
             }
         },config);

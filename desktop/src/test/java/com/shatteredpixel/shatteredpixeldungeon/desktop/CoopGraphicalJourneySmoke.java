@@ -44,7 +44,8 @@ public final class CoopGraphicalJourneySmoke {
     /** Both clients can independently derive the same rest decision from
      * public hero condition and their disclosed safe local formation.
      * No healing, time, inventory or enemy is modified by the driver. */
-    static boolean partyRest(JsonValue f,Routes route){
+    static boolean partyRest(JsonValue f,Routes route){return partyRest(f,route,2,3);}
+    static boolean partyRest(JsonValue f,Routes route,int numerator,int denominator){
         if(!"EXPLORATION".equals(f.getString("mode","")))return false;
         JsonValue a=hero(f,0),b=hero(f,1);
         int ca=a.getInt("cell"),cb=b.getInt("cell");
@@ -60,7 +61,7 @@ public final class CoopGraphicalJourneySmoke {
                         ||"LockedFloor".equals(name)||"Corrosion".equals(name))return false;
             }
             if(!regen)return false;
-            injured|=h.getInt("hp")*3<h.getInt("maxHp")*2;
+            injured|=h.getInt("hp")*denominator<h.getInt("maxHp")*numerator;
         }
         return injured;
     }
@@ -161,10 +162,32 @@ public final class CoopGraphicalJourneySmoke {
             }
             return best;
         }
+        // Find a nearby disclosed firing angle instead of going back into
+        // the square a wounded frontline hero needs to retreat through.
+        int rangedSupportStep(JsonValue frame,int foe,int mate){
+            if(!visible(frame,foe)||dist(src,foe,w)<=1)return -1;
+            int best=-1,score=Integer.MAX_VALUE;
+            for(int c=0;c<terrain.length;c++){
+                if(distance[c]<=0||distance[c]>3||dist(c,foe,w)<=1||dist(c,foe,w)>7
+                        ||dist(c,mate,w)>3||stair(terrain[c])||blockedByHeap(frame,c)
+                        ||blockedByHeap(frame,first[c])||!clearShot(frame,c,foe))continue;
+                boolean threatened=false;
+                for(JsonValue enemy:frame.get("entities"))if(enemy.getBoolean("hostile",false)&&enemy.getInt("hp",0)>0
+                        &&visible(frame,enemy.getInt("cell"))&&dist(c,enemy.getInt("cell"),w)<=1){threatened=true;break;}
+                if(threatened)continue;
+                int value=distance[c]*100+dist(c,mate,w)*10+dist(c,foe,w);
+                if(value<score){score=value;best=first[c];}
+            }
+            return best;
+        }
+        boolean holdRetreatLane(int foe,int mate,boolean wounded){
+            return wounded&&dist(mate,foe,w)==1&&dist(src,mate,w)==2&&dist(src,foe,w)>1;
+        }
         // When health is critical, leaving melee takes precedence over
         // holding formation. Never kite into another personally visible
         // hostile or an active hazard; regroup after survival is secured.
-        int emergencyRetreat(JsonValue frame,int foe,int mate){
+        int emergencyRetreat(JsonValue frame,int foe,int mate){return emergencyRetreat(frame,foe,mate,false);}
+        int emergencyRetreat(JsonValue frame,int foe,int mate,boolean boss){
             int best=-1,score=Integer.MIN_VALUE;
             for(int c=0;c<terrain.length;c++)if(distance[c]==1&&!stair(terrain[c])
                     &&!blockedByHeap(frame,c)&&dist(c,foe,w)>1){
@@ -174,7 +197,7 @@ public final class CoopGraphicalJourneySmoke {
                     nearest=Math.min(nearest,dist(c,e.getInt("cell"),w));
                 }
                 if(nearest<=1)continue;
-                int value=Math.min(6,nearest)*40+dist(c,foe,w)*8-dist(c,mate,w);
+                int value=Math.min(6,nearest)*40+dist(c,foe,w)*8-dist(c,mate,w)*(boss?12:1);
                 if(value>score){score=value;best=c;}
             }
             return best;
@@ -414,6 +437,20 @@ public final class CoopGraphicalJourneySmoke {
         Routes flank=new Routes(corridorFrame,0,Collections.emptySet(),false);
         check(flank.supportStep(foe,front,true,corridorFrame)==5*w+5,"safe flank is preferred to stepping away");
         System.out.println("PASS disclosed corridor support: flank or open retreat space");
+        corridorFrame.get("entities").get(0).get("cell").set((long)escapeCell,null);
+        Routes rear=new Routes(corridorFrame,0,Collections.emptySet(),false);
+        check(rear.holdRetreatLane(foe,front,true)&&!rear.holdRetreatLane(foe,front,false),"rear holds space two tiles from injured frontline hero");
+        corridorFrame.get("terrain").get(6*w+5).set((long)Terrain.EMPTY,null);
+        corridorFrame.get("terrain").get(6*w+6).set((long)Terrain.EMPTY,null);
+        corridorFrame.get("terrain").get(4*w+5).set((long)Terrain.EMPTY,null);
+        Routes angle=new Routes(corridorFrame,0,Collections.emptySet(),false);
+        int shot=angle.rangedSupportStep(corridorFrame,foe,front);
+        check(shot>=0&&angle.distance[shot]==1&&shot!=front,"disclosed firing angle uses actual legal first step");
+        corridorFrame.get("entities").get(0).get("cell").set((long)back,null);
+        corridorFrame.get("terrain").get(6*w+5).set((long)Terrain.WALL,null);
+        corridorFrame.get("terrain").get(6*w+6).set((long)Terrain.WALL,null);
+        corridorFrame.get("terrain").get(4*w+5).set((long)Terrain.WALL,null);
+        System.out.println("PASS nearby ranged firing angle and wounded ally retreat lane");
         // A wounded hero on the far side of the boss must not be pinned
         // by a formation rule. Make retreat increase separation from mate
         // from two to three tiles, then disclose a second hostile there.
@@ -440,6 +477,9 @@ public final class CoopGraphicalJourneySmoke {
                 &&partyRest(restFrame,new Routes(restFrame,1,Collections.emptySet(),false)),"healthy seat waits for wounded teammate using only disclosed state");
         hero(restFrame,1).get("hp").set(20L,null);
         check(!partyRest(restFrame,new Routes(restFrame,0,Collections.emptySet(),false)),"rest ends at two thirds health");
+        check(partyRest(restFrame,new Routes(restFrame,0,Collections.emptySet(),false),9,10),"safe pre-boss rest aims for 90% without modifying healing");
+        hero(restFrame,0).get("hp").set(27L,null);hero(restFrame,1).get("hp").set(27L,null);
+        check(!partyRest(restFrame,new Routes(restFrame,0,Collections.emptySet(),false),9,10),"pre-boss rest has a finite health threshold");
         hero(restFrame,1).get("hp").set(8L,null);
         hero(restFrame,1).get("hunger").set(230L,null);
         check(!partyRest(restFrame,new Routes(restFrame,0,Collections.emptySet(),false)),"rest never spends remaining hunger budget indefinitely");
@@ -778,6 +818,11 @@ public final class CoopGraphicalJourneySmoke {
                 return "ACTIVE".equals(a.getString("life"))&&"ACTIVE".equals(b.getString("life"))
                         &&a.getInt("hp")*4>=a.getInt("maxHp")*3&&b.getInt("hp")*4>=b.getInt("maxHp")*3;
             }
+            boolean hasChargedRanged(JsonValue f){
+                for(JsonValue i:f.get("inventory"))if(i.getBoolean("zapAllowed")&&i.getInt("wandCharges",-1)>0
+                        &&"ENEMY".equals(i.getString("zapAim","")))return true;
+                return false;
+            }
             boolean tryStaff(CoopNativeScene s,JsonValue f,int cell)throws Exception{
                 for(JsonValue i:f.get("inventory")){
                     if(i.getBoolean("zapAllowed")&&i.getInt("wandCharges",-1)>0
@@ -816,6 +861,12 @@ public final class CoopGraphicalJourneySmoke {
                 if(f.getInt("pendingScrollToken",0)==0&&bossGate&&exit>=0&&damage(f)>floorStartDamage&&"EXPLORATION".equals(f.getString("mode"))
                         &&("ACTIVE".equals(me.getString("life"))&&"ACTIVE".equals(mate.getString("life")))
                         &&(pos==exit||other==exit)&&dist(pos,exit,w)<=1&&dist(other,exit,w)<=1){
+                    // Before entering a sealed boss floor, the real native
+                    // regeneration buff still works. Rest together, bounded
+                    // by the same hunger/safety criteria as ordinary recovery.
+                    if(destination>=6&&(floorDepth==4||floorDepth==9)&&partyRest(f,route,9,10)){
+                        if(actReady(s,f))waitTurn(s,f);return;
+                    }
                     vote(s,f,exit);return;
                 }
                 int report=f.getInt("divinationSerial",0);
@@ -932,8 +983,9 @@ public final class CoopGraphicalJourneySmoke {
                     // spell or unobserved wand. Its native cast is available at
                     // melee range too and can avoid trading many weak hits.
                     if(destination>=6&&me.getInt("hp")*3<me.getInt("maxHp")&&readKnown(s,f,"ScrollOfTerror"))return;
-                    if(destination>=6&&me.getInt("hp")*2<me.getInt("maxHp")){
-                        int best=route.emergencyRetreat(f,adjacent.getInt("cell"),other);
+                    if(destination>=6&&(me.getInt("hp")*2<me.getInt("maxHp")
+                            ||bossFloor&&me.getInt("hp")*3<me.getInt("maxHp")*2)){
+                        int best=route.emergencyRetreat(f,adjacent.getInt("cell"),other,bossFloor);
                         if(best>=0){move(s,f,best);return;}
                     }
                     if(destination>=6&&tryStaff(s,f,adjacent.getInt("cell")))return;
@@ -955,7 +1007,16 @@ public final class CoopGraphicalJourneySmoke {
                             attempt(s,f,"zap",cell);s.beginZap(i.getInt("handle"),i.getString("zapAim","ENEMY"));tap.invoke(s,cell);return;
                         }
                     if(destination>=6&&"ACTIVE".equals(mate.getString("life"))){
-                        int support=route.supportStep(cell,other,mate.getInt("hp")*4<mate.getInt("maxHp")*3,f);
+                        boolean wounded=bossFloor?mate.getInt("hp")*3<mate.getInt("maxHp")*2:mate.getInt("hp")*4<mate.getInt("maxHp")*3;
+                        if(bossFloor&&hasChargedRanged(f)){
+                            int angle=route.rangedSupportStep(f,cell,other);
+                            if(angle>=0&&angle!=pos){move(s,f,angle);return;}
+                        }
+                        // Keep the tile freed by the rear seat open; never
+                        // reflexively walk back into a critical ally's escape.
+                        int support=route.supportStep(cell,other,wounded,f);
+                        if(bossFloor&&route.holdRetreatLane(cell,other,wounded)
+                                &&(support<0||dist(support,other,w)==1&&dist(support,cell,w)>1)){waitTurn(s,f);return;}
                         if(support>=0&&support!=pos){move(s,f,support);return;}
                     }
                     int next=route.adjacent(cell);
@@ -1052,7 +1113,7 @@ public final class CoopGraphicalJourneySmoke {
                 if(destination>=6&&"EXPLORATION".equals(f.getString("mode"))&&dist(pos,other,w)<=1
                         &&me.getInt("hp")*4>=me.getInt("maxHp")*3&&mate.getInt("hp")*4>=mate.getInt("maxHp")*3
                         &&!route.unsafe[pos]&&!route.unsafe[other]&&!burning&&!ooze&&readUnknown(s,f))return;
-                if(destination>=11&&floorDepth>=6&&floorDepth<10&&partyRest(f,route)){
+                if((destination>=6&&floorDepth==4||destination>=11&&floorDepth>=6&&floorDepth<10)&&partyRest(f,route)){
                     // Don't let one recovered hero explore into a new fight while
                     // the other is still badly wounded. Actual native WAIT only.
                     waitTurn(s,f);return;

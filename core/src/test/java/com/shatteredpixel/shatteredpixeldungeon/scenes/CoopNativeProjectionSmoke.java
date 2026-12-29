@@ -37,11 +37,36 @@ public final class CoopNativeProjectionSmoke {
                 &&CoopNativeScene.buffIconAt(icons,31,23)==7&&CoopNativeScene.buffIconAt(icons,78,30)==12,"actual HUD two-row buff hit targets");
         require(CoopNativeScene.buffIconAt(icons,79,15)==-1&&CoopNativeScene.buffIconAt(icons,31,31)==-1
                 &&CoopNativeScene.buffIconAt(icons,30,15)==-1&&CoopNativeScene.buffIconAt(null,31,15)==-1,"bounds, overflow and no frame");
+        rescueHud();
         pickupPlans();
         contextPlans();
         System.out.println("PASS safe contextual approach: nearest reachable neighbour, exact chest/lock identity, stale state and explicit stair vote boundary");
         System.out.println("PASS exact contextual pickup: identity, seat, visibility, stream, floor, epoch, container and shared priority");
         System.out.println("PASS native map projection: known path, unknown/trap/wall rejection, door, current cell");
+    }
+    static void rescueHud(){
+        JsonValue f=object("stream","s","floorGeneration",2,"inputEpoch",3,"width",10,"paused",false,
+                "rescueEligibility","READY","entities",Arrays.asList(
+                        object("slot",0,"id",10,"cell",22,"life","ACTIVE"),
+                        object("slot",1,"id",20,"cell",55,"life","DOWNED","bleedoutDeadline",14f)),
+                "inventory",Arrays.asList(object("knownType","PotionOfHealing","quantity",2),
+                        object("knownType",null,"quantity",7),object("knownType","PotionOfStrength","quantity",1)));
+        require("东南 · 距 3 格".equals(CoopNativeScene.partnerDirection(f,0)),"disclosed teammate direction and geometric distance");
+        require(CoopNativeScene.partnerDirection(f,1).isEmpty(),"downed player does not get active movement hint");
+        require(CoopNativeScene.knownHealingStock(f)==2,"count only own known healing; no unknown class inference");
+        require(CoopNativeScene.sameRescue(f,0,"s",2,3,20,14f),"live rescue confirmation");
+        require(!CoopNativeScene.sameRescue(f,0,"old",2,3,20,14f)
+                &&!CoopNativeScene.sameRescue(f,0,"s",1,3,20,14f)
+                &&!CoopNativeScene.sameRescue(f,0,"s",2,2,20,14f)
+                &&!CoopNativeScene.sameRescue(f,0,"s",2,3,99,14f)
+                &&!CoopNativeScene.sameRescue(f,0,"s",2,3,20,13f),"no old stream/floor/epoch/actor/downing");
+        f.get("paused").set(true);
+        require(!CoopNativeScene.sameRescue(f,0,"s",2,3,20,14f),"disconnect or pause closes old rescue");
+        f.get("paused").set(false);f.get("rescueEligibility").set("NO_KNOWN_HEALING");
+        require(!CoopNativeScene.sameRescue(f,0,"s",2,3,20,14f)&&"缺已鉴定治疗药剂".equals(CoopNativeScene.rescueReason("NO_KNOWN_HEALING")),"explicit native blocked reason");
+        f.get("rescueEligibility").set("READY");f.get("entities").get(1).get("life").set("LOST");
+        require(CoopNativeScene.partnerDirection(f,0).isEmpty()&&!CoopNativeScene.sameRescue(f,0,"s",2,3,20,14f),"no stale direction or rescue on lost ally");
+        System.out.println("PASS owner-known rescue stock, public direction, blocked reason, exact downing confirmation");
     }
     static JsonValue groundFrame(String stream,long floor,long epoch,String personal,String render,String type,
                                  int ordinary,int permissions,int ash,int gold,int key){

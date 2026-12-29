@@ -56,7 +56,7 @@ public final class CoopNativeScene extends PixelScene {
     private CoopNativeClient client;
     private JsonValue shown;
     private Group map;
-    private RenderedTextBlock header,heroes,status,latency,bossStatus;
+    private RenderedTextBlock header,heroes,mateHint,status,latency,bossStatus;
     private Image selfAvatar, selfHP, selfShield, selfXP;
     private ColorBlock selfHunger;
     private RenderedTextBlock selfLevel,selfHealthText,selfAction;
@@ -222,6 +222,10 @@ public final class CoopNativeScene extends PixelScene {
         header=label(infoLeft,compact?9:2,Math.max(10,w-infoLeft-(compact?0:28)),compact?6:7,0xE9D492);
         latency=label(w-28,2,28,6,0xA5CB98);
         heroes=label(infoLeft,compact?25:13,w-infoLeft,6,0xD8E8D7);
+        mateHint=label(infoLeft,compact?33:22,w-infoLeft,6,0xD8E8D7);
+        PointerArea partyHud=new PointerArea(infoLeft,compact?25:13,w-infoLeft,compact?14:17){
+            @Override protected void onClick(PointerEvent event){partyStatusTap();}
+        };partyHud.camera=uiCamera;add(partyHud);
         status=label(2,compact?49:39,w-4,6,0xE0C59A);
         bossStatus=label(2,compact?60:45,w-4,6,0xE8A2A0);
         cols=Math.max(1,w/TILE);rows=Math.max(1,(h-mapTop-toolbarHeight)/TILE);
@@ -670,7 +674,7 @@ public final class CoopNativeScene extends PixelScene {
         String line=shown==null?"等待地牢":uiCamera.width<190?"第"+shown.getInt("depth")+"层\n"+shown.getInt("gold")+"金 · "+shown.getInt("ashCredits")+"灰":"第 "+shown.getInt("depth")+" 层 · "+shown.getInt("gold")+" 金 · 灰烬 "+shown.getInt("ashCredits");
         header.text(line);refreshSelfStatus();refreshQuickSlots();
         latency.text(rtt<0?"—":rtt+"ms");
-        if(shown==null){heroes.text("");status.text(notice.isEmpty()?"正在连接…":notice);bossStatus.text("");return;}
+        if(shown==null){heroes.text("");mateHint.text("");status.text(notice.isEmpty()?"正在连接…":notice);bossStatus.text("");return;}
         JsonValue boss=shown.get("boss");
         if(boss==null||boss.isNull())bossStatus.text("");
         else{
@@ -697,7 +701,7 @@ public final class CoopNativeScene extends PixelScene {
             bossStatus.text(info);
         }
         JsonValue mate=player(shown,1-session.slot);
-        heroes.text(mate==null?"":"队友 Lv"+mate.getInt("heroLevel")+(actorState(mate).isEmpty()?"":" · "+actorState(mate)));
+        refreshPartyStatus(mate);
         String mode=shown.getBoolean("partyWon",false)?"共同通关":shown.getBoolean("partyFailed")?"队伍失败":shown.getBoolean("spectator")?"观战":shown.getBoolean("paused")?"等待队友":shown.getString("mode").equals("COMBAT")?"战斗":"探索";
         if(self()!=null&&"DOWNED".equals(self().getString("life"))&&!shown.getBoolean("partyFailed"))
             mode="倒地 · 等待救援";
@@ -719,6 +723,88 @@ public final class CoopNativeScene extends PixelScene {
         }
         if(goal>=0)mode+=" · "+(contextGoal!=null?contextGoal.label():groundGoal==null?"自动移动":"前往拾取");
         status.text(disconnected?"连接中断 · "+notice:mode+(notice.isEmpty()?"":" · "+notice));
+    }
+    // Direction and straight-line grid distance use only the existing public
+    // teammate position. They are not a hidden path or a new movement order.
+    static String partnerDirection(JsonValue f,int slot){
+        JsonValue own=player(f,slot),mate=player(f,1-slot);
+        if(own==null||mate==null||!"ACTIVE".equals(own.getString("life"))
+                ||"LOST".equals(mate.getString("life")))return "";
+        int w=f.getInt("width"),a=own.getInt("cell"),b=mate.getInt("cell");
+        int dx=b%w-a%w,dy=b/w-a/w,d=Math.max(Math.abs(dx),Math.abs(dy));
+        if(d<=1)return "就在身旁";
+        String direction=(dx<0?"西":dx>0?"东":"")+(dy<0?"北":dy>0?"南":"");
+        return direction+" · 距 "+d+" 格";
+    }
+    static int knownHealingStock(JsonValue frame){
+        JsonValue inv=frame==null?null:frame.get("inventory");
+        int n=0;if(inv!=null)for(JsonValue item:inv)
+            if("PotionOfHealing".equals(item.getString("knownType","")))n+=Math.max(0,item.getInt("quantity",0));
+        return n;
+    }
+    static String rescueReason(String eligibility){
+        switch(eligibility){
+            case "READY":return "点此救援";
+            case "TOO_FAR":return "靠近队友后救援";
+            case "NO_KNOWN_HEALING":return "缺已鉴定治疗药剂";
+            case "TIME_FROZEN":return "时停结束后救援";
+            case "NO_HEALING_CHALLENGE":return "挑战禁止治疗救援";
+            case "TOO_LATE":return "剩余救援时间不足";
+            case "BUSY":return "当前有持续行动";
+            default:return "当前无法救援";
+        }
+    }
+    private void refreshPartyStatus(JsonValue mate){
+        if(mate==null){heroes.text("");mateHint.text("");return;}
+        String life=mate.getString("life"),state=actorState(mate),direction=partnerDirection(shown,session.slot);
+        if("DOWNED".equals(life)){
+            heroes.hardlight(0xFF9D83);heroes.text("队友倒地 "+remaining(mate.getFloat("bleedoutDeadline"))+" 回合");
+            String eligibility=shown.getString("rescueEligibility","NOT_ACTIVE");
+            mateHint.hardlight(0xFFD08A);mateHint.text("TOO_FAR".equals(eligibility)&&!direction.isEmpty()?direction:rescueReason(eligibility));
+        }else{
+            heroes.hardlight(0xD8E8D7);heroes.text("LOST".equals(life)?"队友失落":"队友 Lv"+mate.getInt("heroLevel")+(state.isEmpty()?"":" · "+state));
+            mateHint.hardlight(0xA5CB98);mateHint.text("LOST".equals(life)?"商人召回":direction.equals("就在身旁")?"":direction);
+        }
+    }
+    private void partyStatusTap(){
+        if(shown==null||session==null||disconnected)return;
+        JsonValue mate=player(shown,1-session.slot),me=self();
+        if(mate==null||me==null)return;
+        clearPath();
+        String life=mate.getString("life");
+        if("DOWNED".equals(life)){
+            String reason=shown.getString("rescueEligibility","NOT_ACTIVE");
+            if("READY".equals(reason)){partyMenu();return;}
+            addToFront(new WndMessage(rescueReason(reason)+"。\n"+partnerDirection(shown,session.slot)
+                    +"\n本人已鉴定治疗药剂："+knownHealingStock(shown)));return;
+        }
+        if("LOST".equals(life)){partyMenu();return;}
+        if(!"ACTIVE".equals(me.getString("life")))return;
+        final String stream=shown.getString("stream");
+        final long generation=shown.getLong("floorGeneration"),epoch=shown.getLong("inputEpoch");
+        addToFront(new WndOptions("队伍协作",partnerDirection(shown,session.slot)+"\n本人已鉴定治疗药剂："
+                +knownHealingStock(shown)+"\n倒地救援需要救援者持有一瓶已鉴定治疗药剂。可通过背包丢弃、队友拾取来交换物资。",
+                "跟随队友","关闭"){
+            private boolean current(){
+                if(disconnected||shown==null||!stream.equals(shown.getString("stream",""))
+                        ||generation!=shown.getLong("floorGeneration",-1)||epoch!=shown.getLong("inputEpoch",-1)
+                        ||shown.getBoolean("paused",false))return false;
+                JsonValue owner=self(),partner=player(shown,1-session.slot);
+                return owner!=null&&partner!=null&&"ACTIVE".equals(owner.getString("life"))
+                        &&"ACTIVE".equals(partner.getString("life"));
+            }
+            @Override protected boolean optionCurrent(int index){return index!=0||current();}
+            @Override public void update(){super.update();if(!current())hide();}
+            @Override protected void onSelect(int i){if(i==0&&current())send(Kind.FOLLOW,-1,0);}
+        });
+    }
+    static boolean sameRescue(JsonValue frame,int slot,String stream,long generation,long epoch,int actor,float deadline){
+        if(frame==null||!stream.equals(frame.getString("stream",""))||generation!=frame.getLong("floorGeneration",-1)
+                ||epoch!=frame.getLong("inputEpoch",-1)||frame.getBoolean("paused",false)
+                ||!"READY".equals(frame.getString("rescueEligibility","")))return false;
+        JsonValue mate=player(frame,1-slot);
+        return mate!=null&&mate.getInt("id")==actor&&"DOWNED".equals(mate.getString("life"))
+                &&mate.getFloat("bleedoutDeadline")==deadline;
     }
     private String remaining(float end){
         return String.valueOf(Math.max(0,Math.round((end-shown.getFloat("time"))*10))/10f);
@@ -1298,8 +1384,14 @@ public final class CoopNativeScene extends PixelScene {
             String eligibility=shown.getString("rescueEligibility","NOT_ACTIVE");
             switch(eligibility){
                 case "READY":
+                    final String stream=shown.getString("stream");
+                    final long generation=shown.getLong("floorGeneration"),epoch=shown.getLong("inputEpoch");
+                    final float deadline=teammate.getFloat("bleedoutDeadline");
                     addToFront(new WndOptions("队友倒地","消耗一瓶已鉴定的治疗药剂，持续一回合救援；受击或移动会中断。","救援","取消"){
-                        @Override protected void onSelect(int i){if(i==0)send(Kind.RESCUE,id,0);}
+                        private boolean current(){return !disconnected&&sameRescue(shown,session.slot,stream,generation,epoch,id,deadline);}
+                        @Override protected boolean optionCurrent(int index){return index!=0||current();}
+                        @Override public void update(){super.update();if(!current())hide();}
+                        @Override protected void onSelect(int i){if(i==0&&current())send(Kind.RESCUE,id,0);}
                     });break;
                 case "TOO_FAR":notice="请先靠近倒地队友";break;
                 case "NO_KNOWN_HEALING":notice="需要一瓶已鉴定的治疗药剂";break;

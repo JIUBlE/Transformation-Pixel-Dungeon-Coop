@@ -37,6 +37,7 @@ def main():
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument("--journey",action="store_true",help="Play real D1 to D2 using only the graphical projections")
     mode.add_argument("--buff-fixture",action="store_true",help="Inspect explicitly attached native buffs on two real D1 clients")
+    mode.add_argument("--rescue-fixture",choices=["seat0","seat1","no-potion0","no-potion1"],help="Test actual rescue HUD on an explicit native lethal-damage fixture")
     parser.add_argument("--journey-depth",type=int,choices=range(2,12),default=2,help="Optional additional natural floors, requires --journey")
     parser.add_argument("--screenshots",type=Path,help="Save actual rendered per-seat gameplay PNGs in this directory")
     args=parser.parse_args()
@@ -70,10 +71,12 @@ def main():
                 log=root/(name+".log")
                 handle=log.open("wb");handles.append(handle);logs.append(log)
                 return subprocess.Popen(command,cwd=cwd,env=child_env,stdout=handle,stderr=subprocess.STDOUT)
-            authority_command=([java,"-cp",classpath,"com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalBuffSmoke","authority",str(root/"room")]
-                if args.buff_fixture else [java]+(["-Dtpd.coop.traceDamage=true"] if args.journey else [])+["-cp","lib/*","com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer",
+            fixture_class=("CoopGraphicalBuffSmoke" if args.buff_fixture else "CoopGraphicalRescueSmoke" if args.rescue_fixture else None)
+            fixture_args=([args.rescue_fixture[-1],"no-potion" if args.rescue_fixture.startswith("no-potion") else "rescue"] if args.rescue_fixture else [])
+            authority_command=([java,"-cp",classpath,"com.shatteredpixel.shatteredpixeldungeon.desktop."+fixture_class,"authority",str(root/"room")]+fixture_args
+                if fixture_class else [java]+(["-Dtpd.coop.traceDamage=true"] if args.journey else [])+["-cp","lib/*","com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer",
                 "assets","room","0","123456789","WARRIOR","MAGE"])
-            authority=launch(authority_command,ROOT if args.buff_fixture else runtime,
+            authority=launch(authority_command,ROOT if fixture_class else runtime,
                 dict(env,TPD_NATIVE_SLOT0_TOKEN=tokens[0],TPD_NATIVE_SLOT1_TOKEN=tokens[1]),"authority")
             deadline=time.monotonic()+45
             port=None
@@ -92,7 +95,7 @@ def main():
                 native=root/f"native-{slot}";native.mkdir()
                 tmp=root/f"tmp-{slot}";tmp.mkdir()
                 seats.append(launch([java]+(["-XstartOnFirstThread"] if sys.platform=="darwin" else [])+[f"-Dorg.lwjgl.system.SharedLibraryExtractPath={native}",f"-Djava.io.tmpdir={tmp}","-cp",classpath,
-                    ("com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalJourneySmoke" if args.journey else "com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalBuffSmoke" if args.buff_fixture else "com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalSeatSmoke"),str(port),str(slot),str(root)]+([str(args.journey_depth)] if args.journey else []),
+                    "com.shatteredpixel.shatteredpixeldungeon.desktop."+("CoopGraphicalJourneySmoke" if args.journey else fixture_class or "CoopGraphicalSeatSmoke"),str(port),str(slot),str(root)]+([str(args.journey_depth)] if args.journey else fixture_args),
                     ROOT,dict(env,TPD_GRAPHICAL_TEST_TOKEN=tokens[slot]),f"seat-{slot}"))
             deadline=time.monotonic()+(240+130*(args.journey_depth-2) if args.journey else 150)
             markers=[root/f"seat-{slot}.done" for slot in range(2)]
@@ -123,6 +126,8 @@ def main():
                 print(f"PASS real graphical D1 through D{args.journey_depth}, original combat, actual stair votes, same hero/inventory and final floor arrival/movement; no authority fixtures")
             elif args.buff_fixture:
                 print("PASS two independent desktop GL windows: scoped native buff icon hit targets, private rows, same-icon details, no action or time spend (explicit fixture)")
+            elif args.rescue_fixture:
+                print("PASS two independent desktop GL windows: live native rescue HUD, "+("blocked reason and no time spent" if args.rescue_fixture.startswith("no-potion") else "actual one-potion revival and synchronized receipt")+" (explicit fixture)")
             else:
                 print("PASS two independent desktop GL windows: shared D1, map taps, private inventories, food recovery, partner movement, personal hold/release, reconnect, actual inventory drop and teammate pickup, RTT, real rendered sprites")
             print(f"Scope: scripted D1 to D{args.journey_depth} journey, not a full playthrough." if args.journey else "Scope: scripted first-floor graphical smoke, not complete human or Android acceptance.")
