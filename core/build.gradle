@@ -3164,7 +3164,7 @@ tasks.register('runCoopChallengeSmoke') {
                     run('actors.CoopDuelistSmoke$ChallengeSmoke',[seat,mode,down.absolutePath])
                 }
             } finally { down.deleteDir() }
-            ['transition','overlap'].each { mode ->
+            ['transition','overlap','distance','rooted'].each { mode ->
                 run('actors.CoopDuelistSmoke$ChallengeSmoke',[seat,mode,'unused'])
             }
             run('services.coop.CoopDuelistNetworkSmoke$ChallengeNetworkSmoke',[seat])

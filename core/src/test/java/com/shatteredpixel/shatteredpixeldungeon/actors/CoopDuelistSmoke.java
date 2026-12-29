@@ -927,6 +927,20 @@ public final class CoopDuelistSmoke {
             check(h.pos==old&&armor(h).charge==cost&&h.buff(Challenge.DuelParticipant.class)==null
                     &&boss.buff(Challenge.SpectatorFreeze.class)==null,"real boss target and collateral unsafe freeze rejected");
             boss.destroyWithoutRewards();
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic mimic=
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic.fromContent(c-r.floor.width(),
+                            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic.class,1,
+                            java.util.Collections.singletonList(new com.shatteredpixel.shatteredpixeldungeon.items.Gold(5)));
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(mimic,90f);
+            r.party.refreshVision();
+            check(mimic.alignment==Char.Alignment.NEUTRAL&&r.party.canActivateArmorAbility(h),
+                    "real neutral native mimic, ability-ready does not signal type");
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,mimic.pos,0,false);
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,rival.pos,0,false);
+            check(mimic.alignment==Char.Alignment.NEUTRAL&&mimic.buff(Challenge.SpectatorFreeze.class)==null
+                    &&mimic.buff(Challenge.DuelParticipant.class)==null&&armor(h).charge==cost&&h.pos==old,
+                    "unported native mimic reveal path never reached by target or collateral freeze");
+            mimic.destroyWithoutRewards();
             Buff.affect(rival,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invulnerability.class,10f);
             CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,rival.pos,0,false);
             rival.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invulnerability.class).detach();
@@ -1006,6 +1020,33 @@ public final class CoopDuelistSmoke {
                     "native retained-floor revisit same actual released actor");
             r.checkpoint();
         }
+        static void distanceOrRoots(CoopGeneratedRun r,int seat,int c,boolean roots){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Char rival=Actor.findChar(c+1),spectator=Actor.findChar(c+2+r.floor.width());
+            int old=h.pos;
+            if(roots)Buff.affect(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class,6f);
+            else rival.pos=c+3;
+            r.party.refreshVision();
+            float start=Actor.absoluteTime();
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,rival.pos,0,true);
+            check(h.pos==(roots?old:c+1)&&(!roots||h.rooted)&&h.buff(Challenge.DuelParticipant.class)!=null
+                    &&spectator.buff(Challenge.SpectatorFreeze.class)!=null&&armor(h).charge==65f,
+                    "native rooted close-target challenge or extended close-the-gap landing");
+            if(roots){
+                rival.damage(rival.HP+100,p,DamageTag.UNAVOIDABLE);
+                check(h.buff(Challenge.DuelParticipant.class)==null&&spectator.buff(Challenge.SpectatorFreeze.class)==null,
+                        "rooted caster still settles native rival defeat");
+            }else{
+                for(int i=0;i<4;i++)CoopEquipmentSmoke.act(r,h,Kind.CELL,h.pos-1,0,true);
+                check(h.pos==old&&r.floor.distance(h.pos,rival.pos)==6,"four actual personal native movements beyond original duel radius");
+                for(int i=0;h.buff(Challenge.DuelParticipant.class)!=null;i++){
+                    check(i<50,"distance departure cleans native duel");CoopWandAreaSmoke.next(r);
+                }
+                check(rival.isAlive()&&rival.buff(Challenge.DuelParticipant.class)==null
+                        &&spectator.buff(Challenge.SpectatorFreeze.class)==null&&Actor.absoluteTime()-start<10f,
+                        "actual native radius departure releases living rival and spectator before full duration");
+            }
+        }
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]);String mode=args[1],path=args[2];
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-challenge-"),"0.3.2fix1",1006);
@@ -1019,6 +1060,14 @@ public final class CoopDuelistSmoke {
                     try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){checkDefeatRestored(r,seat,root.getBundle("challenge_verify"));}
                 }
                 System.out.println("PASS fresh JVM native downed Challenge owner, released rival and spectator seat "+seat);return;
+            }
+            if("distance".equals(mode)||"rooted".equals(mode)){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,hero(0,seat),hero(1,seat))){
+                    prepare(r,seat);int c=geometry(r,seat,false);
+                    distanceOrRoots(r,seat,c,"rooted".equals(mode));
+                    System.out.println("PASS actual Challenge "+mode+" native timing and cleanup seat "+seat);
+                }
+                return;
             }
             if("down-write".equals(mode)||"transition".equals(mode)||"overlap".equals(mode)){
                 boolean overlap="overlap".equals(mode);

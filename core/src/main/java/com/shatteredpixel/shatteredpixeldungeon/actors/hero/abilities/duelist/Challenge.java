@@ -218,8 +218,8 @@ public class Challenge extends ArmorAbility {
     }
 
     private static boolean coopRival(Char ch){
-        return ch instanceof Mob&&!(ch instanceof NPC)&&ch.isAlive()&&ch.invisible==0
-                &&(ch.alignment==Char.Alignment.ENEMY||ch instanceof Mimic&&ch.alignment==Char.Alignment.NEUTRAL);
+        return ch instanceof Mob&&!(ch instanceof NPC)&&!(ch instanceof Mimic)&&ch.isAlive()&&ch.invisible==0
+                &&ch.alignment==Char.Alignment.ENEMY;
     }
 
     private static boolean spectator(Char ch,Char rival){
@@ -240,7 +240,10 @@ public class Challenge extends ArmorAbility {
         // ability-ready field (which must not reveal a hidden actor's type).
         for(Char ch:Actor.chars()){
             if(!ch.isAlive()||ch.alignment==Char.Alignment.ALLY||ch instanceof NPC)continue;
-            if(!(ch instanceof Mob)||Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION))return -1;
+            // A passive Mimic's native damage/reveal procedure happens
+            // before the generic invulnerability check and uses solo graphics.
+            // Until that exact path is ported, never include it in a frozen set.
+            if(!(ch instanceof Mob)||ch instanceof Mimic||Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION))return -1;
             if(spectator(ch,rival)&&ch.isImmune(SpectatorFreeze.class))return -1;
         }
         boolean[] passable=BArray.or(floor.passable,floor.avoid,null);
