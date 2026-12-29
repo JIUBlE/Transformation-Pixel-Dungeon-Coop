@@ -118,13 +118,20 @@ public final class CoopWorldJournal {
         }
     }
 
+    public static final class AlchemyPlanView {
+        public final int id,cost;
+        public final String name;
+        private final int[] materials;
+        AlchemyPlanView(CoopAlchemy.Plan plan){id=plan.id;cost=plan.cost;name=plan.name;materials=plan.materialHandles.clone();}
+        public int[] materials(){return materials.clone();}
+    }
     public static final class InventoryItem {
         public final String knownType, displayName;
         public final int[] alchemyCosts;
         public final int energyPerUnit;
         public final int image, quantity, quickSlot, handle, displayedLevel, equipmentTier, strengthRequirement;
         public final boolean levelKnown, curseKnown, cursed;
-        public final boolean classArmorTransferAllowed;
+        public final boolean classArmorTransferAllowed,throwPotionAllowed;
         public final boolean equipped, dropAllowed, unequipAllowed, drinkAllowed, eatAllowed, directScrollAllowed, unknownScrollAllowed, targetScrollAllowed, upgradeTargetAllowed, identifyTargetAllowed, removeCurseTargetAllowed, transmutationTargetAllowed;
         public final int equippedSlot, equipSlotMask, sealLevel, wandCharges, wandMaxCharges;
         public final boolean zapAllowed, wandChargesKnown, bowAllowed, cloakAllowed, cloakActive, missileAllowed;
@@ -185,7 +192,7 @@ public final class CoopWorldJournal {
                     ?((com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor)item).checkSeal():null;
             sealLevel=seal==null?-1:seal.trueLevel();
             unequipAllowed=CoopEquipment.canUnequip(owner,item);
-            drinkAllowed=CoopConsumables.canDrink(owner,item);
+            drinkAllowed=CoopConsumables.canDrink(owner,item);throwPotionAllowed=drinkAllowed&&((com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion)item).regularCoopPotion();
             eatAllowed=com.shatteredpixel.shatteredpixeldungeon.items.food.Food.canCoopEat(owner,item);
             directScrollAllowed=CoopConsumables.canReadDirect(owner,item);
             unknownScrollAllowed=CoopConsumables.canReadUnknown(owner,item);
@@ -395,6 +402,7 @@ public final class CoopWorldJournal {
         public final BossView boss;
         public final List<Entity> entities;
         public final List<InventoryItem> inventory;
+        public final List<AlchemyPlanView> alchemyPlans;
         public final List<TalentView> talents;
         public final boolean masteryUnlocked,berserkAllowed;
         public final boolean crownUnlocked,armorActionAllowed,armorTargeting;
@@ -471,6 +479,9 @@ public final class CoopWorldJournal {
             ArrayList<InventoryItem> inv = new ArrayList<>();
             for (Item item : owner.belongings) inv.add(new InventoryItem(item, owner,party,slot));
             inventory = Collections.unmodifiableList(inv);
+            ArrayList<AlchemyPlanView> recipes=new ArrayList<>();
+            for(CoopAlchemy.Plan plan:CoopAlchemy.plans(party,owner))recipes.add(new AlchemyPlanView(plan));
+            alchemyPlans=Collections.unmodifiableList(recipes);
             masteryUnlocked=party.masteryUnlocked();
             crownUnlocked=party.crownUnlocked();
             armorAbility=party.armorAbilityIndex(owner);

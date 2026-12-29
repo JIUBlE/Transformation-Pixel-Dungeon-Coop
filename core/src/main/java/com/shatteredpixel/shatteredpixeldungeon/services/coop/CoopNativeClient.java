@@ -397,7 +397,33 @@ public final class CoopNativeClient implements AutoCloseable {
                 throw new IllegalArgumentException("invalid prismatic fade projection");
         }
         java.util.HashSet<Integer> quickSlots=new java.util.HashSet<>();
+        java.util.HashMap<Integer,JsonValue> ownAlchemyItems=new java.util.HashMap<>();
         for(JsonValue item:p.get("inventory")){
+            JsonValue id=item.get("handle");
+            if(id!=null&&id.isLong()&&id.asLong()>0&&id.asLong()<=Integer.MAX_VALUE)
+                ownAlchemyItems.put(id.asInt(),item);
+        }
+        JsonValue plans=p.get("alchemyPlans");
+        if(plans==null||!plans.isArray()||plans.size>400||!alchemy.asBoolean()&&plans.size!=0)throw new IllegalArgumentException("alchemy plans");
+        java.util.HashSet<Integer> planIds=new java.util.HashSet<>();
+        for(JsonValue plan:plans){
+            JsonValue id=plan.get("id"),price=plan.get("cost"),name=plan.get("name"),parts=plan.get("materials");
+            if(id==null||!id.isLong()||id.asLong()<=0||id.asLong()>Integer.MAX_VALUE||!planIds.add(id.asInt())
+                    ||ownAlchemyItems.containsKey(id.asInt())||groundHandles.contains(id.asInt())
+                    ||price==null||!price.isLong()||price.asLong()<0||price.asLong()>=Integer.MAX_VALUE
+                    ||name==null||!name.isString()||name.asString().isEmpty()||name.asString().length()>128
+                    ||parts==null||!parts.isArray()||parts.size<1||parts.size>3)throw new IllegalArgumentException("alchemy plan");
+            java.util.HashMap<Integer,Integer> counts=new java.util.HashMap<>();
+            for(JsonValue part:parts){
+                if(!part.isLong()||part.asLong()<=0||part.asLong()>Integer.MAX_VALUE)throw new IllegalArgumentException("alchemy material handle");
+                JsonValue item=ownAlchemyItems.get(part.asInt());
+                if(item==null||item.get("knownType")==null||item.get("knownType").isNull()||item.getBoolean("equipped")
+                        ||counts.merge(part.asInt(),1,Integer::sum)>item.getInt("quantity"))throw new IllegalArgumentException("alchemy private material");
+            }
+        }
+        for(JsonValue item:p.get("inventory")){
+            JsonValue throwPotion=item.get("throwPotionAllowed");
+            if(throwPotion==null||!throwPotion.isBoolean()||throwPotion.asBoolean()&&!item.getBoolean("drinkAllowed"))throw new IllegalArgumentException("potion throw permission");
             JsonValue costs=item.get("alchemyCosts"),unit=item.get("energyPerUnit");
             if(costs==null||!costs.isArray()||costs.size!=7||unit==null||!unit.isLong()||unit.asLong()<0||unit.asLong()>Integer.MAX_VALUE||unit.asLong()>0&&!alchemy.asBoolean())throw new IllegalArgumentException("alchemy quote");
             for(JsonValue quote:costs)if(!quote.isLong()||quote.asLong()<-1||quote.asLong()>Integer.MAX_VALUE||quote.asLong()>=0&&!alchemy.asBoolean())throw new IllegalArgumentException("alchemy cost");

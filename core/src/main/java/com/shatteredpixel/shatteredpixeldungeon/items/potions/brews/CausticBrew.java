@@ -79,9 +79,9 @@ public class CausticBrew extends Brew {
 		}
 
 		@Override
-		public Item brew(ArrayList<Item> ingredients) {
-			Catalog.countUse(GooBlob.class);
-			return super.brew(ingredients);
-		}
+		public Item brewFor(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner,ArrayList<Item> ingredients) {
+            Catalog.countUse(GooBlob.class);
+            return super.brewFor(owner,ingredients);
+        }
 	}
 }

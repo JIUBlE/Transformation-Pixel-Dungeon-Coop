@@ -55,7 +55,7 @@ final class CoopConsumables {
     }
     static boolean canDrink(Hero h,Item item) {
         return portable(h,item)&&h.belongings.backpack.contains(item)
-                &&item instanceof Potion&&((Potion)item).regularCoopPotion()&&!WarCommander.protects(h);
+                &&item instanceof Potion&&((Potion)item).drinkableCoopPotion()&&!WarCommander.protects(h);
     }
     static boolean canRead(Hero h,Item item) {
         if(!readable(h,item)||!((Scroll)item).knownTargetScrollForCoop())return false;

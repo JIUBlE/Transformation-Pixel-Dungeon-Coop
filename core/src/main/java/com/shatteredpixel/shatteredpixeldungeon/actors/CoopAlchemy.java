@@ -16,12 +16,21 @@ import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.*;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.GooBlob;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 
 /** Authority-only station recipes. All prices and quantities are recomputed from actual owned items. */
 final class CoopAlchemy {
     private CoopAlchemy(){}
     static boolean available(CoopParty party,Hero owner){
-        if(!party.canTrade(owner)||party.pendingRead(owner)!=null||Dungeon.branch!=0
+        if(!party.canTrade(owner)||party.pendingRead(owner)!=null||owner.belongings.lostInventory()||Dungeon.branch!=0
                 ||party.inputs().mode()!=Mode.EXPLORATION||owner.paralysed>0
                 ||owner.pointsNegative(Talent.ALCHEMY_ACCIDENT)>0||Dungeon.level==null)return false;
         AlchemistsToolkit.kitEnergy kit=owner.buff(AlchemistsToolkit.kitEnergy.class);
@@ -91,8 +100,120 @@ final class CoopAlchemy {
             if(party.itemAccess().inventoryHandle(item,owner,party.slotOf(owner))==handle&&material(owner,item))return item;
         return null;
     }
+    // Private catalogue: each offer identifies exact currently owned material
+    // units. No intermediate staging slots, reservation, RNG or preview brew.
+    static final class Plan {
+        final int id,cost;
+        final String name;
+        final int[] materialHandles;
+        final Recipe recipe;
+        final ArrayList<Item> parts;
+        Plan(int id,int cost,String name,int[] handles,Recipe recipe,ArrayList<Item> parts){
+            this.id=id;this.cost=cost;this.name=name;materialHandles=handles.clone();this.recipe=recipe;this.parts=parts;
+        }
+    }
+    private static boolean planMaterial(Hero owner,Item item){
+        return material(owner,item)||item!=null&&item.quantity()>0&&owner.belongings.backpack.contains(item)
+                &&!item.isEquipped(owner)&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()&&!Challenges.isItemBlocked(item)
+                &&item.isIdentified()&&!item.cursed&&(item.getClass()==GooBlob.class||item.getClass()==Food.class
+                ||item.getClass()==Pasty.class||item.getClass()==StewedMeat.class||item.getClass()==ChargrilledMeat.class
+                ||item.getClass()==FrozenCarpaccio.class||item.getClass()==Blandfruit.class&&((Blandfruit)item).potionAttrib==null);
+    }
+    private static final Recipe.SimpleRecipe[] ADVANCED={
+            new BlizzardBrew.Recipe(),new InfernalBrew.Recipe(),new AquaBrew.Recipe(),new ShockingBrew.Recipe(),
+            new ElixirOfDragonsBlood.Recipe(),new ElixirOfIcyTouch.Recipe(),new ElixirOfToxicEssence.Recipe(),
+            new ElixirOfMight.Recipe(),new ElixirOfFeatherFall.Recipe(),new CausticBrew.Recipe(),
+            new ElixirOfArcaneArmor.Recipe(),new ElixirOfAquaticRejuvenation.Recipe()
+    };
+    private static ArrayList<Item> units(Map<Class<?>,ArrayList<Item>> owned,Class<?> type,int qty){
+        ArrayList<Item> out=new ArrayList<>();List<Item> list=owned.get(type);
+        if(list!=null)for(Item item:list)for(int i=0;i<item.quantity()&&out.size()<qty;i++)out.add(item);
+        return out.size()==qty?out:null;
+    }
+    private static boolean addPlan(CoopParty party,Hero owner,ArrayList<Plan> out,HashSet<String> keys,
+                                   Recipe recipe,String name,ArrayList<Item> parts){
+        if(parts==null||parts.size()<1||parts.size()>3||!recipe.testIngredients(new ArrayList<>(parts)))return false;
+        int slot=party.slotOf(owner);int[] handles=new int[parts.size()];
+        for(int i=0;i<parts.size();i++){
+            Item item=parts.get(i);int used=0;
+            for(Item part:parts)if(part==item)used++;
+            if(!planMaterial(owner,item)||used>item.quantity())return false;
+            handles[i]=party.itemAccess().inventoryHandle(item,owner,slot);if(handles[i]<=0)return false;
+        }
+        int cost=Talent.alchemyEnergyCost(owner,recipe.cost(new ArrayList<>(parts)));
+        if(Dungeon.level instanceof TowerLevel)cost=TowerGenerationRules.alchemyCost(cost,Dungeon.level.feeling);
+        if(cost<0||cost>=Integer.MAX_VALUE)return false;
+        String key=recipe.getClass().getName()+":"+cost+":"+Arrays.toString(handles);
+        if(!keys.add(key))return false;
+        out.add(new Plan(party.itemAccess().alchemyId(slot,key),cost,name,handles,recipe,parts));return true;
+    }
+    private static String name(Class<? extends Item> type){return Messages.get(type,"name");}
+    static List<Plan> plans(CoopParty party,Hero owner){
+        ArrayList<Plan> out=new ArrayList<>();HashSet<String> keys=new HashSet<>();
+        int slot=party.slotOf(owner);
+        if(!available(party,owner)){party.itemAccess().retainAlchemy(slot,keys);return out;}
+        Map<Class<?>,ArrayList<Item>> owned=new LinkedHashMap<>();
+        for(Item item:owner.belongings.backpack)if(planMaterial(owner,item))
+            owned.computeIfAbsent(item.getClass(),k->new ArrayList<>()).add(item);
+        for(Recipe.SimpleRecipe recipe:ADVANCED){
+            ArrayList<Item> parts=new ArrayList<>();Class<? extends Item>[] types=recipe.coopInputTypes();int[] qty=recipe.coopInputQuantities();
+            for(int i=0;i<types.length;i++){
+                ArrayList<Item> found=units(owned,types[i],qty[i]);if(found==null){parts=null;break;}parts.addAll(found);
+            }
+            addPlan(party,owner,out,keys,recipe,name(recipe.coopOutputType()),parts);
+        }
+        // The original fruit recipe accepts just one uncooked fruit and one
+        // supported seed; mixed potion recipes retain all original probability.
+        ArrayList<Class<?>> seeds=new ArrayList<>();
+        for(Class<?> type:owned.keySet())if(Potion.SeedToPotion.types.containsKey(type))seeds.add(type);
+        seeds.sort(java.util.Comparator.comparing(Class::getName));
+        for(int i=0;i<seeds.size();i++){
+            Class<?> type=seeds.get(i);
+            ArrayList<Item> fruit=units(owned,Blandfruit.class,1),seed=units(owned,type,1);
+            if(fruit!=null&&seed!=null){fruit.addAll(seed);addPlan(party,owner,out,keys,new Blandfruit.CookFruit(),name(Blandfruit.class),fruit);}
+            for(int j=i;j<seeds.size();j++)for(int k=j;k<seeds.size();k++){
+                // Same-type recipe already available in the per-stack basic menu.
+                if(i==j&&j==k)continue;
+                int[] indices={i,j,k};ArrayList<Item> parts=new ArrayList<>();
+                for(int n=0;n<indices.length;){
+                    int end=n+1;while(end<indices.length&&indices[end]==indices[n])end++;
+                    ArrayList<Item> found=units(owned,seeds.get(indices[n]),end-n);
+                    if(found==null){parts=null;break;}parts.addAll(found);n=end;
+                }
+                addPlan(party,owner,out,keys,new Potion.SeedToPotion(),"混合种子炼药",parts);
+            }
+        }
+        for(Class<?> meat:new Class<?>[]{MysteryMeat.class,StewedMeat.class,ChargrilledMeat.class,FrozenCarpaccio.class}){
+            ArrayList<Item> ration=units(owned,Food.class,1),pasty=units(owned,Pasty.class,1),m=units(owned,meat,1);
+            if(ration!=null&&pasty!=null&&m!=null){ration.addAll(pasty);ration.addAll(m);addPlan(party,owner,out,keys,new MeatPie.Recipe(),name(MeatPie.class),ration);}
+        }
+        party.itemAccess().retainAlchemy(slot,keys);
+        return Collections.unmodifiableList(out);
+    }
+    private static Plan findPlan(CoopParty party,Hero owner,int handle,int quote){
+        if(quote<=0)return null;
+        for(Plan p:plans(party,owner))if(p.id==handle&&p.cost==quote-1&&p.cost<=Dungeon.energy)return p;
+        return null;
+    }
+    private static void finishCraft(Hero owner,Recipe recipe,ArrayList<Item> inputs,int cost){
+        Item result;
+        if(recipe instanceof ExoticPotion.PotionToExotic)result=((ExoticPotion.PotionToExotic)recipe).brewFor(owner,inputs);
+        else if(recipe instanceof ExoticScroll.ScrollToExotic)result=((ExoticScroll.ScrollToExotic)recipe).brewFor(owner,inputs);
+        else if(recipe instanceof Scroll.ScrollToStone)result=((Scroll.ScrollToStone)recipe).brewFor(owner,inputs);
+        else if(recipe instanceof Potion.SeedToPotion)result=((Potion.SeedToPotion)recipe).brewFor(owner,inputs);
+        else if(recipe instanceof MeatPie.Recipe)result=((MeatPie.Recipe)recipe).brewFor(owner,inputs);
+        else if(recipe instanceof Blandfruit.CookFruit)result=recipe.brew(inputs);
+        else result=((Recipe.SimpleRecipe)recipe).brewFor(owner,inputs);
+        if(result==null||result.quantity()<=0)throw new IllegalStateException("native recipe did not produce output");
+        Dungeon.energy-=cost;
+        com.shatteredpixel.shatteredpixeldungeon.journal.Catalog.countUses(EnergyCrystal.class,cost);
+        if(cost>0)Talent.onAlchemyEnergyConsumed(owner);
+        Statistics.itemsCrafted++;Badges.validateItemsCrafted();
+        if(!result.collect(owner.belongings.backpack))Dungeon.level.drop(result,owner.pos);
+    }
     static boolean canUse(CoopParty party,Hero owner,Kind kind,int handle,int code){
         if(!available(party,owner)||code<=0)return false;
+        if(kind==Kind.ALCHEMY_PLAN)return findPlan(party,owner,handle,code)!=null;
         Item item=candidate(party,owner,handle);
         if(item==null)return false;
         if(kind==Kind.ALCHEMY_CRAFT){int cost=price(owner,item,code);return cost>=0&&cost<=Dungeon.energy;}
@@ -102,6 +223,17 @@ final class CoopAlchemy {
     }
     static boolean execute(CoopParty party,Hero owner,Kind kind,int handle,int code){
         if(!Actor.isCurrentActor(owner)||!canUse(party,owner,kind,handle,code))return false;
+        if(kind==Kind.ALCHEMY_PLAN){
+            Plan plan=findPlan(party,owner,handle,code);if(plan==null)return false;
+            ArrayList<Item> inputs=new ArrayList<>();
+            for(Item part:plan.parts){
+                Item unit=part.detach(owner.belongings.backpack);
+                if(unit==null||unit.quantity()!=1)throw new IllegalStateException("missing planned material");
+                inputs.add(unit);party.itemAccess().invalidate(part);
+            }
+            finishCraft(owner,plan.recipe,inputs,plan.cost);
+            owner.spendFixedActionTime(0);return true;
+        }
         Item item=candidate(party,owner,handle);
         if(kind==Kind.ALCHEMY_ENERGIZE){
             int gain=energyPerUnit(party,owner,item)*code;
@@ -120,18 +252,7 @@ final class CoopAlchemy {
                 inputs.add(unit);
             }
             party.itemAccess().invalidate(item);
-            Item result;
-            if(r instanceof ExoticPotion.PotionToExotic)result=((ExoticPotion.PotionToExotic)r).brewFor(owner,inputs);
-            else if(r instanceof ExoticScroll.ScrollToExotic)result=((ExoticScroll.ScrollToExotic)r).brewFor(owner,inputs);
-            else if(r instanceof Scroll.ScrollToStone)result=((Scroll.ScrollToStone)r).brewFor(owner,inputs);
-            else if(r instanceof Potion.SeedToPotion)result=((Potion.SeedToPotion)r).brewFor(owner,inputs);
-            else result=((Recipe.SimpleRecipe)r).brewFor(owner,inputs);
-            if(result==null||result.quantity()<=0)throw new IllegalStateException("native recipe did not produce output");
-            Dungeon.energy-=cost;
-            com.shatteredpixel.shatteredpixeldungeon.journal.Catalog.countUses(EnergyCrystal.class,cost);
-            if(cost>0)Talent.onAlchemyEnergyConsumed(owner);
-            Statistics.itemsCrafted++;Badges.validateItemsCrafted();
-            if(!result.collect(owner.belongings.backpack))Dungeon.level.drop(result,owner.pos);
+            finishCraft(owner,r,inputs,cost);
         }
         owner.spendFixedActionTime(0);
         return true;

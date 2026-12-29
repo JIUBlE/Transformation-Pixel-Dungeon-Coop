@@ -32,7 +32,10 @@ public final class WndCoopNativeItems extends Window {
             button("天赋 · "+points+"点",76,0,54,15,true,()->{hide();scene.showTalents();});
         }
         int y=16;
-        if(bag&&snapshot.getBoolean("alchemyAvailable",false)){text("共享炼金能量："+snapshot.getInt("energy"),0,y,W,8,0xDDE8FF);y+=14;}
+        if(bag&&snapshot.getBoolean("alchemyAvailable",false)){
+            text("共享能量："+snapshot.getInt("energy"),0,y,74,8,0xDDE8FF);
+            button("组合炼金",76,y,54,15,true,()->{hide();scene.addToFront(new WndCoopNativeAlchemy(scene,-1,0));});y+=17;
+        }
         if(bag&&snapshot.getInt("divinationSerial",0)>0){
             button("占卜结果",0,y,W,15,true,()->{hide();scene.showDivination();});y+=17;
         }
@@ -184,6 +187,10 @@ public final class WndCoopNativeItems extends Window {
             for(int n=0;n<recipes.length;n++){int cost=costs.getInt(n),code=n+1;
                 if(cost>=0&&cost<=scene.frame().getInt("energy")){labels.add("炼金 · "+recipes[n]+" · "+cost+"能量");actions.add(()->submit(Kind.ALCHEMY_CRAFT,id,code));}
             }
+            JsonValue plans=scene.frame().get("alchemyPlans");
+            if(plans!=null)for(JsonValue plan:plans)if(WndCoopNativeAlchemy.includes(plan,id)){
+                labels.add("查看此材料的组合配方");actions.add(()->{hide();scene.addToFront(new WndCoopNativeAlchemy(scene,id,0));});break;
+            }
             int unit=item.getInt("energyPerUnit",0),qty=item.getInt("quantity");
             if(unit>0){labels.add("转化能量 · 1件 (+"+unit+")");actions.add(()->confirmEnergy(id,1,unit));
                 if(qty>1){labels.add("转化能量 · 全部 (+"+((long)unit*qty)+")");actions.add(()->confirmEnergy(id,qty,unit));}}
@@ -196,7 +203,7 @@ public final class WndCoopNativeItems extends Window {
                 @Override protected void onSelect(int i){if(i==0)submit(Kind.DRINK_POTION,id,0);}
             }));
         }
-        if(item.getBoolean("drinkAllowed")){
+        if(item.getBoolean("throwPotionAllowed",item.getBoolean("drinkAllowed"))){
             labels.add("投掷药水");actions.add(()->scene.addToFront(new WndOptions("投掷药水","药水可能被浪费，火焰及气体也可能伤及队友。已辨识的无害药水可用来给自己或队友灭火、洗去淤泥。确认瞄准？","瞄准","取消"){
                 @Override protected void onSelect(int i){if(i==0){scene.beginPotion(id);WndCoopNativeItems.this.hide();}}
             }));

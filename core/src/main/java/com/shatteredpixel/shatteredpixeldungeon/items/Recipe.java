@@ -152,7 +152,13 @@ public abstract class Recipe {
 		protected int outQuantity;
 		//***
 		
-		//gets a simple list of items based on inputs
+		// Pure metadata for the authority recipe catalogue. No material/result
+        // object is instantiated and no random generator is sampled.
+        public Class<? extends Item>[] coopInputTypes(){return inputs.clone();}
+        public int[] coopInputQuantities(){return inQuantity.clone();}
+        public Class<? extends Item> coopOutputType(){return output;}
+
+        //gets a simple list of items based on inputs
 		public ArrayList<Item> getIngredients() {
 			ArrayList<Item> result = new ArrayList<>();
 			for (int i = 0; i < inputs.length; i++) {

@@ -43,6 +43,13 @@ final class CoopItemAccess {
     }
     private IdentityHashMap<Heap,ContainerEntry> containers=new IdentityHashMap<>();
     private int next=1;
+    private final java.util.HashMap<String,Integer> alchemy0=new java.util.HashMap<>(),alchemy1=new java.util.HashMap<>();
+    int alchemyId(int slot,String key){
+        java.util.HashMap<String,Integer> ids=slot==0?alchemy0:alchemy1;
+        Integer id=ids.get(key);if(id==null){id=allocate();ids.put(key,id);}return id;
+    }
+    void retainAlchemy(int slot,java.util.Set<String> keys){(slot==0?alchemy0:alchemy1).keySet().retainAll(keys);}
+
     private int allocate(){if(next==Integer.MAX_VALUE)throw new IllegalStateException("Item handle space exhausted");return next++;}
     static boolean closedContainer(Heap heap){return heap!=null&&!heap.isEmpty()&&heap.type!=Heap.Type.HEAP&&heap.type!=Heap.Type.FOR_SALE;}
     int containerHandle(Heap heap,long generation){
@@ -127,6 +134,7 @@ final class CoopItemAccess {
                 && (item instanceof Food||item instanceof Scroll||item instanceof Potion
                 ||item instanceof com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed
                 ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone
+                ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.quest.GooBlob.class
                 || Artifact.coopEquipmentSupported(item)
                 || !item.unique&&(item instanceof MeleeWeapon||item instanceof Armor||item instanceof Ring
                 ||item instanceof Wand||item instanceof Artifact

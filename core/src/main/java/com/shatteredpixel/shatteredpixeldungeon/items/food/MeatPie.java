@@ -92,21 +92,29 @@ public class MeatPie extends Food {
 		
 		@Override
 		public Item brew(ArrayList<Item> ingredients) {
+            return brewFor(hero,ingredients);
+        }
+
+        public Item brewFor(Hero owner,ArrayList<Item> ingredients) {
 			if (!testIngredients(ingredients)) return null;
 			
 			for (Item ingredient : ingredients){
 				ingredient.quantity(ingredient.quantity() - 1);
 			}
 			
-			return sampleOutput(null);
+			return sampleOutputFor(owner);
 		}
 		
 		@Override
 		public Item sampleOutput(ArrayList<Item> ingredients) {
+            return sampleOutputFor(hero);
+        }
+
+        private Item sampleOutputFor(Hero owner){
 			try {
 				Item result = new MeatPie();
 				int outQuantity = 1;
-				result.quantity(outQuantity + Talent.miracleAlchemyBonus(hero, result));
+				result.quantity(outQuantity + Talent.miracleAlchemyBonus(owner, result));
 				return result;
 			} catch (Exception e) {
 				ShatteredPixelDungeon.reportException( e );

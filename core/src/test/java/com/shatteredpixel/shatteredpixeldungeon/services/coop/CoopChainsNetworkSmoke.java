@@ -393,4 +393,79 @@ public final class CoopChainsNetworkSmoke {
             }
         }
     }
+
+    public static final class AdvancedAlchemyNetworkSmoke {
+        private static JsonValue plan(Remote r,int cost,int count){
+            for(JsonValue p:r.f().get("alchemyPlans"))if(p.getInt("cost")==cost&&p.get("materials").size==count)return p;
+            throw new AssertionError("missing native plan");
+        }
+        private static JsonValue item(Remote r,String type){return AlchemyNetworkSmoke.find(r,type);}
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-advanced-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        CoopChainsSmoke.AlchemySmoke.fixture(run,slot);
+                        com.shatteredpixel.shatteredpixeldungeon.Dungeon.energy=6;
+                        for(int n=0;n<2;n++){
+                            com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero h=run.party.heroes()[n];
+                            for(com.shatteredpixel.shatteredpixeldungeon.items.Item material:new com.shatteredpixel.shatteredpixeldungeon.items.Item[]{
+                                    new com.shatteredpixel.shatteredpixeldungeon.items.quest.GooBlob(),
+                                    new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing(),
+                                    new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost(),
+                                    new com.shatteredpixel.shatteredpixeldungeon.plants.Firebloom.Seed(),
+                                    new com.shatteredpixel.shatteredpixeldungeon.plants.Icecap.Seed(),
+                                    new com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.Seed()}){
+                                material.identify(false);check(material.collect(h.belongings.backpack),"real material");
+                            }
+                        }
+                        server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"advanced-alchemy-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;due(a,b,slot);
+                JsonValue mixPlan=plan(d,0,3);
+                int[] seedHandles=mixPlan.get("materials").asIntArray();
+                int dMix=mixPlan.getInt("id"),oMix=plan(o,0,3).getInt("id"),dPlan=plan(d,6,2).getInt("id"),oPlan=plan(o,6,2).getInt("id");
+                check(dMix!=oMix&&dPlan!=oPlan,"private handles");
+                long foreign=d.client.submit(Kind.ALCHEMY_PLAN,oPlan,7);await(()->d.rejected(foreign),a,b);
+                long badPrice=d.client.submit(Kind.ALCHEMY_PLAN,dPlan,1);await(()->d.rejected(badPrice),a,b);
+                BeaconNetworkSmoke.action(a,b,slot,Kind.ALCHEMY_PLAN,dMix,1);
+                for(int seedHandle:seedHandles)for(JsonValue i:d.f().get("inventory"))
+                    check(i.getInt("handle")!=seedHandle,"mixed material handle retired");
+                check(item(o,"PotionOfHealing")!=null&&d.f().getInt("energy")==6,"mixed native action free");
+                dPlan=plan(d,6,2).getInt("id"); // a native random brew may merge into an ingredient stack.
+                BeaconNetworkSmoke.action(a,b,slot,Kind.ALCHEMY_PLAN,dPlan,7);
+                check(d.f().getInt("energy")==0&&o.f().getInt("energy")==0&&item(d,"ElixirOfAquaticRejuvenation")!=null
+                        &&item(o,"ElixirOfAquaticRejuvenation")==null&&item(o,"GooBlob")!=null,"private result, actual shared payment");
+                due(a,b,slot);long replay=d.client.submit(Kind.ALCHEMY_PLAN,dPlan,7);await(()->d.rejected(replay),a,b);
+                due(a,b,1-slot);long insufficient=o.client.submit(Kind.ALCHEMY_PLAN,oPlan,7);await(()->o.rejected(insufficient),a,b);
+                BeaconNetworkSmoke.action(a,b,1-slot,Kind.ALCHEMY_ENERGIZE,item(o,"PotionOfFrost").getInt("handle"),1);
+                check(d.f().getInt("energy")==6&&o.f().getInt("energy")==6&&item(o,"GooBlob")!=null,"peer wallet contribution");
+                o.close();await(()->d.f().getBoolean("paused"),d);
+                try(Remote back=new Remote(server.port(),1-slot,slot==0?t1:t0)){
+                    await(()->stable(d,back),d,back);
+                    check(item(back,"ElixirOfAquaticRejuvenation")==null&&item(back,"GooBlob")!=null,"no reserved material after reconnect");
+                    int id=plan(back,6,2).getInt("id");
+                    BeaconNetworkSmoke.action(slot==0?d:back,slot==0?back:d,1-slot,Kind.ALCHEMY_PLAN,id,7);
+                    check(back.f().getInt("energy")==0&&d.f().getInt("energy")==0&&item(back,"ElixirOfAquaticRejuvenation")!=null
+                            &&item(back,"ElixirOfAquaticRejuvenation").getBoolean("drinkAllowed")
+                            &&!item(back,"ElixirOfAquaticRejuvenation").getBoolean("throwPotionAllowed"),"peer crafted; owner-only safe elixir permission");
+                    BeaconNetworkSmoke.action(slot==0?d:back,slot==0?back:d,1-slot,Kind.DRINK_POTION,item(back,"ElixirOfAquaticRejuvenation").getInt("handle"),0);
+                    check(item(back,"ElixirOfAquaticRejuvenation")==null&&item(d,"ElixirOfAquaticRejuvenation")!=null,"actual owner drains exactly one elixir");
+                }
+                System.out.println("PASS advanced TCP exact private offers, mixed recipe, price/foreign/replay rejection, shared balance, reconnect, personal drinking seat="+slot);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
 }

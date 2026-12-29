@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=46;
+    public static final int VERSION=47;
     public static final int ETERNAL_FIRE_WALL=1<<26, ETERNAL_FIRE_HEAT=1<<27;
     public static final int KEY_WALL=1<<28;
     public static final int HAZARD_MASK=(1<<29)-1;
@@ -57,7 +57,8 @@ public final class CoopNativeProtocol {
     }
 
     public static String frame(CoopWorldJournal.Frame f, boolean snapshot, long lastSequence) {
-        JsonValue es=array(),inv=array(),heaps=array(),offers=array(),sales=array(),talents=array();
+        JsonValue es=array(),inv=array(),heaps=array(),offers=array(),sales=array(),talents=array(),alchemyPlans=array();
+        for(CoopWorldJournal.AlchemyPlanView plan:f.alchemyPlans)alchemyPlans.addChild(object("id",plan.id,"cost",plan.cost,"name",plan.name,"materials",plan.materials()));
         for(CoopWorldJournal.TalentView t:f.talents)talents.addChild(object("id",t.id,"tier",t.tier,"rank",t.rank,"max",t.max,"ported",t.ported,"upgradeAllowed",t.upgradeAllowed));
         for(CoopWorldJournal.Entity e:f.entities)es.addChild(object(
                 "id",e.id,"slot",e.slot,"cell",e.cell,"hp",e.hp,"maxHp",e.maxHp,"shield",e.shield,"hunger",e.hunger,"type",e.type,
@@ -71,7 +72,7 @@ public final class CoopNativeProtocol {
                 "handle",i.handle,"image",i.image,"quantity",i.quantity,"quickSlot",i.quickSlot,"knownType",i.knownType,
                 "displayName",i.displayName,"levelKnown",i.levelKnown,"displayedLevel",i.displayedLevel,"equipmentTier",i.equipmentTier,"strengthRequirement",i.strengthRequirement,"curseKnown",i.curseKnown,"cursed",i.cursed,
                 "equipped",i.equipped,"equippedSlot",i.equippedSlot,"equipSlotMask",i.equipSlotMask,"classArmorTransferAllowed",i.classArmorTransferAllowed,"sealLevel",i.sealLevel,"unequipAllowed",i.unequipAllowed,
-                "alchemyCosts",i.alchemyCosts,"energyPerUnit",i.energyPerUnit,"dropAllowed",i.dropAllowed,"drinkAllowed",i.drinkAllowed,"eatAllowed",i.eatAllowed,"directScrollAllowed",i.directScrollAllowed,"unknownScrollAllowed",i.unknownScrollAllowed,"targetScrollAllowed",i.targetScrollAllowed,
+                "alchemyCosts",i.alchemyCosts,"energyPerUnit",i.energyPerUnit,"dropAllowed",i.dropAllowed,"drinkAllowed",i.drinkAllowed,"throwPotionAllowed",i.throwPotionAllowed,"eatAllowed",i.eatAllowed,"directScrollAllowed",i.directScrollAllowed,"unknownScrollAllowed",i.unknownScrollAllowed,"targetScrollAllowed",i.targetScrollAllowed,
                 "upgradeTargetAllowed",i.upgradeTargetAllowed,"identifyTargetAllowed",i.identifyTargetAllowed,
                 "removeCurseTargetAllowed",i.removeCurseTargetAllowed,"transmutationTargetAllowed",i.transmutationTargetAllowed,
                 "bowAllowed",i.bowAllowed,"tomeCharge",i.tomeCharge,"tomeMaxCharge",i.tomeMaxCharge,"tomeSpellMask",i.tomeSpellMask,"abilityAllowed",i.abilityAllowed,"brawlerAllowed",i.brawlerAllowed,"brawlerActive",i.brawlerActive,"abilityCharges",i.abilityCharges,"abilityMaxCharges",i.abilityMaxCharges,"abilityPartialCharge",i.abilityPartialCharge,"abilityCost",i.abilityCost,"missileAllowed",i.missileAllowed,"missileDurability",i.missileDurability,"missileUseCost",i.missileUseCost,"keyCharge",i.keyCharge,"keyCap",i.keyCap,"keyInsertAllowed",i.keyInsertAllowed,"beaconCharge",i.beaconCharge,"beaconCap",i.beaconCap,"beaconMarkerDepth",i.beaconMarkerDepth,"beaconMarkerCell",i.beaconMarkerCell,"beaconSetAllowed",i.beaconSetAllowed,"beaconReturnAllowed",i.beaconReturnAllowed,"beaconZapAllowed",i.beaconZapAllowed,"eyeCharge",i.eyeCharge,"eyeDodges",i.eyeDodges,"eyeCapacity",i.eyeCapacity,"eyeActivateAllowed",i.eyeActivateAllowed,"armbandCharge",i.armbandCharge,"armbandMaxCharge",i.armbandMaxCharge,"armbandStealAllowed",i.armbandStealAllowed,"talismanCharge",i.talismanCharge,"talismanRange",i.talismanRange,"talismanScryAllowed",i.talismanScryAllowed,"chainsCharge",i.chainsCharge,"chainsSoftCap",i.chainsSoftCap,"chainsCastAllowed",i.chainsCastAllowed,"hornCharge",i.hornCharge,"hornMaxCharge",i.hornMaxCharge,"hornStoredEnergy",i.hornStoredEnergy,"hornMealCharges",i.hornMealCharges,"hornFeedAllowed",i.hornFeedAllowed,"hornFoodEligible",i.hornFoodEligible,"hourglassCharge",i.hourglassCharge,"hourglassMaxCharge",i.hourglassMaxCharge,"hourglassFreezeAllowed",i.hourglassFreezeAllowed,"hourglassStopAllowed",i.hourglassStopAllowed,"hourglassStasisAllowed",i.hourglassStasisAllowed,"capeCharge",i.capeCharge,"capeReleaseAllowed",i.capeReleaseAllowed,"chalicePrickMin",i.chalicePrickMin,"chalicePrickMax",i.chalicePrickMax,"cloakAllowed",i.cloakAllowed,"cloakActive",i.cloakActive,"cloakCharge",i.cloakCharge,"cloakMaxCharge",i.cloakMaxCharge,"zapAllowed",i.zapAllowed,"zapAim",i.zapAim,"wandChargesKnown",i.wandChargesKnown,"wandCharges",i.wandCharges,"wandMaxCharges",i.wandMaxCharges));
@@ -113,7 +114,7 @@ public final class CoopNativeProtocol {
                 "spectator",f.spectator,"cameraTargetId",f.cameraTargetId,"rescueEligibility",f.rescueEligibility.name(),"recallEligibility",f.recallEligibility.name(),"recallMerchantId",f.recallMerchantId,"pendingScrollToken",f.pendingScrollToken,"pendingScrollType",f.pendingScrollType,"pendingScrollName",f.pendingScrollName,
                 "divinationSerial",f.divinationSerial,"divinationNames",f.divinationNames,"divinationImages",f.divinationImages(),
                 "firstTransitionVote",f.firstTransitionVote,"secondTransitionVote",f.secondTransitionVote,
-                "gold",f.gold,"energy",f.energy,"alchemyAvailable",f.alchemyAvailable,"ashCredits",f.ashCredits,"recallPrice",f.recallPrice,
+                "gold",f.gold,"energy",f.energy,"alchemyAvailable",f.alchemyAvailable,"alchemyPlans",alchemyPlans,"ashCredits",f.ashCredits,"recallPrice",f.recallPrice,
                 "ironKeys",f.ironKeys,"goldenKeys",f.goldenKeys,"crystalKeys",f.crystalKeys,"wornKeys",f.wornKeys,
                 "terrain",f.terrain(),"hazards",f.hazards(),"challengeArenas",f.challengeArenas(),"plants",f.plants(),"traps",f.traps(),"personalFov",mask(f.personalFov()),"teamFov",mask(f.teamFov()),"renderFov",mask(f.renderFov()),
                 "boss",boss,"entities",es,"inventory",inv,"talents",talents,"talentPoints",f.talentPoints(),"masteryUnlocked",f.masteryUnlocked,"crownUnlocked",f.crownUnlocked,"armorAbility",f.armorAbility,"armorCharge",f.armorCharge,"armorChargeUse",f.armorChargeUse,"armorActionAllowed",f.armorActionAllowed,"armorTargeting",f.armorTargeting,"availableArmorChoices",f.availableArmorChoices(),"subclass",f.subclass,"subclassChoices",f.subclassChoices(),"availableSubclasses",f.availableSubclasses(),"rage",f.rage,"berserkAllowed",f.berserkAllowed,"heaps",heaps,"shopOffers",offers,"shopSales",sales,

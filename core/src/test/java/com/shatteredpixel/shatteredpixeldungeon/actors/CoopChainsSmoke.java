@@ -463,4 +463,101 @@ public final class CoopChainsSmoke {
             }
         }
     }
+
+    public static final class AdvancedAlchemySmoke {
+        private static CoopAlchemy.Plan plan(CoopGeneratedRun r,Hero h,Class<?> type){
+            r.driver.journal().snapshot(r.party.slotOf(h));
+            for(CoopAlchemy.Plan p:CoopAlchemy.plans(r.party,h))if(p.recipe.getClass()==type)return p;
+            throw new AssertionError("missing native plan "+type.getSimpleName());
+        }
+        private static void craft(CoopGeneratedRun r,Hero h,CoopAlchemy.Plan p,boolean valid){
+            CoopEquipmentSmoke.act(r,h,Kind.ALCHEMY_PLAN,p.id,p.cost+1,valid);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-advanced-alchemy-"),"0.3.2fix1",1006);
+            if(args[1].equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                    check(Dungeon.energy==11&&a.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WellFed.class)!=null
+                            &&b.buff(com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfAquaticRejuvenation.AquaHealing.class)!=null,
+                            "restored actual effects and shared energy");
+                    System.out.println("PASS advanced alchemy restored native products/WellFed seat="+slot);
+                }return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                AlchemySmoke.fixture(r,slot);
+                Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                Dungeon.energy=25;
+                com.shatteredpixel.shatteredpixeldungeon.items.Item seeds=AlchemySmoke.put(a,new com.shatteredpixel.shatteredpixeldungeon.plants.Firebloom.Seed(),2);
+                com.shatteredpixel.shatteredpixeldungeon.items.Item seed2=AlchemySmoke.put(a,new com.shatteredpixel.shatteredpixeldungeon.plants.Icecap.Seed(),1);
+                com.shatteredpixel.shatteredpixeldungeon.items.Item food=AlchemySmoke.put(a,new Food(),1);
+                com.shatteredpixel.shatteredpixeldungeon.items.Item meat=AlchemySmoke.put(a,new com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat(),1);
+                com.shatteredpixel.shatteredpixeldungeon.items.Item pasty=AlchemySmoke.put(a,new com.shatteredpixel.shatteredpixeldungeon.items.food.Pasty(),1);
+                com.shatteredpixel.shatteredpixeldungeon.items.Item frost=AlchemySmoke.put(b,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost(),1);
+                com.shatteredpixel.shatteredpixeldungeon.items.Item goo=new com.shatteredpixel.shatteredpixeldungeon.items.quest.GooBlob();
+                r.floor.drop(goo,b.pos);r.party.refreshVision();
+                CoopEquipmentSmoke.act(r,b,Kind.PICKUP_ITEM,ground(r,b.pos),0,true);
+                check(b.belongings.backpack.contains(goo),"native loose boss material pickup");
+                com.shatteredpixel.shatteredpixeldungeon.items.Item healing=AlchemySmoke.put(b,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing(),1);
+                CoopAlchemy.Plan mix=plan(r,a,com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion.SeedToPotion.class);
+                check(mix.materialHandles.length==3&&mix.materialHandles[0]==mix.materialHandles[1]&&mix.cost==0,"exact repeated seed stack");
+                CoopAlchemy.Plan elixir=plan(r,b,com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfAquaticRejuvenation.Recipe.class);
+                check(elixir.cost==6&&elixir.id!=mix.id,"private native two-ingredient recipe");
+                // Merely rendering the catalogue must not roll random products.
+                com.watabou.utils.Random.pushGenerator(98765L);
+                int baseline=com.watabou.utils.Random.Int(1000000);com.watabou.utils.Random.popGenerator();
+                com.watabou.utils.Random.pushGenerator(98765L);
+                for(int n=0;n<4;n++)check(CoopAlchemy.plans(r.party,a).stream().anyMatch(p->p.id==mix.id),"stable plan ids");
+                int next=com.watabou.utils.Random.Int(1000000);com.watabou.utils.Random.popGenerator();
+                check(next==baseline&&seeds.quantity()==2&&seed2.quantity()==1&&Dungeon.energy==25,"pure catalogue, no reservations");
+                craft(r,a,elixir,false);
+                CoopEquipmentSmoke.act(r,a,Kind.ALCHEMY_PLAN,mix.id,2,false);
+                CoopFirstShopSmoke.untilDue(r,a);float t=time(a),bt=time(b);craft(r,a,mix,true);
+                check(!a.belongings.backpack.contains(seeds)&&!a.belongings.backpack.contains(seed2)
+                        &&Dungeon.energy==25&&Math.abs(time(a)-t)<.001f&&Math.abs(time(b)-bt)<.001f,"mixed seed native output, one zero-time transaction");
+                craft(r,a,mix,false);
+                CoopAlchemy.Plan pie=plan(r,a,com.shatteredpixel.shatteredpixeldungeon.items.food.MeatPie.Recipe.class);
+                int foods=food.quantity();
+                craft(r,a,pie,true);
+                check(Dungeon.energy==19&&count(a,com.shatteredpixel.shatteredpixeldungeon.items.food.MeatPie.class)==1
+                        &&!a.belongings.backpack.contains(meat)&&!a.belongings.backpack.contains(pasty)
+                        &&(foods==1?!a.belongings.backpack.contains(food):food.quantity()==foods-1),"native three-material pie");
+                com.shatteredpixel.shatteredpixeldungeon.items.Item realPie=null;
+                for(com.shatteredpixel.shatteredpixeldungeon.items.Item item:a.belongings.backpack)if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.MeatPie)realPie=item;
+                CoopEquipmentSmoke.act(r,a,Kind.EAT_RATION,handle(r,a,realPie),0,true);
+                check(a.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WellFed.class)!=null
+                        &&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WellFed.class)==null,"native pie consumption belongs only to eater");
+                craft(r,b,elixir,true);
+                check(Dungeon.energy==13&&count(b,com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfAquaticRejuvenation.class)==1
+                        &&!b.belongings.backpack.contains(goo)&&!b.belongings.backpack.contains(healing),"native elixir consumes actual boss material");
+                com.shatteredpixel.shatteredpixeldungeon.items.Item aqua=null;
+                for(com.shatteredpixel.shatteredpixeldungeon.items.Item item:b.belongings.backpack)
+                    if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfAquaticRejuvenation)aqua=item;
+                int aquaId=handle(r,b,aqua);
+                CoopEquipmentSmoke.act(r,b,Kind.THROW_POTION,aquaId,a.pos,false);
+                CoopEquipmentSmoke.act(r,b,Kind.DRINK_POTION,aquaId,0,true);
+                check(b.buff(com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfAquaticRejuvenation.AquaHealing.class)!=null
+                        &&a.buff(com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfAquaticRejuvenation.AquaHealing.class)==null
+                        &&!b.belongings.backpack.contains(aqua),"native personal elixir effect; no unsupported throw");
+                com.shatteredpixel.shatteredpixeldungeon.items.Item fruit=AlchemySmoke.put(a,new com.shatteredpixel.shatteredpixeldungeon.items.food.Blandfruit(),1);
+                com.shatteredpixel.shatteredpixeldungeon.items.Item fruitSeed=AlchemySmoke.put(a,new com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Seed(),1);
+                CoopAlchemy.Plan fruitPlan=plan(r,a,com.shatteredpixel.shatteredpixeldungeon.items.food.Blandfruit.CookFruit.class);
+                craft(r,a,fruitPlan,true);
+                boolean cooked=false;
+                for(com.shatteredpixel.shatteredpixeldungeon.items.Item item:a.belongings.backpack)
+                    if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.Blandfruit
+                            &&((com.shatteredpixel.shatteredpixeldungeon.items.food.Blandfruit)item).potionAttrib instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing)cooked=true;
+                check(cooked&&Dungeon.energy==11&&!a.belongings.backpack.contains(fruit)&&!a.belongings.backpack.contains(fruitSeed),"native fruit recipe, exact seed effect");
+                CoopAlchemy.Plan brew=plan(r,b,com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.BlizzardBrew.Recipe.class);
+                Dungeon.energy=7;craft(r,b,brew,false);check(b.belongings.backpack.contains(frost),"insufficient balance leaves exact ingredient");
+                Dungeon.energy=19;craft(r,b,brew,true);
+                check(Dungeon.energy==11&&count(b,com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.BlizzardBrew.class)==1
+                        &&!b.belongings.backpack.contains(frost),"native advanced single ingredient");
+                craft(r,b,brew,false);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+                System.out.println("PASS mixed seeds, exact plans, native pie/eating, elixir, brew, shared cost and pure quotes seat="+slot);
+            }
+        }
+    }
 }

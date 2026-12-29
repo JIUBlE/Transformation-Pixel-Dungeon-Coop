@@ -386,4 +386,111 @@ public final class CoopGraphicalBrawlerSmoke {
             },config);
         }
     }
+
+    public static final class AlchemyGraphicalSmoke {
+        static void authority(Path room)throws Exception{
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room,"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE);
+                CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                for(Mob m:r.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+                int width=r.floor.width(),c=-1;
+                for(int cell=1;cell<r.floor.length()-1;cell++)if(cell%width>1&&cell%width<width-2
+                        &&CoopGraphicalFollowSmoke.floorCell(r.floor,cell-1)&&CoopGraphicalFollowSmoke.floorCell(r.floor,cell)
+                        &&CoopGraphicalFollowSmoke.floorCell(r.floor,cell+1)){c=cell;break;}
+                check(c>=0,"real generated fixture station geometry");
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(c,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.ALCHEMY);
+                r.party.heroes()[0].pos=c-1;r.party.heroes()[1].pos=c+1;
+                com.shatteredpixel.shatteredpixeldungeon.Dungeon.energy=6;
+                for(Hero h:r.party.heroes()){
+                    com.shatteredpixel.shatteredpixeldungeon.items.Item healing=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing();
+                    healing.identify(false);check(healing.collect(h.belongings.backpack),"actual potion");
+                    check(new com.shatteredpixel.shatteredpixeldungeon.items.quest.GooBlob().collect(h.belongings.backpack),"actual boss material");
+                }
+                r.party.refreshVision();
+                System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                server.serve(r);
+            }
+        }
+        static boolean has(JsonValue f,String type){for(JsonValue i:f.get("inventory"))if(type.equals(i.getString("knownType","")))return true;return false;}
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){authority(Paths.get(args[1]));return;}
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),initiator=Integer.parseInt(args[3]);
+            Path root=Paths.get(args[2]),profile=root.resolve("profile-"+slot);java.nio.file.Files.createDirectories(profile);
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral token");
+            String base=profile.toAbsolutePath()+File.separator;
+            Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();config.setTitle("Native alchemy seat "+slot);
+            config.setWindowedMode(360,720);config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Method tap=CoopNativeScene.class.getDeclaredMethod("tap",int.class);tap.setAccessible(true);
+            Field pending=field("pending");
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+80_000_000_000L;
+                int phase=0,settled,a,b;float instant;long revision;WndOptions confirmation;
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"alchemy graphical timeout phase="+phase);
+                        if(phase==6){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();if(f==null||f.getBoolean("paused"))return;
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        boolean ready=client.ready()&&pending.getLong(scene)<0&&client.latest().getLong("revision")==f.getLong("revision");
+                        if(!ready)return;
+                        if(phase==0){
+                            if(f.getInt("dueSlot")!=initiator){
+                                if(f.getInt("dueSlot")==slot)scene.send(Kind.WAIT,-1,0);
+                                return;
+                            }
+                            if(++settled<3)return;
+                            a=hero(f,0).getInt("cell");b=hero(f,1).getInt("cell");instant=f.getFloat("decisionTime");
+                            check(f.getBoolean("alchemyAvailable")&&f.getInt("energy")==6,"real station and shared wallet");
+                            tap.invoke(scene,(a+b)/2);
+                            WndCoopNativeItems bag=window(scene,WndCoopNativeItems.class);
+                            gesture(button(bag,"组合炼金"),"onClick");
+                            com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeAlchemy recipes=window(scene,com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeAlchemy.class);
+                            phase=1;settled=0;return;
+                        }
+                        if(phase==1){
+                            if(++settled<18)return;
+                            capture(root,"game-D1-alchemy-recipes-"+initiator+"-seat-"+slot);
+                            com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeAlchemy recipes=window(scene,com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeAlchemy.class);
+                            gesture(button(recipes,"6能量"),"onClick");
+                            confirmation=window(scene,WndOptions.class);phase=2;settled=0;return;
+                        }
+                        if(phase==2){
+                            if(++settled<18)return;
+                            capture(root,"game-D1-alchemy-confirm-"+initiator+"-seat-"+slot);
+                            marker(root,"alchemy-open-"+slot,"ok");phase=3;return;
+                        }
+                        if(phase==3){
+                            if(!both(root,"alchemy-open"))return;
+                            if(slot==initiator){FriendlyFireGraphicalSmoke.select(confirmation,"制作");phase=4;settled=0;return;}
+                            if(f.getInt("energy")!=0)return;
+                            check(scene.members.contains(confirmation),"old material quote is still visible for revalidation");
+                            revision=f.getLong("revision");
+                            FriendlyFireGraphicalSmoke.select(confirmation,"制作");
+                            phase=4;settled=0;return;
+                        }
+                        if(phase==4){
+                            if(f.getInt("energy")!=0||++settled<18)return;
+                            check(f.getFloat("decisionTime")==instant,"craft and stale refusal cost no native round");
+                            check(has(f,"ElixirOfAquaticRejuvenation")==(slot==initiator)&&has(f,"GooBlob")!=(slot==initiator),"only owner made and consumed materials");
+                            check(hero(f,0).getInt("cell")==a&&hero(f,1).getInt("cell")==b,"no movement");
+                            if(slot!=initiator)check(f.getLong("revision")==revision,"stale dialog did not dispatch a command");
+                            capture(root,"game-D1-alchemy-result-"+initiator+"-seat-"+slot);
+                            marker(root,"alchemy-verified-"+slot,"ok");phase=5;return;
+                        }
+                        if(phase==5&&both(root,"alchemy-verified")&&client.rttMillis()>=0){
+                            check(rendered(),"native graphics rendered");
+                            marker(root,"seat-"+slot+".done",f.getString("stream")+" "+a+" "+b+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                            phase=6;System.out.println("PASS two portrait native station menus and exact shared wallet, stale confirmation, seat="+slot+" initiator="+initiator);
+                        }
+                    }catch(Throwable e){e.printStackTrace();System.exit(2);}
+                }
+            },config);
+        }
+    }
 }

@@ -20,7 +20,7 @@ jobs:
       - name: Mandatory UTF-8 regression
         run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --no-problems-report --console=plain --no-daemon
       - name: Native scroll, consumable and time regressions
-        run: bash ./gradlew :core:runCoopCoreSmoke :core:runCoopNativeProjectionSmoke :core:runCoopBuffDetailsSmoke :core:runCoopMasterySmoke :core:runCoopCrownSmoke :core:runCoopNativeNetworkSmoke :core:runCoopMissileSmoke :core:runCoopSpecialMissileNetworkSmoke :core:runCoopChaliceNetworkSmoke :core:runCoopCapeNetworkSmoke :core:runCoopHourglassNetworkSmoke :core:runCoopHornNetworkSmoke :core:runCoopChainsNetworkSmoke :core:runCoopBeaconNetworkSmoke :core:runCoopKeyNetworkSmoke :core:runCoopFriendlyFireNetworkSmoke :core:runCoopAlchemyNetworkSmoke :core:runCoopTalismanNetworkSmoke :core:runCoopEyeNetworkSmoke :core:runCoopArmbandNetworkSmoke :core:runCoopArmbandShopNetworkSmoke :core:runCoopRescueNetworkSmoke :core:runCoopUnknownScrollNetworkSmoke :core:runCoopPrisonSmoke :core:runCoopSewerBossSmoke :core:runCoopSewerHazardsSmoke --no-problems-report --console=plain --no-daemon
+        run: bash ./gradlew :core:runCoopCoreSmoke :core:runCoopNativeProjectionSmoke :core:runCoopBuffDetailsSmoke :core:runCoopMasterySmoke :core:runCoopCrownSmoke :core:runCoopNativeNetworkSmoke :core:runCoopMissileSmoke :core:runCoopSpecialMissileNetworkSmoke :core:runCoopChaliceNetworkSmoke :core:runCoopCapeNetworkSmoke :core:runCoopHourglassNetworkSmoke :core:runCoopHornNetworkSmoke :core:runCoopChainsNetworkSmoke :core:runCoopBeaconNetworkSmoke :core:runCoopKeyNetworkSmoke :core:runCoopFriendlyFireNetworkSmoke :core:runCoopAlchemyNetworkSmoke :core:runCoopAdvancedAlchemyNetworkSmoke :core:runCoopTalismanNetworkSmoke :core:runCoopEyeNetworkSmoke :core:runCoopArmbandNetworkSmoke :core:runCoopArmbandShopNetworkSmoke :core:runCoopRescueNetworkSmoke :core:runCoopUnknownScrollNetworkSmoke :core:runCoopPrisonSmoke :core:runCoopSewerBossSmoke :core:runCoopSewerHazardsSmoke --no-problems-report --console=plain --no-daemon
       - name: Assisted full generated dungeon, real boss phases, terminal TCP and ascent
         run: bash ./gradlew :core:runCoopAssistedEndToEndSmoke --no-problems-report --console=plain --no-daemon
       - name: Build native server and real graphical seats
@@ -62,6 +62,12 @@ jobs:
         run: |
           xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --friendly-fire-fixture seat0 --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
           xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --friendly-fire-fixture seat1 --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
+      - name: Native portrait alchemy menus and stale shared wallet confirmation (controlled fixture)
+        env:
+          TPD_GRAPHICAL_PORTRAIT: '1'
+        run: |
+          xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --alchemy-fixture seat0 --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
+          xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --alchemy-fixture seat1 --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
       - name: Native portrait Brawler ring equipment and quickslot (controlled fixture)
         env:
           TPD_GRAPHICAL_PORTRAIT: '1'

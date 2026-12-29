@@ -343,6 +343,12 @@ public class Potion extends Item {
         return false;
     }
 
+    // These two elixirs have owner-only native apply/buff paths. Do not
+    // expand the projectile whitelist: their drinking support is separate.
+    public final boolean drinkableCoopPotion(){
+        return regularCoopPotion()||!anonymous&&(getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfArcaneArmor.class
+                ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfAquaticRejuvenation.class);
+    }
     // Only explicitly committed cooperative actions can supply blob provenance.
     protected static Hero coopEffectOwner;
 
@@ -454,7 +460,7 @@ public class Potion extends Item {
                 com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
         if (party == null || !party.contains(hero) || hero.sprite != null
                 || !com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isCurrentActor(hero)
-                || !regularCoopPotion() || quantity() <= 0 || !hero.belongings.backpack.contains(this)) return false;
+                || !drinkableCoopPotion() || quantity() <= 0 || !hero.belongings.backpack.contains(this)) return false;
         // Several legacy shatter effects read curUser. Keep that selector context strictly scoped.
         Hero previousUser = curUser;
         Item previousItem = curItem;
