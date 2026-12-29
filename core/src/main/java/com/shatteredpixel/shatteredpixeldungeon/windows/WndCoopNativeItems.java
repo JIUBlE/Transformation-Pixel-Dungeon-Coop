@@ -51,6 +51,7 @@ public final class WndCoopNativeItems extends Window {
                 if(row.getFloat("missileDurability",-1)>=0&&row.getFloat("missileUseCost",-1)>0)name+=" · "+(int)Math.ceil(row.getFloat("missileDurability")/row.getFloat("missileUseCost"))+" 次";
                 if(row.getInt("abilityCharges",-1)>=0)name+=" · 技 "+row.getInt("abilityCharges")+"/"+row.getInt("abilityMaxCharges")+(row.getFloat("abilityCost")==0?" 免费":"");
                 if(row.getInt("tomeCharge",-1)>=0)name+=" · 圣典 "+row.getInt("tomeCharge")+"/"+row.getInt("tomeMaxCharge");
+                if(row.getInt("capeCharge",-1)>=0)name+=" · "+row.getInt("capeCharge")+"%";
                 if(row.getInt("cloakCharge",-1)>=0)name+=" "+row.getInt("cloakCharge")+"/"+row.getInt("cloakMaxCharge");
                 if(row.getBoolean("wandChargesKnown",false))name+=" "+row.getInt("wandCharges")+"/"+row.getInt("wandMaxCharges");
                 if(row.getBoolean("levelKnown")&&row.getInt("displayedLevel")!=0)name+=" ("+(row.getInt("displayedLevel")>0?"+":"")+row.getInt("displayedLevel")+")";
@@ -148,6 +149,9 @@ public final class WndCoopNativeItems extends Window {
         if((tomeMask&2)!=0){labels.add("神圣武器 · 2");actions.add(()->{if(scene.castPersonalSpell(id,Kind.HOLY_WEAPON))hide();});}
         if((tomeMask&4)!=0){labels.add("神圣护甲 · 1");actions.add(()->{if(scene.castPersonalSpell(id,Kind.HOLY_WARD))hide();});}
         if((tomeMask&8)!=0){labels.add("神圣祝福 · 1");actions.add(()->{scene.beginClericSpell(id,Kind.BLESS_SPELL);hide();});}
+        if(item.getBoolean("capeReleaseAllowed",false)){
+            labels.add("释放荆棘");actions.add(()->submit(Kind.RELEASE_CAPE,id,0));
+        }
         if(item.getInt("chalicePrickMin",-1)>0){
             labels.add("刺血升级");
             actions.add(()->scene.addToFront(new WndOptions("血之圣杯","刺血将消耗一次行动，并对自己造成 "

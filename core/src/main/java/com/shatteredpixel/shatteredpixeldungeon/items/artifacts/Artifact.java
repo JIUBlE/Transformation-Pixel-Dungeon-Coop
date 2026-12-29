@@ -60,6 +60,11 @@ public class Artifact extends KindofMisc {
 		}
 	}
 
+    /** Only artifacts whose lifecycle, actions and scheduler state were audited for co-op. */
+    public static boolean coopEquipmentSupported(Item item){
+        return item!=null&&(item.getClass()==ChaliceOfBlood.class||item.getClass()==CapeOfThorns.class);
+    }
+
 	protected Buff passiveBuff;
 	protected Buff activeBuff;
 

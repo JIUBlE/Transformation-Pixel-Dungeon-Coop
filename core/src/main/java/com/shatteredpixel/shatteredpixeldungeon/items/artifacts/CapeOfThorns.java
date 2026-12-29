@@ -27,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
@@ -110,7 +111,7 @@ public class CapeOfThorns extends Artifact {
 	@Override
 	public void charge(Hero target, float amount) {
 		if (cursed || target.buff(MagicImmune.class) != null) return;
-		gainCharge(4*amount, true);
+		gainCharge(4*amount, true, target);
 	}
 
 	@Override
@@ -136,8 +137,11 @@ public class CapeOfThorns extends Artifact {
 		return desc;
 	}
 
-	private void gainCharge(float amount, boolean announceFull) {
-		if ((Dungeon.hero != null && Dungeon.hero.buff(ThornsEffect.class) != null) || cursed || amount <= 0) {
+	private void gainCharge(float amount, boolean announceFull, Char target) {
+        CoopParty party=CoopParty.active();
+        Char owner=party==null?Dungeon.hero:party.ownerOf(this);
+        if(party!=null&&(owner==null||owner!=target||!isEquipped((Hero)owner)))return;
+		if ((owner != null && owner.buff(ThornsEffect.class) != null) || cursed || amount <= 0) {
 			return;
 		}
 
@@ -154,6 +158,23 @@ public class CapeOfThorns extends Artifact {
 		}
 		updateQuickslot();
 	}
+
+    public int coopCharge(){return charge;}
+    public boolean coopReleaseAllowed(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&owner.isAlive()
+                &&party.ownerOf(this)==owner&&isEquipped(owner)&&!owner.belongings.lostInventory()
+                &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()&&isIdentified()&&!cursed
+                &&owner.buff(MagicImmune.class)==null&&owner.buff(ThornsEffect.class)==null&&charge>=chargeCap;
+    }
+    public boolean releaseForCoop(Hero owner){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopReleaseAllowed(owner))return false;
+        Invisibility.dispelForActor(owner);
+        releaseEnergy(owner);
+        Talent.onArtifactUsed(owner);
+        owner.spendAndNext(Actor.TICK);
+        return true;
+    }
 
 	private void releaseEnergy(Hero hero) {
 		charge = 0;
@@ -179,7 +200,7 @@ public class CapeOfThorns extends Artifact {
 
 	private void gainExpCharge(float levelPercent, Char target) {
 		if (cursed || target.buff(MagicImmune.class) != null) return;
-		gainCharge((50 + level()*5) * levelPercent * RingOfEnergy.artifactChargeMultiplier(target), true);
+		gainCharge((50 + level()*5) * levelPercent * RingOfEnergy.artifactChargeMultiplier(target), true, target);
 		gainExp(Math.round(100 * levelPercent));
 	}
 
@@ -196,16 +217,30 @@ public class CapeOfThorns extends Artifact {
 		return !hasExistingEffect;
 	}
 
+    private transient Bundle coopPassiveState;
+    @Override
+    public void activate(Char ch){
+        if(coopPassiveState==null){super.activate(ch);return;}
+        passiveBuff=passiveBuff();
+        if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore cape passive");
+        passiveBuff.restoreFromBundle(coopPassiveState);
+        coopPassiveState=null;
+    }
+
 	@Override
 	public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
 		bundle.put(COOLDOWN, cooldown);
+        if(CoopParty.active()!=null&&passiveBuff!=null){
+            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
+        }
 	}
 
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
 		cooldown = bundle.getInt(COOLDOWN);
+        coopPassiveState=bundle.contains("coop_passive")?bundle.getBundle("coop_passive"):null;
 	}
 
 	public class Thorns extends ArtifactBuff{
@@ -240,7 +275,7 @@ public class CapeOfThorns extends Artifact {
 
 			if (target.buff(ThornsEffect.class) == null){
 				float chargeMultiplier = defender == null ? 1f : RingOfEnergy.artifactChargeMultiplier(defender);
-				CapeOfThorns.this.gainCharge(damage*(0.5f+level()*0.05f)*chargeMultiplier, true);
+				CapeOfThorns.this.gainCharge(damage*(0.5f+level()*0.05f)*chargeMultiplier, true, target);
 			}
 			updateQuickslot();
 			return damage;
@@ -269,7 +304,12 @@ public class CapeOfThorns extends Artifact {
 
 	}
 
-	public static class ThornsEffect extends FlavourBuff {
+	public static class ThornsEffect extends FlavourBuff implements Char.DeathAttribution {
+        /** Reflected damage is the actual buff owner's contribution, never the attacking or host seat. */
+        @Override public Char responsibleChar(Char victim){
+            CoopParty party=CoopParty.active();
+            return party!=null&&party.contains(target)&&target!=victim?target:null;
+        }
 
 		private static final String EFFECT_LEVEL = "effect_level";
 		private int effectLevel;

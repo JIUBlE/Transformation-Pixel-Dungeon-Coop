@@ -8,6 +8,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CapeOfThorns;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
@@ -81,7 +83,7 @@ final class CoopEquipment {
     }
     static boolean canUnequip(Hero h,Item item) {
         return !h.belongings.lostInventory()&&ordinary(item)&&slot(h,item)!=0
-                &&(weapon(item)||armor(item)&&!((Armor)item).isPermanentlyBound()||ring(item)||chalice(item))
+                &&(weapon(item)||armor(item)&&!((Armor)item).isPermanentlyBound()||ring(item)||Artifact.coopEquipmentSupported(item))
                 &&(!item.cursed||h.buff(MagicImmune.class)!=null);
     }
     private static boolean chalice(Item item){return item!=null&&item.getClass()==ChaliceOfBlood.class;}
@@ -90,6 +92,7 @@ final class CoopEquipment {
         if(old==null)return true;
         if(!canUnequip(h,old))return false;
         if(item instanceof Ring && !(old instanceof Ring))return false;
+        if(Artifact.coopEquipmentSupported(item)&&!Artifact.coopEquipmentSupported(old))return false;
         return true;
     }
     /** Bits 0–5 are native slots; bits 6–7 are explicit armor transfer choices.
@@ -108,11 +111,12 @@ final class CoopEquipment {
                 m|=1<<(ARMOR_TRANSFER_SEAL-1);
                 m|=1<<(ARMOR_KEEP_NEW_GLYPH-1);
             }
-        }else if(chalice(item)){
-            // No unaudited artifact is implicitly unequipped to make room.
-            if(!chalice(at(h,ARTIFACT))&&!chalice(at(h,MISC))){
-                if(at(h,ARTIFACT)==null)m|=1<<(ARTIFACT-1);
-                if(at(h,MISC)==null)m|=1<<(MISC-1);
+        }else if(Artifact.coopEquipmentSupported(item)){
+            // Keep native same-type restriction; only reviewed gear can be replaced.
+            Item dedicated=at(h,ARTIFACT),misc=at(h,MISC);
+            if((dedicated==null||dedicated.getClass()!=item.getClass())&&(misc==null||misc.getClass()!=item.getClass())){
+                if(canReplace(h,item,ARTIFACT))m|=1<<(ARTIFACT-1);
+                if(canReplace(h,item,MISC))m|=1<<(MISC-1);
             }
         }else if(ring(item)) {
             if(canReplace(h,item,RING))m|=1<<(RING-1);
@@ -120,6 +124,12 @@ final class CoopEquipment {
             if(h.pointsInTalent(Talent.MORE_RING)>1&&canReplace(h,item,ARTIFACT))m|=1<<(ARTIFACT-1);
         }
         return m;
+    }
+    static CapeOfThorns capeCandidate(CoopParty p,Hero h,int handle){
+        if(handle<=0)return null;
+        for(Item item:h.belongings)if(item.getClass()==CapeOfThorns.class&&p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle
+                &&((CapeOfThorns)item).coopReleaseAllowed(h))return (CapeOfThorns)item;
+        return null;
     }
     static ChaliceOfBlood prickCandidate(CoopParty p,Hero h,int handle){
         if(handle<=0)return null;

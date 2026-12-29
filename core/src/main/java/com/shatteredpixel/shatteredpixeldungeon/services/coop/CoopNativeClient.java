@@ -355,6 +355,13 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue quick=item.get("quickSlot");
             if(quick==null||!quick.isLong()||quick.asLong()< -1||quick.asLong()>=6||quick.asInt()>=0&&!quickSlots.add(quick.asInt()))
                 throw new IllegalArgumentException("owner quickslot projection");
+            JsonValue capeCharge=item.get("capeCharge"),capeRelease=item.get("capeReleaseAllowed");
+            if(capeCharge==null||!capeCharge.isLong()||capeCharge.asLong()< -1||capeCharge.asLong()>100
+                    ||capeRelease==null||!capeRelease.isBoolean()
+                    ||capeCharge.asLong()>=0&&(!"CapeOfThorns".equals(item.getString("knownType",""))||!item.getBoolean("curseKnown")||item.getBoolean("cursed"))
+                    ||capeRelease.asBoolean()&&(capeCharge.asLong()!=100||!item.getBoolean("equipped")
+                    ||!item.getBoolean("curseKnown")||item.getBoolean("cursed")))
+                throw new IllegalArgumentException("invalid private cape projection");
             JsonValue prickMin=item.get("chalicePrickMin"),prickMax=item.get("chalicePrickMax");
             if(prickMin==null||!prickMin.isLong()||prickMax==null||!prickMax.isLong()
                     ||prickMin.asLong()==-1&&prickMax.asLong()!=-1

@@ -217,7 +217,10 @@ public final class CoopGraphicalJourneySmoke {
                     nearest=Math.min(nearest,dist(c,e.getInt("cell"),w));
                 }
                 if(nearest<=1)continue;
-                int value=Math.min(6,nearest)*40+dist(c,foe,w)*8-dist(c,mate,w)*(boss?12:1);
+                // Among comparably safe tiles, prefer a retreat toward
+                // the companion. Safety comes first: a tile one step
+                // from any disclosed hostile is always rejected above.
+                int value=Math.min(3,nearest)*1000-dist(c,mate,w)*40+dist(c,foe,w)*8;
                 if(value>score){score=value;best=c;}
             }
             return best;
@@ -542,7 +545,14 @@ public final class CoopGraphicalJourneySmoke {
         retreatFrame.get("entities").addChild(second);
         check(new Routes(retreatFrame,0,Collections.emptySet(),false).emergencyRetreat(retreatFrame,retreatFoe,retreatMate)<0,
                 "never retreat into a second personally visible hostile");
-        System.out.println("PASS critical-health retreat breaks formation without entering another enemy");
+        retreatFrame.get("entities").remove(3);
+        int toward=3*w+5,relocatedMate=3*w+7;
+        retreatFrame.get("entities").get(1).get("cell").set((long)relocatedMate,null);
+        retreatFrame.get("terrain").get(toward).set((long)Terrain.EMPTY,null);
+        retreatFrame.get("terrain").get(relocatedMate).set((long)Terrain.EMPTY,null);
+        check(new Routes(retreatFrame,0,Collections.emptySet(),false).emergencyRetreat(retreatFrame,retreatFoe,relocatedMate)==toward,
+                "equally safe retreat approaches teammate instead of increasing separation");
+        System.out.println("PASS critical-health retreat breaks formation only when needed and favors safe regroup");
         int[] rescueMap=new int[w*h];Arrays.fill(rescueMap,Terrain.WALL);
         int rescueSrc=4*w+2,rescueMate=4*w+5;
         for(int x=2;x<=5;x++)rescueMap[4*w+x]=Terrain.EMPTY;

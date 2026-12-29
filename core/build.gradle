@@ -83,6 +83,22 @@ tasks.register('runCoopNativeServer', JavaExec) {
 }
 
 // Both seat orientations require separate native authority JVMs.
+tasks.register('runCoopCapeNetworkSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopCapeNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
+    }
+}
+
 tasks.register('runCoopChaliceNetworkSmoke') {
     group = 'verification'
     dependsOn testClasses
@@ -348,6 +364,11 @@ tasks.register('runCoopCoreSmoke') {
                 run('CoopEquipmentSmoke',[slot,'brawl-write',brawlDir.absolutePath])
                 run('CoopEquipmentSmoke',[slot,'brawl-read',brawlDir.absolutePath])
             } finally {delete brawlDir}
+            def capeDir=java.nio.file.Files.createTempDirectory('tpd-coop-cape-').toFile()
+            try {
+                run('CoopEquipmentSmoke',[slot,'cape-write',capeDir.absolutePath])
+                run('CoopEquipmentSmoke',[slot,'cape-read',capeDir.absolutePath])
+            } finally {delete capeDir}
             def chaliceDir=java.nio.file.Files.createTempDirectory('tpd-coop-chalice-').toFile()
             try {
                 run('CoopEquipmentSmoke',[slot,'chalice-write',chaliceDir.absolutePath])

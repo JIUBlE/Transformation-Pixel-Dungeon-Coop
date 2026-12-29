@@ -124,7 +124,7 @@ final class CoopItemAccess {
                 && !(item instanceof ClassArmor)
                 && !(item instanceof Armor && ((Armor)item).checkSeal()!=null)
                 && (item instanceof Food||item instanceof Scroll||item instanceof Potion
-                || item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood.class
+                || Artifact.coopEquipmentSupported(item)
                 || !item.unique&&(item instanceof MeleeWeapon||item instanceof Armor||item instanceof Ring
                 ||item instanceof Wand||item instanceof Artifact
                 ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon&&((com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon)item).coopOrdinaryMissile()));

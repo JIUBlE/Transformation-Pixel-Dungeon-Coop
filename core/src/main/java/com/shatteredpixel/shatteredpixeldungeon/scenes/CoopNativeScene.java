@@ -316,12 +316,12 @@ public final class CoopNativeScene extends PixelScene {
             contents=img;if(img!=null)add(img);layout();
         }
         void item(JsonValue item){
-            String next=item==null?"":item.getInt("image")+":"+item.getInt("quantity");
+            String next=item==null?"":item.getInt("image")+":"+item.getInt("quantity")+":"+item.getInt("capeCharge",-1);
             if(signature.equals(next))return;
             signature=next;setIcon(item==null?null:new ItemSprite(item.getInt("image")));
             if(count!=null){erase(count);count.destroy();count=null;}
-            if(item!=null&&item.getInt("quantity")>1){
-                count=renderTextBlock(Integer.toString(item.getInt("quantity")),6);
+            if(item!=null&&(item.getInt("quantity")>1||item.getInt("capeCharge",-1)>=0)){
+                count=renderTextBlock(item.getInt("capeCharge",-1)>=0?item.getInt("capeCharge")+"%":Integer.toString(item.getInt("quantity")),6);
                 count.hardlight(0xFFFFFF);add(count);layout();
             }
         }
@@ -500,6 +500,7 @@ public final class CoopNativeScene extends PixelScene {
         else if(row.getBoolean("zapAllowed"))beginZap(id,row.getString("zapAim","ENEMY"));
         else if(row.getBoolean("missileAllowed"))beginMissile(id);
         else if(row.getBoolean("cloakAllowed"))send(Kind.TOGGLE_CLOAK,id,0);
+        else if(row.getBoolean("capeReleaseAllowed",false))send(Kind.RELEASE_CAPE,id,0);
         else if(row.getBoolean("brawlerAllowed",false))castPersonalSpell(id,Kind.WEAPON_ABILITY);
         else if(row.getBoolean("abilityAllowed"))beginWeaponAbility(id);
         else{
@@ -848,6 +849,7 @@ public final class CoopNativeScene extends PixelScene {
             case "EQUIP_ITEM":case "UNEQUIP_ITEM":return "换装";
             case "DRINK_POTION":return "饮药";
             case "PRICK_CHALICE":return "刺血";
+            case "RELEASE_CAPE":return "释放荆棘";
             case "THROW_POTION":return "投掷药水";
             case "READ_SCROLL":case "READ_TARGET_SCROLL":case "RESOLVE_PENDING_SCROLL":case "CANCEL_PENDING_SCROLL":return "读卷";
             case "ZAP_WAND":return "施法";

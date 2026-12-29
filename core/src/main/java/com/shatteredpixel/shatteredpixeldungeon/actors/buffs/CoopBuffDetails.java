@@ -7,6 +7,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.HolyWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.HolyWard;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CapeOfThorns;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
@@ -25,7 +26,7 @@ public final class CoopBuffDetails {
             MagicImmune.class,Terror.class,Amok.class,MindVision.class,Light.class,
             MagicalSight.class,Levitation.class,Degrade.class,EnhancedRings.class,
             AnkhInvulnerability.class,BlobImmunity.class,Foresight.class,Charm.class,
-            Adrenaline.class,HolyWeapon.HolyWepBuff.class,HolyWard.HolyArmBuff.class));
+            Adrenaline.class,HolyWeapon.HolyWepBuff.class,HolyWard.HolyArmBuff.class,CapeOfThorns.ThornsEffect.class));
     private static final Set<Class<? extends Buff>> AUDITED=new HashSet<>(Arrays.asList(
             Hunger.class,Burning.class,Poison.class,Ooze.class,Corrosion.class,Bleeding.class,
             Barrier.class,Healing.class,Barkskin.class,AdrenalineSurge.class,

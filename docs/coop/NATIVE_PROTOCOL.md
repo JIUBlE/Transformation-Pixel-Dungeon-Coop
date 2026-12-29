@@ -1,6 +1,6 @@
-# 原版 Java 联机协议 v32（本机开发验收）
+# 原版 Java 联机协议 v33（本机开发验收）
 
-当前客户端与服务端必须使用同一握手版本 v32；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
+当前客户端与服务端必须使用同一握手版本 v33；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
 
 **不是正式发布或 VPS 部署说明。** v1 Python 试炼保持独立。v2 已从原版真实随机关卡及双角色 Actor 调度器输出真实 TCP 状态，已验证首层独立双桌面 GL 客户端及 Android debug APK 构建；仍需实际 Android、完整原版界面、职业行为、持久存档覆盖及全流程验收。已有本机 TLS 运输层测试；当前禁止正式公网部署。
 
@@ -25,7 +25,7 @@ java -cp "$TPD_CORE_CLASSPATH" \
 ## TCP 消息
 
 - 每条完整 UTF-8 JSON 对象以 LF 结束；客户端请求 8192 字节上限，v2 服务端响应 262144 字节上限。禁止重复键、嵌套请求字段、非整数输入。最多 6 个连接（仅两个已认证槽位），每连接限速 100 消息/秒，认证 5 秒、无合法完整请求 12 秒超时。输入队列 128 条，单连接发包队列 64 条；溢出断开。网络线程绝不调用原生 Actor。单机兼容旧版 v1 的 8192 字节接收限制。
-- 首包允许 ping；身份认证必须发 `hello`，`protocol:32`、`slot:0/1`、该槽的 64 位十六进制 token。两个 token 不可相同，固定时间比较，禁止用一个 token 占另一个槽位或顶掉当前连接。认证成功收到 `welcome` + 本人 `snapshot`。身份成功后 slot 只取自连接，不能由后续输入指定。
+- 首包允许 ping；身份认证必须发 `hello`，`protocol:33`、`slot:0/1`、该槽的 64 位十六进制 token。两个 token 不可相同，固定时间比较，禁止用一个 token 占另一个槽位或顶掉当前连接。认证成功收到 `welcome` + 本人 `snapshot`。身份成功后 slot 只取自连接，不能由后续输入指定。
 - 心跳 `{"type":"ping","nonce":1}` → `{"type":"pong","nonce":1}`；不计游戏回合。原客户端 RTT 每两秒采样，六秒过期。
 - 动作格式：`{"type":"input","stream":"当前地图流ID","epoch":0,"sequence":0,"kind":"WAIT","cell":-1,"quantity":0}`。序列号按已认证槽位单调递增。流 ID 阻止上层旧动作，世界 epoch 阻止模式/断线/楼层变化前的旧动作。客户端不得提交金币、伤害、血量、坐标状态、物品实例。来源/目标句柄与数量按现有 Actor 约定，具体检查由权威队伍执行。
 - 返回 `input_ack` 的 queued 仅表示通过输入边界，进入真实调度器的待执行动作，而非动作实际成功；执行失败会发送该槽的 `action_rejected`，已结算事件在 `frame` 中。自动等待、跟随、楼梯确认可能生成同修订号的 `snapshot`，不能当作新增动画。
@@ -417,3 +417,8 @@ Existing protocol 30 equipment masks now include these two original ring classes
 ### v40 — 血之圣杯（协议 v32）
 
 `PRICK_CHALICE` uses only the actor's server-issued equipped-item handle and quantity 0. All validation is repeated at the native scheduled decision. Inventory fields `chalicePrickMin` / `chalicePrickMax` are required integers, both -1 when unavailable; otherwise the native unmitigated range of the recipient's own identified, equipped, noncursed Chalice, with that owner's negative talent. Neither the item handle nor input sequence is disclosed to the companion. Native armor mitigation and RNG are used; one personal native action cost, no synthetic team tick. A lethal prick enters cooperative downing and grants no level. A successful prick invalidates the old risk-confirmation handle. The existing native inventory window offers an explicit confirmation and the native recovery HUD labels the action. Both peers and authority must be updated together. This is not a blanket enablement of other artifacts.
+
+
+### v41 — 荆棘斗篷（协议 v33）
+
+`RELEASE_CAPE` uses a private current equipped-item handle and quantity zero; the native authority rechecks full charge, ownership, known uncursed equipment, magic immunity, existing ThornsEffect, and life/branch at the owner's actual actor decision. New private inventory fields `capeCharge` (-1 if unavailable, otherwise 0–100) and `capeReleaseAllowed` (boolean) are required. Another seat's release cannot consume this charge, block this owner's charging, end invisibility or advance this owner's clock. Original damage/experience charging, release duration 10+native level, deflection RNG and mitigation preserved. Reflections credit the actual ThornsEffect owner to the real combat report. A successful release invalidates the stale handle; the owner's native Buff details provide remaining turns. Quick slots and inventory show the known charge percentage. Same-type artifact double-equip remains forbidden; only the two explicitly audited artifacts may be replaced via a selected slot. All other artifact lifecycles remain closed.

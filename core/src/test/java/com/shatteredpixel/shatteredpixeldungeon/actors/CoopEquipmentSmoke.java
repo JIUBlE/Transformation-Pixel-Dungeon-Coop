@@ -4,6 +4,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.EnhancedRings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Degrade;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CapeOfThorns;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -488,10 +491,112 @@ public final class CoopEquipmentSmoke {
             System.out.println("PASS native Chalice actor: private +0 risk, exact damage/tick, known owner, stale handle, faster native regeneration seat="+who+" HP="+a.HP+":"+b.HP);
         }
     }
+    private static void capeMode(int who,String[] args)throws Exception{
+        if(args[1].equals("cape-read")){
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                for(int slot=0;slot<2;slot++)r.party.inputs().setConnected(slot,true);
+                CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+                CapeOfThorns c=(CapeOfThorns)a.belongings.artifact,d=(CapeOfThorns)b.belongings.misc;
+                check(c!=null&&d!=null&&c.level()==4&&d.level()==2&&c.coopCharge()==0&&d.coopCharge()==0
+                        &&a.buff(CapeOfThorns.Thorns.class).itemLevel()==4&&b.buff(CapeOfThorns.Thorns.class).itemLevel()==2
+                        &&a.buff(CapeOfThorns.ThornsEffect.class)!=null&&b.buff(CapeOfThorns.ThornsEffect.class)!=null,"both active native cape effects and timers restored");
+                remove(r,a,c);
+                check(a.buff(CapeOfThorns.Thorns.class)==null&&b.buff(CapeOfThorns.Thorns.class)!=null
+                        &&a.buff(CapeOfThorns.ThornsEffect.class)!=null,"native released effect persists after owner's unequip");
+                equip(r,a,c,CoopEquipment.ARTIFACT);
+                float end=Actor.absoluteTime()+21;
+                for(int i=0;i<2000&&Actor.absoluteTime()<end;i++){
+                    Actor due=r.driver.due();
+                    if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                        CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                    CoopTransitionSmoke.advance(r);
+                }
+                check(a.buff(CapeOfThorns.ThornsEffect.class)==null&&b.buff(CapeOfThorns.ThornsEffect.class)==null,"native effects expire on real scheduler");
+                c.charge(a,25);
+                check(ringProjection(r,a,c).capeReleaseAllowed&&d.coopCharge()==0,"only own recharging after expiration");
+                System.out.println("PASS fresh JVM original Cape passive and released effects, independent expiry and recharge seat="+who);
+            }
+            return;
+        }
+        try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+            // Two physical fixtures isolate same-class state across actual owners;
+            // native unique generation is unchanged.
+            CapeOfThorns c=new CapeOfThorns(),d=new CapeOfThorns(),duplicate=new CapeOfThorns();
+            c.level(4);d.level(2);
+            check(c.collect(a.belongings.backpack)&&d.collect(b.belongings.backpack)&&duplicate.collect(a.belongings.backpack),"native cape fixtures");
+            check(ringProjection(r,a,c).capeCharge==-1,"unknown charge stays private");
+            act(r,b,Kind.EQUIP_ITEM,handle(r,a,c),CoopEquipment.ARTIFACT,false);
+            equip(r,a,c,CoopEquipment.ARTIFACT);
+            equip(r,b,d,CoopEquipment.MISC);
+            check(c.isIdentified()&&d.isIdentified()&&ringProjection(r,a,c).capeCharge==0
+                    &&a.buff(CapeOfThorns.Thorns.class).itemLevel()==4&&b.buff(CapeOfThorns.Thorns.class).itemLevel()==2,"two real owner-bound passives");
+            act(r,a,Kind.EQUIP_ITEM,handle(r,a,duplicate),CoopEquipment.MISC,false);
+            duplicate.detachAll(a.belongings.backpack);
+            // Explicit replacement only for audited artifacts; keep both native slots legal.
+            ChaliceOfBlood chalice=new ChaliceOfBlood();check(chalice.collect(a.belongings.backpack),"alternate artifact fixture");
+            equip(r,a,chalice,CoopEquipment.ARTIFACT);
+            check(c.isEquipped(a)==false&&a.buff(CapeOfThorns.Thorns.class)==null&&b.buff(CapeOfThorns.Thorns.class)!=null,"explicit audited replacement detaches wearer only");
+            equip(r,a,c,CoopEquipment.ARTIFACT);
+            check(a.belongings.backpack.contains(chalice)&&a.buff(ChaliceOfBlood.chaliceRegen.class)==null,"replacing chalice uses same physical item");
+            act(r,a,Kind.RELEASE_CAPE,handle(r,a,c),0,false);
+            // Native defense proc and real experience charge only wearer.
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat();
+            rat.pos=CoopContainerSmoke.emptyAdjacent(r,a);
+            rat.HT=rat.HP=80;r.floor.mobs.add(rat);Actor.addDelayed(rat,100);
+            r.party.refreshVision();
+            CoopFloorDriver.Result boundary=r.driver.advanceOne();
+            check(boundary==CoopFloorDriver.Result.NEED_INPUT||boundary==CoopFloorDriver.Result.ADVANCED,"settle fixture combat mode before submitting input");
+            a.defenseProc(rat,10,DamageTag.PHYSICAL);
+            check(c.coopCharge()==7&&d.coopCharge()==0,"actual defense proc charges only wearer");
+            int before=c.coopCharge();
+            a.earnExp(1,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat.class);
+            check(c.coopCharge()>before&&d.coopCharge()==0,"native hero experience only charges owner's Cape");
+            c.charge(b,25);
+            check(c.coopCharge()<100,"foreign native charge ignored");
+            d.charge(b,25);
+            check(d.coopCharge()==100&&c.coopCharge()<100,"actual native charge owned");
+            act(r,a,Kind.RELEASE_CAPE,handle(r,b,d),0,false);
+            act(r,b,Kind.RELEASE_CAPE,handle(r,b,d),0,true);
+            check(b.buff(CapeOfThorns.ThornsEffect.class)!=null&&a.buff(CapeOfThorns.ThornsEffect.class)==null&&d.coopCharge()==0,"first actual release");
+            c.charge(a,25);
+            check(c.coopCharge()==100,"other hero's active effect cannot block charge");
+            Buff immune=Buff.affect(a,MagicImmune.class,10);
+            act(r,a,Kind.RELEASE_CAPE,handle(r,a,c),0,false);immune.detach();
+            CoopFirstShopSmoke.untilDue(r,a);
+            Buff.affect(a,Invisibility.class,20);Buff.affect(b,Invisibility.class,20);
+            float own=Actor.absoluteTime()+a.cooldown(),mate=Actor.absoluteTime()+b.cooldown();
+            int old=handle(r,a,c);act(r,a,Kind.RELEASE_CAPE,old,0,true);
+            check(c.coopCharge()==0&&a.buff(CapeOfThorns.ThornsEffect.class)!=null&&b.buff(CapeOfThorns.ThornsEffect.class)!=null
+                    &&a.invisible==0&&b.invisible>0&&Math.abs(Actor.absoluteTime()+a.cooldown()-own-1)<.0001
+                    &&Math.abs(Actor.absoluteTime()+b.cooldown()-mate)<.0001,"second release uses one personal native turn and invisibility only");
+            check(r.driver.recovery(who)!=null&&r.driver.recovery(who).kind==Kind.RELEASE_CAPE,"personal recovery");
+            boolean ownTimed=false,mateTimed=false;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.Row row:com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.capture(a).rows)
+                if(row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.THORNS&&row.turns>0&&row.mode.equals("NATIVE"))ownTimed=true;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.Row row:com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.capture(b).rows)
+                if(row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.THORNS&&row.turns>0&&row.mode.equals("NATIVE"))mateTimed=true;
+            check(ownTimed&&mateTimed,"native private timed HUD details for both owners");
+            // Exact real reflected HP loss participates in the shared output panel.
+            long dealt=r.party.combatStats().run(who).dealt,mateDealt=r.party.combatStats().run(1-who).dealt;
+            int hp=rat.HP,mitigated=a.defenseProc(rat,10,DamageTag.PHYSICAL);
+            int reflected=hp-rat.HP;
+            check(reflected>=CapeOfThorns.ThornsEffect.minimumDeflection(10,4)&&mitigated<=10-reflected
+                    &&r.party.combatStats().run(who).dealt-dealt==reflected&&r.party.combatStats().run(1-who).dealt==mateDealt,
+                    "real reflected damage credited to wearer only "+reflected);
+            c.charge(a,25);check(c.coopCharge()==0,"own active effect blocks native charging");
+            act(r,a,Kind.RELEASE_CAPE,old,0,false);
+            r.party.refreshVision();
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+            System.out.println("PASS actual Cape equip, owner defense/experience charge, separate effects, one native turn, invisibility and reflected output seat="+who);
+        }
+    }
     public static void main(String[] args)throws Exception {
         int who=Integer.parseInt(args[0]);
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-equip-"),"0.3.2fix1",1006);
-        if(args.length>1){if(args[1].startsWith("chalice-"))chaliceMode(who,args);else if(args[1].startsWith("wealth-"))wealthMode(who,args);else if(args[1].startsWith("rings-"))ringMode(who,args);else if(args[1].startsWith("brawl-"))brawlMode(who,args);else sealMode(who,args);return;}
+        if(args.length>1){if(args[1].startsWith("cape-"))capeMode(who,args);else if(args[1].startsWith("chalice-"))chaliceMode(who,args);else if(args[1].startsWith("wealth-"))wealthMode(who,args);else if(args[1].startsWith("rings-"))ringMode(who,args);else if(args[1].startsWith("brawl-"))brawlMode(who,args);else sealMode(who,args);return;}
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
             Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
             CoopTransitionSmoke.clearThreats(r);
