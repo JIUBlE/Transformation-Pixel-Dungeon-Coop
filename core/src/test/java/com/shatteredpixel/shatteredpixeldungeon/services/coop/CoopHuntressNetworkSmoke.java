@@ -156,8 +156,8 @@ public final class CoopHuntressNetworkSmoke {
                 reachTurn(a,b,seat);
                 check(owner.f().getInt("armorAbility")==2&&owner.f().getBoolean("armorActionAllowed")
                         &&!owner.f().getBoolean("armorTargeting")&&peer.f().getInt("armorAbility")==0
-                        &&peer.f().get("availableArmorChoices").size==0,
-                        "actual diagnostic owner, non-targeted self ability, closed peer choice");
+                        &&peer.f().get("availableArmorChoices").size==1&&peer.f().get("availableArmorChoices").get(0).asInt()==1,
+                        "actual diagnostic owner, non-targeted self ability, Nature gate closed while native Spectral choice open");
                 float charge=owner.f().getFloat("armorCharge"),cost=owner.f().getFloat("armorChargeUse");
                 float now=player(owner.f(),seat).getFloat("nextTime"),other=player(owner.f(),1-seat).getFloat("nextTime");
                 JsonValue activated=commit(a,b,seat,Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
@@ -206,6 +206,80 @@ public final class CoopHuntressNetworkSmoke {
                 }
                 System.out.println("PASS actual dual TCP Nature's Power owner, fractional bow, rejection, reconnect seat="+seat+" wrath="+wrath);
             }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
+
+    /** Two genuine authenticated clients, not direct actor dispatch. */
+    public static final class SpectralBladesNetworkSmoke {
+        private static JsonValue commit(Remote a,Remote b,int seat,Kind kind,int cell,int quantity)throws Exception{
+            reachTurn(a,b,seat);
+            Remote owner=seat==0?a:b,peer=seat==0?b:a;
+            int id=player(owner.f(),seat).getInt("id");long rev=owner.f().getLong("revision");
+            long seq=owner.client.submit(kind,cell,quantity);
+            await(()->FractionalClockNetworkSmoke.receipt(owner,id,kind,rev)!=null
+                    &&FractionalClockNetworkSmoke.receipt(peer,id,kind,rev)!=null,a,b);
+            JsonValue first=FractionalClockNetworkSmoke.receipt(owner,id,kind,rev),second=FractionalClockNetworkSmoke.receipt(peer,id,kind,rev);
+            FractionalClockNetworkSmoke.checkViews(first,second);
+            check(first.get("event").getLong("inputSequence")==seq&&second.get("event").getLong("inputSequence")==-1
+                    &&first.get("event").getLong("actionId")==second.get("event").getLong("actionId"),"authenticated and private spectral receipt");
+            await(()->stable(a,b),a,b);return first;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch boot=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicInteger cell=new java.util.concurrent.atomic.AtomicInteger();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-spectral-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
+                        cell.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.SpectralBladesSmoke.fixture(r,seat)+1);
+                        boot.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();boot.countDown();}
+            },"spectral-authority");
+            authority.start();check(boot.await(60,java.util.concurrent.TimeUnit.SECONDS),"actual native room ready");
+            if(failure.get()!=null)throw new AssertionError("fixture failed",failure.get());
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote owner=seat==0?a:b,peer=seat==0?b:a;
+                reachTurn(a,b,seat);
+                long refused=owner.client.submit(Kind.CHOOSE_ARMOR_ABILITY,2,0);
+                await(()->owner.rejected(refused),a,b);
+                commit(a,b,seat,Kind.CHOOSE_ARMOR_ABILITY,1,0);
+                check(owner.f().getInt("armorAbility")==1&&peer.f().getInt("armorAbility")==0&&owner.f().getBoolean("armorTargeting"),"native owner-only crown");
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] talents={
+                    com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.FAN_OF_BLADES,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.PROJECTING_BLADES,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.SPIRIT_BLADES};
+                int[] ranks={2,2,4};
+                for(int i=0;i<talents.length;i++)for(int rank=0;rank<ranks[i];rank++)
+                    commit(a,b,seat,Kind.UPGRADE_TALENT,talents[i].ordinal()+1,rank);
+                reachTurn(a,b,1-seat);
+                final long rejected=peer.client.submit(Kind.TARGET_ARMOR_ABILITY,cell.get(),0);await(()->peer.rejected(rejected),a,b);
+                reachTurn(a,b,seat);
+                int hp=enemy(owner.f(),cell.get()).getInt("hp");
+                float cost=owner.f().getFloat("armorChargeUse"),charge=owner.f().getFloat("armorCharge");
+                float now=player(owner.f(),seat).getFloat("nextTime"),other=player(owner.f(),1-seat).getFloat("nextTime");
+                JsonValue result=commit(a,b,seat,Kind.TARGET_ARMOR_ABILITY,cell.get(),0);
+                check(result.get("event").get("castTrace").size==6&&result.get("event").getInt("castColor")==0xFF99FFFF
+                    &&result.get("event").getInt("targetCell")==cell.get(),"native three actual spectral blade endpoints");
+                check(Math.abs(result.getFloat("armorCharge")-charge+cost)<.001f
+                    &&Math.abs(player(result,seat).getFloat("nextTime")-now-.5f)<.001f
+                    &&player(result,1-seat).getFloat("nextTime")==other,"original Gloves half-turn, peer independent");
+                check(enemy(owner.f(),cell.get()).getInt("hp")<hp&&enemy(owner.f(),cell.get()).getInt("hp")==enemy(peer.f(),cell.get()).getInt("hp"),"actual hit and synchronized target HP");
+                float after=owner.f().getFloat("armorCharge");
+                owner.close();await(()->peer.f().getBoolean("paused"),peer);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(peer,back),peer,back);
+                    check(back.f().getInt("armorAbility")==1&&Math.abs(back.f().getFloat("armorCharge")-after)<.001f,"native armor and charge reconnect");
+                }
+                System.out.println("PASS actual dual TCP Spectral Blades choice, 8 ranks, three blades, half-turn, reconnect seat="+seat);
+            }finally{server.close();authority.join(10000);}
+            if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+            check(!authority.isAlive(),"authority stopped");
         }
     }
 

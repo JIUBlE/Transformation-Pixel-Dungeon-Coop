@@ -791,4 +791,139 @@ public final class CoopHuntressSmoke {
         }
     }
 
+
+    /** Native Spectral Blades authority. HP, placement, D20 receipt and
+     * recharge resets are explicitly bounded test fixtures. */
+    public static final class SpectralBladesSmoke {
+        static final Talent[] TALENTS={Talent.FAN_OF_BLADES,Talent.PROJECTING_BLADES,Talent.SPIRIT_BLADES};
+        static final int[] RANKS={2,2,4};
+        static com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor armor(Hero h){
+            return (com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor)h.belongings.armor;
+        }
+        public static int fixture(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            CoopTransitionSmoke.clearThreats(r);
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);
+            CoopFirstShopSmoke.moveFixture(r,peer,c-w);
+            h.upLevel(29);h.HT=h.HP=200;peer.HT=peer.HP=200;
+            int depth=Dungeon.depth;Dungeon.depth=20;
+            check(r.party.ledger().registerBoss(20,0,54321),"controlled native crown receipt");
+            r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown(),h.pos);
+            int id=-1;
+            for(CoopWorldJournal.HeapView item:r.driver.journal().snapshot(seat).visibleHeaps)if(item.cell==h.pos)id=item.itemHandle;
+            check(id>0,"actual physical crown handle");
+            act(r,h,Kind.PICKUP_ITEM,id,0,true);
+            Dungeon.depth=depth;
+            check(r.party.crownUnlocked()&&r.party.canChooseArmorAbility(h,1)&&!r.party.canChooseArmorAbility(h,2),"spectral only; other crown gate closed");
+            for(int cell:new int[]{c+1,c+1-w,c+1+w,c-3}){
+                Rat rat=CoopWandAreaSmoke.rat(r,cell,5000,5000);rat.defenseSkill=0;
+            }
+            r.party.refreshVision();
+            return c;
+        }
+        static void choose(CoopGeneratedRun r,Hero h){
+            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);
+            check(r.party.armorAbilityIndex(h)==1&&h.buffs(com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor.Charger.class).size()==1,"original native crown conversion");
+            armor(h).charge=100f;
+        }
+        static void train(CoopGeneratedRun r,Hero h){
+            for(int i=0;i<TALENTS.length;i++)for(int rank=0;rank<RANKS[i];rank++)
+                act(r,h,Kind.UPGRADE_TALENT,TALENTS[i].ordinal()+1,rank,true);
+        }
+        static Rat rat(int cell){return (Rat)Actor.findChar(cell);}
+        static float time(Actor a){return Actor.absoluteTime()+a.cooldown();}
+        static void cast(CoopGeneratedRun r,Hero h,Hero peer,int cell,int rays){
+            NaturesPowerSmoke.decision(r,h);
+            float now=time(h),other=time(peer),delay=h.peekAttackDelay(),charge=armor(h).charge,cost=h.armorAbility.chargeUse(h);
+            long calls=h.actionSpendCount();int seat=r.party.slotOf(h);
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,cell,0,true);
+            check(h.actionSpendCount()==calls+1&&Math.abs(time(h)-now-delay)<.001f&&Math.abs(time(peer)-other)<.001f,"one exact native attack-delay, not one tick per blade");
+            check(Math.abs(armor(h).charge-charge+cost)<.001f,"one original crown charge cost");
+            for(int viewer=0;viewer<2;viewer++){
+                CoopWorldJournal.Frame f=r.driver.journal().snapshot(viewer);
+                check(f.event.kind==Kind.TARGET_ARMOR_ABILITY&&f.event.actorId==h.id()&&f.event.castColor==0xFF99FFFF,"committed native spectral visual event");
+                for(int tile:f.event.castTrace())check(f.renderFov()[tile],"private visibility clips every spectral edge");
+                if(viewer==seat)check(f.event.castTrace().length==2*rays,"exact selected original blade targets");
+                else check(f.event.inputSequence==-1,"peer does not receive private input sequence");
+            }
+        }
+        static void live(CoopGeneratedRun r,int seat,String path)throws Exception{
+            int c=fixture(r,seat),w=r.floor.width();
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            Rat main=rat(c+1),above=rat(c+1-w),below=rat(c+1+w),outside=rat(c-3);
+            act(r,peer,Kind.TARGET_ARMOR_ABILITY,main.pos,0,false);
+            choose(r,h);
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,h.pos,0,false);
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,peer.pos,0,false);
+            NaturesPowerSmoke.decision(r,h);
+            Buff.affect(h,Invisibility.class,20f);Buff.affect(peer,Invisibility.class,20f);
+            long stat=r.party.combatStats().run(seat).dealt,otherStat=r.party.combatStats().run(1-seat).dealt;
+            cast(r,h,peer,main.pos,1);
+            check(main.HP<5000&&above.HP==5000&&below.HP==5000&&outside.HP==5000,"base native single blade");
+            check(h.buff(Invisibility.class)==null&&peer.buff(Invisibility.class)!=null,"native invisibility only on caster");
+            check(r.party.combatStats().run(seat).dealt-stat==5000-main.HP&&r.party.combatStats().run(1-seat).dealt==otherStat,"actual native owner damage");
+            train(r,h);
+            act(r,peer,Kind.UPGRADE_TALENT,Talent.SPIRIT_BLADES.ordinal()+1,0,false);
+            check(h.pointsInTalent(Talent.FAN_OF_BLADES)==2&&h.pointsInTalent(Talent.PROJECTING_BLADES)==2&&h.pointsInTalent(Talent.SPIRIT_BLADES)==4&&peer.pointsInTalent(Talent.SPIRIT_BLADES)==0,"actual personal talent ranks");
+            SpiritBow bow=h.belongings.getItem(SpiritBow.class);
+            bow.enchant(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Venomous());
+            // Rank-4 original spirit tracker invokes the physical OWN bow's proc
+            // on the actual melee attack. Check true Poison actor attribution.
+            boolean poison=false;
+            for(int n=0;n<20&&!poison;n++){
+                NaturesPowerSmoke.decision(r,h);armor(h).charge=100f;
+                int before=main.HP+above.HP+below.HP;
+                stat=r.party.combatStats().run(seat).dealt;
+                Random.pushGenerator(7781L+n);
+                try{cast(r,h,peer,main.pos,3);}finally{Random.popGenerator();}
+                int lost=before-main.HP-above.HP-below.HP;
+                check(lost>0&&r.party.combatStats().run(seat).dealt-stat==lost&&outside.HP==5000,"native fan capped and all actual damage credited");
+                for(Rat target:new Rat[]{main,above,below})
+                    if(target.buff(Poison.class)!=null&&target.buff(Poison.class).responsibleChar(target)==h)poison=true;
+            }
+            check(main.HP<5000&&above.HP<5000&&below.HP<5000&&poison,"actual fan targets and owner bow enchantment proc");
+            NaturesPowerSmoke.decision(r,h);armor(h).charge=100f;
+            // Native MindVision makes a real target behind a wall visible.
+            Level.set(c,Terrain.WALL);Buff.affect(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MindVision.class,20f);
+            r.party.refreshVision();
+            check(h.fieldOfView[main.pos],"original MindVision sees target behind wall");
+            check(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpectralBlades.canAimForCoop(h,main.pos),"original Projecting Blades wall allowance");
+            int hp=main.HP;
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,main.pos,0,true);
+            check(main.HP<hp,"actual native attack across wall");
+            Level.set(c,Terrain.EMPTY);r.party.refreshVision();
+            Bundle root=r.checkpoint(),v=new Bundle();
+            v.put("main",main.id());v.put("hp",main.HP);v.put("time",time(h));v.put("charge",armor(h).charge);
+            v.put("dealt",r.party.combatStats().run(seat).dealt);root.put("spectral_verify",v);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+            System.out.println("PASS actual Spectral Blades actor, 3 real talents, owner bow proc, wall penetration and fractional clock seat="+seat);
+        }
+        static void read(int seat,String path)throws Exception{
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                Bundle root=store.read(),v=root.getBundle("spectral_verify");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];Rat target=(Rat)Actor.findById(v.getInt("main"));
+                    check(target!=null&&target.HP==v.getInt("hp")&&Math.abs(time(h)-v.getFloat("time"))<.001f
+                            &&Math.abs(armor(h).charge-v.getFloat("charge"))<.001f
+                            &&r.party.armorAbilityIndex(h)==1&&h.pointsInTalent(Talent.SPIRIT_BLADES)==4
+                            &&peer.armorAbility==null,"actual native fresh-process state");
+                    target.defenseSkill=0; // native Rat fixture defense isn't persisted
+                    NaturesPowerSmoke.decision(r,h);armor(h).charge=100f;
+                    int hp=target.HP;
+                    act(r,h,Kind.TARGET_ARMOR_ABILITY,target.pos,0,true);
+                    check(target.HP<hp,"continued original native crown attack after restore");
+                    System.out.println("PASS actual Spectral Blades fresh JVM seat="+seat);
+                }
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-spectral-"),"0.3.2fix1",1006);
+            if("read".equals(args[1])){read(seat,args[2]);return;}
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){live(r,seat,args[2]);}
+        }
+    }
+
 }
