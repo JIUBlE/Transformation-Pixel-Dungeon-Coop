@@ -157,8 +157,8 @@ public abstract class Trap implements Bundlable {
 			Bestiary.setSeen(getClass());
 			Bestiary.countEncounter(getClass());
             Char c= Actor.findChar(pos);
-            if(c!=null && c==hero && hero.buff(Reason.class)!=null){
-                Reason.loseReason(hero,10);
+            if(c!=null && (c==hero || (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().contains(c))) && c.buff(Reason.class)!=null){
+                Reason.loseReason(c,10);
             }
 			activate();
 		}

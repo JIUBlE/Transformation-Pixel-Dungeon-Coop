@@ -53,10 +53,18 @@ public class GatewayTrap extends Trap {
 	}
 
 	private int telePos = -1;
+	private transient boolean coopActivating;
 
 	@Override
 	public void activate() {
+		boolean coop = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null;
+		if (coop && coopActivating) return;
+		if (coop) coopActivating = true;
+		try { activateGateway(coop); }
+		finally { if (coop) coopActivating = false; }
+	}
 
+	private void activateGateway(boolean coop) {
 		if (telePos == -1){
 			for (int i : PathFinder.NEIGHBOURS9){
 				Char ch = Actor.findChar(pos + i);
@@ -76,6 +84,7 @@ public class GatewayTrap extends Trap {
 				if (heap != null && heap.type == Heap.Type.HEAP){
 					int cell = Dungeon.level.randomRespawnCell( null );
 
+					if (coop && cell == -1) continue;
 					Item item = heap.pickUp();
 
 					if (cell != -1) {
@@ -91,14 +100,14 @@ public class GatewayTrap extends Trap {
 
 			ArrayList<Integer> telePositions = new ArrayList<>();
 			for (int i : PathFinder.NEIGHBOURS8){
-				if (Dungeon.level.passable[telePos+i]
+				if ((!coop || coopLanding(telePos+i)) && Dungeon.level.passable[telePos+i]
 						&& Actor.findChar( telePos+i ) == null){
 					telePositions.add(telePos+i);
 				}
 			}
 			Random.shuffle(telePositions);
 
-			if (Dungeon.level.passable[telePos]
+			if ((!coop || coopLanding(telePos)) && Dungeon.level.passable[telePos]
 					&& Actor.findChar( telePos ) == null){
 				telePositions.add(0, telePos);
 			}
@@ -149,11 +158,18 @@ public class GatewayTrap extends Trap {
 						((Honeypot.ShatteredPot)item).movePot(pos, telePos);
 					}
 					Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
-					CellEmitter.get(pos).burst(Speck.factory(Speck.LIGHT), 4);
+					if (!coop) CellEmitter.get(pos).burst(Speck.factory(Speck.LIGHT), 4);
 				}
 			}
 		}
 
+	}
+
+	// Do not recursively chain permanent gateways or land in a pit.
+	private boolean coopLanding(int cell) {
+		Trap t = Dungeon.level.traps.get(cell);
+		return Dungeon.level.insideMap(cell) && !Dungeon.level.pit[cell]
+				&& (t == null || !t.active) && Dungeon.level.distance(pos,cell) > 1;
 	}
 
 	private static final String TELE_POS = "tele_pos";

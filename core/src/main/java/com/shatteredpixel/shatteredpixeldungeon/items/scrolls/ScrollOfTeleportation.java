@@ -89,6 +89,17 @@ public class ScrollOfTeleportation extends Scroll {
 			return false;
 		}
 		
+		if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) {
+			if (!ch.isAlive() || (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().contains(ch) && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().incapacitated(ch))
+					|| Dungeon.level.pit[pos]
+					|| (Char.hasProp(ch,Char.Property.LARGE) && !Dungeon.level.openSpace[pos])) return false;
+			ch.move(pos,false);
+			if (ch.pos != pos) return false;
+			Buff.detach(ch, Roots.class);
+			if (ch instanceof Hero) ((Hero)ch).interrupt();
+			com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().refreshVision();
+			return true;
+		}
 		appear( ch, pos );
 		Dungeon.level.occupyCell( ch );
 		Buff.detach(ch, Roots.class);

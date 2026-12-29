@@ -43,7 +43,7 @@ public class ChillingTrap extends Trap{
 	@Override
 	public void activate() {
 		if (Dungeon.level.heroFOV[ pos ]){
-			Splash.at( pos, 0xFFB2D6FF, 5);
+			if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() == null) Splash.at( pos, 0xFFB2D6FF, 5);
 			Sample.INSTANCE.play( Assets.Sounds.SHATTER );
 		}
 		

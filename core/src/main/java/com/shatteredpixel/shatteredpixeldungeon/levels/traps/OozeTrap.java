@@ -43,7 +43,7 @@ public class OozeTrap extends Trap {
 		for( int i : PathFinder.NEIGHBOURS9) {
 			int p = pos + i;
 			if (!Dungeon.level.solid[p]) {
-				Splash.at( pos + i, 0x000000, 5);
+				if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() == null) Splash.at( pos + i, 0x000000, 5);
 				Char ch = Actor.findChar( pos + i );
 				if (ch != null && !ch.flying){
 					Buff.affect(ch, Ooze.class).set( Ooze.DURATION );

@@ -325,7 +325,21 @@ public final class CoopFloorDriver {
         // Terrain.TRAP (AVOID rather than PASSABLE). Never block spent traps.
         return (floor.passable[cell]||floor.avoid[cell])
                 && (trap instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.PoisonDartTrap
-                    ||trap instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap);
+                    ||trap instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap
+                    || supportedSewerTrap(trap.getClass()));
+    }
+
+    private static boolean supportedSewerTrap(Class<?> type) {
+        return type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.ChillingTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.ShockingTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.ToxicTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.ConfusionTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.OozeTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.AlarmTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.FlockTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.SummoningTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.TeleportationTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.GatewayTrap.class;
     }
 
     private int followCell(Hero hero, Hero[] members) {
@@ -334,12 +348,10 @@ public final class CoopFloorDriver {
         if (party.incapacitated(other) || floor.adjacent(hero.pos, other.pos)) return -1;
         int best = -1, distance = floor.distance(hero.pos, other.pos);
         java.util.HashSet<Integer> cautions=new java.util.HashSet<>();
-        if(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel
-                ||floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.HuntressBossLevel
-                ||floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel){
-            int[] visible=CoopWorldJournal.visibleHazards(floor,hero.fieldOfView);
-            for(int i=0;i<visible.length;i+=2)if((visible[i+1]&(4|2048|4096|8192|16384|131072|262144|524288))!=0)cautions.add(visible[i]);
-        }
+        int[] visible=CoopWorldJournal.visibleHazards(floor,hero.fieldOfView);
+        for(int i=0;i<visible.length;i+=2)
+            if((visible[i+1]&(1|2|4|8|16|32|64|128|256|512|1024|2048|4096|8192|16384|65536|131072|262144|524288|1048576|2097152))!=0)
+                cautions.add(visible[i]);
         for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
             if (dx == 0 && dy == 0) continue;
             int cell = hero.pos + dx + dy * floor.width();

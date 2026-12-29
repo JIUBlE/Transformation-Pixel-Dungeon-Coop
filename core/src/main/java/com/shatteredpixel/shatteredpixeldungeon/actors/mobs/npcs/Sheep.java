@@ -54,7 +54,7 @@ public class Sheep extends NPC {
 		HP = 0;
 
 		destroy();
-		sprite.die();
+		if (sprite != null) sprite.die();
 		return true;
 	}
 

@@ -65,6 +65,7 @@ public class TeleportationTrap extends Trap {
 			if (heap != null && heap.type == Heap.Type.HEAP){
 				int cell = Dungeon.level.randomRespawnCell( null );
 
+				if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null && cell == -1) continue;
 				Item item = heap.pickUp();
 
 				if (cell != -1) {
@@ -73,7 +74,7 @@ public class TeleportationTrap extends Trap {
 						((Honeypot.ShatteredPot)item).movePot(pos, cell);
 					}
 					Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
-					CellEmitter.get(pos).burst(Speck.factory(Speck.LIGHT), 4);
+					if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() == null) CellEmitter.get(pos).burst(Speck.factory(Speck.LIGHT), 4);
 				}
 			}
 		}

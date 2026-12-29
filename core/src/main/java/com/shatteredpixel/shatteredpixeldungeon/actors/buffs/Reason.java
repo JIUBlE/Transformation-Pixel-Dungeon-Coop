@@ -156,8 +156,8 @@ public class Reason extends Buff implements ActionIndicator.Action {
             return;
         }
         if(r!=null){
-            if (c == hero){
-                lose = com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.beforeSufferingReasonLoss(hero, lose);
+            if (c == hero || (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().contains(c))){
+                lose = com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.beforeSufferingReasonLoss((Hero)c, lose);
             }
             int trueLose = Math.min(lose,r.reason);
             if(trueLose>0){

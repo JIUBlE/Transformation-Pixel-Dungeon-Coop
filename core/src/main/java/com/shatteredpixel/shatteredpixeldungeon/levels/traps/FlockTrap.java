@@ -63,6 +63,13 @@ public class FlockTrap extends Trap {
 				Sheep sheep = new Sheep();
 				sheep.initialize(6);
 				sheep.pos = i;
+				if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) {
+					Dungeon.level.mobs.add(sheep);
+					Actor.add(sheep);
+					// One native pressure event, with the sheep already registered.
+					Dungeon.level.occupyCell(sheep);
+					continue;
+				}
 				GameScene.add(sheep);
 				CellEmitter.get(i).burst(Speck.factory(Speck.WOOL), 4);
 				//before the tile is pressed, directly trigger traps to avoid sfx spam

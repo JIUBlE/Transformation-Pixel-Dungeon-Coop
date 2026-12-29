@@ -702,3 +702,19 @@ tasks.register('runCoopContainerSmoke', JavaExec) {
     workingDir=rootProject.projectDir
     systemProperty 'file.encoding','UTF-8'
 }
+
+tasks.register('runCoopSewerHazardsSmoke') {
+    group='verification'
+    dependsOn testClasses
+    doLast {
+        ['chilling','shocking','toxic','confusion','ooze','alarm','flock','summoning','teleportation','gateway'].each { mode ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopSewerHazardsSmoke'
+                workingDir=rootProject.projectDir
+                args mode
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}

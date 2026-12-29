@@ -47,7 +47,7 @@ public class AlarmTrap extends Trap {
 
 		if (Dungeon.level.heroFOV[pos]) {
 			GLog.w( Messages.get(this, "alarm") );
-			CellEmitter.center( pos ).start( Speck.factory( Speck.SCREAM ), 0.3f, 3 );
+			if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() == null) CellEmitter.center( pos ).start( Speck.factory( Speck.SCREAM ), 0.3f, 3 );
 		}
 
 		Sample.INSTANCE.play( Assets.Sounds.ALERT );

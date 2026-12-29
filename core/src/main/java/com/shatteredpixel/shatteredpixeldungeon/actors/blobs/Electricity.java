@@ -85,12 +85,12 @@ public class Electricity extends Blob {
 						if(c==Terrain.GRASS){
 							Level.set( cell, Terrain.HIGH_GRASS);
 							GameScene.updateMap( cell );
-							CellEmitter.get(cell).burst(LeafParticle.LEVEL_SPECIFIC, 2);
+							if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() == null) CellEmitter.get(cell).burst(LeafParticle.LEVEL_SPECIFIC, 2);
 						}
 						if (c == Terrain.EMPTY || c == Terrain.EMBERS || c == Terrain.EMPTY_DECO) {
 							Level.set( cell, Terrain.GRASS);
 							GameScene.updateMap( cell );
-							CellEmitter.get(cell).burst(LeafParticle.LEVEL_SPECIFIC, 2);
+							if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() == null) CellEmitter.get(cell).burst(LeafParticle.LEVEL_SPECIFIC, 2);
 						}
 					}
 					Char ch = Actor.findChar( cell );

@@ -84,7 +84,10 @@ public class SummoningTrap extends Trap {
 					mob.state = mob.WANDERING;
 				}
 				mob.pos = point;
-				GameScene.add(mob, DELAY);
+				if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) {
+					Dungeon.level.mobs.add(mob);
+					Actor.addDelayed(mob, DELAY);
+				} else GameScene.add(mob, DELAY);
 				mobs.add(mob);
 			}
 		}
@@ -92,6 +95,10 @@ public class SummoningTrap extends Trap {
 		//important to process the visuals and pressing of cells last, so spawned mobs have a chance to occupy cells first
 		Trap t;
 		for (Mob mob : mobs){
+			if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) {
+				if (mob.isAlive() && Dungeon.level.mobs.contains(mob)) Dungeon.level.occupyCell(mob);
+				continue;
+			}
 			//manually trigger traps first to avoid sfx spam
 			if ((t = Dungeon.level.traps.get(mob.pos)) != null && t.active){
 				if (t.disarmedByActivation) t.disarm();
