@@ -1884,6 +1884,15 @@ public abstract class Level implements Bundlable {
 	}
 	
 	public void occupyCell( Char ch ){
+		occupyCell(ch,false);
+	}
+
+	/** A summoning trap originally triggers even hidden traps under its new actors. */
+	public void occupyCellFromSummoningTrap(Char ch) {
+		occupyCell(ch,true);
+	}
+
+	private void occupyCell(Char ch,boolean hardSummonPress) {
 		com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SwampEntanglement.sync(ch, this);
 		claimHuntressBossPlant(ch);
 		BlacksmithWebAnchor.trample(ch);
@@ -1900,14 +1909,14 @@ public abstract class Level implements Bundlable {
 
 		if (Blob.volumeAt(ch.pos, SacrificialFire.class) > 0 && ch.buff( SacrificialFire.Marked.class ) == null){
 			if (Dungeon.level.heroFOV[ch.pos]) {
-				CellEmitter.get(ch.pos).burst( SacrificialParticle.FACTORY, 5 );
+				if (CoopParty.active()==null) CellEmitter.get(ch.pos).burst( SacrificialParticle.FACTORY, 5 );
 			}
 			Buff.prolong( ch, SacrificialFire.Marked.class, SacrificialFire.Marked.DURATION );
 		}
 
 		Trap entryTrap = traps.get(ch.pos);
 		if (entryTrap != null && entryTrap.triggersOnEntry()) {
-			pressCell(ch.pos, ch instanceof Hero);
+			pressCell(ch.pos, hardSummonPress || ch instanceof Hero);
 			if (!ch.isAlive()) return;
 		}
 
@@ -1951,7 +1960,7 @@ public abstract class Level implements Bundlable {
 			}
 			
 			//characters which are not the hero or a sheep 'soft' press cells
-			pressCell( ch.pos, ch instanceof Hero || ch instanceof Sheep);
+			pressCell( ch.pos, hardSummonPress || ch instanceof Hero || ch instanceof Sheep);
 		} else {
 			if (map[ch.pos] == Terrain.DOOR){
 				Door.enter( ch.pos );

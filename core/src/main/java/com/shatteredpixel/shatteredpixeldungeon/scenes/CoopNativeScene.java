@@ -354,6 +354,16 @@ public final class CoopNativeScene extends PixelScene {
             if(seen.charAt(at)!='1')im.hardlight(0x585858);
             map.add(im);
         }
+        JsonValue trapData=shown.get("traps");
+        if(trapData!=null&&trapData.size>0){
+            String featureTex=com.shatteredpixel.shatteredpixeldungeon.tiles.EnvironmentVisualProfile.terrainFeaturesTexture(tex);
+            TextureFilm features=new TextureFilm(featureTex,TILE,TILE);
+            for(int i=0;i+1<trapData.size;i+=2){
+                int at=trapData.getInt(i),index=trapData.getInt(i+1);
+                if(!visible(at,w,seen)||index<0||index>=112||features.get(index)==null)continue;
+                Image im=new Image(featureTex);im.frame(features.get(index));place(im,at,w);map.add(im);
+            }
+        }
         JsonValue plantData=shown.get("plants");
         if(plantData!=null&&plantData.size>0){
             String featureTex=com.shatteredpixel.shatteredpixeldungeon.tiles.EnvironmentVisualProfile.terrainFeaturesTexture(tex);

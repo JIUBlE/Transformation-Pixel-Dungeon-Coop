@@ -253,7 +253,7 @@ public final class CoopWorldJournal {
         public final List<CoopShopBook.OfferView> shopOffers;
         public final List<CoopShopBook.SaleView> shopSales;
         public final List<HeapView> visibleHeaps;
-        private final int[] terrain, hazards, plants;
+        private final int[] terrain, hazards, plants, traps;
         private final boolean[] personal, team, renderFov;
         private Frame(String stream, long revision, int slot, Level level, Event event,
                       CoopParty party, CoopFloorDriver driver, int[] known,
@@ -275,6 +275,7 @@ public final class CoopWorldJournal {
             renderFov = party.heroes()[cameraSlot].fieldOfView.clone();
             hazards = visibleHazards(level,renderFov);
             plants=visiblePlants(level,renderFov);
+            traps=visibleTraps(level,renderFov);
             ashCredits = party.ledger().seals(); gold = Dungeon.gold;
             recallPrice = CoopResurrectionLedger.priceAt(depth);
             ironKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey(depth));
@@ -303,6 +304,8 @@ public final class CoopWorldJournal {
         public int[] hazards() { return hazards.clone(); }
         /** Flat [cell, native plant sprite index] pairs in current recipient vision. */
         public int[] plants(){return plants.clone();}
+        /** Flat [cell, native terrain feature index] pairs; hidden trap identities are never sent. */
+        public int[] traps(){return traps.clone();}
         public boolean[] personalFov() { return personal.clone(); }
         public boolean[] teamFov() { return team.clone(); }
         public boolean[] renderFov() { return renderFov.clone(); }
@@ -347,6 +350,17 @@ public final class CoopWorldJournal {
             }
         }
         return Arrays.copyOf(result,n);
+    }
+
+    static int[] visibleTraps(Level level,boolean[] fov) {
+        int[] pairs=new int[level.traps.valueList().size()*2];int n=0;
+        for(com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap t:level.traps.valueList()){
+            if(!t.visible||t.pos<0||t.pos>=level.length()||!fov[t.pos]
+                    ||t.shape<0||t.shape>6||t.color<0||t.color>8)continue;
+            pairs[n++]=t.pos;
+            pairs[n++]=t.shape*16+(t.active?t.color:com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.BLACK);
+        }
+        return Arrays.copyOf(pairs,n);
     }
 
     static int[] visibleHazards(Level level,boolean[] fov) {

@@ -96,7 +96,7 @@ public class SummoningTrap extends Trap {
 		Trap t;
 		for (Mob mob : mobs){
 			if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) {
-				if (mob.isAlive() && Dungeon.level.mobs.contains(mob)) Dungeon.level.occupyCell(mob);
+				if (mob.isAlive() && Dungeon.level.mobs.contains(mob)) Dungeon.level.occupyCellFromSummoningTrap(mob);
 				continue;
 			}
 			//manually trigger traps first to avoid sfx spam

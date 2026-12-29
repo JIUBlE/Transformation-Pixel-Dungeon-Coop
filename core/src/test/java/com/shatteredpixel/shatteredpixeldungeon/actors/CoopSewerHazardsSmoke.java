@@ -32,6 +32,10 @@ public final class CoopSewerHazardsSmoke {
         for(int i=0;i<data.length;i+=2)if(data[i]==cell&&(data[i+1]&bit)!=0)return true;
         return false;
     }
+    private static boolean containsTrap(int[] pairs,int cell){
+        for(int i=0;i<pairs.length;i+=2)if(pairs[i]==cell)return true;
+        return false;
+    }
     private static Trap trap(String kind){
         switch(kind){
             case "chilling":return new ChillingTrap();
@@ -66,20 +70,29 @@ public final class CoopSewerHazardsSmoke {
         b.pos=origin;
         r.party.refreshVision();
         Trap t=trap(kind);
-        Level.set(cell,Terrain.TRAP,l);l.setTrap(t,cell).reveal();
+        Level.set(cell,Terrain.SECRET_TRAP,l);l.setTrap(t,cell).hide();
+        check(!containsTrap(CoopWorldJournal.visibleTraps(l,b.fieldOfView),cell),"hidden trap identity not sent");
+        if(!kind.equals("chilling")) { Level.set(cell,Terrain.TRAP,l);t.reveal(); }
+        if(t.visible)check(containsTrap(CoopWorldJournal.visibleTraps(l,b.fieldOfView),cell),"visible trap icon from original atlas");
+        check(!containsTrap(CoopWorldJournal.visibleTraps(l,a.fieldOfView),cell),"offscreen trap identity not sent");
         HashSet<Mob> before=new HashSet<>(l.mobs);
         Rat rat=null;
         if(kind.equals("alarm")){
             rat=new Rat();rat.pos=origin+ l.width();rat.state=rat.SLEEPING;
             l.mobs.add(rat);Actor.addDelayed(rat,10f);
+            // Fixture insertion can change combat epoch; settle it before submitting the real action.
+            CoopFloorDriver.Result boundary=r.driver.advanceOne();
+            check(boundary==CoopFloorDriver.Result.NEED_INPUT||boundary==CoopFloorDriver.Result.ADVANCED,"alarm fixture mode boundary "+boundary);
         }
         CoopDartSearchSmoke.untilDecision(r,b);
         int hp=b.HP,other=a.HP;
         long spend=b.actionSpendCount(),partner=a.actionSpendCount();
         CoopTransitionSmoke.submit(r,1,Kind.CELL,cell);
-        CoopTransitionSmoke.advance(r);
+        CoopFloorDriver.Result result=r.driver.advanceOne();
+        check(result==CoopFloorDriver.Result.ADVANCED,"real trap action "+kind+" result="+result);
         check(b.actionSpendCount()>spend&&Dungeon.hero==a,"secondary uses real movement time without hero swapping");
         check(t.visible&&(!t.active||kind.equals("gateway")),"native trap activation/disarm");
+        if(b.fieldOfView[cell])check(containsTrap(r.driver.journal().snapshot(1).traps(),cell),"post-trigger actual native icon receipt");
         int bit=0;
         switch(kind){
             case "chilling":bit=16;check(Blob.volumeAt(cell,Freezing.class)>0,"original freezing blob");break;
