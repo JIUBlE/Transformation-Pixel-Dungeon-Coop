@@ -640,6 +640,17 @@ public final class CoopRecoverySyncSmoke {
             com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=CoopWandAreaSmoke.rat(r,pos,1000,1000);
             r.party.refreshVision();
             require(r.party.inputs().mode()==Mode.COMBAT,"new actual visible threat changes mode");
+            // Both initial deadlines are aligned. If the fast hero has the
+            // earlier ID at this tie, actually make its native fast move
+            // before the peer's next WAIT; FractionalClock.reach would instead
+            // spend a standard 1-tick WAIT and conceal the native haste.
+            Hero slow=r.party.heroes()[1-r.party.slotOf(fast)];
+            for(int i=0;i<200&&!(r.driver.due()==slow&&FractionalClock.decision(r,slow));i++){
+                Actor due=r.driver.due();
+                if(due==fast&&FractionalClock.decision(r,due))FractionalClock.action(r,fast,rat.id(),"haste");
+                else FractionalClock.step(r,null,-1);
+            }
+            require(r.driver.due()==slow&&FractionalClock.decision(r,slow),"real combat slow peer opportunity");
             FractionalClock.window(r,fast,rat.id(),"haste");
         }
         public static void main(String[] args)throws Exception{
