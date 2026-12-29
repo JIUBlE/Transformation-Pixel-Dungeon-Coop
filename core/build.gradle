@@ -828,7 +828,10 @@ tasks.register('runCoopSewerHazardsSmoke') {
         def rooms=java.nio.file.Files.createTempDirectory('tpd-coop-sentry-').toFile()
         try {
             ['0','1'].each { slot ->
-                runSentry(['eternal',slot])
+                def fireRoom=new File(rooms,'eternal-'+slot)
+                runSentry(['eternal',slot,fireRoom.absolutePath])
+                runSentry(['eternal-read',slot,new File(fireRoom,'active').absolutePath,'true'])
+                runSentry(['eternal-read',slot,new File(fireRoom,'cleared').absolutePath,'false'])
                 runSentry(['fish',slot])
                 runSentry(['sentry-down',slot])
                 runSentry(['sentry-fire',slot])

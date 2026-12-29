@@ -414,7 +414,7 @@ public final class CoopSewerHazardsSmoke {
     }
     /** Actual generated D3 puzzle; fixture travel/placement, native fire,
      * projectile, damage and clearing. No modification to fire damage. */
-    private static void eternalFire(CoopGeneratedRun r,int slot){
+    private static void eternalFire(CoopGeneratedRun r,int slot,Path save)throws Exception{
         for(int d=1;d<3;d++){CoopTransitionSmoke.clearThreats(r);descend(r);}
         CoopTransitionSmoke.clearThreats(r);
         Level l=r.floor;
@@ -449,6 +449,10 @@ public final class CoopSewerHazardsSmoke {
         com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfToxicGas toxic=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfToxicGas();
         check(frost.collect(a.belongings.backpack)&&toxic.collect(a.belongings.backpack),"owned original potion fixtures");
         check(frost.canThrowForCoop(a,wall)&&toxic.canThrowForCoop(a,wall),"same target eligibility for regular potion identities");
+        if(save!=null){
+            check(wall==1091&&heat==1090&&safe==1089,"known generated fixture positions for restart");
+            try(CoopRoomStore store=new CoopRoomStore(save.resolve("active"))){store.write(r.checkpoint());}
+        }
         int count=CoopItemTransferSmoke.count(a,frost.getClass());
         CoopEquipmentSmoke.act(r,a,Kind.THROW_POTION,CoopItemTransferSmoke.handle(r,a,frost),wall,true);
         check(CoopItemTransferSmoke.count(a,frost.getClass())==count-1,"real frost potion consumed");
@@ -456,10 +460,35 @@ public final class CoopSewerHazardsSmoke {
         check(flame.volume==0&&l.passable[wall],"native frost clears wall and opens path");
         check(!mask(r,slot,wall,WALL)&&!mask(r,slot,heat,HEAT),"cleared projection");
         for(int i=0;i<2;i++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(i),true,r.party.inputs().lastSequence(i))),i);
+        if(save!=null)try(CoopRoomStore store=new CoopRoomStore(save.resolve("cleared"))){store.write(r.checkpoint());}
         System.out.println("PASS generated D3 permanent flame damage, retreat, actual Frost, visibility and clearance slot "+slot+" wall="+wall+" heat="+heat+" safe="+safe);
+    }
+    private static void eternalRestore(Path save,int slot,boolean active)throws Exception{
+        try(CoopRoomStore store=new CoopRoomStore(save);CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+            final int wall=1091,heat=1090,safe=1089;
+            Level l=r.floor;Hero owner=r.party.heroes()[slot];
+            com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire flame=
+                    (com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire)
+                            l.blobs.get(com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire.class);
+            check(Dungeon.depth==3&&owner.pos==safe&&l.passable[wall]!=active,"actual saved passability and owner position");
+            check((flame!=null&&flame.flameAt(wall))==active,"native saved blob state");
+            check(mask(r,slot,wall,CoopNativeProtocol.ETERNAL_FIRE_WALL)==active
+                    &&mask(r,slot,heat,CoopNativeProtocol.ETERNAL_FIRE_HEAT)==active,"restored exact hazard projection");
+            for(int i=0;i<2;i++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(i),true,r.party.inputs().lastSequence(i))),i);
+            // Actor scheduling continues normally after either checkpoint.
+            long spend=owner.actionSpendCount();
+            for(int i=0;i<300&&owner.actionSpendCount()==spend;i++)tick(r);
+            check(owner.actionSpendCount()>spend,"owner remains independently schedulable after restart");
+            System.out.println("PASS cross-JVM D3 permanent fire "+(active?"active":"cleared")+" slot "+slot);
+        }
     }
     public static void main(String[] args)throws Exception{
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-coop-sewer-hazard-"),"0.3.2fix1",1006);
+        if(args[0].equals("eternal-read")){
+            eternalRestore(Paths.get(args[2]),Integer.parseInt(args[1]),Boolean.parseBoolean(args[3]));return;
+        }
         if(args[0].equals("sentry-read")){
             try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
                 for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
@@ -484,7 +513,7 @@ public final class CoopSewerHazardsSmoke {
             }return;
         }
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
-            if(args[0].equals("eternal")){eternalFire(r,Integer.parseInt(args[1]));return;}
+            if(args[0].equals("eternal")){eternalFire(r,Integer.parseInt(args[1]),args.length==3?Paths.get(args[2]):null);return;}
             if(args[0].equals("fish")){fishOwnership(r,Integer.parseInt(args[1]));return;}
             if(args[0].equals("sentry-both")){sentryBoth(r);return;}
             if(args[0].equals("sentry-down")){sentryDowned(r,Integer.parseInt(args[1]));return;}
