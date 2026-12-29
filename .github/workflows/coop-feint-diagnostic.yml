@@ -1,0 +1,24 @@
+name: Native Duelist Feint candidate (not release)
+on:
+  push:
+    branches:
+      - coop/v80-feint-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  feint-smokes:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy scan
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Real native Feint, talents, actor clock and dual TCP
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopFeintSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon

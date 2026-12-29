@@ -1005,7 +1005,8 @@ public final class CoopWorldJournal {
                     &&ch.alignment==Char.Alignment.ALLY
                     &&party.contains(((CoopParty.OwnedSummon)ch).summonOwner());
             boolean prism=ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage;
-            if(prism&&!party.contains(((CoopParty.OwnedSummon)ch).summonOwner()))continue;
+            boolean afterimage=ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint.AfterImage;
+            if((prism||afterimage)&&!party.contains(((CoopParty.OwnedSummon)ch).summonOwner()))continue;
             boolean fadingPrism=prism&&ch.isActive();
             if (party.contains(ch) || !ch.isAlive()&&!fadingPrism || ch.invisible != 0&&!friendlyMirror || ch.pos < 0
                     || ch.pos >= floor.length() || !floor.heroFOV[ch.pos]

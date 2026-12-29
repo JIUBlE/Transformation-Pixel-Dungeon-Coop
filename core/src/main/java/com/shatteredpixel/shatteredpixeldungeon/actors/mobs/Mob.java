@@ -720,14 +720,15 @@ public abstract class Mob extends Char {
 					}
 				}
 				//if we were going to target the hero, but an afterimage exists, target that instead
-				if (closest == hero){
-					for (Char ch : enemies){
-						if (ch instanceof Feint.AfterImage){
-							closest = ch;
-							break;
-						}
-					}
-				}
+				if (party==null?closest==hero:party.contains(closest)){
+                    Char image=null;
+                    for(Char ch:enemies)if(ch instanceof Feint.AfterImage){
+                        if(party==null){image=ch;break;}
+                        if(((Feint.AfterImage)ch).summonOwner()==closest
+                                &&(image==null||ch.id()<image.id()))image=ch;
+                    }
+                    if(image!=null)closest=image;
+                }
 
 				return closest;
 			}

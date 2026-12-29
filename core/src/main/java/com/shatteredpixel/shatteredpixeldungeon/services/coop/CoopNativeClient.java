@@ -518,6 +518,12 @@ public final class CoopNativeClient implements AutoCloseable {
             if(fade==null||!fade.isLong())throw new IllegalArgumentException("summon fade projection");
             long ticks=fade.asLong();
             boolean prism="PrismaticSprite".equals(entity.getString("spriteType",null));
+            boolean afterimage="AfterImageSprite".equals(entity.getString("spriteType",null));
+            if(afterimage!=("AfterImage".equals(entity.getString("type","")))
+                    ||afterimage&&(entity.getInt("summonOwnerSlot",-1)<0||entity.getInt("summonOwnerSlot",-1)>1
+                    ||entity.getInt("slot")!=-1||entity.getInt("hp")!=1||entity.getInt("maxHp")!=1
+                    ||!"ALLY".equals(entity.getString("alignment",""))||entity.getBoolean("hostile")))
+                throw new IllegalArgumentException("invalid native afterimage projection");
             if(("DecoymanSprite".equals(entity.getString("spriteType",null))||"NinjaLogSprite".equals(entity.getString("spriteType",null)))
                     &&(entity.getInt("summonOwnerSlot",-1)<0||entity.getInt("summonOwnerSlot",-1)>1||entity.getInt("slot")!=-1
                         ||entity.getInt("hp")<=0||entity.getBoolean("hostile")))throw new IllegalArgumentException("invalid native decoy projection");

@@ -280,4 +280,190 @@ public final class CoopDuelistSmoke {
             }
         }
     }
+
+    /** Genuine physical crown pickup and native armor choice. Depth/boss receipt,
+     * XP, placement and enemy schedule are controlled test fixtures, not a playthrough. */
+    public static final class FeintSmoke {
+        public static final Talent[] TRAIN={Talent.FEIGNED_RETREAT,Talent.EXPOSE_WEAKNESS,Talent.COUNTER_ABILITY};
+        private static com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint.AfterImage image(CoopGeneratedRun r,int seat){
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint.AfterImage found=null;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
+                if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint.AfterImage
+                        &&((CoopParty.OwnedSummon)m).summonOwner()==r.party.heroes()[seat]){
+                    check(found==null,"one fixture afterimage");
+                    found=(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint.AfterImage)m;
+                }
+            return found;
+        }
+        private static com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor armor(Hero h){
+            return (com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor)h.belongings.armor;
+        }
+        public static void prepare(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            check(h.heroClass==HeroClass.DUELIST&&p.heroClass==HeroClass.DUELIST&&rapier(h)!=null&&rapier(p)!=null,
+                    "actual native two Duelist starter kits");
+            check(!r.party.canChooseArmorAbility(h,3)&&!r.party.canChooseArmorAbility(p,3),"no early armor choice");
+            while(h.lvl<30)h.earnExp(h.maxExp(),null);
+            int depth=Dungeon.depth;
+            try{
+                Dungeon.depth=20;
+                check(r.party.ledger().registerBoss(20,0,54323),"controlled boss receipt for physical crown");
+                com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown crown=new com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown();
+                r.floor.drop(crown,h.pos);r.party.refreshVision();
+                int id=-1;
+                for(CoopWorldJournal.HeapView row:r.driver.journal().snapshot(seat).visibleHeaps)
+                    if(row.cell==h.pos&&row.image==crown.image()){id=row.itemHandle;check(row.pickupSlotMask==3,"team eligible real crown");}
+                check(id>0,"native physical crown handle");
+                CoopEquipmentSmoke.act(r,h,Kind.PICKUP_ITEM,id,0,true);
+                CoopEquipmentSmoke.act(r,h,Kind.PICKUP_ITEM,id,0,false);
+                check(r.party.crownUnlocked(),"only physical crown consumed");
+            }finally{Dungeon.depth=depth;}
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,3,0,true);
+            check(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint
+                    &&h.belongings.armor instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.DuelistArmor
+                    &&p.armorAbility==null&&r.party.armorAbilityIndex(h)==3,"lawful actual Duelist armor choice only owner");
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,3,0,false);
+            int budget=h.talentPointsAvailable(4);check(budget>=9,"native earned fourth-tier points");
+            for(Talent t:TRAIN){
+                int id=t.ordinal()+1;
+                CoopEquipmentSmoke.act(r,p,Kind.UPGRADE_TALENT,id,0,false);
+                for(int rank=0;rank<3;rank++)CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,id,rank,true);
+                check(h.rawTalentPoints(t)==3&&p.rawTalentPoints(t)==0,"actual three-rank owner talent");
+            }
+            check(h.talentPointsAvailable(4)==budget-9,"exact nine points spent once");
+        }
+        private static Rat rat(CoopGeneratedRun r,int cell,boolean target,Hero victim){
+            Rat a=new Rat();a.pos=cell;a.HT=a.HP=500;a.defenseSkill=0;
+            a.state=target?a.HUNTING:a.PASSIVE;
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(a,90f);
+            if(victim!=null)a.aggro(victim);
+            return a;
+        }
+        /** Actual generated map with controlled clear geometry and real native actors. */
+        public static int geometry(CoopGeneratedRun r,int seat,boolean rejected){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width(),old=c-1;
+            CoopFirstShopSmoke.moveFixture(r,h,old);CoopFirstShopSmoke.moveFixture(r,p,c+3*w+2);
+            Level.set(old,Terrain.OPEN_DOOR);
+            Rat attacker=rat(r,c-2,true,h),counter=rat(r,c+2,false,null);
+            Rat cross=rat(r,c+3*w+1,false,null);cross.state=cross.WANDERING;
+            Rat sleeper=rat(r,c-2-w,false,null);sleeper.state=sleeper.SLEEPING;
+            Rat far=rat(r,c+3+2*w,true,h);
+            armor(h).charge=100;charger(h).charges=1;charger(h).partialCharge=0;
+            r.party.refreshVision();
+            if(rejected){
+                CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,old,0,false);
+                CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c+3,0,false);
+                CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,attacker.pos,0,false);
+                CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,p.pos,0,false);
+                h.rooted=true;CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c,0,false);h.rooted=false;
+                check(h.pos==old&&image(r,seat)==null&&armor(h).charge==100,"invalid adjacent/occupied/root requests debited nothing");
+            }
+            ready(r,h);
+            float due=Math.max(0,h.cooldown());
+            Actor.rebaseCoopActor(p,due+.125f);
+            Actor.rebaseCoopActor(attacker,due+.25f);
+            Actor.rebaseCoopActor(cross,due+.5f);
+            Buff.affect(h,Invisibility.class,20f);
+            if(rejected)Buff.affect(p,Invisibility.class,20f);
+            r.party.refreshVision();
+            check(counter.pos==c+2&&far.isTargeting(h)&&sleeper.state==sleeper.SLEEPING,"real sleeping and distant hunting fixtures");
+            return c;
+        }
+        static Bundle cast(CoopGeneratedRun r,int seat,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int old=h.pos;
+            float charge=armor(h).charge,peerNext=Actor.absoluteTime()+p.cooldown(),start=Actor.absoluteTime()+h.cooldown();
+            long peerSpends=p.actionSpendCount();
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c,0,true);
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint.AfterImage image=image(r,seat);
+            check(h.pos==c&&image!=null&&image.pos==old&&Actor.findById(image.id())==image
+                    &&Actor.findChar(old)==image&&image.HP==1&&r.floor.map[old]==Terrain.OPEN_DOOR,"real native jump, physical afterimage on original door");
+            check(Math.abs(armor(h).charge-charge+35f)<.001f&&h.invisible==0&&p.invisible>0
+                    &&p.actionSpendCount()==peerSpends&&Math.abs(Actor.absoluteTime()+p.cooldown()-peerNext)<.001f
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-start-1f)<.001f,
+                    "one native charge/debt and personal visibility only");
+            check(image.cooldown()>=.999f&&image.cooldown()<2.001f&&image.actPriority()>h.actPriority(),
+                    "original rounded whole-turn afterimage lifetime");
+            int w=r.floor.width();
+            Rat attacker=(Rat)Actor.findChar(c-2),far=(Rat)Actor.findChar(c+3+2*w),sleeper=(Rat)Actor.findChar(c-2-w);
+            check(attacker.isTargeting(image)&&far.isTargeting(image)&&!sleeper.isTargeting(image)&&sleeper.state==sleeper.SLEEPING,
+                    "near and distant already-targeting enemy redirected, sleeper not");
+            // Preserve actual peer visibility until this assertion, then remove
+            // this explicit fixture buff to exercise the nearest-peer target path.
+            p.buff(Invisibility.class).detach();r.party.refreshVision();
+            for(int i=0;i<2;i++){
+                CoopWorldJournal.Frame f=r.driver.journal().snapshot(i);
+                CoopWorldJournal.Entity e=f.entity(image.id());
+                check(e!=null&&e.summonOwnerSlot==seat&&e.cell==old&&e.spriteType.equals("AfterImageSprite")&&!e.hostile,
+                        "both recipients project real native owner image");
+                com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(new com.badlogic.gdx.utils.JsonReader().parse(
+                        com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(f,true,-1)),i);
+            }
+            Bundle proof=new Bundle();proof.put("image",image.id());proof.put("owner",h.id());
+            proof.put("old",old);proof.put("dest",c);proof.put("expires",Actor.absoluteTime()+image.cooldown());return proof;
+        }
+        static void finish(CoopGeneratedRun r,int seat,Bundle proof){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int c=proof.getInt("dest"),w=r.floor.width(),id=proof.getInt("image");
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint.AfterImage image=image(r,seat);
+            check(image!=null&&image.id()==id&&image.pos==proof.getInt("old")&&h.id()==proof.getInt("owner")
+                    &&h.pos==c&&Math.abs(Actor.absoluteTime()+image.cooldown()-proof.getFloat("expires"))<.001f,
+                    "same native afterimage owner and actor debt");
+            Rat attacker=(Rat)Actor.findChar(c-2);
+            for(int i=0;r.driver.due()!=attacker;i++){check(i<200,"enemy turn before native fade");CoopWandAreaSmoke.next(r);}
+            CoopWandAreaSmoke.next(r);
+            check(attacker.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint.AfterImage.FeintConfusion.class)!=null
+                    &&attacker.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable.class)!=null
+                    &&attacker.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness.class)!=null
+                    &&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste.class)!=null
+                    &&h.buff(Talent.CounterAbilityTacker.class)!=null&&p.buff(Talent.CounterAbilityTacker.class)==null
+                    &&p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste.class)==null
+                    &&Actor.findById(id)==image&&image.HP==1&&!attacker.isTargeting(image),
+                    "actual enemy strike produces all original effects, image invulnerable and owner-only haste/counter");
+            Rat cross=(Rat)Actor.findChar(c+3*w+1);
+            for(int i=0;r.driver.due()!=cross;i++){check(i<200,"nearest peer hostile turn");CoopWandAreaSmoke.next(r);}
+            CoopWandAreaSmoke.next(r);
+            check(cross.isTargeting(p)&&!cross.isTargeting(image),"another hero targeted normally, no foreign afterimage diversion");
+            ready(r,h);
+            check(h.buff(Talent.CounterAbilityTacker.class)!=null,"usable real counter token in native duration");
+            MeleeWeapon weapon=rapier(h);MeleeWeapon.Charger own=charger(h),other=charger(p);
+            own.charges=1;own.partialCharge=0;
+            float peerCharge=other.charges+other.partialCharge;
+            Rat victim=(Rat)Actor.findChar(c+2);victim.defenseSkill=0;int hp=victim.HP;
+            ability(r,h,weapon,victim.pos,true);
+            check(victim.HP<hp&&h.buff(Talent.CounterAbilityTacker.class)==null
+                    &&Math.abs(own.charges+own.partialCharge-1.125f)<.001f
+                    &&Math.abs(other.charges+other.partialCharge-peerCharge)<.001f,
+                    "actual physical weapon ability costs one and refunds exactly 3*.375 only to owner");
+            for(int i=0;Actor.findById(id)!=null;i++){check(i<200,"natural image fade");CoopWandAreaSmoke.next(r);}
+            check(!r.floor.mobs.contains(image)&&image(r,seat)==null,"native actor disappears, no rewards or duplicate");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1],path=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-feint-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                    Bundle root=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        check(r.party.crownUnlocked()&&r.party.armorAbilityIndex(r.party.heroes()[seat])==3,"actual crown choice restored");
+                        for(Talent t:TRAIN)check(r.party.heroes()[seat].rawTalentPoints(t)==3,"native rank restored");
+                        finish(r,seat,root.getBundle("feint_verify"));
+                        System.out.println("PASS fresh JVM real native Feint actor, owner, enemy attack, counter and fade seat "+seat);
+                    }
+                }
+                return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.DUELIST,HeroClass.DUELIST)){
+                prepare(r,seat);int c=geometry(r,seat,true);Bundle proof=cast(r,seat,c);
+                Bundle root=r.checkpoint();root.put("feint_verify",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+                finish(r,seat,proof);
+                System.out.println("PASS actual Feint crown choice, three talents, native enemy strike, exact refund and fade/checkpoint seat "+seat);
+            }
+        }
+    }
 }
