@@ -248,6 +248,8 @@ final class CoopConsumables {
             for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0]))
                 if(mob.alignment!=Char.Alignment.ALLY&&reader.fieldOfView[mob.pos])
                     Buff.affect(mob,Terror.class,Terror.DURATION).object=reader.id();
+        }else if(scroll instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfPrismaticImage){
+            com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfPrismaticImage.readForCoop(reader);
         }else if(scroll instanceof ScrollOfDivination){
             party.recordDivination(reader,ScrollOfDivination.revealForCoop(reader));
         }else if(scroll instanceof ScrollOfChallenge){

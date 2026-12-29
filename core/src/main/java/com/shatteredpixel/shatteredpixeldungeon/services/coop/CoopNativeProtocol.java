@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=15;
+    public static final int VERSION=16;
     public static final int HAZARD_MASK=(1<<26)-1;
     public static final int MAX_REQUEST=8192;
     public static final int MAX_FRAME=CoopWireClient.MAX_NATIVE_FRAME;
@@ -55,7 +55,7 @@ public final class CoopNativeProtocol {
         JsonValue es=array(),inv=array(),heaps=array(),offers=array(),sales=array();
         for(CoopWorldJournal.Entity e:f.entities)es.addChild(object(
                 "id",e.id,"slot",e.slot,"cell",e.cell,"hp",e.hp,"maxHp",e.maxHp,"hunger",e.hunger,"type",e.type,
-                "heroLevel",e.heroLevel,"heroStrength",e.heroStrength,"armorTier",e.armorTier,"summonOwnerSlot",e.summonOwnerSlot,"summonTier",e.summonTier,"spriteType",e.spriteType,"alignment",e.alignment,"hostile",e.hostile,
+                "heroLevel",e.heroLevel,"heroStrength",e.heroStrength,"armorTier",e.armorTier,"summonOwnerSlot",e.summonOwnerSlot,"summonTier",e.summonTier,"summonFadeTicks",e.summonFadeTicks,"spriteType",e.spriteType,"alignment",e.alignment,"hostile",e.hostile,
                 "life",e.life,"nextTime",e.nextTime,"bleedoutDeadline",e.bleedoutDeadline,"guardUntil",e.guardUntil,
                 "standby",e.standby,"following",e.following,
                 "recoveryKind",e.recoveryKind,"recoveryActionId",e.recoveryActionId,"recoveryStarted",e.recoveryStarted,"recoveryEnd",e.recoveryEnd,

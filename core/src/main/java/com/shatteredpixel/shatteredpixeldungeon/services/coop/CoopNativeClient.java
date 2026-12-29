@@ -193,6 +193,16 @@ public final class CoopNativeClient implements AutoCloseable {
         if(!p.get("entities").isArray()||!p.get("inventory").isArray()||!p.get("heaps").isArray()
                 ||!p.get("shopOffers").isArray()||!p.get("shopSales").isArray()||!p.get("event").isObject())
             throw new IllegalArgumentException("frame collections");
+        for(JsonValue entity:p.get("entities")){
+            JsonValue fade=entity.get("summonFadeTicks");
+            if(fade==null||!fade.isLong())throw new IllegalArgumentException("summon fade projection");
+            long ticks=fade.asLong();
+            boolean prism="PrismaticSprite".equals(entity.getString("spriteType",null));
+            if(ticks< -1||ticks==0||ticks>5||ticks>0&&(!prism||entity.getInt("hp")!=0)
+                    ||prism&&(entity.getInt("summonOwnerSlot",-1)<0||entity.getInt("summonOwnerSlot",-1)>1
+                    ||entity.getInt("hp")==0&&ticks<1||entity.getInt("hp")>0&&ticks!=-1))
+                throw new IllegalArgumentException("invalid prismatic fade projection");
+        }
         for(JsonValue item:p.get("inventory")){
             JsonValue direct=item.get("directScrollAllowed"),unknown=item.get("unknownScrollAllowed"),targeted=item.get("targetScrollAllowed"),type=item.get("knownType");
             JsonValue uncurse=item.get("removeCurseTargetAllowed"),transmute=item.get("transmutationTargetAllowed");

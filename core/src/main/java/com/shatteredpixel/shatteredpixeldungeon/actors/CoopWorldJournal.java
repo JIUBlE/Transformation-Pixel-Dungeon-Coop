@@ -50,7 +50,7 @@ public final class CoopWorldJournal {
     }
 
     public static final class Entity {
-        public final int id, cell, hp, maxHp, slot, hunger, heroLevel, heroStrength, armorTier, summonOwnerSlot, summonTier;
+        public final int id, cell, hp, maxHp, slot, hunger, heroLevel, heroStrength, armorTier, summonOwnerSlot, summonTier, summonFadeTicks;
         public final String type, spriteType, alignment;
         public final boolean hostile, standby, following;
         public final float nextTime, recoveryStarted, recoveryEnd, bleedoutDeadline, guardUntil;
@@ -72,6 +72,8 @@ public final class CoopWorldJournal {
             summonOwnerSlot=ch instanceof CoopParty.OwnedSummon ? party.slotOf(((CoopParty.OwnedSummon)ch).summonOwner()) : -1;
             summonTier=ch instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward
                     ? ((com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward)ch).tier : -1;
+            summonFadeTicks=ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage
+                    ?((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage)ch).fadeTicksForCoop():-1;
             hostile = slot < 0 && Actor.isHostile(party.heroes()[0],ch);
             standby = slot >= 0 && party.inputs().standby(slot);
             following = slot >= 0 && party.inputs().follow(slot);
@@ -605,7 +607,10 @@ public final class CoopWorldJournal {
             boolean friendlyMirror=ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage
                     &&ch.alignment==Char.Alignment.ALLY
                     &&party.contains(((CoopParty.OwnedSummon)ch).summonOwner());
-            if (party.contains(ch) || !ch.isAlive() || ch.invisible != 0&&!friendlyMirror || ch.pos < 0
+            boolean prism=ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage;
+            if(prism&&!party.contains(((CoopParty.OwnedSummon)ch).summonOwner()))continue;
+            boolean fadingPrism=prism&&ch.isActive();
+            if (party.contains(ch) || !ch.isAlive()&&!fadingPrism || ch.invisible != 0&&!friendlyMirror || ch.pos < 0
                     || ch.pos >= floor.length() || !floor.heroFOV[ch.pos]
                     || ch instanceof Mob && !((Mob)ch).isVisibleEnemyForHero()) continue;
             all.add(new Entity(ch, -1, null, now, party));

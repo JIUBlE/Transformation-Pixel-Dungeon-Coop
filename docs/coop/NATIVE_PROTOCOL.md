@@ -1,6 +1,6 @@
-# 原版 Java 联机协议 v15（本机开发验收）
+# 原版 Java 联机协议 v16（本机开发验收）
 
-当前客户端与服务端必须使用同一握手版本 v15；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
+当前客户端与服务端必须使用同一握手版本 v16；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
 
 **不是正式发布或 VPS 部署说明。** v1 Python 试炼保持独立。v2 已从原版真实随机关卡及双角色 Actor 调度器输出真实 TCP 状态，已验证首层独立双桌面 GL 客户端及 Android debug APK 构建；仍需实际 Android、完整原版界面、职业行为、持久存档覆盖及全流程验收。已有本机 TLS 运输层测试；当前禁止正式公网部署。
 
@@ -252,3 +252,14 @@ SentryRoom.Sentry uses two exposure deadlines on the native authority Actor cloc
 Hazard bit 33554432 marks the original guarded terrain only when both the cell and the sentry are visible to the camera. The authorized native world beam receipt uses existing castTrace/castColor fields, clipped to the recipient's FOV; it does not grant hidden map visibility. The graphical projection uses the existing original red-sentry sprite atlas. Both local seats passed generated D2 death→LOST time progression, actual native haste enter/exit/re-enter, native beam damage with private warning/trace, both simultaneous targets, and separate-JVM pending-charge restore. These are isolated fixtures, not a full journey.
 
 The local graphical downed marker similarly uses existing life, bleedoutDeadline, rescueActionId, rescueStarted/rescueFinish and rescueTargetSlot. It does not add a gameplay clock or modify revival cost. The native hero armor avatar is laid sideways; a broken ember ring, shadow, and five remaining-time pips appear on the cell. A gold cross and progress pips represent actual rescue channeling. The downed player's own body remains visible on their darkened map without revealing additional terrain or enemies. LOST removes the body and preserves the existing spectator behavior. Exact remaining native turns are displayed in the party HUD. Layout compiled; real GL/Android review remains pending.
+
+
+### v16 known Prismatic Image: native personal guardian
+
+The known exotic scroll consumes exactly one physical scroll and the original read turn. Its native type knowledge is inherited from Mirror Image. Unknown exotic scrolls remain uniformly unavailable. The reading seat receives the actual PrismaticGuard buff, which evaluates its owner's current field of view, native enemy state and distance, and schedules a real PrismaticImage on a safe nearby generated cell. Original max HP, damage, accuracy, evasion, armor callbacks, aggro, regeneration, five-tick fade, reread healing and return-to-guard behavior are retained. Re-reading only the actual owner's living/fading image cannot create an additional guardian or heal the teammate's image. Only the actual owner's native attack is credited to their combat statistics. No global hero substitution is used.
+
+An alive guardian folds into the personal guard buff before a safe shared stair transition, preserving HP and avoiding duplicates if the previous floor is revisited. This is a deliberate dual-player lifecycle rule; solo held-ally handling is unchanged. If its owner is downed, a guardian can keep acting and waits instead of folding into an incapacitated owner; a lost owner's remaining guardian is removed. Spawn cells exclude pits, traps, plants and unsupported terrain. Original single-player Stasis-held ally and broader Power of Many ability combinations are not yet enabled for cooperative play.
+
+Every v16 entity has integer `summonFadeTicks` (-1 normally, 1–5 only for a zero-HP still-active PrismaticImage with an actual party owner). The client rejects invalid and out-of-range fade values. The view retains the fading native actor only within disclosed team vision and draws its owner's original armor avatar in a pale prismatic tint, using native fade opacity. Rendering introduces no combat or independent time. Full original animated sprite and live GL/Android review remain outstanding.
+
+Local isolated generated-floor regressions passed for both seats: exact source count and owner, private dispensed buff, real delayed actor spawn and attack credit, two guardians with selective healing, native fade expiry and rescue of the fading guardian, lost-owner removal, safe live-guardian stair departure and return without duplication, and independent fresh-JVM living/fading actor persistence. Two authenticated TCP clients passed actual native read, summon owner and ID projection, disconnect/reconnect, and native reread without extra guardian for each seat. These fixtures do not establish a full random campaign or deploy approval.

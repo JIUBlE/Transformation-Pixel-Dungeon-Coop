@@ -443,11 +443,15 @@ public final class CoopNativeScene extends PixelScene {
             if((!visible(at,w,seen)&&!ownBody)||"LOST".equals(e.getString("life","")))continue;
             Image im=null;
             if(slot>=0)try{im=HeroSprite.avatar(HeroClass.valueOf(e.getString("type")),Math.max(0,Math.min(5,e.getInt("armorTier"))),0);}catch(RuntimeException ignored){}
-            else if("MirrorSprite".equals(e.getString("spriteType",null))){
+            else if("MirrorSprite".equals(e.getString("spriteType",null))||"PrismaticSprite".equals(e.getString("spriteType",null))){
                 JsonValue owner=player(shown,e.getInt("summonOwnerSlot",-1));
                 if(owner!=null)try{
                     im=HeroSprite.avatar(HeroClass.valueOf(owner.getString("type")),Math.max(0,Math.min(5,owner.getInt("armorTier"))),0);
-                    im.alpha(.55f);
+                    if("PrismaticSprite".equals(e.getString("spriteType",null))){
+                        im.tint(0xC0BAFF,.42f);
+                        int fade=e.getInt("summonFadeTicks",-1);
+                        im.alpha(fade>0?(fade+3)/8f:.92f);
+                    }else im.alpha(.55f);
                 }catch(RuntimeException ignored){}
             }
             else if("PylonSprite".equals(e.getString("spriteType",null)))im=new Image(Assets.Sprites.PYLON,e.getBoolean("hostile")?10:0,0,10,20);

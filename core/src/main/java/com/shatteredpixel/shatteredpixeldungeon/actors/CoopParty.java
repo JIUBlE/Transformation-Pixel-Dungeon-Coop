@@ -569,6 +569,9 @@ public final class CoopParty implements AutoCloseable {
         pausedBuffs.keySet().removeIf(b -> b.target == null || !b.target.buffs().contains(b));
         Dungeon.updateLevelExplored();
         floor.onBeforeLevelLeave();
+        for(Mob mob:floor.mobs.toArray(new Mob[0]))
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage)
+                ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage)mob).foldForCoopTransition(this);
         Actor.normalizeCoopFloorTimes();
         Dungeon.detachCoopFloor();
     }

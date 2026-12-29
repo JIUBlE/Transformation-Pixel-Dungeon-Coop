@@ -27,8 +27,10 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import static com.shatteredpixel.shatteredpixeldungeon.actors.Char.Property.BOSS;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline;
@@ -55,7 +57,7 @@ import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 
-public class PrismaticImage extends NPC {
+public class PrismaticImage extends NPC implements CoopParty.OwnedSummon {
 	
 	{
 		spriteClass = PrismaticSprite.class;
@@ -79,15 +81,45 @@ public class PrismaticImage extends NPC {
 	
 	private int deathTimer = -1;
 	private DeathOrigin fadeOrigin;
+
+    @Override
+    public Char summonOwner(){
+        CoopParty party=CoopParty.active();
+        if(party==null)return owner();
+        Actor actual=Actor.findById(heroID);
+        return actual instanceof Hero&&party.contains((Hero)actual)?(Hero)actual:null;
+    }
+
+    public int fadeTicksForCoop(){return isAlive()?-1:deathTimer;}
+
+    /** A safe shared-floor departure folds our own native living ally back
+     * into its owner's carrying buff; it cannot be left behind and duplicated. */
+    public void foldForCoopTransition(CoopParty party){
+        if(CoopParty.active()!=party||!Dungeon.level.mobs.contains(this))
+            throw new IllegalStateException("Invalid prismatic departure");
+        Hero owner=(Hero)summonOwner();
+        if(owner!=null&&!party.incapacitated(owner)&&isAlive())
+            Buff.affect(owner,PrismaticGuard.class).set(this);
+        destroyWithoutRewards();
+    }
 	
 	@Override
 	protected boolean act() {
+        CoopParty party=CoopParty.active();
+        if(party!=null){
+            Char actual=summonOwner();
+            if(actual==null||party.lost(actual)){
+                destroyWithoutRewards();
+                return true;
+            }
+            hero=(Hero)actual;
+        }
 		
 		if (!isAlive()){
 			deathTimer--;
 			
 			if (deathTimer > 0) {
-				sprite.alpha((deathTimer + 3) / 8f);
+				if(sprite!=null)sprite.alpha((deathTimer + 3) / 8f);
 				spend(TICK);
 			} else {
 				DeathOrigin origin = fadeOrigin;
@@ -100,24 +132,24 @@ public class PrismaticImage extends NPC {
 		}
 		
 		if (deathTimer != -1){
-			if (paralysed == 0) sprite.remove(CharSprite.State.PARALYSED);
+			if (sprite!=null&&paralysed == 0) sprite.remove(CharSprite.State.PARALYSED);
 			deathTimer = -1;
 			fadeOrigin = null;
-			sprite.resetColor();
+			if(sprite!=null)sprite.resetColor();
 		}
 		
 		if ( hero == null ){
 			hero = (Hero) Actor.findById(heroID);
 			if ( hero == null ){
 				destroy();
-				sprite.die();
+				if(sprite!=null)sprite.die();
 				return true;
 			}
 		}
 		
 		if (hero.tier() != armTier){
 			armTier = hero.tier();
-			((PrismaticSprite)sprite).updateArmor( armTier );
+			if(sprite instanceof PrismaticSprite)((PrismaticSprite)sprite).updateArmor( armTier );
 		}
 		
 		return super.act();
@@ -147,7 +179,7 @@ public class PrismaticImage extends NPC {
 				if(owner != null && owner.pointsInTalent(Talent.BEHEST)>=1){
 					Buff.affect(owner,Adrenaline.class,owner.pointsInTalent(Talent.BEHEST)*5);}
 				deathTimer = 5;
-				sprite.add(CharSprite.State.PARALYSED);
+				if(sprite!=null)sprite.add(CharSprite.State.PARALYSED);
 			}
 		}
 	}
@@ -181,6 +213,7 @@ public class PrismaticImage extends NPC {
 		heroID = this.hero.id();
 		this.HP = HP;
 		HT = PrismaticGuard.maxHP( hero );
+        armTier=hero.tier();
 	}
 
 	private Hero owner() {
@@ -193,7 +226,7 @@ public class PrismaticImage extends NPC {
 	
 	@Override
 	public int damageRoll() {
-		if (hero != null) {
+		if (owner() != null) {
 			return Random.NormalIntRange( 2 + hero.lvl/4, 4 + hero.lvl/2 );
 		} else {
 			return Random.NormalIntRange( 2, 4 );
@@ -202,7 +235,7 @@ public class PrismaticImage extends NPC {
 	
 	@Override
 	public int attackSkill( Char target ) {
-		if (hero != null) {
+		if (owner() != null) {
 			//same base attack skill as hero, benefits from accuracy ring
 			return (int)((9 + hero.lvl) * RingOfAccuracy.accuracyMultiplier(hero));
 		} else {
@@ -212,7 +245,7 @@ public class PrismaticImage extends NPC {
 	
 	@Override
 	public int defenseSkill(Char enemy) {
-		if (hero != null) {
+		if (owner() != null) {
 			int baseEvasion = 4 + hero.lvl;
 			int heroEvasion = (int)((4 + hero.lvl) * RingOfEvasion.evasionMultiplier( hero ));
 			if (hero.belongings.armor() != null){
@@ -230,7 +263,7 @@ public class PrismaticImage extends NPC {
 	@Override
 	public int drRoll() {
 		int dr = super.drRoll();
-		if (hero != null){
+		if (owner() != null){
 			return dr + hero.drRoll();
 		} else {
 			return dr;
@@ -239,7 +272,7 @@ public class PrismaticImage extends NPC {
 	
 	@Override
 	public int defenseProc(Char enemy, int damage, DamageTag... damageTags) {
-		if (hero != null && hero.belongings.armor() != null){
+		if (owner() != null && hero.belongings.armor() != null){
 			damage = hero.belongings.armor().proc( enemy, this, damage );
 		}
 		return super.defenseProc(enemy, damage, damageTags);
@@ -247,7 +280,7 @@ public class PrismaticImage extends NPC {
 
 	@Override
 	public int glyphLevel(Class<? extends Armor.Glyph> cls) {
-		if (hero != null){
+		if (owner() != null){
 			return Math.max(super.glyphLevel(cls), hero.glyphLevel(cls));
 		} else {
 			return super.glyphLevel(cls);
@@ -290,6 +323,20 @@ public class PrismaticImage extends NPC {
 		@Override
 		public boolean act(boolean enemyInFOV, boolean justAlerted) {
 			if (!enemyInFOV){
+                CoopParty party=CoopParty.active();
+                if(party!=null){
+                    Hero actual=(Hero)summonOwner();
+                    // A downed owner cannot receive new personal effects;
+                    // the guardian remains on the floor until rescue or loss.
+                    if(actual!=null&&party.incapacitated(actual)&&!party.lost(actual)){
+                        spend(TICK);
+                        return true;
+                    }
+                    if(actual!=null&&!party.lost(actual))
+                        Buff.affect(actual,PrismaticGuard.class).set(PrismaticImage.this);
+                    destroyWithoutRewards();
+                    return true;
+                }
 				Buff.affect(hero, PrismaticGuard.class).set( PrismaticImage.this );
 				destroy();
 				CellEmitter.get(pos).start( Speck.factory(Speck.LIGHT), 0.2f, 3 );

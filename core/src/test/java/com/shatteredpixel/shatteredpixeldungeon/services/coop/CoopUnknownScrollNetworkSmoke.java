@@ -98,9 +98,82 @@ public final class CoopUnknownScrollNetworkSmoke {
         }finally{server.close();authority.join(10000);}
         check(!authority.isAlive()&&failure.get()==null,"authority stopped: "+failure.get());
     }
+    private static JsonValue prism(Remote remote,int slot){
+        if(remote.f()==null)return null;
+        JsonValue found=null;
+        for(JsonValue e:remote.f().get("entities"))
+            if("PrismaticSprite".equals(e.getString("spriteType",null))&&e.getInt("summonOwnerSlot",-1)==slot){
+                check(found==null,"no duplicate guardian projection");found=e;
+            }
+        return found;
+    }
+    private static int prismHandle(Remote owner){
+        for(JsonValue item:owner.f().get("inventory"))
+            if("ScrollOfPrismaticImage".equals(item.getString("knownType",null)))return item.getInt("handle");
+        throw new AssertionError("missing private physical prismatic source");
+    }
+    private static void prismatic(int seat)throws Exception{
+        String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};
+        CoopNativeServer server=new CoopNativeServer(0,tokens[0],tokens[1]);
+        AtomicReference<Throwable> failure=new AtomicReference<>();
+        Thread authority=new Thread(()->{
+            try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-prism-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    for(Mob mob:r.floor.mobs.toArray(new Mob[0]))if(mob.alignment==Char.Alignment.ENEMY)mob.destroyWithoutRewards();
+                    Hero owner=r.party.heroes()[seat];
+                    com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfPrismaticImage src=
+                            new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfPrismaticImage();
+                    src.identify(false);
+                    check(src.quantity(2).collect(owner.belongings.backpack),"owned native scroll");
+                    int cell=-1;
+                    for(int c=0;c<r.floor.length();c++)if(r.floor.insideMap(c)&&r.floor.adjacent(c,owner.pos)
+                            &&r.floor.passable[c]&&!r.floor.pit[c]&&r.floor.traps.get(c)==null&&r.floor.plants.get(c)==null
+                            &&com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(c)==null){cell=c;break;}
+                    check(cell>=0,"generated native enemy fixture");
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat();
+                    rat.pos=cell;rat.state=rat.HUNTING;rat.HP=rat.HT=250;
+                    r.floor.mobs.add(rat);com.shatteredpixel.shatteredpixeldungeon.actors.Actor.addDelayed(rat,100);
+                    r.party.refreshVision();
+                    server.serve(r);
+                }
+            }catch(Throwable ex){ex.printStackTrace();failure.set(ex);server.close();}
+        },"native-prismatic-authority");
+        authority.start();
+        try(Remote owner=new Remote(server.port(),seat,tokens[seat]);Remote mate=new Remote(server.port(),1-seat,tokens[1-seat])){
+            readerDue(owner,mate);int ownId=player(owner.f(),seat).getInt("id");
+            long rev=owner.f().getLong("revision"),seq=owner.client.submit(Kind.READ_SCROLL,prismHandle(owner),0);
+            await(()->owner.ack(seq,true)&&owner.event(ownId,"READ_SCROLL",rev)!=null&&mate.event(ownId,"READ_SCROLL",rev)!=null,owner,mate);
+            for(int i=0;i<12&&prism(owner,seat)==null;i++){
+                await(()->stable(owner,mate),owner,mate);
+                Remote due=owner.f().getInt("dueSlot")==seat?owner:mate;
+                int actor=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
+                check(due.client.submit(Kind.WAIT,-1,0)>=0,"normal personal wait");
+                await(()->due.event(actor,"WAIT",before)!=null,owner,mate);
+            }
+            await(()->stable(owner,mate)&&prism(owner,seat)!=null&&prism(mate,seat)!=null,owner,mate);
+            int id=prism(owner,seat).getInt("id");
+            check(prism(mate,seat).getInt("id")==id&&prism(owner,1-seat)==null&&prism(mate,1-seat)==null
+                    &&prism(owner,seat).getInt("summonFadeTicks")==-1&&knownCount(owner,"ScrollOfPrismaticImage")==1
+                    &&knownCount(mate,"ScrollOfPrismaticImage")==0,"dual TCP one physical source and same native owner/actor");
+            owner.close();await(()->mate.f().getBoolean("paused"),mate);
+            try(Remote resumed=new Remote(server.port(),seat,tokens[seat])){
+                readerDue(resumed,mate);
+                check(prism(resumed,seat)!=null&&prism(resumed,seat).getInt("id")==id,"authenticated reconnect retains actual guardian");
+                long before=resumed.f().getLong("revision"),again=resumed.client.submit(Kind.READ_SCROLL,prismHandle(resumed),0);
+                await(()->resumed.ack(again,true)&&resumed.event(ownId,"READ_SCROLL",before)!=null&&mate.event(ownId,"READ_SCROLL",before)!=null,resumed,mate);
+                check(prism(resumed,seat)!=null&&prism(resumed,seat).getInt("id")==id
+                        &&knownCount(resumed,"ScrollOfPrismaticImage")==0&&prism(resumed,1-seat)==null,
+                        "real native re-read preserves single owner instance after reconnect");
+            }
+            System.out.println("PASS actual TCP prismatic native summon, private source and reconnect seat="+seat);
+        }finally{server.close();authority.join(10000);}
+        check(!authority.isAlive()&&failure.get()==null,"authority stopped");
+    }
     public static void main(String[] args)throws Exception{
         int seat=Integer.parseInt(args[0]);
         if(args.length>1&&args[1].equals("divination")){divination(seat);return;}
+        if(args.length>1&&args[1].equals("prismatic")){prismatic(seat);return;}
         String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};
         CoopNativeServer server=new CoopNativeServer(0,tokens[0],tokens[1]);
         AtomicReference<Throwable> failure=new AtomicReference<>();

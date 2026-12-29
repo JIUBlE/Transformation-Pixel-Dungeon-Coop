@@ -24,6 +24,9 @@ package com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PrismaticGuard;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Stasis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -38,7 +41,21 @@ public class ScrollOfPrismaticImage extends ExoticScroll {
 	{
 		icon = ItemSpriteSheet.Icons.SCROLL_PRISIMG;
 	}
-	
+
+    public static void readForCoop(Hero reader){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(reader)||party.incapacitated(reader)||!Actor.isCurrentActor(reader))
+            throw new IllegalStateException("Invalid prismatic reader");
+        boolean found=false;
+        for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0])){
+            if(mob instanceof PrismaticImage&&((PrismaticImage)mob).summonOwner()==reader){
+                found=true;
+                mob.heal(mob.HT,false);
+            }
+        }
+        if(!found)Buff.affect(reader,PrismaticGuard.class).set(PrismaticGuard.maxHP(reader));
+    }
+
 	@Override
 	public void doRead() {
 

@@ -372,3 +372,211 @@ final class CoopDivinationSmoke {
         }
     }
 }
+
+/** Isolated original guardian actor fixtures, not a natural journey. */
+final class CoopPrismaticSmoke {
+    static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage image(CoopGeneratedRun r,Hero owner){
+        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage found=null;
+        for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:r.floor.mobs)
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage
+                    &&((CoopParty.OwnedSummon)mob).summonOwner()==owner){
+                check(found==null,"at most one original guardian per owner");
+                found=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage)mob;
+            }
+        return found;
+    }
+    static void tick(CoopGeneratedRun r){
+        Actor due=r.driver.due();
+        if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+            CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+        CoopTransitionSmoke.advance(r);
+    }
+    static ScrollOfPrismaticImage source(CoopGeneratedRun r,Hero owner,boolean unknown){
+        ScrollOfPrismaticImage source=new ScrollOfPrismaticImage();
+        check(source.quantity(3).collect(owner.belongings.backpack),"owned physical prismatic stack");
+        source=owner.belongings.getItem(ScrollOfPrismaticImage.class);
+        if(unknown){
+            CoopWorldJournal.InventoryItem item=CoopExoticScrollSmoke.item(r,r.party.slotOf(owner),handle(r,owner,source));
+            check(!source.isKnown()&&!item.directScrollAllowed&&!item.unknownScrollAllowed&&item.knownType==null,
+                    "unknown exotic stays uniformly unavailable");
+            act(r,owner,Kind.READ_SCROLL,handle(r,owner,source),0,false);
+            new ScrollOfMirrorImage().identify(false);
+        }
+        check(source.isKnown(),"native exotic rune knowledge");
+        return source;
+    }
+    static void read(CoopGeneratedRun r,Hero owner,ScrollOfPrismaticImage source){
+        int previous=source.quantity();
+        act(r,owner,Kind.READ_SCROLL,handle(r,owner,source),0,true);
+        check(source.quantity()==previous-1,"exactly one native scroll consumed");
+    }
+    static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat enemy(CoopGeneratedRun r,Hero owner){
+        int best=-1;
+        for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+            int c=owner.pos+offset;
+            if(r.floor.insideMap(c)&&r.floor.adjacent(c,owner.pos)&&r.floor.passable[c]&&!r.floor.pit[c]
+                    &&r.floor.traps.get(c)==null&&r.floor.plants.get(c)==null&&Actor.findChar(c)==null){
+                best=c;break;
+            }
+        }
+        check(best>=0,"generated legal near-enemy fixture");
+        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat();
+        rat.pos=best;rat.state=rat.HUNTING;rat.HP=rat.HT=250;
+        r.floor.mobs.add(rat);Actor.addDelayed(rat,100);
+        r.party.refreshVision();
+        return rat;
+    }
+    static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage awaitImage(CoopGeneratedRun r,Hero owner){
+        for(int i=0;i<500&&image(r,owner)==null;i++)tick(r);
+        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage p=image(r,owner);
+        check(p!=null&&p.HP==PrismaticGuard.maxHP(owner)&&p.HT==PrismaticGuard.maxHP(owner)
+                &&owner.buff(PrismaticGuard.class)==null&&Actor.findById(p.id())==p,"native buff became exactly one registered personal guardian");
+        check(r.driver.journal().snapshot(r.party.slotOf(owner)).entity(p.id()).summonOwnerSlot==r.party.slotOf(owner),
+                "native owner projection");
+        return p;
+    }
+    static void damageFixture(CoopGeneratedRun r,Char victim,Char source,int amount){
+        Actor.addDelayed(new Actor(){
+            {actPriority=VFX_PRIO;}
+            @Override protected boolean act(){victim.damage(amount,source,DamageTag.UNAVOIDABLE);Actor.remove(this);return true;}
+        },0);
+        CoopTransitionSmoke.advance(r);
+    }
+    static void attack(CoopGeneratedRun r,Hero owner,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat){
+        int slot=r.party.slotOf(owner),hp=rat.HP;
+        long before=r.party.combatStats().run(slot).dealt,other=r.party.combatStats().run(1-slot).dealt;
+        for(int i=0;i<600&&r.party.combatStats().run(slot).dealt==before;i++)tick(r);
+        check(rat.HP<hp&&r.party.combatStats().run(slot).dealt>before&&r.party.combatStats().run(1-slot).dealt==other,
+                "original scheduled guardian attack credited only actual owner");
+    }
+    static void validateFade(CoopGeneratedRun r,int owner,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage p){
+        CoopWorldJournal.Entity wire=r.driver.journal().snapshot(owner).entity(p.id());
+        check(wire!=null&&wire.summonOwnerSlot==owner&&wire.hp==0&&wire.summonFadeTicks>0&&wire.summonFadeTicks<=5,
+                "native still-active zero-HP guardian fade projected");
+        CoopUnknownScrollSmoke.validate(r);
+        JsonValue malformed=new JsonReader().parse(CoopNativeProtocol.frame(
+                r.driver.journal().snapshot(owner),true,r.party.inputs().lastSequence(owner)));
+        for(JsonValue e:malformed.get("entities"))if(e.getInt("id")==p.id()){
+            e.remove("summonFadeTicks");e.addChild("summonFadeTicks",new JsonValue(4294967301L));break;
+        }
+        boolean rejected=false;
+        try{CoopNativeClient.validateFrame(malformed,owner);}
+        catch(IllegalArgumentException expected){rejected=true;}
+        check(rejected,"out-of-range fade wire value rejected");
+    }
+    static void restored(int slot,String mode,Path dir)throws Exception{
+        try(CoopRoomStore store=new CoopRoomStore(dir)){
+            Bundle bundle=store.read();
+            try(CoopGeneratedRun r=CoopGeneratedRun.restore(bundle)){
+                Hero owner=r.party.heroes()[slot],mate=r.party.heroes()[1-slot];
+                for(int s=0;s<2;s++)r.party.inputs().setConnected(s,true);
+                CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                Bundle stamp=bundle.getBundle("prism_verify");
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage p=image(r,owner);
+                check(p!=null&&p.id()==stamp.getInt("id")&&owner.id()==stamp.getInt("owner")&&p.HP==stamp.getInt("hp")
+                        &&p.fadeTicksForCoop()==stamp.getInt("fade")&&image(r,mate)==null,"exact native prism identity, HP, fade and owner after restart");
+                ScrollOfPrismaticImage src=owner.belongings.getItem(ScrollOfPrismaticImage.class);
+                check(src!=null&&src.quantity()==2,"saved physical source quantity");
+                if(mode.equals("fade-read")){
+                    validateFade(r,slot,p);read(r,owner,src);
+                    check(p.isAlive()&&p.HP==p.HT&&image(r,owner)==p,"restored fading native guardian revived by own new read");
+                }else{
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=null;
+                    for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
+                        if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat)rat=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat)m;
+                    check(rat!=null,"saved native enemy");
+                    attack(r,owner,rat);
+                }
+                CoopUnknownScrollSmoke.validate(r);
+                System.out.println("PASS restored original prismatic "+mode+" slot "+slot);
+            }
+        }
+    }
+    public static void main(String[] args)throws Exception{
+        int slot=Integer.parseInt(args[0]);String mode=args[1];
+        CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-prismatic-"),"0.3.2fix1",1006);
+        if(mode.endsWith("-read")){restored(slot,mode,Paths.get(args[2]));return;}
+        try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero owner=r.party.heroes()[slot],mate=r.party.heroes()[1-slot];
+            ScrollOfPrismaticImage src=source(r,owner,true);
+            act(r,mate,Kind.READ_SCROLL,handle(r,owner,src),0,false);
+            read(r,owner,src);
+            check(owner.buff(PrismaticGuard.class)!=null&&mate.buff(PrismaticGuard.class)==null
+                    &&image(r,owner)==null,"read only owner native waiting guard");
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=enemy(r,owner);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage first=awaitImage(r,owner);
+            if(mode.endsWith("-write")){
+                if(mode.equals("fade-write")){
+                    damageFixture(r,first,rat,10000);
+                    check(!first.isAlive()&&first.isActive(),"native lethal fade remains registered");
+                    validateFade(r,slot,first);
+                }
+                Bundle bundle=r.checkpoint(),stamp=new Bundle();
+                stamp.put("id",first.id());stamp.put("owner",owner.id());stamp.put("hp",first.HP);stamp.put("fade",first.fadeTicksForCoop());
+                bundle.put("prism_verify",stamp);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(bundle);}
+                System.out.println("PASS saved original prismatic "+mode+" slot "+slot);return;
+            }
+            if(mode.equals("lost")){
+                damageFixture(r,owner,rat,10000);
+                check(r.party.life(slot)==CoopParty.Life.DOWNED,"owner downed");
+                for(int i=0;i<500&&(r.party.life(slot)!=CoopParty.Life.LOST||image(r,owner)!=null);i++)tick(r);
+                check(r.party.life(slot)==CoopParty.Life.LOST&&image(r,owner)==null
+                        &&owner.buff(PrismaticGuard.class)==null&&mate.buff(PrismaticGuard.class)==null,
+                        "lost owner native guardian removed without transferring or replacing it");
+                System.out.println("PASS native prism lifecycle after actual owner loss seat "+slot);
+                return;
+            }
+            if(mode.equals("stairs")){
+                // Keep an alive native guardian out of its usual Wandering
+                // fold during the two-turn combat linger with native paralysis.
+                Buff.affect(first,Paralysis.class,20);
+                rat.destroyWithoutRewards();
+                CoopTransitionSmoke.clearThreats(r);
+                check(image(r,owner)==first&&first.isAlive(),"alive guardian still exists at safe stair");
+                int hp=first.HP;
+                CoopFirstShopSmoke.descend(r);
+                check(Dungeon.depth==2&&image(r,owner)==null&&owner.buff(PrismaticGuard.class)!=null
+                        &&mate.buff(PrismaticGuard.class)==null
+                        &&Integer.parseInt(owner.buff(PrismaticGuard.class).iconTextDisplay())==hp,
+                        "actual transition folds alive guardian once and preserves native health on owner");
+                CoopTransitionSmoke.clearThreats(r);
+                com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition entrance=CoopTransitionSmoke.stair(r.floor,
+                        com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_ENTRANCE);
+                CoopTransitionSmoke.place(r,entrance);CoopTransitionSmoke.untilHero(r);CoopTransitionSmoke.vote(r,entrance);
+                check(r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==1
+                        &&image(r,owner)==null&&owner.buff(PrismaticGuard.class)!=null,"returning cannot respawn stale previous-floor guardian");
+                System.out.println("PASS native prism shared stair and return without duplicates seat "+slot);
+                return;
+            }
+            attack(r,owner,rat);
+            ScrollOfPrismaticImage mateSrc=source(r,mate,false);
+            read(r,mate,mateSrc);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage second=awaitImage(r,mate);
+            check(first!=second&&first.summonOwner()==owner&&second.summonOwner()==mate,"two distinct native guardians");
+            damageFixture(r,second,rat,3);
+            int otherHP=second.HP;
+            damageFixture(r,first,rat,10000);
+            check(!first.isAlive()&&first.isActive(),"native lethal fade");
+            validateFade(r,slot,first);
+            read(r,owner,src);
+            check(first.HP==first.HT&&image(r,owner)==first&&second.HP==otherHP,"own read revives exact guardian, never heals teammate's");
+            damageFixture(r,first,rat,10000);
+            for(int i=0;i<500&&image(r,owner)!=null;i++)tick(r);
+            check(image(r,owner)==null&&Actor.findById(first.id())==null&&owner.buff(PrismaticGuard.class)==null,
+                    "native five-turn fade expires with no replenishment or duplicate");
+            // With no hostile target, the other guardian returns as its own
+            // buff, then follows the actual shared native stair as a buff.
+            rat.destroyWithoutRewards();
+            for(int i=0;i<500&&image(r,mate)!=null;i++)tick(r);
+            check(image(r,mate)==null&&mate.buff(PrismaticGuard.class)!=null,"native wandering folds only actual partner guardian");
+            CoopTransitionSmoke.clearThreats(r);
+            CoopFirstShopSmoke.descend(r);
+            check(Dungeon.depth==2&&mate.buff(PrismaticGuard.class)!=null&&owner.buff(PrismaticGuard.class)==null,
+                    "original guard ownership survives shared floor transition");
+            CoopUnknownScrollSmoke.validate(r);
+            System.out.println("PASS two original guardians, attacks, distinct heal, five-tick demise, fold and real stairs seat "+slot);
+        }
+    }
+}

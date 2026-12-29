@@ -23,6 +23,8 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.cleric.PowerOfMany;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -49,6 +51,8 @@ public class PrismaticGuard extends Buff {
 	public boolean act() {
 		
 		Hero hero = (Hero)target;
+        CoopParty party=CoopParty.active();
+        if(party!=null)return actForCoop(party,hero);
 		
 		Mob closest = null;
 		int v = hero.visibleEnemies();
@@ -106,6 +110,63 @@ public class PrismaticGuard extends Buff {
 		return true;
 	}
 	
+    private boolean actForCoop(CoopParty party,Hero hero){
+        if(!party.contains(hero)||party.incapacitated(hero)){
+            spend(TICK);
+            return true;
+        }
+        // The native visible-enemy list is cached at hero turns. Refresh the
+        // predicate from this actual owner's current FOV at the buff boundary.
+        Mob closest=null;
+        for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0])){
+            if(!mob.isAlive()||mob.alignment!=Char.Alignment.ENEMY||mob.invisible>0
+                    ||!mob.isVisibleEnemyForHero()||mob.pos<0||mob.pos>=hero.fieldOfView.length
+                    ||!hero.fieldOfView[mob.pos]||hero.mindVisionEnemies.contains(mob)
+                    ||mob.isInvulnerable(PrismaticImage.class)||mob.state==mob.PASSIVE
+                    ||mob.state==mob.WANDERING||mob.state==mob.SLEEPING)continue;
+            if(closest==null||Dungeon.level.distance(hero.pos,mob.pos)<Dungeon.level.distance(hero.pos,closest.pos)
+                    ||Dungeon.level.distance(hero.pos,mob.pos)==Dungeon.level.distance(hero.pos,closest.pos)&&mob.id()<closest.id())
+                closest=mob;
+        }
+        if(closest!=null&&Dungeon.level.distance(hero.pos,closest.pos)<5){
+            int best=-1;
+            for(int offset:PathFinder.NEIGHBOURS8){
+                int cell=hero.pos+offset;
+                if(!Dungeon.level.insideMap(cell)||!Dungeon.level.adjacent(hero.pos,cell)
+                        ||!Dungeon.level.passable[cell]||Dungeon.level.pit[cell]||Actor.findChar(cell)!=null
+                        ||Dungeon.level.traps.get(cell)!=null||Dungeon.level.plants.get(cell)!=null
+                        ||com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(cell,
+                        com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire.class)>0)continue;
+                int terrain=Dungeon.level.map[cell];
+                if(terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY
+                        &&terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY_DECO
+                        &&terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS
+                        &&terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMBERS
+                        &&terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WATER)continue;
+                if(best==-1||Dungeon.level.trueDistance(cell,closest.pos)<Dungeon.level.trueDistance(best,closest.pos))
+                    best=cell;
+            }
+            if(best!=-1){
+                PrismaticImage pris=new PrismaticImage();
+                pris.duplicate(hero,Math.max(1,Math.min(maxHP(),(int)Math.floor(HP))));
+                if(powerOfManyTurns>0)Buff.affect(pris,PowerOfMany.PowerBuff.class,powerOfManyTurns);
+                pris.state=pris.HUNTING;
+                pris.pos=best;
+                Dungeon.level.mobs.add(pris);
+                // Match GameScene.add(mob,1)'s rounded native delay.
+                Actor.addDelayed(pris,(float)Math.ceil(Actor.now()+1)-Actor.now());
+                pris.spendToWhole();
+                Dungeon.level.occupyCell(pris);
+                detach();
+                return true;
+            }
+        }
+        spend(TICK);
+        if(HP<maxHP()&&Regeneration.regenOn(hero))HP=Math.min(maxHP(),HP+.1f);
+        if(powerOfManyTurns>0)powerOfManyTurns=Math.max(0,powerOfManyTurns-1);
+        return true;
+    }
+
 	public void set( int HP ){
 		this.HP = HP;
 		powerOfManyTurns = 0;
