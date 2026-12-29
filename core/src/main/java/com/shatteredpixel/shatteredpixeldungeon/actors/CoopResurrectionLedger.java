@@ -12,6 +12,11 @@ public final class CoopResurrectionLedger {
     boolean registerBoss(int depth, int branch, int actorId) {
         return awarded.add(depth + ":" + branch + ":" + actorId);
     }
+    boolean defeatedAt(int depth,int branch){
+        String prefix=depth+":"+branch+":";
+        for(String receipt:awarded)if(receipt.startsWith(prefix))return true;
+        return false;
+    }
     void collect(int quantity) {
         if (quantity <= 0) throw new IllegalArgumentException("quantity");
         seals = Math.addExact(seals, quantity);

@@ -116,6 +116,26 @@ public final class CoopGraphicalJourneySmoke {
                     &&(best<0||distance[c]<distance[best]))best=c;
             return best<0?-1:first[best];
         }
+        // Disclosed-only cooperation: flank a threat pinned on the other
+        // player. If the companion blocks the only approach corridor and is
+        // injured, free a safe retreat square instead of waiting in its way.
+        boolean blockedByHeap(JsonValue frame,int c){
+            JsonValue heap=heapAt(frame,c);
+            return heap!=null&&!"HEAP".equals(heap.getString("type"));
+        }
+        int supportStep(int foe,int mate,boolean injuredMate,JsonValue frame){
+            if(dist(mate,foe,w)>1||dist(src,foe,w)<=1)return -1;
+            int best=adjacent(foe);
+            if(best>=0&&best!=src&&!blockedByHeap(frame,best))return best;
+            if(!injuredMate||dist(src,mate,w)!=1)return -1;
+            best=-1;int score=Integer.MIN_VALUE;
+            for(int c=0;c<terrain.length;c++)if(distance[c]==1&&!stair(terrain[c])
+                    &&!blockedByHeap(frame,c)&&dist(c,foe,w)>1&&dist(c,mate,w)>=dist(src,mate,w)){
+                int value=dist(c,foe,w)*8+dist(c,mate,w)*3;
+                if(value>score){score=value;best=c;}
+            }
+            return best;
+        }
         int unknown(int at){
             int count=0;for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
                 int x=at%w+dx,y=at/w+dy;if(x>0&&x<w-1&&y>0&&y<h-1&&terrain[x+y*w]<0)count++;
@@ -302,6 +322,21 @@ public final class CoopGraphicalJourneySmoke {
         fog.get("terrain").get(5*w+8).set((long)Terrain.WALL,null);
         check(new Routes(fog,0,Collections.emptySet(),false).frontier(visits)>=0,"fallback still surveys known floor");
         System.out.println("PASS information-first route, fallback for native secret exploration");
+        int[] corridor=new int[w*h];Arrays.fill(corridor,Terrain.WALL);
+        int front=5*w+4,back=6*w+4,foe=4*w+4,escapeCell=7*w+4;
+        for(int y=4;y<=7;y++)corridor[y*w+4]=Terrain.EMPTY;
+        JsonValue corridorFrame=new com.badlogic.gdx.utils.JsonReader().parse("{width:"+w+",height:"+h+",terrain:"+Arrays.toString(corridor)
+                +",hazards:[],heaps:[],entities:[{slot:0,cell:"+back+",life:ACTIVE},{slot:1,cell:"+front+
+                ",life:ACTIVE},{slot:-1,cell:"+foe+",life:ACTIVE,hp:35,hostile:true,type:WarriorBoss}],personalFov:"
+                +(char)34+new String(fov)+(char)34+"}");
+        Routes blocked=new Routes(corridorFrame,0,Collections.emptySet(),false);
+        check(blocked.adjacent(foe)<0&&blocked.supportStep(foe,front,true,corridorFrame)==escapeCell
+                &&blocked.supportStep(foe,front,false,corridorFrame)<0,"injured front hero receives actual retreat space");
+        corridorFrame.get("terrain").get(5*w+5).set((long)Terrain.EMPTY,null);
+        Routes flank=new Routes(corridorFrame,0,Collections.emptySet(),false);
+        check(flank.supportStep(foe,front,true,corridorFrame)==5*w+5,"safe flank is preferred to stepping away");
+        System.out.println("PASS disclosed corridor support: flank or open retreat space");
+
     }
     public static void main(String[] args)throws Exception{
         if(args.length==1&&"aquatic-planner".equals(args[0])){aquaticPlannerSmoke();return;}
@@ -727,7 +762,6 @@ public final class CoopGraphicalJourneySmoke {
                     // This is an actual known starting staff, not an injected
                     // spell or unobserved wand. Its native cast is available at
                     // melee range too and can avoid trading many weak hits.
-                    if(destination>=6&&tryStaff(s,f,adjacent.getInt("cell")))return;
                     if(destination>=6&&me.getInt("hp")*3<me.getInt("maxHp")&&readKnown(s,f,"ScrollOfTerror"))return;
                     if(destination>=6&&me.getInt("hp")*2<me.getInt("maxHp")){
                         int cell=adjacent.getInt("cell"),best=-1,score=Integer.MIN_VALUE;
@@ -738,6 +772,7 @@ public final class CoopGraphicalJourneySmoke {
                         }
                         if(best>=0){move(s,f,best);return;}
                     }
+                    if(destination>=6&&tryStaff(s,f,adjacent.getInt("cell")))return;
                     attempt(s,f,"attack",adjacent.getInt("cell"));tap.invoke(s,adjacent.getInt("cell"));return;
                 }
                 if("DOWNED".equals(mate.getString("life"))){
@@ -755,6 +790,10 @@ public final class CoopGraphicalJourneySmoke {
                                 &&!"PARTY".equals(i.getString("zapAim",""))){
                             attempt(s,f,"zap",cell);s.beginZap(i.getInt("handle"),i.getString("zapAim","ENEMY"));tap.invoke(s,cell);return;
                         }
+                    if(destination>=6&&"ACTIVE".equals(mate.getString("life"))){
+                        int support=route.supportStep(cell,other,mate.getInt("hp")*4<mate.getInt("maxHp")*3,f);
+                        if(support>=0&&support!=pos){move(s,f,support);return;}
+                    }
                     int next=route.adjacent(cell);
                     if(next>=0&&next!=pos&&dist(pos,other,w)<=(destination>=6?1:4)){move(s,f,next);return;}
                     if(destination>=6&&dist(pos,other,w)>2){int regroup=route.adjacent(other);if(regroup>=0&&regroup!=pos){move(s,f,regroup);return;}}

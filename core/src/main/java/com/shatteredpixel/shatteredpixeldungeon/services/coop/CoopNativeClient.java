@@ -193,6 +193,24 @@ public final class CoopNativeClient implements AutoCloseable {
         if(!p.get("entities").isArray()||!p.get("inventory").isArray()||!p.get("heaps").isArray()
                 ||!p.get("shopOffers").isArray()||!p.get("shopSales").isArray()||!p.get("event").isObject())
             throw new IllegalArgumentException("frame collections");
+        JsonValue unlocked=p.get("masteryUnlocked"),subclass=p.get("subclass"),choices=p.get("subclassChoices"),
+                available=p.get("availableSubclasses"),rage=p.get("rage"),berserk=p.get("berserkAllowed");
+        if(unlocked==null||!unlocked.isBoolean()||subclass==null||!subclass.isString()
+                ||choices==null||!choices.isArray()||choices.size>2||available==null||!available.isArray()||available.size>choices.size
+                ||rage==null||!rage.isNumber()||!Float.isFinite(rage.asFloat())||rage.asFloat()<0||rage.asFloat()>3f
+                ||berserk==null||!berserk.isBoolean())throw new IllegalArgumentException("mastery projection");
+        com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass[] nativeSubclasses=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.values();
+        com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass chosen=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.valueOf(subclass.asString());
+        java.util.HashSet<Integer> classIds=new java.util.HashSet<>(),availableIds=new java.util.HashSet<>();
+        for(JsonValue row:choices)if(!row.isLong()||row.asLong()<=1||row.asLong()>nativeSubclasses.length||!classIds.add(row.asInt()))
+            throw new IllegalArgumentException("subclass choice");
+        for(JsonValue row:available)if(!row.isLong()||row.asLong()<=1||row.asLong()>nativeSubclasses.length||!classIds.contains(row.asInt())
+                ||!availableIds.add(row.asInt())||!unlocked.asBoolean()||chosen!=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.NONE
+                ||!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedSubclass(nativeSubclasses[row.asInt()-1]))
+            throw new IllegalArgumentException("subclass permission");
+        if(berserk.asBoolean()&&(!"BERSERKER".equals(chosen.name())||rage.asFloat()<1f)
+                ||!"BERSERKER".equals(chosen.name())&&rage.asFloat()!=0f)
+            throw new IllegalArgumentException("rage authorization");
         JsonValue points=p.get("talentPoints"),talents=p.get("talents");
         if(points==null||!points.isArray()||points.size!=4||talents==null||!talents.isArray()||talents.size>96)
             throw new IllegalArgumentException("talent projection");

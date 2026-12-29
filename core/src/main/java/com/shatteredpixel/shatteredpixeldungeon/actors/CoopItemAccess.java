@@ -46,6 +46,16 @@ final class CoopItemAccess {
         if(entries.put(item,old)!=null)throw new IllegalStateException("Item appears in multiple locations");
     }
 
+    // A shared progression reward must not be permanently hidden under a
+    // non-pickable boss material in the same heap. Otherwise preserve top-only.
+    static Item selectedGroundItem(Heap heap){
+        CoopParty party=CoopParty.active();
+        if(party!=null&&heap.type==Heap.Type.HEAP&&!party.masteryUnlocked()){
+            for(Item item:heap.items)if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.TengusMask.class)
+                for(Hero h:party.heroes())if(party.canClaimMasteryMask(h,item))return item;
+        }
+        return heap.peek();
+    }
     void refresh(CoopParty party,Level floor) {
         IdentityHashMap<Item,Entry> entries=new IdentityHashMap<>();
         for(int slot=0;slot<2;slot++){
@@ -54,7 +64,7 @@ final class CoopItemAccess {
         }
         for(Heap heap:floor.heaps.valueList()){
             // Do not publish or keep handles for contents of closed/sale containers.
-            if(heap.type==Heap.Type.HEAP&&floor.heroFOV[heap.pos])observe(entries,heap.peek(),heap.pos,false);
+            if(heap.type==Heap.Type.HEAP&&floor.heroFOV[heap.pos])observe(entries,selectedGroundItem(heap),heap.pos,false);
         }
         current=entries;
     }
@@ -80,6 +90,9 @@ final class CoopItemAccess {
         if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Amulet.class){
             CoopParty party=CoopParty.active();return party!=null&&party.availableAmulet(owner,item);
         }
+        if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.TengusMask.class){
+            CoopParty party=CoopParty.active();return party!=null&&party.canClaimMasteryMask(owner,item);
+        }
         if(!ordinary(item))return false;
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon)return true;
         // Forced auto-equipping invokes the legacy selector/equipment path.
@@ -104,7 +117,7 @@ final class CoopItemAccess {
     Item pickupCandidate(Hero owner,Level floor,int handle) {
         Heap heap=floor.heaps.get(owner.pos);
         if(heap==null||heap.type!=Heap.Type.HEAP)return null;
-        Item item=heap.peek();
+        Item item=selectedGroundItem(heap);
         return handle>0&&groundHandle(item,owner.pos)==handle&&supportsPickup(item,owner)?item:null;
     }
 
@@ -120,7 +133,9 @@ final class CoopItemAccess {
 
     boolean pickup(Hero owner,Level floor,Item item) {
         Heap heap=floor.heaps.get(owner.pos);
-        if(heap==null||heap.type!=Heap.Type.HEAP||heap.peek()!=item||!supportsPickup(item,owner))return false;
+        if(heap==null||heap.type!=Heap.Type.HEAP||selectedGroundItem(heap)!=item||!supportsPickup(item,owner))return false;
+        if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.TengusMask.class)
+            return CoopParty.active().claimMasteryMask(owner,item);
         if(!item.doPickUp(owner,owner.pos))return false;
         heap.remove(item);
         invalidate(item);

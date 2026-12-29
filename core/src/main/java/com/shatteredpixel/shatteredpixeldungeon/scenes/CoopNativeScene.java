@@ -25,6 +25,7 @@ import com.watabou.utils.PointF;
 import java.util.Arrays;
 import java.util.ArrayList;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -309,6 +310,7 @@ public final class CoopNativeScene extends PixelScene {
     private static String recoveryLabel(String kind){
         switch(kind){
             case "EAT_RATION":return "进食";
+            case "CHOOSE_SUBCLASS":return "转职";
             case "SEARCH":return "搜索";
             case "OPEN_CHEST":return "开箱";
             case "EQUIP_ITEM":case "UNEQUIP_ITEM":return "换装";
@@ -790,11 +792,74 @@ public final class CoopNativeScene extends PixelScene {
     public void showTalents(){
         if(shown==null)return;
         JsonValue points=shown.get("talentPoints");
-        String[] labels=new String[5];
-        for(int tier=1;tier<=4;tier++)labels[tier-1]="第 "+tier+" 阶 · "+points.getInt(tier-1)+" 可用点";
-        labels[4]="返回";
+        ArrayList<String> labels=new ArrayList<>();
+        for(int tier=1;tier<=4;tier++)labels.add("第 "+tier+" 阶 · "+points.getInt(tier-1)+" 可用点");
+        HeroSubClass chosen=HeroSubClass.valueOf(shown.getString("subclass"));
+        labels.add(chosen==HeroSubClass.NONE?"个人转职":chosen.title()+" · 已转职");
+        boolean berserker=chosen==HeroSubClass.BERSERKER;
+        if(berserker)labels.add("狂暴 · 怒气 "+(int)(shown.getFloat("rage")*100)+"%");
+        labels.add("返回");
         addToFront(new WndOptions("个人天赋","仅使用自己的原版天赋点数，加点不消耗世界回合。",labels){
-            @Override protected void onSelect(int index){if(index<4)showTalentTier(index+1);}
+            @Override protected void onSelect(int index){
+                if(index<4)showTalentTier(index+1);
+                else if(index==4)showSubclassChoices();
+                else if(index==5&&berserker)showBerserkAction();
+            }
+        });
+    }
+    private void showSubclassChoices(){
+        if(shown==null)return;
+        HeroSubClass chosen=HeroSubClass.valueOf(shown.getString("subclass"));
+        if(chosen!=HeroSubClass.NONE){
+            addToFront(new WndOptions(chosen.title(),chosen.shortDesc(),"返回"){
+                @Override protected void onSelect(int index){showTalents();}
+            });return;
+        }
+        if(!shown.getBoolean("masteryUnlocked")){
+            addToFront(new WndOptions("个人转职","队伍拾取第十层首领的转职面具后，每人可独立转职一次。","返回"){
+                @Override protected void onSelect(int index){showTalents();}
+            });return;
+        }
+        HeroSubClass[] nativeClasses=HeroSubClass.values();
+        ArrayList<Integer> ids=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();
+        for(JsonValue row:shown.get("subclassChoices")){
+            int id=row.asInt();ids.add(id);
+            HeroSubClass candidate=nativeClasses[id-1];
+            labels.add(candidate.title()+(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedSubclass(candidate)?"":" · 待适配"));
+        }
+        labels.add("返回");
+        addToFront(new WndOptions("选择转职","各自选择，确认后不可更换，消耗一次原版行动时间。",labels){
+            @Override protected void onSelect(int index){if(index<ids.size())showSubclassDetail(ids.get(index));else showTalents();}
+        });
+    }
+    private boolean availableSubclass(int id){
+        if(shown==null)return false;
+        for(JsonValue row:shown.get("availableSubclasses"))if(row.asInt()==id)return true;
+        return false;
+    }
+    private void showSubclassDetail(int id){
+        if(shown==null)return;
+        HeroSubClass candidate=HeroSubClass.values()[id-1];
+        String stream=shown.getString("stream");long generation=shown.getLong("floorGeneration");
+        boolean allowed=availableSubclass(id);
+        String info=candidate.desc()+(allowed?"":"\n\n当前不可选择；部分转职尚未适配联机。");
+        addToFront(new WndOptions(candidate.title(),info,allowed?new String[]{"确认转职","返回"}:new String[]{"返回"}){
+            @Override protected void onSelect(int index){
+                if(index==0&&allowed&&shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")
+                        &&availableSubclass(id)){send(Kind.CHOOSE_SUBCLASS,id,0);return;}
+                showSubclassChoices();
+            }
+        });
+    }
+    private void showBerserkAction(){
+        if(shown==null)return;
+        boolean allowed=shown.getBoolean("berserkAllowed");
+        addToFront(new WndOptions("狂暴","怒气 "+(int)(shown.getFloat("rage")*100)+"%。需要充足怒气和佩戴有破碎印记的护甲。激活不消耗回合。",
+                allowed?new String[]{"激活狂暴","返回"}:new String[]{"返回"}){
+            @Override protected void onSelect(int index){
+                if(index==0&&allowed&&shown!=null&&shown.getBoolean("berserkAllowed"))send(Kind.ACTIVATE_BERSERK,-1,0);
+                else showTalents();
+            }
         });
     }
     private void showTalentTier(int tier){

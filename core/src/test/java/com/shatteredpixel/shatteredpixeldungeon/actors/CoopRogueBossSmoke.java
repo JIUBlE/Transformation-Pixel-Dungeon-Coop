@@ -134,7 +134,9 @@ public final class CoopRogueBossSmoke {
         check(!clone.isAlive()&&countAsh(r)==0&&r.floor.locked,"actual shadow death cannot grant ash or unlock arena: HP="+clone.HP+" ash="+countAsh(r)+" locked="+r.floor.locked);
         System.out.println("PASS stronger alternate D10 native shadow spawn and death without ash");
     }
-    static void finish(CoopGeneratedRun r,boolean downed){
+    static void finish(CoopGeneratedRun r,boolean downed){finish(r,downed,null);}
+    static void finish(CoopGeneratedRun r,boolean downed,boolean mastery){finish(r,downed,mastery?run->CoopTenguSmoke.MasterySmoke.claimAndChoose(run,0):null);}
+    static void finish(CoopGeneratedRun r,boolean downed,java.util.function.Consumer<CoopGeneratedRun> afterVictory){
         RogueBoss b=boss(r);Hero[] h=r.party.heroes();
         for(int i=0;b.HP>0;i++){
             check(i<40,"capped boss damage progress");
@@ -143,9 +145,10 @@ public final class CoopRogueBossSmoke {
         }
         check(b.buff(RogueBoss.CoopVictory.class)!=null&&arena(r).state==PrisonNewBossLevel.State.FIGHT
                 &&Actor.findById(b.id())==b&&countAsh(r)==0,"real terminal event pending");
-        settle(r,downed);
+        settle(r,downed,afterVictory);
     }
-    static void settle(CoopGeneratedRun r,boolean downed){
+    static void settle(CoopGeneratedRun r,boolean downed){settle(r,downed,null);}
+    static void settle(CoopGeneratedRun r,boolean downed,java.util.function.Consumer<CoopGeneratedRun> afterVictory){
         RogueBoss b=boss(r);Hero[] h=r.party.heroes();
         for(int i=0;arena(r).state!=PrisonNewBossLevel.State.WON;i++){check(i<100,"victory pending");next(r);}
         check(!r.floor.locked&&Actor.findById(b.id())==null&&countAsh(r)==1,"native victory one ash");
@@ -161,6 +164,7 @@ public final class CoopRogueBossSmoke {
         }
         int ash=findDrop(r,com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmberSeal.class);
         moveFixture(r,h[1],ash);act(r,h[1],Kind.PICKUP_ASH,-1);
+        if(afterVictory!=null)afterVictory.accept(r);
         CoopTransitionSmoke.clearThreats(r);descend(r);
         check(Dungeon.depth==11,"native next floor");
         System.out.println("PASS original alternate D10 death, both lock/vision statuses removed, ash and D11");
@@ -203,7 +207,7 @@ public final class CoopRogueBossSmoke {
                 check(b.buff(RogueBoss.CoopVictory.class)!=null,"pending victory");
                 try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[1]))){store.write(r.checkpoint());}
                 System.out.println("PASS pending native alternate D10 victory persisted");
-            }else finish(r,args.length>0&&args[0].equals("downed"));
+            }else finish(r,args.length>0&&args[0].equals("downed"),args.length>0&&args[0].equals("mastery"));
         }
     }
 }

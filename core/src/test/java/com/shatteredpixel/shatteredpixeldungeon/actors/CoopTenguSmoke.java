@@ -190,7 +190,9 @@ public final class CoopTenguSmoke {
         System.out.println("PASS native Tengu bomb timer, both hostile damage totals, shocker tick and fire wave warning");
     }
     static void finish(CoopGeneratedRun r){ finish(r,false); }
-    static void finish(CoopGeneratedRun r,boolean downed){
+    static void finish(CoopGeneratedRun r,boolean downed){finish(r,downed,null);}
+    static void finish(CoopGeneratedRun r,boolean downed,boolean mastery){finish(r,downed,mastery?run->MasterySmoke.claimAndChoose(run,1):null);}
+    static void finish(CoopGeneratedRun r,boolean downed,java.util.function.Consumer<CoopGeneratedRun> afterVictory){
         Tengu t=boss(r);Hero[] h=r.party.heroes();
         for(int i=0;prison(r).state()==PrisonBossLevel.State.FIGHT_ARENA;i++){
             check(i<10,"second stage completes");
@@ -211,6 +213,7 @@ public final class CoopTenguSmoke {
         }
         moveFixture(r,h[1],findDrop(r,SoulEmberSeal.class));act(r,h[1],Kind.PICKUP_ASH,-1);
         check(r.party.ledger().seals()==1,"ash in actual party ledger");
+        if(afterVictory!=null)afterVictory.accept(r);
         CoopTransitionSmoke.clearThreats(r);descend(r);
         check(Dungeon.depth==11,"next original generated floor");
         System.out.println("PASS D10 two-stage native Tengu, trap warning/hit, party gates, damage brackets, real ash and depth 11");
@@ -265,7 +268,128 @@ public final class CoopTenguSmoke {
                 root.put("tengu_verify",proof);
                 try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[1]))){store.write(root);}
                 System.out.println("PASS saved exact original arena with pending native jump");
-            }else { abilities(r);finish(r,args.length>0&&args[0].equals("downed")); }
+            }else { abilities(r);finish(r,args.length>0&&args[0].equals("downed"),args.length>0&&args[0].equals("mastery")); }
+        }
+    }
+
+    /** Native D10 reward test. Boss travel and HP fixtures isolate the original
+     * encounter; no fabricated boss or mastery reward is used for the unlock. */
+    public static final class MasterySmoke {
+        static int masks(CoopGeneratedRun r){
+            int n=0;for(Heap heap:r.floor.heaps.valueList())for(Item item:heap.items)if(item.getClass()==TengusMask.class)n+=item.quantity();
+            return n;
+        }
+        static void claim(CoopGeneratedRun r,int pickupSlot){
+            Hero[] h=r.party.heroes();Hero picker=h[pickupSlot];
+            check(Dungeon.depth==10&&!r.floor.locked&&!r.party.masteryUnlocked()&&masks(r)==1,"exact original single physical mask, no early unlock");
+            CoopEquipmentSmoke.act(r,picker,Kind.CHOOSE_SUBCLASS,(pickupSlot==0?HeroSubClass.BERSERKER:HeroSubClass.WARLOCK).ordinal()+1,0,false);
+            int at=findDrop(r,TengusMask.class);
+            moveFixture(r,picker,at);
+            Item real=null;for(Item item:r.floor.heaps.get(at).items)if(item.getClass()==TengusMask.class)real=item;
+            check(real!=null,"physical generated boss mask");
+            int handle=-1;
+            for(CoopWorldJournal.HeapView row:r.driver.journal().snapshot(pickupSlot).visibleHeaps)
+                if(row.cell==at&&row.image==real.image()){handle=row.itemHandle;check(row.pickupSlotMask==3,"both eligible pickup seats");}
+            check(handle>0,"actual mask projected even under other boss material");
+            CoopEquipmentSmoke.act(r,picker,Kind.PICKUP_ITEM,handle,0,true);
+            check(masks(r)==0&&r.party.masteryUnlocked()&&h[0].belongings.getItem(TengusMask.class)==null
+                    &&h[1].belongings.getItem(TengusMask.class)==null,"one physical mask consumed for team unlock, never duplicated");
+            CoopEquipmentSmoke.act(r,picker,Kind.PICKUP_ITEM,handle,0,false);
+        }
+        static void claimAndChoose(CoopGeneratedRun r,int pickupSlot){
+            claim(r,pickupSlot);
+            Hero[] h=r.party.heroes();
+            for(int seat=0;seat<2;seat++){
+                Hero owner=h[seat],mate=h[1-seat];
+                HeroSubClass want=owner.heroClass==HeroClass.WARRIOR?HeroSubClass.BERSERKER:
+                        owner.heroClass==HeroClass.DUELIST?HeroSubClass.CHAMPION:HeroSubClass.WARLOCK;
+                HeroSubClass wrong=want==HeroSubClass.WARLOCK?HeroSubClass.BERSERKER:HeroSubClass.WARLOCK;
+                CoopConsumableSmoke.waitDue(r,owner);
+                check(r.party.canChooseSubclass(owner,want)&&!r.party.canChooseSubclass(owner,wrong),"native class, own specialization");
+                CoopEquipmentSmoke.act(r,owner,Kind.CHOOSE_SUBCLASS,wrong.ordinal()+1,0,false);
+                CoopConsumableSmoke.waitDue(r,owner);
+                float start=Actor.absoluteTime()+owner.cooldown(),other=Actor.absoluteTime()+mate.cooldown();
+                long otherCount=mate.actionSpendCount();
+                HeroSubClass oldMate=mate.subClass;
+                CoopEquipmentSmoke.act(r,owner,Kind.CHOOSE_SUBCLASS,want.ordinal()+1,0,true);
+                check(owner.subClass==want&&mate.subClass==oldMate&&!r.party.canChooseSubclass(owner,want)
+                        &&mate.actionSpendCount()==otherCount&&Math.abs(Actor.absoluteTime()+mate.cooldown()-other)<.001f,"one choice, owner only");
+                check(r.driver.recovery(seat)!=null&&r.driver.recovery(seat).kind==Kind.CHOOSE_SUBCLASS
+                        &&Math.abs(Actor.absoluteTime()+owner.cooldown()-start-1)<.001f,"original one action recovery");
+                CoopEquipmentSmoke.act(r,owner,Kind.CHOOSE_SUBCLASS,want.ordinal()+1,0,false);
+                for(int viewer=0;viewer<2;viewer++){
+                    CoopWorldJournal.Frame f=r.driver.journal().snapshot(viewer);
+                    check(f.masteryUnlocked&&f.subclass.equals(h[viewer].subClass.name()),"private own native specialization");
+                    CoopNativeClient.validateFrame(new com.badlogic.gdx.utils.JsonReader().parse(CoopNativeProtocol.frame(f,true,-1)),viewer);
+                }
+                if(want==HeroSubClass.WARLOCK){
+                    Talent t=Talent.SOUL_EATER;
+                    while(owner.lvl<13)owner.earnExp(owner.maxExp(),null);
+                    check(owner.talentPointsAvailable(3)>0&&r.party.canUpgradeCoopTalent(owner,t.ordinal()+1,0),"genuine specialization unlocks native tier-three talents");
+                    CoopEquipmentSmoke.act(r,owner,Kind.UPGRADE_TALENT,t.ordinal()+1,0,true);
+                    check(owner.rawTalentPoints(t)==1&&mate.rawTalentPoints(t)==0,"native Warlock tier-three investment independent");
+                }
+                if(want==HeroSubClass.CHAMPION){
+                    Item secondary=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword();
+                    secondary.identify();
+                    check(secondary.collect(owner.belongings.backpack),"controlled native secondary weapon fixture");
+                    int secondaryHandle=CoopItemTransferSmoke.handle(r,owner,secondary);
+                    CoopEquipmentSmoke.act(r,owner,Kind.EQUIP_ITEM,secondaryHandle,CoopEquipment.SECONDARY,true);
+                    check(owner.belongings.secondWep()==secondary&&mate.belongings.secondWep()==null,"actual champion's second weapon only belongs to owner");
+                }
+                if(want==HeroSubClass.BERSERKER){
+                    // Actual native defense calculation accumulates rage. Isolate
+                    // its activation and ownership; no synthetic healing or HP rule.
+                    owner.defenseProc(new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat(),owner.HT*3);
+                    Berserk rage=owner.buff(Berserk.class);
+                    check(rage!=null&&rage.ragePower()>=1&&mate.buff(Berserk.class)==null,"native defense builds personal rage");
+                    CoopConsumableSmoke.waitDue(r,owner);
+                    check(r.party.canActivateBerserk(owner),"native shield and rage prerequisites");
+                    start=Actor.absoluteTime()+owner.cooldown();
+                    CoopEquipmentSmoke.act(r,owner,Kind.ACTIVATE_BERSERK,-1,0,true);
+                    check(rage.isBerserking()&&owner.shielding()>0&&mate.buff(Berserk.class)==null
+                            &&Math.abs(Actor.absoluteTime()+owner.cooldown()-start)<.001f,"real zero-time native berserk shield activation");
+                    CoopEquipmentSmoke.act(r,owner,Kind.ACTIVATE_BERSERK,-1,0,false);
+                }
+            }
+            System.out.println("PASS native D10 single physical mask unlock, both choices, one-turn recovery and stale/foreign choice rejected");
+        }
+        public static void prepareUnlocked(CoopGeneratedRun r){
+            CoopTenguSmoke.arrive(r);int bossId=CoopTenguSmoke.firstPhase(r);
+            CoopTenguSmoke.enterArena(r,bossId);CoopTenguSmoke.abilities(r);
+            CoopTenguSmoke.finish(r,false,run->claim(run,0));
+            CoopTransitionSmoke.clearThreats(r);
+        }
+        public static long tenguSeed(){return CoopTenguSmoke.seed();}
+        public static void main(String[] args)throws Exception{
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-mastery-"),"0.3.2fix1",1006);
+            String mode=args[0],file=args[1];
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(file));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    check(Dungeon.depth==11&&r.party.masteryUnlocked(),"single-mask entitlement persisted across native floor and JVM");
+                    for(Hero owner:r.party.heroes()){
+                        HeroSubClass expected=owner.heroClass==HeroClass.WARRIOR?HeroSubClass.BERSERKER:owner.heroClass==HeroClass.DUELIST?HeroSubClass.CHAMPION:HeroSubClass.WARLOCK;
+                        check(owner.subClass==expected&&!r.party.canChooseSubclass(owner,owner.subClass),"permanent individual choices restored");
+                        if(expected==HeroSubClass.WARLOCK)check(owner.rawTalentPoints(Talent.SOUL_EATER)==1,"actual tier-three talent survived reload");
+                        if(expected==HeroSubClass.CHAMPION)check(owner.belongings.secondWep()!=null,"actual secondary weapon survived reload");
+                        CoopEquipmentSmoke.act(r,owner,Kind.CHOOSE_SUBCLASS,owner.subClass.ordinal()+1,0,false);
+                    }
+                    System.out.println("PASS fresh-JVM original subclass and shared unlock checkpoint");
+                }return;
+            }
+            boolean rogue=mode.equals("rogue");
+            boolean reversed=mode.equals("tengu-reversed");
+            HeroClass first=rogue?HeroClass.DUELIST:reversed?HeroClass.MAGE:HeroClass.WARRIOR;
+            HeroClass second=reversed?HeroClass.WARRIOR:HeroClass.MAGE;
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(rogue?CoopRogueBossSmoke.seed():CoopTenguSmoke.seed(),first,second)){
+                Hero a=r.party.heroes()[0];
+                check(!r.party.canClaimMasteryMask(a,new TengusMask())&&!r.party.canChooseSubclass(a,HeroSubClass.BERSERKER),"fake early mask and arbitrary early choice rejected");
+                if(rogue){CoopRogueBossSmoke.enter(r,false);CoopRogueBossSmoke.awaitInvisibility(r);CoopRogueBossSmoke.abilities(r);CoopRogueBossSmoke.finish(r,false,true);}
+                else{CoopTenguSmoke.arrive(r);int id=CoopTenguSmoke.firstPhase(r);CoopTenguSmoke.enterArena(r,id);CoopTenguSmoke.abilities(r);CoopTenguSmoke.finish(r,false,true);}
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(file))){store.write(r.checkpoint());}
+            }
         }
     }
 }

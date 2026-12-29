@@ -22,6 +22,10 @@ import com.watabou.utils.Bundle;
 import java.util.Map;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Berserk;
+import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
+import com.shatteredpixel.shatteredpixeldungeon.items.TengusMask;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -116,6 +120,44 @@ public final class CoopParty implements AutoCloseable {
     }
 
     private final CoopResurrectionLedger ledger = new CoopResurrectionLedger();
+    private boolean masteryUnlocked;
+    public boolean masteryUnlocked(){return masteryUnlocked;}
+    // One material reward from the actual D10 boss unlocks independent
+    // specialization for both seats, including a member recalled later.
+    boolean canClaimMasteryMask(Hero h,Item mask){
+        return canTrade(h)&&Dungeon.depth==10&&Dungeon.branch==0&&!floor.locked&&!masteryUnlocked
+                &&ledger.defeatedAt(10,0)&&mask!=null&&mask.getClass()==TengusMask.class&&mask.quantity()==1;
+    }
+    boolean claimMasteryMask(Hero h,Item mask){
+        if(!Actor.isCurrentActor(h)||!canClaimMasteryMask(h,mask))return false;
+        Heap heap=floor.heaps.get(h.pos);
+        if(heap==null||heap.type!=Heap.Type.HEAP||!heap.items.contains(mask)||CoopItemAccess.selectedGroundItem(heap)!=mask)return false;
+        heap.remove(mask);itemAccess.invalidate(mask);
+        masteryUnlocked=true;
+        com.shatteredpixel.shatteredpixeldungeon.journal.Catalog.setSeen(TengusMask.class);
+        com.shatteredpixel.shatteredpixeldungeon.journal.Catalog.countUse(TengusMask.class);
+        com.shatteredpixel.shatteredpixeldungeon.Badges.validateMastery();
+        h.spendAndNext(mask.pickupDelay(h));
+        return true;
+    }
+    public static boolean portedSubclass(HeroSubClass subclass){
+        return subclass==HeroSubClass.WARLOCK||subclass==HeroSubClass.CHAMPION||subclass==HeroSubClass.BERSERKER;
+    }
+    public boolean canChooseSubclass(Hero h,HeroSubClass subclass){
+        if(!masteryUnlocked||!canTrade(h)||pendingRead(h)!=null||Dungeon.branch!=0
+                ||h.paralysed>0||WarCommander.protects(h)||h.subClass!=HeroSubClass.NONE||!portedSubclass(subclass))return false;
+        for(HeroSubClass own:h.heroClass.subClasses())if(own==subclass)return true;
+        return false;
+    }
+    private static final HeroSubClass[] NATIVE_SUBCLASSES=HeroSubClass.values();
+    public boolean canActivateBerserk(Hero h){
+        if(!canTrade(h)||pendingRead(h)!=null||h.paralysed>0||Dungeon.branch!=0||WarCommander.protects(h)
+                ||h.subClass!=HeroSubClass.BERSERKER)return false;
+        Berserk rage=h.buff(Berserk.class);
+        BrokenSeal.WarriorShield shield=h.buff(BrokenSeal.WarriorShield.class);
+        return rage!=null&&rage.usable()&&shield!=null&&shield.maxShield()>0;
+    }
+
     public CoopResurrectionLedger ledger() { return ledger; }
     private final CoopCombatStats combatStats = new CoopCombatStats(this);
     private final CoopItemAccess itemAccess = new CoopItemAccess();
@@ -330,6 +372,7 @@ public final class CoopParty implements AutoCloseable {
         if(active()!=this||Actor.processing())throw new IllegalStateException("Busy cooperative room");
         validateEndgame();
         Bundle b=new Bundle();b.put("generation",floorGeneration);b.put("inputs",inputs.checkpoint());
+        b.put("mastery_unlocked",masteryUnlocked);
         b.put("resource_budget",resourceBudgetVersion);b.put("strength_sources",sharedStrengthSources);
         b.put("amulet_holder",amuletHolder);b.put("won",won);b.put("victory_depth",victoryDepth);b.put("victory_time",victoryTime);
         if(ascending())b.put("ascent",ascent.checkpoint());
@@ -462,6 +505,8 @@ public final class CoopParty implements AutoCloseable {
             for(int id:b.getIntArray("visible"))p.visibleThreats.add(id);
             for(int id:b.getIntArray("close"))p.closeThreats.add(id);
             p.ledger.restoreCheckpoint(b.getBundle("ledger"));
+            p.masteryUnlocked=b.getBoolean("mastery_unlocked");
+            if(p.masteryUnlocked&&!p.ledger.defeatedAt(10,0))throw new IllegalArgumentException("Mastery without native boss receipt");
             p.combatStats.restoreCheckpoint(b.getBundle("combat"),visited);
             p.shopBook.restoreCheckpoint(b.getBundle("shops"),visited);
             Actor.restoreCoopClock(schedule);
@@ -949,6 +994,7 @@ public final class CoopParty implements AutoCloseable {
             case STRENGTHENING_MEAL: case AGGRESSIVE_BARRIER: case FOCUSED_MEAL: case LIQUID_AGILITY:
             case WEAPON_RECHARGING: case SATIATED_SPELLS: case ENLIGHTENING_MEAL:
             case SOUL_EATER: case SOUL_SIPHON: case NECROMANCERS_MINIONS:
+            case ENDLESS_RAGE: case ENRAGED_CATALYST:
                 return true;
             default: return false;
         }
@@ -975,6 +1021,8 @@ public final class CoopParty implements AutoCloseable {
                 &&CoopConsumables.canUse(this,h,kind,cell,quantity);
         if (!canTrade(h)||pendingRead(h)!=null) return false;
         if(kind==Kind.UPGRADE_TALENT)return canUpgradeCoopTalent(h,cell,quantity);
+        if(kind==Kind.CHOOSE_SUBCLASS)return quantity==0&&cell>0&&cell<=NATIVE_SUBCLASSES.length&&canChooseSubclass(h,NATIVE_SUBCLASSES[cell-1]);
+        if(kind==Kind.ACTIVATE_BERSERK)return cell==-1&&quantity==0&&canActivateBerserk(h);
         if(kind==Kind.SEARCH)return cell==-1&&quantity==0;
         if(kind==Kind.OPEN_CHEST){
             if(Dungeon.branch!=0||quantity!=0||cell<0||cell>=floor.length()||h.fieldOfView==null||!h.fieldOfView[cell]
@@ -1016,6 +1064,19 @@ public final class CoopParty implements AutoCloseable {
 
     public boolean executeUtility(Hero h, Kind kind, int cell, int quantity) {
         if (!Actor.isCurrentActor(h) || !canUtility(h, kind, cell, quantity)) return false;
+        if(kind==Kind.CHOOSE_SUBCLASS){
+            h.subClass=NATIVE_SUBCLASSES[cell-1];
+            Talent.initSubclassTalents(h);
+            h.ensureSubclassBuffs();
+            h.updateHT(true);
+            h.spend(Actor.TICK);
+            return true;
+        }
+        if(kind==Kind.ACTIVATE_BERSERK){
+            h.buff(Berserk.class).doAction();
+            h.spendFixedActionTime(0);
+            return true;
+        }
         if(kind==Kind.UPGRADE_TALENT){
             h.upgradeTalent(NATIVE_TALENTS[cell-1]);
             h.spendFixedActionTime(0);
@@ -1058,7 +1119,7 @@ public final class CoopParty implements AutoCloseable {
         if (!Actor.isCurrentActor(h)||!canTrade(h)||Dungeon.branch!=0)return false;
         Heap heap=floor.heaps.get(h.pos);
         if(heap==null||heap.type!=Heap.Type.HEAP||heap.peek()==null)return false;
-        Item item=heap.peek();
+        Item item=CoopItemAccess.selectedGroundItem(heap);
         if(supportedKey(item)||item.getClass()==Gold.class){
             if(item.quantity()<=0||item.getClass()==Gold.class&&(long)Dungeon.gold+item.quantity()>Integer.MAX_VALUE)return false;
             if(!item.doPickUp(h,h.pos))return false;

@@ -335,7 +335,7 @@ public enum HeroClass {
 		hero.quickSlots().setSlot(0, stones);
 
 		if (hero.belongings.armor != null){
-			hero.belongings.armor.affixSeal(new BrokenSeal());
+			hero.belongings.armor.affixSeal(new BrokenSeal(),hero);
 			Catalog.setSeen(BrokenSeal.class); //as it's not added to the inventory
 		}
 
@@ -462,7 +462,7 @@ public enum HeroClass {
 	private static void initRatking( Hero hero ) {
 		// warrior
 		if (hero.belongings.armor != null){
-			hero.belongings.armor.affixSeal(new BrokenSeal());
+			hero.belongings.armor.affixSeal(new BrokenSeal(),hero);
 		}
 		// mage
 		MagesStaff staff = new MagesStaff(new WandOfMagicMissile());

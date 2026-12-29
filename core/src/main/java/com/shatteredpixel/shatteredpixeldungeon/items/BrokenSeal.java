@@ -267,7 +267,7 @@ public class BrokenSeal extends Item {
 			else previous.detachSeal();
 			if (keepArmorGlyph) setGlyph(null);
 
-			armor.affixSeal(BrokenSeal.this);
+			armor.affixSeal(BrokenSeal.this,user);
 			GLog.p(Messages.get(BrokenSeal.class, "affix"));
 			user.sprite.operate(user.pos);
 			Sample.INSTANCE.play(Assets.Sounds.UNLOCK);
@@ -335,7 +335,7 @@ public class BrokenSeal extends Item {
 
 		@Override
 		public synchronized boolean act() {
-			if (Regeneration.regenOn() && shielding() < maxShield()) {
+			if (Regeneration.regenOn((Hero)target) && shielding() < maxShield()) {
 				partialShield += 1f / recoveryInterval();
 			}
 
