@@ -1434,11 +1434,15 @@ public class GameScene extends PixelScene {
 		if (level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleArenaLevel
 				&& !((com.shatteredpixel.shatteredpixeldungeon.levels.minigame.whale.WhaleArenaLevel) level).acceptRuntimeMob(mob)) return;
 		level.mobs.add( mob );
-		if (scene != null) {
-			scene.addMobSprite(mob);
-			Actor.add(mob);
-		}
-	}
+        if (scene != null) {
+            scene.addMobSprite(mob);
+            Actor.add(mob);
+        } else if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null) {
+            // The headless authority has no scene, but a runtime native
+            // monster must still be the very same registered actor.
+            Actor.add(mob);
+        }
+    }
 
 	public static void addSprite( Mob mob ) {
 		scene.addMobSprite( mob );
@@ -1466,11 +1470,15 @@ public class GameScene extends PixelScene {
 		level.mobs.add( mob );
 		//mobs added on partial turns wait until next full turn to act
 		delay = (float)Math.ceil(Actor.now() + delay) - Actor.now();
-		if (scene != null) {
-			scene.addMobSprite(mob);
-			Actor.addDelayed(mob, delay);
-			mob.spendToWhole();
-		}
+        if (scene != null) {
+            scene.addMobSprite(mob);
+            Actor.addDelayed(mob, delay);
+            mob.spendToWhole();
+        } else if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null
+                &&Actor.findById(mob.id())!=mob) {
+            Actor.addDelayed(mob,delay);
+            mob.spendToWhole();
+        }
 	}
 
 	public static void add( EmoIcon icon ) {

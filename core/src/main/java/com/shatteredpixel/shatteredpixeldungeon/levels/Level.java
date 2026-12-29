@@ -2388,8 +2388,9 @@ public abstract class Level implements Bundlable {
 			}
 
 			for (TalismanOfForesight.CharAwareness a : c.buffs(TalismanOfForesight.CharAwareness.class)){
-				Char ch = (Char) Actor.findById(a.charID);
-				if (ch == null || !ch.isAlive()) {
+				Actor detected=Actor.findById(a.charID);
+                Char ch=detected instanceof Char?(Char)detected:null;
+                if (ch == null || !ch.isAlive()) {
 					continue;
 				}
 				int p = ch.pos;

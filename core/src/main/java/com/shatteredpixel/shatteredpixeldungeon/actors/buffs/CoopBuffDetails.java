@@ -31,7 +31,7 @@ public final class CoopBuffDetails {
             Hunger.class,Burning.class,Poison.class,Ooze.class,Corrosion.class,Bleeding.class,
             Barrier.class,Healing.class,Barkskin.class,AdrenalineSurge.class,
             ArtifactRecharge.class,Berserk.class,PrismaticGuard.class,
-            CloakOfShadows.cloakStealth.class,TimekeepersHourglass.timeFreeze.class,TimekeepersHourglass.timeStasis.class));
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight.Foresight.class,CloakOfShadows.cloakStealth.class,TimekeepersHourglass.timeFreeze.class,TimekeepersHourglass.timeStasis.class));
     public static final class Row {
         public final int icon;
         public final String name, description, type, mode, metric;

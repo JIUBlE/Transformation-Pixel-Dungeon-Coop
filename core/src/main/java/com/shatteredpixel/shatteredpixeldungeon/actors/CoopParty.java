@@ -14,6 +14,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmberSeal;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
@@ -1164,6 +1165,10 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.INTERACT_BOSS)return Dungeon.branch==0 && quantity==0
                 && floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel
                 && ((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel)floor).canCoopTrigger(h,cell);
+        if(kind==Kind.SCRY_TALISMAN){
+            Item item=quickSlotItem(h,cell);
+            return item!=null&&item.getClass()==TalismanOfForesight.class&&((TalismanOfForesight)item).canScryForCoop(h,quantity);
+        }
         if(kind==Kind.CAST_CHAINS){
             Item item=quickSlotItem(h,cell);
             return item!=null&&item.getClass()==EtherealChains.class&&((EtherealChains)item).canCastForCoop(h,quantity);
@@ -1256,6 +1261,11 @@ public final class CoopParty implements AutoCloseable {
             if(!((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel)floor).coopTrigger(h,cell))return false;
             h.spendFixedActionTime(0);
             return true;
+        }
+        if(kind==Kind.SCRY_TALISMAN){
+            Item item=quickSlotItem(h,cell);
+            if(item==null||item.getClass()!=TalismanOfForesight.class||!((TalismanOfForesight)item).scryForCoop(h,quantity))return false;
+            itemAccess.invalidate(item);return true;
         }
         if(kind==Kind.CAST_CHAINS){
             Item item=quickSlotItem(h,cell);

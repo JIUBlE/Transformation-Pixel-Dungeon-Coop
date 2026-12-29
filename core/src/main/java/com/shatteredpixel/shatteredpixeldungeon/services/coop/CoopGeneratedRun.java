@@ -71,6 +71,11 @@ public final class CoopGeneratedRun implements AutoCloseable {
     public Bundle checkpoint(){
         if(failed||party!=CoopParty.active()||floor!=Dungeon.level||Dungeon.branch!=0||Actor.processing())
             throw new IllegalStateException("Unsafe checkpoint boundary");
+        // Never replace the last valid room with a checkpoint containing
+        // unscheduled runtime mobs (a native scene/actor boundary violation).
+        for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:floor.mobs)
+            if(Actor.findById(mob.id())!=mob)
+                throw new IllegalStateException("Unregistered floor mob at checkpoint: "+mob.getClass().getSimpleName()+"#"+mob.id());
         long random=Random.coopBaseState();
         try {
         Bundle root=new Bundle();root.put("format",1);root.put("rng",random);root.put("game",Dungeon.coopGameBundle());

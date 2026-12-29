@@ -219,6 +219,27 @@ public final class CoopGraphicalJourneySmoke {
             }
             return best;
         }
+        // Ordinary melee encounters: advance a healthy front player when
+        // an occupied one-tile corridor prevents the rear player's attack.
+        // Return src to hold the rendezvous instead of oscillating backward.
+        int combatCorridorStep(JsonValue frame,int foe,int mate,boolean ownHealthy,boolean mateHealthy){
+            int separation=dist(src,mate,w);
+            if(!ownHealthy||!mateHealthy||separation<=1)return -1;
+            int ownRange=dist(src,foe,w),mateRange=dist(mate,foe,w);
+            if(ownRange<mateRange){
+                int approach=adjacent(foe);
+                if(separation<=2&&approach>=0&&approach!=src&&!blockedByHeap(frame,approach))return approach;
+                // Only hold forward if the other seat has a disclosed legal
+                // path toward this square; otherwise normal regroup applies.
+                int mateSlot=hero(frame,0).getInt("cell")==mate?0:1;
+                Routes rear=new Routes(frame,mateSlot,Collections.emptySet(),false);
+                if(separation>=3&&rear.adjacent(src)>=0)return src;
+            }else if(ownRange>mateRange){
+                int regroup=adjacent(mate);
+                if(regroup>=0&&regroup!=src&&!blockedByHeap(frame,regroup))return regroup;
+            }
+            return -1;
+        }
         boolean holdRetreatLane(int foe,int mate,boolean wounded){
             return wounded&&dist(mate,foe,w)==1&&dist(src,mate,w)==2&&dist(src,foe,w)>1;
         }
@@ -554,6 +575,26 @@ public final class CoopGraphicalJourneySmoke {
         corridorFrame.get("terrain").get(6*w+6).set((long)Terrain.WALL,null);
         corridorFrame.get("terrain").get(4*w+5).set((long)Terrain.WALL,null);
         System.out.println("PASS nearby ranged firing angle and wounded ally retreat lane");
+        // Exact healthy single-width corridor pattern that stalled D3:
+        // the front oscillated between distances one and two from its mate
+        // because neither seat could lead past the blocked attack route.
+        int[] lane=new int[w*h];Arrays.fill(lane,Terrain.WALL);
+        int trailing=5*w+2,leading=5*w+4,target=5*w+8;
+        for(int x=2;x<=8;x++)lane[5*w+x]=Terrain.EMPTY;
+        JsonValue laneFrame=new com.badlogic.gdx.utils.JsonReader().parse("{width:"+w+",height:"+h+",terrain:"+Arrays.toString(lane)
+                +",hazards:[],heaps:[],entities:[{slot:0,cell:"+trailing+",life:ACTIVE},{slot:1,cell:"+leading
+                +",life:ACTIVE},{slot:-1,cell:"+target+",life:ACTIVE,hp:10,hostile:true,type:Rat}],personalFov:"
+                +(char)34+new String(fov)+(char)34+"}");
+        Routes lead=new Routes(laneFrame,1,Collections.emptySet(),false);
+        check(lead.combatCorridorStep(laneFrame,target,trailing,true,true)==leading+1,"healthy front advances instead of reversing");
+        check(lead.combatCorridorStep(laneFrame,target,trailing,false,true)<0,"wounded front may regroup rather than lead");
+        laneFrame.get("entities").get(1).get("cell").set((long)(leading+1),null);
+        Routes tail=new Routes(laneFrame,0,Collections.emptySet(),false);
+        check(tail.combatCorridorStep(laneFrame,target,leading+1,true,true)==trailing+1,"rear follows the open corridor");
+        Routes hold=new Routes(laneFrame,1,Collections.emptySet(),false);
+        check(hold.combatCorridorStep(laneFrame,target,trailing,true,true)==leading+1,"front holds while rear closes separation");
+        System.out.println("PASS ordinary corridor combat: healthy front advances, rear catches up, bounded rendezvous without oscillation");
+
         // A wounded hero on the far side of the boss must not be pinned
         // by a formation rule. Make retreat increase separation from mate
         // from two to three tiles, then disclose a second hostile there.
@@ -1371,6 +1412,12 @@ public final class CoopGraphicalJourneySmoke {
                                 &&(support<0||dist(support,other,w)==1&&dist(support,cell,w)>1)){waitTurn(s,f);return;}
                         if(support>=0&&support!=pos){move(s,f,support);return;}
                     }
+                    if(destination>=6&&!bossFloor&&!mateLost&&"ACTIVE".equals(mate.getString("life"))){
+                        int advance=route.combatCorridorStep(f,cell,other,me.getInt("hp")*2>=me.getInt("maxHp"),
+                                mate.getInt("hp")*2>=mate.getInt("maxHp"));
+                        if(advance==pos){waitTurn(s,f);return;}
+                        if(advance>=0){move(s,f,advance);return;}
+                    }
                     int next=route.adjacent(cell);
                     if(next>=0&&next!=pos&&dist(pos,other,w)<=(destination>=6?1:4)){move(s,f,next);return;}
                     // A two-tile separation needs regrouping too. Previously
@@ -1390,6 +1437,14 @@ public final class CoopGraphicalJourneySmoke {
                     // Let mobile opponents approach rather than blindly
                     // repeatedly attacking beyond native melee reach.
                     waitTurn(s,f);return;
+                }
+                if(destination>=6&&!bossFloor&&!mateLost&&"COMBAT".equals(f.getString("mode"))
+                        &&"ACTIVE".equals(mate.getString("life"))&&dist(pos,other,w)>1
+                        &&me.getInt("hp")*2>=me.getInt("maxHp")){
+                    // No personal target. Follow the visible teammate, never
+                    // a hidden enemy; the front can keep advancing when clear.
+                    int regroup=route.adjacent(other);
+                    if(regroup>=0&&regroup!=pos&&!route.blockedByHeap(f,regroup)){move(s,f,regroup);return;}
                 }
                 if(floorDepth==10&&destination>=11){
                     // Visible corpse interaction is the native alternate prison

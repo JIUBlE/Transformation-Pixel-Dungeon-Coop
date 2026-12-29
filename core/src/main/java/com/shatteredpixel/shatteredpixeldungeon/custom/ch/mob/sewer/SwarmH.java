@@ -109,7 +109,7 @@ public class SwarmH extends MobHard {
                     Dungeon.level.occupyCell(clone);
 
                     GameScene.add(clone, SPLIT_DELAY);
-                    Actor.addDelayed(new Pushing(clone, pos, clone.pos), -1);
+                    if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null)Actor.addDelayed(new Pushing(clone,pos,clone.pos),-1);
 
                     HP -= clone.HP;
                 }

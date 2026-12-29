@@ -380,6 +380,14 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue quick=item.get("quickSlot");
             if(quick==null||!quick.isLong()||quick.asLong()< -1||quick.asLong()>=6||quick.asInt()>=0&&!quickSlots.add(quick.asInt()))
                 throw new IllegalArgumentException("owner quickslot projection");
+            JsonValue tc=item.get("talismanCharge"),tr=item.get("talismanRange"),ts=item.get("talismanScryAllowed");
+            if(tc==null||!tc.isLong()||tr==null||!tr.isLong()||ts==null||!ts.isBoolean()
+                    ||tc.asLong() < -1||tc.asLong()>100
+                    ||tc.asLong()==-1&&(tr.asLong()!=-1||ts.asBoolean())
+                    ||tc.asLong()>=0&&(tr.asLong()!=Math.min(tc.asLong(),5L+2L*item.getInt("displayedLevel"))
+                        ||tr.asLong()<0||tr.asLong()>25||!"TalismanOfForesight".equals(item.getString("knownType",""))||!item.getBoolean("curseKnown"))
+                    ||ts.asBoolean()&&(tc.asLong()<5||!item.getBoolean("equipped")||item.getBoolean("cursed")))
+                throw new IllegalArgumentException("invalid private talisman projection");
             JsonValue cc=item.get("chainsCharge"),cs=item.get("chainsSoftCap"),ca=item.get("chainsCastAllowed");
             if(cc==null||!cc.isLong()||cs==null||!cs.isLong()||ca==null||!ca.isBoolean()
                     ||cc.asLong() < -1||cc.asLong()>Integer.MAX_VALUE

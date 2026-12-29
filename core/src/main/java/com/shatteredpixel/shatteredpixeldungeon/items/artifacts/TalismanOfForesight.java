@@ -26,6 +26,9 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
@@ -102,9 +105,10 @@ public class TalismanOfForesight extends Artifact {
 	
 	@Override
 	public void charge(Hero target, float amount) {
-		if (cursed || target.buff(MagicImmune.class) != null) return;
+		if (target==null||!Float.isFinite(amount)||amount<=0||cursed||target.buff(MagicImmune.class)!=null
+                ||(CoopParty.active()!=null&&!coopOwner(target))) return;
 		if (charge < chargeCap){
-			partialCharge += 2*amount;
+			partialCharge = Math.min(chargeCap-charge,partialCharge+2*amount);
 			while (partialCharge >= 1f){
 				charge++;
 				partialCharge--;
@@ -138,113 +142,142 @@ public class TalismanOfForesight extends Artifact {
 		return Math.min(5 + 2*level(), charge);
 	}
 
-	public CellSelector.Listener scry = new CellSelector.Listener(){
+    private boolean coopOwner(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&!party.incapacitated(owner)&&owner.isAlive()
+                &&party.ownerOf(this)==owner&&isEquipped(owner)&&!owner.belongings.lostInventory()
+                &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot();
+    }
+    public int coopCharge(){return charge;}
+    public int coopRange(){return (int)maxDist();}
+    public boolean coopScryAllowed(Hero owner){
+        return coopOwner(owner)&&isIdentified()&&!cursed&&charge>=5
+                &&owner.buff(MagicImmune.class)==null&&!WarCommander.protects(owner);
+    }
 
-		@Override
-		public void onSelect(Integer target) {
-			if (target != null && target != curUser.pos){
-
-				float dist = Dungeon.level.trueDistance(curUser.pos, target);
-
-				if (dist > maxDist() || dist < 5){
-					float limit = Math.min(maxDist(), Math.max(5, dist));
-					Ballistica trajectory = new Ballistica(curUser.pos, target, Ballistica.WONT_STOP);
-					for (int cell : trajectory.path){
-						float distance = Dungeon.level.trueDistance(curUser.pos, cell);
-						if (distance > limit) break;
-						target = cell;
-						dist = distance;
-					}
-				}
-				if (dist == 0) return;
-
-				// The cone starts at 160 degrees and narrows by 5% per tile.
-				float angle = Math.round(160*(float)Math.pow(0.95, dist));
-				ConeAOE cone = new ConeAOE(new Ballistica(curUser.pos, target, Ballistica.STOP_TARGET), angle);
-
-				int chargeCost = (int)Math.ceil(dist);
-				int discoveredTiles = 0;
-				int earnedExp = 0;
-				boolean noticed = false;
-				for (int cell : cone.cells){
-					GameScene.effectOverFog(GameScene.checkedCell( cell, curUser.pos ));
-					if (Dungeon.level.discoverable[cell] && !(Dungeon.level.mapped[cell] || Dungeon.level.visited[cell])){
-						Dungeon.level.mapped[cell] = true;
-						discoveredTiles++;
-					}
-
-					boolean hiddenTrap = Dungeon.level.hiddenTrapAt(cell);
-					if (Dungeon.level.secret[cell] || hiddenTrap) {
-						int oldValue = Dungeon.level.map[cell];
-						GameScene.discoverTile(cell, oldValue);
-						Dungeon.level.discover( cell );
-						ScrollOfMagicMapping.discover(cell);
-						noticed = true;
-
-						if (hiddenTrap || oldValue == Terrain.SECRET_TRAP){
-							earnedExp += Dungeon.level.traps.get(cell) instanceof TenguDartTrap ? 2 : 5;
-						} else if (oldValue == Terrain.SECRET_DOOR){
-							earnedExp += 100;
-						}
-					}
-
-					Char ch = Actor.findChar(cell);
-					if (ch != null
-							&& (ch.alignment != Char.Alignment.NEUTRAL || ch instanceof Mimic)
-							&& ch.alignment != curUser.alignment){
-						Buff.append(curUser, CharAwareness.class, 5 + 2*level()).charID = ch.id();
-
-						artifactProc(ch, visiblyUpgraded(), chargeCost);
-
-						if (!curUser.fieldOfView[ch.pos] && ch.buff(CharDetectTracker.class) == null){
-							earnedExp += 20;
-							Buff.affect(ch, CharDetectTracker.class);
-						}
-					}
-
-					Heap h = Dungeon.level.heaps.get(cell);
-					if (h != null){
-						Buff.append(curUser, HeapAwareness.class, 5 + 2*level()).pos = h.pos;
-
-						if (!h.seen){
-							earnedExp += 10;
-						}
-					}
-
-				}
-
-				exp += earnedExp + Math.min(discoveredTiles, (int)(2*dist));
-				int upgradeExp = 50 + 50*level();
-				if (exp >= upgradeExp && level() < levelCap) {
-					exp -= upgradeExp;
-					upgrade();
-					Catalog.countUse(TalismanOfForesight.class);
-					GLog.p( Messages.get(TalismanOfForesight.class, "levelup") );
-				}
-				charge -= chargeCost;
-				Invisibility.dispel(curUser);
-				Talent.onArtifactUsed(Dungeon.hero);
-				updateQuickslot();
-				Dungeon.observe();
-				Dungeon.hero.checkVisibleMobs();
-				GameScene.updateFog();
-
-				curUser.sprite.zap(target);
-				curUser.spendAndNext(Actor.TICK);
-				Sample.INSTANCE.play(Assets.Sounds.SCAN);
-				if (noticed) Sample.INSTANCE.play(Assets.Sounds.SECRET);
-
-			}
-
-		}
-
-		@Override
-		public String prompt() {
-			return Messages.get(TalismanOfForesight.class, "prompt");
-		}
-	};
+    // The same native ray, distance clamp, cone, discoveries and progression
+    // drive both the original selector and the authority (which has no sprite).
+    private static final class Scan {
+        final int target,cost;
+        final float distance;
+        final ConeAOE cone;
+        Scan(int target,float distance,ConeAOE cone){
+            this.target=target;this.distance=distance;this.cone=cone;cost=(int)Math.ceil(distance);
+        }
+    }
+    private Scan plan(Hero owner,int cell){
+        Level floor=Dungeon.level;
+        if(owner==null||floor==null||cell<0||cell>=floor.length()||cell==owner.pos||charge<5)return null;
+        int target=cell;
+        float dist=floor.trueDistance(owner.pos,target);
+        if(dist>maxDist()||dist<5){
+            float limit=Math.min(maxDist(),Math.max(5,dist));
+            Ballistica trajectory=new Ballistica(owner.pos,target,Ballistica.WONT_STOP);
+            for(int at:trajectory.path){
+                float distance=floor.trueDistance(owner.pos,at);
+                if(distance>limit)break;
+                target=at;dist=distance;
+            }
+        }
+        if(dist<=0||Math.ceil(dist)>charge)return null;
+        float angle=Math.round(160*(float)Math.pow(0.95,dist));
+        return new Scan(target,dist,new ConeAOE(new Ballistica(owner.pos,target,Ballistica.STOP_TARGET),angle));
+    }
+    public boolean canScryForCoop(Hero owner,int cell){
+        return coopScryAllowed(owner)&&Dungeon.branch==0&&Dungeon.level.insideMap(cell)&&plan(owner,cell)!=null;
+    }
+    public boolean scryForCoop(Hero owner,int cell){
+        if(owner==null||owner.sprite!=null||!Actor.isCurrentActor(owner)||!canScryForCoop(owner,cell))return false;
+        Scan scan=plan(owner,cell);
+        return scan!=null&&applyScan(owner,scan,true);
+    }
+    private boolean applyScan(Hero owner,Scan scan,boolean cooperative){
+        Level floor=Dungeon.level;
+        CoopParty party=cooperative?CoopParty.active():null;
+        int discoveredTiles=0,earnedExp=0;
+        boolean noticed=false;
+        for(int cell:scan.cone.cells){
+            if(!cooperative)GameScene.effectOverFog(GameScene.checkedCell(cell,owner.pos));
+            if(floor.discoverable[cell]&&!(floor.mapped[cell]||floor.visited[cell])){
+                floor.mapped[cell]=true;discoveredTiles++;
+            }
+            boolean hiddenTrap=floor.hiddenTrapAt(cell);
+            boolean discoveredSecret=floor.secret[cell]||hiddenTrap;
+            if(discoveredSecret){
+                int oldValue=floor.map[cell];
+                if(!cooperative)GameScene.discoverTile(cell,oldValue);
+                floor.discover(cell);
+                if(!cooperative)ScrollOfMagicMapping.discover(cell);
+                noticed=true;
+                if(hiddenTrap||oldValue==Terrain.SECRET_TRAP)
+                    earnedExp+=floor.traps.get(cell) instanceof TenguDartTrap?2:5;
+                else if(oldValue==Terrain.SECRET_DOOR)earnedExp+=100;
+            }
+            if(cooperative){
+                // Previously visited terrain may still contain an undisclosed
+                // secret that this paid scan has now explicitly uncovered.
+                if((floor.visited[cell]||floor.discoverable[cell])&&discoveredSecret)
+                    floor.mapped[cell]=true;
+                if(floor.mapped[cell])party.noteCoopMappedCell(owner,cell);
+            }
+            Char ch=Actor.findChar(cell);
+            if(ch!=null&&(ch.alignment!=Char.Alignment.NEUTRAL||ch instanceof Mimic)
+                    &&ch.alignment!=owner.alignment&&(!cooperative||!party.contains(ch)&&!WarCommander.protects(ch))){
+                Buff.append(owner,CharAwareness.class,5+2*level()).charID=ch.id();
+                artifactProc(owner,ch,visiblyUpgraded(),scan.cost);
+                if(!owner.fieldOfView[ch.pos]&&ch.buff(CharDetectTracker.class)==null){
+                    earnedExp+=20;Buff.affect(ch,CharDetectTracker.class);
+                }
+            }
+            Heap h=floor.heaps.get(cell);
+            if(h!=null){
+                Buff.append(owner,HeapAwareness.class,5+2*level()).pos=h.pos;
+                if(!h.seen)earnedExp+=10;
+            }
+        }
+        exp+=earnedExp+Math.min(discoveredTiles,(int)(2*scan.distance));
+        int upgradeExp=50+50*level();
+        if(exp>=upgradeExp&&level()<levelCap){
+            exp-=upgradeExp;upgrade();Catalog.countUse(TalismanOfForesight.class);
+            GLog.p(Messages.get(TalismanOfForesight.class,"levelup"));
+        }
+        charge-=scan.cost;
+        if(cooperative){
+            Invisibility.dispelForActor(owner);
+            party.recordCoopConeTrace(owner,scan.cone,0xFFB6E3A4);
+        }else Invisibility.dispel(owner);
+        Talent.onArtifactUsed(owner);
+        updateQuickslot();
+        if(!cooperative){
+            Dungeon.observe();owner.checkVisibleMobs();GameScene.updateFog();
+            owner.sprite.zap(scan.target);
+        }
+        owner.spendAndNext(Actor.TICK);
+        if(!cooperative){
+            Sample.INSTANCE.play(Assets.Sounds.SCAN);
+            if(noticed)Sample.INSTANCE.play(Assets.Sounds.SECRET);
+        }
+        return true;
+    }
+    public CellSelector.Listener scry=new CellSelector.Listener(){
+        @Override public void onSelect(Integer target){
+            if(target==null)return;
+            Scan scan=plan(curUser,target);
+            if(scan!=null)applyScan(curUser,scan,false);
+        }
+        @Override public String prompt(){return Messages.get(TalismanOfForesight.class,"prompt");}
+    };
 
 	public static class CharDetectTracker extends Buff { }
+
+    private transient Bundle coopPassiveState;
+    @Override
+    public void activate(Char ch){
+        if(coopPassiveState==null){super.activate(ch);return;}
+        passiveBuff=passiveBuff();
+        if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore talisman passive");
+        passiveBuff.restoreFromBundle(coopPassiveState);coopPassiveState=null;
+    }
 
 	private static final String WARN = "warn";
 	
@@ -252,12 +285,16 @@ public class TalismanOfForesight extends Artifact {
 	public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
 		bundle.put(WARN, warn);
+        if(CoopParty.active()!=null&&passiveBuff!=null){
+            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
+        }
 	}
 	
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
 		warn = bundle.getBoolean(WARN);
+        coopPassiveState=bundle.contains("coop_passive")?bundle.getBundle("coop_passive"):null;
 	}
 	
 	private boolean warn = false;
@@ -271,7 +308,7 @@ public class TalismanOfForesight extends Artifact {
 			if (charge < chargeCap
 					&& !cursed
 					&& target.buff(MagicImmune.class) == null
-					&& Regeneration.regenOn()) {
+					&& target instanceof Hero&&Regeneration.regenOn((Hero)target)) {
 				// Fully charges in about 1500 turns at +0 and 750 turns at +10.
 				float chargeGain = 0.067f + level()*0.0067f;
 				chargeGain *= RingOfEnergy.continuousArtifactChargeMultiplier(target);
@@ -318,7 +355,8 @@ public class TalismanOfForesight extends Artifact {
 			for (int y = ay; y <= by; y++) {
 				for (int x = ax, p = ax + y * Dungeon.level.width(); x <= bx; x++, p++) {
 
-					if (Dungeon.level.heroFOV[p]
+					if ((CoopParty.active()!=null&&target instanceof Hero&&CoopParty.active().contains(target)
+                            ?target.fieldOfView[p]:Dungeon.level.heroFOV[p])
 							&& (Dungeon.level.secret[p] || Dungeon.level.hiddenTrapAt(p))
 							&& Dungeon.level.map[p] != Terrain.SECRET_DOOR) {
 						if (Dungeon.level.traps.get(p) != null && Dungeon.level.traps.get(p).canBeSearched) {
@@ -344,8 +382,9 @@ public class TalismanOfForesight extends Artifact {
 		}
 
 		public void charge(int boost){
-			if (!cursed && target.buff(MagicImmune.class) == null) {
-				charge = Math.min((charge + boost), chargeCap);
+			if (boost>0&&!cursed&&target.buff(MagicImmune.class)==null
+                    &&(CoopParty.active()==null||target instanceof Hero&&coopOwner((Hero)target))) {
+                charge = Math.min(chargeCap,charge+Math.min(boost,chargeCap));
 				updateQuickslot();
 			}
 		}

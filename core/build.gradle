@@ -133,6 +133,22 @@ tasks.register('runCoopChainsNetworkSmoke') {
     }
 }
 
+tasks.register('runCoopTalismanNetworkSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopTalismanNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
+    }
+}
+
 tasks.register('runCoopCapeNetworkSmoke') {
     group = 'verification'
     dependsOn testClasses
@@ -435,6 +451,16 @@ tasks.register('runCoopCoreSmoke') {
                 run('CoopEquipmentSmoke',[slot,'brawl-read',brawlDir.absolutePath])
             } finally {delete brawlDir}
             run('CoopFirstShopSmoke',['123456789','-1','sandbag',slot])
+            def runtimeMobDir=java.nio.file.Files.createTempDirectory('tpd-coop-runtime-mob-').toFile()
+            try {
+                run('CoopRuntimeMobSmoke',[slot,'write',runtimeMobDir.absolutePath])
+                run('CoopRuntimeMobSmoke',[slot,'read',runtimeMobDir.absolutePath])
+            } finally {delete runtimeMobDir}
+            def talismanDir=java.nio.file.Files.createTempDirectory('tpd-coop-talisman-').toFile()
+            try {
+                run('CoopTalismanSmoke',[slot,'write',talismanDir.absolutePath])
+                run('CoopTalismanSmoke',[slot,'read',talismanDir.absolutePath])
+            } finally {delete talismanDir}
             def chainsDir=java.nio.file.Files.createTempDirectory('tpd-coop-chains-').toFile()
             try {
                 run('CoopChainsSmoke',[slot,'write',chainsDir.absolutePath])

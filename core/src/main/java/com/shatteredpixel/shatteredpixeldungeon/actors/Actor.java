@@ -301,8 +301,14 @@ public abstract class Actor implements Bundlable {
     /** Fail closed rather than silently granting turns or dropping a persisted native effect. */
     public static void validateCoopSchedule(Bundle saved) {
         Bundle expected=saved.getBundle("actors");
-        if(expected.getKeys().size()!=all.size())
-            throw new IllegalStateException("Restored actor count differs: "+all.size()+" / "+expected.getKeys().size());
+        if(expected.getKeys().size()!=all.size()){
+            java.util.ArrayList<String> extra=new java.util.ArrayList<>(),missing=new java.util.ArrayList<>();
+            for(Actor actor:all)if(!expected.contains(Integer.toString(actor.id())))extra.add(actor.getClass().getSimpleName()+"#"+actor.id());
+            for(String key:expected.getKeys())if(findById(Integer.parseInt(key))==null)
+                missing.add(expected.getBundle(key).getString("class")+"#"+key);
+            throw new IllegalStateException("Restored actor count differs: "+all.size()+" / "+expected.getKeys().size()
+                    +" extra="+extra+" missing="+missing);
+        }
         for(Actor a:all){
             Bundle e=expected.getBundle(Integer.toString(a.id()));
             if(e.isNull()||!a.getClass().getName().equals(e.getString("class"))||Float.compare(a.time,e.getFloat("time"))!=0)
