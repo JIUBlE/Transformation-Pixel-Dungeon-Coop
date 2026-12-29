@@ -331,7 +331,7 @@ public final class CoopConsumableSmoke {
         int left=scroll.quantity();
         check(left>=2,"same-stack fixture");
         transmute(r,reader,scroll,scroll);
-        check(scroll.quantity()==left-2&&reader.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis.class)!=null,
+        check(scroll.quantity()==left-2&&reader.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfUpTier.class)!=null,
                 "same stack: exactly one read unit and one transformed unit");
         check(other.quantity()==otherBefore,"partner's original potion untouched throughout");
         for(int slot=0;slot<2;slot++)com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(
