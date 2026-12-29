@@ -36,33 +36,32 @@ jobs:
           java-version: '17'
       - name: Repeat actual Ninja armor and owner/peer kills without running unrelated classes
         run: |
-          cat > "$RUNNER_TEMP/tpd-crown-check.gradle" <<'EOF'
-          gradle.projectsEvaluated {
-              def core = gradle.rootProject.project(':core')
-              core.tasks.register('runCoopOneSwordRegressionSmoke') {
+          # Register a test-only task in this disposable CI checkout.
+          cat >> core/build.gradle <<'EOF'
+
+          tasks.register('runCoopOneSwordRegressionSmoke') {
                   group = 'verification'
-                  dependsOn core.tasks.named('testClasses')
+                  dependsOn testClasses, configurations.testRuntimeClasspath
                   doLast {
                       ['0','1'].each { slot ->
                           (1..4).each { repeat ->
-                              core.javaexec {
-                                  classpath = core.sourceSets.test.runtimeClasspath
+                              javaexec {
+                                  classpath = sourceSets.test.runtimeClasspath
                                   mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$CoopNinjaSmoke'
-                                  workingDir = core.rootProject.projectDir
+                                  workingDir = rootProject.projectDir
                                   args slot, 'armor', '_'
                                   systemProperty 'file.encoding','UTF-8'
                               }
                           }
-                          core.javaexec {
-                              classpath = core.sourceSets.test.runtimeClasspath
+                          javaexec {
+                              classpath = sourceSets.test.runtimeClasspath
                               mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$CoopNinjaNetworkSmoke'
-                              workingDir = core.rootProject.projectDir
+                              workingDir = rootProject.projectDir
                               args slot
                               systemProperty 'file.encoding','UTF-8'
                           }
                       }
                   }
-              }
           }
           EOF
-          bash ./gradlew -I "$RUNNER_TEMP/tpd-crown-check.gradle" :core:runCoopOneSwordRegressionSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+          bash ./gradlew :core:runCoopOneSwordRegressionSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
