@@ -167,6 +167,10 @@ public final class CoopNativeNetworkSmoke {
             long badSeq=active.client.submit(Kind.DROP_ITEM,foreignHandle,1);
             final Remote act=active;
             await(()->act.ack(badSeq,true)&&act.rejected(badSeq),a,b);
+            long foreignQuick=active.client.submit(Kind.SET_QUICK_SLOT,foreignHandle,5);
+            await(()->act.ack(foreignQuick,true)&&act.rejected(foreignQuick),a,b);
+            long invalidIndex=active.client.submit(Kind.SET_QUICK_SLOT,-1,6);
+            await(()->act.ack(invalidIndex,false),a,b);
 
             // Wait on the second hero only until P1 is the actual due actor.
             for(int tries=0;a.f().getInt("dueSlot")!=0&&tries<12;tries++){
@@ -182,6 +186,24 @@ public final class CoopNativeNetworkSmoke {
             for(JsonValue item:a.f().get("inventory"))if("PotionOfStrength".equals(item.getString("knownType","")))p=item;
             check(p!=null&&p.getInt("quantity")==2,"real consumable fixture projected");
             int sourceId=p.getInt("handle"),heroId=player(a.f(),0).getInt("id");
+            float beforeQuick=a.f().getFloat("decisionTime"),beforeNext=player(a.f(),0).getFloat("nextTime");
+            int beforeCell=player(a.f(),0).getInt("cell");
+            long quickRev=a.f().getLong("revision"),quickSeq=a.client.submit(Kind.SET_QUICK_SLOT,sourceId,5);
+            await(()->aa.event(heroId,"SET_QUICK_SLOT",quickRev)!=null&&bb.event(heroId,"SET_QUICK_SLOT",quickRev)!=null,a,b);
+            check(a.f().getFloat("time")==beforeQuick&&player(a.f(),0).getFloat("nextTime")==beforeNext
+                    &&player(a.f(),0).getInt("cell")==beforeCell,"quickslot assignment is zero native time: decision "+beforeQuick+" committed "+a.f().getFloat("time")+" next "+beforeNext+" -> "+player(a.f(),0).getFloat("nextTime"));
+            boolean assigned=false;
+            for(JsonValue item:a.f().get("inventory"))if(item.getInt("handle")==sourceId)assigned=item.getInt("quickSlot")==5;
+            check(assigned,"owner inventory reflects assigned slot");
+            for(JsonValue item:b.f().get("inventory"))check(item.getInt("handle")!=sourceId,"quickslot never discloses foreign item");
+            check(aa.event(heroId,"SET_QUICK_SLOT",quickRev).getLong("inputSequence")==quickSeq
+                    &&bb.event(heroId,"SET_QUICK_SLOT",quickRev).getInt("targetId")==-1,"quickslot private sequence and target");
+            await(()->stable(aa,bb)&&aa.f().getInt("dueSlot")==0,a,b);
+            long clearRev=a.f().getLong("revision"),clearSeq=a.client.submit(Kind.SET_QUICK_SLOT,-1,5);
+            await(()->aa.event(heroId,"SET_QUICK_SLOT",clearRev)!=null&&bb.event(heroId,"SET_QUICK_SLOT",clearRev)!=null,a,b);
+            for(JsonValue item:a.f().get("inventory"))check(item.getInt("quickSlot")!=5,"owner clear slot committed");
+            check(aa.event(heroId,"SET_QUICK_SLOT",clearRev).getLong("inputSequence")==clearSeq,"clear receipt");
+            await(()->stable(aa,bb)&&aa.f().getInt("dueSlot")==0,a,b);
             long r0=a.f().getLong("revision");
             long consume=a.client.submit(Kind.DRINK_POTION,sourceId,0);
             await(()->aa.event(heroId,"DRINK_POTION",r0)!=null&&bb.event(heroId,"DRINK_POTION",r0)!=null,a,b);
@@ -250,7 +272,7 @@ public final class CoopNativeNetworkSmoke {
             check(rejoin.f().getLong("revision")>=pausedRevision&&rejoin.f().getLong("lastSequence")>=lastB
                     &&rejoin.f().getString("stream").equals(a.f().getString("stream")),"rejoin same live room and sequence");
             await(()->aHasRtt(aa)&&aHasRtt(cc),a,rejoin);
-            System.out.println("PASS real native "+(tls?"TLS":"TCP")+": wrong credential, dual clients/map, native movement and consumption, private handles and event sequence, foreign rejection, disconnect pause, authenticated reconnect, RTT");
+            System.out.println("PASS real native "+(tls?"TLS":"TCP")+": wrong credential, dual clients/map, native movement and consumption, private handles and event sequence, zero-time owner quickslot assignment/clear, foreign rejection, disconnect pause, authenticated reconnect, RTT");
         }finally{
             if(a!=null)a.close();if(b!=null)b.close();if(rejoin!=null)rejoin.close();
             server.close();authority.join(5000);

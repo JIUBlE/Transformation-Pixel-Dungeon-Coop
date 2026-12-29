@@ -85,6 +85,12 @@ public final class WndCoopNativeItems extends Window {
         for(JsonValue item:latest.get(field))if(item.getInt(field.equals("inventory")?"handle":"id")==id)return item;
         return null;
     }
+    /** Open the exact authoritative owner inventory row from a quickslot. */
+    public void openHandle(int handle){
+        if(!"inventory".equals(field))return;
+        JsonValue row=live("inventory",handle);
+        if(row!=null)select(row);
+    }
     private void select(JsonValue row){
         if(!field.equals("inventory")){
             int id=row.getInt("id");boolean sale=field.equals("shopSales");

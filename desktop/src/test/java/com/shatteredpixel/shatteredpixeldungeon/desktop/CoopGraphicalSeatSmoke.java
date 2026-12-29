@@ -119,6 +119,15 @@ public final class CoopGraphicalSeatSmoke {
         Method method=b.getClass().getDeclaredMethod(name);
         method.setAccessible(true);method.invoke(b);
     }
+    static void menuAction(CoopNativeScene scene,String label)throws Exception{
+        gesture(button(scene,"更多"),"onClick");
+        WndOptions menu=window(scene,WndOptions.class);
+        com.shatteredpixel.shatteredpixeldungeon.ui.Button[] options=menu.agentMinCliOptionButtons();
+        for(int i=0;i<options.length;i++)if(label.equals(options[i].agentMinControlText())){
+            check(menu.agentMinSelectOption(i),"actual menu action "+label);return;
+        }
+        throw new AssertionError("missing live menu action "+label);
+    }
     static <T extends Gizmo> T window(CoopNativeScene scene,Class<T> type){
         T found=null;for(Gizmo g:scene.members)if(type.isInstance(g))found=type.cast(g);
         check(found!=null,"missing live "+type.getSimpleName());return found;
@@ -179,7 +188,9 @@ public final class CoopGraphicalSeatSmoke {
         SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,fileType)));
         FileUtils.setDefaultFileProperties(fileType,base);
         Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();
-        config.setTitle("Coop graphics test seat "+slot);config.setWindowedMode(900,600);
+        config.setTitle("Coop graphics test seat "+slot);
+        if("1".equals(System.getenv("TPD_GRAPHICAL_PORTRAIT")))config.setWindowedMode(360,720);
+        else config.setWindowedMode(900,600);
         config.setPreferencesConfig(base,fileType);config.disableAudio(true);config.setForegroundFPS(30);
         config.setInitialVisible(true);
         Field shown=field("shown"),drawn=field("drawn"),pending=field("pending"),client=field("client");
@@ -197,7 +208,7 @@ public final class CoopGraphicalSeatSmoke {
             float stableTime,stableNext,preDisconnectTime;
             int[] preDisconnectCells;
             String stream,preDisconnectInventory;
-            boolean ate=false,held=false,released=false,waited=false,cut=false,rejoining=false;
+            boolean assigned=false,ate=false,held=false,released=false,waited=false,cut=false,rejoining=false;
             RedButton heldWait;
             int dropCell=-1,dropHandle=-1,foodBeforeTransfer=-1,roundGold=-1;
             boolean dropSent=false,vacateSent=false,collectSent=false,pickSent=false;
@@ -210,7 +221,7 @@ public final class CoopGraphicalSeatSmoke {
                 mark("seat-final",result);
                 java.nio.file.Files.move(root.resolve("seat-final-"+slot),root.resolve("seat-"+slot+".done"),StandardCopyOption.ATOMIC_MOVE);
                 complete=true;
-                System.out.println("PASS rendered seat "+slot+": private inventory, food recovery and partner movement, held/released wait, pause and reconnect, physical ration transfer");
+                System.out.println("PASS rendered seat "+slot+": private inventory, owner quickslot assignment/use, food recovery and partner movement, held/released wait, pause and reconnect, physical ration transfer");
             }
             void mark(String p,String value)throws Exception{marker(root,p+"-"+slot,value);}
             boolean both(String p){return CoopGraphicalSeatSmoke.both(root,p);}
@@ -241,7 +252,25 @@ public final class CoopGraphicalSeatSmoke {
                             mark("recover",recoveryId+" "+eater.getFloat("recoveryStarted")+" "+eater.getFloat("recoveryEnd"));
                             phase=2;
                         }else if(readyToAct(s,f)){
-                            if(slot==0&&!ate){ate=true;gesture(button(s,"进食"),"onClick");}
+                            if(slot==0&&!ate){
+                                JsonValue ration=null;int index=0;
+                                for(JsonValue item:f.get("inventory")){if(item.getBoolean("eatAllowed")){ration=item;break;}index++;}
+                                check(ration!=null,"own food quickslot candidate");
+                                if(!assigned){
+                                    assigned=true;
+                                    gesture(button(s,"快捷栏 6"),"onLongClick");
+                                    for(int page=0;page<index/5;page++){
+                                        WndOptions opts=window(s,WndOptions.class);
+                                        com.shatteredpixel.shatteredpixeldungeon.ui.Button[] buttons=opts.agentMinCliOptionButtons();
+                                        int next=-1;for(int i=0;i<buttons.length;i++)if("下一页".equals(buttons[i].agentMinControlText()))next=i;
+                                        check(next>=0&&opts.agentMinSelectOption(next),"actual quickslot next page");
+                                    }
+                                    check(window(s,WndOptions.class).agentMinSelectOption(index%5),"actual owner quickslot selection");
+                                }else{
+                                    check(ration.getInt("quickSlot")==5,"authoritative own quickslot is committed");
+                                    ate=true;gesture(button(s,"快捷栏 6"),"onClick");
+                                }
+                            }
                             else if(slot==1)gesture(button(s,"等待"),"onClick");
                         }
                         return;
@@ -319,7 +348,7 @@ public final class CoopGraphicalSeatSmoke {
                         if(slot==1){
                             if(!cut){cut=true;((CoopNativeClient)client.get(s)).close();}
                             if(!rejoining&&java.nio.file.Files.exists(root.resolve("paused-0"))){
-                                rejoining=true;gesture(button(s,"连接"),"onClick");
+                                rejoining=true;menuAction(s,"连接");
                                 WndOptions menu=null;for(Gizmo g:s.members)if(g instanceof WndOptions)menu=(WndOptions)g;
                                 check(menu!=null&&menu.agentMinSelectOption(0),"actual reconnect menu");
                                 phase=9;
@@ -412,7 +441,7 @@ public final class CoopGraphicalSeatSmoke {
                             mark("transferred",cells(f)+" "+roundGold);
                             phase=16;
                         }else if(readyToAct(s,f)){
-                            if(slot==0&&!pickSent){pickSent=true;gesture(button(s,"拾取"),"onClick");}
+                            if(slot==0&&!pickSent){pickSent=true;menuAction(s,"拾取");}
                             else if(slot==1)gesture(button(s,"等待"),"onClick");
                         }
                         return;
@@ -455,6 +484,20 @@ public final class CoopGraphicalSeatSmoke {
                         CoopNativeClient connection=(CoopNativeClient)client.get(projection);
                         if(++renderFrames<3||connection.rttMillis()<0)return;
                         check(rendered(),"real framebuffer contains drawn content");
+                        Map<?,?> heads=(Map<?,?>)field("headHealth").get(projection);
+                        int ownId=hero(frame,slot).getInt("id"),mateId=hero(frame,1-slot).getInt("id");
+                        check(!heads.containsKey(ownId),"own health lives in status pane, not map");
+                        if(sprites.containsKey(mateId)){
+                            Object marker=heads.get(mateId);
+                            check(marker!=null,"visible teammate has native head health bar even when full");
+                            Field barField=marker.getClass().getDeclaredField("bar");barField.setAccessible(true);
+                            com.shatteredpixel.shatteredpixeldungeon.ui.HealthBar bar=(com.shatteredpixel.shatteredpixeldungeon.ui.HealthBar)barField.get(marker);
+                            com.watabou.noosa.Image sprite=(com.watabou.noosa.Image)sprites.get(mateId);
+                            check(bar.top()<sprite.y&&Math.abs(bar.top()-(sprite.y-2))<.01,"health bar follows above teammate sprite");
+                        }
+                        com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock hp=(com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock)field("selfHealthText").get(projection);
+                        JsonValue own=hero(frame,slot);
+                        check(hp.text().equals(own.getInt("hp")+(own.getInt("shield")>0?"+"+own.getInt("shield"):"")+"/"+own.getInt("maxHp")),"left HUD displays authenticated own health");
                         capture(root,"game-D1-seat-"+slot);
                         // No credential or environment is recorded.
                         stream=frame.getString("stream");ownFood=food(frame);

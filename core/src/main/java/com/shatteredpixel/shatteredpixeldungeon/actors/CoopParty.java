@@ -1108,6 +1108,12 @@ public final class CoopParty implements AutoCloseable {
         return false;
     }
 
+    private Item quickSlotItem(Hero h,int handle){
+        if(handle<=0)return null;
+        for(Item item:h.belongings)if(itemAccess.inventoryHandle(item,h,slotOf(h))==handle)return item;
+        return null;
+    }
+
     public boolean canUtility(Hero h, Kind kind, int cell) {
         return canUtility(h,kind,cell,0);
     }
@@ -1116,6 +1122,8 @@ public final class CoopParty implements AutoCloseable {
         if(kind.pendingScrollAction())return Dungeon.branch==0&&contains(h)&&!incapacitated(h)
                 &&CoopConsumables.canUse(this,h,kind,cell,quantity);
         if (!canTrade(h)||pendingRead(h)!=null) return false;
+        if(kind==Kind.SET_QUICK_SLOT)return quantity>=0&&quantity<com.shatteredpixel.shatteredpixeldungeon.QuickSlot.SIZE
+                &&(cell==-1||quickSlotItem(h,cell)!=null);
         if(kind==Kind.UPGRADE_TALENT)return canUpgradeCoopTalent(h,cell,quantity);
         if(kind==Kind.CHOOSE_SUBCLASS)return quantity==0&&cell>0&&cell<=NATIVE_SUBCLASSES.length&&canChooseSubclass(h,NATIVE_SUBCLASSES[cell-1]);
         if(kind==Kind.CHOOSE_ARMOR_ABILITY)return quantity==0&&canChooseArmorAbility(h,cell);
@@ -1186,6 +1194,16 @@ public final class CoopParty implements AutoCloseable {
         }
         if(kind==Kind.ACTIVATE_BERSERK){
             h.buff(Berserk.class).doAction();
+            h.spendFixedActionTime(0);
+            return true;
+        }
+        if(kind==Kind.SET_QUICK_SLOT){
+            if(cell==-1)h.quickSlots().clearSlot(quantity);
+            else{
+                Item item=quickSlotItem(h,cell);
+                if(item==null)return false;
+                h.quickSlots().setSlot(quantity,item);
+            }
             h.spendFixedActionTime(0);
             return true;
         }

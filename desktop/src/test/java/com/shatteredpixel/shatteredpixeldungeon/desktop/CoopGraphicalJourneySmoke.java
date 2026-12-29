@@ -596,7 +596,7 @@ public final class CoopGraphicalJourneySmoke {
                     System.out.println("seat "+slot+" UI move did not submit "+attemptFrom+" -> "+cell
                             +" aim="+zapHandle.getInt(s)+" notice="+notice.get(s));
                     if(zapHandle.getInt(s)>=0){
-                        gesture(button(s,"取消"),"onClick");
+                        menuAction(s,"取消");
                     }
                     check(noSubmitStreak<8,"native UI repeatedly failed to submit movement: "+diagnostic(s,f));
                 } else noSubmitStreak=0;
@@ -1004,10 +1004,10 @@ public final class CoopGraphicalJourneySmoke {
                 if(canOpen(f,pile)&&!refusedLoot.contains(pos)){open(s,f,pos);return;}
                 if(pile!=null&&!refusedLoot.contains(pos)&&(pile.getInt("ashQuantity")>0||pile.getInt("goldQuantity")>0||pile.getInt("keyQuantity")>0
                         ||pile.getInt("itemHandle")>0&&(pile.getInt("pickupSlotMask")&(1<<slot))!=0)){
-                    attempt(s,f,"loot",pos);gesture(button(s,"拾取"),"onClick");return;
+                    attempt(s,f,"loot",pos);menuAction(s,"拾取");return;
                 }
                 if(me.getInt("hunger",0)>(destination>=6?240:280)&&food(f)>0){
-                    attempt(s,f,"eat",-1);gesture(button(s,"进食"),"onClick");return;
+                    attempt(s,f,"eat",-1);menuAction(s,"进食");return;
                 }
                 if(destination>=6){
                     // Inspect only native disclosed +0 estimates/identified levels, never

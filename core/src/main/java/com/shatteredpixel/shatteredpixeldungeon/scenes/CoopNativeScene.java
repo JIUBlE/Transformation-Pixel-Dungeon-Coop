@@ -14,6 +14,9 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTileSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.HealthBar;
+import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIcon;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.windows.IconTitle;
@@ -34,7 +37,8 @@ import java.util.Map;
 
 /** Native server projection, not a second dungeon simulation. All actions go to authority. */
 public final class CoopNativeScene extends PixelScene {
-    private static final int TILE=16, TOP=52, BOTTOM=57;
+    private static final int TILE=16;
+    private int mapTop,toolbarHeight;
     private static Session incoming;
     private static final class Session{
         final String host,pin,token; final int port,slot;
@@ -50,7 +54,22 @@ public final class CoopNativeScene extends PixelScene {
     private JsonValue shown;
     private Group map;
     private RenderedTextBlock header,heroes,status,latency,bossStatus;
-    private RedButton commerceOrEnd;
+    private Image selfAvatar, selfHP, selfShield, selfXP;
+    private ColorBlock selfHunger;
+    private RenderedTextBlock selfLevel,selfHealthText,selfAction;
+    private Group selfBuffs;
+    private String lastAvatar="",lastBuffs="";
+    private final CoopTool[] quickTools=new CoopTool[6];
+    private final Map<Integer,HeadHealth> headHealth=new HashMap<>();
+    private static final class HeadHealth {
+        final HealthBar bar; final Image sprite;
+        HeadHealth(HealthBar bar,Image sprite){this.bar=bar;this.sprite=sprite;}
+        void position(int mapTop,int mapBottom){
+            float y=sprite.y-2;
+            bar.visible=y>=mapTop&&y<mapBottom;
+            bar.setRect(sprite.x+sprite.width()/6f,y,sprite.width()*4f/6f,1);
+        }
+    }
     private int left,top,cols,rows,originX,originY,goal=-1;
     private long pending=-1;
     private int lastReadToken;
@@ -87,13 +106,20 @@ public final class CoopNativeScene extends PixelScene {
         if(session==null){ShatteredPixelDungeon.switchNoFade(TitleScene.class);return;}
         try{client=session.open();}catch(RuntimeException e){disconnected=true;notice="连接配置无效";}
         int w=uiCamera.width,h=uiCamera.height;
-        header=label(0,1,w-35,7,0xE9D492);
-        latency=label(w-35,1,35,7,0xA5CB98);
-        heroes=label(0,13,w,7,0xD8E8D7);
-        status=label(0,29,w,6,0xE0C59A);
-        bossStatus=label(0,41,w,6,0xE8A2A0);
-        cols=Math.max(1,w/TILE);rows=Math.max(1,(h-TOP-BOTTOM)/TILE);
-        originX=(w-cols*TILE)/2;originY=TOP;
+        boolean compact=w<190;
+        mapTop=compact?70:52;
+        toolbarHeight=w>=220?28:52;
+        ColorBlock hudBack=new ColorBlock(w,mapTop,0xFF121414);hudBack.camera=uiCamera;add(hudBack);
+        ColorBlock hudEdge=new ColorBlock(w,1,0xFF56584C);hudEdge.y=mapTop-1;hudEdge.camera=uiCamera;add(hudEdge);
+        createSelfStatus();
+        int infoLeft=86;
+        header=label(infoLeft,compact?9:2,Math.max(10,w-infoLeft-(compact?0:28)),compact?6:7,0xE9D492);
+        latency=label(w-28,2,28,6,0xA5CB98);
+        heroes=label(infoLeft,compact?25:13,w-infoLeft,6,0xD8E8D7);
+        status=label(2,compact?49:39,w-4,6,0xE0C59A);
+        bossStatus=label(2,compact?60:45,w-4,6,0xE8A2A0);
+        cols=Math.max(1,w/TILE);rows=Math.max(1,(h-mapTop-toolbarHeight)/TILE);
+        originX=(w-cols*TILE)/2;originY=mapTop;
         map=new Group();map.camera=uiCamera;add(map);
         PointerArea area=new PointerArea(originX,originY,cols*TILE,rows*TILE){
             @Override protected void onClick(PointerEvent event){
@@ -106,41 +132,218 @@ public final class CoopNativeScene extends PixelScene {
             }
         };
         area.camera=uiCamera;add(area);
-        int y=h-BOTTOM;
-        RedButton wait=new RedButton("等待",7){
+        int y=h-toolbarHeight;
+        ColorBlock toolbarBack=new ColorBlock(w,toolbarHeight,0xFF151916);
+        toolbarBack.y=y;toolbarBack.camera=uiCamera;add(toolbarBack);
+        ColorBlock toolbarEdge=new ColorBlock(w,1,0xFF777969);toolbarEdge.y=y;toolbarEdge.camera=uiCamera;add(toolbarEdge);
+        boolean split=toolbarHeight>28;
+        int mainX=split?(w-84)/2:(w-216)/2,quickX=split?(w-132)/2:mainX+40;
+        int mainY=split?y+26:y+1,quickY=split?y+1:y+2;
+        CoopTool wait=new CoopTool("等待",24,20,176){
             private boolean holding;
             @Override protected boolean onLongClick(){
                 holding=send(Kind.STANDBY_ON,-1,0);
                 if(holding)clickReady=false;
-                // Do not reset the pointer: the real release must stop personal standby.
+                // Keep the physical pointer until release ends this seat's standby.
                 return false;
             }
-            @Override protected void onPointerUp(){
-                super.onPointerUp();
-                if(holding){holding=false;send(Kind.STANDBY_OFF,-1,0);}
-            }
+            @Override protected void onPointerUp(){super.onPointerUp();if(holding){holding=false;send(Kind.STANDBY_OFF,-1,0);}}
             @Override protected void onClick(){send(Kind.WAIT,-1,0);}
         };
-        wait.camera=uiCamera;wait.setRect(0,y,w/4-1,18);add(wait);
-        button("待命",w/4,y,w/4,18,()->send(Kind.STANDBY_ON,-1,0));
-        button("跟随",w/2,y,w/4,18,()->send(Kind.FOLLOW,-1,0));
-        button("取消",3*w/4,y,w-3*w/4,18,()->{if(shown!=null&&shown.getInt("pendingScrollToken",0)>0)pendingReadMenu();else send(Kind.CANCEL,-1,0);});
-        button("背包",0,y+19,w/4,18,()->itemMenu("inventory"));
-        commerceOrEnd=button("商店",w/4,y+19,w/4,18,this::commerceOrEndMenu);
-        button("拾取",w/2,y+19,w/4,18,this::pickup);
-        button("战报",3*w/4,y+19,w-3*w/4,18,()->addToFront(new WndCoopCombatStats(this::report)));
-        button("进食",0,y+38,w/4,18,()->send(Kind.EAT_RATION,-1,0));
-        button("搜索",w/4,y+38,w/4,18,()->send(Kind.SEARCH,-1,0));
-        button("队友",w/2,y+38,w/4,18,this::partyMenu);
-        button("连接",3*w/4,y+38,w-3*w/4,18,this::connectionMenu);
+        placeTool(wait,mainX,mainY,20,26);
+        placeTool(new CoopTool("搜索",44,20,192){@Override protected void onClick(){send(Kind.SEARCH,-1,0);}},mainX+20,mainY,20,26);
+        for(int i=0;i<quickTools.length;i++){
+            final int slot=i;
+            CoopTool tool=new CoopTool("快捷栏 "+(i+1),64,22,-1){
+                @Override protected void onClick(){useQuickSlot(slot);}
+                @Override protected boolean onLongClick(){assignQuickSlot(slot,0);return true;}
+            };
+            quickTools[i]=tool;
+            placeTool(tool,quickX+i*22,quickY,22,24);
+        }
+        int right=split?mainX+40:quickX+132;
+        placeTool(new CoopTool("背包",0,24,160){@Override protected void onClick(){itemMenu("inventory");}},right,mainY,24,26);
+        CoopTool more=new CoopTool("更多",44,20,-1){@Override protected void onClick(){moreMenu();}};
+        more.setIcon(Icons.PREFS.get());
+        placeTool(more,right+24,mainY,20,26);
         refreshHeader();
     }
     private RenderedTextBlock label(float x,float y,int width,int size,int color){
         RenderedTextBlock t=renderTextBlock("",size);t.maxWidth(width);t.hardlight(color);t.setPos(x,y);t.camera=uiCamera;add(t);return t;
     }
-    private RedButton button(String name,int x,int y,int w,int h,Runnable action){
-        RedButton b=new RedButton(name,7){@Override protected void onClick(){action.run();}};
-        b.camera=uiCamera;b.setRect(x,y,w-1,h);add(b);return b;
+    /** A native toolbar skin, without single-player Toolbar/QuickSlotButton globals. */
+    private static class CoopTool extends RedButton{
+        private final String id;
+        private final Image base;
+        private Image contents;
+        private RenderedTextBlock count;
+        private String signature="";
+        CoopTool(String id,int frameX,int w,int iconX){
+            super("",7);this.id=id;
+            bg.visible=false;
+            base=new Image(Assets.Interfaces.toolbar(),frameX,0,w,w==22?24:26);
+            add(base);
+            if(iconX>=0)setIcon(new Image(Assets.Interfaces.toolbar(),iconX,0,16,16));
+        }
+        @Override public String text(){return id;}
+        @Override protected String hoverText(){return id;}
+        @Override protected void layout(){
+            super.layout();
+            if(base==null)return;
+            base.x=x;base.y=y;
+            if(contents!=null){contents.x=x+(width()-contents.width())/2;contents.y=y+(height()-contents.height())/2;}
+            if(count!=null)count.setPos(x+width()-count.width()-2,y+height()-count.height()-1);
+        }
+        void setIcon(Image img){
+            if(contents!=null){erase(contents);contents.destroy();}
+            contents=img;if(img!=null)add(img);layout();
+        }
+        void item(JsonValue item){
+            String next=item==null?"":item.getInt("image")+":"+item.getInt("quantity");
+            if(signature.equals(next))return;
+            signature=next;setIcon(item==null?null:new ItemSprite(item.getInt("image")));
+            if(count!=null){erase(count);count.destroy();count=null;}
+            if(item!=null&&item.getInt("quantity")>1){
+                count=renderTextBlock(Integer.toString(item.getInt("quantity")),6);
+                count.hardlight(0xFFFFFF);add(count);layout();
+            }
+        }
+        @Override protected void onPointerDown(){super.onPointerDown();base.brightness(1.4f);}
+        @Override protected void onPointerUp(){super.onPointerUp();base.resetColor();}
+    }
+    private void placeTool(CoopTool b,int x,int y,int w,int h){b.camera=uiCamera;b.setRect(x,y,w,h);add(b);}
+    private void createSelfStatus(){
+        String asset=Assets.Interfaces.status();
+        NinePatch pane=new NinePatch(asset,0,0,82,38,32,0,5,0);pane.camera=uiCamera;add(pane);
+        selfAvatar=new Image();selfAvatar.visible=false;selfAvatar.camera=uiCamera;add(selfAvatar);
+        selfShield=new Image(asset,0,44,50,4);selfShield.x=30;selfShield.y=2;selfShield.camera=uiCamera;add(selfShield);
+        selfHP=new Image(asset,0,40,50,4);selfHP.x=30;selfHP.y=2;selfHP.camera=uiCamera;add(selfHP);
+        selfShield.scale.x=selfHP.scale.x=0;
+        selfHealthText=label(31,7,49,6,0xE8E8DC);
+        selfXP=new Image(asset,0,48,17,4);selfXP.x=2;selfXP.y=30;selfXP.scale.x=0;selfXP.camera=uiCamera;add(selfXP);
+        selfLevel=label(20,29,13,6,0xFFFFAA);
+        ColorBlock hungerBack=new ColorBlock(42,2,0xFF393327);hungerBack.x=34;hungerBack.y=31;hungerBack.camera=uiCamera;add(hungerBack);
+        selfHunger=new ColorBlock(42,2,0xFFD6A451);selfHunger.x=34;selfHunger.y=31;selfHunger.camera=uiCamera;add(selfHunger);
+        selfBuffs=new Group();selfBuffs.camera=uiCamera;add(selfBuffs);
+        selfAction=uiCamera.width<190?label(2,39,uiCamera.width-4,6,0xE5BD8C):label(86,30,Math.max(10,uiCamera.width-86),6,0xE5BD8C);
+        PointerArea portrait=new PointerArea(0,0,82,38){
+            @Override protected void onClick(PointerEvent event){if(shown!=null)heroMenu();}
+        };portrait.camera=uiCamera;add(portrait);
+    }
+    private void heroMenu(){
+        JsonValue me=self();if(me==null)return;
+        addToFront(new WndOptions("角色", "等级 "+me.getInt("heroLevel")+" · 经验 "+shown.getInt("selfExp")+"/"+shown.getInt("selfMaxExp")
+                +" · 力量 "+shown.getInt("selfStrength")+" · 饥饿 "+me.getInt("hunger"),"天赋与能力","个人背包","返回"){
+            @Override protected void onSelect(int i){if(i==0)showTalents();else if(i==1)itemMenu("inventory");}
+        });
+    }
+    private void refreshSelfStatus(){
+        JsonValue own=self();
+        selfAvatar.visible=own!=null;
+        selfHP.visible=selfShield.visible=selfXP.visible=selfHunger.visible=own!=null;
+        selfBuffs.visible=own!=null;
+        if(own==null){selfLevel.text("");selfHealthText.text("");selfAction.text("");return;}
+        String avatar=own.getString("type")+":"+own.getInt("armorTier");
+        if(!lastAvatar.equals(avatar)){
+            lastAvatar=avatar;
+            Image im=HeroSprite.avatar(HeroClass.valueOf(own.getString("type")),Math.max(0,Math.min(5,own.getInt("armorTier"))),0);
+            selfAvatar.copy(im);im.destroy();
+            selfAvatar.x=15-selfAvatar.width()/2;selfAvatar.y=16-selfAvatar.height()/2;
+        }
+        int hp=own.getInt("hp"),shield=own.getInt("shield"),max=own.getInt("maxHp");
+        float denom=Math.max(1,Math.max((float)hp+shield,max));
+        selfShield.scale.x=Math.max(0,Math.min(1,(hp+shield)/denom));
+        selfHP.scale.x=Math.max(0,Math.min(1,hp/denom));
+        selfHealthText.text(hp+(shield>0?"+"+shield:"")+"/"+max);
+        selfLevel.text(Integer.toString(own.getInt("heroLevel")));
+        selfXP.scale.x=Math.max(0,Math.min(1,shown.getInt("selfExp")/(float)Math.max(1,shown.getInt("selfMaxExp"))));
+        selfHunger.size(42*Math.max(0,Math.min(1,1-own.getInt("hunger")/450f)),2);
+        if(!"ACTIVE".equals(own.getString("life")))selfAvatar.tint(0x4C3030,.6f);
+        else if(hp*3<max)selfAvatar.tint(0xA52F30,.35f);
+        else selfAvatar.resetColor();
+        JsonValue buffIcons=shown.get("selfBuffIcons");
+        String signature=buffIcons.toString();
+        if(!signature.equals(lastBuffs)){
+            lastBuffs=signature;for(Gizmo old:selfBuffs.members)if(old!=null)old.destroy();selfBuffs.clear();
+            int n=0;
+            for(JsonValue icon:buffIcons){if(n>=12)break;BuffIcon image=new BuffIcon(icon.asInt(),false);image.x=31+(n%6)*8;image.y=15+(n/6)*8;selfBuffs.add(image);n++;}
+        }
+        selfAction.text(actorState(own));
+    }
+    private String actorState(JsonValue e){
+        if("DOWNED".equals(e.getString("life")))return "倒地 "+remaining(e.getFloat("bleedoutDeadline"))+"回合";
+        if("LOST".equals(e.getString("life")))return "失落";
+        if(e.getLong("rescueActionId",0)>0)return "救援 "+remaining(e.getFloat("rescueFinish"));
+        if(!e.get("recoveryKind").isNull())return recoveryLabel(e.getString("recoveryKind"))+" "+remaining(e.getFloat("recoveryEnd"));
+        if(e.getBoolean("standby",false))return "待命";
+        if(e.getBoolean("following",false))return "跟随";
+        return "";
+    }
+    private JsonValue quickItem(int slot){
+        if(shown!=null)for(JsonValue item:shown.get("inventory"))if(item.getInt("quickSlot")==slot)return item;
+        return null;
+    }
+    private void refreshQuickSlots(){for(int i=0;i<quickTools.length;i++)if(quickTools[i]!=null)quickTools[i].item(quickItem(i));}
+    private void useQuickSlot(int slot){
+        if(shown==null)return;
+        if(shown.getInt("pendingScrollToken",0)>0){pendingReadMenu();return;}
+        JsonValue row=quickItem(slot);
+        if(row==null){assignQuickSlot(slot,0);return;}
+        int id=row.getInt("handle");
+        if(row.getBoolean("eatAllowed"))send(Kind.EAT_RATION,id,0);
+        else if(row.getBoolean("bowAllowed"))beginBow(id);
+        else if(row.getBoolean("zapAllowed"))beginZap(id,row.getString("zapAim","ENEMY"));
+        else if(row.getBoolean("missileAllowed"))beginMissile(id);
+        else if(row.getBoolean("cloakAllowed"))send(Kind.TOGGLE_CLOAK,id,0);
+        else if(row.getBoolean("abilityAllowed"))beginWeaponAbility(id);
+        else{
+            WndCoopNativeItems bag=new WndCoopNativeItems(this,"inventory",0);addToFront(bag);bag.openHandle(id);
+        }
+    }
+    private void assignQuickSlot(int slot,int page){
+        if(shown==null||shown.getBoolean("spectator"))return;
+        if(shown.getInt("pendingScrollToken",0)>0){pendingReadMenu();return;}
+        String stream=shown.getString("stream");long gen=shown.getLong("floorGeneration");
+        JsonValue inv=shown.get("inventory");
+        int pages=Math.max(1,(inv.size+4)/5),at=Math.max(0,Math.min(page,pages-1));
+        ArrayList<String> labels=new ArrayList<>();ArrayList<Integer> handles=new ArrayList<>();
+        for(int i=at*5;i<Math.min(inv.size,(at+1)*5);i++){
+            JsonValue row=inv.get(i);labels.add(row.getString("displayName")+" ×"+row.getInt("quantity"));handles.add(row.getInt("handle"));
+        }
+        int clear=labels.size();labels.add("清空快捷栏");int previous=labels.size();if(at>0)labels.add("上一页");
+        int next=labels.size();if(at+1<pages)labels.add("下一页");labels.add("取消");
+        addToFront(new WndOptions("快捷栏 "+(slot+1),"选择自己的物品 · "+(at+1)+"/"+pages,labels){
+            @Override protected void onSelect(int i){
+                if(shown==null||!stream.equals(shown.getString("stream"))||gen!=shown.getLong("floorGeneration"))return;
+                if(i<handles.size())send(Kind.SET_QUICK_SLOT,handles.get(i),slot);
+                else if(i==clear)send(Kind.SET_QUICK_SLOT,-1,slot);
+                else if(at>0&&i==previous)assignQuickSlot(slot,at-1);
+                else if(at+1<pages&&i==next)assignQuickSlot(slot,at+1);
+            }
+        });
+    }
+    private void cancelAction(){
+        if(shown!=null&&shown.getInt("pendingScrollToken",0)>0){pendingReadMenu();return;}
+        if(zapHandle>=0||goal>=0){zapHandle=-1;goal=-1;notice="";return;}
+        send(Kind.CANCEL,-1,0);
+    }
+    private void moreMenu(){
+        String commerce=shown!=null&&shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false)?"返程":shown!=null&&shown.getInt("amuletHolder",-1)>=0?"结算":"商店";
+        addToFront(new WndOptions("联机菜单","选择操作","队友","跟随","待命","取消","拾取","进食",commerce,"战报","连接","返回"){
+            @Override protected void onSelect(int index){
+                switch(index){
+                    case 0:if(shown!=null)partyMenu();break;
+                    case 1:send(Kind.FOLLOW,-1,0);break;
+                    case 2:send(Kind.STANDBY_ON,-1,0);break;
+                    case 3:cancelAction();break;
+                    case 4:pickup();break;
+                    case 5:send(Kind.EAT_RATION,-1,0);break;
+                    case 6:commerceOrEndMenu();break;
+                    case 7:addToFront(new WndCoopCombatStats(CoopNativeScene.this::report));break;
+                    case 8:connectionMenu();break;
+                }
+            }
+        });
     }
     @Override public void update(){
         super.update();
@@ -223,7 +426,9 @@ public final class CoopNativeScene extends PixelScene {
                 goal=-1;zapHandle=-1;showDivination();
             }
         }
-        animateMotions();animateZaps();
+        animateMotions();
+        for(HeadHealth marker:headHealth.values())marker.position(mapTop,originY+rows*TILE);
+        animateZaps();
         if(goal>=0&&pending<0&&shown!=null&&client.ready())advancePath();
         refreshHeader();
     }
@@ -252,10 +457,10 @@ public final class CoopNativeScene extends PixelScene {
     private void refreshHeader(){
         if(header==null)return;
         long rtt=client==null?-1:client.rttMillis();
-        String line=shown==null?"等待地牢":"地下 "+shown.getInt("depth")+" 层 · 金 "+shown.getInt("gold")+" · 灰烬 "+shown.getInt("ashCredits");
-        header.text(line);
+        String line=shown==null?"等待地牢":uiCamera.width<190?"第"+shown.getInt("depth")+"层\n"+shown.getInt("gold")+"金 · "+shown.getInt("ashCredits")+"灰":"第 "+shown.getInt("depth")+" 层 · "+shown.getInt("gold")+" 金 · 灰烬 "+shown.getInt("ashCredits");
+        header.text(line);refreshSelfStatus();refreshQuickSlots();
         latency.text(rtt<0?"—":rtt+"ms");
-        if(shown==null){heroes.text("玩家 "+(session.slot+1));status.text(notice.isEmpty()?"正在连接…":notice);bossStatus.text("");return;}
+        if(shown==null){heroes.text("");status.text(notice.isEmpty()?"正在连接…":notice);bossStatus.text("");return;}
         JsonValue boss=shown.get("boss");
         if(boss==null||boss.isNull())bossStatus.text("");
         else{
@@ -281,21 +486,8 @@ public final class CoopNativeScene extends PixelScene {
             }
             bossStatus.text(info);
         }
-        StringBuilder s=new StringBuilder();
-        for(int i=0;i<2;i++){
-            JsonValue e=player(shown,i);
-            if(e==null)continue;
-            if(s.length()>0)s.append("  ");
-            s.append(i==session.slot?"我":"").append(i+1).append(" Lv").append(e.getInt("heroLevel")).append(" ").append(e.getInt("hp")).append("/").append(e.getInt("maxHp"));
-            if("DOWNED".equals(e.getString("life")))s.append(" 倒地 ").append(remaining(e.getFloat("bleedoutDeadline"))).append("回合");
-            else if("LOST".equals(e.getString("life")))s.append(" 失落");
-            else if(e.getLong("rescueActionId",0)>0)s.append(" 救援").append(remaining(e.getFloat("rescueFinish")));
-            else if(!e.get("recoveryKind").isNull())s.append(" ").append(recoveryLabel(e.getString("recoveryKind"))).append(remaining(e.getFloat("recoveryEnd")));
-            else if(e.getBoolean("standby",false))s.append(" 待命");
-            else if(e.getBoolean("following",false))s.append(" 跟随");
-        }
-        heroes.text(s.toString());
-        if(commerceOrEnd!=null){String label=shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false)?"返程":shown.getInt("amuletHolder",-1)>=0?"结算":"商店";if(!label.equals(commerceOrEnd.text()))commerceOrEnd.text(label);}
+        JsonValue mate=player(shown,1-session.slot);
+        heroes.text(mate==null?"":"队友 Lv"+mate.getInt("heroLevel")+(actorState(mate).isEmpty()?"":" · "+actorState(mate)));
         String mode=shown.getBoolean("partyWon",false)?"共同通关":shown.getBoolean("partyFailed")?"队伍失败":shown.getBoolean("spectator")?"观战":shown.getBoolean("paused")?"等待队友":shown.getString("mode").equals("COMBAT")?"战斗":"探索";
         if(self()!=null&&"DOWNED".equals(self().getString("life"))&&!shown.getBoolean("partyFailed"))
             mode="倒地 · 等待救援";
@@ -369,7 +561,7 @@ public final class CoopNativeScene extends PixelScene {
     }
     private void rebuildMap(){
         if(map!=null){erase(map);map.destroy();}
-        map=new Group();map.camera=uiCamera;drawn.clear();
+        map=new Group();map.camera=uiCamera;drawn.clear();headHealth.clear();
         // Insert below pointer and controls so they remain above the projection.
         addToBack(map);
         if(shown==null)return;
@@ -379,11 +571,12 @@ public final class CoopNativeScene extends PixelScene {
         JsonValue eye=entity(shown,shown.getInt("cameraTargetId"));
         if(eye==null)eye=self();
         int c=eye==null?0:eye.getInt("cell");
-        left=Math.max(0,Math.min(Math.max(0,w-cols),c%w-cols/2));
-        top=Math.max(0,Math.min(Math.max(0,h-rows),c/w-rows/2));
+        left=c%w-cols/2;
+        top=c/w-rows/2;
         String tex=safeTexture(shown.getString("tilesTexture",""));
         if(!tex.equals(atlasName)){atlasName=tex;atlas=new TextureFilm(tex,TILE,TILE);}
-        for(int y=0;y<rows&&top+y<h;y++)for(int x=0;x<cols&&left+x<w;x++){
+        for(int y=0;y<rows;y++)for(int x=0;x<cols;x++){
+            if(left+x<0||left+x>=w||top+y<0||top+y>=h)continue;
             int at=left+x+(top+y)*w,t=terrain[at];
             if(t<0)continue;
             if(t==Terrain.WATER){
@@ -491,9 +684,17 @@ public final class CoopNativeScene extends PixelScene {
                 ColorBlock mark=new ColorBlock(8,8,e.getBoolean("hostile")?0xFFC87B5A:0xFF82A7B9);
                 mark.x=originX+(at%w-left)*TILE+4;mark.y=originY+(at/w-top)*TILE+4;map.add(mark);
             }
-            int hp=e.getInt("hp"),max=e.getInt("maxHp"),summonOwner=e.getInt("summonOwnerSlot",-1);
-            ColorBlock bar=new ColorBlock(TILE*Math.max(0,Math.min(1f,hp/(float)Math.max(1,max))),2,slot>=0?(slot==session.slot?0xFF72D58A:0xFF83B9F0):summonOwner>=0?(summonOwner==session.slot?0xFF72D58A:0xFF83B9F0):0xFFDD625B);
-            bar.x=originX+(at%w-left)*TILE;bar.y=originY+(at/w-top)*TILE+14;map.add(bar);
+            int hp=e.getInt("hp"),max=e.getInt("maxHp"),shield=e.getInt("shield");
+            // Native HealthBar colours and native CharHealthIndicator proportions.
+            // The owner's HP belongs to the upper-left pane. A living teammate
+            // always displays their bar, even at full HP; other actors follow
+            // the usual damaged/shielded rule. Never create an unseen marker.
+            if(im!=null&&slot!=session.slot&&hp>0&&(slot>=0||hp<max||shield>0)){
+                HealthBar bar=new HealthBar();bar.camera=uiCamera;
+                float denom=Math.max(1,Math.max(max,(float)hp+shield));
+                bar.level(hp/denom,(hp+shield)/denom);
+                headHealth.put(e.getInt("id"),new HeadHealth(bar,im));
+            }
             // The original purple SoulMark state gets seat-readable pixels,
             // only on a rendered actor. Green = my mark, blue = teammate.
             if(e.getInt("soulMarkOwners",0)!=0){
@@ -510,6 +711,7 @@ public final class CoopNativeScene extends PixelScene {
             }
 
         }
+        for(HeadHealth marker:headHealth.values()){map.add(marker.bar);marker.position(mapTop,originY+rows*TILE);}
         // Retain a short, cosmetic cast trace across authoritative map rebuilds.
         // Never project an unseen endpoint or replay socket reconnect snapshots.
         for(ZapFlash flash:zapFlashes){
@@ -1124,6 +1326,6 @@ public final class CoopNativeScene extends PixelScene {
         if(client!=null&&client.ready()&&!disconnected)send(Kind.CANCEL,-1,0);
         super.onPause();
     }
-    @Override protected void onBackPressed(){connectionMenu();}
+    @Override protected void onBackPressed(){if(zapHandle>=0||goal>=0)cancelAction();else moreMenu();}
     @Override public void destroy(){if(client!=null)client.close();session=null;super.destroy();}
 }

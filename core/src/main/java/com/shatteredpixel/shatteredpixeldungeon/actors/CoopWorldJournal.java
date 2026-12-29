@@ -67,10 +67,11 @@ public final class CoopWorldJournal {
         public final float rescueStarted, rescueFinish;
         public final int rescueTargetSlot;
         public final List<String> buffs;
-        public final int soulMarkOwners;
+        public final int soulMarkOwners, shield;
         public final CoopCombatStats.Totals runCombat, floorCombat;
         private Entity(Char ch, int slot, CoopFloorDriver.Recovery recovery, float now, CoopParty party) {
             id = ch.id(); cell = ch.pos; hp = ch.HP; maxHp = ch.HT; this.slot = slot;
+            shield=Math.max(0,ch.shielding());
             type = ch instanceof Hero ? ((Hero) ch).heroClass.name() : ch.getClass().getSimpleName();
             heroLevel = ch instanceof Hero ? ((Hero)ch).lvl : -1;
             heroStrength = slot>=0&&ch instanceof Hero?((Hero)ch).STR():-1;
@@ -288,6 +289,7 @@ public final class CoopWorldJournal {
         public final int pendingScrollToken;
         public final String pendingScrollType,pendingScrollName;
         public final int selfStrength,selfExp,selfMaxExp;
+        public final List<Integer> selfBuffIcons;
         public final long revision, inputEpoch, floorGeneration;
         public final int firstTransitionVote, secondTransitionVote;
         public final int slot, width, height, depth, branch, dueSlot;
@@ -369,6 +371,13 @@ public final class CoopWorldJournal {
             pendingScrollType=pendingRead==null?null:pendingRead.getClass().getSimpleName();
             pendingScrollName=pendingRead==null?null:pendingRead.name();
             selfStrength=owner.STR();selfExp=owner.exp;selfMaxExp=owner.maxExp();
+            // Project native buff icon IDs from THIS hero, not Dungeon.hero.
+            java.util.TreeSet<Integer> icons=new java.util.TreeSet<>();
+            for(Buff buff:owner.buffs()){
+                int icon=buff.icon();
+                if(icon>=0&&icon<256&&icon!=com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.NONE)icons.add(icon);
+            }
+            selfBuffIcons=Collections.unmodifiableList(new ArrayList<>(icons));
             ArrayList<InventoryItem> inv = new ArrayList<>();
             for (Item item : owner.belongings) inv.add(new InventoryItem(item, owner,party,slot));
             inventory = Collections.unmodifiableList(inv);
@@ -621,7 +630,7 @@ public final class CoopWorldJournal {
         int publicId = before == null && after == null ? 0 : sourceId;
         int publicFrom = publicId == 0 ? -1 : from >= 0 ? from : before == null ? -1 : before.cell;
         int publicTo = publicId == 0 ? -1 : to >= 0 ? to : after == null ? -1 : after.cell;
-        int publicTarget = kind != Kind.UNLOCK && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.UPGRADE_TALENT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.ACTIVATE_BERSERK && kind != Kind.THROW_MISSILE && kind != Kind.THROW_POTION && kind != Kind.WEAPON_ABILITY && (kind==null||!kind.clericSpell()) && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
+        int publicTarget = kind != Kind.UNLOCK && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.ACTIVATE_BERSERK && kind != Kind.THROW_MISSILE && kind != Kind.THROW_POTION && kind != Kind.WEAPON_ABILITY && (kind==null||!kind.clericSpell()) && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
         int targetCell = kind == Kind.UNLOCK ? target
                 : (kind == Kind.TARGET_ARMOR_ABILITY || kind == Kind.ZAP_WAND || kind == Kind.SHOOT_BOW || kind == Kind.THROW_MISSILE || kind == Kind.THROW_POTION || kind == Kind.WEAPON_ABILITY || (kind!=null&&kind.clericSpell())) && target>=0 && target<floor.length() && floor.heroFOV[target] ? target
                 : kind == Kind.PICKUP_ITEM || kind == Kind.DROP_ITEM ? publicTo : -1;

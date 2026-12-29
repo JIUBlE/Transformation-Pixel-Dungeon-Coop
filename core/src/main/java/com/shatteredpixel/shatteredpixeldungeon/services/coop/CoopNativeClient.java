@@ -256,7 +256,14 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||row.getBoolean("upgradeAllowed")&&(!row.getBoolean("ported")||rank>=max||points.getInt(tier-1)==0))
                 throw new IllegalArgumentException("invalid talent projection");
         }
+        JsonValue nativeIcons=p.get("selfBuffIcons");
+        if(nativeIcons==null||!nativeIcons.isArray()||nativeIcons.size>255)throw new IllegalArgumentException("owner buff icons");
+        java.util.HashSet<Integer> iconIds=new java.util.HashSet<>();
+        for(JsonValue icon:nativeIcons)if(!icon.isLong()||icon.asLong()<0||icon.asLong()>=256||icon.asInt()==127||!iconIds.add(icon.asInt()))
+            throw new IllegalArgumentException("invalid owner buff icon");
         for(JsonValue entity:p.get("entities")){
+            JsonValue shield=entity.get("shield");
+            if(shield==null||!shield.isLong()||shield.asLong()<0||shield.asLong()>Integer.MAX_VALUE)throw new IllegalArgumentException("shield projection");
             JsonValue markMask=entity.get("soulMarkOwners");
             if(markMask==null||!markMask.isLong()||markMask.asLong()<0||markMask.asLong()>3)
                 throw new IllegalArgumentException("soul mark owner mask");
@@ -278,7 +285,11 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||entity.getInt("hp")==0&&ticks<1||entity.getInt("hp")>0&&ticks!=-1))
                 throw new IllegalArgumentException("invalid prismatic fade projection");
         }
+        java.util.HashSet<Integer> quickSlots=new java.util.HashSet<>();
         for(JsonValue item:p.get("inventory")){
+            JsonValue quick=item.get("quickSlot");
+            if(quick==null||!quick.isLong()||quick.asLong()< -1||quick.asLong()>=6||quick.asInt()>=0&&!quickSlots.add(quick.asInt()))
+                throw new IllegalArgumentException("owner quickslot projection");
             int equipMask=item.getInt("equipSlotMask",-1),sealLevel=item.getInt("sealLevel",-2);
             JsonValue armorTransfer=item.get("classArmorTransferAllowed");
             if(armorTransfer==null||!armorTransfer.isBoolean()||armorTransfer.asBoolean()&&
