@@ -852,6 +852,7 @@ tasks.register('runCoopSewerBossSmoke') {
         }
         def rooms=java.nio.file.Files.createTempDirectory('tpd-coop-sewer-boss-').toFile()
         try {
+            run(['123456789','WarriorBoss','food'])
             [['123456789','WarriorBoss'],['100','Goo']].each { fixture ->
                 run(fixture)
                 def room=new File(rooms,fixture[1]);room.mkdirs()

@@ -202,6 +202,36 @@ public final class CoopGraphicalJourneySmoke {
             }
             return best;
         }
+        // A disclosed leap splash can require multiple steps. Traverse only
+        // the currently announced boss mask on the way to a known safe cell;
+        // prefer the shortest escape even if it initially approaches the boss.
+        int escapeBoss(JsonValue frame,Set<Long> rejected,int boss){
+            final int bossMask=4194304|8388608;
+            int[] steps=new int[terrain.length],next=new int[terrain.length];
+            Arrays.fill(steps,-1);Arrays.fill(next,-1);
+            ArrayDeque<Integer> open=new ArrayDeque<>();open.add(src);steps[src]=0;
+            int best=-1,bestCost=Integer.MAX_VALUE;
+            while(!open.isEmpty()){
+                int c=open.removeFirst();
+                if(steps[c]>0&&hazardMask[c]==0){
+                    int cost=steps[c]*1000-(boss<0?0:dist(c,boss,w));
+                    if(cost<bestCost){bestCost=cost;best=next[c];}
+                    continue;
+                }
+                if(steps[c]>=6)continue;
+                for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+                    if(x==0&&y==0)continue;
+                    int nx=c%w+x,ny=c/w+y;
+                    if(nx<=0||nx>=w-1||ny<=0||ny>=h-1)continue;
+                    int d=ny*w+nx;
+                    if(steps[d]>=0||occupied[d]||aquaticRisk[d]||(hazardMask[d]&~bossMask)!=0
+                            ||!passable(terrain[d])||stair(terrain[d])||terrain[d]==Terrain.TRAP
+                            ||blockedByHeap(frame,d)||rejected.contains(edge(c,d)))continue;
+                    steps[d]=steps[c]+1;next[d]=c==src?d:next[c];open.add(d);
+                }
+            }
+            return best;
+        }
         int escapeConfusion(int mate,int[] visits){
             int best=-1,score=Integer.MAX_VALUE;
             for(int c=0;c<distance.length;c++)if(distance[c]>0&&!unsafe[c]&&!stair(terrain[c])){
@@ -336,6 +366,20 @@ public final class CoopGraphicalJourneySmoke {
         Routes flank=new Routes(corridorFrame,0,Collections.emptySet(),false);
         check(flank.supportStep(foe,front,true,corridorFrame)==5*w+5,"safe flank is preferred to stepping away");
         System.out.println("PASS disclosed corridor support: flank or open retreat space");
+        // The only safe tile requires crossing one warning tile alongside a
+        // hostile, rather than moving away from the hostile into a dead end.
+        corridorFrame.get("terrain").get(5*w+5).set((long)Terrain.WALL,null);
+        corridorFrame.get("terrain").get(6*w+5).set((long)Terrain.EMPTY,null);
+        corridorFrame.get("terrain").get(6*w+6).set((long)Terrain.EMPTY,null);
+        corridorFrame.get("hazards").addChild(new JsonValue((long)back));
+        corridorFrame.get("hazards").addChild(new JsonValue(8388608L));
+        corridorFrame.get("hazards").addChild(new JsonValue((long)escapeCell));
+        corridorFrame.get("hazards").addChild(new JsonValue(2L));
+        corridorFrame.get("hazards").addChild(new JsonValue((long)(6*w+5)));
+        corridorFrame.get("hazards").addChild(new JsonValue(8388608L));
+        Routes leap=new Routes(corridorFrame,0,Collections.emptySet(),false);
+        check(leap.escapeBoss(corridorFrame,Collections.emptySet(),foe)==6*w+5,"escape committed splash through warned tile, never fire");
+        System.out.println("PASS disclosed two-step boss warning escape");
 
     }
     public static void main(String[] args)throws Exception{
@@ -741,14 +785,8 @@ public final class CoopGraphicalJourneySmoke {
                     for(int i=0;i<f.get("hazards").size;i+=2)if(f.get("hazards").getInt(i)==pos)warn=f.get("hazards").getInt(i+1);
                     if((warn&(4194304|8388608))!=0){
                         JsonValue foe=enemy(f,slot,false);
-                        if(foe!=null){
-                            int chosen=-1,score=Integer.MIN_VALUE;
-                            for(int c=0;c<route.terrain.length;c++)if(dist(c,pos,w)==1&&!route.occupied[c]&&passable(route.terrain[c])&&!stair(route.terrain[c])&&!container(heapAt(f,c))&&!rejected.contains(edge(pos,c))){
-                                int value=dist(c,foe.getInt("cell"),w)*4+(route.unsafe[c]?0:20);
-                                if(value>score&&dist(c,foe.getInt("cell"),w)>dist(pos,foe.getInt("cell"),w)){score=value;chosen=c;}
-                            }
-                            if(chosen>=0){move(s,f,chosen);return;}
-                        }
+                        int chosen=route.escapeBoss(f,rejected,foe==null?-1:foe.getInt("cell"));
+                        if(chosen>=0){move(s,f,chosen);return;}
                     }
                 }
                 // Never abandon a downed partner when a rescue can begin safely.

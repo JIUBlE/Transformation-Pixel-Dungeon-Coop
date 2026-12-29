@@ -52,7 +52,7 @@ public final class CoopSewerBossSmoke {
                 &&c!=l.entrance()&&c!=l.exit())return c;
         throw new AssertionError("legal native boss fixture location");
     }
-    static boolean ability(CoopGeneratedRun r,Mob boss,Path save)throws Exception{
+    static boolean ability(CoopGeneratedRun r,Mob boss,Path save,boolean lure)throws Exception{
         Hero a=r.party.heroes()[0],b=r.party.heroes()[1];
         a.HT=b.HT=a.HP=b.HP=500;
         moveFixture(r,a,cellAt(r.floor,boss.pos,6,30,a));
@@ -76,20 +76,52 @@ public final class CoopSewerBossSmoke {
         }else{
             // Low health naturally enables the original leap regardless of distance.
             boss.HP=15;
+            WarriorBoss warrior=(WarriorBoss)boss;
+            boolean movedOut=false,retargeted=false;
             for(int i=0;i<1600;i++){
                 a.HP=a.HT;b.HP=b.HT;
                 if(warning(r,8388608)){
                     seen=true;if(save!=null){saveWarning(r,save);return false;}
                 }
+                int[] marked=warrior.coopWarningCells();
+                if(marked.length>0&&!movedOut){
+                    moveFixture(r,b,safeOutside(r,warrior,b,marked));
+                    check(java.util.Arrays.equals(marked,warrior.coopWarningCells()),"moving target does not move committed warning");
+                    movedOut=true;
+                    if(lure){
+                        int food=safeOutside(r,warrior,a,marked);
+                        r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.food.Food(),food);
+                    }
+                }
                 if(seen&&boss.buff(Paralysis.class)!=null){completed=true;break;}
+                int hpA=a.HP,hpB=b.HP,cellA=a.pos,cellB=b.pos;
+                boolean bossDue=r.driver.due()==boss;
                 tick(r);
+                if(bossDue&&marked.length>0&&boss.buff(Paralysis.class)!=null){
+                    check(java.util.Arrays.binarySearch(marked,boss.pos)>=0,"landing inside last actual warning");
+                    if(java.util.Arrays.binarySearch(marked,cellA)<0)check(a.HP==hpA,"outside warning seat 0 avoids leap damage");
+                    if(java.util.Arrays.binarySearch(marked,cellB)<0)check(b.HP==hpB,"outside warning seat 1 avoids leap damage");
+                }else if(marked.length>0&&warrior.coopWarningCells().length>0&&!java.util.Arrays.equals(marked,warrior.coopWarningCells())){
+                    check(!retargeted,"at most one food retarget in a warning phase");
+                    retargeted=true;
+                }
             }
-            check(seen&&completed,"real Warrior warning, synchronous leap and native recovery paralysis");
+            check(seen&&completed&&movedOut,"real Warrior committed warning, synchronous leap and native recovery paralysis");
+            if(lure)check(retargeted,"actual food bait received a distinct warning before leap");
             check(Actor.findChar(boss.pos)==boss,"native leap landing occupancy");
         }
         check(r.party.bothActive(),"native abilities leave fixture pair active");
         System.out.println("PASS generated "+boss.getClass().getSimpleName()+" native target, special warning/attack and independent clocks");
         return true;
+    }
+    static int safeOutside(CoopGeneratedRun r,WarriorBoss boss,Hero h,int[] marked){
+        int best=-1,distance=Integer.MAX_VALUE;
+        for(int c=0;c<r.floor.length();c++)if(r.floor.insideMap(c)&&r.floor.passable[c]&&!r.floor.pit[c]
+                &&Actor.findChar(c)==null&&java.util.Arrays.binarySearch(marked,c)<0&&boss.fieldOfView!=null&&boss.fieldOfView[c]){
+            int d=r.floor.distance(h.pos,c);
+            if(d<distance){best=c;distance=d;}
+        }
+        check(best>=0,"visible safe outside actual committed warning");return best;
     }
     static void saveWarning(CoopGeneratedRun r,Path path)throws Exception{
         Files.createDirectories(path);
@@ -148,7 +180,8 @@ public final class CoopSewerBossSmoke {
             System.out.println("D5 seed "+seed+" generated "+boss.getClass().getSimpleName());
             if(args.length>1&&args[1].equals("probe"))return;
             if(args.length>1)check(boss.getClass().getSimpleName().equals(args[1]),"expected actual generated boss");
-            if(ability(r,boss,args.length>2?Paths.get(args[2]):null))finish(r,boss);
+            boolean lure=args.length>2&&args[2].equals("food");
+            if(ability(r,boss,args.length>2&&!lure?Paths.get(args[2]):null,lure))finish(r,boss);
         }
     }
 }

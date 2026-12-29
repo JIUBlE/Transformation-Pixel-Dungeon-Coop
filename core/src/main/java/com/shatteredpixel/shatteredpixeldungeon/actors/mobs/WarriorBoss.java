@@ -88,17 +88,24 @@ public class WarriorBoss extends Mob {
     private float leapCooldown = 5;
     private int leapPos = -1;
     private int lastEnemyPos = -1;
+    private boolean coopFoodRetargeted;
     private TargetedCell leapTargetMarker;
     private static com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty coopParty(){
         return com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
     }
-    /** Native marked target and its adjacent impact warning (the native leap may retarget). */
+    /** Union of native impact and possible adjacent landing splashes. Occupancy
+     * can change between the warning and the committed leap. */
     public int[] coopWarningCells(){
         if(lastEnemyPos<0||!isAlive())return new int[0];
-        java.util.ArrayList<Integer> cells=new java.util.ArrayList<>();
-        for(int offset:PathFinder.NEIGHBOURS9){
-            int c=lastEnemyPos+offset;
-            if(level.insideMap(c)&&!level.solid[c])cells.add(c);
+        int impact=new Ballistica(pos,lastEnemyPos,Ballistica.STOP_TARGET|Ballistica.STOP_SOLID).collisionPos;
+        java.util.Set<Integer> cells=new java.util.TreeSet<>();
+        for(int landingOffset:PathFinder.NEIGHBOURS9){
+            int landing=impact+landingOffset;
+            if(!level.insideMap(landing)||level.distance(impact,landing)>1||level.solid[landing]||level.pit[landing])continue;
+            for(int offset:PathFinder.NEIGHBOURS9){
+                int c=landing+offset;
+                if(level.insideMap(c)&&level.distance(landing,c)<=1&&!level.solid[c])cells.add(c);
+            }
         }
         return cells.stream().mapToInt(Integer::intValue).toArray();
     }
@@ -113,6 +120,7 @@ public class WarriorBoss extends Mob {
         bundle.put(LAST_ENEMY_POS, lastEnemyPos);
         bundle.put(LEAP_POS, leapPos);
         bundle.put(LEAP_CD, leapCooldown);
+        bundle.put("coop_food_retargeted",coopFoodRetargeted);
     }
 
     @Override
@@ -121,6 +129,7 @@ public class WarriorBoss extends Mob {
         lastEnemyPos = bundle.getInt(LAST_ENEMY_POS);
         leapPos = bundle.getInt(LEAP_POS);
         leapCooldown = bundle.getFloat(LEAP_CD);
+        coopFoodRetargeted=bundle.getBoolean("coop_food_retargeted");
     }
 
     @Override
@@ -245,12 +254,32 @@ public class WarriorBoss extends Mob {
         }
         if(leapCooldown > 8 && enemy !=null && lastEnemyPos ==-1 && (HP<20 || level.distance(pos,enemy.pos)>1) && state!= SLEEPING){
             lastEnemyPos = currentLeapTarget(enemy);
+            coopFoodRetargeted=false;
             yell(Messages.get(this,"wantjump"));
             markLeapTarget(lastEnemyPos);
             spend(TICK);
             return true;
         }
         if(leapCooldown > 9 && lastEnemyPos !=-1 && enemy!=null && state!= SLEEPING){
+            if(coopParty()!=null){
+                // Never follow a moving hero after displaying the warning. The
+                // native food lure still works once, but gets its own full tick.
+                int food=visibleLeapFood();
+                if(!coopFoodRetargeted&&food>=0&&food!=lastEnemyPos){
+                    coopFoodRetargeted=true;
+                    lastEnemyPos=food;
+                    yell(Messages.get(this,"wantfood"));
+                    markLeapTarget(lastEnemyPos);
+                    spend(TICK);
+                    return true;
+                }
+                yell(Messages.get(this,"leap"));
+                leap(lastEnemyPos);
+                lastEnemyPos=leapPos=-1;
+                leapCooldown=0;
+                coopFoodRetargeted=false;
+                return true;
+            }
             //检查视野里是否有食物
             int currentTargetPos = currentLeapTarget(enemy);
             lastEnemyPos = currentTargetPos;
@@ -295,6 +324,17 @@ public class WarriorBoss extends Mob {
             lastEnemyPos =-1;
         }
         return super.act();
+    }
+
+    private int visibleLeapFood(){
+        if(fieldOfView==null)return -1;
+        for(int cell=0;cell<fieldOfView.length;cell++)if(fieldOfView[cell]){
+            Heap heap=level.heaps.get(cell);
+            if(heap!=null&&heap.type!=Heap.Type.CHEST&&heap.type!=Heap.Type.SKELETON){
+                for(Item item:heap.items)if(item instanceof Food)return cell;
+            }
+        }
+        return -1;
     }
 
     static int currentLeapTarget(Char enemy) {
