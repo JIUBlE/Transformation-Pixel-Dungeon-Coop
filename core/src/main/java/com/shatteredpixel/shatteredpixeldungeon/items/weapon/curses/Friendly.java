@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
@@ -43,13 +44,16 @@ public class Friendly extends Weapon.Enchantment {
 		float procChance = 1/10f * procChanceMultiplier(attacker);
 		if (procChance(procChance)) {
 			
+            CoopParty party=CoopParty.active();
+            if(party!=null&&(party.incapacitated(defender)||party.blocksFriendlyEffect(attacker,defender)))return damage;
 			Buff.affect( attacker, Charm.class, Charm.DURATION ).object = defender.id();
-			if(attacker.sprite!=null)attacker.sprite.centerEmitter().start( Speck.factory( Speck.HEART ), 0.2f, 5 );
+            if(attacker.sprite!=null)attacker.sprite.centerEmitter().start(Speck.factory(Speck.HEART),0.2f,5);
 			
 			Charm c = Buff.affect( defender, Charm.class, Charm.DURATION/2 );
 			c.ignoreNextHit = true;
 			c.object = attacker.id();
-			if(defender.sprite!=null)defender.sprite.centerEmitter().start( Speck.factory( Speck.HEART ), 0.2f, 5 );
+            if(defender.sprite!=null)defender.sprite.centerEmitter().start(Speck.factory(Speck.HEART),0.2f,5);
+            if(party!=null)party.noteFriendlyAction(attacker,defender);
 			
 		}
 		

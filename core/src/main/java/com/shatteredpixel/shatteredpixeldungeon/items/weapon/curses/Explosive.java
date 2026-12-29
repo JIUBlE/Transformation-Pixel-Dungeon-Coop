@@ -23,6 +23,20 @@ package com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.BlacksmithWebAnchor;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
+import com.shatteredpixel.shatteredpixeldungeon.items.Honeypot;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.watabou.utils.BArray;
+import java.util.ArrayList;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.BlastParticle;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SmokeParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -65,8 +79,87 @@ public class Explosive extends Weapon.Enchantment {
 		else effectState.explosiveFuse(value);
 	}
 
+    /** Same original closest-adjacent blast geometry. Preflight every
+     * possible strike because enchantment multipliers can vary on hit. */
+    private static int explosionCenter(Char attacker,Char defender){
+        int center=-1;
+        for(int k:PathFinder.NEIGHBOURS8){
+            int c=defender.pos+k;
+            if(Dungeon.level.insideMap(c)&&!Dungeon.level.solid[c]
+                    &&(center==-1||Dungeon.level.trueDistance(attacker.pos,c)<Dungeon.level.trueDistance(attacker.pos,center)))center=c;
+        }
+        return center==-1?defender.pos:center;
+    }
+
+    /** Null means unported terrain/item callbacks could run. Ordinary
+     * nonunique supplies are destroyed and normal chest opening stays native. */
+    private static ArrayList<Integer> auditedBlastCells(int center){
+        Level l=Dungeon.level;
+        if(!l.insideMap(center))return null;
+        boolean[] explodable=BArray.not(l.solid,null);
+        BArray.or(l.flamable,explodable,explodable);
+        PathFinder.buildDistanceMap(center,explodable,1);
+        ArrayList<Integer> cells=new ArrayList<>();
+        for(int c=0;c<l.length();c++)if(PathFinder.distance[c]!=Integer.MAX_VALUE){
+            if(!l.insideMap(c)||BlacksmithWebAnchor.existsAt(c))return null;
+            if(l.flamable[c]){
+                int t=l.map[c];
+                if(l.traps.get(c)!=null||l.plants.get(c)!=null
+                        ||(t!=Terrain.GRASS&&t!=Terrain.HIGH_GRASS&&t!=Terrain.DOOR&&t!=Terrain.OPEN_DOOR&&t!=Terrain.BARRICADE))return null;
+            }
+            Heap heap=l.heaps.get(c);
+            if(heap!=null&&heap.type==Heap.Type.HEAP)for(Item i:heap.items){
+                if(i.unique||i.isUpgradable()||i instanceof EquipableItem)continue;
+                // Native callbacks on shattering/chain detonations are not
+                // all owner-safe; never silently delete these objects.
+                if(i instanceof Potion||i instanceof Bomb||i instanceof Honeypot.ShatteredPot)return null;
+            }
+            cells.add(c);
+        }
+        return cells;
+    }
+
+    /** Same qualitative warning thresholds as native sprite glow; never
+     * project the exact hidden fuse to either client. */
+    public String coopHeatLabel(){
+        return currentDurability()>50?"":Messages.get(this,currentDurability()>10?"warm":"hot");
+    }
+
+    public static boolean coopBlastAllowed(Char attacker,Char defender){
+        return attacker!=null&&defender!=null&&auditedBlastCells(explosionCenter(attacker,defender))!=null;
+    }
+
+    private static void explodeForCoop(Hero owner,int center,ArrayList<Integer> cells){
+        CoopParty party=CoopParty.active();Level l=Dungeon.level;
+        ExplosiveCurseBomb source=new ExplosiveCurseBomb();
+        ArrayList<Char> victims=new ArrayList<>();
+        for(int c:cells){Char ch=Actor.findChar(c);if(ch!=null)victims.add(ch);}
+        for(int c:cells){
+            if(l.flamable[c])l.destroy(c);
+            Heap heap=l.heaps.get(c);if(heap!=null)heap.explode();
+        }
+        for(Char ch:victims){
+            if(!ch.isAlive()||party.incapacitated(ch)||party.blocksFriendlyEffect(owner,ch)||WarCommander.protects(ch))continue;
+            int dmg=Random.NormalIntRange(4+Dungeon.scalingDepth(),12+3*Dungeon.scalingDepth());
+            dmg=Bomb.damageWithBombTalents(source,owner,dmg)-ch.drRoll();
+            final int hit=dmg;
+            if(hit>0)party.combatStats().withActorEffect(owner,ch,source,()->ch.damage(hit,source,DamageTag.PHYSICAL));
+            if(ch.isAlive()&&!party.incapacitated(ch))Bomb.applyShockBomb(source,owner,ch);
+        }
+        for(int k:PathFinder.NEIGHBOURS9)l.destroyRegionDeco(center+k);
+        party.refreshVision();
+    }
+
 	@Override
 	public int proc( Weapon weapon, Char attacker, Char defender, int damage ) {
+
+        CoopParty party=CoopParty.active();
+        boolean cooperative=party!=null&&party.contains(attacker)&&attacker instanceof Hero;
+        int coopCenter=cooperative?explosionCenter(attacker,defender):-1;
+        ArrayList<Integer> cells=cooperative?auditedBlastCells(coopCenter):null;
+        // If an earlier native on-hit changed the terrain after input
+        // validation, retain this fuse without entering an unsafe callback.
+        if(cooperative&&cells==null)return damage;
 
 		//average value of 5, or 20 hits to an explosion
 		int durToReduce = Math.round(Random.IntRange(0, 10) * procChanceMultiplier(attacker));
@@ -75,14 +168,14 @@ public class Explosive extends Weapon.Enchantment {
 		currentDurability(currentDurability - durToReduce);
 
 		if (currentDurability > 50 && currentDurability() <= 50){
-			attacker.sprite.showStatus(CharSprite.WARNING, Messages.get(this, "warm"));
+            if(attacker.sprite!=null)attacker.sprite.showStatus(CharSprite.WARNING,Messages.get(this,"warm"));
 			GLog.w(Messages.get(this, "desc_warm"));
-			attacker.sprite.emitter().burst(SmokeParticle.FACTORY, 4);
+            if(attacker.sprite!=null)attacker.sprite.emitter().burst(SmokeParticle.FACTORY,4);
 			Item.updateQuickslot();
 		} else if (currentDurability > 10 && currentDurability() <= 10){
-			attacker.sprite.showStatus(CharSprite.WARNING, Messages.get(this, "hot"));
+            if(attacker.sprite!=null)attacker.sprite.showStatus(CharSprite.WARNING,Messages.get(this,"hot"));
 			GLog.n(Messages.get(this, "desc_hot"));
-			attacker.sprite.emitter().burst(BlastParticle.FACTORY, 5);
+            if(attacker.sprite!=null)attacker.sprite.emitter().burst(BlastParticle.FACTORY,5);
 			Item.updateQuickslot();
 		} else if (currentDurability() <= 0) {
 			//explosion position is the closest adjacent cell to the defender
@@ -99,7 +192,8 @@ public class Explosive extends Weapon.Enchantment {
 				explosionPos = defender.pos;
 			}
 
-			new ExplosiveCurseBomb().explode(explosionPos);
+            if(cooperative)explodeForCoop((Hero)attacker,coopCenter,cells);
+            else new ExplosiveCurseBomb().explode(explosionPos);
 
 			currentDurability(100);
 			Item.updateQuickslot();
@@ -154,14 +248,15 @@ public class Explosive extends Weapon.Enchantment {
 		effectState = null;
 		durability = bundle.getInt(DURABILITY);
 		//pre-1.3 saves
-		if (durability <= 0){
+		if (durability <= 0&&!bundle.getBoolean("coopExactFuse")){
 			durability = 100;
 		}
 	}
 
 	@Override
 	public void storeInBundle( Bundle bundle ) {
-		bundle.put(DURABILITY, currentDurability());
+		bundle.put(DURABILITY,currentDurability());
+        if(CoopParty.active()!=null)bundle.put("coopExactFuse",true);
 	}
 	public static class ExplosiveCurseBomb extends Bomb.ConjuredBomb {}
 

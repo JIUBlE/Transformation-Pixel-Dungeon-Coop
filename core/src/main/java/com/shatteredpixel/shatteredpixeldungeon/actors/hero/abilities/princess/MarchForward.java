@@ -4,6 +4,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
@@ -23,17 +24,27 @@ public class MarchForward extends ArmorAbility {
     {
         baseChargeUse = 50f;
     }
+    public boolean useForCoop(ClassArmor armor,Hero user){
+        CoopParty party=CoopParty.active();
+        if(party==null||user==null||!Actor.isCurrentActor(user)||user.sprite!=null||user.armorAbility!=this
+                ||user.belongings.armor!=armor||!party.canActivateArmorAbility(user))return false;
+        activate(armor,user,null);
+        return true;
+    }
+
     @Override
     protected void activate(ClassArmor armor, Hero hero, Integer target) {
 
         Buff.affect(hero, Forward.class).set(1+(hero.pointsInTalent(Talent.DELAY_TACTIC)+1)/2);
-        hero.sprite.operate(hero.pos);
-        Sample.INSTANCE.play(Assets.Sounds.CHARGEUP);
-        hero.sprite.emitter().burst(BloodParticle.BURST, 10);
+        if(hero.sprite!=null){
+            hero.sprite.operate(hero.pos);
+            Sample.INSTANCE.play(Assets.Sounds.CHARGEUP);
+            hero.sprite.emitter().burst(BloodParticle.BURST,10);
+        }
         armor.charge -= chargeUse(hero);
         Talent.onArmorAbility(hero, chargeUse(hero));
         armor.updateQuickslot();
-        Invisibility.dispel();
+        Invisibility.dispel(hero);
         hero.spendAndNext(Actor.TICK);
     }
     @Override
@@ -54,8 +65,12 @@ public class MarchForward extends ArmorAbility {
             return BuffIndicator.FORWARD;
         }
         public void set( int duration ) {
-            this.speed=0.5f+0.125f*hero.pointsInTalent(Talent.SPEEDUP);
+            this.speed=0.5f+0.125f*speedRank();
             this.left = duration;
+        }
+        private int speedRank(){
+            Hero owner=target instanceof Hero?(Hero)target:CoopParty.active()==null?hero:null;
+            return owner==null?0:owner.pointsInTalent(Talent.SPEEDUP);
         }
         public int left=1;
         public float speed=1.5f;
@@ -77,7 +92,7 @@ public class MarchForward extends ArmorAbility {
 
         @Override
         public String desc() {
-            float limSpeed=1.0f+0.125f*hero.pointsInTalent(Talent.SPEEDUP);
+            float limSpeed=1.0f+0.125f*speedRank();
             return Messages.get(this, "desc", Messages.decimalFormat("#.##", 100f * speed),
                     Messages.decimalFormat("#.##", 100f * limSpeed),left);
         }

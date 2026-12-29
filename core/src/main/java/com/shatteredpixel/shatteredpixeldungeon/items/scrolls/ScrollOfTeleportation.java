@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.towers.MeditationEncounte
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -258,6 +259,18 @@ public class ScrollOfTeleportation extends Scroll {
         return party!=null&&party.contains(owner)&&!party.incapacitated(owner)
                 &&Actor.isCurrentActor(owner)&&(owner==target||party.friendlyTarget(owner,target))
                 &&!WarCommander.protects(target)&&teleportForCoop(target,ScrollOfTeleportation.class,-1,false,true);
+    }
+    /** Displacing melee curse uses exactly the actual victim. A party
+     * member can be displaced only with current friendly-fire consent and
+     * never outside their path-connected landing region. */
+    public static boolean teleportDisplacedForCoop(Hero owner,Char target){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||party.incapacitated(owner)||!Actor.isCurrentActor(owner)
+                ||target==null||!target.isAlive()||party.incapacitated(target)
+                ||!CoopParty.attackTarget(owner,target)||WarCommander.protects(target))return false;
+        boolean moved=teleportForCoop(target,ScrollOfTeleportation.class,-1,false,party.contains(target));
+        if(moved)party.noteFriendlyAction(owner,target);
+        return moved;
     }
     private static boolean teleportForCoop(Char ch, Class source,int gatewayCell) {
         return teleportForCoop(ch,source,gatewayCell,false);

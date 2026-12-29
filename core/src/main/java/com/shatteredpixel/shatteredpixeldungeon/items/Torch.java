@@ -24,6 +24,8 @@ package com.shatteredpixel.shatteredpixeldungeon.items;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason;
@@ -64,33 +66,41 @@ public class Torch extends Item {
 
 		super.execute( hero, action );
 		
-		if (action.equals( AC_LIGHT )) {
-			
-			hero.spend( TIME_TO_LIGHT );
-			hero.busy();
-			
-			hero.sprite.operate( hero.pos );
-			
-			detach( hero.belongings.backpack );
-			Catalog.countUse(getClass());
-			
-			Buff.affect(hero, Light.class, Light.durationWithTalentBonus(hero, Light.DURATION));
-			Sample.INSTANCE.play(Assets.Sounds.BURNING);
-			
-			Emitter emitter = hero.sprite.centerEmitter();
-			emitter.start( FlameParticle.FACTORY, 0.2f, 3 );
-            if(hero!=null && hero.buff(Reason.class)!=null){
-                if(Dungeon.isChallenged(Challenges.DARKNESS)){
-                    Reason.gainReason(hero,5);
-                }else{
-                    Reason.gainReason(hero,10);
-                }
-
-            }
-			
-		}
+		if (action.equals( AC_LIGHT )) light(hero);
 	}
-	
+
+	public static boolean canLightForCoop(Hero owner,Item item){
+		CoopParty party=CoopParty.active();
+		return party!=null&&owner!=null&&party.contains(owner)&&!party.incapacitated(owner)
+				&&owner.isAlive()&&owner.paralysed<=0&&!owner.belongings.lostInventory()
+				&&Dungeon.branch==0&&item!=null&&item.getClass()==Torch.class&&item.quantity()>0
+				&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()&&party.ownerOf(item)==owner
+				&&owner.belongings.backpack.contains(item)
+				&&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner);
+	}
+	public boolean lightForCoop(Hero owner){
+		CoopParty party=CoopParty.active();
+		return party!=null&&owner!=null&&Actor.isCurrentActor(owner)&&owner.sprite==null&&party.torchAllowed(owner,this)&&light(owner);
+	}
+	private boolean light(Hero hero){
+		boolean coop=CoopParty.active()!=null;
+		if(coop&&detach(hero.belongings.backpack)==null)return false;
+		hero.spend(TIME_TO_LIGHT);
+		hero.busy();
+		if(hero.sprite!=null)hero.sprite.operate(hero.pos);
+		if(!coop)detach(hero.belongings.backpack);
+		Catalog.countUse(getClass());
+		Buff.affect(hero, Light.class, Light.durationWithTalentBonus(hero, Light.DURATION));
+		if(hero.sprite!=null){
+			Sample.INSTANCE.play(Assets.Sounds.BURNING);
+			Emitter emitter=hero.sprite.centerEmitter();
+			emitter.start(FlameParticle.FACTORY,0.2f,3);
+		}
+		if(hero.buff(Reason.class)!=null)
+			Reason.gainReason(hero,Dungeon.isChallenged(Challenges.DARKNESS)?5:10);
+		return true;
+	}
+
 	@Override
 	public boolean isUpgradable() {
 		return false;

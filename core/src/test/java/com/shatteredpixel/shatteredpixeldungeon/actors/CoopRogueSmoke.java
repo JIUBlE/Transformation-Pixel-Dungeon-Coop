@@ -903,6 +903,47 @@ public final class CoopRogueSmoke {
             h.upLevel(15);
             r.party.refreshVision();
         }
+        public static int prepareFeintTcp(CoopGeneratedRun r,int seat){
+            initializeFixture(r,seat,false);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            rank(r,h,Talent.FEINT,2);
+            Food food=new Food();food.quantity(3);check(food.collect(h.belongings.backpack),"real network food stack");
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,p,c-w);
+            r.party.refreshVision();CoopConsumableSmoke.waitDue(r,h);return c;
+        }
+        static void feint(CoopGeneratedRun r,int seat,boolean actual){
+            initializeFixture(r,seat,actual);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            rank(r,h,Talent.FEINT,2);
+            Food food=new Food();food.quantity(4);check(food.collect(h.belongings.backpack),"real stack");
+            food=h.belongings.getItem(Food.class);
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,p,c-w);
+            Rat rat=CoopWandAreaSmoke.rat(r,c+2,500,500);
+            rat.state=rat.SLEEPING;
+            r.party.refreshVision();
+            int handle=handle(r,h,food),quantity=food.quantity();
+            act(r,p,Kind.THROW_ITEM,handle,c,false);
+            act(r,h,Kind.THROW_ITEM,handle,p.pos,false);
+            CoopConsumableSmoke.waitDue(r,h);
+            float due=Actor.absoluteTime()+h.cooldown();
+            act(r,h,Kind.THROW_ITEM,handle,c,true);
+            near(Actor.absoluteTime()+h.cooldown()-due,1f,"ordinary original throw one turn");
+            Bundle mob=new Bundle();rat.storeInBundle(mob);
+            check(rat.state==rat.WANDERING&&mob.getInt("target")==c,"native beckon by thrown food");
+            check(food.quantity()==quantity-1&&r.floor.heaps.get(c).peek() instanceof Food,"physical food lands without duplication");
+            near(h.buff(Talent.FeintCooldown.class).cooldown(),15f,"native rank two cooldown");
+            check(p.buff(Talent.FeintCooldown.class)==null,"peer cooldown unchanged");
+            check(r.driver.journal().snapshot(seat).event.kind==Kind.THROW_ITEM,"native committed throw");
+            check(r.driver.journal().snapshot(seat).event.targetCell==c&&r.driver.journal().snapshot(1-seat).event.targetId==-1,"no inventory handle disclosure");
+            rat.destroyWithoutRewards();r.party.refreshVision();
+            CoopConsumableSmoke.waitDue(r,h);
+            float expiry=Actor.absoluteTime()+h.buff(Talent.FeintCooldown.class).cooldown();
+            act(r,h,Kind.THROW_ITEM,handle(r,h,food),c+w,true);
+            near(Actor.absoluteTime()+h.buff(Talent.FeintCooldown.class).cooldown(),expiry,"throw during cooldown does not refresh");
+            System.out.println("PASS original native FEINT owner and physical toss seat "+seat);
+        }
         static void starter(CoopGeneratedRun r,int seat,boolean actual){
             initializeFixture(r,seat,actual);
             Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
@@ -1016,6 +1057,7 @@ public final class CoopRogueSmoke {
                 HeroClass a=actual?HeroClass.NINJA:HeroClass.ROGUE;
                 try(CoopGeneratedRun r=CoopGeneratedRun.start(seed(),seat==0?a:HeroClass.WARRIOR,seat==1?a:HeroClass.MAGE)){
                     if(mode.equals("starter"))starter(r,seat,actual);
+                    else if(mode.equals("feint"))feint(r,seat,actual);
                     else{prepareArmor(r,seat,actual);use(r,seat);
                         if(mode.equals("write")&&actual){try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}}
                     }

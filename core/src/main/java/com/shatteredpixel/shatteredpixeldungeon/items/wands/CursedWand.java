@@ -30,6 +30,10 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ConfusionGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
@@ -153,6 +157,63 @@ public class CursedWand {
 		}
 	}
 
+    /** Native curses admitted to headless play, not the whole single-player table.
+     * Preserve original relative rarity weights among available categories;
+     * select uniformly among valid admitted effects within that category.
+     * Empty categories are omitted; random-mode still selects uniformly. */
+    static CursedEffect randomCoopEffect(Item origin, Hero owner, Ballistica bolt) {
+        ArrayList<ArrayList<CursedEffect>> categories = new ArrayList<>();
+        categories.add(COMMON_EFFECTS);categories.add(UNCOMMON_EFFECTS);
+        categories.add(RARE_EFFECTS);categories.add(VERY_RARE_EFFECTS);
+        ArrayList<ArrayList<CursedEffect>> admitted = new ArrayList<>();
+        ArrayList<CursedEffect> all = new ArrayList<>();
+        float[] weights = new float[EFFECT_CAT_CHANCES.length];
+        Char target=Actor.findChar(bolt.collisionPos);
+        for(int i=0;i<categories.size();i++){
+            ArrayList<CursedEffect> valid=new ArrayList<>();
+            for(CursedEffect effect:categories.get(i)){
+                boolean safe=effect instanceof Bubbles||effect instanceof SelfOoze
+                    ||effect instanceof HealthTransfer||effect instanceof Levitate
+                    ||effect instanceof Alarm||effect instanceof MassInvuln
+                    ||effect instanceof BurnAndFreeze&&coopFreezeSafe(owner)&&coopFreezeSafe(target);
+                if(safe&&effect.valid(origin,owner,bolt,false))valid.add(effect);
+            }
+            admitted.add(valid);all.addAll(valid);
+            if(!valid.isEmpty())weights[i]=EFFECT_CAT_CHANCES[i];
+        }
+        return owner.randomMode?Random.element(all):Random.element(admitted.get(Random.chances(weights)));
+    }
+
+    // Native Frost may shatter an unidentified potion as a side effect. Such
+    // item shattering has not been audited for every potion in this authority.
+    private static boolean coopFreezeSafe(Char ch) {
+        if(ch instanceof Hero)for(Item item:((Hero)ch).belongings.backpack.items)
+            if(!item.unique&&(item instanceof Potion||item instanceof MysteryMeat))return false;
+        if(ch instanceof Thief){
+            Item held=((Thief)ch).item;
+            if(held!=null&&!held.unique&&(held instanceof Potion||held instanceof MysteryMeat))return false;
+        }
+        return true;
+    }
+
+    static void zapForCoop(Wand origin, Hero owner, Ballistica bolt) {
+        // Wondrous Resin is intentionally rejected by the physical wand
+        // validator; positive-only and additional chaos cannot enter this path.
+        CursedEffect effect=randomCoopEffect(origin,owner,bolt);
+        effect.effect(origin,owner,bolt,false);
+    }
+
+    private static boolean cooperativePhysical(Item origin,Char user){
+        return user instanceof Hero&&origin instanceof Wand&&((Wand)origin).cooperativePhysicalCast();
+    }
+
+    private static void tryCoopWandProc(Char target,Item origin,Hero owner){
+        // The original cursed effects call the static proc, not ordinary
+        // DamageWand talent effects. Preserve that distinction per actual owner.
+        if(target!=null&&target!=owner&&origin instanceof Wand)
+            Wand.wandProc(owner,target,origin.buffedLvl(),1);
+    }
+
 	//*** Cursed Effects ***
 
 	public static abstract class CursedEffect {
@@ -254,6 +315,18 @@ public class CursedWand {
 		@Override
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
 			Char target = Actor.findChar(bolt.collisionPos);
+            if(cooperativePhysical(origin,user)){
+                if(Random.Int(2)==0){
+                    if(target!=null)Buff.affect(target,Burning.class).reigniteFrom(target,user);
+                    Buff.affect(user,Frost.class,Frost.DURATION);
+                }else{
+                    Buff.affect(user,Burning.class).reigniteFrom(user,user);
+                    if(target!=null)Buff.affect(target,Frost.class,Frost.DURATION);
+                }
+                CoopParty.active().noteFriendlyAction(user,target);
+                tryCoopWandProc(target,origin,(Hero)user);
+                return true;
+            }
 			//doesn't affect caster if positive only
 			if (Random.Int(2) == 0) {
 				if (target != null) Buff.affect(target, Burning.class).reignite(target);
@@ -367,7 +440,11 @@ public class CursedWand {
 
 		@Override
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
-			if (Actor.findChar(bolt.collisionPos) == null){
+			if(cooperativePhysical(origin,user)){
+                tryCoopWandProc(Actor.findChar(bolt.collisionPos),origin,(Hero)user);
+                return true;
+            }
+            if (Actor.findChar(bolt.collisionPos) == null){
 				Dungeon.level.pressCell(bolt.collisionPos);
 			}
 			tryForWandProc(Actor.findChar(bolt.collisionPos), origin);
@@ -426,6 +503,19 @@ public class CursedWand {
 
 		@Override
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
+            CoopParty party=CoopParty.active();
+            if(cooperativePhysical(origin,user)){
+                PathFinder.buildDistanceMap(user.pos,BArray.not(Dungeon.level.solid,null),2);
+                for(int i=0;i<PathFinder.distance.length;i++)if(PathFinder.distance[i]<Integer.MAX_VALUE){
+                    Char ch=Actor.findChar(i);
+                    if(ch!=null&&ch.isAlive()&&!party.incapacitated(ch)&&!party.blocksFriendlyEffect(user,ch)
+                            &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)){
+                        Buff.affect(ch,Ooze.class).setFrom(Ooze.DURATION,(Hero)user);
+                        party.noteFriendlyAction(user,ch);
+                    }
+                }
+                return true;
+            }
 			PathFinder.buildDistanceMap(user.pos, BArray.not( Dungeon.level.solid, null ), 2 );
 			for (int i = 0; i < PathFinder.distance.length; i++) {
 				if (PathFinder.distance[i] < Integer.MAX_VALUE) {
@@ -521,6 +611,14 @@ public class CursedWand {
 					toDamage = user;
 				}
 
+                CoopParty party=CoopParty.active();
+                if(cooperativePhysical(origin,user)){
+                    toHeal.heal(damage/2,false);
+                    CursedWand source=new CursedWand();
+                    party.combatStats().withActorEffect(user,toDamage,source,()->toDamage.damage(damage,source,DamageTag.MAGICAL));
+                    if(user.isAlive()&&target.isAlive())tryCoopWandProc(target,origin,(Hero)user);
+                    return true;
+                }
 				toHeal.sprite.emitter().burst(Speck.factory(Speck.HEALING), 3);
 
                 toHeal.heal(damage/2);
@@ -679,6 +777,10 @@ public class CursedWand {
 
 		@Override
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
+            if(cooperativePhysical(origin,user)){
+                for(Mob mob:Dungeon.level.mobs)if(mob.alignment==Char.Alignment.ENEMY&&mob.isAlive())mob.beckon(user.pos);
+                return true;
+            }
 			for (Mob mob : Dungeon.level.mobs) {
 				mob.beckon( user.pos );
 			}
@@ -1001,6 +1103,15 @@ public class CursedWand {
 		@Override
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
 
+            CoopParty party=CoopParty.active();
+            if(cooperativePhysical(origin,user)){
+                for(Char ch:Actor.chars())if(ch.isAlive()&&!party.incapacitated(ch)){
+                    Buff.affect(ch,Invulnerability.class,10f);
+                    Buff.affect(ch,Bless.class,Bless.DURATION);
+                }
+                GLog.p(Messages.get(CursedWand.class,"mass_invuln"));
+                return true;
+            }
 			for (Char ch : Actor.chars()){
 				Buff.affect(ch, Invulnerability.class, 10f);
 				Buff.affect(ch, Bless.class, Bless.DURATION);

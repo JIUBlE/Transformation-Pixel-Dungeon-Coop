@@ -99,7 +99,7 @@ public final class CoopFreemanContractSmoke {
         check(rat.buffs(ChampionEnemy.class).isEmpty()!=elite,"actual native elite condition");
         CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,rat.pos,0,false);
     }
-    static void exercise(CoopGeneratedRun r,int seat,String path)throws Exception{
+    static void exercise(CoopGeneratedRun r,int seat,String path,boolean forceHoly)throws Exception{
         Hero h=r.party.heroes()[seat];
         Rat rat=target(r,h);recruit(r,seat,rat,false);
         Rat enemy=target(r,h);
@@ -118,18 +118,22 @@ public final class CoopFreemanContractSmoke {
         check(!rat.isAlive()&&worker!=null&&worker.HT==hp&&Dungeon.gold==gold+100
                 &&worker.buff(SalesContract.SaleSelf.class)!=null&&!worker.buffs(ChampionEnemy.class).isEmpty(),"native rank4 worker and one gold payout");
         checkOwner(r,worker,seat);
+        // Deterministic Holy coverage: the worker was genuinely recruited/spawned by
+        // native SalesContract. Add its original champion buff in the isolated
+        // fixture if the random original roll did not produce that buff.
+        if(forceHoly)Buff.affect(worker,ChampionEnemy.Holy.class);
         // Recruit another original native mob with enough shared gold for the elite.
         enemy.destroyWithoutRewards();
         Rat next=target(r,h);recruit(r,seat,next,true);
         Bundle root=r.checkpoint(),proof=new Bundle();
-        proof.put("worker",worker.id());proof.put("contract",next.id());proof.put("gold",Dungeon.gold);proof.put("hp",worker.HT);
+        proof.put("worker",worker.id());proof.put("contract",next.id());proof.put("gold",Dungeon.gold);proof.put("hp",worker.HT);proof.put("holy",worker.buff(ChampionEnemy.Holy.class)!=null);
         root.put("contractProof",proof);
         try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
     }
     public static void main(String[] args)throws Exception{
         String mode=args[0];int seat=Integer.parseInt(args[1]);
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-freeman-contract-"),"0.3.2fix1",1006);
-        if(mode.equals("read")){
+        if(mode.equals("read")||mode.equals("holy-read")){
             try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
                 Bundle root=store.read(),proof=root.getBundle("contractProof");
                 try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
@@ -139,8 +143,28 @@ public final class CoopFreemanContractSmoke {
                     check(worker!=null&&worker.HT==proof.getInt("hp")&&contract!=null&&Dungeon.gold==proof.getInt("gold"),"fresh JVM original worker HP, gold and actors");
                     checkOwner(r,worker,seat);checkOwner(r,contract,seat);
                     int g=Dungeon.gold;
-                    for(int i=0;i<3&&worker.isAlive();i++)CoopDM300Smoke.event(r,()->worker.damage(100000,contract));
-                    check(!worker.isAlive()&&Dungeon.gold==g,"worker cannot recursively spawn/generate death gold");
+                    boolean holy=worker.buff(ChampionEnemy.Holy.class)!=null;
+                    check(holy==proof.getBoolean("holy")&&(!mode.equals("holy-read")||holy),"original Holy status restored");
+                    long workers=r.floor.mobs.stream().filter(m->m instanceof SalesContract.WorkerWraith).count();
+                    CoopDM300Smoke.event(r,()->worker.damage(100000,contract));
+                    if(holy){
+                        // Native Holy champions restore 25% HP and gain five actual
+                        // world turns of Invulnerability. Repeated calls at the same
+                        // actor time cannot kill them; advance normal authority.
+                        check(worker.isAlive()&&worker.HP==Math.max(1,worker.HT/4)
+                                &&worker.buff(ChampionEnemy.Holy.class)==null&&worker.buff(Invulnerability.class)!=null
+                                &&Dungeon.gold==g,"native Holy resurrection, not a death payout");
+                        int hp=worker.HP;
+                        CoopDM300Smoke.event(r,()->worker.damage(100000,contract));
+                        check(worker.HP==hp&&Dungeon.gold==g,"native five-turn invulnerability");
+                        for(int i=0;worker.buff(Invulnerability.class)!=null&&i<500;i++)CoopWandAreaSmoke.next(r);
+                        check(worker.buff(Invulnerability.class)==null&&worker.isAlive(),"original actor-time expiration");
+                        check(Dungeon.gold==g,"no payout during protection");
+                        CoopDM300Smoke.event(r,()->worker.damage(100000,contract));
+                    }
+                    check(!worker.isAlive()&&Dungeon.gold==g
+                            &&r.floor.mobs.stream().filter(m->m instanceof SalesContract.WorkerWraith).count()==workers-1,
+                            "actual worker death cannot recursively spawn/generate death gold");
                 }
             }
         }else{
@@ -148,7 +172,7 @@ public final class CoopFreemanContractSmoke {
             try(CoopGeneratedRun r=CoopGeneratedRun.start(seed,seat==0?HeroClass.FREEMAN:HeroClass.WARRIOR,
                     seat==1?HeroClass.FREEMAN:HeroClass.MAGE)){
                 if(mode.equals("mastery"))mastery(r,seat);
-                else{crown(r,seat);exercise(r,seat,args[2]);}
+                else{crown(r,seat);exercise(r,seat,args[2],mode.equals("holy-write"));}
             }
         }
         System.out.println("PASS actual native Freeman "+mode+" seat "+seat);

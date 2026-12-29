@@ -23,6 +23,8 @@ package com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
@@ -42,8 +44,12 @@ public class Displacing extends Weapon.Enchantment {
 		if (procChance(procChance) && !defender.properties().contains(Char.Property.IMMOVABLE)){
 
 			int oldpos = defender.pos;
-			if (ScrollOfTeleportation.teleportChar(defender)){
-				if (Dungeon.level.heroFOV[oldpos]) {
+            CoopParty room=CoopParty.active();
+            boolean cooperative=room!=null&&room.contains(attacker)&&attacker instanceof Hero;
+            boolean moved=cooperative?ScrollOfTeleportation.teleportDisplacedForCoop((Hero)attacker,defender):
+                    ScrollOfTeleportation.teleportChar(defender);
+			if (moved){
+				if (!cooperative&&Dungeon.level.heroFOV[oldpos]) {
 					CellEmitter.get( oldpos ).start( Speck.factory( Speck.LIGHT ), 0.2f, 3 );
 				}
 

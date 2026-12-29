@@ -34,6 +34,9 @@ public final class WndCoopNativeAlchemy extends Window {
         if(f.getInt("alchemyToolkitEnergy",-1)>=0){
             text("个人神器："+f.getInt("alchemyToolkitEnergy"),0,y-1,W,8,0xD8C9FF);y+=12;
         }
+        if(f.getBoolean("alchemyReasonAllowed",false)){
+            button("消耗5理智 · +1共享能量",0,y,W,18,true,()->confirmReason());y+=21;
+        }
         if(rows.isEmpty()){text("当前背包没有可用的组合配方。",0,y,W,7,0xBBBBBB);y+=18;}
         for(int i=page*PAGE;i<Math.min(rows.size(),(page+1)*PAGE);i++){
             JsonValue plan=rows.get(i);
@@ -81,6 +84,17 @@ public final class WndCoopNativeAlchemy extends Window {
                 if(exact!=null&&exact.getInt("cost")<=wallet(scene.frame())
                         &&scene.send(Kind.ALCHEMY_PLAN,exact.getInt("id"),exact.getInt("cost")+1))WndCoopNativeAlchemy.this.hide();
                 else if(current(scene.frame()))WndCoopNativeAlchemy.this.replace(page);
+            }
+        });
+    }
+    private void confirmReason(){
+        JsonValue f=scene.frame();
+        if(!current(f)||!f.getBoolean("alchemyReasonAllowed",false))return;
+        scene.addToFront(new WndOptions("理智炼金","消耗本人5理智，增加全队1炼金能量。","转换","取消"){
+            @Override protected void onSelect(int i){
+                JsonValue now=scene.frame();
+                if(i==0&&current(now)&&now.getBoolean("alchemyReasonAllowed",false)
+                        &&scene.send(Kind.ALCHEMY_REASON,-1,0))WndCoopNativeAlchemy.this.hide();
             }
         });
     }

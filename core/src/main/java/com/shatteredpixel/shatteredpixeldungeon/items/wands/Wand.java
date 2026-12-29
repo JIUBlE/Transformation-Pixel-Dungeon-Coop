@@ -465,8 +465,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 
     /** Native, physical wand action for the cooperative authority. No selectors or graphics callbacks. */
     public boolean coopAimAllowed(Hero owner) {
-        return owner != null && cursedKnown && !cursed && (!owner.randomMode || isKnown())
-                && (staffOwner==null || !staffOwner.cursed&&!staffOwner.hasCurseEnchant())
+        return owner != null && cursedKnown && (!owner.randomMode || isKnown())
+                && (staffOwner==null || cursed==(staffOwner.cursed||staffOwner.hasCurseEnchant())&&(!cursed||staffOwner.cursedKnown))
                 && (getClass() == WandOfMagicMissile.class || getClass() == WandOfFrost.class
                     || getClass() == WandOfPrismaticLight.class || getClass() == WandOfLightning.class
                     || getClass() == WandOfTransfusion.class || getClass() == WandOfDisintegration.class
@@ -479,6 +479,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 
     /** Exposed only for an already supported and identified wand. */
     public CoopAim coopAim() {
+        if (cursed) return CoopAim.ENEMY;
         if (this instanceof WandOfTransfusion) return CoopAim.CHARACTER;
         if (this instanceof WandOfDisintegration || this instanceof WandOfWarding
                 || this instanceof WandOfLivingEarth || this instanceof WandOfFireblast || this instanceof WandOfCursedFlame || this instanceof WandOfBlastWave || this instanceof WandOfRegrowth) return CoopAim.GROUND;
@@ -564,6 +565,14 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
                 || !Dungeon.level.insideMap(target) || target == owner.pos
                 || owner.fieldOfView == null || !owner.fieldOfView[target]) return false;
         Char victim = Actor.findChar(target);
+        if(cursed) {
+            // The audited cursed pool only accepts a visible living opponent.
+            return victim!=null&&victim.isAlive()&&!party.incapacitated(victim)
+                    &&victim.buff(RuneMark.class)==null&&!WarCommander.protects(victim)
+                    &&!victim.rejectsAttackDelivery(owner)
+                    &&(victim instanceof Mob&&victim.alignment==Char.Alignment.ENEMY||party.friendlyTarget(owner,victim))
+                    &&new Ballistica(owner.pos,target,Ballistica.MAGIC_BOLT).collisionPos==target;
+        }
         if (this instanceof WandOfWarding) {
             return ((WandOfWarding)this).coopPlacementAllowed(owner,target);
         }
@@ -601,7 +610,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         final Ballistica shot = new Ballistica(owner.pos,target,collisionProperties(target));
         owner.beginRangedAction();
         Talent.ontryToZap(owner,target);
-        if (owner.hasTalent(Talent.BACKUP_BARRIER) && curCharges == chargesPerCast()) {
+        if (owner.hasTalent(Talent.BACKUP_BARRIER) && curCharges == (cursed?1:chargesPerCast())) {
             boolean eligible = owner.heroClass == HeroClass.MAGE && !owner.belongings.contains(this);
             if (owner.heroClass != HeroClass.MAGE) {
                 eligible = true;
@@ -614,19 +623,25 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
                 owner.lvl,this instanceof WandOfWarding ? ((WandOfWarding)this).coopCapacity(owner) : 0,
                 new EffectState(),null,null);
         try {
-            // fx computes original chain/cone target state before onZap. In
-            // the headless authority all admitted effects must complete inline.
-            final boolean[] completed={false};
-            fx(shot,()->{
-                if(completed[0])throw new IllegalStateException("Duplicate native wand completion");
-                completed[0]=true;
-                if (this instanceof WandOfWarding && !canCastAt(shot))
-                    throw new IllegalStateException("Validated ward placement changed");
-                int[] trace=coopCastTrace(shot);
-                applyZapEffect(shot,owner);
-                CoopParty.active().recordWandTrace(owner,trace,coopCastColor(),coopCastDisplacements());
-            });
-            if(!completed[0])throw new IllegalStateException("Asynchronous native cooperative wand");
+            if(cursed){
+                int[] trace=coopPathTrace(shot,shot.dist);
+                CursedWand.zapForCoop(this,owner,shot);
+                CoopParty.active().recordWandTrace(owner,trace,0xFFE49CEB,new int[0]);
+            }else{
+                // fx computes original chain/cone target state before onZap. In
+                // the headless authority all admitted effects must complete inline.
+                final boolean[] completed={false};
+                fx(shot,()->{
+                    if(completed[0])throw new IllegalStateException("Duplicate native wand completion");
+                    completed[0]=true;
+                    if (this instanceof WandOfWarding && !canCastAt(shot))
+                        throw new IllegalStateException("Validated ward placement changed");
+                    int[] trace=coopCastTrace(shot);
+                    applyZapEffect(shot,owner);
+                    CoopParty.active().recordWandTrace(owner,trace,coopCastColor(),coopCastDisplacements());
+                });
+                if(!completed[0])throw new IllegalStateException("Asynchronous native cooperative wand");
+            }
         } finally {
             castContext=null;
         }
@@ -852,7 +867,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	}
 
 	public boolean hasChargeForCast(Hero owner) {
-		int cost = chargesPerCast();
+		int cost = CoopParty.active()!=null&&cursed?1:chargesPerCast();
 		FocusedCasting focus = owner == null ? null : owner.buff(FocusedCasting.class);
 		if (focus != null && owner.hasTalent(Talent.FOCUSED_CASTING) && isStaffWand(owner)) {
 			return FocusedCasting.canSpendCharge(curCharges, partialCharge, cost);

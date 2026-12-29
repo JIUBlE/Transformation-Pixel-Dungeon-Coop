@@ -200,7 +200,7 @@ final class CoopItemAccess {
                 &&!Challenges.isItemBlocked(item)
                 && !(item instanceof ClassArmor)
                 && !(item instanceof Armor && ((Armor)item).checkSeal()!=null)
-                && (item instanceof Food||item instanceof Scroll||item instanceof Potion
+                && (item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Torch.class||item instanceof Food||item instanceof Scroll||item instanceof Potion
                 ||item instanceof com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed
                 ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.quest.GooBlob.class

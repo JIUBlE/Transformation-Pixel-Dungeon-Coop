@@ -307,12 +307,56 @@ public final class CoopRogueNetworkSmoke {
     /** Native armor from the genuine D20 crown; role-gated fixture vs actual-class
      * diagnostic. No fake sockets or simulated damage/time engines. */
     public static final class CoopNinjaNetworkSmoke {
+        static JsonValue food(Remote r){
+            for(JsonValue i:r.f().get("inventory"))if("Food".equals(i.getString("knownType",""))&&i.getBoolean("throwItemAllowed"))return i;
+            throw new AssertionError("missing private physical throw");
+        }
+        static boolean feintBuff(Remote r,int seat){
+            for(JsonValue b:player(r.f(),seat).get("buffs"))if("FeintCooldown".equals(b.asString()))return true;
+            return false;
+        }
+        static void feint(int seat)throws Exception{
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger target=new java.util.concurrent.atomic.AtomicInteger(-1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-feint-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopNinjaSmoke.seed(),seat==0?HeroClass.ROGUE:HeroClass.WARRIOR,seat==1?HeroClass.ROGUE:HeroClass.MAGE)){
+                        target.set(CoopNinjaSmoke.prepareFeintTcp(r,seat));server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"feint-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                await(()->stable(a,b),a,b);Remote h=seat==0?a:b,p=seat==0?b:a;
+                int cell=target.get(),id=food(h).getInt("handle"),qty=food(h).getInt("quantity");
+                reachTurn(a,b,1-seat);long rejected=p.client.submit(Kind.THROW_ITEM,id,cell);await(()->p.rejected(rejected),a,b);
+                reachTurn(a,b,seat);int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.THROW_ITEM,id,cell);
+                await(()->h.event(actor,"THROW_ITEM",rev)!=null&&p.event(actor,"THROW_ITEM",rev)!=null,a,b);
+                JsonValue own=h.event(actor,"THROW_ITEM",rev),peer=p.event(actor,"THROW_ITEM",rev);
+                check(own.getLong("actionId")==peer.getLong("actionId")&&own.getLong("inputSequence")==seq&&peer.getLong("inputSequence")==-1&&peer.getInt("targetId")==-1,"physical private handle is not relayed");
+                await(()->stable(a,b),a,b);
+                check(food(h).getInt("quantity")==qty-1&&heapAt(h.f(),cell).getInt("itemQuantity")==1&&heapAt(p.f(),cell).getInt("itemQuantity")==1,"one original item, both see one grounded copy");
+                check(feintBuff(h,seat)&&!feintBuff(p,1-seat),"personal original cooldown");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote rejoin=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(seat==0?rejoin:p,seat==0?p:rejoin),p,rejoin);
+                    check(food(rejoin).getInt("quantity")==qty-1&&heapAt(rejoin.f(),cell).getInt("itemQuantity")==1&&feintBuff(rejoin,seat),"exact item and personal cooldown reconnect");
+                }
+                System.out.println("PASS native mundane throw + FEINT two TCP seat "+seat);
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
         static JsonValue sword(JsonValue f){
             for(JsonValue row:f.get("selfBuffDetails"))if(row.getInt("icon")==BuffIndicator.ONESWORD)return row;
             return null;
         }
         public static void main(String[] args)throws Exception{
-            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            int seat=Integer.parseInt(args[0]);if(args.length>1&&args[1].equals("feint")){feint(seat);return;}boolean actual=args.length>1&&args[1].equals("actual");
             String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);
             AtomicReference<Throwable> failure=new AtomicReference<>();

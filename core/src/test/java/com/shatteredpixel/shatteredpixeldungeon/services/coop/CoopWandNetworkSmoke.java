@@ -214,7 +214,7 @@ public final class CoopWandNetworkSmoke {
                 int[] current=offer(h,true);
                 check(current[1]!=unknown[1]&&current[2]==Integer.MIN_VALUE,"old confirmation invalidated by new embedded wand; hidden value remains hidden");
                 commit(a,b,seat,Kind.STAFF_IMBUE,newStaff.getInt("handle"),current[1]);
-                check(item(h,"MagesStaff").getBoolean("cursed")&&!item(h,"MagesStaff").getBoolean("zapAllowed")
+                check(item(h,"MagesStaff").getBoolean("cursed")&&item(h,"MagesStaff").getBoolean("zapAllowed")&&"ENEMY".equals(item(h,"MagesStaff").getString("zapAim"))
                         &&item(h,"WandOfMagicMissile")!=null&&item(p,"MagesStaff").getBoolean("staffImbuePreserve"),"confirmed native curse, no second retained wand");
                 h.close();await(()->p.f().getBoolean("paused"),p);
                 try(Remote rejoin=new Remote(server.port(),seat,seat==0?t0:t1)){
@@ -232,6 +232,305 @@ public final class CoopWandNetworkSmoke {
                 check(!authority.isAlive(),"authority stopped");
             }
             System.out.println("PASS actual TCP native staff imbue confirmation, ownership, curse/cleanse and reconnect seat "+seat);
+        }
+    }
+
+    public static final class CursedNetworkSmoke{
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-cursed-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedCastSmoke.fixture(r,seat);
+                        Hero h=r.party.heroes()[seat];
+                        Wand w=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast();
+                        w.level(5);w.identify(false);w.cursed=w.cursedKnown=true;w.curCharges=w.maxCharges;
+                        check(w.collect(h.belongings.backpack),"physical known cursed TCP fixture");
+                        server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"cursed-wand-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;
+                CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                JsonValue item=StaffImbueNetworkSmoke.item(h,"WandOfFireblast");
+                check(item.getBoolean("cursed")&&item.getBoolean("zapAllowed")&&"ENEMY".equals(item.getString("zapAim")),
+                    "actual known cursed physical wand offered with audited targeting");
+                int id=item.getInt("handle"),charge=item.getInt("wandCharges"),cell=enemy(h.f()).getInt("cell");
+                check(StaffImbueNetworkSmoke.item(p,"WandOfFireblast")==null,"private exact cursed wand absent from peer's inventory");
+                int foreign=staff(p.f()).getInt("handle");
+                long denied=h.client.submit(Kind.ZAP_WAND,foreign,cell);await(()->h.rejected(denied),a,b);
+                long refused=h.client.submit(Kind.ZAP_WAND,id,player(h.f(),1-seat).getInt("cell"));await(()->h.rejected(refused),a,b);
+                check(StaffImbueNetworkSmoke.item(h,"WandOfFireblast").getInt("wandCharges")==charge,"forged and default FF casts consume no charge");
+                int peerHp=player(h.f(),1-seat).getInt("hp");
+                long rev=h.f().getLong("revision");int actor=player(h.f(),seat).getInt("id");
+                long seq=h.client.submit(Kind.ZAP_WAND,id,cell);
+                await(()->h.event(actor,"ZAP_WAND",rev)!=null&&p.event(actor,"ZAP_WAND",rev)!=null,a,b);
+                JsonValue own=h.event(actor,"ZAP_WAND",rev),other=p.event(actor,"ZAP_WAND",rev);
+                check(own.getLong("actionId")==other.getLong("actionId")&&own.getLong("inputSequence")==seq
+                        &&other.getLong("inputSequence")==-1&&own.getInt("targetId")==-1&&other.getInt("targetId")==-1
+                        &&own.getInt("castColor")==0xFFE49CEB&&own.get("castTrace").size>=2,
+                        "native cursed action synchronized without revealing item handle");
+                check(StaffImbueNetworkSmoke.item(h,"WandOfFireblast").getInt("wandCharges")==charge-1
+                        &&player(h.f(),1-seat).getInt("hp")==peerHp&&enemy(h.f()).getInt("hp")==enemy(p.f()).getInt("hp"),
+                        "one real private charge and shared enemy HP, safe default");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    Remote x=seat==0?back:p,y=seat==0?p:back;
+                    await(()->stable(x,y),x,y);
+                    check(StaffImbueNetworkSmoke.item(back,"WandOfFireblast").getBoolean("cursed")
+                          &&StaffImbueNetworkSmoke.item(back,"WandOfFireblast").getInt("wandCharges")==charge-1,
+                            "exact curse and charge on reconnect");
+                }
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+            System.out.println("PASS actual TCP known cursed wand random cast and reconnect seat "+seat);
+        }
+    }
+
+    public static final class StaffCurseNetworkSmoke{
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String type=args[1];
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicBoolean actual=new java.util.concurrent.atomic.AtomicBoolean();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-staff-curse-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                        MagesStaff staff=com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.StaffCurseSmoke.fixture(r,seat,type);
+                        // Existing scoped native enchantment force-proc API is
+                        // only used in this TCP fixture. Separate unforced actor
+                        // tests exercise the authentic native probability.
+                        com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Enchantment.forceProc(staff.getEnchant());
+                        try{
+                            server.serve(r);
+                            actual.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.StaffCurseSmoke.triggered(r,seat,type));
+                        }finally{com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Enchantment.clearForcedProc(staff.getEnchant());}
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"staff-curse-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;
+                CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                JsonValue row=StaffImbueNetworkSmoke.item(h,"MagesStaff");
+                check(row.getBoolean("cursed")&&!row.getBoolean("staffMeleeBlocked"),"actual known cursed melee admitted");
+                int cell=player(h.f(),seat).getInt("cell")+1,target=-1,hp=-1;
+                for(JsonValue e:h.f().get("entities"))if(e.getInt("cell")==cell&&e.getBoolean("hostile")){target=e.getInt("id");hp=e.getInt("hp");break;}
+                check(target>0,"actual visible native attack target");
+                int peer=player(h.f(),1-seat).getInt("id");long denied=h.client.submit(Kind.ATTACK,peer,0);
+                await(()->h.rejected(denied),a,b);
+                StaffTalentNetworkSmoke.commit(a,b,seat,Kind.ATTACK,target,0);
+                int icon="Friendly".equals(type)?com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.HEART:
+                        com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.BLINDNESS;
+                if("Annoying".equals(type)){
+                    check(StaffTalentNetworkSmoke.buff(p,com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.INVISIBLE)!=null,
+                            "native alarm leaves peer's invisibility active");
+                }else{
+                    check(StaffTalentNetworkSmoke.buff(h,icon)!=null&&StaffTalentNetworkSmoke.buff(p,icon)==null,
+                            "native personal curse buff, peer unaffected by default");
+                }
+                boolean found=false;
+                for(JsonValue e:h.f().get("entities"))if(e.getInt("id")==target){found=true;check(e.getInt("hp")<hp,"native attack inflicted HP damage");}
+                check(found,"adjacent enemy stays visible");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    Remote x=seat==0?back:p,y=seat==0?p:back;
+                    await(()->stable(x,y),x,y);
+                    check(StaffImbueNetworkSmoke.item(back,"MagesStaff").getBoolean("cursed")
+                            &&!StaffImbueNetworkSmoke.item(back,"MagesStaff").getBoolean("staffMeleeBlocked"),
+                            "exact admitted curse retained on reconnect");
+                    if(!"Annoying".equals(type))check(StaffTalentNetworkSmoke.buff(back,icon)!=null
+                            &&StaffTalentNetworkSmoke.buff(p,icon)==null,"exact owner buff retained and peer unchanged");
+                }
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+            check(actual.get(),"actual authoritative native curse actor/AI effect committed");
+            System.out.println("PASS actual TCP native melee curse "+type+" reconnect seat "+seat);
+        }
+    }
+
+    public static final class StaffHazardNetworkSmoke{
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String type=args[1];
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicBoolean actual=new java.util.concurrent.atomic.AtomicBoolean();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-staff-hazard-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                        MagesStaff staff=com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.StaffHazardSmoke.fixture(r,seat,type);
+                        Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                        int old=p.pos;
+                        if("Displacing".equals(type)){
+                            p.HP=p.HT=10000;
+                            // Existing exact-enchantment native proc tool in
+                            // this test only; unforced local tests verify RNG.
+                            com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Enchantment.forceProc(staff.getEnchant());
+                        }else{
+                            // Fixture a real near-expiry native fuse, not an
+                            // injected detonation. Authentic attacks advance it.
+                            com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();b.put("durability",1);
+                            staff.getEnchant().restoreFromBundle(b);
+                        }
+                        try{
+                            server.serve(r);
+                            actual.set("Displacing".equals(type)?p.pos!=old&&Actor.findChar(p.pos)==p:
+                                    h.HP<h.HT&&p.HP==p.HT&&com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.StaffHazardSmoke.fuse(staff)==100);
+                        }finally{com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Enchantment.clearForcedProc(staff.getEnchant());}
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"staff-hazard-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;
+                CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                JsonValue row=StaffImbueNetworkSmoke.item(h,"MagesStaff");
+                check(row.getBoolean("cursed")&&!row.getBoolean("staffMeleeBlocked"),"known cursed legal physical weapon");
+                int peer=player(h.f(),1-seat).getInt("id"),owner=player(h.f(),seat).getInt("id");
+                long denied=h.client.submit(Kind.ATTACK,peer,0);await(()->h.rejected(denied),a,b);
+                if("Displacing".equals(type)){
+                    int old=player(p.f(),1-seat).getInt("cell");
+                    long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(first,true),a,b);
+                    check(!h.f().getBoolean("friendlyFire"),"one vote insufficient");
+                    long second=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                    await(()->p.ack(second,true)&&h.f().getBoolean("friendlyFire")&&p.f().getBoolean("friendlyFire"),a,b);
+                    // A forced enchantment proc is not a forced hit: this
+                    // opposing Hero retains its native evasion. A missed
+                    // attack still commits a real turn. Check the two
+                    // authoritative views on every attempt and never retry
+                    // a damaging hit which failed to displace the target.
+                    int moved=old,misses=0;
+                    for(int attempt=0;attempt<12&&moved==old;attempt++){
+                        JsonValue before=player(p.f(),1-seat);
+                        int hpBefore=before.getInt("hp"),shieldBefore=before.getInt("shield");
+                        StaffTalentNetworkSmoke.commit(a,b,seat,Kind.ATTACK,peer,0);
+                        JsonValue victim=player(p.f(),1-seat),attackerView=player(h.f(),1-seat);
+                        moved=victim.getInt("cell");
+                        check(moved==attackerView.getInt("cell")&&victim.getInt("hp")==attackerView.getInt("hp")
+                                &&victim.getInt("shield")==attackerView.getInt("shield"),
+                                "every genuine PVP attack result synchronized: old="+old+" self="+moved+" peer="+attackerView.getInt("cell"));
+                        if(moved==old){
+                            check(victim.getInt("hp")==hpBefore&&victim.getInt("shield")==shieldBefore,
+                                    "damaging hit committed but forced native Displacing failed to move the victim");
+                            misses++;
+                        }
+                    }
+                    check(moved!=old,"no native Displacing completion after twelve genuine melee attempts");
+                    System.out.println("Native Displacing synchronized after "+misses+" zero-loss attack(s).");
+                }else{
+                    int cell=player(h.f(),seat).getInt("cell")+1,target=-1;
+                    for(JsonValue e:h.f().get("entities"))if(e.getInt("cell")==cell&&e.getBoolean("hostile")){target=e.getInt("id");break;}
+                    check(target>0,"native hostile");
+                    String hot=com.shatteredpixel.shatteredpixeldungeon.messages.Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive.class,"hot");
+                    check(row.getString("displayName").contains(hot),"native qualitative hot warning privately visible");
+                    int hp=player(h.f(),seat).getInt("hp"),mate=player(p.f(),1-seat).getInt("hp");
+                    for(int i=0;i<8&&player(h.f(),seat).getInt("hp")==hp;i++)
+                        StaffTalentNetworkSmoke.commit(a,b,seat,Kind.ATTACK,target,0);
+                    check(player(h.f(),seat).getInt("hp")<hp&&player(h.f(),seat).getInt("hp")==player(p.f(),seat).getInt("hp")
+                            &&player(p.f(),1-seat).getInt("hp")==mate&&player(h.f(),1-seat).getInt("hp")==mate
+                            &&!StaffImbueNetworkSmoke.item(h,"MagesStaff").getString("displayName").contains(hot),
+                            "one real blast, synchronized self damage, protected teammate, private fuse warning resets");
+                }
+                int hCell=player(h.f(),seat).getInt("cell"),pCell=player(p.f(),1-seat).getInt("cell"),
+                        hp=player(h.f(),seat).getInt("hp");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    Remote x=seat==0?back:p,y=seat==0?p:back;
+                    await(()->stable(x,y),x,y);
+                    check(player(back.f(),seat).getInt("cell")==hCell&&player(back.f(),1-seat).getInt("cell")==pCell
+                            &&player(back.f(),seat).getInt("hp")==hp&&StaffImbueNetworkSmoke.item(back,"MagesStaff").getBoolean("cursed"),
+                            "actual curse results and owner status retained on reconnect");
+                }
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+            check(actual.get(),"actual native authoritative displacement or explosion completed");
+            System.out.println("PASS real TCP hazardous melee curse "+type+" reconnect seat "+seat);
+        }
+    }
+
+    public static final class PressurizedNetworkSmoke{
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean ff=Boolean.parseBoolean(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicBoolean actual=new java.util.concurrent.atomic.AtomicBoolean();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-pressurized-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                        MagesStaff staff=com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.PressurizedSmoke.fixture(r,seat);
+                        Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int c=h.pos+1,hOld=h.pos,pOld=p.pos;
+                        Char target=Actor.findChar(c),fiery=Actor.findChar(c+r.floor.width());int hp=fiery.HP;
+                        // Existing scoped native forced proc for a compact wire
+                        // fixture; independent actor tests exercise unforced RNG.
+                        com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Enchantment.forceProc(staff.getEnchant());
+                        try{
+                            server.serve(r);
+                            actual.set(r.floor.water[c]&&target.pos==c+2&&h.pos!=hOld&&(p.pos!=pOld)==ff
+                                &&fiery.HP<hp&&r.party.combatStats().run(seat).dealt>=hp-fiery.HP);
+                        }finally{com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Enchantment.clearForcedProc(staff.getEnchant());}
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"pressurized-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;
+                CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                JsonValue row=StaffImbueNetworkSmoke.item(h,"MagesStaff");
+                check(row.getBoolean("cursed")&&!row.getBoolean("staffMeleeBlocked"),"actual known pressurized physical staff offered");
+                int ownerCell=player(h.f(),seat).getInt("cell"),peerCell=player(p.f(),1-seat).getInt("cell"),c=ownerCell+1;
+                int target=-1;
+                for(JsonValue e:h.f().get("entities"))if(e.getInt("cell")==c&&e.getBoolean("hostile")){target=e.getInt("id");break;}
+                check(target>0,"real visible native target");
+                if(ff){
+                    long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(first,true),a,b);
+                    check(!h.f().getBoolean("friendlyFire"),"one vote insufficient");
+                    long second=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                    await(()->p.ack(second,true)&&a.f().getBoolean("friendlyFire")&&b.f().getBoolean("friendlyFire"),a,b);
+                }
+                StaffTalentNetworkSmoke.commit(a,b,seat,Kind.ATTACK,target,0);
+                int hMoved=player(h.f(),seat).getInt("cell"),pMoved=player(p.f(),1-seat).getInt("cell");
+                check(hMoved!=ownerCell&&hMoved==player(p.f(),seat).getInt("cell")
+                        &&(pMoved!=peerCell)==ff&&pMoved==player(h.f(),1-seat).getInt("cell"),
+                        "authentic self knockback and agreed friendly displacement synchronized");
+                check(h.f().get("terrain").getInt(c)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WATER
+                        &&p.f().get("terrain").getInt(c)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WATER,
+                        "actual native flooded terrain synchronized");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    Remote x=seat==0?back:p,y=seat==0?p:back;
+                    await(()->stable(x,y),x,y);
+                    check(player(back.f(),seat).getInt("cell")==hMoved&&player(back.f(),1-seat).getInt("cell")==pMoved
+                        &&back.f().get("terrain").getInt(c)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WATER,
+                        "actual displacement and terrain retained on reconnect");
+                }
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+            check(actual.get(),"real authority proves native directional displacement and owner-attributed fiery damage");
+            System.out.println("PASS actual TCP pressurized melee seat "+seat+" consent "+ff);
         }
     }
 

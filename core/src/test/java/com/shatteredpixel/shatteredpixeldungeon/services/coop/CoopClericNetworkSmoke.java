@@ -697,4 +697,193 @@ public final class CoopClericNetworkSmoke {
         }
     }
 
+    public static final class ReasonTorch {
+        static JsonValue torch(Remote r){return FriarSpray.item(r,"Torch");}
+        static void malformed(Remote owner,int seat,int variant){
+            JsonValue frame=new com.badlogic.gdx.utils.JsonReader().parse(owner.f().toJson(com.badlogic.gdx.utils.JsonWriter.OutputType.json));
+            if(variant<2){
+                frame.remove("alchemyReasonAllowed");
+                if(variant==1)frame.addChild("alchemyReasonAllowed",new JsonValue("true"));
+            }else for(JsonValue row:frame.get("inventory"))if(!"Torch".equals(row.getString("knownType",""))){
+                row.remove("torchAllowed");row.addChild("torchAllowed",new JsonValue(true));break;
+            }
+            try{CoopNativeClient.validateFrame(frame,seat);throw new AssertionError("invalid owner conversion/torch frame accepted");}
+            catch(IllegalArgumentException expected){check(expected.getMessage().contains(variant<2?"reason alchemy permission":"torch permission"),"exact native schema rejection");}
+        }
+        static void reach(Remote a,Remote b,int seat)throws Exception{
+            Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+            int cell=player(h.f(),seat).getInt("cell");
+            int near=CoopMissileNetworkSmoke.enemy(h,cell+3).getInt("id"),far=CoopMissileNetworkSmoke.enemy(h,cell+4).getInt("id");
+            long invalid=h.client.submit(Kind.ATTACK,far,0);await(()->h.rejected(invalid),a,b);
+            int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.ATTACK,near,0);
+            await(()->h.event(actor,Kind.ATTACK.name(),rev)!=null&&p.event(actor,Kind.ATTACK.name(),rev)!=null,a,b);
+            JsonValue e=h.event(actor,Kind.ATTACK.name(),rev),f=p.event(actor,Kind.ATTACK.name(),rev);
+            check(e.getInt("targetId")==near&&f.getInt("targetId")==near&&e.getLong("inputSequence")==seq
+                    &&f.getLong("inputSequence")==-1&&e.getLong("actionId")==f.getLong("actionId"),"actual reach-three attack receipt in both views");
+            await(()->stable(a,b),a,b);
+            check(AlchemistCone.entity(h,near).getInt("hp")<500
+                    &&AlchemistCone.entity(h,near).getInt("hp")==AlchemistCone.entity(p,near).getInt("hp")
+                    &&AlchemistCone.entity(h,far).getInt("hp")==500,"real original whip damage at three and no reach four");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual"),dark=args.length>2&&args[2].equals("dark"),reach=args.length>2&&args[2].equals("reach");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-reason-torch-tcp-"),"0.3.2fix1",1006);
+                    HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){
+                        if(reach)com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.ReasonTorch.reachFixture(r,seat,actual);
+                        else com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.ReasonTorch.fixture(r,seat,actual,dark);
+                        server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);server.close();}
+            });auth.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                if(reach){reach(a,b,seat);System.out.println("PASS dual TCP native LatherWhip seat="+seat+" actual="+actual);return;}
+                Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                for(int v=0;v<3;v++)malformed(h,seat,v);
+                check(h.f().getBoolean("alchemyReasonAllowed")&&!p.f().getBoolean("alchemyReasonAllowed")
+                        &&h.f().getBoolean("alchemyAvailable")&&p.f().getBoolean("alchemyAvailable")
+                        &&torch(h).getBoolean("torchAllowed")&&torch(p).getBoolean("torchAllowed"),"owner-private legal station and torch options");
+                long forged=h.client.submit(Kind.LIGHT_TORCH,torch(p).getInt("handle"),0);await(()->h.rejected(forged),a,b);
+                long bad=h.client.submit(Kind.ALCHEMY_REASON,-1,1);await(()->h.ack(bad,false),a,b);
+                FriarSpray.perform(a,b,seat,Kind.ALCHEMY_REASON,-1,0);
+                check(h.f().getInt("energy")==1&&p.f().getInt("energy")==1&&!h.f().getBoolean("alchemyReasonAllowed")
+                        &&FriarSpray.reason(h).equals("5/100")&&FriarSpray.reason(p).equals("5/100"),"one public energy and one exact private cost");
+                int visible=player(h.f(),seat).getInt("cell")+3;
+                check(h.f().getString("personalFov").charAt(visible)=='0'&&p.f().getString("personalFov").charAt(visible)=='1',"actual split darkness view");
+                FriarSpray.perform(a,b,seat,Kind.LIGHT_TORCH,torch(h).getInt("handle"),0);
+                String expected=(dark?10:15)+"/100";
+                check(torch(h).getInt("quantity")==1&&torch(p).getInt("quantity")==1&&h.f().getBoolean("alchemyReasonAllowed")
+                        &&FriarSpray.reason(h).equals(expected)&&FriarSpray.reason(p).equals("5/100")
+                        &&CoopMissileNetworkSmoke.hasBuff(player(h.f(),seat),"Light")&&CoopMissileNetworkSmoke.hasBuff(player(p.f(),seat),"Light")
+                        &&!CoopMissileNetworkSmoke.hasBuff(player(h.f(),1-seat),"Light")
+                        &&h.f().getString("personalFov").charAt(visible)=='1',"native owner illumination, real duration and Reason");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote restored=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(p,restored),p,restored);
+                    check(restored.f().getInt("energy")==1&&torch(restored).getInt("quantity")==1&&torch(p).getInt("quantity")==1
+                            &&restored.f().getBoolean("alchemyReasonAllowed")&&FriarSpray.reason(restored).equals(expected)
+                            &&CoopMissileNetworkSmoke.hasBuff(player(restored.f(),seat),"Light"),"reconnect native owner consumable effects persisted");
+                }
+                System.out.println("PASS dual TCP native reason conversion/torch seat="+seat+" actual="+actual+" dark="+dark);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
+
+    public static final class FriarWell {
+        static int reason(Remote r){return Integer.parseInt(FriarSpray.reason(r).split("/")[0]);}
+        static boolean has(Remote r,int slot,String name){return CoopMissileNetworkSmoke.hasBuff(player(r.f(),slot),name);}
+        static String life(Remote r,int seat){return player(r.f(),seat).getString("life");}
+        static void perform(Remote a,Remote b,int seat,Kind kind,int target)throws Exception{
+            CoopMissileNetworkSmoke.due(a,b,seat);
+            Remote h=seat==0?a:b,p=seat==0?b:a;
+            int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(kind,target,0);
+            await(()->h.event(actor,kind.name(),rev)!=null&&p.event(actor,kind.name(),rev)!=null,a,b);
+            JsonValue e=h.event(actor,kind.name(),rev),f=p.event(actor,kind.name(),rev);
+            check(e.getLong("inputSequence")==seq&&f.getLong("inputSequence")==-1&&e.getLong("actionId")==f.getLong("actionId"),
+                    "actual owner sequence and authoritative shared action "+kind);
+            await(()->stable(a,b),a,b);
+        }
+        static void well(Remote a,Remote b,int seat,boolean vial)throws Exception{
+            Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+            int c=player(h.f(),seat).getInt("cell")+1;
+            check(h.f().get("terrain").getInt(c)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WELL
+                    &&p.f().get("terrain").getInt(c)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WELL
+                    &&reason(h)==25&&reason(p)==30,"actual physical well and independent owner sanity");
+            perform(a,b,seat,Kind.CELL,c);
+            check(h.f().get("terrain").getInt(c)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY_WELL
+                    &&p.f().get("terrain").getInt(c)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY_WELL
+                    &&reason(h)==100&&reason(p)<40&&!has(h,seat,"Panic")&&!has(p,seat,"Panic")&&has(p,1-seat,"Panic")
+                    &&has(h,seat,"Healing")==vial&&!has(p,1-seat,"Healing"),"authentic healer, owner-only reason/ailment/vial and shared depleted well");
+            CoopMissileNetworkSmoke.due(a,b,1-seat);
+            long invalid=p.client.submit(Kind.CELL,c,0);await(()->p.rejected(invalid),a,b);
+            perform(a,b,seat,Kind.CELL,c-1);
+            CoopMissileNetworkSmoke.due(a,b,1-seat);
+            int peerBefore=reason(p);
+            perform(a,b,1-seat,Kind.CELL,c);
+            check(player(p.f(),1-seat).getInt("cell")==c&&reason(p)<=peerBefore&&has(p,1-seat,"Panic"),"actual competing seat cannot re-use empty well");
+            CoopMissileNetworkSmoke.due(a,b,1-seat);peerBefore=reason(p);int ownerBefore=reason(h);
+            FriarSpray.perform(a,b,1-seat,Kind.DRINK_POTION,FriarSpray.item(p,"PotionOfCleansing").getInt("handle"),0);
+            check(reason(p)==peerBefore+24&&reason(h)==ownerBefore&&!has(p,1-seat,"Panic")&&!has(h,1-seat,"Panic")
+                    &&has(h,1-seat,"Cleanse")&&FriarSpray.item(h,"PotionOfCleansing").getInt("quantity")==1,
+                    "authentic personal potion and hunger reason delta, private balance");
+        }
+        static void resurrection(Remote a,Remote b,int seat,boolean ankh,boolean positive)throws Exception{
+            Remote h=seat==0?a:b,p=seat==0?b:a;
+            await(()->stable(a,b),a,b);
+            if(ankh){
+                check(life(h,seat).equals("ACTIVE")&&reason(h)==50&&reason(p)==72
+                        &&!has(h,seat,"Despair")&&has(p,1-seat,"Fear"),"actual blessed ankh native result");
+                for(JsonValue item:h.f().get("inventory"))check(!"Ankh".equals(item.getString("knownType","")),"spent exact blessed ankh");
+            }else{
+                check(life(h,seat).equals("DOWNED")&&life(p,seat).equals("DOWNED"),"real terminal state mirrored");
+                int expected=Math.max(1,reason(h));check(positive?expected>1:expected==1,"actual positive or zero reason at down");
+                int target=player(h.f(),seat).getInt("id");perform(a,b,1-seat,Kind.RESCUE,target);
+                await(()->life(h,seat).equals("ACTIVE")&&life(p,seat).equals("ACTIVE"),a,b);
+                check(reason(h)==expected&&reason(p)==72&&has(h,seat,"Despair")&&has(p,seat,"Despair")&&has(p,1-seat,"Fear"),
+                        "actual rescue minimal reason floor, personal suffering unchanged");
+                int cell=player(h.f(),seat).getInt("cell")-h.f().getInt("width");
+                perform(a,b,seat,Kind.CELL,cell);
+                check(life(h,seat).equals("ACTIVE")&&reason(h)==expected&&player(p.f(),seat).getInt("cell")==cell,
+                        "successfully acts in actual native scheduler and peer sees move");
+            }
+        }
+        static void recall(Remote a,Remote b,int seat)throws Exception{
+            Remote h=seat==0?a:b,p=seat==0?b:a;await(()->stable(a,b),a,b);
+            check(life(h,seat).equals("LOST")&&p.f().getString("recallEligibility").equals("READY")&&p.f().getInt("ashCredits")==1
+                    &&p.f().getInt("depth")==6&&h.f().getBoolean("spectator"),"actual lost owner, original D6 shop and physical boss seal");
+            int wallet=p.f().getInt("gold"),shop=p.f().getInt("recallMerchantId");
+            perform(a,b,1-seat,Kind.RECALL,shop);
+            check(life(h,seat).equals("ACTIVE")&&!h.f().getBoolean("spectator")&&reason(h)==100&&!has(h,seat,"Fear")
+                    &&reason(p)==72&&has(p,1-seat,"Paranoia")&&p.f().getInt("gold")==wallet-500&&h.f().getInt("ashCredits")==0,
+                    "actual priced full owner resurrection, shared currency and peer state");
+        }
+        static JsonValue primary(Remote r){
+            for(JsonValue i:r.f().get("inventory"))if(i.getInt("equippedSlot")==1)return i;
+            throw new AssertionError("missing personal weapon");
+        }
+        static void awareness(Remote a,Remote b,int seat)throws Exception{
+            Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+            int c=player(h.f(),seat).getInt("cell")+1;
+            check(!primary(h).getBoolean("levelKnown")&&!primary(p).getBoolean("levelKnown"),"actual unknown weapons before entry");
+            perform(a,b,seat,Kind.CELL,c);
+            check(primary(h).getBoolean("levelKnown")&&!primary(p).getBoolean("levelKnown")
+                    &&h.f().get("terrain").getInt(c)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY_WELL
+                    &&p.f().get("terrain").getInt(c)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY_WELL
+                    &&has(h,seat,"Awareness")&&!has(p,1-seat,"Awareness"),"actual physical awareness effect on one owner");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            String mode=args[2];boolean well=mode.equals("well")||mode.equals("vial");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-friar-well-tcp-"),"0.3.2fix1",1006);
+                    HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){
+                        if(well)com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarWell.fixture(r,seat,actual,mode.equals("vial"));
+                        else if(mode.equals("awareness"))com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarWell.awarenessFixture(r,seat,actual);
+                        else if(mode.equals("recall"))com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarWell.recallFixture(r,seat,actual);
+                        else com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarWell.resurrectionFixture(r,seat,actual,mode.equals("ankh"),mode.equals("positive"));
+                        server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);server.close();}
+            });auth.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                if(well)well(a,b,seat,mode.equals("vial"));else if(mode.equals("awareness"))awareness(a,b,seat);else if(mode.equals("recall"))recall(a,b,seat);else resurrection(a,b,seat,mode.equals("ankh"),mode.equals("positive"));
+                Remote h=seat==0?a:b,p=seat==0?b:a;int mine=reason(h),peer=reason(p);
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote restored=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(p,restored),p,restored);
+                    check(reason(restored)==mine&&reason(p)==peer&&life(restored,seat).equals("ACTIVE"),"actual owner reason survives reconnect");
+                }
+                System.out.println("PASS dual TCP native Friar "+mode+" seat="+seat+" actual="+actual);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
+
 }

@@ -58,6 +58,8 @@ public class Charm extends FlavourBuff {
 		super.storeInBundle( bundle );
 		bundle.put( OBJECT, object );
 		bundle.put( IGNORE_ALLIES, ignoreHeroAllies );
+        if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null)
+            bundle.put("ignore_next_hit",ignoreNextHit);
 		if (recoveryCasterId != 0 && recoveryAlignment != null) {
 			bundle.put(RECOVERY_CASTER, recoveryCasterId);
 			bundle.put(RECOVERY_ALIGNMENT, recoveryAlignment.name());
@@ -69,6 +71,7 @@ public class Charm extends FlavourBuff {
 		super.restoreFromBundle( bundle );
 		object = bundle.getInt( OBJECT );
 		ignoreHeroAllies = bundle.getBoolean( IGNORE_ALLIES );
+        ignoreNextHit = bundle.getBoolean("ignore_next_hit");
 		recoveryCasterId = bundle.getInt(RECOVERY_CASTER);
 		recoveryAlignment = bundle.contains(RECOVERY_ALIGNMENT)
 				? Char.Alignment.valueOf(bundle.getString(RECOVERY_ALIGNMENT)) : null;

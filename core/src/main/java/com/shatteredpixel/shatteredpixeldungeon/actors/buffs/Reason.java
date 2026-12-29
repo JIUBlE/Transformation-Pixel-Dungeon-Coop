@@ -266,6 +266,31 @@ public class Reason extends Buff implements ActionIndicator.Action {
         }
     }
 
+    /** Native full resurrection: keep this effect on the revived owner only. */
+    public static void restoreAfterFullResurrection(Hero owner){
+        if(owner==null||owner.heroClass!=HeroClass.FRIAR)return;
+        Reason reason=owner.buff(Reason.class);
+        gainReason(owner,100);
+        if(reason!=null)reason.kaoyan=false;
+        if(owner.buff(Suffering.Fear.class)!=null)owner.buff(Suffering.Fear.class).detach();
+        else if(owner.buff(Suffering.Despair.class)!=null)owner.buff(Suffering.Despair.class).detach();
+        else if(owner.buff(Suffering.Paranoia.class)!=null)owner.buff(Suffering.Paranoia.class).detach();
+        else if(owner.buff(Suffering.Ecstasy.class)!=null)owner.buff(Suffering.Ecstasy.class).detach();
+    }
+
+    public static boolean terminalSuffering(Char target){
+        return target.buff(Suffering.Fear.class)!=null||target.buff(Suffering.Despair.class)!=null
+                ||target.buff(Suffering.Paranoia.class)!=null||target.buff(Suffering.Ecstasy.class)!=null;
+    }
+
+    /** Team rescue is not full native resurrection. Preserve all personal
+     * suffering and sanity except the minimum needed to avoid immediate
+     * deterministic terminal-suffering re-downing on its next native tick. */
+    public static void afterTeamRescue(Hero owner){
+        Reason reason=owner.buff(Reason.class);
+        if(reason!=null&&reason.reason==0&&terminalSuffering(owner))gainReason(owner,1);
+    }
+
     @Override
     public boolean attachTo(Char target) {
         if (super.attachTo(target)) {
@@ -279,7 +304,7 @@ public class Reason extends Buff implements ActionIndicator.Action {
     @Override
     public boolean act() {
         //GLog.i(kaoyan+"");
-        if(reason<=0 && target.buff(TimekeepersHourglass.timeStasis.class) == null && (target.buff(Suffering.Fear.class)!=null || target.buff(Suffering.Despair.class)!=null  || target.buff(Suffering.Paranoia.class)!=null || target.buff(Suffering.Ecstasy.class)!=null )){
+        if(reason<=0 && target.buff(TimekeepersHourglass.timeStasis.class) == null && terminalSuffering(target)){
             target.HP=1;
             target.damage(999999, this, deathDamageTags());
             if (!target.isAlive()) {

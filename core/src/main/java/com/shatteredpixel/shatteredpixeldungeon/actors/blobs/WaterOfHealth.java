@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.blobs;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
@@ -55,6 +56,8 @@ public class WaterOfHealth extends WellWater {
 	
 	@Override
 	protected boolean affectHero( Hero hero ) {
+        boolean coop=CoopParty.active()!=null;
+        if(coop && (hero==null||!hero.isAlive()||CoopParty.active().incapacitated(hero)))return false;
         if(hero!=null && hero.buff(Reason.class)!=null){
             Reason.gainReason(hero,100);
             if(hero.buff(Panic.class)!=null){
@@ -69,22 +72,23 @@ public class WaterOfHealth extends WellWater {
 
 		}else{
 			PotionOfHealing.cure( hero );
-			if (VialOfBlood.delayBurstHealing()){
+			int vial=coop?VialOfBlood.bloodVialLevel(hero):VialOfBlood.bloodVialLevel();
+			if (vial != -1){
 				Healing healing = Buff.affect(hero, Healing.class);
-				healing.setHeal(hero.HT, 0, VialOfBlood.maxHealPerTurn());
+				healing.setHeal(hero.HT, 0, coop?VialOfBlood.maxHealPerTurn(vial,hero.HT):VialOfBlood.maxHealPerTurn());
 				healing.applyVialEffect();
 			} else {
 				hero.heal(hero.HT);
-				hero.sprite.emitter().start(Speck.factory(Speck.HEALING), 0.4f, 4);
+				if(hero.sprite!=null)hero.sprite.emitter().start(Speck.factory(Speck.HEALING), 0.4f, 4);
 			}
 		}
         hero.buff( Hunger.class ).satisfy( Hunger.STARVING );
 
 
 
-        CellEmitter.get( hero.pos ).start( ShaftParticle.FACTORY, 0.2f, 3 );
+        if(!coop)CellEmitter.get( hero.pos ).start( ShaftParticle.FACTORY, 0.2f, 3 );
 
-        Dungeon.hero.interrupt();
+        if(coop)hero.interrupt();else Dungeon.hero.interrupt();
 
         GLog.p( Messages.get(this, "procced") );
         clear(hero.pos);
@@ -101,18 +105,18 @@ public class WaterOfHealth extends WellWater {
 
 		} else if (item instanceof Waterskin && !((Waterskin)item).isFull()) {
 			((Waterskin)item).fill();
-			CellEmitter.get( pos ).start( Speck.factory( Speck.HEALING ), 0.4f, 4 );
+			if(CoopParty.active()==null)CellEmitter.get( pos ).start( Speck.factory( Speck.HEALING ), 0.4f, 4 );
 			Sample.INSTANCE.play( Assets.Sounds.DRINK );
 			return item;
 		} else if ( item instanceof Ankh && !(((Ankh) item).isBlessed())){
 			((Ankh) item).bless();
-			CellEmitter.get( pos ).start(Speck.factory(Speck.LIGHT), 0.2f, 3);
+			if(CoopParty.active()==null)CellEmitter.get( pos ).start(Speck.factory(Speck.LIGHT), 0.2f, 3);
 			Sample.INSTANCE.play( Assets.Sounds.DRINK );
 			return item;
 		} else if (ScrollOfRemoveCurse.uncursable(item)) {
 
 			if (ScrollOfRemoveCurse.uncurse( null, item )){
-				CellEmitter.get( pos ).start( ShadowParticle.UP, 0.05f, 10 );
+				if(CoopParty.active()==null)CellEmitter.get( pos ).start( ShadowParticle.UP, 0.05f, 10 );
 			}
 			Sample.INSTANCE.play( Assets.Sounds.DRINK );
 			return item;

@@ -1098,7 +1098,7 @@ public final class CoopWandAreaSmoke {
             act(r,h,Kind.STAFF_IMBUE,handle(r,h,staff),q[0],true);
             check(staff.wand()==cursed&&staff.cursed&&staff.cursedKnown&&staff.hasCurseEnchant()&&cursed.cursed
                     &&!h.belongings.contains(prev)&&!CoopItemTransferSmoke.charges(h,prev)&&h.buff(Talent.WandPreservationCounter.class).count()==1
-                    &&!row(r,h,staff).zapAllowed&&peer.belongings.getItem(MagesStaff.class).wand() instanceof WandOfMagicMissile,
+                    &&row(r,h,staff).zapAllowed&&"ENEMY".equals(row(r,h,staff).zapAim)&&peer.belongings.getItem(MagesStaff.class).wand() instanceof WandOfMagicMissile,
                     "native curse confirmed, old wand destroyed, discarded old charger gone, partner unaffected");
             act(r,h,Kind.UNEQUIP_ITEM,handle(r,h,staff),0,false);
         }
@@ -1247,6 +1247,471 @@ public final class CoopWandAreaSmoke {
                 }
             }
             System.out.println("PASS native staff persistence "+scenario+" "+phase+" seat "+seat);
+        }
+    }
+
+    public static final class CursedCastSmoke {
+        static long seed(Wand w,Hero h,int target,String type,int direction)throws Exception{
+            java.lang.reflect.Method m=CursedWand.class.getDeclaredMethod("randomCoopEffect",com.shatteredpixel.shatteredpixeldungeon.items.Item.class,Hero.class,Ballistica.class);
+            m.setAccessible(true);
+            Ballistica bolt=new Ballistica(h.pos,target,Ballistica.MAGIC_BOLT);
+            for(long i=0;i<50000;i++){
+                long seed=i*918151L+731;
+                com.watabou.utils.Random.pushGenerator(seed);
+                try{
+                    Object e=m.invoke(null,w,h,bolt);
+                    if(e.getClass().getSimpleName().equals(type)&&(direction<0||com.watabou.utils.Random.Int(2)==direction))return seed;
+                }finally{com.watabou.utils.Random.popGenerator();}
+            }
+            throw new AssertionError("no valid native random effect "+type);
+        }
+        public static int fixture(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);
+            int c=blastCenter(r);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);
+            CoopFirstShopSmoke.moveFixture(r,p,c-r.floor.width());
+            h.HP=h.HT=40;p.HP=p.HT=40;
+            Rat enemy=rat(r,c,90,100);enemy.defenseSkill=0;
+            return c;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String effect=args[1];int direction=Integer.parseInt(args[2]);
+            boolean imbued=args.length>3&&"staff".equals(args[3]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-cursed-native-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                int c=fixture(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                Rat enemy=(Rat)Actor.findChar(c);
+                Wand w=collect(h,new WandOfFireblast(),5);w.cursed=w.cursedKnown=true;
+                com.shatteredpixel.shatteredpixeldungeon.items.Item physical=w;
+                if(imbued){
+                    MagesStaff staff=h.belongings.getItem(MagesStaff.class);
+                    act(r,h,Kind.STAFF_IMBUE,handle(r,h,staff),StaffImbueSmoke.quote(r,h,staff,w)[0],true);
+                    check(staff.cursed&&staff.wand()==w&&staff.hasCurseEnchant(),"native curse imbued into physical staff");
+                    physical=staff;
+                }
+                int id=handle(r,h,physical);int peerId=handle(r,p,p.belongings.getItem(MagesStaff.class));
+                CoopFirstShopSmoke.untilDue(r,h);w.curCharges=3;w.partialCharge=0;
+                h.HP=30;
+                check(w.coopAimAllowed(h)&&w.coopAim()==Wand.CoopAim.ENEMY,"known cursed character-only permitted");
+                act(r,h,Kind.ZAP_WAND,peerId,c,false);
+                act(r,h,Kind.ZAP_WAND,id,p.pos,false);
+                check(w.curCharges==3,"foreign handles and default FF rejected without charge");
+                if("FriendlyOoze".equals(effect)){
+                    allowFriendlyFire(r);effect="SelfOoze";
+                }else if("FriendlyHealth".equals(effect)){
+                    allowFriendlyFire(r);effect="HealthTransfer";c=p.pos;
+                }else if("SelfDown".equals(effect)){
+                    effect="HealthTransfer";h.HP=1;
+                }
+                // Physical item and owner were already resolved; pin only the RNG
+                // seed of the authentic selector inside the accepted native action.
+                long roll=seed(w,h,c,effect,direction);
+                int enemyBefore=enemy.HP,ownerBefore=h.HP,peerBefore=p.HP;
+                long spent=h.actionSpendCount();
+                com.watabou.utils.Random.pushGenerator(roll);
+                try{act(r,h,Kind.ZAP_WAND,id,c,true);}
+                finally{com.watabou.utils.Random.popGenerator();}
+                check(w.curCharges==2&&w.partialCharge==0&&h.actionSpendCount()==spent+1,"one physical charge and one scheduled action");
+                switch(effect){
+                    case "BurnAndFreeze":
+                        Char burned=direction==0?enemy:h,frozen=direction==0?h:enemy;
+                        check(burned.buff(Burning.class)!=null&&burned.buff(Burning.class).responsibleChar(burned)==h
+                                &&frozen.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class)!=null,
+                                "native opposite fire/frost and actual owner");
+                        break;
+                    case "Bubbles":
+                        check(enemy.HP==enemyBefore&&h.HP==ownerBefore&&enemy.buff(Burning.class)==null,"native harmless bubble");
+                        break;
+                    case "SelfOoze":
+                        check(h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze.class)!=null
+                            &&enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze.class)!=null
+                            &&(p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze.class)!=null)==r.party.friendlyFire(),
+                            "actual self/area ooze with FF-aware peer");
+                        check(enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze.class).provenOwner()==h,
+                            "native ooze keeps caster provenance");
+                        break;
+                    case "HealthTransfer":
+                        int d=Dungeon.scalingDepth()*2;Char target=c==p.pos?p:enemy;
+                        if("SelfDown".equals(args[1])){
+                            check(r.party.life(seat)==CoopParty.Life.DOWNED&&h.HP==0&&r.party.life(1-seat)==CoopParty.Life.ACTIVE
+                                    &&target.HP==enemyBefore+d/2,"self risk uses proper native downed lifecycle, other seat remains active");
+                            break;
+                        }
+                        int before=target==p?peerBefore:enemyBefore;
+                        check(direction==0?h.HP==ownerBefore+d/2&&target.HP==before-d:
+                            h.HP==ownerBefore-d&&target.HP==Math.min(target.HT,before+d/2),"native depth-scaled exact exchange");
+                        break;
+                    case "Levitate":
+                        check(enemy.flying&&enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Levitation.class)!=null&&!p.flying,
+                            "native levitation on actual target");
+                        break;
+                    case "Alarm":
+                        Bundle ai=new Bundle();enemy.storeInBundle(ai);check(enemy.state==enemy.WANDERING&&ai.getInt("target")==h.pos,"native alarm beckons toward actual caster");
+                        break;
+                    case "MassInvuln":
+                        for(Char ch:new Char[]{h,p,enemy})check(ch.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invulnerability.class)!=null
+                            &&ch.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless.class)!=null,"native global protection");
+                        break;
+                }
+                if(!r.party.friendlyFire())check(p.HP==peerBefore&&p.buff(Burning.class)==null
+                        &&p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class)==null,"peer not harmed by default");
+                check(Dungeon.hero==r.party.heroes()[0],"never switch global hero");
+            }
+            System.out.println("PASS native cursed random effect "+args[1]+" "+direction+" seat "+seat+" "+(imbued?"staff":"wand"));
+        }
+    }
+
+    public static final class StaffCurseSmoke{
+        public static MagesStaff fixture(CoopGeneratedRun r,int seat,String type){
+            int c=CursedCastSmoke.fixture(r,seat);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Rat enemy=(Rat)Actor.findChar(c);
+            enemy.HP=enemy.HT=5000;
+            Buff.prolong(enemy,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class,300f);
+            MagesStaff staff=h.belongings.getItem(MagesStaff.class);
+            staff.level(6);staff.updateWand(false);staff.identify(false);
+            h.STR=staff.STRReq()+4;
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Enchantment curse;
+            switch(type){
+                case "Annoying":curse=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Annoying();break;
+                case "Friendly":curse=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Friendly();break;
+                case "Dazzling":curse=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Dazzling();break;
+                default:throw new AssertionError(type);
+            }
+            // Controlled physical curse fixture, not a replacement proc.
+            staff.enchant(curse);staff.cursed=staff.cursedKnown=true;staff.wand().cursed=staff.wand().cursedKnown=true;
+            check(staff.coopMeleeAllowed()&&staff.hasCurseEnchant(),"actual admitted native staff curse");
+            if("Annoying".equals(type)){
+                Rat witness=rat(r,c+1,500,500);
+                Rat ally=rat(r,c+r.floor.width(),500,500);ally.alignment=Char.Alignment.ALLY;
+                Buff.prolong(witness,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class,300f);
+                Buff.prolong(ally,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class,300f);
+                Buff.prolong(p,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility.class,300f);
+            }
+            r.party.refreshVision();
+            return staff;
+        }
+        public static Rat target(CoopGeneratedRun r,int seat){
+            return (Rat)Actor.findChar(r.party.heroes()[seat].pos+1);
+        }
+        public static boolean triggered(CoopGeneratedRun r,int seat,String type){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Rat e=target(r,seat);
+            switch(type){
+                case "Annoying":
+                    Rat witness=(Rat)Actor.findChar(e.pos+1);
+                    Bundle ai=new Bundle();witness.storeInBundle(ai);
+                    return witness.state==witness.WANDERING&&ai.getInt("target")==h.pos;
+                case "Friendly":
+                    return h.isCharmedBy(e)&&e.isCharmedBy(h);
+                case "Dazzling":
+                    return h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness.class)!=null;
+            }
+            return false;
+        }
+        static void attackUntil(CoopGeneratedRun r,int seat,String type){
+            Hero h=r.party.heroes()[seat];Rat enemy=target(r,seat);
+            int before=enemy.HP;
+            // Unforced native proc probability; seeded gameplay RNG merely makes
+            // the authentic repeated actor actions reproducible.
+            for(int i=0;i<150&&!triggered(r,seat,type);i++){
+                CoopFirstShopSmoke.untilDue(r,h);
+                com.watabou.utils.Random.pushGenerator(7593L+i*818141L);
+                try{act(r,h,Kind.ATTACK,enemy.id(),0,true);}
+                finally{com.watabou.utils.Random.popGenerator();}
+            }
+            check(triggered(r,seat,type)&&enemy.HP<before,"actual curse proc on authentic damaging melee");
+        }
+        static Bundle write(CoopGeneratedRun r,int seat,String type){
+            fixture(r,seat,type);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Rat enemy=target(r,seat);
+            attackUntil(r,seat,type);
+            Bundle proof=new Bundle();
+            proof.put("target",enemy.id());
+            switch(type){
+                case "Annoying":
+                    Rat witness=(Rat)Actor.findChar(enemy.pos+1),ally=(Rat)Actor.findChar(enemy.pos+r.floor.width());
+                    check(ally.state==ally.PASSIVE&&p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility.class)!=null,
+                            "alarm only hostile population; teammate's invisibility untouched");
+                    proof.put("witness",witness.id());proof.put("ally",ally.id());break;
+                case "Friendly":
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm hc=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm.class),
+                            ec=enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm.class);
+                    check(hc.object==enemy.id()&&ec.object==h.id()&&!ec.ignoreNextHit&&p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm.class)==null,
+                            "native mutual charm, hit immunity consumed, no peer charm");
+                    proof.put("own",hc.id());proof.put("other",ec.id());proof.put("ownTime",hc.cooldown());proof.put("otherTime",ec.cooldown());
+                    break;
+                case "Dazzling":
+                    check(p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness.class)==null,"default FF blocks peer blindness");
+                    h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness.class).detach();
+                    allowFriendlyFire(r);r.party.refreshVision();attackUntil(r,seat,type);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness own=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness.class),
+                            other=p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness.class);
+                    check(other!=null&&own.cooldown()>other.cooldown(),"opt-in peer receives native half-duration blindness");
+                    proof.put("own",own.id());proof.put("other",other.id());proof.put("ownTime",own.cooldown());proof.put("otherTime",other.cooldown());
+                    break;
+            }
+            Bundle root=r.checkpoint();root.put("staffCurseProof",proof);return root;
+        }
+        static void read(CoopGeneratedRun r,int seat,String type,Bundle proof){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Rat enemy=(Rat)Actor.findById(proof.getInt("target"));
+            MagesStaff staff=h.belongings.getItem(MagesStaff.class);
+            check(staff.coopMeleeAllowed()&&staff.cursed&&staff.getEnchant().getClass().getSimpleName().equals(type)&&staff.wand().cursed,"same cursed legal physical staff restored");
+            check(triggered(r,seat,type),"original curse effect state survived new JVM");
+            if("Annoying".equals(type)){
+                Rat witness=(Rat)Actor.findById(proof.getInt("witness")),ally=(Rat)Actor.findById(proof.getInt("ally"));
+                check(witness.state==witness.WANDERING&&ally.state==ally.PASSIVE&&p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility.class)!=null,
+                        "real alarm target and peer invisibility persisted");
+            }else{
+                Buff a,b;
+                if("Friendly".equals(type)){
+                    a=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm.class);
+                    b=enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm.class);
+                }else{
+                    a=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness.class);
+                    b=p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness.class);
+                }
+                check(a!=null&&b!=null&&a.id()==proof.getInt("own")&&b.id()==proof.getInt("other")
+                        &&Math.abs(a.cooldown()-proof.getFloat("ownTime"))<.001f&&Math.abs(b.cooldown()-proof.getFloat("otherTime"))<.001f,
+                        "real curse buff actor identity and deadlines restored");
+                if("Friendly".equals(type)){
+                    int hp=enemy.HP;
+                    act(r,h,Kind.ATTACK,enemy.id(),0,false);
+                    check(enemy.HP==hp&&h.isCharmedBy(enemy),"native restored charm prevents attack without spending time");
+                }
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String type=args[1],phase=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-staff-curse-"),"0.3.2fix1",1006);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                if("write".equals(phase)){
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                        store.write(write(r,seat,type));
+                    }
+                }else{
+                    Bundle root=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){read(r,seat,type,root.getBundle("staffCurseProof"));}
+                }
+            }
+            System.out.println("PASS native melee curse "+type+" "+phase+" seat "+seat);
+        }
+    }
+
+    public static final class StaffHazardSmoke{
+        public static MagesStaff fixture(CoopGeneratedRun r,int seat,String type){
+            int c=CursedCastSmoke.fixture(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            h.HP=h.HT=1000;p.HP=p.HT=1000;
+            Rat enemy=(Rat)Actor.findChar(c);enemy.HP=enemy.HT=10000;
+            Buff.prolong(enemy,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class,1000f);
+            MagesStaff staff=h.belongings.getItem(MagesStaff.class);staff.level(6);staff.updateWand(false);staff.identify(false);h.STR=staff.STRReq()+4;
+            staff.enchant("Displacing".equals(type)?new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Displacing():
+                    new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive());
+            staff.cursed=staff.cursedKnown=true;staff.wand().cursed=staff.wand().cursedKnown=true;
+            check(staff.coopMeleeAllowed(),"actual admitted physical curse");
+            if("Explosive".equals(type)){
+                Rat witness=rat(r,h.pos+r.floor.width(),1000,1000);
+                Buff.prolong(witness,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class,1000f);
+            }
+            return staff;
+        }
+        public static int fuse(MagesStaff staff){
+            Bundle b=new Bundle();staff.getEnchant().storeInBundle(b);return b.getInt("durability");
+        }
+        static void attack(CoopGeneratedRun r,Hero h,Char target,long seed){
+            CoopFirstShopSmoke.untilDue(r,h);
+            com.watabou.utils.Random.pushGenerator(seed);
+            try{act(r,h,Kind.ATTACK,target.id(),0,true);}
+            finally{com.watabou.utils.Random.popGenerator();}
+        }
+        static void teleport(CoopGeneratedRun r,Hero h,Char target){
+            int old=target.pos;Buff.prolong(target,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class,500f);
+            for(int i=0;i<150&&target.pos==old;i++)attack(r,h,target,731L+819721L*i);
+            int c=target.pos;
+            check(c!=old&&target.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class)==null
+                    &&r.floor.insideMap(c)&&r.floor.passable[c]&&!r.floor.pit[c]&&!r.floor.secret[c]
+                    &&r.floor.traps.get(c)==null&&r.floor.plants.get(c)==null&&r.floor.getTransition(c)==null&&Actor.findChar(c)==target,
+                    "native same-floor safe displacement and root clearing");
+            if(target instanceof Hero){
+                com.watabou.utils.PathFinder.buildDistanceMap(old,r.floor.passable);
+                check(com.watabou.utils.PathFinder.distance[c]!=Integer.MAX_VALUE,"PVP landing remains connected");
+            }
+        }
+        static Bundle write(CoopGeneratedRun r,int seat,String type){
+            MagesStaff staff=fixture(r,seat,type);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Rat enemy=(Rat)Actor.findChar(h.pos+1);Bundle proof=new Bundle();proof.put("enemy",enemy.id());
+            if("Displacing".equals(type)){
+                int old=enemy.pos;teleport(r,h,enemy);
+                int enemyPos=enemy.pos;
+                check(p.pos!=old&&p.pos!=enemyPos,"no peer displacement during native enemy hit");
+                CoopFirstShopSmoke.moveFixture(r,p,old);p.HT=p.HP=10000;
+                act(r,h,Kind.ATTACK,p.id(),0,false);
+                check(p.pos==old,"default FF movement rejected");
+                allowFriendlyFire(r);teleport(r,h,p);
+                proof.put("enemyPos",enemyPos);proof.put("heroPos",p.pos);
+            }else{
+                int unsafe=h.pos-1;
+                com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing potion=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing();
+                Heap heap=r.floor.drop(potion,unsafe);
+                check(!staff.coopMeleeAllowed(h,enemy),"unsafe potion blast preflight");
+                int f=fuse(staff),hp=enemy.HP;
+                act(r,h,Kind.ATTACK,enemy.id(),0,false);
+                check(fuse(staff)==f&&enemy.HP==hp&&heap.items.contains(potion),"unsafe attack no damage, spending or destroying item");
+                heap.destroy();
+                int grass=h.pos-r.floor.width();
+                Level.set(grass,Terrain.GRASS);
+                int goldCell=h.pos-1;
+                r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.Gold().quantity(13),goldCell);
+                int chestCell=h.pos+r.floor.width()-1;
+                Heap chest=r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.food.Food(),chestCell);
+                chest.type=Heap.Type.CHEST;
+                check(staff.coopMeleeAllowed(h,enemy),"audited ordinary heap/terrain allowed");
+                int previous=fuse(staff);boolean reduced=false;
+                for(int i=0;i<150&&fuse(staff)>10;i++){
+                    attack(r,h,enemy,3189L+918151L*i);
+                    int now=fuse(staff);check(now<=previous&&now>=0,"native nonnegative descending fuse before explosion");
+                    reduced|=now<previous;previous=now;
+                }
+                check(reduced&&fuse(staff)>0&&fuse(staff)<=10,"actual native hot fuse, no prior blast");
+                proof.put("fuse",fuse(staff));proof.put("grass",grass);proof.put("gold",goldCell);proof.put("chest",chestCell);
+                proof.put("witness",Actor.findChar(h.pos+r.floor.width()).id());
+                check(h.HP==1000&&p.HP==1000&&r.floor.map[grass]==Terrain.GRASS&&r.floor.heaps.get(goldCell)!=null
+                        &&chest.type==Heap.Type.CHEST,"no premature blast side effects");
+            }
+            Bundle root=r.checkpoint();root.put("staffHazardProof",proof);return root;
+        }
+        static void read(CoopGeneratedRun r,int seat,String type,Bundle proof){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Rat enemy=(Rat)Actor.findById(proof.getInt("enemy"));
+            MagesStaff staff=h.belongings.getItem(MagesStaff.class);
+            check(staff.coopMeleeAllowed()&&staff.cursed&&staff.getEnchant().getClass().getSimpleName().equals(type),"exact cursed staff persisted");
+            if("Displacing".equals(type)){
+                check(enemy.pos==proof.getInt("enemyPos")&&p.pos==proof.getInt("heroPos")&&r.party.friendlyFire()
+                        &&Actor.findChar(enemy.pos)==enemy&&Actor.findChar(p.pos)==p,"both actual displaced actors and consent persisted");
+            }else{
+                check(fuse(staff)==proof.getInt("fuse")&&h.HP==1000&&p.HP==1000,"exact physical hot fuse restored in new JVM");
+                Rat witness=(Rat)Actor.findById(proof.getInt("witness"));
+                int witnessHP=witness.HP,enemyHP=enemy.HP;
+                long output=r.party.combatStats().run(seat).dealt;
+                for(int i=0;i<100&&fuse(staff)!=100;i++)attack(r,h,enemy,7319L+i*89173L);
+                check(fuse(staff)==100&&h.HP<1000&&p.HP==1000&&witness.HP<witnessHP&&enemy.HP<enemyHP
+                        &&r.party.combatStats().run(seat).dealt-output>=witnessHP-witness.HP,
+                        "native owner/self and bystander damage, actual output credited, default FF protection, fuse reset");
+                check(r.floor.map[proof.getInt("grass")]==Terrain.EMBERS&&r.floor.heaps.get(proof.getInt("gold"))==null
+                        &&r.floor.heaps.get(proof.getInt("chest")).type==Heap.Type.HEAP,"original grass burn, ordinary supplies destroyed, chest opened");
+                allowFriendlyFire(r);
+                int hp=p.HP;
+                for(int i=0;i<150&&p.HP==hp;i++)attack(r,h,enemy,3641L+i*819731L);
+                check(p.HP<hp&&fuse(staff)==100,"mutual consent enables native explosion damage to peer");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String type=args[1],phase=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-staff-hazard-"),"0.3.2fix1",1006);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                if("write".equals(phase)){
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                        store.write(write(r,seat,type));
+                    }
+                }else{
+                    Bundle root=store.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){read(r,seat,type,root.getBundle("staffHazardProof"));}
+                }
+            }
+            System.out.println("PASS native melee hazardous curse "+type+" "+phase+" seat "+seat);
+        }
+    }
+
+    public static final class PressurizedSmoke{
+        public static MagesStaff fixture(CoopGeneratedRun r,int seat){
+            int c=CursedCastSmoke.fixture(r,seat);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Rat enemy=(Rat)Actor.findChar(c);enemy.HP=enemy.HT=5000;
+            Buff.prolong(enemy,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class,1000f);
+            h.HP=h.HT=1000;p.HP=p.HT=1000;
+            MagesStaff staff=h.belongings.getItem(MagesStaff.class);
+            staff.level(6);staff.updateWand(false);staff.identify(false);h.STR=staff.STRReq()+4;
+            staff.enchant(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Wondrous());
+            check(!staff.coopMeleeAllowed(),"unreviewed full random curse remains closed");
+            act(r,h,Kind.ATTACK,enemy.id(),0,false);
+            staff.enchant(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Pressurized());staff.cursed=staff.cursedKnown=true;
+            staff.wand().cursed=staff.wand().cursedKnown=true;
+            check(staff.coopMeleeAllowed(),"physical native geyser curse admitted");
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FireElemental fiery=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FireElemental();
+            fiery.pos=c+r.floor.width();fiery.HP=fiery.HT=1000;fiery.state=fiery.PASSIVE;
+            r.floor.mobs.add(fiery);Actor.add(fiery);
+            Buff.prolong(fiery,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class,1000f);
+            r.party.refreshVision();
+            return staff;
+        }
+        static void strike(CoopGeneratedRun r,int seat,Rat enemy,boolean unsafe){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int c=enemy.pos,oldOwner=h.pos,oldPeer=p.pos,peerHP=0;
+            // A dry center makes the native terrain conversion an observable
+            // receipt of the unforced stochastic curse proc.
+            check(!r.floor.water[c],"dry center");
+            for(int i=0;i<150&&!r.floor.water[c];i++){
+                CoopFirstShopSmoke.untilDue(r,h);
+                Buff.affect(p,Burning.class).reignite(p);
+                GameScene.add(Blob.seed(c,3,Fire.class));
+                peerHP=p.HP;long before=h.actionSpendCount();
+                com.watabou.utils.Random.pushGenerator(5813L+i*818141L);
+                try{act(r,h,Kind.ATTACK,enemy.id(),0,true);}
+                finally{com.watabou.utils.Random.popGenerator();}
+                check(h.actionSpendCount()==before+1,"one authentic physical attack even if native geyser pushes caster");
+            }
+            check(r.floor.water[c]&&Fire.volumeAt(c,Fire.class)==0&&p.buff(Burning.class)==null
+                    &&h.pos!=oldOwner,"native flood/extinguish and caster self knockback");
+            if(unsafe)check(enemy.pos==c&&r.floor.map[c+2]==Terrain.WELL,"unaudited landing safely withheld, original well retained");
+            else check(enemy.pos==c+2,"native melee geyser directs center away from actual attacker");
+            if(r.party.friendlyFire())check(p.pos!=oldPeer,"opt-in adjacent teammate displaced by original geyser");
+            else check(p.pos==oldPeer&&p.HP==peerHP,"default FF protects peer motion and damage, beneficial extinguish remains");
+        }
+        static Bundle write(CoopGeneratedRun r,int seat){
+            fixture(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Rat enemy=(Rat)Actor.findChar(h.pos+1);
+            Char fiery=Actor.findChar(enemy.pos+r.floor.width());int oldFiery=fiery.pos,oldHP=fiery.HP;
+            long out=r.party.combatStats().run(seat).dealt;int c=enemy.pos;
+            strike(r,seat,enemy,false);
+            check(fiery.HP<oldHP&&fiery.pos!=oldFiery&&r.party.combatStats().run(seat).dealt-out>=oldHP-fiery.HP,
+                    "native fiery splash and impact credited to actual owner, not primary");
+            Bundle root=r.checkpoint(),proof=new Bundle();
+            proof.put("center",c);proof.put("enemy",enemy.id());proof.put("fiery",fiery.id());proof.put("enemyPos",enemy.pos);
+            proof.put("fieryPos",fiery.pos);proof.put("fieryHP",fiery.HP);proof.put("ownPos",h.pos);proof.put("peerPos",p.pos);
+            root.put("pressurizedProof",proof);return root;
+        }
+        static void read(CoopGeneratedRun r,int seat,Bundle proof){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Rat enemy=(Rat)Actor.findById(proof.getInt("enemy"));
+            Char fiery=(Char)Actor.findById(proof.getInt("fiery"));
+            MagesStaff staff=h.belongings.getItem(MagesStaff.class);
+            check(staff.getEnchant() instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Pressurized&&staff.cursed
+                    &&staff.coopMeleeAllowed()&&r.floor.water[proof.getInt("center")]
+                    &&h.pos==proof.getInt("ownPos")&&p.pos==proof.getInt("peerPos")&&enemy.pos==proof.getInt("enemyPos")
+                    &&fiery.pos==proof.getInt("fieryPos")&&fiery.HP==proof.getInt("fieryHP"),
+                    "native terrain and actual actor state survived a fresh JVM");
+            // Controlled second placement, with real opted-in friendly effects
+            // and an unaudited destination which must never run its callback.
+            int c=blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,p,c-r.floor.width());
+            enemy.pos=c;enemy.state=enemy.PASSIVE;
+            Level.set(c+2,Terrain.WELL);allowFriendlyFire(r);r.party.refreshVision();
+            strike(r,seat,enemy,true);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String phase=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-pressurized-"),"0.3.2fix1",1006);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                if("write".equals(phase)){
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){store.write(write(r,seat));}
+                }else{
+                    Bundle root=store.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){read(r,seat,root.getBundle("pressurizedProof"));}
+                }
+            }
+            System.out.println("PASS native pressurized melee "+phase+" seat "+seat);
         }
     }
 

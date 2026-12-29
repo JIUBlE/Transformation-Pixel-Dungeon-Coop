@@ -587,8 +587,10 @@ public class Belongings implements Iterable<Item> {
 	}
 	
 	public void observe() {
+        boolean passiveIDDisabled=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?
+                ShardOfOblivion.passiveIDDisabled():ShardOfOblivion.passiveIDDisabled(owner);
 		if (weapon() != null) {
-			if (ShardOfOblivion.passiveIDDisabled() && weapon() instanceof Weapon){
+			if (passiveIDDisabled && weapon() instanceof Weapon){
 				((Weapon) weapon()).setIDReady();
 			} else {
 				weapon().identify();
@@ -596,7 +598,7 @@ public class Belongings implements Iterable<Item> {
 			}
 		}
 		if (secondWep() != null){
-			if (ShardOfOblivion.passiveIDDisabled() && secondWep() instanceof Weapon){
+			if (passiveIDDisabled && secondWep() instanceof Weapon){
 				((Weapon) secondWep()).setIDReady();
 			} else {
 				secondWep().identify();
@@ -604,7 +606,7 @@ public class Belongings implements Iterable<Item> {
 			}
 		}
 		if (armor() != null) {
-			if (ShardOfOblivion.passiveIDDisabled()){
+			if (passiveIDDisabled){
 				armor().setIDReady();
 			} else {
 				armor().identify();
@@ -617,7 +619,7 @@ public class Belongings implements Iterable<Item> {
 			Badges.validateItemLevelAquired(artifact());
 		}
 		if (misc() != null) {
-			if (ShardOfOblivion.passiveIDDisabled() && misc() instanceof Ring){
+			if (passiveIDDisabled && misc() instanceof Ring){
 				((Ring) misc()).setIDReady();
 			} else {
 				misc().identify();
@@ -625,14 +627,14 @@ public class Belongings implements Iterable<Item> {
 			}
 		}
 		if (ring() != null) {
-			if (ShardOfOblivion.passiveIDDisabled()){
+			if (passiveIDDisabled){
 				ring().setIDReady();
 			} else {
 				ring().identify();
 				Badges.validateItemLevelAquired(ring());
 			}
 		}
-		if (ShardOfOblivion.passiveIDDisabled()){
+		if (passiveIDDisabled){
 			GLog.p(Messages.get(ShardOfOblivion.class, "identify_ready_worn"));
 		}
 		for (Item item : backpack) {

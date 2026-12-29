@@ -370,7 +370,9 @@ public final class CoopNativeScene extends PixelScene {
                 @Override protected void onSelect(int i){if(i==0)beginPreparationAim();else showBuffDetails(icon);}
             });return;
         }
-        if(icon>=0)showBuffDetails(icon);else heroMenu();
+        int stance=shown.getInt("fightStance");
+        if(stance>=0&&icon==fightStanceIcon(stance))showFightStance();
+        else if(icon>=0)showBuffDetails(icon);else heroMenu();
     }
     public void showBuffDetails(int icon){
         if(shown==null||disconnected)return;
@@ -510,6 +512,7 @@ public final class CoopNativeScene extends PixelScene {
         if(row==null){assignQuickSlot(slot,0);return;}
         int id=row.getInt("handle");
         if(row.getBoolean("eatAllowed"))send(Kind.EAT_RATION,id,0);
+        else if(row.getBoolean("torchAllowed",false))send(Kind.LIGHT_TORCH,id,0);
         else if(row.getBoolean("ritualAttackAllowed",false))beginRitual(id,false);
         else if(row.getBoolean("sprayAllowed",false))beginSpray(id);
         else if(row.getBoolean("sprayEnergyAllowed",false))send(Kind.SPRAY_LOAD_ENERGY,id,0);
@@ -920,6 +923,7 @@ public final class CoopNativeScene extends PixelScene {
             case "SUBCLASS_PRISM":return "职业蜕变";
             case "STAFF_IMBUE":return "法杖注入";
             case "PREPARED_ATTACK":return "刺杀";
+            case "CHOOSE_FIGHT_STANCE":return "切换姿态";
             case "TRANSFER_CLASS_ARMOR":return "迁移护甲";
             case "CHOOSE_ARMOR_ABILITY":return "护甲觉醒";
             case "ACTIVATE_ARMOR_ABILITY":case "TARGET_ARMOR_ABILITY":return "护甲能力";
@@ -935,6 +939,7 @@ public final class CoopNativeScene extends PixelScene {
             case "ACTIVATE_EYE":return "瞬间的预知";
             case "RELEASE_CAPE":return "释放荆棘";
             case "THROW_POTION":return "投掷药水";
+            case "THROW_ITEM":return "投掷物品";
             case "HONEY_SHATTER":return "打碎蜂蜜罐";
             case "HONEY_THROW":return "投掷蜂蜜罐";
             case "HONEY_EAT":return "食用碎罐";
@@ -951,6 +956,8 @@ public final class CoopNativeScene extends PixelScene {
             case "DRONE_RECYCLE":return "回收无人机";
             case "DRONE_UPGRADE":return "强化指令工具";
             case "RAVENS_INSPECT":return "渡鸦之眼";
+            case "ALCHEMY_REASON":return "理智炼金";
+            case "LIGHT_TORCH":return "点燃火把";
             case "READ_SCROLL":case "READ_TARGET_SCROLL":case "RESOLVE_PENDING_SCROLL":case "CANCEL_PENDING_SCROLL":return "读卷";
             case "STEAL_OFFER":return "偷窃商品";
             case "STEAL_ENEMY":return "扒窃";
@@ -1279,6 +1286,9 @@ public final class CoopNativeScene extends PixelScene {
     public void beginDragonBreath(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.DRAGON_BREATH;notice="选择本人视野内的喷吐方向，取消键退出；注意当前友伤设置";
     }
+    public void beginGroundThrow(int handle){
+        beginZap(handle,"GROUND");aimedKind=Kind.THROW_ITEM;notice="点击本人可见的安全空地投掷，取消键退出";
+    }
     public void beginMissile(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_MISSILE;notice="点击可见敌人或空地投掷，取消键退出";
     }
@@ -1341,6 +1351,10 @@ public final class CoopNativeScene extends PixelScene {
         clearPath();zapHandle=handle;zapGeneration=shown.getLong("floorGeneration");
         zapAim=aim;
         notice=("GROUND".equals(aim)?"点击可见地格瞄准":"CHARACTER".equals(aim)?"点击可见队友、友军或敌人":"点击视野内敌人施法")+"，取消键退出";
+        for(JsonValue item:shown.get("inventory"))if(item.getInt("handle")==handle&&item.getBoolean("zapAllowed",false)
+                &&item.getBoolean("curseKnown",false)&&item.getBoolean("cursed",false)){
+            notice="诅咒施法：受审随机效果池（概率重新分配），可能伤及自己。请选择可见敌人或允许友伤的队友";break;
+        }
     }
     private void tap(int cell){
         JsonValue me=self();if(me==null||shown.getBoolean("spectator")||!"ACTIVE".equals(me.getString("life"))
@@ -1729,6 +1743,8 @@ public final class CoopNativeScene extends PixelScene {
         boolean freerunner=chosen==HeroSubClass.FREERUNNER;
         if(berserker)labels.add("狂暴 · 怒气 "+(int)(shown.getFloat("rage")*100)+"%");
         if(freerunner)labels.add("疾奔 · "+shown.getInt("momentumStacks")+"/10");
+        boolean stanceUser=chosen==HeroSubClass.COMBATMASTER&&shown.getInt("fightStance")>=0;
+        if(stanceUser)labels.add(fightStanceName(shown.getInt("fightStance"))+" · "+(int)shown.getFloat("fightStanceDuration"));
         labels.add(shown.getInt("armorAbility")==0?"个人护甲能力":"护甲能力 · "+(int)shown.getFloat("armorCharge")+"%");
         labels.add("返回");
         addToFront(new WndOptions("个人天赋","仅使用自己的原版天赋点数，加点不消耗世界回合。",labels){
@@ -1737,7 +1753,8 @@ public final class CoopNativeScene extends PixelScene {
                 else if(index==4)showSubclassChoices();
                 else if(index==5&&berserker)showBerserkAction();
                 else if(index==5&&freerunner)showFreerunAction();
-                else if(index==(berserker||freerunner?6:5))showArmorChoices();
+                else if(index==5&&stanceUser)showFightStance();
+                else if(index==(berserker||freerunner||stanceUser?6:5))showArmorChoices();
             }
         });
     }
@@ -1848,6 +1865,36 @@ public final class CoopNativeScene extends PixelScene {
                 if(index==0&&allowed&&shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")
                         &&availableSubclass(id)){send(Kind.CHOOSE_SUBCLASS,id,0);return;}
                 showSubclassChoices();
+            }
+        });
+    }
+    private String fightStanceName(int stance){
+        return Messages.get(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FightStance.class,
+                stance==1?"invasion_name":stance==2?"parry_name":"balance_name");
+    }
+    private int fightStanceIcon(int stance){
+        return stance==1?com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.INVASION:
+                stance==2?com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.PARRY:com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.BALANCE;
+    }
+    private void showFightStance(){
+        if(shown==null||disconnected||shown.getInt("fightStance")<0)return;
+        clearPath();
+        int expected=shown.getInt("fightStance");
+        boolean allowed=shown.getBoolean("fightStanceAllowed");
+        String stream=shown.getString("stream");long generation=shown.getLong("floorGeneration");
+        String description="持续 "+(int)shown.getFloat("fightStanceDuration")+" 回合。";
+        for(JsonValue row:shown.get("selfBuffDetails"))if(row.getInt("icon")==fightStanceIcon(expected)){
+            description=row.getString("description");break;
+        }
+        addToFront(new WndOptions(new BuffIcon(fightStanceIcon(expected),true),fightStanceName(expected),
+                description+"\n\n切换姿态不消耗回合。"+(allowed?"":"\n\n当前不能切换姿态。"),
+                fightStanceName(0),fightStanceName(1),fightStanceName(2),"返回"){
+            {for(int i=0;i<3;i++)setOptionEnabled(i,allowed&&i!=expected);}
+            @Override protected void onSelect(int index){
+                if(index<3&&index!=expected&&allowed&&shown!=null&&stream.equals(shown.getString("stream"))
+                        &&generation==shown.getLong("floorGeneration")&&shown.getInt("fightStance")==expected
+                        &&shown.getBoolean("fightStanceAllowed"))send(Kind.CHOOSE_FIGHT_STANCE,index,expected);
+                else showTalents();
             }
         });
     }

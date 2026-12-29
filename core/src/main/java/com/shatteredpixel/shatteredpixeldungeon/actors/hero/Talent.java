@@ -3808,7 +3808,12 @@ public enum Talent {
             RingOfKing ring = hero.belongings.getItem(RingOfKing.class);
             if((weapon instanceof Weapon && ((Weapon)weapon).getEnchant()!=null) ||
                 (ring != null && ring.enchantment != null && !ring.cursed && ring.isEquipped(hero))){
-                enemy.damage(hero.pointsInTalent(RUNE_BLADE), new WandOfMagicMissile(), DamageTag.MAGICAL, attackDelivery);
+                // Retain the actual native magical source and delivery tags.
+                // The explicit caster makes the extra hit count for the
+                // correct player's contribution and obeys friendly-fire.
+                if(CoopParty.active()!=null)enemy.damageFromHeroCast(hero,hero.pointsInTalent(RUNE_BLADE),
+                        new WandOfMagicMissile(),DamageTag.MAGICAL,attackDelivery);
+                else enemy.damage(hero.pointsInTalent(RUNE_BLADE),new WandOfMagicMissile(),DamageTag.MAGICAL,attackDelivery);
             }
         }
 		if(hero.hasTalent(MANA_WREATH)){
@@ -3823,7 +3828,9 @@ public enum Talent {
             hero.heal((int)(dmg*0.2f));
         }
         if(hero.glyphLevel(AntiMagic.class)>=0 && hero.subClass.is(HeroSubClass.COMBATMASTER)  && enemy.isAlive()){
-            enemy.damage(AntiMagic.drRoll(hero, hero.glyphLevel(AntiMagic.class)), new WandOfMagicMissile(), DamageTag.MAGICAL, attackDelivery);
+            int extra=AntiMagic.drRoll(hero,hero.glyphLevel(AntiMagic.class));
+            if(CoopParty.active()!=null)enemy.damageFromHeroCast(hero,extra,new WandOfMagicMissile(),DamageTag.MAGICAL,attackDelivery);
+            else enemy.damage(extra,new WandOfMagicMissile(),DamageTag.MAGICAL,attackDelivery);
         }
         if(hero.glyphLevel(Entanglement.class)>=0 && hero.subClass.is(HeroSubClass.COMBATMASTER) && hero.buff(Earthroot.Armor.class)!=null){
             int shield = hero.buff(Earthroot.Armor.class).getLevel();
@@ -3840,7 +3847,7 @@ public enum Talent {
         }
 		if(hero.glyphLevel(Potential.class)>=0 && hero.subClass.is(HeroSubClass.COMBATMASTER) && context.isActualMeleeWeapon()){
             int wands = hero.belongings.charge( 0.5f );
-            if (wands > 0) {
+            if (wands > 0 && hero.sprite!=null) {
                 hero.sprite.centerEmitter().burst(EnergyParticle.FACTORY, 10);
             }
         }
@@ -4256,7 +4263,8 @@ public enum Talent {
             if(f.left<=0){
                 f.detach();
             }
-            if(hero.hasTalent(DELAY_TACTIC) && src instanceof Char){
+            if(hero.hasTalent(DELAY_TACTIC) && src instanceof Char
+                    &&(CoopParty.active()==null||!CoopParty.active().blocksFriendlyEffect(hero,(Char)src))){
 				GLog.w(Messages.get(MarchForward.class,"say"));
                 Buff.affect((Char)src, Slow.class,2*hero.pointsInTalent(DELAY_TACTIC));
             }

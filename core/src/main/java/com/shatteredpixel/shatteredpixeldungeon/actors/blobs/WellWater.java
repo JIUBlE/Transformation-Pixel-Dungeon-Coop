@@ -22,6 +22,9 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.blobs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -57,7 +60,11 @@ public abstract class WellWater extends Blob {
 		
 		Heap heap;
 		
-		if (pos == Dungeon.hero.pos && affectHero( Dungeon.hero )) {
+		CoopParty party=CoopParty.active();
+        Char occupant=party==null?Dungeon.hero:Actor.findChar(pos);
+        Hero owner=occupant instanceof Hero&&(party==null?occupant.pos==pos:
+                party.contains(occupant)&&!party.incapacitated(occupant)&&occupant.isAlive())?(Hero)occupant:null;
+        if (owner != null && affectHero(owner)) {
 
 			clear(pos);
 
@@ -81,7 +88,7 @@ public abstract class WellWater extends Blob {
 					heap.replace( oldItem, newItem );
 				}
 				
-				heap.sprite.link();
+				if (heap.sprite!=null) heap.sprite.link();
 				clear(pos);
 				
 				return true;
@@ -92,7 +99,8 @@ public abstract class WellWater extends Blob {
 				do {
 					newPlace = pos + PathFinder.NEIGHBOURS8[Random.Int( 8 )];
 				} while (!Dungeon.level.passable[newPlace] && !Dungeon.level.avoid[newPlace]);
-				Dungeon.level.drop( heap.pickUp(), newPlace ).sprite.drop( pos );
+				Heap destination=Dungeon.level.drop(heap.pickUp(),newPlace);
+                if(destination.sprite!=null)destination.sprite.drop(pos);
 				
 				return false;
 				

@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
@@ -43,12 +44,14 @@ public class Annoying extends Weapon.Enchantment {
 
 		float procChance = 1/20f * procChanceMultiplier(attacker);
 		if (procChance(procChance)) {
+            CoopParty party=CoopParty.active();
+            boolean cooperative=party!=null&&party.contains(attacker);
 			for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
-				mob.beckon(attacker.pos);
+                if(!cooperative||mob.alignment==Char.Alignment.ENEMY&&mob.isAlive())mob.beckon(attacker.pos);
 			}
-			attacker.sprite.centerEmitter().start(Speck.factory(Speck.SCREAM), 0.3f, 3);
+            if(attacker.sprite!=null)attacker.sprite.centerEmitter().start(Speck.factory(Speck.SCREAM),0.3f,3);
 			Sample.INSTANCE.play(Assets.Sounds.MIMIC);
-			if (isNativeExecutionFor(weapon, attacker)) {
+			if (cooperative||isNativeExecutionFor(weapon, attacker)) {
 				Invisibility.dispelForActor(attacker);
 			} else {
 				Invisibility.dispel();

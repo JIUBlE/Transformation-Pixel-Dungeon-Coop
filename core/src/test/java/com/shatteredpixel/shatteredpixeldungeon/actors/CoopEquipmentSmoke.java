@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.EnhancedRings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Degrade;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
@@ -1580,6 +1581,321 @@ public final class CoopEquipmentSmoke {
                 }else if(rank>0)finish(r,seat,rank,armor);
             }
             System.out.println("PASS native stone choice rank="+rank+" random="+random+" armor="+armor+" seat="+seat+" "+mode);
+        }
+    }
+
+    public static final class PrincessStarterSmoke {
+        private static final Class<Talent.EnchantMeal> MEAL=Talent.EnchantMeal.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.MarchForward.Forward> FORWARD=
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.MarchForward.Forward.class;
+        public static final class AuditedGnoll extends com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll {
+            public int runeHits,runeRequested;
+            public Char runeOwner;
+            @Override public void damage(int amount,Object source,com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag... tags){
+                if(source instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile){
+                    runeHits++;runeRequested=amount;runeOwner=CoopParty.active().combatStats().originFor(this,source);
+                }
+                super.damage(amount,source,tags);
+            }
+        }
+        public static int fixture(CoopGeneratedRun r,int slot,boolean march,boolean ringBranch,boolean audit){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero owner=r.party.heroes()[slot],peer=r.party.heroes()[1-slot];
+            int center=CoopWandAreaSmoke.blastCenter(r),width=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,owner,center-1);CoopFirstShopSmoke.moveFixture(r,peer,center-width-1);
+            if(owner.heroClass!=HeroClass.PRINCESS){
+                owner.heroClass=HeroClass.PRINCESS;owner.talents.clear();Talent.initClassTalents(owner);
+                Weapon bracer=(Weapon)new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Bracer().identify(false);
+                check(bracer.collect(owner.belongings.backpack),"native physical bracer acquired in diagnostic fixture");
+                equip(r,owner,bracer,CoopEquipment.PRIMARY);
+                RingOfKing ring=(RingOfKing)new RingOfKing().identify(false);
+                check(ring.collect(owner.belongings.backpack),"native physical royal ring");
+                equip(r,owner,ring,CoopEquipment.RING);
+            }
+            owner.upLevel(march?29:6);peer.upLevel(6);
+            if(ringBranch)owner.belongings.getItem(RingOfKing.class).applyEnchantment(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking());
+            else ((Weapon)owner.belongings.weapon).enchant(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking());
+            if(march){
+                int depth=com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth;
+                com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=20;
+                check(r.party.ledger().registerBoss(20,0,54321),"fixture native crown boss receipt");
+                r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown(),owner.pos);
+                int id=-1;
+                for(CoopWorldJournal.HeapView item:r.driver.journal().snapshot(slot).visibleHeaps)if(item.cell==owner.pos)id=item.itemHandle;
+                act(r,owner,Kind.PICKUP_ITEM,id,0,true);
+                com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=depth;
+                check(r.party.crownUnlocked(),"actual one physical crown has been claimed");
+            }
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll mob=audit?new AuditedGnoll():new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll();
+            mob.HP=mob.HT=500;mob.defenseSkill=0;mob.pos=center;mob.state=mob.SLEEPING;
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(mob,90f);
+            r.party.refreshVision();return center;
+        }
+        private static void rank(CoopGeneratedRun r,Hero owner,Talent talent,int pts){
+            int id=talent.ordinal()+1;
+            act(r,owner,Kind.UPGRADE_TALENT,id,1,false);
+            for(int n=0;n<pts;n++){
+                act(r,owner,Kind.UPGRADE_TALENT,id,n,true);
+                check(owner.pointsInTalent(talent)==n+1,"actual native point consumed");
+            }
+        }
+        static void meal(CoopGeneratedRun r,int slot){
+            Hero owner=r.party.heroes()[slot],peer=r.party.heroes()[1-slot];
+            rank(r,owner,Talent.ENCHANT_MEAL,2);rank(r,owner,Talent.RUNE_BLADE,2);
+            act(r,peer,Kind.UPGRADE_TALENT,Talent.ENCHANT_MEAL.ordinal()+1,0,false);
+            Item food=owner.belongings.getItem(Food.class);
+            check(food!=null,"native food in starter inventory");
+            act(r,owner,Kind.EAT_RATION,handle(r,owner,food),0,true);
+            check(owner.buff(MEAL)!=null&&owner.buff(MEAL).left==5&&peer.buff(MEAL)==null,
+                    "only owning native Princess receives five enchanted meal proc uses");
+            for(int n=0;n<3;n++)StoneChoiceSmoke.frames(r);
+            boolean hasMetric=false;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.Row row:
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.capture(owner).rows)
+                if(row.metric.equals("5")&&row.name.equals(owner.buff(MEAL).name()))hasMetric=true;
+            check(hasMetric&&owner.buff(MEAL).left==5,"native private remaining-charge display is side effect free");
+        }
+        private static void blade(CoopGeneratedRun r,int slot,int cell){
+            Hero owner=r.party.heroes()[slot],peer=r.party.heroes()[1-slot];
+            AuditedGnoll mob=(AuditedGnoll)Actor.findChar(cell);
+            int hp=mob.HP,charge=owner.buff(MEAL).left;
+            long before=r.party.combatStats().run(slot).dealt,other=r.party.combatStats().run(1-slot).dealt;
+            act(r,owner,Kind.ATTACK,peer.id(),0,false);
+            check(mob.HP==hp&&owner.buff(MEAL).left==charge,"default no friendly melee or meal proc");
+            for(int n=0;n<3&&mob.runeHits==0;n++)act(r,owner,Kind.ATTACK,mob.id(),0,true);
+            check(mob.runeHits==1&&mob.runeRequested==2&&mob.runeOwner==owner&&mob.HP<hp,
+                    "exact original Rune Blade magical packet with actual native wand class and owning source");
+            check(r.party.combatStats().run(slot).dealt-before==hp-mob.HP&&r.party.combatStats().run(1-slot).dealt==other,
+                    "real physical and magical contribution credited only to owning seat");
+            check(owner.buff(MEAL)!=null&&owner.buff(MEAL).left==charge-1&&peer.buff(MEAL)==null,
+                    "native actual enchanted melee consumed exactly one own meal proc");
+            Weapon weapon=(Weapon)owner.belongings.weapon;
+            RingOfKing ring=owner.belongings.getItem(RingOfKing.class);
+            Weapon.Enchantment weaponEffect=weapon.enchantment,ringEffect=ring.enchantment;
+            weapon.enchant(null);ring.applyEnchantment(null);
+            hp=mob.HP;
+            for(int n=0;n<3&&mob.HP==hp;n++)act(r,owner,Kind.ATTACK,mob.id(),0,true);
+            check(mob.HP<hp&&mob.runeHits==1&&owner.buff(MEAL).left==charge-1,
+                    "actual ordinary hit without either native rune does not proc or consume meal");
+            weapon.enchant(weaponEffect);ring.applyEnchantment(ringEffect);
+            for(int n=0;n<20&&owner.buff(MEAL)!=null;n++)act(r,owner,Kind.ATTACK,mob.id(),0,true);
+            check(owner.buff(MEAL)==null&&peer.buff(MEAL)==null&&mob.runeHits==5,
+                    "exact five genuine enchantment procs exhaust meal, still native Rune Blade");
+            int hits=mob.runeHits;
+            for(int n=0;n<3&&mob.runeHits==hits;n++)act(r,owner,Kind.ATTACK,mob.id(),0,true);
+            check(mob.runeHits==hits+1&&owner.buff(MEAL)==null,"ordinary native Rune Blade persists after meal expires");
+            StoneChoiceSmoke.frames(r);
+        }
+        private static void march(CoopGeneratedRun r,int slot){
+            Hero owner=r.party.heroes()[slot],peer=r.party.heroes()[1-slot];
+            Armor peerArmor=peer.belongings.armor;
+            act(r,owner,Kind.CHOOSE_ARMOR_ABILITY,2,0,false);
+            act(r,owner,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);
+            check(owner.belongings.armor instanceof PrincessArmor&&peer.belongings.armor==peerArmor,"actual native class armor evolution");
+            rank(r,owner,Talent.SPEEDUP,2);rank(r,owner,Talent.RUN_ATTACK,4);rank(r,owner,Talent.DELAY_TACTIC,3);
+            rank(r,owner,Talent.HEROIC_ENERGY,1);
+            ClassArmor armor=(ClassArmor)owner.belongings.armor;
+            armor.charge=100f;
+            float charge=armor.charge,cost=owner.armorAbility.chargeUse(owner),baseline=owner.speed();
+            // Real ability: invalid target version cannot consume charge.
+            act(r,owner,Kind.TARGET_ARMOR_ABILITY,owner.pos,0,false);
+            check(armor.charge==charge,"invalid target mode has no charge cost");
+            act(r,owner,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            check(Math.abs(armor.charge-(charge-cost))<.001f&&owner.cooldown()==1f,
+                    "original single action and native adjusted charge");
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.MarchForward.Forward f=owner.buff(FORWARD);
+            check(f!=null&&f.left==3&&Math.abs(f.speed-.75f)<.001f&&Math.abs(owner.speed()-baseline*1.75f)<.001f&&peer.buff(FORWARD)==null,
+                    "actual native staged speed and hit counter from own talents");
+            int old=owner.pos,dest=-1;
+            for(int delta:com.watabou.utils.PathFinder.NEIGHBOURS8){int c=old+delta;
+                if(r.floor.insideMap(c)&&r.floor.passable[c]&&!r.floor.pit[c]&&r.floor.traps.get(c)==null
+                        &&r.floor.getTransition(c)==null&&Actor.findChar(c)==null){dest=c;break;}}
+            check(dest>=0,"safe actual movement");
+            act(r,owner,Kind.CELL,dest,0,true);
+            check(owner.pos==dest&&Math.abs(f.speed-.8f)<.001f&&Math.abs(owner.speed()-baseline*1.8f)<.001f
+                    &&owner.cooldown()<1f&&f.left==3,"native movement increases march speed and spends original accelerated time");
+            for(int n=0;n<12;n++){int next=owner.pos==dest?old:dest;act(r,owner,Kind.CELL,next,0,true);}
+            check(f.left==3&&Math.abs(f.speed-1.25f)<.001f&&Math.abs(owner.speed()-baseline*2.25f)<.001f,"actual repeated movement reaches but cannot exceed original SPEEDUP cap");
+            if(owner.pos!=old)act(r,owner,Kind.CELL,old,0,true);
+            StoneChoiceSmoke.frames(r);
+            check(f.desc().contains("125")||f.desc().contains("125.0"),"native description derives actual owner SPEEDUP rank");
+        }
+        private static void marchBattle(CoopGeneratedRun r,int slot,int cell){
+            Hero owner=r.party.heroes()[slot],peer=r.party.heroes()[1-slot];
+            Char mob=Actor.findChar(cell);check(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll,"native target");
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.MarchForward.Forward f=owner.buff(FORWARD);
+            check(f!=null&&f.left==3&&owner.peekAttackDelay()>0,"attack time query does not consume or fabricate free strike");
+            boolean free=false;
+            for(int n=0;n<30&&!free;n++){
+                act(r,owner,Kind.ATTACK,mob.id(),0,true);
+                free=owner.cooldown()==0f;
+            }
+            check(free&&f.left==3&&peer.buff(FORWARD)==null,"actual native free attack probability in driver, no hit counter spent");
+            CoopFirstShopSmoke.moveFixture(r,peer,owner.pos-r.floor.width());r.party.refreshVision();
+            int hp=owner.HP;
+            act(r,peer,Kind.ATTACK,owner.id(),0,false);
+            check(f.left==3&&owner.HP==hp&&peer.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow.class)==null,"blocked friendly strike leaves march charge intact");
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            for(int n=0;n<20&&f.left==3;n++)act(r,peer,Kind.ATTACK,owner.id(),0,true);
+            check(f.left==2&&peer.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow.class)!=null,
+                    "actual consensual attacker takes original delay-tactic Slow and only defender charge spent");
+            float accelerated=owner.speed(),multiplier=1+f.speed;
+            for(int n=0;n<20&&owner.buff(FORWARD)!=null;n++)act(r,peer,Kind.ATTACK,owner.id(),0,true);
+            check(owner.buff(FORWARD)==null&&Math.abs(owner.speed()-accelerated/multiplier)<.001f,"native 3-hit march counter expires and original speed restored");
+            CoopWandAreaSmoke.disableFriendlyFire(r,owner);
+            StoneChoiceSmoke.frames(r);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);boolean march=Boolean.parseBoolean(args[1]),ringBranch=Boolean.parseBoolean(args[2]);
+            String mode=args[3];boolean actual=args.length>5&&args[5].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-princess-starter-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[4]))){
+                    com.watabou.utils.Bundle b=store.read(),proof=b.getBundle("marchProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(b)){
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                        Hero owner=r.party.heroes()[slot];
+                        check(actual&&owner.heroClass==HeroClass.PRINCESS&&owner.belongings.armor instanceof PrincessArmor
+                                &&owner.pointsInTalent(Talent.SPEEDUP)==2&&owner.pointsInTalent(Talent.RUN_ATTACK)==4&&owner.pointsInTalent(Talent.DELAY_TACTIC)==3
+                                &&owner.buff(MEAL)!=null&&owner.buff(MEAL).left==proof.getInt("meal"),"fresh JVM genuine diagnostic native class and talents");
+                        check(owner.buff(FORWARD)!=null&&owner.buff(FORWARD).left==proof.getInt("left")&&Math.abs(owner.buff(FORWARD).speed-proof.getFloat("speed"))<.001f
+                                &&Math.abs(((ClassArmor)owner.belongings.armor).charge-proof.getFloat("charge"))<.001f,"fresh JVM exact owner armor charge and native forward buff");
+                        marchBattle(r,slot,proof.getInt("cell"));
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual&&slot==0?HeroClass.PRINCESS:HeroClass.WARRIOR,
+                    actual&&slot==1?HeroClass.PRINCESS:HeroClass.MAGE)){
+                int cell=fixture(r,slot,march,ringBranch,!mode.equals("write"));meal(r,slot);
+                if(march){
+                    march(r,slot);
+                    if(mode.equals("write")){
+                        check(actual,"actual diagnostic class startup needed for genuine Princess save");
+                        Hero owner=r.party.heroes()[slot];com.watabou.utils.Bundle b=r.checkpoint(),proof=new com.watabou.utils.Bundle();
+                        proof.put("cell",cell);proof.put("meal",owner.buff(MEAL).left);proof.put("left",owner.buff(FORWARD).left);
+                        proof.put("speed",owner.buff(FORWARD).speed);proof.put("charge",((ClassArmor)owner.belongings.armor).charge);b.put("marchProof",proof);
+                        try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[4]))){store.write(b);}
+                    }else marchBattle(r,slot,cell);
+                }else blade(r,slot,cell);
+            }
+            System.out.println("PASS native Princess starter and/or march seat="+slot+" march="+march+" ring="+ringBranch+" actual="+actual+" "+mode);
+        }
+    }
+
+    public static final class CombatmasterSmoke {
+        public static int fixture(CoopGeneratedRun r,int slot,boolean audit){
+            int cell=PrincessStarterSmoke.fixture(r,slot,false,false,audit);
+            Hero owner=r.party.heroes()[slot];
+            owner.upLevel(13);
+            int depth=com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth;
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=10;
+            check(r.party.ledger().registerBoss(10,0,98765),"physical mask receipt");
+            r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.TengusMask(),owner.pos);
+            int id=-1;
+            for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(slot).visibleHeaps)if(heap.cell==owner.pos)id=heap.itemHandle;
+            act(r,owner,Kind.PICKUP_ITEM,id,0,true);
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=depth;
+            check(r.party.masteryUnlocked(),"native mastery unlocked");
+            check(new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration().identify(false).collect(owner.belongings.backpack),"native talent inspiration");
+            return cell;
+        }
+        private static void choose(CoopGeneratedRun r,Hero owner,int desired,int expected,boolean valid){
+            act(r,owner,Kind.CHOOSE_FIGHT_STANCE,desired,expected,valid);
+            if(valid)check(owner.cooldown()==0&&owner.buff(FightStance.class).stance==desired&&owner.buff(FightStance.class).duration==0,"native instantaneous stance selection");
+        }
+        private static void prepare(CoopGeneratedRun r,int seat){
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            act(r,owner,Kind.CHOOSE_SUBCLASS,HeroSubClass.RUNEMAGE.ordinal()+1,0,false);
+            act(r,owner,Kind.CHOOSE_SUBCLASS,HeroSubClass.COMBATMASTER.ordinal()+1,0,true);
+            check(owner.subClass==HeroSubClass.COMBATMASTER&&owner.buff(FightStance.class)!=null&&peer.buff(FightStance.class)==null,"native subclass and owner-only buff");
+            Item inspiration=owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration.class);
+            act(r,owner,Kind.USE_INSPIRATION,handle(r,owner,inspiration),3,true);
+            for(Talent t:new Talent[]{Talent.FLUENT,Talent.STANCE_MASTERY,Talent.INELEMENT})PrincessStarterSmoke.rank(r,owner,t,3);
+            act(r,peer,Kind.CHOOSE_FIGHT_STANCE,1,0,false);
+            act(r,peer,Kind.UPGRADE_TALENT,Talent.FLUENT.ordinal()+1,0,false);
+        }
+        private static void combat(CoopGeneratedRun r,int seat,int cell){
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            FightStance stance=owner.buff(FightStance.class);
+            choose(r,owner,0,0,false);choose(r,owner,1,2,false);
+            choose(r,owner,1,0,true);
+            check(owner.buff(Haste.class)!=null&&owner.buff(FightStance.Stabilize.class)!=null&&peer.buff(Haste.class)==null,"balance to invasion grants native Fluent haste");
+            Char target=Actor.findChar(cell);
+            check(target!=null,"native target");
+            // A real equipped glyph contributes native extra magic with party attribution.
+            Armor armor=owner.belongings.armor;
+            armor.inscribe(new AntiMagic());
+            long dealt=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            int hp=target.HP;
+            PrincessStarterSmoke.AuditedGnoll mob=target instanceof PrincessStarterSmoke.AuditedGnoll?(PrincessStarterSmoke.AuditedGnoll)target:null;
+            for(int n=0;n<6&&(mob==null?target.HP==hp:mob.runeHits==0);n++)act(r,owner,Kind.ATTACK,target.id(),0,true);
+            check(target.HP<hp,"actual invasion attack");
+            if(mob!=null)check(mob.runeHits>0&&mob.runeOwner==owner&&r.party.combatStats().run(seat).dealt-dealt==hp-target.HP&&other==r.party.combatStats().run(1-seat).dealt,
+                    "native AntiMagic extra packet and damage credited solely to owner");
+            armor.inscribe(new Potential());
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand ownWand=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile();
+            check(ownWand.collect(owner.belongings.backpack),"physical own wand for native Potential");
+            ownWand.curCharges=0;ownWand.partialCharge=0;
+            for(int n=0;n<4&&ownWand.curCharges+ownWand.partialCharge<.5f;n++)act(r,owner,Kind.ATTACK,target.id(),0,true);
+            check(ownWand.curCharges+ownWand.partialCharge>=.5f,"native Potential actual melee replenishes own wand");
+            // Attack may let native Stabilize expire. Establish a fresh pair when required.
+            choose(r,owner,0,1,true);
+            check(owner.buff(Recharging.class)!=null,"invasion to balance native recharge");
+            if(owner.buff(FightStance.Coordination.class)==null)choose(r,owner,1,0,true);
+            check(owner.buff(FightStance.Coordination.class)!=null&&owner.buff(Daze.class)==null&&peer.buff(FightStance.Coordination.class)==null,
+                    "rapid switch induces personal Coordination without Daze at Fluent rank3");
+            choose(r,owner,2,stance.stance,false);
+            for(int n=0;n<20&&owner.buff(FightStance.Coordination.class)!=null;n++)act(r,owner,Kind.WAIT,-1,0,true);
+            check(owner.buff(FightStance.Coordination.class)==null,"actual native cooldown expires");
+            if(stance.stance!=0){
+                choose(r,owner,0,stance.stance,true);
+                for(int n=0;n<10&&owner.buff(FightStance.Stabilize.class)!=null;n++)act(r,owner,Kind.WAIT,-1,0,true);
+            }
+            choose(r,owner,2,0,true);
+            check(owner.shielding()>=20&&peer.shielding()<20,"native Fluent balance to parry shield");
+            float base=Armor.Glyph.genericProcChanceMultiplier(owner),peerBase=Armor.Glyph.genericProcChanceMultiplier(peer);
+            for(int n=0;n<40&&owner.buff(FightStance.Focus.class)==null;n++)act(r,owner,Kind.WAIT,-1,0,true);
+            check(owner.buff(FightStance.Focus.class)!=null&&peer.buff(FightStance.Focus.class)==null&&stance.duration>=20&&stance.duration<30,
+                    "native personal parry Focus uses true owner mastery rank (20 not 30 turns)");
+            check(Math.abs(Armor.Glyph.genericProcChanceMultiplier(owner)-base-.99f)<.001f&&Math.abs(Armor.Glyph.genericProcChanceMultiplier(peer)-peerBase)<.001f,
+                    "native INELEMENT elapsed threshold and exact personal glyph multiplier");
+            StoneChoiceSmoke.frames(r);
+            check(r.driver.journal().snapshot(seat).fightStance==2&&r.driver.journal().snapshot(1-seat).fightStance==-1,
+                    "owner-only native frame projection");
+        }
+        private static void finish(CoopGeneratedRun r,int seat){
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            choose(r,owner,0,2,true);
+            check(owner.buff(FightStance.Focus.class)==null&&owner.buff(ArtifactRecharge.class)!=null&&peer.buff(ArtifactRecharge.class)==null,
+                    "native leave parry removes Focus and recharges own artifact");
+            StoneChoiceSmoke.frames(r);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];boolean actual=args.length>3&&args[3].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-combatmaster-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    com.watabou.utils.Bundle b=store.read();float duration=b.getFloat("stanceProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(b)){
+                        Hero owner=r.party.heroes()[seat];CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                        check(actual&&owner.heroClass==HeroClass.PRINCESS&&owner.subClass==HeroSubClass.COMBATMASTER
+                                &&owner.pointsInTalent(Talent.FLUENT)==3&&owner.pointsInTalent(Talent.STANCE_MASTERY)==3&&owner.pointsInTalent(Talent.INELEMENT)==3
+                                &&owner.buff(FightStance.class).stance==2&&owner.buff(FightStance.class).duration==duration&&owner.buff(FightStance.Focus.class)!=null,
+                                "fresh JVM actual native subclass, talents, stance duration and Focus");
+                        finish(r,seat);
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual&&seat==0?HeroClass.PRINCESS:HeroClass.WARRIOR,
+                    actual&&seat==1?HeroClass.PRINCESS:HeroClass.MAGE)){
+                int cell=fixture(r,seat,!mode.equals("write"));prepare(r,seat);combat(r,seat,cell);
+                if(mode.equals("write")){
+                    check(actual,"diagnostic only native class gate required");
+                    com.watabou.utils.Bundle b=r.checkpoint();b.put("stanceProof",r.party.heroes()[seat].buff(FightStance.class).duration);
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(b);}
+                }else finish(r,seat);
+            }
+            System.out.println("PASS native Combatmaster stance talents and glyphs seat="+seat+" "+mode+" actual="+actual);
         }
     }
 

@@ -281,9 +281,20 @@ public class MagesStaff extends MeleeWeapon {
         return !hasCurseEnchant() || enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Wayward
                 || enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Polarized
                 || enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Heavy
-                || enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Sacrificial;
+                || enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Sacrificial
+                || enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Annoying
+                || enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Friendly
+                || enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Dazzling
+                || enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Displacing
+                || enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive
+                || enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Pressurized;
     }
 
+    public boolean coopMeleeAllowed(Hero owner,Char target){
+        return coopMeleeAllowed()
+            &&(!(enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive)
+                ||com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive.coopBlastAllowed(owner,target));
+    }
     public boolean imbueForCoop(Hero owner,Wand selected) {
         if(!Actor.isCurrentActor(owner)||!coopImbueCandidate(owner,selected))return false;
         if(selected.detach(owner.belongings.backpack)!=selected)return false;

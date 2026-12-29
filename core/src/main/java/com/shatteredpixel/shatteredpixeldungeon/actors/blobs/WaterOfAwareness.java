@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.blobs;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Awareness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -57,7 +58,7 @@ public class WaterOfAwareness extends WellWater {
 
                 Dungeon.level.discover( i );
 
-                if (Dungeon.level.heroFOV[i]) {
+                if (CoopParty.active()==null && Dungeon.level.heroFOV[i]) {
                     GameScene.discoverTile( i, terr );
                 }
             }
@@ -66,7 +67,7 @@ public class WaterOfAwareness extends WellWater {
         Buff.affect( hero, Awareness.class, Awareness.DURATION );
         Dungeon.observe();
 
-        Dungeon.hero.interrupt();
+        if(CoopParty.active()!=null)hero.interrupt();else Dungeon.hero.interrupt();
 
         GLog.p( Messages.get(WaterOfAwareness.class, "procced") );
 
@@ -78,7 +79,7 @@ public class WaterOfAwareness extends WellWater {
 	protected boolean affectHero( Hero hero ) {
 		
 		Sample.INSTANCE.play( Assets.Sounds.DRINK );
-		emitter.parent.add( new Identification( hero.sprite.center() ) );
+		if(emitter!=null&&emitter.parent!=null&&hero.sprite!=null)emitter.parent.add( new Identification( hero.sprite.center() ) );
 		
 		hero.belongings.observe();
 		
@@ -89,7 +90,7 @@ public class WaterOfAwareness extends WellWater {
 				
 				Dungeon.level.discover( i );
 				
-				if (Dungeon.level.heroFOV[i]) {
+				if (CoopParty.active()==null && Dungeon.level.heroFOV[i]) {
 					GameScene.discoverTile( i, terr );
 				}
 			}
@@ -98,7 +99,7 @@ public class WaterOfAwareness extends WellWater {
 		Buff.affect( hero, Awareness.class, Awareness.DURATION );
 		Dungeon.observe();
 
-		Dungeon.hero.interrupt();
+		if(CoopParty.active()!=null)hero.interrupt();else Dungeon.hero.interrupt();
 	
 		GLog.p( Messages.get(this, "procced") );
 		
@@ -111,14 +112,14 @@ public class WaterOfAwareness extends WellWater {
 			return null;
 		} else {
 			item.identify();
-			if (item instanceof MissileWeapon) {
+			if (CoopParty.active()==null && item instanceof MissileWeapon) {
 				MissileWeapon.identifyMatchingBackpackSet((MissileWeapon) item);
 			}
 			Badges.validateItemLevelAquired( item );
 			GLog.p(Messages.get(ScrollOfIdentify.class, "it_is"), item.title());
 			
 			Sample.INSTANCE.play( Assets.Sounds.DRINK );
-			emitter.parent.add( new Identification( DungeonTilemap.tileCenterToWorld( pos ) ) );
+			if(emitter!=null&&emitter.parent!=null)emitter.parent.add( new Identification( DungeonTilemap.tileCenterToWorld( pos ) ) );
 			
 			return item;
 		}

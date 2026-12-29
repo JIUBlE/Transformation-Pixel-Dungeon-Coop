@@ -7,6 +7,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke.*;
@@ -23,6 +25,7 @@ public final class CoopFreemanContractNetworkSmoke {
         CoopNativeServer server=new CoopNativeServer(0,t0,t1);
         AtomicReference<Throwable> failure=new AtomicReference<>();
         AtomicInteger target=new AtomicInteger();
+        CountDownLatch fixtureReady=new CountDownLatch(1);
         Thread authority=new Thread(()->{
             try{
                 CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-contract-tcp-"),"0.3.2fix1",1006);
@@ -31,11 +34,16 @@ public final class CoopFreemanContractNetworkSmoke {
                     Rat m=CoopFreemanContractSmoke.target(r,r.party.heroes()[seat]);
                     target.set(m.id());
                     com.shatteredpixel.shatteredpixeldungeon.Dungeon.gold=1000;
-                    r.party.refreshVision();server.serve(r);
+                    r.party.refreshVision();fixtureReady.countDown();server.serve(r);
                 }
-            }catch(Throwable t){failure.set(t);server.close();}
+            }catch(Throwable t){failure.set(t);server.close();fixtureReady.countDown();}
         },"contract-authority");
         authority.start();
+        // The native D20 route is generated before opening the test clients.
+        // Do not burn the wire handshake deadline while CPU-heavy fixtures are still constructing the room.
+        if(!fixtureReady.await(60,TimeUnit.SECONDS)||failure.get()!=null){
+            server.close();authority.join(5000);throw new AssertionError("native D20 fixture did not initialize",failure.get());
+        }
         try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
             await(()->stable(a,b),a,b);
             Remote h=seat==0?a:b,p=seat==0?b:a;

@@ -364,6 +364,49 @@ public class Item implements Bundlable {
 		}
 	}
 	
+    /** Original physical ground throw, initially restricted to mundane food.
+     * FEINT is triggered by the existing Item.onThrow rather than a new effect. */
+    public final boolean coopGroundThrowAllowed(Hero owner){
+        CoopParty party=CoopParty.active();
+        Class<?> cls=getClass();
+        return party!=null&&owner!=null&&party.contains(owner)&&party.mayGroundThrow(owner)&&Dungeon.branch==0&&owner.belongings.backpack.contains(this)
+                &&party.ownerOf(this)==owner&&!owner.belongings.lostInventory()&&!isEquipped(owner)
+                &&quantity()>0&&whaleOwner()==0&&!isExtractionRaidLoot()
+                &&!com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(this)
+                &&(cls==com.shatteredpixel.shatteredpixeldungeon.items.food.Food.class
+                ||cls==com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation.class
+                ||cls==com.shatteredpixel.shatteredpixeldungeon.items.food.Pasty.class);
+    }
+
+    public final boolean coopCanGroundThrow(Hero owner,int cell){
+        if(!coopGroundThrowAllowed(owner)||WarCommander.protects(owner)
+                ||!Dungeon.level.insideMap(cell)||cell==owner.pos||owner.fieldOfView==null
+                ||!owner.fieldOfView[cell]||Actor.findChar(cell)!=null||!Dungeon.level.passable[cell]
+                ||Dungeon.level.pit[cell]||Dungeon.level.traps.get(cell)!=null
+                ||Dungeon.level.map[cell]==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WELL)return false;
+        Heap heap=Dungeon.level.heaps.get(cell);
+        return (heap==null||heap.type==Heap.Type.HEAP)&&throwPos(owner,cell)==cell;
+    }
+
+    public final boolean coopGroundThrow(Hero owner,int cell){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopCanGroundThrow(owner,cell))return false;
+        Hero prevUser=curUser;Item prevItem=curItem;
+        try{
+            curUser=owner;curItem=this;
+            owner.beginRangedAction();
+            float delay=castDelay(owner,cell);
+            Ballistica trajectory=new Ballistica(owner.pos,cell,Ballistica.WONT_STOP);
+            int dist=Math.min(256,trajectory.path.indexOf(cell));int[] edges=new int[Math.max(0,dist)*2];
+            for(int i=0;i<dist;i++){edges[2*i]=trajectory.path.get(i);edges[2*i+1]=trajectory.path.get(i+1);}
+            Item unit=detach(owner.belongings.backpack);
+            if(unit==null)throw new IllegalStateException("Missing owned mundane throw item");
+            curItem=unit;
+            owner.spend(delay);unit.onThrow(cell);
+            CoopParty.active().recordWandTrace(owner,edges,0xFFC6D2E8);
+            owner.next();return true;
+        }finally{curUser=prevUser;curItem=prevItem;}
+    }
+
 	//takes two items and merges them (if possible)
 	public Item merge( Item other ){
 		if (hasSameStackOrigins(other) && isSimilar( other )){

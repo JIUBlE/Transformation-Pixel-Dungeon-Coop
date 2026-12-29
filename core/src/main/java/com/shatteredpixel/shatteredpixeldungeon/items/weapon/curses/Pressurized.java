@@ -12,6 +12,8 @@ package com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.GeyserTrap;
@@ -40,6 +42,9 @@ public class Pressurized extends Weapon.Enchantment {
                 }
             }
             geyser.source = this;
+            CoopParty party=CoopParty.active();
+            if(party!=null&&attacker instanceof Hero&&party.contains(attacker))
+                geyser.coopCaster=(Hero)attacker;
             geyser.activate();
         }
         return damage;

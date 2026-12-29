@@ -872,7 +872,7 @@ public class Hero extends Char {
 
 		if (subClass.is(HeroSubClass.COMBATMASTER)) {
 			FightStance fightStance = Buff.affect(this, FightStance.class);
-			ActionIndicator.setAction(fightStance);
+			if(CoopParty.active()==null)ActionIndicator.setAction(fightStance);
 		}
 
 		if (subClass.is(HeroSubClass.PIOUS)) {
@@ -1391,7 +1391,7 @@ public class Hero extends Char {
             if(fightStance.stance==fightStance.balance){
                 dr*=1.1f+Math.min(1,pointsInTalent(Talent.STANCE_MASTERY))*0.05f;
             }else if(fightStance.stance==fightStance.parry){
-                dr*=1.2f+hero.pointsInTalent(Talent.STANCE_MASTERY)/2*0.1f;
+                dr*=1.2f+pointsInTalent(Talent.STANCE_MASTERY)/2*0.1f;
             }
         }
 		if(hero.pointsNegative(Talent.SHELL_CRY)>0){
@@ -1692,7 +1692,7 @@ public class Hero extends Char {
 		}
 
         if(CoopParty.active()!=null&&belongings.attackingWeapon() instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff
-                &&!((com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff)belongings.attackingWeapon()).coopMeleeAllowed())return false;
+                &&!((com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff)belongings.attackingWeapon()).coopMeleeAllowed(this,enemy))return false;
 
 		//can always attack adjacent enemies
 		if (Dungeon.level.adjacent(pos, enemy.pos)) {
@@ -1871,7 +1871,7 @@ public class Hero extends Char {
     public void queueCoopUtility(Kind kind, int cell, int quantity) {
         CoopParty party = CoopParty.active();
         if (party == null || !party.contains(this) || sprite != null
-                || (kind != Kind.OPEN_CHEST && kind != Kind.SEARCH && !kind.sharedPickup() && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.STEAL_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && !kind.freemanAction() && !kind.princessAction() && !kind.sprayAction() && !kind.ritualAction() && kind != Kind.RAVENS_INSPECT && kind != Kind.DRINK_POTION && !kind.selectorPotionAction() && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && !kind.pendingScrollAction() && kind != Kind.ZAP_WAND && kind != Kind.CAST_CHAINS && kind != Kind.KEY_INSERT && kind != Kind.SCRY_TALISMAN && kind != Kind.STEAL_ENEMY && kind != Kind.SHOOT_BOW && kind != Kind.THROW_SHURIKEN && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.ACTIVATE_EYE && !kind.beaconAction() && kind != Kind.HOURGLASS_FREEZE && kind != Kind.HOURGLASS_STOP && kind != Kind.HOURGLASS_STASIS && !kind.hornAction() && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.SUBCLASS_PRISM && kind != Kind.STAFF_IMBUE && kind != Kind.ACTIVATE_BERSERK && kind != Kind.ACTIVATE_FREERUN && kind != Kind.THROW_MISSILE && kind != Kind.THROW_POTION && kind != Kind.DRAGON_BREATH && !kind.honeyAction() && !kind.droneAction() && !kind.slimeAction() && kind != Kind.WEAPON_ABILITY && kind != Kind.INTERACT_BOSS && !kind.clericSpell() && !kind.alchemyAction()))
+                || (kind != Kind.OPEN_CHEST && kind != Kind.SEARCH && !kind.sharedPickup() && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.STEAL_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && !kind.freemanAction() && !kind.princessAction() && !kind.sprayAction() && !kind.ritualAction() && kind != Kind.RAVENS_INSPECT && kind != Kind.DRINK_POTION && kind != Kind.LIGHT_TORCH && !kind.selectorPotionAction() && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && !kind.pendingScrollAction() && kind != Kind.ZAP_WAND && kind != Kind.CAST_CHAINS && kind != Kind.KEY_INSERT && kind != Kind.SCRY_TALISMAN && kind != Kind.STEAL_ENEMY && kind != Kind.SHOOT_BOW && kind != Kind.THROW_SHURIKEN && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.ACTIVATE_EYE && !kind.beaconAction() && kind != Kind.HOURGLASS_FREEZE && kind != Kind.HOURGLASS_STOP && kind != Kind.HOURGLASS_STASIS && !kind.hornAction() && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.SUBCLASS_PRISM && kind != Kind.STAFF_IMBUE && kind != Kind.ACTIVATE_BERSERK && kind != Kind.ACTIVATE_FREERUN && kind != Kind.CHOOSE_FIGHT_STANCE && kind != Kind.THROW_MISSILE && kind != Kind.THROW_ITEM && kind != Kind.THROW_POTION && kind != Kind.DRAGON_BREATH && !kind.honeyAction() && !kind.droneAction() && !kind.slimeAction() && kind != Kind.WEAPON_ABILITY && kind != Kind.INTERACT_BOSS && !kind.clericSpell() && !kind.alchemyAction()))
             throw new IllegalStateException("Invalid cooperative utility");
         curAction = lastAction = null;
         coopUtility = kind; coopUtilityCell = cell; coopUtilityQuantity=quantity;
@@ -3989,8 +3989,10 @@ public class Hero extends Char {
 
 				for (Char ch : Actor.chars()) {
 					if (ch instanceof DriedRose.GhostHero) {
-						((DriedRose.GhostHero) ch).sayAnhk();
-						return;
+						// Preserve solo presentation ordering. A co-op ghost
+                        // cannot skip the actual revived hero's personal effects.
+                        if(party==null){((DriedRose.GhostHero) ch).sayAnhk();return;}
+                        break;
 					}
 				}
                 if(this.buff(Reason.class)!=null){

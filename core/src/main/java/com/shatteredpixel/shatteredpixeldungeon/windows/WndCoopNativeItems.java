@@ -229,6 +229,9 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("royalRuneAllowed",false)){labels.add("为王储之戒注入符文");actions.add(()->royalRuneTargets(id));}
         if(item.getBoolean("packageChoiceAllowed",false)){labels.add("打开专属礼包");actions.add(()->packageChoices(id));}
         if(item.getBoolean("sealAffixAllowed",false)){labels.add("缀附纹章");actions.add(()->sealTargets(id));}
+        if(item.getBoolean("torchAllowed",false)){
+            labels.add("点燃火把");actions.add(()->submit(Kind.LIGHT_TORCH,id,0));
+        }
         if(item.getBoolean("eatAllowed",false)){
             labels.add("食用");actions.add(()->submit(Kind.EAT_RATION,id,0));
         }
@@ -347,6 +350,7 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("cloakAllowed",false)){labels.add(item.getBoolean("cloakActive")?"解除隐身":"暗影潜行");actions.add(()->submit(Kind.TOGGLE_CLOAK,id,0));}
         if(item.getBoolean("brawlerAllowed",false)){labels.add(item.getBoolean("brawlerActive")?"解除拳击架势":"开启拳击架势");actions.add(()->{if(scene.castPersonalSpell(id,Kind.WEAPON_ABILITY))hide();});}
         if(item.getBoolean("abilityAllowed",false)){labels.add("施展武器技");actions.add(()->{scene.beginWeaponAbility(id);hide();});}
+        if(item.getBoolean("throwItemAllowed",false)){labels.add("瞄准空地投掷");actions.add(()->{scene.beginGroundThrow(id);hide();});}
         if(item.getBoolean("missileAllowed",false)){labels.add("瞄准投掷");actions.add(()->{scene.beginMissile(id);hide();});}
         if(item.getBoolean("ritualAttackAllowed",false)){
             labels.add(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.class,"ac_attack"));
@@ -385,6 +389,8 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("sprayConcentrated",false))
             details=Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun.class,"concentrated");
         if(item.getBoolean("staffMeleeBlocked",false))details+=(details.isEmpty()?"":"\n\n")+"此诅咒的战斗效果尚未适配联机，需先解除诅咒才能使用法杖近战。";
+        else if("MagesStaff".equals(item.getString("knownType",""))&&item.getBoolean("cursed",false))
+            details+=(details.isEmpty()?"":"\n\n")+"如为爆炸诅咒，未审查的药水、连锁炸弹或危险地格会阻止近战；请先改变攻击位置。";
         scene.addToFront(new WndOptions(item.getString("displayName"),details.isEmpty()?"选择物品操作":details,labels){
             @Override protected void onSelect(int i){actions.get(i).run();}
         });

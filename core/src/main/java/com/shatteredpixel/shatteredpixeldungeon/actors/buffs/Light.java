@@ -56,11 +56,15 @@ public class Light extends FlavourBuff {
 	
 	@Override
 	public boolean attachTo( Char target ) {
-		if(hero != null && target==hero && hero.hasTalent(Talent.HOLY_FAITH)){
-			Buff.affect((Hero)target, Recharging.class,3+2*hero.pointsInTalent(Talent.HOLY_FAITH));
-			Buff.affect((Hero)target, Bless.class,3+2*hero.pointsInTalent(Talent.HOLY_FAITH));
-			if(hero.pointsInTalent(Talent.HOLY_FAITH)==3){
-				Buff.affect((Hero)target, ArtifactRecharge.class).extend(4);
+		com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party =
+				com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+		if(target instanceof Hero && (party == null ? target==hero : party.contains(target))
+				&& ((Hero)target).hasTalent(Talent.HOLY_FAITH)){
+			Hero owner=(Hero)target;
+			Buff.affect(owner, Recharging.class,3+2*owner.pointsInTalent(Talent.HOLY_FAITH));
+			Buff.affect(owner, Bless.class,3+2*owner.pointsInTalent(Talent.HOLY_FAITH));
+			if(owner.pointsInTalent(Talent.HOLY_FAITH)==3){
+				Buff.affect(owner, ArtifactRecharge.class).extend(4);
 			}
 		}
 		if (super.attachTo( target )) {

@@ -308,8 +308,7 @@ public class Heap implements Bundlable {
 		//breaks open most standard containers, mimics die.
 		if (type == Type.CHEST || type == Type.SKELETON) {
 			type = Type.HEAP;
-			sprite.link();
-			sprite.drop();
+            if(sprite!=null){sprite.link();sprite.drop();}
 			return;
 		}
 

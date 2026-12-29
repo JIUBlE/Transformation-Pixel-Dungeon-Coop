@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 import com.shatteredpixel.shatteredpixeldungeon.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason;
 import com.shatteredpixel.shatteredpixeldungeon.items.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.*;
@@ -67,6 +68,14 @@ final class CoopAlchemy {
             if(Dungeon.level.map[cell]==Terrain.ALCHEMY&&owner.fieldOfView!=null&&owner.fieldOfView[cell])return true;
         }
         return false;
+    }
+    static boolean reasonAllowed(CoopParty party,Hero owner){
+        if(!available(party,owner)||owner.heroClass!=HeroClass.FRIAR
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
+                ||Dungeon.energy==Integer.MAX_VALUE)return false;
+        Reason reason=owner.buff(Reason.class);
+        // Native AlchemyScene deliberately requires strictly more than five.
+        return reason!=null&&reason.reason>5;
     }
     private static boolean material(Hero owner,Item item){
         return item!=null&&item.quantity()>0&&owner.belongings.backpack.contains(item)&&!item.isEquipped(owner)
@@ -243,6 +252,7 @@ final class CoopAlchemy {
         if(!result.collect(owner.belongings.backpack))Dungeon.level.drop(result,owner.pos);
     }
     static boolean canUse(CoopParty party,Hero owner,Kind kind,int handle,int code){
+        if(kind==Kind.ALCHEMY_REASON)return handle==-1&&code==0&&reasonAllowed(party,owner);
         if(code<=0)return false;
         if(kind==Kind.ALCHEMY_TOOLKIT_UPGRADE){
             AlchemistsToolkit kit=equippedToolkit(owner);
@@ -260,6 +270,12 @@ final class CoopAlchemy {
     }
     static boolean execute(CoopParty party,Hero owner,Kind kind,int handle,int code){
         if(!Actor.isCurrentActor(owner)||!canUse(party,owner,kind,handle,code))return false;
+        if(kind==Kind.ALCHEMY_REASON){
+            Dungeon.energy++;
+            Reason.loseReason(owner,5);
+            owner.spendFixedActionTime(0);
+            return true;
+        }
         if(kind==Kind.ALCHEMY_TOOLKIT_UPGRADE){
             AlchemistsToolkit kit=equippedToolkit(owner);
             if(!kit.energizeForCoop(owner,code))return false;

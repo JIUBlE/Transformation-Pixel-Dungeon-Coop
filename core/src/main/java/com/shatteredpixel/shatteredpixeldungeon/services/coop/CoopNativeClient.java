@@ -95,6 +95,9 @@ public final class CoopNativeClient implements AutoCloseable {
             throw new IllegalArgumentException("frame header");
         JsonValue energy=p.get("energy"),alchemy=p.get("alchemyAvailable");
         if(energy==null||!energy.isLong()||energy.asLong()<0||energy.asLong()>Integer.MAX_VALUE||alchemy==null||!alchemy.isBoolean()||alchemy.asBoolean()&&p.getBoolean("spectator"))throw new IllegalArgumentException("alchemy projection");
+        JsonValue reasonAlchemy=p.get("alchemyReasonAllowed");
+        if(reasonAlchemy==null||!reasonAlchemy.isBoolean()||reasonAlchemy.asBoolean()&&(!alchemy.asBoolean()||energy.asLong()==Integer.MAX_VALUE))
+            throw new IllegalArgumentException("personal reason alchemy permission");
         JsonValue kitEnergy=p.get("alchemyToolkitEnergy");
         if(kitEnergy==null||!kitEnergy.isLong()||kitEnergy.asLong()<-1||kitEnergy.asLong()>Integer.MAX_VALUE
                 ||kitEnergy.asLong()>=0&&!alchemy.asBoolean())throw new IllegalArgumentException("personal alchemy wallet");
@@ -328,6 +331,12 @@ public final class CoopNativeClient implements AutoCloseable {
                 ||freerun.asBoolean()&&(stacks.asInt()<=0||running.asInt()>0||recovery.asInt()>0)
                 ||!"FREERUNNER".equals(chosen.name())&&(stacks.asInt()!=0||running.asInt()!=0||recovery.asInt()!=0||freerun.asBoolean()))
             throw new IllegalArgumentException("personal momentum authorization");
+        JsonValue stance=p.get("fightStance"),stanceDuration=p.get("fightStanceDuration"),stanceAllowed=p.get("fightStanceAllowed");
+        if(stance==null||!stance.isLong()||stance.asLong() < -1||stance.asLong()>2
+                ||stanceDuration==null||!stanceDuration.isNumber()||!Float.isFinite(stanceDuration.asFloat())||stanceDuration.asFloat()<0
+                ||stanceAllowed==null||!stanceAllowed.isBoolean()||stance.asInt()==-1&&(stanceAllowed.asBoolean()||stanceDuration.asFloat()!=0)
+                ||stance.asInt()>=0&&!"COMBATMASTER".equals(chosen.name()))
+            throw new IllegalArgumentException("fight stance authorization");
         JsonValue crown=p.get("crownUnlocked"),ability=p.get("armorAbility"),charge=p.get("armorCharge"),
                 cost=p.get("armorChargeUse"),armorAllowed=p.get("armorActionAllowed"),armorChoices=p.get("availableArmorChoices"),armorTarget=p.get("armorTargeting");
         if(crown==null||!crown.isBoolean()||ability==null||!ability.isLong()||ability.asLong()<0||ability.asLong()>3
@@ -504,6 +513,9 @@ public final class CoopNativeClient implements AutoCloseable {
             if(kitEnergy.asLong()>=0&&kc0.asLong()==kitEnergy.asLong()&&kw.asLong()==100&&item.getBoolean("equipped")
                     &&!item.getBoolean("cursed"))matchingToolkit=true;
             String throwType=item.getString("knownType","");
+            JsonValue torch=item.get("torchAllowed");
+            if(torch==null||!torch.isBoolean()||torch.asBoolean()&&!"Torch".equals(throwType))
+                throw new IllegalArgumentException("native torch permission");
             JsonValue raven=item.get("ravenInspectCost");
             if(raven==null||!raven.isLong()||(raven.asLong()!=0&&raven.asLong()!=20&&raven.asLong()!=30)
                     ||raven.asLong()>0&&(item.getBoolean("curseKnown")||throwType!=null&&!throwType.isEmpty()))
@@ -577,6 +589,8 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||pkg.asBoolean()&&!"SpecialPackage".equals(throwType)||seal.asBoolean()&&!"BrokenSeal".equals(throwType))throw new IllegalArgumentException("native package/seal permission");
             JsonValue breath=item.get("dragonBreathAllowed");
             if(breath==null||!breath.isBoolean()||breath.asBoolean()&&(!"PotionOfDragonsBreath".equals(item.getString("knownType",""))||item.getBoolean("drinkAllowed")||item.getBoolean("throwPotionAllowed")))throw new IllegalArgumentException("dragon breath permission");
+            JsonValue throwItem=item.get("throwItemAllowed");
+            if(throwItem==null||!throwItem.isBoolean()||throwItem.asBoolean()&&(!item.getBoolean("dropAllowed")||item.getBoolean("equipped")))throw new IllegalArgumentException("ordinary throw permission");
             JsonValue throwPotion=item.get("throwPotionAllowed");
             if(throwPotion==null||!throwPotion.isBoolean()||throwPotion.asBoolean()&&!item.getBoolean("drinkAllowed")
                     &&!"BlizzardBrew".equals(throwType)&&!"InfernalBrew".equals(throwType)

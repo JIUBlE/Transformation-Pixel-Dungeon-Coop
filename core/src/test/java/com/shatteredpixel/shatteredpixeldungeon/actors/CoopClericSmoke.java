@@ -19,6 +19,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.FriarArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Cudgel;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopGeneratedRun;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHeadlessRuntime;
@@ -1363,6 +1364,346 @@ public final class CoopClericSmoke {
                     CoopEquipmentSmoke.act(r,h,Kind.BUY_OFFER,ids(r,seat).iterator().next(),0,true);
                     check(count(h)==1&&count(p)==1&&ids(r,seat).size()==1&&ids(r,1-seat).size()==1&&Dungeon.gold==350,"actual fresh process purchase once, no restock");
                     System.out.println("PASS fresh JVM native tincture shop seat="+seat+" actual="+actual);
+                }
+            }
+        }
+    }
+
+    public static final class ReasonTorch {
+        static com.shatteredpixel.shatteredpixeldungeon.items.Torch torch(Hero owner){
+            return owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.Torch.class);
+        }
+        static int count(Hero owner){return CoopItemTransferSmoke.count(owner,com.shatteredpixel.shatteredpixeldungeon.items.Torch.class);}
+        static void whip(Hero owner,CoopGeneratedRun r,boolean actual){
+            if(!actual){
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.LatherWhip whip=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.LatherWhip();
+                whip.identify();check(whip.collect(owner.belongings.backpack),"controlled original whip kit");CoopEquipmentSmoke.equip(r,owner,whip,CoopEquipment.PRIMARY);
+            }
+            check(owner.belongings.weapon instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.LatherWhip
+                    &&owner.belongings.weapon.reachFactor(owner)==3,"native starter reach three");
+        }
+        public static void fixture(CoopGeneratedRun r,int seat,boolean actual,boolean dark){
+            FriarSpray.fixture(r,actual);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            h.HT=h.HP=p.HT=p.HP=100;
+            whip(h,r,actual);whip(p,r,actual);
+            int c=CoopChainsSmoke.AlchemySmoke.fixture(r,seat);
+            if(dark)Dungeon.challenges|=com.shatteredpixel.shatteredpixeldungeon.Challenges.DARKNESS;
+            // Controlled short base field to test native personal illumination.
+            r.floor.viewDistance=2;h.viewDistance=2;p.viewDistance=2;
+            check(new com.shatteredpixel.shatteredpixeldungeon.items.Torch().quantity(2).collect(h.belongings.backpack)
+                    &&new com.shatteredpixel.shatteredpixeldungeon.items.Torch().collect(p.belongings.backpack),"physical torches");
+            FriarSpray.reason(h).reason=10;FriarSpray.reason(p).reason=5;Dungeon.energy=0;r.party.refreshVision();
+            check(!h.fieldOfView[c+2]&&p.fieldOfView[c+2]&&CoopAlchemy.reasonAllowed(r.party,h)
+                    &&!CoopAlchemy.reasonAllowed(r.party,p),"actual station and split private eligibility");
+        }
+        static void write(CoopGeneratedRun r,int seat,boolean actual,boolean dark,String path)throws Exception{
+            fixture(r,seat,actual,dark);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int station=h.pos+1;
+            int exact=h.pos;
+            CoopFirstShopSmoke.moveFixture(r,h,station-3);
+            CoopEquipmentSmoke.act(r,h,Kind.ALCHEMY_REASON,-1,0,false);
+            CoopFirstShopSmoke.moveFixture(r,h,exact);
+            Dungeon.energy=Integer.MAX_VALUE;
+            CoopEquipmentSmoke.act(r,h,Kind.ALCHEMY_REASON,-1,0,false);
+            check(Dungeon.energy==Integer.MAX_VALUE&&FriarSpray.reason(h).reason==10,"no overflow or debit");
+            Dungeon.energy=0;
+            CoopEquipmentSmoke.act(r,p,Kind.ALCHEMY_REASON,-1,0,false);
+            CoopDuelistSmoke.ready(r,h);float time=Actor.absoluteTime()+h.cooldown();
+            float peerTime=Actor.absoluteTime()+p.cooldown();
+            FriarSpray.act(r,h,Kind.ALCHEMY_REASON,-1,0,true);
+            check(Dungeon.energy==1&&FriarSpray.reason(h).reason==5&&FriarSpray.reason(p).reason==5
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-time)<.001f&&Math.abs(Actor.absoluteTime()+p.cooldown()-peerTime)<.001f
+                    &&r.driver.recovery(seat)==null,"native zero-time conversion, personal Reason and shared one energy");
+            CoopEquipmentSmoke.act(r,h,Kind.ALCHEMY_REASON,-1,0,false);
+            CoopEquipmentSmoke.act(r,h,Kind.LIGHT_TORCH,handle(r,p,torch(p)),0,false);
+            CoopEquipmentSmoke.act(r,p,Kind.LIGHT_TORCH,handle(r,h,torch(h)),0,false);
+            // Explicit physical stack split and re-pickup, not a free utility.
+            CoopEquipmentSmoke.act(r,h,Kind.DROP_ITEM,handle(r,h,torch(h)),1,true);
+            check(count(h)==1,"one physical torch dropped");
+            CoopEquipmentSmoke.act(r,h,Kind.PICKUP_ITEM,ground(r,h.pos),0,true);
+            check(count(h)==2&&count(p)==1,"same physical unit re-collected");
+            CoopDuelistSmoke.ready(r,h);time=Actor.absoluteTime()+h.cooldown();
+            int old=handle(r,h,torch(h));
+            FriarSpray.act(r,h,Kind.LIGHT_TORCH,old,0,true);
+            int gain=dark?5:10;
+            check(count(h)==1&&count(p)==1&&h.buff(Light.class)!=null&&p.buff(Light.class)==null
+                    &&Math.abs(h.buff(Light.class).cooldown()-Light.DURATION)<.001f&&h.viewDistance==Light.litDistance(r.floor.viewDistance)
+                    &&p.viewDistance==2&&h.fieldOfView[station+2]&&FriarSpray.reason(h).reason==5+gain&&FriarSpray.reason(p).reason==5
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-time-1f)<.001f&&r.driver.recovery(seat)!=null,
+                    "native exact torch spend, private 250-turn Light and personal FOV/Reason gain");
+            CoopEquipmentSmoke.act(r,h,Kind.LIGHT_TORCH,old,0,false);
+            if(!actual)for(Hero owner:r.party.heroes()){owner.heroClass=HeroClass.MAGE;owner.talents.clear();Talent.initClassTalents(owner);}
+            Bundle state=r.checkpoint(),proof=new Bundle();proof.put("light",h.buff(Light.class).id());proof.put("reason",FriarSpray.reason(h).id());
+            proof.put("gain",gain);state.put("reason_torch_proof",proof);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(state);}
+            check(Dungeon.hero==r.party.heroes()[0],"no hero swap");
+            System.out.println("PASS native owner reason conversion and torch seat="+seat+" actual="+actual+" darkness="+dark);
+        }
+        public static void reachFixture(CoopGeneratedRun r,int seat,boolean actual){
+            FriarSpray.fixture(r,actual);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            h.HT=h.HP=p.HT=p.HP=100;whip(h,r,actual);whip(p,r,actual);
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,p,c+w);
+            Rat near=CoopWandAreaSmoke.rat(r,c+2,500,500),far=CoopWandAreaSmoke.rat(r,c+3,500,500);
+            // Preserve original reach, and use a native upgraded whip in the damage
+            // fixture: a level-zero min roll can legitimately be absorbed by Rat DR.
+            h.belongings.weapon.level(4);
+            // Native Lucky Coin buff guarantees one hit without bypassing damage rules.
+            Buff.affect(h,LuckyCoin.LuckyStrikeTracker.class,100f);
+            Buff.affect(near,Paralysis.class,50f);Buff.affect(far,Paralysis.class,50f);
+            Actor.rebaseCoopActor(near,100);Actor.rebaseCoopActor(far,100);
+            r.party.refreshVision();
+            check(h.canAttack(near)&&!h.canAttack(far)&&h.fieldOfView[near.pos]&&h.fieldOfView[far.pos]
+                    &&r.floor.distance(h.pos,near.pos)==3&&r.floor.distance(h.pos,far.pos)==4,"native starter reach 3 not 4");
+        }
+        static void reach(CoopGeneratedRun r,int seat,boolean actual){
+            reachFixture(r,seat,actual);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Rat near=(Rat)Actor.findChar(h.pos+3),far=(Rat)Actor.findChar(h.pos+4);
+            CoopEquipmentSmoke.act(r,h,Kind.ATTACK,far.id(),0,false);
+            long dealt=r.party.combatStats().run(seat).dealt,peer=r.party.combatStats().run(1-seat).dealt;
+            int peerHP=p.HP;
+            CoopEquipmentSmoke.act(r,h,Kind.ATTACK,near.id(),0,true);
+            check(near.HP<500&&far.HP==500&&p.HP==peerHP&&r.party.combatStats().run(seat).dealt-dealt==500-near.HP
+                    &&r.party.combatStats().run(1-seat).dealt==peer&&h.buff(LuckyCoin.LuckyStrikeTracker.class)==null,"real physical reach-three attack and attribution: near="+near.HP+" far="+far.HP+" peerHP="+p.HP+" dealt="+(r.party.combatStats().run(seat).dealt-dealt)+" peerDealt="+(r.party.combatStats().run(1-seat).dealt-peer));
+            System.out.println("PASS native LatherWhip reach three seat="+seat+" actual="+actual);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>3&&args[3].equals("actual"),dark=args.length>4&&args[4].equals("dark");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-reason-torch-"),"0.3.2fix1",1006);
+            if(args[1].equals("reach")){
+                HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){reach(r,seat,actual);}
+            }else if(args[1].equals("write")){
+                HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){write(r,seat,actual,dark,args[2]);}
+            }else try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                Bundle state=store.read(),proof=state.getBundle("reason_torch_proof");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    check(Dungeon.energy==1&&count(h)==1&&count(p)==1&&FriarSpray.reason(h).id()==proof.getInt("reason")
+                            &&FriarSpray.reason(h).reason==5+proof.getInt("gain")&&FriarSpray.reason(p).reason==5
+                            &&h.buff(Light.class).id()==proof.getInt("light")&&p.buff(Light.class)==null
+                            &&h.belongings.weapon.reachFactor(h)==3&&p.belongings.weapon.reachFactor(p)==3,"fresh process exact owner Light, Reason, torch and energy");
+                    if(actual){
+                        check(h.heroClass==HeroClass.FRIAR&&p.heroClass==HeroClass.FRIAR&&CoopAlchemy.reasonAllowed(r.party,h),"native class restored at real station");
+                        for(int n=0;n<2;n++)r.party.inputs().setConnected(n,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        FriarSpray.act(r,h,Kind.ALCHEMY_REASON,-1,0,true);
+                        check(Dungeon.energy==2&&FriarSpray.reason(h).reason==proof.getInt("gain"),"real fresh-process native conversion");
+                    }
+                    System.out.println("PASS fresh JVM native reason/torch seat="+seat+" actual="+actual+" darkness="+dark);
+                }
+            }
+        }
+    }
+
+    /** Native physical well and healing/Reason paths. All position/resources
+     * supplied here are controlled fixture inputs; action logic stays real. */
+    public static final class FriarWell {
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.blobs.WaterOfHealth> WELL=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.WaterOfHealth.class;
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing> CLEANSE=com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing.class;
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.items.Ankh> ANKH=com.shatteredpixel.shatteredpixeldungeon.items.Ankh.class;
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.items.trinkets.VialOfBlood> VIAL=com.shatteredpixel.shatteredpixeldungeon.items.trinkets.VialOfBlood.class;
+        static Reason reason(Hero h){return FriarSpray.reason(h);}
+        static void panic(Hero h){Buff.affect(h,Panic.class,150f);}
+        static void wound(Hero h,int sanity){
+            h.HP=Math.max(2,h.HT/3);reason(h).reason=sanity;
+            h.buff(Hunger.class).affectHunger(h.buff(Hunger.class).level-400,true);
+            h.belongings.weapon.cursed=true;panic(h);Buff.affect(h,Weakness.class,150f);
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,boolean actual,boolean vial){
+            FriarSpray.fixture(r,actual);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,p,c+w);
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(c,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WELL);
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob water=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.seed(c,1,WELL);
+            if(!Actor.all().contains(water))Actor.add(water);
+            com.shatteredpixel.shatteredpixeldungeon.items.trinkets.VialOfBlood trinket=new com.shatteredpixel.shatteredpixeldungeon.items.trinkets.VialOfBlood();
+            trinket.level(2);trinket.identify(false);check(trinket.collect((vial?h:p).belongings.backpack),"physical level-2 personal blood vial");
+            wound(h,25);wound(p,30);
+            FriarSpray.potion(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing());
+            FriarSpray.potion(p,new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing());
+            r.party.refreshVision();return c;
+        }
+        static void well(CoopGeneratedRun r,int seat,boolean actual,boolean vial,String path)throws Exception{
+            int c=fixture(r,seat,actual,vial);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopDuelistSmoke.ready(r,h);int hp=h.HP,pHP=p.HP;
+            float peerHunger=p.buff(Hunger.class).level;
+            CoopEquipmentSmoke.act(r,h,Kind.CELL,c,0,true);
+            check(h.pos==c&&r.floor.map[c]==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY_WELL
+                    &&com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(c,WELL)==0
+                    &&reason(h).reason==100&&reason(p).reason==30&&h.buff(Panic.class)==null&&h.buff(Weakness.class)==null
+                    &&p.buff(Panic.class)!=null&&p.buff(Weakness.class)!=null&&!h.belongings.weapon.cursed&&p.belongings.weapon.cursed
+                    &&p.HP==pHP&&p.buff(Hunger.class).level==peerHunger&&h.buff(Hunger.class).level<100,
+                    "single actual health well consumed by entering owner only");
+            check(vial?h.buff(Healing.class)!=null&&h.HP==hp&&p.buff(Healing.class)==null:h.HP==h.HT&&h.buff(Healing.class)==null&&p.buff(Healing.class)==null,
+                    "actual well uses personal vial, not seat zero or teammate vial");
+            // Competing move onto occupied cell is refused, then actual second
+            // player steps onto empty well after owner leaves: nothing restores.
+            CoopEquipmentSmoke.act(r,p,Kind.CELL,c,0,false);
+            CoopEquipmentSmoke.act(r,h,Kind.CELL,c-1,0,true);
+            CoopDuelistSmoke.ready(r,p);int pre=reason(p).reason;int peerHP=p.HP;
+            CoopEquipmentSmoke.act(r,p,Kind.CELL,c,0,true);
+            check(p.pos==c&&reason(p).reason==pre&&p.buff(Panic.class)!=null&&p.belongings.weapon.cursed&&p.HP==peerHP
+                    &&com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(c,WELL)==0,"no second use or free team health: pos="+p.pos+" c="+c+" reason="+reason(p).reason+" panic="+(p.buff(Panic.class)!=null)+" cursed="+p.belongings.weapon.cursed+" HP="+p.HP+"/"+pHP);
+            // Authentic cleansing applies direct +20 plus normal satiation's +4.
+            CoopDuelistSmoke.ready(r,p);int before=reason(p).reason;
+            int selfBefore=reason(h).reason;
+            CoopEquipmentSmoke.act(r,p,Kind.DRINK_POTION,handle(r,p,p.belongings.getItem(CLEANSE)),0,true);
+            check(reason(p).reason==before+24&&reason(h).reason==selfBefore&&p.buff(Panic.class)==null&&p.buff(Weakness.class)==null
+                    &&p.buff(com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing.Cleanse.class)!=null
+                    &&count(p,CLEANSE)==0&&count(h,CLEANSE)==1&&p.belongings.weapon.cursed,"real owner cleansing and satiation, no foreign effect");
+            if(!actual)for(Hero owner:r.party.heroes()){owner.heroClass=HeroClass.MAGE;owner.talents.clear();Talent.initClassTalents(owner);}
+            Bundle state=r.checkpoint(),proof=new Bundle();proof.put("well",c);proof.put("reason",reason(p).id());proof.put("peer",reason(p).reason);proof.put("owner",reason(h).reason);state.put("friar_well_proof",proof);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(state);}
+            System.out.println("PASS native one-use well and cleansing seat="+seat+" actual="+actual+" vial="+vial);
+        }
+        public static void resurrectionFixture(CoopGeneratedRun r,int seat,boolean actual,boolean ankh,boolean positive){
+            FriarSpray.fixture(r,actual);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int c=CoopWandAreaSmoke.blastCenter(r);CoopFirstShopSmoke.moveFixture(r,h,c);CoopFirstShopSmoke.moveFixture(r,p,c+1);
+            reason(h).reason=positive?78:0;reason(p).reason=72;
+            Buff.affect(h,Suffering.Despair.class,160f);Buff.affect(p,Suffering.Fear.class,160f);
+            FriarSpray.potion(p,new PotionOfHealing());
+            if(ankh){
+                com.shatteredpixel.shatteredpixeldungeon.items.Ankh a=new com.shatteredpixel.shatteredpixeldungeon.items.Ankh();a.bless();
+                check(a.collect(h.belongings.backpack),"physical blessed ankh");
+            }
+            if(positive)Actor.addDelayed(new Actor(){
+                {actPriority=VFX_PRIO;}
+                @Override protected boolean act(){h.damage(100000,this,DamageTag.UNAVOIDABLE);Actor.remove(this);return true;}
+            },0);
+            else Actor.rebaseCoopActor(reason(h),0);
+            for(int i=0;i<500;i++){
+                if(ankh&&h.belongings.getItem(ANKH)==null||!ankh&&r.party.life(seat)==CoopParty.Life.DOWNED)break;
+                check(i<499,"real scheduled native terminal Reason/combat damage");CoopWandAreaSmoke.next(r);
+            }
+            if(ankh)check(r.party.life(seat)==CoopParty.Life.ACTIVE&&h.isAlive()&&reason(h).reason==50
+                    &&h.buff(Suffering.Despair.class)==null&&p.buff(Suffering.Fear.class)!=null&&reason(p).reason==72,
+                    "real blessed ankh precedes team rescue; +50 and cleanse actual owner only");
+            else check(r.party.life(seat)==CoopParty.Life.DOWNED&&(!positive?reason(h).reason==0:reason(h).reason>0)
+                    &&h.buff(Suffering.Despair.class)!=null,"native downing, preserve actual personal state");
+            r.party.refreshVision();
+        }
+        static void rescue(CoopGeneratedRun r,int seat,boolean actual,boolean ankh,boolean positive,String path)throws Exception{
+            resurrectionFixture(r,seat,actual,ankh,positive);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int expected=ankh?50:Math.max(1,reason(h).reason);
+            if(!ankh){
+                CoopEquipmentSmoke.act(r,p,Kind.RESCUE,h.id(),0,true);
+                for(int i=0;r.party.rescue()!=null;i++){check(i<500,"real rescue finish");CoopWandAreaSmoke.next(r);}
+                check(r.party.life(seat)==CoopParty.Life.ACTIVE&&h.isAlive()&&reason(h).reason==expected&&reason(p).reason==72
+                        &&h.buff(Suffering.Despair.class)!=null&&p.buff(Suffering.Fear.class)!=null&&count(p,PotionOfHealing.class)==0,
+                        "actual 35% team rescue, no greater than one emergency sanity, suffering retained");
+                // Native scheduled Reason ticks must no longer immediately re-down and
+                // the rescued actor must get a real turn and execute a movement.
+                CoopEquipmentSmoke.act(r,h,Kind.CELL,h.pos-r.floor.width(),0,true);
+                check(h.isAlive()&&r.party.life(seat)==CoopParty.Life.ACTIVE&&reason(h).reason==expected,"rescued owner actually moves after terminal suffering");
+            }
+            if(!actual)for(Hero owner:r.party.heroes()){owner.heroClass=HeroClass.MAGE;owner.talents.clear();Talent.initClassTalents(owner);}
+            Bundle state=r.checkpoint(),proof=new Bundle();proof.put("expected",expected);proof.put("reason",reason(h).id());proof.put("ankh",ankh);
+            state.put("friar_resurrection_proof",proof);try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(state);}
+            System.out.println("PASS native Friar resurrection seat="+seat+" actual="+actual+" ankh="+ankh+" positive="+positive);
+        }
+        public static int recallFixture(CoopGeneratedRun r,int seat,boolean actual){
+            FriarSpray.fixture(r,actual);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            for(int d=1;d<5;d++){CoopTransitionSmoke.clearThreats(r);CoopFirstShopSmoke.descend(r);}
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob boss=null;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
+                if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Goo||m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.WarriorBoss)boss=m;
+            check(boss!=null&&Dungeon.depth==5,"actual generated first boss");
+            CoopFirstShopSmoke.moveFixture(r,p,CoopTransitionSmoke.adjacent(r.floor,boss.pos));CoopFirstShopSmoke.damageBoss(r,boss,p,1);
+            CoopFirstShopSmoke.damageBoss(r,boss,p,10000);check(!boss.isAlive()&&!r.floor.locked,"actual boss terminal death");
+            int ash=CoopFirstShopSmoke.findDrop(r,com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmberSeal.class);
+            int key=CoopFirstShopSmoke.findDrop(r,com.shatteredpixel.shatteredpixeldungeon.items.keys.WornKey.class);
+            CoopFirstShopSmoke.moveFixture(r,p,ash);CoopFirstShopSmoke.act(r,p,Kind.PICKUP_ASH,-1);
+            CoopFirstShopSmoke.moveFixture(r,p,key);CoopFirstShopSmoke.act(r,p,Kind.PICKUP_KEY,-1);
+            int lock=-1;
+            for(int i=0;i<r.floor.length();i++)if(r.floor.map[i]==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.LOCKED_EXIT){lock=i;break;}
+            check(lock>=0,"real locked exit");CoopFirstShopSmoke.moveFixture(r,p,CoopTransitionSmoke.adjacent(r.floor,lock));
+            CoopFirstShopSmoke.act(r,p,Kind.UNLOCK,lock);CoopTransitionSmoke.clearThreats(r);CoopFirstShopSmoke.descend(r);
+            CoopTransitionSmoke.clearThreats(r);com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper shop=null;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper){shop=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper)m;break;}
+            check(shop!=null&&Dungeon.depth==6&&r.party.ledger().seals()==1,"real shop and actual boss seal");
+            CoopFirstShopSmoke.moveFixture(r,p,CoopTransitionSmoke.adjacent(r.floor,shop.pos));
+            if(Dungeon.gold<500){r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.Gold(500-Dungeon.gold),p.pos);CoopFirstShopSmoke.act(r,p,Kind.PICKUP_GOLD,-1);}
+            reason(h).reason=0;reason(h).kaoyan=true;reason(p).reason=72;
+            Buff.affect(h,Suffering.Fear.class,160f);Buff.affect(p,Suffering.Paranoia.class,160f);
+            Actor.rebaseCoopActor(reason(h),0);
+            for(int i=0;r.party.life(seat)!=CoopParty.Life.LOST;i++){check(i<500,"real terminal Reason/deadline and departure");CoopWandAreaSmoke.next(r);}
+            check(reason(h).reason==0&&reason(h).kaoyan&&h.buff(Suffering.Fear.class)!=null&&r.party.canRecall(p,shop),"actual lost Friar, original pending suffering, eligible recall");
+            return shop.id();
+        }
+        static void recall(CoopGeneratedRun r,int seat,boolean actual,String path)throws Exception{
+            int id=recallFixture(r,seat,actual);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int wallet=Dungeon.gold;int beforeID=h.id();CoopEquipmentSmoke.act(r,p,Kind.RECALL,id,0,true);
+            check(r.party.life(seat)==CoopParty.Life.ACTIVE&&h.isAlive()&&h.id()==beforeID&&reason(h).reason==100&&!reason(h).kaoyan
+                    &&reason(p).reason==72&&h.buff(Suffering.Fear.class)==null&&p.buff(Suffering.Paranoia.class)!=null
+                    &&Dungeon.gold==wallet-500&&r.party.ledger().seals()==0,"actual priced full resurrection restores lost owner only");
+            if(!actual)for(Hero owner:r.party.heroes()){owner.heroClass=HeroClass.MAGE;owner.talents.clear();Talent.initClassTalents(owner);}
+            Bundle state=r.checkpoint(),proof=new Bundle();proof.put("wallet",wallet-500);proof.put("reason",reason(h).id());
+            state.put("friar_recall_proof",proof);try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(state);}
+            System.out.println("PASS real D6 Friar full recall seat="+seat+" actual="+actual);
+        }
+        public static int awarenessFixture(CoopGeneratedRun r,int seat,boolean actual){
+            FriarSpray.fixture(r,actual);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,p,c+w);
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(c,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WELL);
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob water=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.seed(c,1,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.WaterOfAwareness.class);
+            if(!Actor.all().contains(water))Actor.add(water);
+            com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion shard=new com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion();
+            shard.identify(false);check(shard.collect(p.belongings.backpack),"peer shard cannot block actual entrant observation");
+            for(Hero owner:r.party.heroes()){
+                owner.belongings.weapon.levelKnown=false;owner.belongings.weapon.cursedKnown=false;
+                check(!owner.belongings.weapon.isIdentified(),"controlled unknown actual weapon");
+                reason(owner).reason=60;
+            }
+            r.party.refreshVision();return c;
+        }
+        static void awareness(CoopGeneratedRun r,int seat,boolean actual){
+            int c=awarenessFixture(r,seat,actual);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopEquipmentSmoke.act(r,h,Kind.CELL,c,0,true);
+            check(h.belongings.weapon.isIdentified()&&!p.belongings.weapon.isIdentified()
+                    &&h.buff(Awareness.class)!=null&&p.buff(Awareness.class)==null&&reason(h).reason==60&&reason(p).reason==60
+                    &&r.floor.map[c]==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY_WELL,"actual owner awareness, peer shard/knowledge/sanity isolated");
+            System.out.println("PASS native awareness well seat="+seat+" actual="+actual);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>3&&args[3].equals("actual");
+            String mode=args[4];boolean well=mode.equals("well")||mode.equals("vial");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-friar-well-"),"0.3.2fix1",1006);
+            if(args[1].equals("write")){
+                HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){
+                    if(well)well(r,seat,actual,mode.equals("vial"),args[2]);else if(mode.equals("awareness"))awareness(r,seat,actual);else if(mode.equals("recall"))recall(r,seat,actual,args[2]);else rescue(r,seat,actual,mode.equals("ankh"),mode.equals("positive"),args[2]);
+                }
+            }else try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                Bundle state=store.read();
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    if(well){
+                        Bundle proof=state.getBundle("friar_well_proof");int c=proof.getInt("well");
+                        check(reason(h).reason==proof.getInt("owner")&&reason(p).reason==proof.getInt("peer")&&reason(p).id()==proof.getInt("reason")
+                                &&p.pos==c&&r.floor.map[c]==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY_WELL
+                                &&com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(c,WELL)==0
+                                &&count(h,CLEANSE)==1&&count(p,CLEANSE)==0&&p.buff(Panic.class)==null&&p.belongings.weapon.cursed,
+                                "fresh process used well, owner curse/reason, exact potion balance");
+                    }else if(mode.equals("recall")){
+                        Bundle proof=state.getBundle("friar_recall_proof");
+                        check(Dungeon.depth==6&&Dungeon.gold==proof.getInt("wallet")&&r.party.ledger().seals()==0
+                                &&reason(h).id()==proof.getInt("reason")&&reason(h).reason==100&&!reason(h).kaoyan
+                                &&h.buff(Suffering.Fear.class)==null&&p.buff(Suffering.Paranoia.class)!=null&&reason(p).reason==72
+                                &&h.isAlive()&&r.party.life(seat)==CoopParty.Life.ACTIVE,"fresh process full native recall survives");
+                    }else{
+                        Bundle proof=state.getBundle("friar_resurrection_proof");boolean ankh=proof.getBoolean("ankh");
+                        check(reason(h).reason==proof.getInt("expected")&&reason(h).id()==proof.getInt("reason")
+                                &&reason(p).reason==72&&h.isAlive()&&r.party.life(seat)==CoopParty.Life.ACTIVE
+                                &&(h.buff(Suffering.Despair.class)==null)==ankh&&p.buff(Suffering.Fear.class)!=null,
+                                "fresh process actual revived owner and persistent suffering");
+                    }
+                    if(actual)check(h.heroClass==HeroClass.FRIAR&&p.heroClass==HeroClass.FRIAR,"native two Friars retained");
+                    System.out.println("PASS fresh JVM Friar "+mode+" seat="+seat+" actual="+actual);
                 }
             }
         }

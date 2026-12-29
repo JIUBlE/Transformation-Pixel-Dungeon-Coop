@@ -5,6 +5,9 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Enchanting;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfEnchantment;
@@ -55,28 +58,29 @@ public class FightStance extends Buff implements ActionIndicator.Action {
 
         duration += TICK;
         spend(TICK);
-        if(target.buff(Coordination.class)!=null){
-            ActionIndicator.clearAction(this);
-        }else{
-            ActionIndicator.setAction(this);
+        if(CoopParty.active()==null){
+            if(target.buff(Coordination.class)!=null)ActionIndicator.clearAction(this);
+            else ActionIndicator.setAction(this);
         }
         if(stance==parry){
-            int times=30-10*hero.pointsInTalent(Talent.STANCE_MASTERY)/3;
+            int times=30-10*mastery()/3;
             if(Math.floorMod((int)duration,times)==0){
                 Buff.affect(target, FightStance.Focus.class);
             }
         }
         return true;
     }
+    private int mastery(){return target instanceof Hero?((Hero)target).pointsInTalent(Talent.STANCE_MASTERY):0;}
+    @Override public String iconTextDisplay(){return Integer.toString((int)duration);}
     @Override
     public String desc() {
         String desc = "";
         switch (stance){
             case balance:
                 desc += "\n\n"+Messages.get(this, "balance_desc");
-                if(hero.pointsInTalent(Talent.STANCE_MASTERY)>2){
+                if(mastery()>2){
                     desc += "\n\n"+Messages.get(this, "balance_desc3");
-                } else if(hero.pointsInTalent(Talent.STANCE_MASTERY)>0){
+                } else if(mastery()>0){
                     desc += "\n\n"+Messages.get(this, "balance_desc2");
                 } else {
                     desc += "\n\n"+Messages.get(this, "balance_desc1");
@@ -84,9 +88,9 @@ public class FightStance extends Buff implements ActionIndicator.Action {
                 break;
             case invasion:
                 desc += "\n\n"+Messages.get(this, "invasion_desc");
-                if(hero.pointsInTalent(Talent.STANCE_MASTERY)>2){
+                if(mastery()>2){
                     desc += "\n\n"+Messages.get(this, "invasion_desc3");
-                } else if(hero.pointsInTalent(Talent.STANCE_MASTERY)>1){
+                } else if(mastery()>1){
                     desc += "\n\n"+Messages.get(this, "invasion_desc2");
                 } else {
                     desc += "\n\n"+Messages.get(this, "invasion_desc1");
@@ -94,9 +98,9 @@ public class FightStance extends Buff implements ActionIndicator.Action {
                 break;
             case parry:
                 desc += "\n\n"+Messages.get(this, "parry_desc");
-                if(hero.pointsInTalent(Talent.STANCE_MASTERY)>2){
+                if(mastery()>2){
                     desc += "\n\n"+Messages.get(this, "parry_desc3");
-                } else if(hero.pointsInTalent(Talent.STANCE_MASTERY)>1){
+                } else if(mastery()>1){
                     desc += "\n\n"+Messages.get(this, "parry_desc2");
                 } else {
                     desc += "\n\n"+Messages.get(this, "parry_desc1");
@@ -166,7 +170,7 @@ public class FightStance extends Buff implements ActionIndicator.Action {
     @Override
     public void detach() {
         super.detach();
-        ActionIndicator.clearAction(this);
+        if(CoopParty.active()==null)ActionIndicator.clearAction(this);
     }
 
     @Override
@@ -186,6 +190,93 @@ public class FightStance extends Buff implements ActionIndicator.Action {
         GameScene.show(new WndFightStance(this));
 
     }
+    /** Native stance transitions are instantaneous, owner-bound, and never run a
+     * graphical ActionIndicator on the authority. The expected stance guards stale selections. */
+    public boolean canChoose(Hero owner,int desired,int expected){
+        return owner!=null&&target==owner&&owner.buff(FightStance.class)==this
+                && stance==expected&&desired>=balance&&desired<=parry&&desired!=stance
+                && owner.buff(Coordination.class)==null;
+    }
+    public boolean chooseForCoop(Hero owner,int desired,int expected){
+        CoopParty party=CoopParty.active();
+        if(party==null||!Actor.isCurrentActor(owner)||!party.canChangeFightStance(owner,desired,expected)
+                ||!canChoose(owner,desired,expected))return false;
+        changeStance(owner,desired);
+        return true;
+    }
+    private void changeStance(Hero owner,int index){
+        duration = 0;
+        if(stance==parry){
+            FightStance.Focus focus = target.buff(FightStance.Focus.class);
+            if(focus!=null){
+                focus.detach();
+            }
+        }
+        if(target.buff(Stabilize.class)!=null){
+            Buff.affect(target, Coordination.class,Coordination.DURATION);
+            if(!owner.hasTalent(Talent.FLUENT)){
+                Buff.affect(target, Daze.class,9f);
+            }
+            target.buff(Stabilize.class).detach();
+        }else{
+            Buff.affect(target, Stabilize.class,Stabilize.DURATION);
+        }
+
+        if(owner.pointsInTalent(Talent.FLUENT)>2){
+            float dur=0;
+            if(stance==invasion){
+
+                if(index==balance){
+                    Buff r=target.buff(Recharging.class);
+                    if(r!=null){
+                        float cooldown=r.cooldown()+1f;
+                        dur= Math.max(4-cooldown,0);
+                    }else{
+                        dur = 3;
+                    }
+                    Buff.affect(target, Recharging.class,dur);
+                }
+            }else if(stance==parry){
+                Buff r=target.buff(ArtifactRecharge.class);
+                if(r!=null){
+                    float cooldown=r.cooldown()+1f;
+                    dur= Math.max(4-cooldown,0);
+                }else{
+                    dur = 3;
+                }
+                if(index==balance){
+                    Buff.affect(target, ArtifactRecharge.class).extend(dur);
+                }
+            }
+        }
+        if(owner.pointsInTalent(Talent.FLUENT)>1){
+            if(stance==balance){
+                if(index==invasion){
+                    float dur=0;
+                    Buff r=target.buff(Haste.class);
+                    if(r!=null){
+                        float cooldown=r.cooldown()+1f;
+                        dur= Math.max(4-cooldown,0);
+                    }else{
+                        dur = 4;
+                    }
+                    Buff.affect(target, Haste.class,dur);
+                }else if(index==parry){
+                    int shield = target.shielding();
+                    Buff.affect(target, Barrier.class).incShield(Math.max(20-shield,0));
+                }
+            }
+        }
+
+        stance = index;
+
+        if(CoopParty.active()==null){
+            if(target.buff(Coordination.class)==null) ActionIndicator.refresh();
+            else ActionIndicator.clearAction();
+        }
+
+    }
+
     public static class  WndFightStance extends WndOptions {
 
         private static final int WIDTH_P = 120;
@@ -213,74 +304,7 @@ public class FightStance extends Buff implements ActionIndicator.Action {
                 ActionIndicator.clearAction(fightStance);
                 return;
             }
-            fightStance.duration = 0;
-            if(fightStance.stance==fightStance.parry){
-                FightStance.Focus focus = fightStance.target.buff(FightStance.Focus.class);
-                if(focus!=null){
-                    focus.detach();
-                }
-            }
-            if(fightStance.target.buff(Stabilize.class)!=null){
-                Buff.affect(fightStance.target, Coordination.class,Coordination.DURATION);
-                if(!hero.hasTalent(Talent.FLUENT)){
-                    Buff.affect(fightStance.target, Daze.class,9f);
-                }
-                fightStance.target.buff(Stabilize.class).detach();
-            }else{
-                Buff.affect(fightStance.target, Stabilize.class,Stabilize.DURATION);
-            }
-
-            if(hero.pointsInTalent(Talent.FLUENT)>2){
-                float dur=0;
-                if(fightStance.stance==fightStance.invasion){
-
-                    if(index==fightStance.balance){
-                        Buff r=fightStance.target.buff(Recharging.class);
-                        if(r!=null){
-                            float cooldown=r.cooldown()+1f;
-                            dur= Math.max(4-cooldown,0);
-                        }else{
-                            dur = 3;
-                        }
-                        Buff.affect(fightStance.target, Recharging.class,dur);
-                    }
-                }else if(fightStance.stance==fightStance.parry){
-                    Buff r=fightStance.target.buff(ArtifactRecharge.class);
-                    if(r!=null){
-                        float cooldown=r.cooldown()+1f;
-                        dur= Math.max(4-cooldown,0);
-                    }else{
-                        dur = 3;
-                    }
-                    if(index==fightStance.balance){
-                        Buff.affect(fightStance.target, ArtifactRecharge.class).extend(dur);
-                    }
-                }
-            }
-            if(hero.pointsInTalent(Talent.FLUENT)>1){
-                if(fightStance.stance==fightStance.balance){
-                    if(index==fightStance.invasion){
-                        float dur=0;
-                        Buff r=fightStance.target.buff(Haste.class);
-                        if(r!=null){
-                            float cooldown=r.cooldown()+1f;
-                            dur= Math.max(4-cooldown,0);
-                        }else{
-                            dur = 4;
-                        }
-                        Buff.affect(fightStance.target, Haste.class,dur);
-                    }else if(index==fightStance.parry){
-                        int shield = fightStance.target.shielding();
-                        Buff.affect(fightStance.target, Barrier.class).incShield(Math.max(20-shield,0));
-                    }
-                }
-            }
-
-            fightStance.stance = index;
-
-            if(fightStance.target.buff(Coordination.class)==null) ActionIndicator.refresh();
-            else ActionIndicator.clearAction();
-
+            fightStance.changeStance(hero,index);
         }
 
         @Override
