@@ -2407,9 +2407,12 @@ public final class CoopNativeNetworkSmoke {
                     FractionalClockNetworkSmoke.exact(player(owner.f(),seat).getFloat("nextTime"),p.getFloat("owner"),"wire exact restored frozen actor clock");
                     FractionalClockNetworkSmoke.exact(player(peer.f(),1-seat).getFloat("nextTime"),p.getFloat("peer"),"wire exact peer native deadline");
                     float prior=remaining(owner),now=owner.f().getFloat("time");
-                    action(a,b,seat,Kind.ATTACK,rat,0,true);
-                    check(Math.abs(prior-remaining(owner)-.25f)<.0002f,"actual frozen quarter attack consumes precise budget");
-                    FractionalClockNetworkSmoke.exact(owner.f().getFloat("time"),now,"actual frozen quarter attack keeps world time");
+                    int base=FractionalClockNetworkSmoke.entity(owner.f(),rat).getInt("cell")-owner.f().getInt("width");
+                    int target=player(owner.f(),seat).getInt("cell")==base?base+1:base;
+                    JsonValue frozenMove=action(a,b,seat,Kind.CELL,target,0,true);
+                    check(player(frozenMove,seat).getInt("cell")==target&&Math.abs(prior-remaining(owner)-.25f)<.0002f,
+                            "actual frozen quarter movement consumes precise budget");
+                    FractionalClockNetworkSmoke.exact(owner.f().getFloat("time"),now,"actual frozen quarter movement keeps world time");
                     long after=owner.f().getLong("revision"),stand=peer.client.submit(Kind.STANDBY_ON,-1,0);
                     await(()->peer.ack(stand,true)&&player(peer.f(),1-seat).getBoolean("standby"),a,b);
                     check(!player(owner.f(),seat).getBoolean("standby"),"hold clock personal to only the other player");
@@ -2435,6 +2438,82 @@ public final class CoopNativeNetworkSmoke {
                     System.out.println("PASS two TCP clients restored native quarter freeze + personal hold/release and exact independent wait seat="+seat+" quarter attacks="+attacks);
                 }
             }finally{server.close();auth.join(10000);if(failure.get()!=null)throw new AssertionError("mixed fractional authority failed",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
+
+    public static final class ExplorationPhaseNetworkSmoke {
+        private static JsonValue commit(Remote a,Remote b,int seat,Kind kind,int cell,int amount)throws Exception{
+            Remote owner=seat==0?a:b,mate=seat==0?b:a;
+            await(()->stable(a,b)&&a.f().getInt("dueSlot")==seat,a,b);
+            int id=player(owner.f(),seat).getInt("id");long rev=owner.f().getLong("revision"),seq=owner.client.submit(kind,cell,amount);
+            check(seq>=0,"actual private exploration command queued");
+            await(()->FractionalClockNetworkSmoke.receipt(owner,id,kind,rev)!=null
+                    &&FractionalClockNetworkSmoke.receipt(mate,id,kind,rev)!=null,a,b);
+            JsonValue x=FractionalClockNetworkSmoke.receipt(owner,id,kind,rev),y=FractionalClockNetworkSmoke.receipt(mate,id,kind,rev);
+            FractionalClockNetworkSmoke.checkViews(x,y);
+            check(x.get("event").getLong("inputSequence")==seq&&y.get("event").getLong("inputSequence")==-1
+                    &&x.get("event").getLong("actionId")==y.get("event").getLong("actionId"),"real shared native action with owner-only input sequence");
+            await(()->stable(a,b),a,b);return x;
+        }
+        private static void finish(Remote a,Remote b,int seat,com.watabou.utils.Bundle proof)throws Exception{
+            Remote fast=seat==0?a:b,slow=seat==0?b:a;
+            await(()->stable(a,b)&&a.f().getInt("dueSlot")==1-seat,a,b);
+            float f=proof.getFloat("fast"),p=proof.getFloat("slow");
+            FractionalClockNetworkSmoke.exact(player(fast.f(),seat).getFloat("nextTime"),f,"wire original staggered fast deadline");
+            FractionalClockNetworkSmoke.exact(player(slow.f(),1-seat).getFloat("nextTime"),p,"wire original staggered slow deadline");
+            int center=proof.getInt("center"),w=fast.f().getInt("width");
+            JsonValue first=commit(a,b,1-seat,Kind.CELL,center+w+1,0);
+            FractionalClockNetworkSmoke.exact(player(first,seat).getFloat("nextTime"),f,"restored phase not paired by a single player");
+            FractionalClockNetworkSmoke.exact(player(first,1-seat).getFloat("nextTime")-p,1f,"actual original slow movement");
+            await(()->stable(a,b)&&a.f().getInt("dueSlot")==seat,a,b);
+            JsonValue food=FreemanStarterNetworkSmoke.item(fast,"Food");
+            check(food!=null,"private original quickslot item");
+            float own=player(fast.f(),seat).getFloat("nextTime"),other=player(fast.f(),1-seat).getFloat("nextTime");
+            JsonValue instant=commit(a,b,seat,Kind.SET_QUICK_SLOT,food.getInt("handle"),5);
+            FractionalClockNetworkSmoke.exact(player(instant,seat).getFloat("nextTime"),own,"zero-time native quickslot remains zero");
+            FractionalClockNetworkSmoke.exact(player(instant,1-seat).getFloat("nextTime"),other,"instant action never completes exploration pair");
+            int target=player(fast.f(),seat).getInt("cell")==center?center+1:center;
+            JsonValue second=commit(a,b,seat,Kind.CELL,target,0);
+            check("EXPLORATION".equals(second.getString("mode"))&&player(second,seat).getInt("cell")==target
+                    &&player(second,1-seat).getInt("cell")==center+w+1,"both real original movement destinations");
+            FractionalClockNetworkSmoke.exact(player(second,seat).getFloat("nextTime"),player(second,1-seat).getFloat("nextTime"),
+                    "two real distinct native start phases align to same later deadline");
+            check(player(second,seat).getFloat("nextTime")>=Math.max(own,other),"no refund of native existing debt");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String path=args[1],t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            AtomicReference<com.watabou.utils.Bundle> proof=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-exploration-phase-wire-"),"0.3.2fix1",1006);
+                    com.watabou.utils.Bundle root;
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){root=store.read();}
+                    try(CoopGeneratedRun run=CoopGeneratedRun.restore(root)){
+                        proof.set(root.getBundle("phaseProof"));ready.countDown();server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"exploration-phase-authority");auth.start();
+            try{
+                check(ready.await(40,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual original restored authority before connecting");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote fast=seat==0?a:b,slow=seat==0?b:a;
+                    await(()->stable(a,b)&&a.f().getInt("dueSlot")==1-seat,a,b);
+                    float now=slow.f().getFloat("time"),f=player(slow.f(),seat).getFloat("nextTime"),p=player(slow.f(),1-seat).getFloat("nextTime");
+                    long rev=slow.f().getLong("revision");
+                    fast.close();await(()->slow.f().getBoolean("paused"),slow);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        await(()->stable(slow,back),slow,back);
+                        check(back.f().getLong("revision")==rev,"reconnect no phantom world or ordinary action");
+                        FractionalClockNetworkSmoke.exact(back.f().getFloat("time"),now,"reconnect exact original clock");
+                        FractionalClockNetworkSmoke.exact(player(back.f(),seat).getFloat("nextTime"),f,"reconnect exact staggered fast deadline");
+                        FractionalClockNetworkSmoke.exact(player(back.f(),1-seat).getFloat("nextTime"),p,"reconnect exact staggered slow deadline");
+                        finish(seat==0?back:slow,seat==0?slow:back,seat,proof.get());
+                    }
+                }
+                System.out.println("PASS actual dual TCP staggered safe walking (fresh JVM/reconnect) after both real ordinary actions seat="+seat);
+            }finally{server.close();auth.join(10000);if(failure.get()!=null)throw new AssertionError("exploration phase authority failed",failure.get());check(!auth.isAlive(),"authority stopped");}
         }
     }
 

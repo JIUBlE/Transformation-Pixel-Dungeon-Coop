@@ -21,3 +21,16 @@ jobs:
         run: python3 scripts/privacy_guard.py --revision HEAD
       - name: Original native actor and actual dual TCP fractional clock cases
         run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopExtraFractionalClockSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+  exploration-drift:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Physical staggered exploration, restored debt, actual follow and TCP
+        run: bash ./gradlew :core:runCoopExplorationPhaseSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
