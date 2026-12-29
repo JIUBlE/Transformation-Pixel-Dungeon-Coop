@@ -295,7 +295,7 @@ tasks.register('runCoopCoreSmoke') {
             run('CoopConsumableSmoke',[slot,'1','challenge'])
             run('CoopConsumableSmoke',[slot,'scroll'])
             run('CoopConsumableSmoke',[slot,'transmutation'])
-            ['MagicMapping','Recharging','Lullaby','Rage','Terror','Teleportation','Retribution','MirrorImage'].each { run('CoopConsumableSmoke',[slot,'direct',it]) }
+            ['MagicMapping','Recharging','Lullaby','Rage','Terror','Teleportation','Retribution','MirrorImage','Dread','PsionicBlast'].each { run('CoopConsumableSmoke',[slot,'direct',it]) }
             def mirrorDir = new File(buildDir,"coop-mirror-checkpoint-${slot}")
             mirrorDir.deleteDir()
             mirrorDir.mkdirs()
@@ -306,7 +306,7 @@ tasks.register('runCoopCoreSmoke') {
                 run('CoopUnknownScrollSmoke',[slot,it])
             }
             ['cancel','down'].each { run('CoopUnknownScrollSmoke',[slot,'Upgrade',it]) }
-            ['AntiMagic','MysticalEnergy','Foresight'].each { run('CoopExoticScrollSmoke',[slot,it]) }
+            ['AntiMagic','MysticalEnergy','Foresight','PsionicLethal'].each { run('CoopExoticScrollSmoke',[slot,it]) }
             def readDir = new File(buildDir,"coop-pending-scroll-${slot}")
             readDir.deleteDir()
             readDir.mkdirs()

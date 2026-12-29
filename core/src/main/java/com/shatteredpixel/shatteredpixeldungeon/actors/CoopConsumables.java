@@ -4,6 +4,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArtifactRecharge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Foresight;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Dread;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfDread;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfPsionicBlast;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfAntiMagic;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMysticalEnergy;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfForesight;
@@ -172,7 +175,7 @@ final class CoopConsumables {
                 if(!spirit.cleanseForCoop(h))throw new IllegalStateException("Verified spirit changed in single authority event");
             } else {
                 if(applyDirect(p,h,used))used.readAnimation(h);
-                else h.spendFixedActionTime(0); // Failed teleport consumes the scroll, not a native read turn.
+                else h.spendFixedActionTime(0); // Committed no-turn read (failed teleport or lethal blast); never report consumed source as rejected.
             }
         } else {
             Item to=find(p,h,target);
@@ -243,6 +246,25 @@ final class CoopConsumables {
             for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0]))
                 if(mob.alignment!=Char.Alignment.ALLY&&reader.fieldOfView[mob.pos])
                     Buff.affect(mob,Terror.class,Terror.DURATION).object=reader.id();
+        }else if(scroll instanceof ScrollOfDread){
+            for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0])){
+                if(mob.alignment!=Char.Alignment.ALLY&&reader.fieldOfView[mob.pos]){
+                    if(!mob.isImmune(Dread.class))Buff.affect(mob,Dread.class).object=reader.id();
+                    else Buff.affect(mob,Terror.class,Terror.DURATION).object=reader.id();
+                }
+            }
+        }else if(scroll instanceof ScrollOfPsionicBlast){
+            java.util.ArrayList<Mob> targets=new java.util.ArrayList<>();
+            for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0]))
+                if(reader.fieldOfView[mob.pos])targets.add(mob);
+            for(Mob mob:targets){
+                mob.damageFromHeroCast(reader,Math.round(mob.HT/2f+mob.HP/2f),scroll,DamageTag.MAGICAL);
+                if(mob.isAlive())Buff.prolong(mob,Blindness.class,Blindness.DURATION);
+            }
+            reader.damage(Math.max(0,Math.round(reader.HT*(0.5f*(float)Math.pow(0.9,targets.size())))),scroll,DamageTag.MAGICAL);
+            if(party.incapacitated(reader)||!reader.isAlive())return false;
+            Buff.prolong(reader,Blindness.class,Blindness.DURATION);
+            Buff.prolong(reader,Weakness.class,Weakness.DURATION*5f);
         }else if(scroll instanceof ScrollOfTeleportation){
             return ScrollOfTeleportation.teleportScrollForCoop(reader);
         }else if(scroll instanceof ScrollOfRetribution){

@@ -124,14 +124,15 @@ public final class CoopConsumableSmoke {
     }
     /** Generated D1, explicit placements only. Verify actual scheduled reads and two recipient frames. */
     static void direct(CoopGeneratedRun r,Hero reader,Hero partner,String type)throws Exception{
-        Class<? extends Scroll> cls=Class.forName("com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOf"+type).asSubclass(Scroll.class);
+        boolean exotic=type.equals("Dread")||type.equals("PsionicBlast");
+        Class<? extends Scroll> cls=Class.forName("com.shatteredpixel.shatteredpixeldungeon.items.scrolls."+(exotic?"exotic.":"")+"ScrollOf"+type).asSubclass(Scroll.class);
         Scroll scroll=cls.getDeclaredConstructor().newInstance();
         check(scroll.quantity(2).collect(reader.belongings.backpack),"scroll stack");
         scroll=reader.belongings.getItem(cls);
         int source=handle(r,reader,scroll);
         if(!scroll.isKnown()){
             for(CoopWorldJournal.InventoryItem item:r.driver.journal().snapshot(r.party.slotOf(reader)).inventory)
-                if(item.handle==source)check(item.unknownScrollAllowed&&!item.directScrollAllowed&&!item.targetScrollAllowed&&item.knownType==null,"generic unknown rune action, no leaked type");
+                if(item.handle==source)check(item.unknownScrollAllowed!=exotic&&!item.directScrollAllowed&&!item.targetScrollAllowed&&item.knownType==null,"generic unknown rune action, no leaked type");
         }
         scroll.identify(false);
         source=handle(r,reader,scroll);
@@ -167,7 +168,7 @@ public final class CoopConsumableSmoke {
         int readerPos=reader.pos,partnerPos=partner.pos,seenHP=seen.HP,unseenHP=unseen.HP;
         long readerDamage=r.party.combatStats().run(r.party.slotOf(reader)).dealt;
         long partnerDamage=r.party.combatStats().run(r.party.slotOf(partner)).dealt;
-        int partnerHP=partner.HP;
+        int partnerHP=partner.HP,readerHP=reader.HP,readerShield=reader.shielding();
         float start=Actor.absoluteTime()+reader.cooldown();
         act(r,reader,Kind.READ_SCROLL,source,0,true);
         check(scroll.quantity()==1,"exact unit");
@@ -208,6 +209,50 @@ public final class CoopConsumableSmoke {
                 break;
             case "Rage": check(seen.buff(Amok.class)!=null&&unseen.buff(Amok.class)==null&&seen.state==seen.HUNTING&&unseen.state==unseen.WANDERING,"native beckon and local amok");break;
             case "Terror": check(seen.buff(Terror.class)!=null&&seen.buff(Terror.class).object==reader.id()&&unseen.buff(Terror.class)==null,"actual reader fear source");break;
+            case "Dread":
+                Dread dread=seen.buff(Dread.class);
+                check(dread!=null&&dread.object==reader.id()&&unseen.buff(Dread.class)==null,"native dread source and personal FOV");
+                // Controlled placement: use ordinary generated passable cells
+                // outside the reader's sight, then let native scheduled ticks
+                // distinguish teammate sight from absence of team sight.
+                int far=-1,mateCell=-1;
+                for(int c=0;c<r.floor.length()&&far<0;c++)if(r.floor.insideMap(c)&&r.floor.passable[c]&&!r.floor.pit[c]
+                        &&Actor.findChar(c)==null&&!reader.fieldOfView[c]&&r.floor.distance(c,reader.pos)>=6)
+                    for(int delta:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                        int next=c+delta;
+                        if(r.floor.insideMap(next)&&r.floor.adjacent(c,next)&&r.floor.passable[next]&&!r.floor.pit[next]&&Actor.findChar(next)==null){
+                            far=c;mateCell=next;break;
+                        }
+                    }
+                check(far>=0&&mateCell>=0,"generated distant fear escape area");
+                seen.pos=far;partner.pos=mateCell;r.party.refreshVision();
+                check(!reader.fieldOfView[far]&&partner.fieldOfView[far],"only teammate witnesses afraid monster");
+                float until=Actor.absoluteTime()+2;
+                for(int n=0;n<400&&Actor.absoluteTime()<until;n++){
+                    Actor due=r.driver.due();
+                    if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                        CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                    CoopTransitionSmoke.advance(r);
+                }
+                check(Actor.absoluteTime()>=until&&r.floor.mobs.contains(seen)&&seen.buff(Dread.class)!=null,"real dread ticks cannot erase teammate-visible enemy");
+                partner.pos=partnerPos;r.party.refreshVision();
+                check(!r.floor.heroFOV[far],"no active team sight");
+                int originalExp=seen.EXP;
+                for(int n=0;n<400&&r.floor.mobs.contains(seen);n++){
+                    Actor due=r.driver.due();
+                    if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                        CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                    CoopTransitionSmoke.advance(r);
+                }
+                check(!r.floor.mobs.contains(seen)&&seen.EXP==originalExp/2&&r.floor.mobs.contains(unseen),"actual unseen native fear escape and half XP");
+                break;
+            case "PsionicBlast":
+                check(!r.floor.mobs.contains(seen)&&unseen.HP==unseenHP&&partner.HP==partnerHP,"native psionic kills visible normal mob only");
+                check(reader.HP+reader.shielding()<readerHP+readerShield&&reader.buff(Blindness.class)!=null&&reader.buff(Weakness.class)!=null
+                        &&partner.buff(Blindness.class)==null&&partner.buff(Weakness.class)==null,"original caster-only self damage and debuffs");
+                check(r.party.combatStats().run(r.party.slotOf(reader)).dealt>readerDamage
+                        &&r.party.combatStats().run(r.party.slotOf(partner)).dealt==partnerDamage,"native psionic cast credited to actual reader");
+                break;
             case "Teleportation":
                 check(reader.pos!=readerPos&&partner.pos==partnerPos&&reader.buff(Roots.class)==null
                         &&!r.floor.pit[reader.pos]&&r.floor.traps.get(reader.pos)==null,"personal safe actual relocation and native roots removal");

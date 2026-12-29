@@ -23,6 +23,9 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
@@ -59,13 +62,20 @@ public class Dread extends Buff {
 	@Override
 	public boolean act() {
 
-		if (!Dungeon.level.heroFOV[target.pos]
-				&& Dungeon.level.distance(target.pos, Dungeon.hero.pos) >= 6) {
+        CoopParty party=CoopParty.active();
+        Char source=party==null?Dungeon.hero:Actor.findCharById(object);
+        // The caster owns the fear, but a monster still seen by either living
+        // teammate stays on the actual shared floor. Never use the primary
+        // hero's position for a second-seat scroll.
+        boolean escaped=source!=null&&!Dungeon.level.heroFOV[target.pos]
+                &&Dungeon.level.distance(target.pos,source.pos)>=6
+                &&(party==null||source instanceof Hero&&party.contains(source)&&source.isAlive()&&!party.incapacitated((Hero)source));
+        if(escaped){
 			if (target instanceof Mob){
 				((Mob) target).EXP /= 2;
 			}
 			target.destroy();
-			target.sprite.killAndErase();
+			if(target.sprite!=null)target.sprite.killAndErase();
 			Dungeon.level.mobs.remove(target);
 		} else {
 			left--;

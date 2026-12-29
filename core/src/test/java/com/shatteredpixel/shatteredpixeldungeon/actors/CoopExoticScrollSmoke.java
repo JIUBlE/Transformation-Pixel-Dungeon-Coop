@@ -26,6 +26,20 @@ public final class CoopExoticScrollSmoke {
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
             CoopTransitionSmoke.clearThreats(r);
             Hero reader=r.party.heroes()[slot],mate=r.party.heroes()[1-slot];
+            if(family.equals("PsionicLethal")){
+                ScrollOfPsionicBlast blast=new ScrollOfPsionicBlast();blast.identify(false);
+                check(blast.quantity(2).collect(reader.belongings.backpack),"lethal blast source");
+                blast=reader.belongings.getItem(ScrollOfPsionicBlast.class);
+                int h=handle(r,reader,blast),hp=mate.HP;
+                CoopConsumableSmoke.waitDue(r,reader);
+                reader.HP=1;
+                act(r,reader,Kind.READ_SCROLL,h,0,true);
+                check(r.party.incapacitated(reader)&&!r.party.incapacitated(mate)&&mate.HP==hp&&!r.party.failed()
+                        &&blast.quantity()==1,"lethal native blast consumes itself, only reader downed, no team wipe");
+                CoopUnknownScrollSmoke.validate(r);
+                System.out.println("PASS native exotic lethal self-damage enters co-op rescue state seat="+slot);
+                return;
+            }
             Scroll.initLabels();
             ExoticScroll source=family.equals("AntiMagic")?new ScrollOfAntiMagic():
                     family.equals("MysticalEnergy")?new ScrollOfMysticalEnergy():new ScrollOfForesight();
