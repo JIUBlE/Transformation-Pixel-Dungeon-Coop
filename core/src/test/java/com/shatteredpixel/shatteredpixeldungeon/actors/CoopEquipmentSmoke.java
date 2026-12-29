@@ -9,6 +9,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Annoying;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.AntiEntropy;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword;
@@ -136,6 +139,27 @@ public final class CoopEquipmentSmoke {
             check(CoopItemTransferSmoke.count(a,ScrollOfIdentify.class)==qtyA-1
                      &&CoopItemTransferSmoke.count(b,ScrollOfIdentify.class)==qtyB-1,"each consumed one actual scroll");
             System.out.printf("PASS slot=%d private shard owner identification rule via real scroll action%n",who);
+            // Controlled helper fixture: the real uncurse/Degrade logic,
+            // not yet a wire-level Remove Curse action. Test both seats
+            // with different actual negative talent strengths.
+            for(java.util.LinkedHashMap<Talent,Integer> tier:a.talents)tier.remove(Talent.ETERNAL_CURSE);
+            for(java.util.LinkedHashMap<Talent,Integer> tier:b.talents)tier.remove(Talent.ETERNAL_CURSE);
+            java.util.LinkedHashMap<Talent,Integer> curseA=new java.util.LinkedHashMap<>(),curseB=new java.util.LinkedHashMap<>();
+            curseA.put(Talent.ETERNAL_CURSE,1);curseB.put(Talent.ETERNAL_CURSE,2);
+            a.talents.add(curseA);b.talents.add(curseB);
+            check(a.pointsNegative(Talent.ETERNAL_CURSE)==1&&b.pointsNegative(Talent.ETERNAL_CURSE)==0,"distinct native curse talents");
+            ownUnID.enchant(new Annoying());mateUnID.enchant(new Annoying());
+            ownUnID.cursed=mateUnID.cursed=true;
+            leather.inscribe(new AntiEntropy());leather.cursed=true;
+            Buff daCurse=Buff.affect(a,Degrade.class,20),dbCurse=Buff.affect(b,Degrade.class,20);
+            check(!ScrollOfRemoveCurse.cleanseOwnedItemForCoop(a,mateUnID)&&mateUnID.cursed,"reject foreign curse helper target");
+            check(ScrollOfRemoveCurse.cleanseOwnedItemForCoop(a,ownUnID),"owner curse helper weapon");
+            check(!ownUnID.cursed&&ownUnID.cursedKnown&&ownUnID.hasCurseEnchant()&&mateUnID.cursed
+                    &&!a.buffs().contains(daCurse)&&b.buffs().contains(dbCurse),"negative talent preserves own enchant and clears only own Degrade");
+            check(ScrollOfRemoveCurse.cleanseOwnedItemForCoop(a,leather)&&!leather.cursed&&leather.hasCurseGlyph(),"own negative talent preserves armor glyph");
+            check(ScrollOfRemoveCurse.cleanseOwnedItemForCoop(b,mateUnID)&&!mateUnID.cursed&&!mateUnID.hasCurseEnchant()
+                    &&!b.buffs().contains(dbCurse)&&ownUnID.hasCurseEnchant(),"partner with no negative talent removes enchant independently");
+            System.out.printf("PASS slot=%d owner-aware native remove curse effect helper (controlled fixture; no scroll command yet)%n",who);
             System.out.printf("PASS slot=%d real equip/unequip, private equipment handles and quickslots, +12 haste, ring buff isolation, might stats, curse lock, weapon/armor, shared recovery%n",who);
         }
     }

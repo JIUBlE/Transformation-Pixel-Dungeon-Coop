@@ -27,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Degrade;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Panic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason;
@@ -102,11 +103,18 @@ public class ScrollOfRemoveCurse extends InventoryScroll {
 
 	@Override
 	protected boolean usableOnItem(Item item) {
-		return uncursable(item);
+		return uncursable(curUser, item);
 	}
 
 	public static boolean uncursable( Item item ){
-		if (item.isEquipped(hero) && hero.buff(Degrade.class) != null) {
+		CoopParty party = CoopParty.active();
+		return uncursable(party == null ? hero : party.ownerOf(item), item);
+	}
+
+	/** Same native target predicate, evaluated against the actual reader. */
+	public static boolean uncursable( Hero owner, Item item ){
+		if (item == null) return false;
+		if (owner != null && item.isEquipped(owner) && owner.buff(Degrade.class) != null) {
 			return true;
 		} if ((item instanceof EquipableItem || item instanceof Wand) && ((!item.isIdentified() && !item.cursedKnown) || item.cursed)){
 			return true;
@@ -117,6 +125,19 @@ public class ScrollOfRemoveCurse extends InventoryScroll {
 		} else {
 			return false;
 		}
+	}
+
+	/** Effect only. A co-op authority caller must validate and consume the
+	 * physical scroll(s), then commit the original read recovery separately.
+	 * No selector, animation, or single-player current-user swap is used. */
+	public static boolean cleanseOwnedItemForCoop(Hero reader, Item item) {
+		CoopParty party = CoopParty.active();
+		if (party == null || reader == null || !party.contains(reader)
+				|| party.ownerOf(item) != reader || !uncursable(reader,item)) return false;
+		uncurse(reader,item);
+		Reason.gainReason(reader,10);
+		Degrade.detach(reader, Degrade.class);
+		return true;
 	}
 
 	@Override
@@ -144,6 +165,12 @@ public class ScrollOfRemoveCurse extends InventoryScroll {
 
 		boolean procced = false;
 		for (Item item : items) {
+			// An explicit owner controls the negative-talent rule. Preserve
+			// legacy environmental uncurse calls in solo; in a party an
+			// unowned floor item inherits no arbitrary hero talent.
+			CoopParty party = CoopParty.active();
+			Hero ruleOwner = hero != null ? hero : party == null ? Dungeon.hero : party.ownerOf(item);
+			boolean preserveCurseEnchant = ruleOwner != null && ruleOwner.pointsNegative(Talent.ETERNAL_CURSE)==1;
 			if (item != null) {
 				item.cursedKnown = true;
 				if (item.cursed) {
@@ -154,7 +181,7 @@ public class ScrollOfRemoveCurse extends InventoryScroll {
 			if (item instanceof Weapon){
 				Weapon w = (Weapon) item;
 				if (w.hasCurseEnchant()){
-					if(Dungeon.hero.pointsNegative(Talent.ETERNAL_CURSE)!=1){
+					if(!preserveCurseEnchant){
 						w.enchant(null);
 					}
 					procced = true;
@@ -163,7 +190,7 @@ public class ScrollOfRemoveCurse extends InventoryScroll {
 			if (item instanceof Armor){
 				Armor a = (Armor) item;
 				if (a.hasCurseGlyph()){
-					if(Dungeon.hero.pointsNegative(Talent.ETERNAL_CURSE)!=1 ){
+					if(!preserveCurseEnchant){
 						a.inscribe(null);
 					}
 					procced = true;
@@ -184,7 +211,7 @@ public class ScrollOfRemoveCurse extends InventoryScroll {
 
 		
 		if (procced && hero != null) {
-			hero.sprite.emitter().start( ShadowParticle.UP, 0.05f, 10 );
+			if (hero.sprite != null) hero.sprite.emitter().start( ShadowParticle.UP, 0.05f, 10 );
 			hero.updateHT( false ); //for ring of might
 			updateQuickslot();
 			Badges.validateClericUnlock();
