@@ -2989,3 +2989,35 @@ tasks.register('runCoopNaturesWrathSmoke') {
     }
 }
 tasks.named('runCoopNaturesPowerSmoke') { dependsOn tasks.named('runCoopNaturesWrathSmoke') }
+
+/** Original regular frost/paralysis/levitation bottle source and consent. */
+tasks.register('runCoopOwnedPotionCloudSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['frost','paralysis','vertigo'].each { kind ->
+                def room = java.nio.file.Files.createTempDirectory('tpd-owned-potion-room-').toFile()
+                try {
+                    ['write','read'].each { phase ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$OwnedPotionCloudSmoke'
+                            workingDir = rootProject.projectDir
+                            args seat, kind, phase, room.absolutePath
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopWandFireNetworkSmoke$OwnedPotionCloudNetworkSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat, kind
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                } finally { delete room }
+            }
+        }
+    }
+}
+tasks.named('runCoopNaturesPowerSmoke') { dependsOn tasks.named('runCoopOwnedPotionCloudSmoke') }

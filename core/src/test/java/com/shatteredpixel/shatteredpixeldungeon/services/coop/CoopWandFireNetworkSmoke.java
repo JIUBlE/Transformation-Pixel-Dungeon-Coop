@@ -147,4 +147,93 @@ public final class CoopWandFireNetworkSmoke {
             check(!authority.isAlive(),"authority stopped");
         }
     }
+    /** Two actual wire clients execute the ordinary THROW_POTION action,
+     * never a fixture-created blob or direct status application. */
+    public static final class OwnedPotionCloudNetworkSmoke {
+        private static JsonValue bottle(Remote r,String name){
+            for(JsonValue item:r.f().get("inventory"))if(name.equals(item.getString("knownType","")))return item;
+            throw new AssertionError("missing real private potion");
+        }
+        private static boolean hazard(JsonValue frame,int cell,int bit){
+            JsonValue a=frame.get("hazards");
+            for(int i=0;i<a.size;i+=2)if(a.getInt(i)==cell&&(a.getInt(i+1)&bit)!=0)return true;
+            return false;
+        }
+        private static boolean affected(JsonValue entity,String kind){
+            for(JsonValue buff:entity.get("buffs")){
+                String b=buff.asString();
+                if(kind.equals("frost")&&(b.equals("Chill")||b.equals("Frost"))
+                        ||kind.equals("paralysis")&&b.equals("Paralysis")||kind.equals("vertigo")&&b.equals("Vertigo"))return true;
+            }
+            return false;
+        }
+        private static boolean enemyAffected(JsonValue frame,String kind){
+            for(JsonValue entity:frame.get("entities"))if(entity.getString("type").equals("Rat")&&affected(entity,kind))return true;
+            return false;
+        }
+        private static void next(Remote a,Remote b)throws Exception{
+            await(()->stable(a,b),a,b);
+            Remote due=a.f().getInt("dueSlot")==0?a:b;
+            int id=player(due.f(),due.client.slot()).getInt("id");
+            long rev=due.f().getLong("revision"),seq=due.client.submit(Kind.WAIT,-1,0);
+            await(()->due.ack(seq,true)&&due.event(id,"WAIT",rev)!=null,a,b);
+            await(()->stable(a,b),a,b);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1];
+            String name=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.OwnedPotionCloudSmoke.type(kind).getSimpleName();
+            int bit=kind.equals("frost")?16:kind.equals("paralysis")?8:2097152;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicInteger cell=new java.util.concurrent.atomic.AtomicInteger();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-owned-potion-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){
+                        cell.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.OwnedPotionCloudSmoke.fixture(r,seat,kind));
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();ready.countDown();}
+            },"owned-potion-authority");
+            authority.start();
+            check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"native potion room");
+            if(failure.get()!=null)throw new AssertionError("fixture failed",failure.get());
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote owner=seat==0?a:b,peer=seat==0?b:a;
+                reachTurn(a,b,1-seat);
+                int handle=bottle(owner,name).getInt("handle");
+                long forged=peer.client.submit(Kind.THROW_POTION,handle,cell.get());
+                await(()->peer.rejected(forged),a,b);
+                reachTurn(a,b,seat);
+                check(bottle(owner,name).getInt("quantity")==2,"foreign throw leaves bottles");
+                int id=player(owner.f(),seat).getInt("id"),pc=player(peer.f(),1-seat).getInt("cell");
+                long rev=owner.f().getLong("revision"),seq=owner.client.submit(Kind.THROW_POTION,handle,cell.get());
+                await(()->owner.ack(seq,true)&&owner.event(id,"THROW_POTION",rev)!=null&&peer.event(id,"THROW_POTION",rev)!=null,a,b);
+                JsonValue x=owner.event(id,"THROW_POTION",rev),y=peer.event(id,"THROW_POTION",rev);
+                check(x.getLong("actionId")==y.getLong("actionId")&&x.getLong("inputSequence")==seq
+                        &&y.getLong("inputSequence")==-1&&x.getInt("targetCell")==cell.get(),"same actual throw and private sequence");
+                await(()->stable(a,b),a,b);
+                for(int i=0;i<20&&(!hazard(owner.f(),pc,bit)||!enemyAffected(owner.f(),kind));i++)next(a,b);
+                check(bottle(owner,name).getInt("quantity")==1&&hazard(owner.f(),pc,bit)&&hazard(peer.f(),pc,bit)
+                        &&enemyAffected(owner.f(),kind)&&!affected(player(peer.f(),1-seat),kind),"native true cloud reaches protected teammate");
+                long vote=owner.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                await(()->owner.ack(vote,true),a,b);
+                check(!owner.f().getBoolean("friendlyFire"),"one vote remains off");
+                long other=peer.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                await(()->peer.ack(other,true)&&owner.f().getBoolean("friendlyFire")&&peer.f().getBoolean("friendlyFire"),a,b);
+                for(int i=0;i<20&&!affected(player(peer.f(),1-seat),kind);i++)next(a,b);
+                check(affected(player(owner.f(),1-seat),kind)&&affected(player(peer.f(),1-seat),kind),
+                        "same existing cloud affects consented teammate on both clients");
+                long off=peer.client.submit(Kind.FRIENDLY_FIRE_OFF,-1,0);
+                await(()->peer.ack(off,true)&&!peer.f().getBoolean("friendlyFire")&&!owner.f().getBoolean("friendlyFire"),a,b);
+                for(int i=0;i<20&&(affected(player(peer.f(),1-seat),kind)||!hazard(peer.f(),pc,bit));i++)next(a,b);
+                check(!affected(player(peer.f(),1-seat),kind)&&!affected(player(owner.f(),1-seat),kind)
+                        &&hazard(peer.f(),pc,bit),"existing status expires without refresh in still-present cloud");
+                System.out.println("PASS actual dual TCP owned regular potion cloud seat="+seat+" type="+kind+" consent/revoke");
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
 }

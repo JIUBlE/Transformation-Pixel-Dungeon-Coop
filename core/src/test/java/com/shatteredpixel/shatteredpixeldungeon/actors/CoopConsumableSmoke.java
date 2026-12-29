@@ -683,4 +683,114 @@ public final class CoopConsumableSmoke {
             else pot(r,a,b,Integer.parseInt(op),args.length>2);
         }
     }
+    /** Real regular bottle throw, single physical unit and actual native
+     * diffusion/status timing. Same owner is restored across a fresh JVM. */
+    public static final class OwnedPotionCloudSmoke {
+        public static Class<? extends Potion> type(String kind){
+            switch(kind){
+                case "frost":return PotionOfFrost.class;
+                case "paralysis":return PotionOfParalyticGas.class;
+                case "vertigo":return PotionOfLevitation.class;
+                default:throw new AssertionError(kind);
+            }
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,String kind)throws Exception{
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopTransitionSmoke.clearThreats(r);
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-3);CoopFirstShopSmoke.moveFixture(r,p,c+w);
+            CoopWandAreaSmoke.rat(r,c,1000,1000);
+            Buff.affect(h,BlobImmunity.class,100f); // controlled caster can keep scheduling tests
+            // Environmentally shattered carried potions are a separate
+            // unported path; here test only committed native throws.
+            for(Item item:new java.util.ArrayList<Item>(p.belongings.backpack.items))
+                if(item instanceof Potion)item.detachAll(p.belongings.backpack);
+            Potion bottle=type(kind).getDeclaredConstructor().newInstance();
+            bottle.identify(false);
+            check(bottle.quantity(2).collect(h.belongings.backpack),"physical two bottles");
+            r.party.refreshVision();
+            return c;
+        }
+        private static Hero source(CoopGeneratedRun r,String kind,int cell){
+            switch(kind){
+                case "frost":
+                    Freezing frost=(Freezing)r.floor.blobs.get(Freezing.class);
+                    return frost==null?null:frost.provenOwnerAt(cell);
+                case "paralysis":
+                    ParalyticGas para=(ParalyticGas)r.floor.blobs.get(ParalyticGas.class);
+                    return para==null?null:para.provenOwnerAt(cell);
+                case "vertigo":
+                    ConfusionGas conf=(ConfusionGas)r.floor.blobs.get(ConfusionGas.class);
+                    return conf==null?null:conf.provenOwnerAt(cell);
+                default:throw new AssertionError(kind);
+            }
+        }
+        private static boolean affected(Char ch,String kind){
+            switch(kind){
+                case "frost":return ch.buff(Chill.class)!=null||ch.buff(Frost.class)!=null;
+                case "paralysis":return ch.buff(Paralysis.class)!=null;
+                case "vertigo":return ch.buff(Vertigo.class)!=null;
+                default:throw new AssertionError(kind);
+            }
+        }
+        private static void clear(Char ch,String kind){
+            switch(kind){
+                case "frost":Buff.detach(ch,Frost.class);Buff.detach(ch,Chill.class);break;
+                case "paralysis":Buff.detach(ch,Paralysis.class);break;
+                case "vertigo":Buff.detach(ch,Vertigo.class);break;
+                default:throw new AssertionError(kind);
+            }
+        }
+        private static void effects(CoopGeneratedRun r,int seat,String kind,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Char enemy=Actor.findChar(c);
+            check(source(r,kind,c)==h,"fresh JVM original cloud owner");
+            for(int n=0;n<160&&(source(r,kind,p.pos)!=h||!affected(enemy,kind));n++)CoopWandAreaSmoke.next(r);
+            check(source(r,kind,p.pos)==h&&affected(enemy,kind)&&!affected(p,kind),
+                    "native affected enemy, actual owner diffusion onto protected teammate");
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            for(int n=0;n<160&&!affected(p,kind);n++)CoopWandAreaSmoke.next(r);
+            check(affected(p,kind)&&source(r,kind,p.pos)==h,"same persistent original cloud affects consented teammate");
+            CoopWandAreaSmoke.disableFriendlyFire(r,p);
+            clear(p,kind); // fixture clears the existing effect to detect reapplication
+            float before=Actor.absoluteTime();
+            for(int n=0;n<160&&Actor.absoluteTime()-before<1.1f;n++)CoopWandAreaSmoke.next(r);
+            check(source(r,kind,p.pos)==h&&!affected(p,kind),
+                    "native persistent cloud still exists, but no new teammate effect after one-vote revoke");
+            check(Dungeon.hero==r.party.heroes()[0],"no global owner impersonation");
+            System.out.println("PASS fresh JVM owned potion cloud native consent/revoke seat="+seat+" type="+kind);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1],phase=args[2];
+            java.nio.file.Path path=Paths.get(args[3]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-owned-potion-"),"0.3.2fix1",1006);
+            if(phase.equals("read")){
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                    com.watabou.utils.Bundle state=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        effects(r,seat,kind,state.getInt("potionCloudCenter"));
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){
+                int c=fixture(r,seat,kind);
+                Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                Potion bottle=h.belongings.getItem(type(kind));
+                int id=handle(r,h,bottle);
+                act(r,p,Kind.THROW_POTION,id,c,false);
+                act(r,h,Kind.THROW_POTION,id,p.pos,false);
+                check(bottle.quantity()==2,"foreign/direct friendly throws consume nothing");
+                waitDue(r,h);float now=Actor.absoluteTime()+h.cooldown(),peer=Actor.absoluteTime()+p.cooldown();
+                act(r,h,Kind.THROW_POTION,id,c,true);
+                check(bottle.quantity()==1&&source(r,kind,c)==h,"real consumed bottle and proven cloud owner");
+                check(Math.abs(Actor.absoluteTime()+h.cooldown()-now-1f)<.001f
+                        &&Math.abs(Actor.absoluteTime()+p.cooldown()-peer)<.001f,"actual throw's own one-turn recovery");
+                com.watabou.utils.Bundle state=r.checkpoint();state.put("potionCloudCenter",c);
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(state);}
+                System.out.println("PASS native regular potion throw one unit, owner and clock seat="+seat+" type="+kind);
+            }
+        }
+    }
+
 }

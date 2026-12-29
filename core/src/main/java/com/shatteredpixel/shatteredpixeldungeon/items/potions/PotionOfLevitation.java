@@ -51,7 +51,9 @@ public class PotionOfLevitation extends Potion {
 			Sample.INSTANCE.play( Assets.Sounds.GAS );
 		}
 
-		GameScene.add( Blob.seed( cell, PotionPotency.amount(PotionPotency.drunk(curUser), 1000), ConfusionGas.class ) );
+		int amount=PotionPotency.amount(PotionPotency.drunk(curUser),1000);
+        GameScene.add(coopEffectOwner==null?Blob.seed(cell,amount,ConfusionGas.class)
+                :ConfusionGas.seedFromCast(cell,amount,coopEffectOwner));
 	}
 	
 	@Override

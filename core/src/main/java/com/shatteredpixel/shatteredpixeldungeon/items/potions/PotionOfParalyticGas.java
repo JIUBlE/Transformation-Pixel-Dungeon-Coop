@@ -46,7 +46,9 @@ public class PotionOfParalyticGas extends Potion {
 			Sample.INSTANCE.play( Assets.Sounds.GAS );
 		}
 
-		GameScene.add( Blob.seed( cell, PotionPotency.amount(PotionPotency.drunk(curUser), 1000), ParalyticGas.class ) );
+		int amount=PotionPotency.amount(PotionPotency.drunk(curUser),1000);
+        GameScene.add(coopEffectOwner==null?Blob.seed(cell,amount,ParalyticGas.class)
+                :ParalyticGas.seedFromCast(cell,amount,coopEffectOwner));
 	}
 	
 	@Override
