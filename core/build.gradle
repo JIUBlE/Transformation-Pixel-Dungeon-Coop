@@ -3055,3 +3055,29 @@ tasks.register('runCoopDM400GasPersistenceSmoke') {
     }
 }
 tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopDM400GasSmoke') }
+
+/** Real original Duelist Feint actor, all three talents, both seats and TCP. */
+tasks.register('runCoopFeintSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String smoke, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            def room = java.nio.file.Files.createTempDirectory('tpd-feint-room-').toFile()
+            try {
+                ['write','read'].each { mode ->
+                    run('actors.CoopDuelistSmoke$FeintSmoke',[seat,mode,room.absolutePath])
+                }
+            } finally { room.deleteDir() }
+            run('services.coop.CoopDuelistNetworkSmoke$FeintNetworkSmoke',[seat])
+        }
+    }
+}

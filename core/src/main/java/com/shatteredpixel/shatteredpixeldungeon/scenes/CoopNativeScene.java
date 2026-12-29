@@ -1122,15 +1122,16 @@ public final class CoopNativeScene extends PixelScene {
             if((!visible(at,w,seen)&&!ownBody)||"LOST".equals(e.getString("life","")))continue;
             Image im=null;
             if(slot>=0)try{im=HeroSprite.avatar(HeroClass.valueOf(e.getString("type")),Math.max(0,Math.min(5,e.getInt("armorTier"))),0);}catch(RuntimeException ignored){}
-            else if("MirrorSprite".equals(e.getString("spriteType",null))||"PrismaticSprite".equals(e.getString("spriteType",null))){
+            else if("MirrorSprite".equals(e.getString("spriteType",null))||"PrismaticSprite".equals(e.getString("spriteType",null))||"AfterImageSprite".equals(e.getString("spriteType",null))){
                 JsonValue owner=player(shown,e.getInt("summonOwnerSlot",-1));
                 if(owner!=null)try{
-                    im=HeroSprite.avatar(HeroClass.valueOf(owner.getString("type")),Math.max(0,Math.min(5,owner.getInt("armorTier"))),0);
+                    boolean feint="AfterImageSprite".equals(e.getString("spriteType",null));
+                    im=HeroSprite.avatar(HeroClass.valueOf(owner.getString("type")),feint?6:Math.max(0,Math.min(5,owner.getInt("armorTier"))),0);
                     if("PrismaticSprite".equals(e.getString("spriteType",null))){
                         im.tint(0xC0BAFF,.42f);
                         int fade=e.getInt("summonFadeTicks",-1);
                         im.alpha(fade>0?(fade+3)/8f:.92f);
-                    }else im.alpha(.55f);
+                    }else im.alpha(feint?.6f:.55f);
                 }catch(RuntimeException ignored){}
             }
             else if("PylonSprite".equals(e.getString("spriteType",null)))im=new Image(Assets.Sprites.PYLON,e.getBoolean("hostile")?10:0,0,10,20);
@@ -1904,6 +1905,8 @@ public final class CoopNativeScene extends PixelScene {
                             ?"\n点击可见方向释放震波；复合震波天赋暂未适配。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap
                             ?"\n选择可见落点；无法落入深渊或尚未适配的危险地形。":
+                    ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint
+                            ?"\n选择相邻可见空格，原位置留下短暂残影；敌人攻击残影时触发你的天赋。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify
                             ?"\n选择自己视野中的已适配怪物；外交天赋可收服变形鼠，援军天赋可选择自身召唤。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure

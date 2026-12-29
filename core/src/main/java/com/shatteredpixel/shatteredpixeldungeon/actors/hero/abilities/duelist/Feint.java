@@ -27,6 +27,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopFloorDriver;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -36,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -46,6 +49,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfSirensSong;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.Door;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -59,6 +63,7 @@ import com.watabou.noosa.audio.Sample;
 import com.watabou.noosa.tweeners.AlphaTweener;
 import com.watabou.noosa.tweeners.Delayer;
 import com.watabou.utils.Callback;
+import com.watabou.utils.Bundle;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
 
@@ -157,6 +162,61 @@ public class Feint extends ArmorAbility {
 		Item.updateQuickslot();
 	}
 
+    /** Adjacent, personally visible, safe native landing. No client-selected
+     * owner or global hero substitution, and no unaudited trap callbacks. */
+    public static boolean canAimForCoop(Hero owner,int target){
+        CoopParty party=CoopParty.active();
+        return party!=null&&party.contains(owner)&&!owner.rooted&&Dungeon.level!=null
+                &&target!=owner.pos&&Dungeon.level.insideMap(target)&&Dungeon.level.adjacent(owner.pos,target)
+                &&owner.fieldOfView!=null&&target<owner.fieldOfView.length&&owner.fieldOfView[target]
+                &&!Dungeon.level.solid[target]&&CoopFloorDriver.safeAbilityLanding(owner,target);
+    }
+    public boolean useForCoop(ClassArmor armor,Hero owner,int target){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||!Actor.isCurrentActor(owner)||owner.sprite!=null
+                ||owner.heroClass!=HeroClass.DUELIST||owner.armorAbility!=this||owner.belongings.armor!=armor
+                ||!party.canActivateArmorAbility(owner)||!canAimForCoop(owner,target))return false;
+        float cost=chargeUse(owner);
+        int old=owner.pos;
+        owner.busy();
+        AfterImage image=new AfterImage();
+        image.initializeCoopOwner(owner);
+        image.pos=old;
+        // Identical native delayed add rounds to the next whole tick. The
+        // image acts before heroes at that boundary, not on input polling.
+        GameScene.add(image,1);
+        for(Mob m:Dungeon.level.mobs.toArray(new Mob[0])){
+            if(m!=image&&shouldRedirectToAfterImage(m,owner,Dungeon.level.distance(m.pos,old)<=2))m.aggro(image);
+        }
+        armor.charge-=cost;
+        Talent.onArmorAbility(owner,cost);
+        armor.updateQuickslot();
+
+        // The original Feint jump is not an ordinary Hero.move: leave the
+        // original door and press only the actual landing, then reveal owner.
+        if(Dungeon.level.map[old]==Terrain.OPEN_DOOR)Door.leave(old);
+        owner.pos=target;
+        Dungeon.level.occupyCell(owner);
+        party.onMove(owner,old);
+        Invisibility.dispel(owner);
+        party.refreshVision();
+        owner.spendAndNext(Actor.TICK);
+        return true;
+    }
+
+    /** Images expire on departure; never retain a transient decoy on a visited
+     * floor or let a saved owner id migrate to the other seat. */
+    public static void validateRestored(Level floor,Hero first,Hero second,boolean current){
+        for(Mob mob:floor.mobs)if(mob instanceof AfterImage){
+            AfterImage image=(AfterImage)mob;
+            Hero owner=image.coopOwnerId==first.id()?first:image.coopOwnerId==second.id()?second:null;
+            if(!current||image.getClass()!=AfterImage.class||owner==null||owner.heroClass!=HeroClass.DUELIST
+                    ||!(owner.armorAbility instanceof Feint)||image.HP!=1||image.HT!=1
+                    ||image.alignment!=Char.Alignment.ALLY||image.state!=image.PASSIVE
+                    ||!floor.insideMap(image.pos))throw new IllegalArgumentException("Invalid saved native afterimage");
+        }
+    }
+
 	static boolean shouldRedirectToAfterImage(Mob mob, Hero hero, boolean nearby) {
 		if (mob.state == mob.SLEEPING) return false;
 		return (mob.isTargeting(hero) && mob.state == mob.HUNTING)
@@ -168,7 +228,30 @@ public class Feint extends ArmorAbility {
 		return new Talent[]{Talent.FEIGNED_RETREAT, Talent.EXPOSE_WEAKNESS, Talent.COUNTER_ABILITY, Talent.HEROIC_ENERGY};
 	}
 
-	public static class AfterImage extends Mob {
+	public static class AfterImage extends Mob implements CoopParty.OwnedSummon {
+
+        private int coopOwnerId=-1;
+        private static final String COOP_OWNER="coop_owner";
+        private void initializeCoopOwner(Hero owner){
+            CoopParty party=CoopParty.active();
+            if(party==null||!party.contains(owner)||coopOwnerId!=-1||owner.heroClass!=HeroClass.DUELIST
+                    ||!(owner.armorAbility instanceof Feint))throw new IllegalStateException("Invalid native afterimage owner");
+            coopOwnerId=owner.id();
+        }
+        @Override public Char summonOwner(){
+            CoopParty party=CoopParty.active();
+            if(party==null)return Dungeon.hero;
+            Actor actual=coopOwnerId<0?null:Actor.findById(coopOwnerId);
+            return actual instanceof Hero&&party.contains((Hero)actual)?(Hero)actual:null;
+        }
+        @Override public void storeInBundle(Bundle bundle){
+            super.storeInBundle(bundle);
+            if(coopOwnerId>=0)bundle.put(COOP_OWNER,coopOwnerId);
+        }
+        @Override public void restoreFromBundle(Bundle bundle){
+            super.restoreFromBundle(bundle);
+            coopOwnerId=bundle.contains(COOP_OWNER)?bundle.getInt(COOP_OWNER):-1;
+        }
 
 		{
 			spriteClass = AfterImageSprite.class;
@@ -193,7 +276,7 @@ public class Feint extends ArmorAbility {
 		@Override
 		protected boolean act() {
 			destroy();
-			sprite.die();
+			if(sprite!=null)sprite.die();
 			return true;
 		}
 
@@ -210,16 +293,20 @@ public class Feint extends ArmorAbility {
 				}
 				Buff.affect(enemy, FeintConfusion.class, 1);
 				if (enemy.sprite != null) enemy.sprite.showLost();
-				if (Dungeon.hero.hasTalent(Talent.FEIGNED_RETREAT)) {
-					Buff.prolong(Dungeon.hero, Haste.class, 2f * Dungeon.hero.pointsInTalent(Talent.FEIGNED_RETREAT));
-				}
-				if (Dungeon.hero.hasTalent(Talent.EXPOSE_WEAKNESS)) {
-					Buff.prolong(enemy, Vulnerable.class, 2f * Dungeon.hero.pointsInTalent(Talent.EXPOSE_WEAKNESS));
-					Buff.prolong(enemy, Weakness.class, 2f * Dungeon.hero.pointsInTalent(Talent.EXPOSE_WEAKNESS));
-				}
-				if (Dungeon.hero.hasTalent(Talent.COUNTER_ABILITY)) {
-					Buff.prolong(Dungeon.hero, Talent.CounterAbilityTacker.class, 3f);
-				}
+				CoopParty party=CoopParty.active();
+                Hero owner=party==null?Dungeon.hero:(Hero)summonOwner();
+                if(owner!=null&&(party==null||!party.incapacitated(owner))){
+                    if (owner.hasTalent(Talent.FEIGNED_RETREAT)) {
+                        Buff.prolong(owner, Haste.class, 2f * owner.pointsInTalent(Talent.FEIGNED_RETREAT));
+                    }
+                    if (owner.hasTalent(Talent.EXPOSE_WEAKNESS)) {
+                        Buff.prolong(enemy, Vulnerable.class, 2f * owner.pointsInTalent(Talent.EXPOSE_WEAKNESS));
+                        Buff.prolong(enemy, Weakness.class, 2f * owner.pointsInTalent(Talent.EXPOSE_WEAKNESS));
+                    }
+                    if (owner.hasTalent(Talent.COUNTER_ABILITY)) {
+                        Buff.prolong(owner, Talent.CounterAbilityTacker.class, 3f);
+                    }
+                }
 			}
 			return 0;
 		}

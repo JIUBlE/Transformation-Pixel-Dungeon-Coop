@@ -189,4 +189,106 @@ public final class CoopDuelistNetworkSmoke {
             }finally{server.close();authority.join(5000);if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
         }
     }
+
+    /** Native actor/crown fixture, real wire cast, active-image reconnect and actual weapon refund. */
+    public static final class FeintNetworkSmoke {
+        static JsonValue image(JsonValue f,int seat){
+            for(JsonValue row:f.get("entities"))if("AfterImage".equals(row.getString("type",""))&&row.getInt("summonOwnerSlot",-1)==seat)return row;
+            return null;
+        }
+        static boolean buff(JsonValue e,String name){
+            for(JsonValue b:e.get("buffs"))if(name.equals(b.asString()))return true;
+            return false;
+        }
+        static JsonValue actionFrame(Remote r,long id){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&f.get("event").getLong("actionId")==id)return f;
+            throw new AssertionError("missing exact committed Wire action frame "+id);
+        }
+        static float charge(JsonValue f){
+            for(JsonValue i:f.get("inventory"))if("Rapier".equals(i.getString("knownType","")))return i.getInt("abilityCharges")+i.getFloat("abilityPartialCharge");
+            throw new AssertionError("owner physical rapier");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-feint-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.DUELIST,HeroClass.DUELIST)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.FeintSmoke.prepare(r,seat);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.FeintSmoke.geometry(r,seat,false);
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"feint-native-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual crown/actor fixture ready "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    CoopMissileNetworkSmoke.due(a,b,seat);
+                    int actor=player(h.f(),seat).getInt("id"),old=player(h.f(),seat).getInt("cell"),dest=old+1;
+                    check(h.f().getBoolean("crownUnlocked")&&h.f().getInt("armorAbility")==3&&h.f().getBoolean("armorTargeting")
+                            &&h.f().getBoolean("armorActionAllowed")&&p.f().getInt("armorAbility")==0,"actual owned native Feint choice exposed");
+                    float initial=h.f().getFloat("armorCharge");
+                    long bad=h.client.submit(Kind.TARGET_ARMOR_ABILITY,old,0);await(()->h.rejected(bad)||h.ack(bad,false),a,b);
+                    check(image(h.f(),seat)==null&&h.f().getFloat("armorCharge")==initial,"forged no landing or charge");
+                    long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,dest,0);
+                    await(()->h.event(actor,"TARGET_ARMOR_ABILITY",rev)!=null&&p.event(actor,"TARGET_ARMOR_ABILITY",rev)!=null,a,b);
+                    JsonValue e=h.event(actor,"TARGET_ARMOR_ABILITY",rev),other=p.event(actor,"TARGET_ARMOR_ABILITY",rev);
+                    check(e.getLong("actionId")==other.getLong("actionId")&&e.getLong("inputSequence")==seq&&other.getLong("inputSequence")==-1
+                            &&e.getInt("from")==old&&e.getInt("to")==dest&&other.getInt("to")==dest,"real common jump receipt and owner-only input sequence");
+                    JsonValue hf=actionFrame(h,e.getLong("actionId")),pf=actionFrame(p,e.getLong("actionId"));
+                    JsonValue im=image(hf,seat),peerImage=image(pf,seat);
+                    check(im!=null&&peerImage!=null&&im.getInt("id")==peerImage.getInt("id")&&im.getInt("cell")==old
+                            &&"AfterImageSprite".equals(im.getString("spriteType"))&&im.getInt("hp")==1&&!im.getBoolean("hostile")
+                            &&Math.abs(hf.getFloat("armorCharge")-initial+35f)<.001f,
+                            "real owner-linked native residual image and exact armor debit in both committed frames");
+                    int imageId=im.getInt("id");
+                    await(()->stable(a,b),a,b);
+                    check(image(h.f(),seat)!=null&&image(h.f(),seat).getInt("id")==imageId,"real transient image still active at peer decision");
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        Remote x=seat==0?back:p,y=seat==0?p:back;
+                        await(()->stable(x,y),x,y);
+                        check(image(back.f(),seat)!=null&&image(back.f(),seat).getInt("id")==imageId
+                                &&image(p.f(),seat)!=null,"same pending native residual actor after reconnect");
+                        CoopMissileNetworkSmoke.due(x,y,seat);
+                        JsonValue owner=player(back.f(),seat),partner=player(p.f(),1-seat),target=CoopMissileNetworkSmoke.enemy(back,dest-2);
+                        check(buff(owner,"CounterAbilityTacker")&&buff(owner,"Haste")&&!buff(partner,"CounterAbilityTacker")&&!buff(partner,"Haste")
+                                &&buff(target,"Weakness")&&buff(target,"Vulnerable"),"real scheduled hostile hit, three owner effects");
+                        int victim=dest+1,hp=CoopMissileNetworkSmoke.enemy(back,victim).getInt("hp");
+                        float before=charge(back.f()),peerBefore=charge(p.f());
+                        long r=back.f().getLong("revision"),s=back.client.submit(Kind.WEAPON_ABILITY,rapier(back).getInt("handle"),victim);
+                        await(()->back.event(actor,"WEAPON_ABILITY",r)!=null&&p.event(actor,"WEAPON_ABILITY",r)!=null,x,y);
+                        JsonValue hit=back.event(actor,"WEAPON_ABILITY",r);
+                        check(hit.getLong("inputSequence")==s,"real owner weapon receipt");
+                        JsonValue ownFrame=actionFrame(back,hit.getLong("actionId")),peerFrame=actionFrame(p,hit.getLong("actionId"));
+                        check(Math.abs(charge(ownFrame)-before-.125f)<.001f&&Math.abs(charge(peerFrame)-peerBefore)<.001f
+                                &&!buff(player(ownFrame,seat),"CounterAbilityTacker"),"exact native weapon cost and refund only owner");
+                        await(()->stable(x,y),x,y);
+                        check(CoopMissileNetworkSmoke.enemy(back,victim).getInt("hp")<hp,"actual physical rapier hit");
+                        for(int i=0;image(back.f(),seat)!=null;i++){
+                            check(i<12,"native residual lifetime bound");
+                            await(()->stable(x,y),x,y);
+                            Remote due=x.f().getInt("dueSlot")==0?x:y;
+                            int who=player(due.f(),due.client.slot()).getInt("id");long since=due.f().getLong("revision");
+                            due.client.submit(Kind.WAIT,-1,0);
+                            await(()->due.event(who,"WAIT",since)!=null,x,y);
+                            await(()->stable(x,y),x,y);
+                        }
+                        check(image(p.f(),seat)==null,"both views observe natural actor removal");
+                    }
+                }
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+            System.out.println("PASS real TCP Feint native crown, owner image reconnect, enemy effects and exact weapon refund/fade seat "+seat);
+        }
+    }
 }
