@@ -20,7 +20,7 @@ jobs:
       - name: Mandatory UTF-8 regression
         run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --no-problems-report --console=plain --no-daemon
       - name: Native scroll, consumable and time regressions
-        run: bash ./gradlew :core:runCoopCoreSmoke :core:runCoopNativeProjectionSmoke :core:runCoopBuffDetailsSmoke :core:runCoopMasterySmoke :core:runCoopCrownSmoke :core:runCoopNativeNetworkSmoke :core:runCoopMissileSmoke :core:runCoopSpecialMissileNetworkSmoke :core:runCoopChaliceNetworkSmoke :core:runCoopCapeNetworkSmoke :core:runCoopHourglassNetworkSmoke :core:runCoopHornNetworkSmoke :core:runCoopChainsNetworkSmoke :core:runCoopTalismanNetworkSmoke :core:runCoopArmbandNetworkSmoke :core:runCoopArmbandShopNetworkSmoke :core:runCoopRescueNetworkSmoke :core:runCoopUnknownScrollNetworkSmoke :core:runCoopPrisonSmoke :core:runCoopSewerBossSmoke :core:runCoopSewerHazardsSmoke --no-problems-report --console=plain --no-daemon
+        run: bash ./gradlew :core:runCoopCoreSmoke :core:runCoopNativeProjectionSmoke :core:runCoopBuffDetailsSmoke :core:runCoopMasterySmoke :core:runCoopCrownSmoke :core:runCoopNativeNetworkSmoke :core:runCoopMissileSmoke :core:runCoopSpecialMissileNetworkSmoke :core:runCoopChaliceNetworkSmoke :core:runCoopCapeNetworkSmoke :core:runCoopHourglassNetworkSmoke :core:runCoopHornNetworkSmoke :core:runCoopChainsNetworkSmoke :core:runCoopTalismanNetworkSmoke :core:runCoopEyeNetworkSmoke :core:runCoopArmbandNetworkSmoke :core:runCoopArmbandShopNetworkSmoke :core:runCoopRescueNetworkSmoke :core:runCoopUnknownScrollNetworkSmoke :core:runCoopPrisonSmoke :core:runCoopSewerBossSmoke :core:runCoopSewerHazardsSmoke --no-problems-report --console=plain --no-daemon
       - name: Build native server and real graphical seats
         run: bash ./gradlew :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
       - name: Narrow portrait native HUD, head health and quickslot regression
@@ -50,6 +50,10 @@ jobs:
         run: |
           xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --follow-fixture detour --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
           xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --follow-fixture blocked --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
+      - name: Native portrait Precognitive Eye controls and personal dodge HUD
+        env:
+          TPD_GRAPHICAL_PORTRAIT: "1"
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --eye-fixture --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
       - name: Native portrait Brawler ring equipment and quickslot (controlled fixture)
         env:
           TPD_GRAPHICAL_PORTRAIT: '1'

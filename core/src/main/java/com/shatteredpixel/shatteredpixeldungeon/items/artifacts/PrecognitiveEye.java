@@ -13,6 +13,9 @@ package com.shatteredpixel.shatteredpixeldungeon.items.artifacts;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
@@ -107,6 +110,28 @@ public class PrecognitiveEye extends Artifact {
 		}
 	}
 
+    public int coopCharge(){return charge;}
+    public int coopDodgeCapacity(){return momentaryForesightCapacity(level());}
+    public int coopStoredDodges(Hero owner){
+        MomentaryForesight moment=owner.buff(MomentaryForesight.class);
+        return moment==null?0:moment.uses();
+    }
+    public boolean coopActivateAllowed(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&!party.incapacitated(owner)&&owner.isAlive()
+                &&party.ownerOf(this)==owner&&isEquipped(owner)&&!owner.belongings.lostInventory()
+                &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()&&isIdentified()
+                &&owner.paralysed==0&&!WarCommander.protects(owner)&&canActivate(owner);
+    }
+    /** Native zero-time charge-to-one-dodge action, with no global user or UI callback. */
+    public boolean activateForCoop(Hero owner){
+        if(owner==null||owner.sprite!=null||!Actor.isCurrentActor(owner)||!coopActivateAllowed(owner)
+                ||!storeMomentaryForesight(owner))return false;
+        Talent.onArtifactUsed(owner);
+        owner.spendFixedActionTime(0);
+        return true;
+    }
+
 	private boolean canActivate(Hero hero) {
 		if (charge < momentaryForesightChargeCost(level()) || !isEquipped(hero) || cursed
 				|| hero.buff(MagicImmune.class) != null) {
@@ -130,8 +155,16 @@ public class PrecognitiveEye extends Artifact {
 		return new EyeRecharge();
 	}
 
+    private transient Bundle coopPassiveState;
+
 	@Override
 	public void activate(Char ch) {
+        if(coopPassiveState!=null){
+            passiveBuff=passiveBuff();
+            if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore eye passive");
+            passiveBuff.restoreFromBundle(coopPassiveState);coopPassiveState=null;
+            return;
+        }
 		super.activate(ch);
 		PrecognitiveHeat legacyHeat = ch.buff(PrecognitiveHeat.class);
 		if (legacyHeat != null) legacyHeat.detach();
@@ -148,6 +181,8 @@ public class PrecognitiveEye extends Artifact {
 
 	@Override
 	public void charge(Hero target, float amount) {
+        CoopParty party=CoopParty.active();
+        if(party!=null&&(target==null||party.ownerOf(this)!=target||!isEquipped(target)||target.belongings.lostInventory()))return;
 		if (!canCharge(target)) return;
 		gainCharge(artifactRechargePerTurn() * amount);
 	}
@@ -240,7 +275,13 @@ public class PrecognitiveEye extends Artifact {
 
 	private static PrecognitiveEye equippedEye(Char attacker, Char defender) {
 		if (!isEnemyAttackOnHero(attacker, defender)) return null;
-		PrecognitiveEye eye = ((Hero) defender).belongings.getItem(PrecognitiveEye.class);
+        Hero owner=(Hero)defender;
+        if(CoopParty.active()!=null&&CoopParty.active().contains(owner)){
+            if(owner.belongings.artifact() instanceof PrecognitiveEye)return (PrecognitiveEye)owner.belongings.artifact();
+            if(owner.belongings.misc() instanceof PrecognitiveEye)return (PrecognitiveEye)owner.belongings.misc();
+            return null;
+        }
+		PrecognitiveEye eye = owner.belongings.getItem(PrecognitiveEye.class);
 		return eye != null && eye.isEquipped((Hero) defender) ? eye : null;
 	}
 
@@ -283,9 +324,16 @@ public class PrecognitiveEye extends Artifact {
 		@Override public void restoreFromBundle(Bundle bundle) { super.restoreFromBundle(bundle); uses = bundle.getInt(USES); }
 	}
 
+    @Override public void storeInBundle(Bundle bundle){
+        super.storeInBundle(bundle);
+        if(CoopParty.active()!=null&&passiveBuff!=null){
+            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
+        }
+    }
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
+        coopPassiveState=bundle.contains("coop_passive")?bundle.getBundle("coop_passive"):null;
 		if (level() > levelCap) level(levelCap);
 		if (level() >= levelCap) exp = 0;
 	}
@@ -293,7 +341,7 @@ public class PrecognitiveEye extends Artifact {
 	private class EyeRecharge extends ArtifactBuff {
 		@Override public boolean act() {
 			spend(TICK);
-			if (canCharge((Hero) target) && Regeneration.regenOn()) {
+			if (canCharge((Hero) target) && Regeneration.regenOn((Hero)target)) {
 				gainCharge(naturalChargePerTurn(level()) * RingOfEnergy.continuousArtifactChargeMultiplier(target));
 			}
 			return true;

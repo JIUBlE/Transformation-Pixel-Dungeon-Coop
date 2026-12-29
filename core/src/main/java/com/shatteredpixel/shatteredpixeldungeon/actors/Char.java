@@ -1097,8 +1097,8 @@ public abstract class Char extends Actor {
 		if (defender instanceof Hero && ((Hero) defender).damageInterrupt){
 			((Hero) defender).interrupt();
 		}
-		if(attacker instanceof  Hero && hero.hasTalent(Talent.SPECIAL_MARK) && defender.buff(InstructionTool.InstructionMark.class)!=null){
-			acuStat*=1.25f+0.25f*hero.pointsInTalent(Talent.SPECIAL_MARK);
+		if(attacker instanceof Hero && ((Hero)attacker).hasTalent(Talent.SPECIAL_MARK) && defender.buff(InstructionTool.InstructionMark.class)!=null){
+			acuStat*=1.25f+0.25f*((Hero)attacker).pointsInTalent(Talent.SPECIAL_MARK);
 		}
 
 		if (MeleeWeapon.isForcedSurpriseAttack(attacker, defender)) {

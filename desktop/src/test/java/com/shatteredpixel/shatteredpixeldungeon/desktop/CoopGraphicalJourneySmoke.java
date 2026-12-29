@@ -243,6 +243,14 @@ public final class CoopGraphicalJourneySmoke {
         boolean holdRetreatLane(int foe,int mate,boolean wounded){
             return wounded&&dist(mate,foe,w)==1&&dist(src,mate,w)==2&&dist(src,foe,w)>1;
         }
+        // Only preserve the opened lane when the front hero is actually
+        // retreating at critical health (or in a boss encounter). The D7
+        // skeleton regression showed the rear walking out and immediately
+        // returning to the only escape cell before the front could move.
+        boolean keepCriticalRetreatLane(int foe,int mate,boolean wounded,boolean bossFloor,boolean critical,int support){
+            return (bossFloor||critical)&&holdRetreatLane(foe,mate,wounded)
+                    &&(support<0||dist(support,mate,w)==1&&dist(support,foe,w)>1);
+        }
         // When health is critical, leaving melee takes precedence over
         // holding formation. Never kite into another personally visible
         // hostile or an active hazard; regroup after survival is secured.
@@ -564,6 +572,12 @@ public final class CoopGraphicalJourneySmoke {
         corridorFrame.get("entities").get(0).get("cell").set((long)escapeCell,null);
         Routes rear=new Routes(corridorFrame,0,Collections.emptySet(),false);
         check(rear.holdRetreatLane(foe,front,true)&&!rear.holdRetreatLane(foe,front,false),"rear holds space two tiles from injured frontline hero");
+        check(rear.keepCriticalRetreatLane(foe,front,true,false,true,-1)
+                &&rear.keepCriticalRetreatLane(foe,front,true,false,true,back)
+                &&!rear.keepCriticalRetreatLane(foe,front,true,false,false,-1)
+                &&!rear.keepCriticalRetreatLane(foe,front,true,false,true,foe),
+                "ordinary critical encounter preserves freed retreat cell but never blocks a real flank");
+        System.out.println("PASS D7 critical ally retreat lane does not oscillate in ordinary combat");
         corridorFrame.get("terrain").get(6*w+5).set((long)Terrain.EMPTY,null);
         corridorFrame.get("terrain").get(6*w+6).set((long)Terrain.EMPTY,null);
         corridorFrame.get("terrain").get(4*w+5).set((long)Terrain.EMPTY,null);
@@ -1408,8 +1422,8 @@ public final class CoopGraphicalJourneySmoke {
                         // Keep the tile freed by the rear seat open; never
                         // reflexively walk back into a critical ally's escape.
                         int support=route.supportStep(cell,other,wounded,f);
-                        if(bossFloor&&route.holdRetreatLane(cell,other,wounded)
-                                &&(support<0||dist(support,other,w)==1&&dist(support,cell,w)>1)){waitTurn(s,f);return;}
+                        if(route.keepCriticalRetreatLane(cell,other,wounded,bossFloor,
+                                mate.getInt("hp")*2<mate.getInt("maxHp"),support)){waitTurn(s,f);return;}
                         if(support>=0&&support!=pos){move(s,f,support);return;}
                     }
                     if(destination>=6&&!bossFloor&&!mateLost&&"ACTIVE".equals(mate.getString("life"))){

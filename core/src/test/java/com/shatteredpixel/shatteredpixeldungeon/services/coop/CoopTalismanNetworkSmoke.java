@@ -6,6 +6,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.CoopTalismanSmoke;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -103,6 +104,78 @@ public final class CoopTalismanNetworkSmoke {
             server.close();authority.join(5000);
             if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
             check(!authority.isAlive(),"authority stopped");
+        }
+    }
+
+    /** Real two-client private eye action and zero-time receipt/reconnect. */
+    public static final class EyeNetworkSmoke {
+        private static JsonValue eye(Remote r){
+            for(JsonValue i:r.f().get("inventory"))if("PrecognitiveEye".equals(i.getString("knownType","")))return i;
+            throw new AssertionError("missing private eye");
+        }
+        private static void equipEye(Remote a,Remote b,int slot,int nativeSlot)throws Exception{
+            due(a,b,slot);Remote d=slot==0?a:b;
+            int id=player(d.f(),slot).getInt("id");long rev=d.f().getLong("revision");
+            d.client.submit(Kind.EQUIP_ITEM,eye(d).getInt("handle"),nativeSlot);
+            await(()->d.event(id,"EQUIP_ITEM",rev)!=null,a,b);await(()->stable(a,b),a,b);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-eye-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        for(Mob m:run.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+                        for(int i=0;i<2;i++){
+                            PrecognitiveEye eye=CoopTalismanSmoke.EyeSmoke.eye(i==slot?1:0);
+                            check(eye.collect(run.party.heroes()[i].belongings.backpack),"real eye fixture");
+                        }
+                        server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"eye-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;
+                due(a,b,slot);
+                int actor=player(d.f(),slot).getInt("id");
+                check(eye(d).getInt("eyeCharge")==100&&eye(d).getInt("eyeDodges")==-1&&!eye(d).getBoolean("eyeActivateAllowed"),
+                        "unequipped private quote");
+                equipEye(a,b,slot,6);equipEye(a,b,1-slot,5);due(a,b,slot);
+                check(eye(d).getInt("eyeCapacity")==2&&eye(o).getInt("eyeCapacity")==1
+                        &&eye(d).getBoolean("eyeActivateAllowed")&&eye(o).getBoolean("eyeActivateAllowed"),"independent capacity");
+                int id=eye(d).getInt("handle");
+                long bad=d.client.submit(Kind.ACTIVATE_EYE,eye(o).getInt("handle"),0);await(()->d.rejected(bad),a,b);
+                long rev=d.f().getLong("revision");float time=d.f().getFloat("time");
+                long seq=d.client.submit(Kind.ACTIVATE_EYE,id,0);
+                await(()->d.event(actor,"ACTIVATE_EYE",rev)!=null&&o.event(actor,"ACTIVATE_EYE",rev)!=null,a,b);
+                JsonValue own=d.event(actor,"ACTIVATE_EYE",rev),other=o.event(actor,"ACTIVATE_EYE",rev);
+                check(own.getLong("actionId")==other.getLong("actionId")&&own.getLong("inputSequence")==seq
+                        &&other.getLong("inputSequence")==-1&&own.getInt("targetId")==-1&&other.getInt("targetId")==-1
+                        &&own.getInt("targetCell")==-1&&other.getInt("targetCell")==-1,"shared redacted receipt");
+                check(d.f().getFloat("time")==time&&o.f().getFloat("time")==time&&eye(d).getInt("eyeCharge")==80
+                        &&eye(d).getInt("eyeDodges")==1&&eye(o).getInt("eyeCharge")==100&&eye(o).getInt("eyeDodges")==0,"zero-time independent charges");
+                due(a,b,slot);
+                long stale=d.client.submit(Kind.ACTIVATE_EYE,id,0);await(()->d.rejected(stale),a,b);
+                long rev2=d.f().getLong("revision");d.client.submit(Kind.ACTIVATE_EYE,eye(d).getInt("handle"),0);
+                await(()->d.event(actor,"ACTIVATE_EYE",rev2)!=null&&o.event(actor,"ACTIVATE_EYE",rev2)!=null,a,b);
+                check(eye(d).getInt("eyeCharge")==60&&eye(d).getInt("eyeDodges")==2&&!eye(d).getBoolean("eyeActivateAllowed"),"capacity saturates");
+                due(a,b,slot);long full=d.client.submit(Kind.ACTIVATE_EYE,eye(d).getInt("handle"),0);await(()->d.rejected(full),a,b);
+                d.close();await(()->o.f().getBoolean("paused"),o);
+                try(Remote rejoin=new Remote(server.port(),slot,slot==0?t0:t1)){
+                    await(()->stable(o,rejoin),o,rejoin);
+                    check(eye(rejoin).getInt("eyeCharge")==60&&eye(rejoin).getInt("eyeDodges")==2
+                            &&eye(o).getInt("eyeCharge")==100&&eye(o).getInt("eyeDodges")==0
+                            &&rejoin.event(actor,"ACTIVATE_EYE",-1)==null,"private stored dodge reconnect without incremental action replay");
+                }
+                System.out.println("PASS dual TCP eye private charge/capacity, shared zero-time receipt, forged/stale rejection, reconnect seat="+slot);
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
         }
     }
 }

@@ -36,6 +36,7 @@ def main():
     parser.add_argument("--classpath",type=Path,required=True)
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument("--journey",action="store_true",help="Play real D1 to D2 using only the graphical projections")
+    mode.add_argument("--eye-fixture",action="store_true",help="Equip and activate native eyes and inspect personal dodge HUD")
     mode.add_argument("--brawler-fixture",action="store_true",help="Equip and toggle original Force rings on both real graphical clients")
     mode.add_argument("--buff-fixture",action="store_true",help="Inspect explicitly attached native buffs on two real D1 clients")
     mode.add_argument("--follow-fixture",nargs="?",const="detour",choices=["detour","blocked"],help="Test explicit follow around a disclosed wall or refusal of an unknown path on two real D1 clients")
@@ -95,7 +96,7 @@ def main():
                 log=root/(name+".log")
                 handle=log.open("wb");handles.append(handle);logs.append(log)
                 return subprocess.Popen(command,cwd=cwd,env=child_env,stdout=handle,stderr=subprocess.STDOUT)
-            fixture_class=("CoopGraphicalBrawlerSmoke" if args.brawler_fixture else "CoopGraphicalBuffSmoke" if args.buff_fixture else "CoopGraphicalRescueSmoke" if args.rescue_fixture else "CoopGraphicalFollowSmoke" if args.follow_fixture else None)
+            fixture_class=("CoopGraphicalBrawlerSmoke$EyeGraphicalSmoke" if args.eye_fixture else "CoopGraphicalBrawlerSmoke" if args.brawler_fixture else "CoopGraphicalBuffSmoke" if args.buff_fixture else "CoopGraphicalRescueSmoke" if args.rescue_fixture else "CoopGraphicalFollowSmoke" if args.follow_fixture else None)
             fixture_args=([args.rescue_fixture[-1],"no-potion" if args.rescue_fixture.startswith("no-potion") else "rescue"] if args.rescue_fixture else [args.follow_fixture] if args.follow_fixture else [])
             authority_command=([java,"-cp",classpath,"com.shatteredpixel.shatteredpixeldungeon.desktop."+fixture_class,"authority",str(root/"room")]+fixture_args
                 if fixture_class else [java]+(["-Dtpd.coop.traceDamage=true"] if args.journey else [])+["-cp","lib/*","com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer",

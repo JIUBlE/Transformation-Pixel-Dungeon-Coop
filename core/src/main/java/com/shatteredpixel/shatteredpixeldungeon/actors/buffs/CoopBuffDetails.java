@@ -31,7 +31,7 @@ public final class CoopBuffDetails {
             Hunger.class,Burning.class,Poison.class,Ooze.class,Corrosion.class,Bleeding.class,
             Barrier.class,Healing.class,Barkskin.class,AdrenalineSurge.class,
             ArtifactRecharge.class,Berserk.class,PrismaticGuard.class,
-            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight.Foresight.class,CloakOfShadows.cloakStealth.class,TimekeepersHourglass.timeFreeze.class,TimekeepersHourglass.timeStasis.class));
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight.Foresight.class,com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye.MomentaryForesight.class,CloakOfShadows.cloakStealth.class,TimekeepersHourglass.timeFreeze.class,TimekeepersHourglass.timeStasis.class));
     public static final class Row {
         public final int icon;
         public final String name, description, type, mode, metric;
@@ -83,6 +83,7 @@ public final class CoopBuffDetails {
         if(c==MagicalSight.class)return new float[]{1,1.67f,1};
         if(c==TimekeepersHourglass.timeStasis.class)return new float[]{.45f,.75f,1f};
         if(c==CloakOfShadows.cloakStealth.class)return new float[]{.6f,.6f,.6f};
+        if(c==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye.MomentaryForesight.class)return new float[]{.3529f,.8941f,.9020f};
         if(c==PrismaticGuard.class)return ((PrismaticGuard)b).isEmpowered()?new float[]{3,3,2}:new float[]{1,1,2};
         return new float[]{1,1,1};
     }

@@ -395,6 +395,15 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue quick=item.get("quickSlot");
             if(quick==null||!quick.isLong()||quick.asLong()< -1||quick.asLong()>=6||quick.asInt()>=0&&!quickSlots.add(quick.asInt()))
                 throw new IllegalArgumentException("owner quickslot projection");
+            JsonValue ec=item.get("eyeCharge"),ed=item.get("eyeDodges"),ep=item.get("eyeCapacity"),ea=item.get("eyeActivateAllowed");
+            if(ec==null||!ec.isLong()||ed==null||!ed.isLong()||ep==null||!ep.isLong()||ea==null||!ea.isBoolean()
+                    ||ec.asLong()< -1||ec.asLong()>100||ed.asLong()< -1||ed.asLong()>6
+                    ||ec.asLong()==-1&&(ed.asLong()!=-1||ep.asLong()!=-1||ea.asBoolean())
+                    ||ec.asLong()>=0&&(!"PrecognitiveEye".equals(item.getString("knownType",""))||!item.getBoolean("curseKnown")
+                    ||ep.asLong()!=1+item.getInt("displayedLevel")||ep.asLong()<1||ep.asLong()>6
+                    ||(ed.asLong()>=0)!=item.getBoolean("equipped"))
+                    ||ea.asBoolean()&&(ec.asLong()<20||ed.asLong()<0||ed.asLong()>=ep.asLong()||item.getBoolean("cursed")))
+                throw new IllegalArgumentException("invalid private precognitive eye projection");
             JsonValue ac=item.get("armbandCharge"),am=item.get("armbandMaxCharge"),as=item.get("armbandStealAllowed");
             if(ac==null||!ac.isLong()||am==null||!am.isLong()||as==null||!as.isBoolean()
                     ||ac.asLong() < -1||ac.asLong()>10

@@ -1188,6 +1188,11 @@ public final class CoopParty implements AutoCloseable {
         }
         if(kind==Kind.HOURGLASS_STASIS)return Dungeon.branch==0&&quantity==0&&CoopEquipment.stasisCandidate(this,h,cell)!=null;
         if(kind==Kind.HOURGLASS_FREEZE)return Dungeon.branch==0&&quantity==0&&CoopEquipment.hourglassCandidate(this,h,cell,false)!=null;
+        if(kind==Kind.ACTIVATE_EYE){
+            Item item=quickSlotItem(h,cell);
+            return Dungeon.branch==0&&quantity==0&&item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye.class
+                    &&((com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye)item).coopActivateAllowed(h);
+        }
         if(kind==Kind.RELEASE_CAPE)return Dungeon.branch==0&&quantity==0&&CoopEquipment.capeCandidate(this,h,cell)!=null;
         if(kind==Kind.PRICK_CHALICE)return Dungeon.branch==0&&quantity==0&&CoopEquipment.prickCandidate(this,h,cell)!=null;
         if(kind==Kind.THROW_MISSILE)return Dungeon.branch==0&&CoopMissiles.canThrow(this,h,cell,quantity);
@@ -1307,6 +1312,13 @@ public final class CoopParty implements AutoCloseable {
             TimekeepersHourglass glass=CoopEquipment.hourglassCandidate(this,h,cell,stop);
             if(glass==null||!(stop?glass.stopForCoop(h):glass.freezeForCoop(h)))return false;
             itemAccess.invalidate(glass);
+            return true;
+        }
+        if(kind==Kind.ACTIVATE_EYE){
+            Item item=quickSlotItem(h,cell);
+            if(item==null||item.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye.class
+                    ||!((com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye)item).activateForCoop(h))return false;
+            itemAccess.invalidate(item);
             return true;
         }
         if(kind==Kind.RELEASE_CAPE){
