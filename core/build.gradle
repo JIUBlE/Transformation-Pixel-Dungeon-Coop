@@ -3104,6 +3104,8 @@ tasks.register('runCoopChampionSmoke') {
                 }
             } finally { room.deleteDir() }
             run('services.coop.CoopDuelistNetworkSmoke$ChampionNetworkSmoke',[seat])
+            run('actors.CoopDuelistSmoke$ChampionSmoke',[seat,'families','unused'])
+            run('services.coop.CoopDuelistNetworkSmoke$FeintNetworkSmoke',[seat,'champion'])
         }
     }
 }

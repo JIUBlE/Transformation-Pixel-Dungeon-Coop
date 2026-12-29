@@ -210,6 +210,7 @@ public final class CoopDuelistNetworkSmoke {
         }
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]);
+            boolean champion=args.length>1&&"champion".equals(args[1]);
             String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);
             AtomicReference<Throwable> failure=new AtomicReference<>();
@@ -217,7 +218,10 @@ public final class CoopDuelistNetworkSmoke {
             Thread authority=new Thread(()->{
                 try{
                     CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-feint-tcp-"),"0.3.2fix1",1006);
-                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.DUELIST,HeroClass.DUELIST)){
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(champion?
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.MasterySmoke.tenguSeed():123456789L,
+                            HeroClass.DUELIST,HeroClass.DUELIST)){
+                        if(champion)com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ChampionSmoke.prepare(r,seat);
                         com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.FeintSmoke.prepare(r,seat);
                         com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.FeintSmoke.geometry(r,seat,false);
                         ready.countDown();server.serve(r);
@@ -231,6 +235,14 @@ public final class CoopDuelistNetworkSmoke {
                     Remote h=seat==0?a:b,p=seat==0?b:a;
                     CoopMissileNetworkSmoke.due(a,b,seat);
                     int actor=player(h.f(),seat).getInt("id"),old=player(h.f(),seat).getInt("cell"),dest=old+1;
+                    if(champion){
+                        long swapRev=h.f().getLong("revision");
+                        h.client.submit(Kind.CHAMPION_SWAP,ChampionNetworkSmoke.gear(h.f(),1).getInt("handle"),ChampionNetworkSmoke.gear(h.f(),2).getInt("handle"));
+                        await(()->h.event(actor,"CHAMPION_SWAP",swapRev)!=null&&p.event(actor,"CHAMPION_SWAP",swapRev)!=null,a,b);
+                        await(()->stable(a,b),a,b);
+                        check(rapier(h).getInt("equippedSlot")==2&&ChampionNetworkSmoke.charge(h.f(),1)==charge(h.f()),
+                                "native Champion counter will use actual secondary Rapier and shared meter");
+                    }
                     check(h.f().getBoolean("crownUnlocked")&&h.f().getInt("armorAbility")==3&&h.f().getBoolean("armorTargeting")
                             &&h.f().getBoolean("armorActionAllowed")&&p.f().getInt("armorAbility")==0,"actual owned native Feint choice exposed");
                     float initial=h.f().getFloat("armorCharge");
@@ -269,6 +281,9 @@ public final class CoopDuelistNetworkSmoke {
                         JsonValue ownFrame=actionFrame(back,hit.getLong("actionId")),peerFrame=actionFrame(p,hit.getLong("actionId"));
                         check(Math.abs(charge(ownFrame)-before-.125f)<.001f&&Math.abs(charge(peerFrame)-peerBefore)<.001f
                                 &&!buff(player(ownFrame,seat),"CounterAbilityTacker"),"exact native weapon cost and refund only owner");
+                        if(champion)check(ChampionNetworkSmoke.charge(ownFrame,1)==ChampionNetworkSmoke.charge(ownFrame,2)
+                                &&"Rapier".equals(ChampionNetworkSmoke.gear(ownFrame,2).getString("knownType")),
+                                "real Feint refund shared by same owner's physical Champion pair");
                         await(()->stable(x,y),x,y);
                         check(CoopMissileNetworkSmoke.enemy(back,victim).getInt("hp")<hp,"actual physical rapier hit");
                         for(int i=0;image(back.f(),seat)!=null;i++){
@@ -288,7 +303,7 @@ public final class CoopDuelistNetworkSmoke {
                 if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
                 check(!authority.isAlive(),"authority stopped");
             }
-            System.out.println("PASS real TCP Feint native crown, owner image reconnect, enemy effects and exact weapon refund/fade seat "+seat);
+            System.out.println("PASS real TCP Feint native crown, owner image reconnect, enemy effects and exact weapon refund/fade seat "+seat+" Champion secondary="+champion);
         }
     }
 
