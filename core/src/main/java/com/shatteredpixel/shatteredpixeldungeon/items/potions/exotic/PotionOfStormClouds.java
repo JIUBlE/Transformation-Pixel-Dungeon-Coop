@@ -51,12 +51,15 @@ public class PotionOfStormClouds extends ExoticPotion {
 		int centerVolume = 120;
 		for (int i : PathFinder.NEIGHBOURS8){
 			if (!Dungeon.level.solid[cell+i]){
-				GameScene.add( Blob.seed( cell+i, PotionPotency.amount(PotionPotency.drunk(curUser), 120), StormCloud.class ) );
+				GameScene.add(seedStorm(cell+i,PotionPotency.amount(PotionPotency.drunk(curUser),120)));
 			} else {
 				centerVolume += 120;
 			}
 		}
 		
-		GameScene.add( Blob.seed( cell, PotionPotency.amount(PotionPotency.drunk(curUser), centerVolume), StormCloud.class ) );
+		GameScene.add(seedStorm(cell,PotionPotency.amount(PotionPotency.drunk(curUser),centerVolume)));
 	}
+    private StormCloud seedStorm(int cell,int amount){
+        return coopEffectOwner==null?Blob.seed(cell,amount,StormCloud.class):StormCloud.seedFromCast(cell,amount,coopEffectOwner);
+    }
 }

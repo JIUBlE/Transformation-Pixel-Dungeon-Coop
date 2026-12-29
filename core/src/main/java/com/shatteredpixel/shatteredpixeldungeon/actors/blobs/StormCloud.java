@@ -30,7 +30,11 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 
-public class StormCloud extends Blob {
+public class StormCloud extends OwnedCloud implements Char.DeathAttribution {
+    public static StormCloud seedFromCast(int cell,int amount,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero caster){
+        return seedOwned(cell,amount,StormCloud.class,caster);
+    }
+    @Override public Char responsibleChar(Char victim){return victim==null||cur==null||victim.pos<0||victim.pos>=cur.length||cur[victim.pos]<=0?null:owner(casterAt(victim.pos));}
 	
 	@Override
 	protected void evolve() {
@@ -54,7 +58,9 @@ public class StormCloud extends Blob {
 					Char ch = Actor.findChar(cell);
 					if (ch != null
 							&& !ch.isImmune(getClass())
-							&& Char.hasProp(ch, Char.Property.FIERY)){
+							&& Char.hasProp(ch, Char.Property.FIERY)
+                            &&(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null
+                            ||!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().blocksFriendlyEffect(owner(casterAt(cell)),ch))){
 						ch.damage(1 + Dungeon.scalingDepth()/5, this, DamageTag.PHYSICAL, DamageTag.WATER);
 					}
 				}

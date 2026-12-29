@@ -623,7 +623,8 @@ public final class CoopWorldJournal {
                     blob instanceof com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel.PylonEnergy?2048:
                     blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity?1048576:
                     blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ConfusionGas?2097152:
-                    blob instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey.KeyWall?1<<28:0;
+                    blob instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey.KeyWall?1<<28:
+                    blob instanceof SmokeScreen?1<<29:blob instanceof StormCloud?1<<30:0;
             if(bit==0||blob.volume<=0||blob.cur==null)continue;
             for(int cell=0;cell<masks.length&&cell<blob.cur.length;cell++)
                 if(fov[cell]&&blob.cur[cell]>0)masks[cell]|=bit;

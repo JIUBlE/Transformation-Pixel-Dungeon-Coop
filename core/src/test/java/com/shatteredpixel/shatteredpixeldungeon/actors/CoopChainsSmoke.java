@@ -645,6 +645,123 @@ public final class CoopChainsSmoke {
         }
     }
 
+    public static final class ExoticThrowSmoke {
+        private static final Class<? extends com.shatteredpixel.shatteredpixeldungeon.items.Item> SNAP=com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfSnapFreeze.class,
+                ACID=com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCorrosiveGas.class,
+                FOG=com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfShroudingFog.class,
+                STORM=com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfStormClouds.class;
+        public static int fixture(CoopGeneratedRun r,int slot,boolean craft){
+            int c=AlchemySmoke.fixture(r,slot),w=r.floor.width();
+            r.floor.cleanWalls();r.party.refreshVision();
+            Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+            if(craft){
+                Dungeon.energy=32;
+                AlchemySmoke.put(a,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost(),2);
+                AlchemySmoke.put(a,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfToxicGas(),1);
+                AlchemySmoke.put(a,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfInvisibility(),1);
+                AlchemySmoke.put(a,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation(),1);
+                CoopPotionEconomySmoke.convert(r,a,com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost.class,SNAP);
+                CoopPotionEconomySmoke.convert(r,a,com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost.class,SNAP);
+                CoopPotionEconomySmoke.convert(r,a,com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfToxicGas.class,ACID);
+                CoopPotionEconomySmoke.convert(r,a,com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfInvisibility.class,FOG);
+                CoopPotionEconomySmoke.convert(r,a,com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation.class,STORM);
+            }else{
+                AlchemySmoke.put(a,new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfSnapFreeze(),2);
+                AlchemySmoke.put(a,new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCorrosiveGas(),1);
+                AlchemySmoke.put(a,new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfShroudingFog(),1);
+                AlchemySmoke.put(a,new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfStormClouds(),1);
+            }
+            Level.set(c,Terrain.EMPTY);a.pos=c-2;b.pos=c+w;
+            a.HT=a.HP=b.HT=b.HP=100;
+            Rat enemy=new Rat();enemy.pos=c-w;enemy.HT=enemy.HP=150;enemy.state=enemy.PASSIVE;
+            enemy.addProperties(Char.Property.FIERY);
+            r.floor.mobs.add(enemy);Actor.addDelayed(enemy,100f);r.floor.cleanWalls();r.party.refreshVision();
+            return c;
+        }
+        private static void throwAt(CoopGeneratedRun r,Hero a,Class<? extends com.shatteredpixel.shatteredpixeldungeon.items.Item> type,int cell,boolean valid){
+            CoopEquipmentSmoke.act(r,a,Kind.THROW_POTION,handle(r,a,a.belongings.getItem(type)),cell,valid);
+        }
+        private static void waitTurn(CoopGeneratedRun r,Hero h){CoopEquipmentSmoke.act(r,h,Kind.WAIT,-1,0,true);}
+        private static boolean hasHazard(CoopGeneratedRun r,int viewer,int cell,int bit){
+            int[] hz=r.driver.journal().snapshot(viewer).hazards();
+            for(int i=0;i<hz.length;i+=2)if(hz[i]==cell&&(hz[i+1]&bit)!=0)return true;
+            return false;
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-exotic-throw-"),"0.3.2fix1",1006);
+            if(args[1].equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                    int c=b.pos-r.floor.width();
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas acid=
+                        (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas.class);
+                    check(acid!=null&&acid.provenCaster()==a&&!r.party.friendlyFire(),"restored actual acid source");
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    waitTurn(r,a);check(b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion.class)==null,"restored FF off");
+                    FriendlyFireSmoke.vote(r,slot,Kind.FRIENDLY_FIRE_ON);FriendlyFireSmoke.vote(r,1-slot,Kind.FRIENDLY_FIRE_ON);
+                    for(int i=0;i<4&&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion.class)==null;i++)waitTurn(r,a);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion status=b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion.class);
+                    check(status!=null&&status.responsibleChar(b)==a,"native acid applies after consent");
+                    FriendlyFireSmoke.vote(r,1-slot,Kind.FRIENDLY_FIRE_OFF);
+                    check(status.nextTurnDamage().length==0,"no predicted teammate damage after opt-out");
+                    int bh=b.HP;waitTurn(r,a);waitTurn(r,b);check(b.HP==bh&&status.nextTurnDamage().length==0,"no teammate tick after opt-out");
+                    acid.fullyClear();Buff.detach(b,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion.class);
+                    Rat enemy=(Rat)Actor.findChar(c-r.floor.width());
+                    check(enemy!=null,"original hostile remains");
+                    // Separate native fiery target for the storm; the test-only
+                    // Rat property is not a persisted species property.
+                    int fieryCell=enemy.pos;enemy.destroyWithoutRewards();
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FireElemental fiery=
+                            new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FireElemental();
+                    fiery.pos=fieryCell;fiery.HT=fiery.HP=100;fiery.state=fiery.PASSIVE;
+                    r.floor.mobs.add(fiery);Actor.addDelayed(fiery,100f);r.party.refreshVision();
+                    throwAt(r,a,FOG,b.pos,true);
+                    check(hasHazard(r,slot,b.pos,CoopNativeProtocol.SMOKE_SCREEN)&&hasHazard(r,1-slot,b.pos,CoopNativeProtocol.SMOKE_SCREEN),"supportive native fog, both views");
+                    // Actual native trap on a disclosed legal target. Storm must not press it.
+                    com.shatteredpixel.shatteredpixeldungeon.levels.traps.AlarmTrap trap=new com.shatteredpixel.shatteredpixeldungeon.levels.traps.AlarmTrap();
+                    Level.set(c,Terrain.TRAP);r.floor.setTrap(trap,c);trap.reveal();
+                    int eh=fiery.HP;
+                    throwAt(r,a,STORM,c,true);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud storm=
+                        (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud.class);
+                    check(storm!=null&&storm.provenOwnerAt(c)==a&&hasHazard(r,slot,c,CoopNativeProtocol.STORM_CLOUD),"owned native storm and visible extent");
+                    for(int i=0;i<4&&(!r.floor.water[c]||fiery.HP==eh);i++)waitTurn(r,a);
+                    check(r.floor.water[c]&&r.floor.traps.get(c)==null&&fiery.HP<eh,"native flooded/disarmed trap and damaged fiery foe");
+                    System.out.println("PASS restored acid opt-in and opt-out, supportive fog, native owned storm, trap disarm and fiery damage seat="+slot);
+                }return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                int c=fixture(r,slot,true);
+                Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                Rat enemy=(Rat)Actor.findChar(c-r.floor.width());
+                CoopEquipmentSmoke.act(r,a,Kind.DRINK_POTION,handle(r,a,a.belongings.getItem(SNAP)),0,false);
+                throwAt(r,a,SNAP,b.pos,false);throwAt(r,a,SNAP,c,true);
+                check(enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class)!=null
+                        &&enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class)!=null
+                        &&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class)==null
+                        &&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class)==null,"actual snap freeze hostile only with FF off");
+                FriendlyFireSmoke.vote(r,slot,Kind.FRIENDLY_FIRE_ON);FriendlyFireSmoke.vote(r,1-slot,Kind.FRIENDLY_FIRE_ON);
+                throwAt(r,a,SNAP,b.pos,true);
+                check(b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class)!=null
+                        &&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class)!=null,"consented native snap freeze");
+                FriendlyFireSmoke.vote(r,1-slot,Kind.FRIENDLY_FIRE_OFF);
+                // Isolate the next independent status test; not a production effect.
+                Buff.detach(b,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class);
+                Buff.detach(b,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class);
+                Buff.detach(enemy,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class);
+                Buff.detach(enemy,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class);
+                throwAt(r,a,ACID,c,true);
+                for(int i=0;i<4&&enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion.class)==null;i++)waitTurn(r,a);
+                check(enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion.class)!=null
+                        &&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion.class)==null,"native house acid hostile only with FF off");
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+                System.out.println("PASS actual exotic crafting, native snap both FF modes and corrosive gas default protection seat="+slot);
+            }
+        }
+    }
+
     public static final class MoreBrewSmoke {
         public static int fixture(CoopGeneratedRun r,int slot){
             CoopTransitionSmoke.clearThreats(r);

@@ -525,6 +525,53 @@ public final class CoopChainsNetworkSmoke {
         }
     }
 
+    public static final class ExoticThrowNetworkSmoke {
+        private static JsonValue item(Remote r,String type){return AlchemyNetworkSmoke.find(r,type);}
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-exotic-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        CoopChainsSmoke.ExoticThrowSmoke.fixture(run,slot,false);server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"exotic-throw-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;
+                due(a,b,slot);
+                int mate=player(o.f(),1-slot).getInt("cell"),center=mate-d.f().getInt("width");
+                String[] types={"PotionOfSnapFreeze","PotionOfCorrosiveGas","PotionOfShroudingFog","PotionOfStormClouds"};
+                for(String type:types)check(item(d,type)!=null&&item(d,type).getBoolean("throwPotionAllowed")&&!item(d,type).getBoolean("drinkAllowed")&&item(o,type)==null,"known owner throw-only flags "+type);
+                int id=item(d,types[0]).getInt("handle");
+                long invalid=d.client.submit(Kind.THROW_POTION,id,mate);await(()->d.rejected(invalid),a,b);
+                long drink=d.client.submit(Kind.DRINK_POTION,id,0);await(()->d.rejected(drink),a,b);
+                BeaconNetworkSmoke.action(a,b,slot,Kind.THROW_POTION,id,center);
+                check(item(d,types[0]).getInt("quantity")==1,"one snap unit consumed");
+                BeaconNetworkSmoke.action(a,b,slot,Kind.THROW_POTION,item(d,types[1]).getInt("handle"),center);
+                check(BrewNetworkSmoke.hazard(d,center,1)&&BrewNetworkSmoke.hazard(o,center,1),"native acid visible to both");
+                BeaconNetworkSmoke.action(a,b,slot,Kind.THROW_POTION,item(d,types[2]).getInt("handle"),mate);
+                check(BrewNetworkSmoke.hazard(d,mate,CoopNativeProtocol.SMOKE_SCREEN)&&BrewNetworkSmoke.hazard(o,mate,CoopNativeProtocol.SMOKE_SCREEN),"friendly fog and both projections");
+                BeaconNetworkSmoke.action(a,b,slot,Kind.THROW_POTION,item(d,types[3]).getInt("handle"),mate);
+                check(BrewNetworkSmoke.hazard(d,mate,CoopNativeProtocol.STORM_CLOUD)&&BrewNetworkSmoke.hazard(o,mate,CoopNativeProtocol.STORM_CLOUD),"friendly owned storm both projections");
+                o.close();await(()->d.f().getBoolean("paused"),d);
+                try(Remote back=new Remote(server.port(),1-slot,slot==0?t1:t0)){
+                    await(()->stable(d,back),d,back);
+                    check(BrewNetworkSmoke.hazard(back,mate,CoopNativeProtocol.SMOKE_SCREEN)&&BrewNetworkSmoke.hazard(back,mate,CoopNativeProtocol.STORM_CLOUD),"rejoin full cloud extent");
+                }
+                System.out.println("PASS actual dual TCP known exotic throw-only flags, friendly denial/support, acid, fog/storm extent and reconnect seat="+slot);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
     public static final class BrewNetworkSmoke {
         private static JsonValue item(Remote r,String type){return AlchemyNetworkSmoke.find(r,type);}
         private static boolean hazard(Remote r,int cell,int bit){

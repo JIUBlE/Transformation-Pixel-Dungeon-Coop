@@ -56,7 +56,7 @@ public final class CoopPotionEconomySmoke {
             p.identify(false);check(p.collect(h.belongings.backpack),"identified material");
         }
     }
-    private static Item convert(CoopGeneratedRun r,Hero h,Class<? extends Item> base,Class<? extends Item> result){
+    static Item convert(CoopGeneratedRun r,Hero h,Class<? extends Item> base,Class<? extends Item> result){
         Item in=h.belongings.getItem(base);int balance=Dungeon.energy;
         CoopEquipmentSmoke.act(r,h,Kind.ALCHEMY_CRAFT,handle(r,h,in),1,true);
         Item out=h.belongings.getItem(result);

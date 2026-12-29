@@ -50,6 +50,10 @@ public class CorrosiveGas extends Blob {
 	private boolean nonHeroSource;
 	// Strength and talent rules predate provenance; gas can have multiple seeders.
 	private int provenCasterId;
+    public Char provenCaster(){
+        Actor a=provenCasterId<=0?null:Actor.findById(provenCasterId);
+        return a instanceof Char?(Char)a:null;
+    }
 
 	/** Keep attribution only while all current gas is from the same proven caster. */
 	public static CorrosiveGas seedFromCast(int cell, int amount, Char caster) {
@@ -85,7 +89,10 @@ public class CorrosiveGas extends Blob {
 				for (int j = area.top; j < area.bottom; j++){
 					cell = i + j*Dungeon.level.width();
 					if (cur[cell] > 0 && (ch = Actor.findChar( cell )) != null) {
-						if (!ch.isImmune(this.getClass())){
+						com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+                        Char actualCaster=provenCaster();
+                        if (!ch.isImmune(this.getClass())&&(party==null||!party.blocksFriendlyEffect(actualCaster,ch))){
+                            if(party!=null)party.noteFriendlyAction(actualCaster,ch);
 							Buff.affect(ch, Corrosion.class).set(2f, strength, source,
 									casterId, nonHeroSource, provenCasterId);
 							Hero talentOwner=hero;

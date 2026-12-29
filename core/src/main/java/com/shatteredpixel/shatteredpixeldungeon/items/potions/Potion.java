@@ -363,7 +363,9 @@ public class Potion extends Item {
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.InfernalBrew.class
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.ShockingBrew.class
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.CausticBrew.class
-                ||getClass()==AquaBrew.class||isKnown()&&getClass()==PotionOfCleansing.class);
+                ||getClass()==AquaBrew.class||isKnown()&&(getClass()==PotionOfCleansing.class
+                    ||getClass()==PotionOfCorrosiveGas.class||getClass()==PotionOfSnapFreeze.class
+                    ||getClass()==PotionOfShroudingFog.class||getClass()==PotionOfStormClouds.class));
     }
     // Only explicitly committed cooperative actions can supply blob provenance.
     protected static Hero coopEffectOwner;
@@ -393,14 +395,14 @@ public class Potion extends Item {
                 ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
                 ||!floor.insideMap(cell)||owner.fieldOfView==null||!owner.fieldOfView[cell]
                 ||floor.pit[cell]||floor.map[cell]==Terrain.WELL||floor.plants.get(cell)!=null
-                ||(floor.traps.get(cell)!=null&&floor.traps.get(cell).active))return false;
+                ||(floor.traps.get(cell)!=null&&floor.traps.get(cell).active&&!(isKnown()&&getClass()==PotionOfStormClouds.class)))return false;
         // A visible EternalFire wall stops the original projectile on
         // its near side. Accept that native impact only when it is visible,
         // adjacent to the wall, and otherwise a normal legal target.
         int impact=coopPotionImpact(owner,cell);
         if(impact<0||!floor.insideMap(impact)||!owner.fieldOfView[impact]
                 ||floor.pit[impact]||floor.map[impact]==Terrain.WELL||floor.plants.get(impact)!=null
-                ||(floor.traps.get(impact)!=null&&floor.traps.get(impact).active))return false;
+                ||(floor.traps.get(impact)!=null&&floor.traps.get(impact).active&&!(isKnown()&&getClass()==PotionOfStormClouds.class)))return false;
         Char victim=Actor.findChar(impact);
         if(victim!=null){
             if(!victim.isAlive()||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(victim))return false;
@@ -408,10 +410,12 @@ public class Potion extends Item {
                 if(party.incapacitated((Hero)victim))return false;
                 boolean safe=safeCoopSplash()&&(victim.buff(Burning.class)!=null||victim.buff(Ooze.class)!=null);
                 boolean advanced=!regularCoopPotion()&&(victim==owner||party.friendlyTarget(owner,victim));
-                if(!safe&&!advanced&&!(isKnown()&&getClass()==PotionOfCleansing.class))return false;
+                boolean supportive=isKnown()&&(getClass()==PotionOfCleansing.class||getClass()==PotionOfShroudingFog.class||getClass()==PotionOfStormClouds.class);
+                if(!safe&&!advanced&&!supportive)return false;
             }else if(!Actor.isHostile(owner,victim)||victim.invisible!=0)return false;
         }
-        return victim!=null||floor.passable[impact];
+        return victim!=null||floor.passable[impact]||isKnown()&&getClass()==PotionOfStormClouds.class
+                &&!floor.solid[impact]&&floor.traps.get(impact)!=null;
     }
 
     private int coopPotionImpact(Hero owner,int target){

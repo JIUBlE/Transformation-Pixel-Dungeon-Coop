@@ -10,13 +10,15 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=51;
+    public static final int VERSION=52;
     public static final int ETERNAL_FIRE_WALL=1<<26, ETERNAL_FIRE_HEAT=1<<27;
     public static final int KEY_WALL=1<<28;
-    public static final int HAZARD_MASK=(1<<29)-1;
+    public static final int SMOKE_SCREEN=1<<29, STORM_CLOUD=1<<30;
+    public static final int HAZARD_MASK=Integer.MAX_VALUE;
     // The selected Huntress plant is a tactical objective, not a damaging
-    // cell. All other disclosed hazard flags prevent unattended movement.
-    public static final int AUTO_PATH_CAUTION_MASK=HAZARD_MASK&~(1<<15);
+    // cell. Supportive fog and water are also display-only for auto-pathing;
+    // other disclosed hazard flags prevent unattended movement.
+    public static final int AUTO_PATH_CAUTION_MASK=HAZARD_MASK&~((1<<15)|SMOKE_SCREEN|STORM_CLOUD);
     public static final int MAX_REQUEST=8192;
     public static final int MAX_FRAME=CoopWireClient.MAX_NATIVE_FRAME;
     private CoopNativeProtocol(){}

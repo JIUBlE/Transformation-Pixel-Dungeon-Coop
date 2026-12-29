@@ -51,10 +51,11 @@ public class PotionOfSnapFreeze extends ExoticPotion {
 		for (int offset : PathFinder.NEIGHBOURS9){
 			if (!Dungeon.level.solid[cell+offset]) {
 				
-				Freezing.affect( cell + offset );
+				Freezing.affect(cell+offset,coopEffectOwner);
 				
 				Char ch = Actor.findChar( cell + offset);
-				if (ch != null){
+				if (ch != null&&(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null
+                        ||!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().blocksFriendlyEffect(coopEffectOwner,ch))){
 					Buff.affect(ch, Roots.class, Roots.DURATION*2f);
 				}
 				

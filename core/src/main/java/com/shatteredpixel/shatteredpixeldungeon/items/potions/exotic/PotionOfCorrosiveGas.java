@@ -51,12 +51,16 @@ public class PotionOfCorrosiveGas extends ExoticPotion {
 		int centerVolume = 25;
 		for (int i : PathFinder.NEIGHBOURS8){
 			if (!Dungeon.level.solid[cell+i]){
-				GameScene.add( Blob.seed( cell+i, PotionPotency.amount(PotionPotency.drunk(curUser), 25), CorrosiveGas.class ).setStrength( 2 + Dungeon.scalingDepth()/5));
+				GameScene.add(seedGas(cell+i,PotionPotency.amount(PotionPotency.drunk(curUser),25)));
 			} else {
 				centerVolume += 25;
 			}
 		}
 
-		GameScene.add( Blob.seed( cell, PotionPotency.amount(PotionPotency.drunk(curUser), centerVolume), CorrosiveGas.class ).setStrength( 2 + Dungeon.scalingDepth()/5));
+		GameScene.add(seedGas(cell,PotionPotency.amount(PotionPotency.drunk(curUser),centerVolume)));
 	}
+    private CorrosiveGas seedGas(int cell,int amount){
+        return (coopEffectOwner==null?Blob.seed(cell,amount,CorrosiveGas.class)
+                :CorrosiveGas.seedFromCast(cell,amount,coopEffectOwner)).setStrength(2+Dungeon.scalingDepth()/5);
+    }
 }

@@ -135,11 +135,15 @@ public class Freezing extends Blob {
 	}
 	
 	//legacy functionality from before this was a proper blob. Returns true if this cell is visible
-	public static boolean affect( int cell ) {
+	public static boolean affect( int cell ) {return affect(cell,null);}
+
+    public static boolean affect(int cell,Hero caster){
 		BlacksmithWebAnchor.clearAt(cell);
 		
 		Char ch = Actor.findChar( cell );
-		if (ch != null) {
+        CoopParty party=CoopParty.active();
+		if (ch != null&&(party==null||!party.blocksFriendlyEffect(caster,ch))) {
+            if(party!=null)party.noteFriendlyAction(caster,ch);
 			if (Dungeon.level.water[ch.pos]){
 				Buff.prolong(ch, Frost.class, Frost.DURATION * 3);
 			} else {

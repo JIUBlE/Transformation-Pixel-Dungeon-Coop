@@ -144,10 +144,15 @@ public class Corrosion extends Buff implements Hero.Doom, Buff.TotalDamage, Char
 		return Messages.get(this, "desc", dispTurns(left), (int)damage);
 	}
 
+    private boolean protectedTeammate(){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        return party!=null&&party.blocksFriendlyEffect(responsibleChar(target),target);
+    }
+
 	@Override
 	public boolean act() {
 		if (target.isAlive()) {
-			target.damage((int)damage, this, DamageTag.PHYSICAL, DamageTag.CORROSION);
+			if(!protectedTeammate())target.damage((int)damage, this, DamageTag.PHYSICAL, DamageTag.CORROSION);
 			if (damage < (Dungeon.scalingDepth()/2)+2) {
 				damage++;
 			} else {
@@ -179,7 +184,7 @@ public class Corrosion extends Buff implements Hero.Doom, Buff.TotalDamage, Char
 
 	@Override
 	public Buff.DamageEvent[] nextTurnDamage() {
-		if (target == null || !target.isAlive() || left <= 0 || damage <= 0) {
+		if (target == null || !target.isAlive() || left <= 0 || damage <= 0 || protectedTeammate()) {
 			return new Buff.DamageEvent[0];
 		}
 		return new Buff.DamageEvent[]{new Buff.DamageEvent(
