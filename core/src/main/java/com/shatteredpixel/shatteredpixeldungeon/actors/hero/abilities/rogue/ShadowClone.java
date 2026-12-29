@@ -347,7 +347,12 @@ public class ShadowClone extends ArmorAbility {
             if(party!=null&&coopOwnerId>0)for(Hero h:party.heroes())if(h.id()==coopOwnerId)return h;
             return null;
         }
-        @Override protected Hero directorHero(){return CoopParty.active()==null?Dungeon.hero:(Hero)summonOwner();}
+        @Override protected Hero directorHero(){
+            // Bundles attach native buffs before the room and its companion
+            // actor registry exist. A tagged cooperative clone must not fall
+            // back to the process-primary hero's probabilistic glyph immunity.
+            return CoopParty.active()==null?(coopOwnerId<0?Dungeon.hero:null):(Hero)summonOwner();
+        }
         @Override protected boolean hasPrivateDirectorVision(){return true;}
         private void checkCopiedGear(Hero owner){
             if(CoopParty.active()!=null&&owner!=null&&!audited(owner))
@@ -587,9 +592,9 @@ public class ShadowClone extends ArmorAbility {
 
 		@Override
 		public void restoreFromBundle(Bundle bundle) {
+            coopOwnerId=bundle.contains("coop_owner")?bundle.getInt("coop_owner"):-1;
 			super.restoreFromBundle(bundle);
 			defenseSkill = bundle.getInt(DEF_SKILL);
-            coopOwnerId=bundle.contains("coop_owner")?bundle.getInt("coop_owner"):-1;
 		}
 	}
 

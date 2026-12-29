@@ -3148,7 +3148,12 @@ public final class CoopRogueSmoke {
             weapon(r,h,new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing());
             Rat last=target(r,h);strike(r,h,last,Burning.class,false);
             check(last.buff(Burning.class).responsibleChar(last)==h,"actual copied flame has personal proven caster");
+            // Saved active fire on the other clone must not be rerolled with
+            // the process-primary owner's Brimstone during bundle decoding.
+            Burning cloneFire=Buff.affect(ally(h),Burning.class);cloneFire.reignite(ally(h),8f);
+            check(ally(h).buff(Burning.class)==cloneFire&&!ally(h).isImmune(Burning.class),"actual unprotected clone fire");
             Bundle root=r.checkpoint(),v=new Bundle();
+            v.put("cloneFire",cloneFire.id());v.put("cloneFireDeadline",ShadowCloneSmoke.time(cloneFire));
             v.put("ownerClone",ally(h).id());v.put("armorClone",ally(p).id());
             v.put("target",last.id());v.put("burn",last.buff(Burning.class).id());
             root.put("copy_verify",v);
@@ -3163,6 +3168,9 @@ public final class CoopRogueSmoke {
                     check(ally(h).id()==v.getInt("ownerClone")&&ally(p).id()==v.getInt("armorClone")
                             &&h.pointsInTalent(Talent.SHADOW_BLADE)==4&&p.pointsInTalent(Talent.CLONED_ARMOR)==4
                             &&ally(p).isImmune(Burning.class),"fresh JVM actual copy rank/actor/equipment binding");
+                    Burning cloneFire=ally(h).buff(Burning.class);
+                    check(cloneFire!=null&&cloneFire.id()==v.getInt("cloneFire"),"saved physical clone fire survives without primary glyph alias");
+                    ShadowCloneSmoke.near(ShadowCloneSmoke.time(cloneFire),v.getFloat("cloneFireDeadline"),"saved physical clone fire deadline");
                     Rat target=(Rat)Actor.findById(v.getInt("target"));
                     check(target!=null&&target.buff(Burning.class)!=null&&target.buff(Burning.class).id()==v.getInt("burn")
                             &&target.buff(Burning.class).responsibleChar(target)==h,"fresh JVM copied fire proven native caster");
