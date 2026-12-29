@@ -33,3 +33,16 @@ Next-run test-only changes:
 
 Known gaps: natural first boss success not yet verified, later complete random
 campaign not yet verified; unknown scroll selection unfinished. No VPS access.
+
+## Follow-up: observed confusion-gas bottleneck
+Run 52426045458 passed UTF-8, native/core/network regressions and graphical build.
+Both real seats entered D3 alive. At the next failure the diagnostic showed
+that every passable adjacent cell and the player's own cell were covered by
+native ConfusionGas (mask 2097152), not a permanent trap corridor. The
+planner's strict safety policy incorrectly considered this a permanent dead
+end. The new bounded escape route permits only pure confusion gas (never
+mixed or damaging hazards), still uses normal native movement, and avoids
+permanent edge blacklisting for moves made under visible temporary hazards.
+It attempts a disclosed safe boundary first and waits for temporary gas only
+for a bounded number of decisions. Native actor, Buff and trap simulation
+remain unchanged. D6 has not passed.

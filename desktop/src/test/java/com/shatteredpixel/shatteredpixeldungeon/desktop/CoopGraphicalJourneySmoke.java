@@ -39,6 +39,7 @@ public final class CoopGraphicalJourneySmoke {
         final int w,h,src;
         final int[] terrain,distance,first;
         final boolean[] occupied,unsafe;
+        final int[] hazardMask;
         Routes(JsonValue f,int slot,Set<Long> reject,boolean ignorePartner){
             this(f,slot,reject,ignorePartner,false);
         }
@@ -46,23 +47,32 @@ public final class CoopGraphicalJourneySmoke {
         // adjacent click still hits the real authority and triggers the trap.
         // Never relax unknown terrain, pits, moving actors or active blobs.
         Routes(JsonValue f,int slot,Set<Long> reject,boolean ignorePartner,boolean allowTrap){
+            this(f,slot,reject,ignorePartner,allowTrap,false);
+        }
+        // Confusion gas can disrupt a step but does not itself damage HP.
+        // Permit it only for an explicit escape route; all other active
+        // hazard bits remain impassable to this route calculation.
+        Routes(JsonValue f,int slot,Set<Long> reject,boolean ignorePartner,boolean allowTrap,boolean allowConfusion){
             w=f.getInt("width");h=f.getInt("height");src=hero(f,slot).getInt("cell");
             terrain=f.get("terrain").asIntArray();distance=new int[terrain.length];first=new int[terrain.length];
             Arrays.fill(distance,-1);Arrays.fill(first,-1);
-            occupied=new boolean[terrain.length];unsafe=new boolean[terrain.length];
+            occupied=new boolean[terrain.length];unsafe=new boolean[terrain.length];hazardMask=new int[terrain.length];
             for(JsonValue e:f.get("entities")){
                 int at=e.getInt("cell");
                 if(at!=src&&at>=0&&at<terrain.length&&!"LOST".equals(e.getString("life",""))
                         &&!(ignorePartner&&e.getInt("slot",-1)==1-slot))occupied[at]=true;
             }
             JsonValue hazards=f.get("hazards");
-            for(int i=0;i<hazards.size;i+=2)unsafe[hazards.getInt(i)]=true;
+            for(int i=0;i<hazards.size;i+=2){
+                int c=hazards.getInt(i),mask=hazards.getInt(i+1);
+                hazardMask[c]=mask;unsafe[c]=mask!=0;
+            }
             ArrayDeque<Integer> q=new ArrayDeque<>();q.add(src);distance[src]=0;first[src]=src;
             while(!q.isEmpty()){
                 int p=q.remove();
                 for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
                     int x=p%w+dx,y=p/w+dy,c=x+y*w;
-                    if(x<=0||x>=w-1||y<=0||y>=h-1||distance[c]>=0||occupied[c]||unsafe[c]
+                    if(x<=0||x>=w-1||y<=0||y>=h-1||distance[c]>=0||occupied[c]||(unsafe[c]&&!(allowConfusion&&hazardMask[c]==2097152))
                             ||!(passable(terrain[c])||(allowTrap&&terrain[c]==Terrain.TRAP))
                             ||reject.contains(edge(p,c)))continue;
                     // No unknown cells. Ordinary route search excludes active
@@ -114,6 +124,21 @@ public final class CoopGraphicalJourneySmoke {
                 if(terrain[c]==Terrain.DOOR)s-=15;
                 if(unknown(c)>0)s+=2;
                 if(s>score){score=s;best=c;}
+            }
+            return best;
+        }
+        int escapeConfusion(int mate,int[] visits){
+            int best=-1,score=Integer.MAX_VALUE;
+            for(int c=0;c<distance.length;c++)if(distance[c]>0&&!unsafe[c]&&!stair(terrain[c])){
+                int value=distance[c]*100+dist(c,mate,w);
+                if(value<score){score=value;best=c;}
+            }
+            if(best>=0)return first[best];
+            // If the safe boundary has not been observed yet, take one
+            // genuine known neighbor toward the mate/unobserved frontier.
+            for(int c=0;c<distance.length;c++)if(distance[c]==1&&!stair(terrain[c])){
+                int value=dist(c,mate,w)*2+visits[c]*6-unknown(c)*3;
+                if(value<score){score=value;best=c;}
             }
             return best;
         }
@@ -216,6 +241,7 @@ public final class CoopGraphicalJourneySmoke {
             long generation=-1,priorSequence=-1,issuedRevision=-1;
             String originalStream,priorInventory="";
             String lastAttempt="",lastLife="";
+            boolean issuedHazardMove;
             long lastProgress=System.nanoTime(),progressRevision=-1,progressEpoch=-1;
             String progressStream="";
             int progressActions=-1;
@@ -241,6 +267,12 @@ public final class CoopGraphicalJourneySmoke {
             void attempt(CoopNativeScene s,JsonValue f,String what,int cell)throws Exception{
                 lastAttempt=what;attemptFrom=hero(f,slot).getInt("cell");attemptTarget=cell;
                 issuedRevision=f.getLong("revision");actions++;
+                issuedHazardMove=false;
+                if("move".equals(what)){
+                    JsonValue danger=f.get("hazards");
+                    for(int i=0;i<danger.size;i+=2)if(danger.getInt(i)==attemptFrom||danger.getInt(i)==cell)
+                        issuedHazardMove=true;
+                }
                 check(actions<550*(destination-1),"journey action budget");
                 if(actions%20==0)System.out.println("seat "+slot+" actions="+actions+" cells="+cells(f)+" hp="+hero(f,slot).getInt("hp")+" team dealt="+damage(f)+" mode="+f.getString("mode")+" next="+what);
             }
@@ -294,7 +326,7 @@ public final class CoopGraphicalJourneySmoke {
                     else if(pos==attemptFrom){
                         boolean transientControl=false;
                         for(JsonValue buff:hero(f,slot).get("buffs"))if(buff.asString().matches("Vertigo|Roots|Paralysis|Frost"))transientControl=true;
-                        if(!transientControl)rejected.add(edge(attemptFrom,attemptTarget));
+                        if(!transientControl&&!issuedHazardMove)rejected.add(edge(attemptFrom,attemptTarget));
                         System.out.println("seat "+slot+" actual rejected move "+attemptFrom+" -> "+attemptTarget+" (no hidden data read)");
                     }
                 }else if("open".equals(lastAttempt)){
@@ -395,6 +427,17 @@ public final class CoopGraphicalJourneySmoke {
                         if((route.unsafe[pos]||value>=90)&&value>score){score=value;best=c;}
                     }
                     if(best>=0){move(s,f,best);return;}
+                }
+                // A wholly gas-covered room has no strict route at all. A
+                // normal step through confusion (never fire/poison/etc.) is
+                // safer than trapping two real heroes forever. Authority
+                // may redirect the step because of the actual Vertigo buff.
+                if(destination>=6&&route.hazardMask[pos]==2097152){
+                    Routes escape=new Routes(f,slot,rejected,false,false,true);
+                    int next=escape.escapeConfusion(other,visits);
+                    if(next>=0&&next!=pos&&!container(heapAt(f,next))){
+                        move(s,f,next);return;
+                    }
                 }
                 // React only to native disclosed boss warning cells. A pumped Goo
                 // may require more than one movement step to leave its radius.
@@ -600,7 +643,8 @@ public final class CoopGraphicalJourneySmoke {
                 // Hazards are dynamic instead of permanent terrain. An empty
                 // route inside visible gas is not definitive proof of a dead
                 // end. Briefly hold position if safe; the original blobs age.
-                if(destination>=6&&!route.unsafe[pos]&&f.get("hazards").size>0&&hazardWaits<8){
+                if(destination>=6&&(!route.unsafe[pos]||route.hazardMask[pos]==2097152)
+                        &&f.get("hazards").size>0&&hazardWaits<24){
                     hazardWaits++;waitTurn(s,f);return;
                 }
                 throw new AssertionError("no disclosed reachable frontier, eligible exit or unsearched wall after "+searches
