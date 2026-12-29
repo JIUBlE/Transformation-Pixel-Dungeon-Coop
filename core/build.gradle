@@ -3299,3 +3299,5 @@ tasks.register('runCoopShadowCloneSmoke') {
         }
     }
 }
+
+tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopShadowCloneSmoke') }

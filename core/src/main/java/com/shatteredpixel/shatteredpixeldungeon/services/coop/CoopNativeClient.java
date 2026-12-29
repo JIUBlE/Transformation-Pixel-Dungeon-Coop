@@ -491,6 +491,7 @@ public final class CoopNativeClient implements AutoCloseable {
             lastIcon=icon.asInt();rowIcons.add(lastIcon);
         }
         if(!truncated.asBoolean()&&!rowIcons.equals(iconIds))throw new IllegalArgumentException("missing owner buff detail");
+        java.util.HashSet<Integer> visibleCloneOwners=new java.util.HashSet<>();
         for(JsonValue entity:p.get("entities")){
             JsonValue shield=entity.get("shield");
             if(shield==null||!shield.isLong()||shield.asLong()<0||shield.asLong()>Integer.MAX_VALUE)throw new IllegalArgumentException("shield projection");
@@ -524,6 +525,13 @@ public final class CoopNativeClient implements AutoCloseable {
             long ticks=fade.asLong();
             boolean prism="PrismaticSprite".equals(entity.getString("spriteType",null));
             boolean afterimage="AfterImageSprite".equals(entity.getString("spriteType",null));
+            boolean shadowClone="ShadowSprite".equals(entity.getString("spriteType",null));
+            int cloneOwner=entity.getInt("summonOwnerSlot",-1);
+            if(shadowClone!=("ShadowAlly".equals(entity.getString("type","")))
+                    ||shadowClone&&(cloneOwner<0||cloneOwner>1||!visibleCloneOwners.add(cloneOwner)
+                    ||entity.getInt("slot")!=-1||entity.getInt("hp")<=0||entity.getInt("maxHp")<80
+                    ||!"ALLY".equals(entity.getString("alignment",""))||entity.getBoolean("hostile")))
+                throw new IllegalArgumentException("invalid native shadow clone projection");
             if(afterimage!=("AfterImage".equals(entity.getString("type","")))
                     ||afterimage&&(entity.getInt("summonOwnerSlot",-1)<0||entity.getInt("summonOwnerSlot",-1)>1
                     ||entity.getInt("slot")!=-1||entity.getInt("hp")!=1||entity.getInt("maxHp")!=1

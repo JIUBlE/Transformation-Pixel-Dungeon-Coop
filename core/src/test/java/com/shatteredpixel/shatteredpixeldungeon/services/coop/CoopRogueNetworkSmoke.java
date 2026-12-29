@@ -859,6 +859,38 @@ public final class CoopRogueNetworkSmoke {
                     &&own.getBoolean("armorTargeting"),"actual owner native clone token");
             await(()->stable(a,b),a,b);
         }
+
+        static void swap(Remote a,Remote b,int seat)throws Exception{
+            Remote h=seat==0?a:b,p=seat==0?b:a;
+            for(int i=0;i<16;i++){
+                reachTurn(a,b,seat);
+                JsonValue pre=h.f(),ally=clone(pre,seat);int w=pre.getInt("width"),cell=player(pre,seat).getInt("cell");
+                if(ally!=null){
+                    int dest=ally.getInt("cell");
+                    int distance=Math.max(Math.abs(cell%w-dest%w),Math.abs(cell/w-dest/w));
+                    if(distance==1){
+                        int actor=player(pre,seat).getInt("id"),id=ally.getInt("id");
+                        long rev=pre.getLong("revision"),seq=h.client.submit(Kind.SHADOW_CLONE_SWAP,id,0);
+                        await(()->FractionalClockNetworkSmoke.receipt(h,actor,Kind.SHADOW_CLONE_SWAP,rev)!=null
+                                &&FractionalClockNetworkSmoke.receipt(p,actor,Kind.SHADOW_CLONE_SWAP,rev)!=null,a,b);
+                        JsonValue own=FractionalClockNetworkSmoke.receipt(h,actor,Kind.SHADOW_CLONE_SWAP,rev),
+                                  peer=FractionalClockNetworkSmoke.receipt(p,actor,Kind.SHADOW_CLONE_SWAP,rev);
+                        FractionalClockNetworkSmoke.checkViews(own,peer);
+                        check(own.get("event").getLong("inputSequence")==seq&&peer.get("event").getLong("inputSequence")==-1
+                                &&player(own,seat).getInt("cell")==dest&&clone(own,seat)!=null&&clone(own,seat).getInt("cell")==cell,
+                                "two sockets actual native owner-clone swap");
+                        check(Math.abs(player(own,seat).getFloat("nextTime")-player(pre,seat).getFloat("nextTime")-1)<.001f
+                                &&Math.abs(own.getFloat("armorCharge")-pre.getFloat("armorCharge"))<.001f,
+                                "native socket adjacent swap one tick and zero charge");
+                        return;
+                    }
+                }
+                long rev=pre.getLong("revision");int actor=player(pre,seat).getInt("id");
+                check(h.client.submit(Kind.WAIT,-1,0)>=0,"owner waits for actual following clone");
+                await(()->h.event(actor,"WAIT",rev)!=null,a,b);
+            }
+            throw new AssertionError("native following clone did not arrive for socket swap");
+        }
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
@@ -892,6 +924,7 @@ public final class CoopRogueNetworkSmoke {
                     check(Math.abs(player(own,seat).getFloat("nextTime")-player(pre,seat).getFloat("nextTime"))<.001f
                             &&Math.abs(own.getFloat("armorCharge")-pre.getFloat("armorCharge"))<.001f,
                             "zero native command time and charge");
+                    swap(a,b,seat);
                     reachTurn(a,b,1-seat);
                     check(clone(p.f(),1-seat)!=null,"peer has independent actor");
                     int peerId=clone(p.f(),1-seat).getInt("id");
@@ -905,7 +938,7 @@ public final class CoopRogueNetworkSmoke {
                         check(clone(restored.f(),seat)!=null&&clone(restored.f(),seat).getInt("id")==id,
                               "actual native clone retained on owner reconnect");
                     }
-                    System.out.println("PASS native Shadow Clone TCP original charge/time, private follow and cross-seat rejection seat="+seat);
+                    System.out.println("PASS native Shadow Clone TCP original charge/time, private follow, native swap and cross-seat rejection seat="+seat);
                 }
             }finally{
                 server.close();authority.join(5000);
