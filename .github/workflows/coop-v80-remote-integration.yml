@@ -29,7 +29,7 @@ jobs:
           bash ./gradlew :core:verifyMessageEncoding :core:test
           :core:runCoopDamageGearSmoke :core:runCoopDM400GasSmoke
           :core:runCoopNinjaCloudSmoke :core:runCoopNaturesPowerSmoke
-          :core:runCoopBattlemageAttributionSmoke :core:runCoopRogueSmokeBombSmoke :core:runCoopFeintSmoke
+          :core:runCoopBattlemageAttributionSmoke :core:runCoopRogueSmokeBombSmoke :core:runCoopFeintSmoke :core:runCoopSpectralBladesSmoke
           --configure-on-demand --no-problems-report --console=plain --no-daemon
       - uses: actions/upload-artifact@v4
         if: always()

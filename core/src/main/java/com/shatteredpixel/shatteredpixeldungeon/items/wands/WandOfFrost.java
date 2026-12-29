@@ -70,7 +70,7 @@ public class WandOfFrost extends DamageWand {
 
 		Heap heap = Dungeon.level.heaps.get(bolt.collisionPos);
 		if (heap != null) {
-			heap.freeze();
+			heap.freeze(heroCaster());
 		}
 
 		Fire fire = (Fire) Dungeon.level.blobs.get(Fire.class);
@@ -97,7 +97,8 @@ public class WandOfFrost extends DamageWand {
 			for (int offset : PathFinder.NEIGHBOURS9){
 				int cell = bolt.collisionPos + offset;
 				if (Dungeon.level.insideMap(cell) && !Dungeon.level.solid[cell]){
-					GameScene.add(Blob.seed(cell, 10, Freezing.class));
+					GameScene.add(CoopParty.active()!=null&&heroCaster()!=null
+                            ?Freezing.seedFromCast(cell,10,heroCaster()):Blob.seed(cell,10,Freezing.class));
 				}
 			}
 		}
@@ -193,7 +194,8 @@ public class WandOfFrost extends DamageWand {
             Actor actor=Actor.findById(attackerId);
             if (target.isAlive()&&(party==null||actor instanceof Char
                     && !party.blocksFriendlyEffect((Char)actor,target)))
-                Buff.affect(target,Frost.class,duration);
+                Frost.affectFromCast(target,actor instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero
+                        ?(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero)actor:null,duration);
             return super.act();
         }
         @Override public void storeInBundle(Bundle bundle){

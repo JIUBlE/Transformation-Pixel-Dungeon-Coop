@@ -359,7 +359,10 @@ public class Heap implements Bundlable {
 		}
 	}
 	
-	public void freeze() {
+	public void freeze() {freeze(null);}
+
+    public void freeze(Hero caster) {
+        boolean coop=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null;
 
 		if (type != Type.HEAP) {
 			return;
@@ -367,19 +370,26 @@ public class Heap implements Bundlable {
 		
 		boolean frozen = false;
 		for (Item item : items.toArray( new Item[0] )) {
+            // A nested native SnapFreeze/other cold callback may already
+            // have consumed the same physical unit from this snapshot.
+            if(coop&&!items.contains(item))continue;
 			if (item instanceof MysteryMeat) {
 				replace( item, FrozenCarpaccio.cook( (MysteryMeat)item ) );
 				frozen = true;
 			} else if (item instanceof Potion && !item.unique) {
 				items.remove(item);
-				((Potion) item).shatter(pos);
+				((Potion)item).shatterFromEnvironment(caster,pos);
 				frozen = true;
 			} else if (item instanceof Bomb && ((Bomb) item).fuse != null && !(item instanceof SpiderJar.Spider)){
-				frozen = frozen || ((Bomb) item).fuse.freeze();
+                if(coop)frozen=((Bomb)item).fuse.freeze()||frozen;
+                else frozen=frozen||((Bomb)item).fuse.freeze();
 			}
 		}
 		
 		if (frozen) {
+            // Nested callbacks can destroy this heap and create another one
+            // at its cell; never remove or rewrite the replacement heap.
+            if(coop&&Dungeon.level.heaps.get(pos)!=this)return;
 			if (isEmpty()) {
 				destroy();
 			} else if (sprite != null) {

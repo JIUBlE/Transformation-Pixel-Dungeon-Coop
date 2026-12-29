@@ -793,4 +793,170 @@ public final class CoopConsumableSmoke {
         }
     }
 
+    /** Native cold actor, actual on-ground and carried bottles, re-entrant
+     * original shatter callbacks, and actual restored actor provenance. */
+    public static final class FrozenBottleSmoke {
+        private static final class SelectorScope implements AutoCloseable {
+            final java.lang.reflect.Field user,item,owner;
+            final Object oldUser,oldItem,oldOwner;
+            final Hero sentinel;final Item marker=new PotionOfHealing();
+            SelectorScope(Hero h)throws Exception{
+                sentinel=h;
+                user=Item.class.getDeclaredField("curUser");
+                item=Item.class.getDeclaredField("curItem");
+                owner=Potion.class.getDeclaredField("coopEffectOwner");
+                user.setAccessible(true);item.setAccessible(true);owner.setAccessible(true);
+                oldUser=user.get(null);oldItem=item.get(null);oldOwner=owner.get(null);
+                // Controlled stale selector context: prove the real native
+                // environmental callback neither borrows it nor leaks into it.
+                user.set(null,sentinel);owner.set(null,sentinel);item.set(null,marker);
+            }
+            void unchanged()throws Exception{
+                check(user.get(null)==sentinel&&owner.get(null)==sentinel&&item.get(null)==marker,
+                        "native shatter restores outer selector context");
+            }
+            @Override public void close()throws Exception{
+                user.set(null,oldUser);item.set(null,oldItem);owner.set(null,oldOwner);
+            }
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,String kind)throws Exception{
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopTransitionSmoke.clearThreats(r);
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-3);CoopFirstShopSmoke.moveFixture(r,p,c+w);
+            h.HT=h.HP=p.HT=p.HP=500;
+            Buff.affect(h,BlobImmunity.class,100f);
+            for(Item item:new java.util.ArrayList<Item>(p.belongings.backpack.items))
+                if(item instanceof Potion||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat)
+                    item.detachAll(p.belongings.backpack);
+            if(kind.equals("owned")){
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief thief=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief();
+                thief.HT=thief.HP=1000;thief.state=thief.PASSIVE;thief.pos=c;thief.item=new PotionOfParalyticGas();
+                r.floor.mobs.add(thief);Actor.add(thief);
+                r.floor.drop(new PotionOfFrost(),c+1);
+                r.floor.drop(new PotionOfToxicGas(),c-1);
+                Potion levitation=new PotionOfLevitation();levitation.identify(false);
+                check(levitation.collect(p.belongings.backpack),"partner actual bottle");
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(p.pos,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WATER);
+            }else{
+                CoopWandAreaSmoke.rat(r,c,1000,1000);
+                if(kind.equals("nested")){
+                    r.floor.drop(new PotionOfToxicGas(),c+1);
+                    Heap heap=r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfSnapFreeze(),c+1);
+                    check(heap.peek() instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfSnapFreeze,
+                            "nested original cold bottle first in physical heap");
+                }else if(kind.equals("purity"))r.floor.drop(new PotionOfPurity(),c+1);
+                else if(kind.equals("unknown"))r.floor.drop(new PotionOfToxicGas(),c+1);
+                else throw new AssertionError(kind);
+            }
+            Potion frost=new PotionOfFrost();frost.identify(false);
+            check(frost.quantity(2).collect(h.belongings.backpack),"actual frost throw stack");
+            r.party.refreshVision();
+            return c;
+        }
+        private static Freezing cold(CoopGeneratedRun r){return (Freezing)r.floor.blobs.get(Freezing.class);}
+        private static void throwCold(CoopGeneratedRun r,Hero h,int c){
+            Potion frost=h.belongings.getItem(PotionOfFrost.class);
+            int before=frost.quantity();
+            act(r,h,Kind.THROW_POTION,handle(r,h,frost),c,true);
+            check(frost.quantity()==before-1&&cold(r)!=null&&cold(r).volume==90,"one actual frost bottle and native 9x10 ice");
+        }
+        private static void coldTick(CoopGeneratedRun r){
+            Freezing ice=cold(r);
+            for(int n=0;n<300;n++){
+                if(r.driver.due()==ice){
+                    CoopWandAreaSmoke.next(r);return;
+                }
+                CoopWandAreaSmoke.next(r);
+            }
+            throw new AssertionError("native cold actor was not due");
+        }
+        private static void exactVolume(Blob blob){
+            int sum=0;for(int n:blob.cur)sum+=n;
+            check(sum==blob.volume,"native blob buffer and volume agree "+sum+"/"+blob.volume);
+        }
+        private static void firstOwned(CoopGeneratedRun r,int seat,int c)throws Exception{
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief thief=
+                    (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief)Actor.findChar(c);
+            Freezing ice=cold(r);
+            check(ice.volume==90&&ice.provenOwnerAt(c)==h,"restored native source frost actor before its tick");
+            try(SelectorScope stale=new SelectorScope(p)){
+                coldTick(r);stale.unchanged();
+                check(r.floor.heaps.get(c+1)==null&&r.floor.heaps.get(c-1)==null,"actual two ground bottles frozen exactly once");
+                check(ice.volume==171&&ice.cur[c+1]==19&&ice.cur[c+2]==10&&ice.provenOwnerAt(c+2)==h,
+                        "actual same-class re-entrant 90 seed + old 81, new cell no extra tick: "+ice.volume);
+                exactVolume(ice);
+                ToxicGas toxic=(ToxicGas)r.floor.blobs.get(ToxicGas.class);
+                check(toxic!=null&&toxic.volume==1000&&toxic.provenOwnerAt(c-1)==h,"actual ordinary ground toxic shatter owner, one bottle");
+                for(int n=0;n<200&&thief.item!=null;n++)CoopWandAreaSmoke.next(r);
+                stale.unchanged();exactVolume(ice);
+                ParalyticGas para=(ParalyticGas)r.floor.blobs.get(ParalyticGas.class);
+                check(thief.item==null&&thief.buff(Frost.class)!=null&&para!=null&&para.provenOwnerAt(c)==h,
+                        "real native hostile Thief froze physical carried bottle with causal owner");
+                check(p.belongings.getItem(PotionOfLevitation.class)!=null&&p.buff(Frost.class)==null
+                        &&p.buff(Chill.class)==null,"default FF protects peer and peer's carried bottle");
+                CoopWandAreaSmoke.allowFriendlyFire(r);
+                for(int n=0;n<200&&p.belongings.getItem(PotionOfLevitation.class)!=null;n++)CoopWandAreaSmoke.next(r);
+                stale.unchanged();exactVolume(ice);
+                ConfusionGas confusion=(ConfusionGas)r.floor.blobs.get(ConfusionGas.class);
+                check(p.belongings.getItem(PotionOfLevitation.class)==null&&p.buff(Frost.class)!=null
+                        &&confusion!=null&&confusion.provenOwnerAt(p.pos)==h,"actual consented peer Frost consumes own bottle, secondary cloud causal source");
+                CoopWandAreaSmoke.disableFriendlyFire(r,p);
+                Buff.detach(p,Vertigo.class);
+                float prior=Actor.absoluteTime();
+                for(int n=0;n<200&&Actor.absoluteTime()-prior<2f;n++)CoopWandAreaSmoke.next(r);
+                check(p.buff(Vertigo.class)==null&&confusion.provenOwnerAt(p.pos)==h,"secondary cloud honours later FF revoke");
+                stale.unchanged();
+            }
+            check(Dungeon.hero==r.party.heroes()[0],"primary hero never impersonated");
+            System.out.println("PASS fresh JVM actual frost actor nested same-class seed, ground bottle, Thief inventory, peer consent/revoke and scoped owner seat="+seat);
+        }
+        private static void boundary(CoopGeneratedRun r,int seat,String phase)throws Exception{
+            int c=fixture(r,seat,phase);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            if(phase.equals("unknown")){
+                // Controlled real environmental blob instead of a player
+                // action: the normal scheduled native cold tick resolves it.
+                com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(Blob.seed(c+1,10,Freezing.class));
+            }else throwCold(r,h,c);
+            try(SelectorScope stale=new SelectorScope(p)){
+                coldTick(r);stale.unchanged();
+                check(r.floor.heaps.get(c+1)==null,"physical ground source consumed");
+                exactVolume(cold(r));
+                if(phase.equals("purity")){
+                    check(cold(r).volume==0,"actual re-entrant Purity clears old and new cold buffers");
+                }else{
+                    ToxicGas gas=(ToxicGas)r.floor.blobs.get(ToxicGas.class);
+                    check(gas!=null&&gas.volume==1000,"one real ground toxic bottle despite nested snapshot, volume="+(gas==null?-1:gas.volume));
+                    check(gas.provenOwnerAt(c+1)==(phase.equals("unknown")?null:h),
+                            "exact proven/unknown environmental source, no stale selector");
+                }
+            }
+            System.out.println("PASS native frozen bottle environmental boundary seat="+seat+" phase="+phase);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String phase=args[1];java.nio.file.Path path=Paths.get(args[2]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-frozen-bottles-"),"0.3.2fix1",1006);
+            if(phase.equals("read")){
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                    com.watabou.utils.Bundle state=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        firstOwned(r,seat,state.getInt("frozenBottleCenter"));
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){
+                if(phase.equals("write")){
+                    int c=fixture(r,seat,"owned");Hero h=r.party.heroes()[seat];
+                    throwCold(r,h,c);
+                    com.watabou.utils.Bundle state=r.checkpoint();state.put("frozenBottleCenter",c);
+                    try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(state);}
+                    System.out.println("PASS actual regular frost attack checkpoint seat="+seat);
+                }else boundary(r,seat,phase);
+            }
+        }
+    }
+
 }

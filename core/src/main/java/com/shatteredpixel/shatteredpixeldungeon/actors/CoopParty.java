@@ -48,6 +48,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.En
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Shockwave;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpectralBlades;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.mage.ElementalBlast;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
@@ -235,7 +236,7 @@ public final class CoopParty implements AutoCloseable {
         return true;
     }
     public static boolean portedArmorAbility(ArmorAbility ability){
-        return ability instanceof Endure||ability instanceof Shockwave||ability instanceof HeroicLeap||ability instanceof SmokeBomb||ability instanceof ElementalBlast||ability instanceof Feint
+        return ability instanceof Endure||ability instanceof Shockwave||ability instanceof HeroicLeap||ability instanceof SmokeBomb||ability instanceof ElementalBlast||ability instanceof SpectralBlades||ability instanceof Feint
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify||ability instanceof HolyPrayer||ability instanceof ReasonDose||ability instanceof ConcentratedPotion
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract
@@ -1487,6 +1488,7 @@ public final class CoopParty implements AutoCloseable {
             case EVASIVE_ARMOR: case PROJECTILE_MOMENTUM: case SPEEDY_STEALTH:
             case FREERUNNER_AFTERIMAGE: case MOMENTUM_RESERVE: case WARMUP_PREPARATION:
             case GROWING_POWER: case WILD_MOMENTUM: case NATURES_WRATH:
+            case FAN_OF_BLADES: case PROJECTING_BLADES: case SPIRIT_BLADES:
             case SUSTAINED_RETRIBUTION: case SHRUG_IT_OFF: case EVEN_THE_ODDS: case HEROIC_ENERGY:
             case BLAST_RADIUS: case ELEMENTAL_POWER: case REACTIVE_BARRIER:
             case HASTY_RETREAT: case BODY_REPLACEMENT: case SHADOW_STEP:
@@ -1507,6 +1509,8 @@ public final class CoopParty implements AutoCloseable {
                     &&(h.heroClass!=HeroClass.DUELIST||!(h.armorAbility instanceof Feint))
                 ||(talent==Talent.EMPOWERED_STRIKE||talent==Talent.MYSTICAL_CHARGE||talent==Talent.EXCESS_CHARGE)
                     &&(h.heroClass!=HeroClass.MAGE||h.subClass!=HeroSubClass.BATTLEMAGE)
+                ||(talent==Talent.FAN_OF_BLADES||talent==Talent.PROJECTING_BLADES||talent==Talent.SPIRIT_BLADES)
+                    &&(h.heroClass!=HeroClass.HUNTRESS||!(h.armorAbility instanceof SpectralBlades))
                 ||(talent==Talent.GROWING_POWER||talent==Talent.WILD_MOMENTUM||talent==Talent.NATURES_WRATH)
                     &&!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower)
                 ||(talent==Talent.ELEMENT_CURSE||talent==Talent.AFFLICTED_ILLNESS||talent==Talent.SPREAD_PAIN)
@@ -1688,6 +1692,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.TARGET_ARMOR_ABILITY)return quantity==0&&canActivateArmorAbility(h)&&(h.armorAbility instanceof Shockwave&&Shockwave.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof HeroicLeap&&HeroicLeap.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof SmokeBomb&&SmokeBomb.canAimForCoop(h,cell)
+                ||h.armorAbility instanceof SpectralBlades&&SpectralBlades.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof Feint&&Feint.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify
                 &&com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.canAimForCoop(h,cell)
@@ -1861,6 +1866,7 @@ public final class CoopParty implements AutoCloseable {
             ClassArmor armor=(ClassArmor)h.belongings.armor;
             if(h.armorAbility instanceof HeroicLeap)return ((HeroicLeap)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof SmokeBomb)return ((SmokeBomb)h.armorAbility).useForCoop(armor,h,cell);
+            if(h.armorAbility instanceof SpectralBlades)return ((SpectralBlades)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof Feint)return ((Feint)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract)
                 return ((com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract)h.armorAbility).useForCoop(armor,h,cell);
