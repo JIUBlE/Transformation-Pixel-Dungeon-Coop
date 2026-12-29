@@ -177,7 +177,7 @@ public final class CoopGraphicalRecallSmoke {
             Method tap=CoopNativeScene.class.getDeclaredMethod("tap",int.class);tap.setAccessible(true);
             new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
                 final long deadline=System.nanoTime()+80_000_000_000L;
-                int phase=0,frames=0,food,charge,cost,sharedId;long sequence;float time;
+                int phase=0,frames=0,food,charge,cost,sharedId;long sequence,baselineRevision=-1,baselineEpoch=-1;float time;
                 @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
                 @Override public void render(){
                     super.render();
@@ -188,7 +188,17 @@ public final class CoopGraphicalRecallSmoke {
                         CoopNativeScene s=(CoopNativeScene)Game.scene();JsonValue f=s.frame();
                         if(f==null||f.getBoolean("paused"))return;
                         if(phase==0){
-                            if(f.getInt("dueSlot")!=strongSlot||++frames<3)return;
+                            // A snapshot can name the next hero while native recovery is
+                            // still settling. Wait for an unchanged actionable baseline,
+                            // not just three arbitrary GL frames after connection.
+                            if(f.getInt("dueSlot")!=strongSlot||!hero(f,strongSlot).get("recoveryKind").isNull()){
+                                frames=0;baselineRevision=-1;return;
+                            }
+                            long rev=f.getLong("revision"),epoch=f.getLong("inputEpoch");
+                            if(rev!=baselineRevision||epoch!=baselineEpoch){
+                                baselineRevision=rev;baselineEpoch=epoch;frames=0;return;
+                            }
+                            if(++frames<10)return;
                             check(f.getInt("depth")==6&&f.getInt("gold")==0&&rendered(),"real rendered D6 merchant and empty wallet");
                             food=rationCount(f);charge=charge(f);sequence=f.getLong("lastSequence");time=f.getFloat("time");
                             for(JsonValue o:f.get("shopOffers"))if("SHARED_ESSENTIAL".equals(o.getString("category"))&&o.getInt("image")==new SmallRation().image)sharedId=o.getInt("id");
@@ -215,7 +225,10 @@ public final class CoopGraphicalRecallSmoke {
                         if(phase==2){
                             if(!both(root,"shop-theft-ui"))return;
                             if(!java.nio.file.Files.exists(root.resolve("shop-readonly-"+slot))){
-                                check(f.getInt("gold")==0&&f.getFloat("time")==time&&f.getLong("lastSequence")==sequence,"opening and cancel are read-only, no time spent");
+                                check(f.getInt("gold")==0&&f.getFloat("time")==time&&f.getLong("lastSequence")==sequence
+                                        &&f.getLong("revision")==baselineRevision&&rationCount(f)==food&&charge(f)==charge,
+                                        "opening and cancel are read-only, no time spent: revision "+baselineRevision+" -> "+f.getLong("revision")
+                                                +", time "+time+" -> "+f.getFloat("time")+", sequence "+sequence+" -> "+f.getLong("lastSequence"));
                                 marker(root,"shop-readonly-"+slot,"unchanged");
                             }
                             if(strong&&!both(root,"shop-readonly"))return;

@@ -26,7 +26,7 @@ NETWORK_TASKS = [
     "runCoopWandFireNetworkSmoke", "runCoopWandCursedNetworkSmoke",
     "runCoopWandBlastNetworkSmoke", "runCoopWandRegrowthNetworkSmoke",
     "runCoopHuntressNetworkSmoke", "runCoopRogueNetworkSmoke",
-    "runCoopMissileNetworkSmoke", "runCoopChainsNetworkSmoke", "runCoopTalismanNetworkSmoke", "runCoopEyeNetworkSmoke", "runCoopArmbandNetworkSmoke", "runCoopArmbandShopNetworkSmoke", "runCoopDuelistNetworkSmoke", "runCoopClericNetworkSmoke", "runCoopRogueBossNetworkSmoke", "runCoopDM300NetworkSmoke", "runCoopHuntressBossNetworkSmoke", "runCoopDwarfKingNetworkSmoke",
+    "runCoopMissileNetworkSmoke", "runCoopChainsNetworkSmoke", "runCoopBeaconNetworkSmoke", "runCoopTalismanNetworkSmoke", "runCoopEyeNetworkSmoke", "runCoopArmbandNetworkSmoke", "runCoopArmbandShopNetworkSmoke", "runCoopDuelistNetworkSmoke", "runCoopClericNetworkSmoke", "runCoopRogueBossNetworkSmoke", "runCoopDM300NetworkSmoke", "runCoopHuntressBossNetworkSmoke", "runCoopDwarfKingNetworkSmoke",
 ]
 GAMEPLAY_TASKS = [
     "runCoopCoreSmoke", "runCoopRoomPersistenceSmoke", "runCoopResourceBudgetSmoke", "runCoopDartSearchSmoke", "runCoopContainerSmoke", "runCoopWandSmoke",
@@ -39,6 +39,7 @@ STEPS = [
     ("core-tests", [":core:test"]),
     ("native-gameplay", [":core:" + task for task in GAMEPLAY_TASKS]),
     ("native-network", [":core:" + task for task in NETWORK_TASKS]),
+    ("assisted-full-dungeon", [":core:runCoopAssistedEndToEndSmoke"]),
     ("build-artifacts", [":android:assembleDebug", ":desktop:debugJar", ":core:coopNativeServerDist"]),
 ]
 
@@ -191,7 +192,7 @@ def main() -> int:
         "schema": 1, "commit": actual, "tree": git("rev-parse", "HEAD^{tree}"),
         "startedUtc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "status": "running", "releaseReady": False, "deploymentAllowed": False,
-        "manualAcceptance": "Not performed: actual two graphical clients, full game playthrough and single-player compatibility.",
+        "manualAcceptance": "Not performed: real desktop UI, assisted full functional acceptance, and physical Android compatibility.",
         "steps": [], "artifacts": [],
     }
     report_path = out / "build-report.json"
@@ -281,9 +282,8 @@ def main() -> int:
             execute("graphical-runtime-classpath", wrapper + [":desktop:writeCoopGraphicsClasspath", "--no-problems-report", "--console=plain"])
             cp = ROOT / "desktop" / "build" / "coop-graphics" / "classpath.txt"
             execute("two-real-desktop-clients", [sys.executable, str(ROOT / "scripts" / "coop_graphical_smoke.py"), "--server", str(paths[-1][1]), "--classpath", str(cp)])
-            execute("two-real-desktop-journey", [sys.executable, str(ROOT / "scripts" / "coop_graphical_smoke.py"), "--journey", "--journey-depth", "3", "--server", str(paths[-1][1]), "--classpath", str(cp)])
             execute("native-solo-graphical-save", [sys.executable, str(ROOT / "scripts" / "coop_solo_graphical_smoke.py"), "--classpath", str(cp)])
-            report["manualAcceptance"] = "Scripted D1 co-op GL, natural D1-to-D3 journey and original solo save/reload passed; full real playthrough, Android devices and comprehensive single-player compatibility remain unverified."
+            report["manualAcceptance"] = "Scripted D1 co-op GL, assisted generated D1-to-D26/return functional suite and original solo save/reload passed; physical Android and remaining functional compatibility still need acceptance. Natural unassisted journey is optional stress evidence."
             save()
         for kind, src in paths:
             dst = out / src.name

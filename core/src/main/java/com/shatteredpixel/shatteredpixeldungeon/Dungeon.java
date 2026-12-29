@@ -934,17 +934,21 @@ public class Dungeon {
 
 	public static boolean returnTeleportAllowed(int targetDepth, int targetBranch,
 			int targetPos, boolean targetPositionAllowed) {
-		if (hero == null) {
-			return false;
-		}
+        return returnTeleportAllowed(hero,targetDepth,targetBranch,targetPos,targetPositionAllowed);
+    }
+
+    /** Explicit owner for party artifacts; the legacy overload retains its solo owner. */
+    public static boolean returnTeleportAllowed(Hero owner,int targetDepth,int targetBranch,
+            int targetPos,boolean targetPositionAllowed) {
+        if (owner == null || level == null) return false;
 		boolean sameFloor = sameLocation(depth, branch, targetDepth, targetBranch);
 		if (sameFloor) {
 			targetPositionAllowed = returnTeleportPositionAllowed(targetPos)
-					&& returnTeleportPositionsConnected(hero.pos, targetPos);
+					&& returnTeleportPositionsConnected(owner.pos, targetPos);
 		}
 		return (sameFloor ? returnTeleportSameFloorSupported() : returnTeleportInterfloorSupported())
 				&& returnTeleportRouteAllowed(
-						depth, branch, level.locked, returnTeleportPositionAllowed(hero.pos),
+						depth, branch, level.locked, returnTeleportPositionAllowed(owner.pos),
 						targetDepth, targetBranch, targetPositionAllowed);
 	}
 	

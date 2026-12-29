@@ -395,6 +395,19 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue quick=item.get("quickSlot");
             if(quick==null||!quick.isLong()||quick.asLong()< -1||quick.asLong()>=6||quick.asInt()>=0&&!quickSlots.add(quick.asInt()))
                 throw new IllegalArgumentException("owner quickslot projection");
+            JsonValue bc=item.get("beaconCharge"),bm=item.get("beaconCap"),bd=item.get("beaconMarkerDepth"),bl=item.get("beaconMarkerCell");
+            JsonValue bs=item.get("beaconSetAllowed"),br=item.get("beaconReturnAllowed"),bz=item.get("beaconZapAllowed");
+            if(bc==null||!bc.isLong()||bm==null||!bm.isLong()||bd==null||!bd.isLong()||bl==null||!bl.isLong()
+                    ||bs==null||!bs.isBoolean()||br==null||!br.isBoolean()||bz==null||!bz.isBoolean()
+                    ||bc.asLong()< -1||bc.asLong()>6||bd.asLong()< -1||bd.asLong()==0||bd.asLong()>30
+                    ||bl.asLong()< -1||bl.asLong()>=p.get("terrain").size
+                    ||bc.asLong()==-1&&(bm.asLong()!=-1||bd.asLong()!=-1||bl.asLong()!=-1||bs.asBoolean()||br.asBoolean()||bz.asBoolean())
+                    ||bc.asLong()>=0&&(!"LloydsBeacon".equals(item.getString("knownType",""))||!item.getBoolean("curseKnown")
+                        ||bm.asLong()!=3+item.getInt("displayedLevel")||bm.asLong()<3||bm.asLong()>6||bc.asLong()>bm.asLong())
+                    ||bl.asLong()>=0&&bd.asLong()!=p.getInt("depth")
+                    ||(bs.asBoolean()||br.asBoolean()||bz.asBoolean())&&(!item.getBoolean("equipped")||item.getBoolean("cursed"))
+                    ||br.asBoolean()&&(bc.asLong()<3||bl.asLong()<0)||bz.asBoolean()&&bc.asLong()<1)
+                throw new IllegalArgumentException("invalid private beacon projection");
             JsonValue ec=item.get("eyeCharge"),ed=item.get("eyeDodges"),ep=item.get("eyeCapacity"),ea=item.get("eyeActivateAllowed");
             if(ec==null||!ec.isLong()||ed==null||!ed.isLong()||ep==null||!ep.isLong()||ea==null||!ea.isBoolean()
                     ||ec.asLong()< -1||ec.asLong()>100||ed.asLong()< -1||ed.asLong()>6

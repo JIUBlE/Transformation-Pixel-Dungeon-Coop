@@ -149,6 +149,22 @@ tasks.register('runCoopTalismanNetworkSmoke') {
     }
 }
 
+tasks.register('runCoopBeaconNetworkSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopChainsNetworkSmoke$BeaconNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
+    }
+}
+
 tasks.register('runCoopEyeNetworkSmoke') {
     group = 'verification'
     dependsOn testClasses
@@ -538,6 +554,11 @@ tasks.register('runCoopCoreSmoke') {
                 run('CoopArmbandSmoke',[slot,'read',armbandDir.absolutePath])
                 run('CoopArmbandSmoke',[slot,'special',armbandDir.absolutePath])
             } finally {delete armbandDir}
+            def beaconDir=java.nio.file.Files.createTempDirectory('tpd-coop-beacon-').toFile()
+            try {
+                run('CoopChainsSmoke$BeaconSmoke',[slot,'write',beaconDir.absolutePath])
+                run('CoopChainsSmoke$BeaconSmoke',[slot,'read',beaconDir.absolutePath])
+            } finally {delete beaconDir}
             def eyeDir=java.nio.file.Files.createTempDirectory('tpd-coop-eye-').toFile()
             try {
                 run('CoopTalismanSmoke$EyeSmoke',[slot,'write',eyeDir.absolutePath])
@@ -939,6 +960,43 @@ tasks.register('runCoopEndgameDraftSmoke') {
             run(actor,['read-victory',won.absolutePath])
             run('com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopEndgameNetworkSmoke',[cleared.absolutePath])
         } finally { delete rooms }
+    }
+}
+
+
+// Required functional end-to-end test: privileged setup belongs exclusively to
+// testClasses. All generated transitions, boss phases, final pickup, votes,
+// settlement, reconnect and ascent execute through the original authority.
+tasks.register('runCoopAssistedEndToEndSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        def run = { String clazz, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.' + clazz
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
+        def rooms=java.nio.file.Files.createTempDirectory('tpd-assisted-functional-e2e-').toFile()
+        def d24=new File(rooms,'d24')
+        def cleared=new File(rooms,'cleared')
+        def won=new File(rooms,'won')
+        def ascending=new File(rooms,'ascending')
+        def surface=new File(rooms,'surface')
+        [d24,cleared,won,ascending,surface].each { it.mkdirs() }
+        try {
+            run('actors.CoopDwarfKingRecoverySmoke',['write-d24',d24.absolutePath])
+            run('actors.CoopYogBossSmoke',['write-cleared',d24.absolutePath,cleared.absolutePath])
+            run('actors.CoopEndgameSmoke',['write-victory',cleared.absolutePath,won.absolutePath])
+            run('actors.CoopEndgameSmoke',['read-victory',won.absolutePath])
+            run('services.coop.CoopEndgameNetworkSmoke',[cleared.absolutePath])
+            run('actors.CoopAscentSmoke',['write',cleared.absolutePath,ascending.absolutePath])
+            run('actors.CoopAscentSmoke',['read',ascending.absolutePath,surface.absolutePath])
+            run('actors.CoopAscentSmoke',['read-victory',surface.absolutePath])
+        } finally {delete rooms}
     }
 }
 

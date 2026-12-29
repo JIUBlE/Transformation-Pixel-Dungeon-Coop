@@ -219,6 +219,21 @@ public final class CoopGraphicalJourneySmoke {
             }
             return best;
         }
+        // Known geometry only: a teammate/current entity is not reliable cover.
+        int rangedCoverStep(JsonValue frame,int foe,int mate){
+            if(!visible(frame,foe)||dist(src,foe,w)<=1||!clearShot(frame,foe,src))return -1;
+            int best=-1,score=Integer.MAX_VALUE;
+            for(int c=0;c<terrain.length;c++)if(distance[c]==1&&visible(frame,c)&&!stair(terrain[c])
+                    &&!blockedByHeap(frame,c)&&dist(c,foe,w)>1&&knownTerrainCover(frame,foe,c)){
+                boolean threatened=false;
+                for(JsonValue e:frame.get("entities"))if(e.getBoolean("hostile",false)&&e.getInt("hp",0)>0
+                        &&visible(frame,e.getInt("cell"))&&dist(c,e.getInt("cell"),w)<=1){threatened=true;break;}
+                if(threatened)continue;
+                int value=dist(c,mate,w)*10-dist(c,foe,w);
+                if(value<score){score=value;best=c;}
+            }
+            return best;
+        }
         // Ordinary melee encounters: advance a healthy front player when
         // an occupied one-tile corridor prevents the rear player's attack.
         // Return src to hold the rendezvous instead of oscillating backward.
@@ -455,6 +470,18 @@ public final class CoopGraphicalJourneySmoke {
         }
         return false;
     }
+    static boolean knownTerrainCover(JsonValue f,int from,int to){
+        int w=f.getInt("width"),x=from%w,y=from/w,tx=to%w,ty=to/w;
+        int dx=Math.abs(tx-x),dy=-Math.abs(ty-y),sx=x<tx?1:-1,sy=y<ty?1:-1,error=dx+dy;
+        while(x!=tx||y!=ty){
+            int e=2*error;if(e>=dy){error+=dy;x+=sx;}if(e<=dx){error+=dx;y+=sy;}
+            int c=x+y*w;if(c==to)return false;
+            int t=f.get("terrain").getInt(c);
+            if(t<0)return false;
+            if((Terrain.flags[t]&(Terrain.LOS_BLOCKING|Terrain.SOLID))!=0)return true;
+        }
+        return false;
+    }
     static JsonValue enemy(JsonValue f,int slot,boolean adjacent){
         int at=hero(f,slot).getInt("cell"),w=f.getInt("width");
         JsonValue best=null;int score=Integer.MAX_VALUE;
@@ -589,6 +616,22 @@ public final class CoopGraphicalJourneySmoke {
         corridorFrame.get("terrain").get(6*w+6).set((long)Terrain.WALL,null);
         corridorFrame.get("terrain").get(4*w+5).set((long)Terrain.WALL,null);
         System.out.println("PASS nearby ranged firing angle and wounded ally retreat lane");
+        // D7 DM100: a wounded seat standing in a clear firing line must
+        // prefer actual wall cover rather than waiting for a distant mate.
+        int[] coverMap=new int[w*h];Arrays.fill(coverMap,Terrain.WALL);
+        int ranged=3*w+3,exposed=6*w+3,shelter=6*w+4,farMate=7*w+5;
+        for(int y=3;y<=7;y++)coverMap[y*w+3]=Terrain.EMPTY;
+        coverMap[shelter]=coverMap[farMate]=Terrain.EMPTY;
+        JsonValue coverFrame=new com.badlogic.gdx.utils.JsonReader().parse("{width:"+w+",height:"+h+",terrain:"+Arrays.toString(coverMap)
+                +",hazards:[],heaps:[],entities:[{slot:0,cell:"+exposed+",life:ACTIVE},{slot:1,cell:"+farMate
+                +",life:ACTIVE},{slot:-1,cell:"+ranged+",life:ACTIVE,hp:20,hostile:true,type:DM100}],personalFov:"
+                +(char)34+new String(fov)+(char)34+"}");
+        check(new Routes(coverFrame,0,Collections.emptySet(),false).rangedCoverStep(coverFrame,ranged,farMate)==shelter,
+                "wounded ranged target takes disclosed adjacent wall cover");
+        coverFrame.get("terrain").get(5*w+4).set(-1L,null);
+        check(new Routes(coverFrame,0,Collections.emptySet(),false).rangedCoverStep(coverFrame,ranged,farMate)<0,
+                "unknown ray terrain is not reliable cover");
+        System.out.println("PASS D7 DM100 emergency cover with only disclosed geometry");
         // Exact healthy single-width corridor pattern that stalled D3:
         // the front oscillated between distances one and two from its mate
         // because neither seat could lead past the blocked attack route.
@@ -1408,6 +1451,14 @@ public final class CoopGraphicalJourneySmoke {
                 JsonValue threat=enemy(f,slot,false);
                 if(threat!=null){
                     int cell=threat.getInt("cell");
+                    if(destination>=6&&me.getInt("hp")*2<me.getInt("maxHp")){
+                        // Consider *all* personally visible DM100s, not just the nearest mob.
+                        for(JsonValue ranged:f.get("entities"))if(ranged.getBoolean("hostile",false)
+                                &&ranged.getInt("hp",0)>0&&"DM100".equals(ranged.getString("type",""))){
+                            int cover=route.rangedCoverStep(f,ranged.getInt("cell"),other);
+                            if(cover>=0){move(s,f,cover);return;}
+                        }
+                    }
                     if(dist(pos,cell,w)<=7&&clearShot(f,pos,cell)&&!refusedWand.contains(cell))
                         for(JsonValue i:f.get("inventory"))if(i.getBoolean("zapAllowed")&&i.getInt("wandCharges",-1)!=0
                                 &&!"PARTY".equals(i.getString("zapAim",""))){

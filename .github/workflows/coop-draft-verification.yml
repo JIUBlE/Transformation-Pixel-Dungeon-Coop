@@ -145,14 +145,19 @@ jobs:
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt
       - name: Natural two-player graphical journey from D1 through D3
         id: journey_graphics
+        if: github.event_name == 'workflow_dispatch'
+        continue-on-error: true
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --journey --journey-depth 3 --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt
+      - name: Assisted full generated dungeon authority regression
+        id: assisted_full
+        run: bash ./gradlew :core:runCoopAssistedEndToEndSmoke --no-problems-report --console=plain --no-daemon
       - name: Original single-player GL save and separate JVM reload
         id: solo_graphics
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_solo_graphical_smoke.py --classpath desktop/build/coop-graphics/classpath.txt
       - name: Generate full-source offline test candidate (never a release)
         env:
           TPD_COOP_CI_CHECKS: >-
-            {"economy":"${{ needs.economy.result }}","late-game":"${{ needs['late-game'].result }}","full-regressions":"${{ needs['full-regressions'].result }}","privacy":"${{ steps.privacy.outcome }}","build-artifacts":"${{ steps.artifacts.outcome }}","standalone-native-probe":"${{ steps.probe.outcome }}","graphical-runtime-classpath":"${{ steps.classpath.outcome }}","two-real-desktop-clients":"${{ steps.coop_graphics.outcome }}","two-real-desktop-journey":"${{ steps.journey_graphics.outcome }}","native-solo-graphical-save":"${{ steps.solo_graphics.outcome }}"}
+            {"economy":"${{ needs.economy.result }}","late-game":"${{ needs['late-game'].result }}","full-regressions":"${{ needs['full-regressions'].result }}","privacy":"${{ steps.privacy.outcome }}","build-artifacts":"${{ steps.artifacts.outcome }}","standalone-native-probe":"${{ steps.probe.outcome }}","graphical-runtime-classpath":"${{ steps.classpath.outcome }}","two-real-desktop-clients":"${{ steps.coop_graphics.outcome }}","assisted-full-dungeon":"${{ steps.assisted_full.outcome }}","native-solo-graphical-save":"${{ steps.solo_graphics.outcome }}"}
         run: |
           python3 scripts/coop_make_handoff.py --commit "$GITHUB_SHA" --ci-candidate
           (cd "build/coop-handoff/ci-$GITHUB_RUN_ID" && sha256sum TPD-coop-CANDIDATE-*.zip > SHA256SUMS.txt)

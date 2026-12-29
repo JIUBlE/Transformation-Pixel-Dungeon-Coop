@@ -316,12 +316,12 @@ public final class CoopNativeScene extends PixelScene {
             contents=img;if(img!=null)add(img);layout();
         }
         void item(JsonValue item){
-            String next=item==null?"":item.getInt("image")+":"+item.getInt("quantity")+":"+item.getInt("capeCharge",-1)+":"+item.getInt("hourglassCharge",-1)+":"+item.getInt("hourglassMaxCharge",-1)+":"+item.getInt("hornCharge",-1)+":"+item.getInt("hornMaxCharge",-1)+":"+item.getInt("chainsCharge",-1)+":"+item.getInt("chainsSoftCap",-1)+":"+item.getInt("talismanCharge",-1)+":"+item.getInt("armbandCharge",-1)+":"+item.getInt("armbandMaxCharge",-1)+":"+item.getInt("eyeCharge",-1);
+            String next=item==null?"":item.getInt("image")+":"+item.getInt("quantity")+":"+item.getInt("capeCharge",-1)+":"+item.getInt("hourglassCharge",-1)+":"+item.getInt("hourglassMaxCharge",-1)+":"+item.getInt("hornCharge",-1)+":"+item.getInt("hornMaxCharge",-1)+":"+item.getInt("chainsCharge",-1)+":"+item.getInt("chainsSoftCap",-1)+":"+item.getInt("talismanCharge",-1)+":"+item.getInt("armbandCharge",-1)+":"+item.getInt("armbandMaxCharge",-1)+":"+item.getInt("eyeCharge",-1)+":"+item.getInt("beaconCharge",-1)+":"+item.getInt("beaconCap",-1);
             if(signature.equals(next))return;
             signature=next;setIcon(item==null?null:new ItemSprite(item.getInt("image")));
             if(count!=null){erase(count);count.destroy();count=null;}
-            if(item!=null&&(item.getInt("quantity")>1||item.getInt("capeCharge",-1)>=0||item.getInt("hourglassCharge",-1)>=0||item.getInt("hornCharge",-1)>=0||item.getInt("chainsCharge",-1)>=0||item.getInt("talismanCharge",-1)>=0||item.getInt("armbandCharge",-1)>=0||item.getInt("eyeCharge",-1)>=0)){
-                count=renderTextBlock(item.getInt("eyeCharge",-1)>=0?item.getInt("eyeCharge")+"%":item.getInt("armbandCharge",-1)>=0?item.getInt("armbandCharge")+"/"+item.getInt("armbandMaxCharge"):item.getInt("talismanCharge",-1)>=0?item.getInt("talismanCharge")+"%":item.getInt("chainsCharge",-1)>=0?item.getInt("chainsCharge")+"/"+item.getInt("chainsSoftCap"):item.getInt("hornCharge",-1)>=0?item.getInt("hornCharge")+"/"+item.getInt("hornMaxCharge"):item.getInt("hourglassCharge",-1)>=0?item.getInt("hourglassCharge")+"/"+item.getInt("hourglassMaxCharge"):item.getInt("capeCharge",-1)>=0?item.getInt("capeCharge")+"%":Integer.toString(item.getInt("quantity")),6);
+            if(item!=null&&(item.getInt("quantity")>1||item.getInt("capeCharge",-1)>=0||item.getInt("hourglassCharge",-1)>=0||item.getInt("hornCharge",-1)>=0||item.getInt("chainsCharge",-1)>=0||item.getInt("talismanCharge",-1)>=0||item.getInt("armbandCharge",-1)>=0||item.getInt("eyeCharge",-1)>=0||item.getInt("beaconCharge",-1)>=0)){
+                count=renderTextBlock(item.getInt("beaconCharge",-1)>=0?item.getInt("beaconCharge")+"/"+item.getInt("beaconCap"):item.getInt("eyeCharge",-1)>=0?item.getInt("eyeCharge")+"%":item.getInt("armbandCharge",-1)>=0?item.getInt("armbandCharge")+"/"+item.getInt("armbandMaxCharge"):item.getInt("talismanCharge",-1)>=0?item.getInt("talismanCharge")+"%":item.getInt("chainsCharge",-1)>=0?item.getInt("chainsCharge")+"/"+item.getInt("chainsSoftCap"):item.getInt("hornCharge",-1)>=0?item.getInt("hornCharge")+"/"+item.getInt("hornMaxCharge"):item.getInt("hourglassCharge",-1)>=0?item.getInt("hourglassCharge")+"/"+item.getInt("hourglassMaxCharge"):item.getInt("capeCharge",-1)>=0?item.getInt("capeCharge")+"%":Integer.toString(item.getInt("quantity")),6);
                 count.hardlight(0xFFFFFF);add(count);layout();
             }
         }
@@ -501,6 +501,7 @@ public final class CoopNativeScene extends PixelScene {
         else if(row.getBoolean("zapAllowed"))beginZap(id,row.getString("zapAim","ENEMY"));
         else if(row.getBoolean("missileAllowed"))beginMissile(id);
         else if(row.getBoolean("cloakAllowed"))send(Kind.TOGGLE_CLOAK,id,0);
+        else if(row.getBoolean("beaconZapAllowed",false))beginBeacon(id);
         else if(row.getBoolean("eyeActivateAllowed",false))send(Kind.ACTIVATE_EYE,id,0);
         else if(row.getBoolean("armbandStealAllowed",false))beginArmband(id);
         else if(row.getBoolean("talismanScryAllowed",false))beginScry(id);
@@ -867,6 +868,9 @@ public final class CoopNativeScene extends PixelScene {
             case "EQUIP_ITEM":case "UNEQUIP_ITEM":return "换装";
             case "DRINK_POTION":return "饮药";
             case "PRICK_CHALICE":return "刺血";
+            case "BEACON_SET":return "设定道标";
+            case "BEACON_RETURN":return "返回道标";
+            case "CAST_BEACON":return "时空道标";
             case "ACTIVATE_EYE":return "瞬间的预知";
             case "RELEASE_CAPE":return "释放荆棘";
             case "THROW_POTION":return "投掷药水";
@@ -1188,6 +1192,9 @@ public final class CoopNativeScene extends PixelScene {
     public void beginScry(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.SCRY_TALISMAN;notice="选择探查方向，可探查未知区域，取消键退出";
     }
+    public void beginBeacon(int handle){
+        beginZap(handle,"ENEMY");aimedKind=Kind.CAST_BEACON;notice="选择自己或视野内敌人传送，取消键退出";
+    }
     public void beginChains(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.CAST_CHAINS;notice="选择已探索的锚点或视野内敌人，取消键退出";
     }
@@ -1212,6 +1219,9 @@ public final class CoopNativeScene extends PixelScene {
             if(zapGeneration!=shown.getLong("floorGeneration")){zapHandle=-1;notice="楼层已变化";return;}
             if(aimedKind==Kind.STEAL_ENEMY&&!near(my,cell,w)){notice="只能扒窃相邻敌人";return;}
             if(aimedKind==Kind.SCRY_TALISMAN&&cell!=my){
+                send(aimedKind,zapHandle,cell);return;
+            }
+            if(aimedKind==Kind.CAST_BEACON&&cell==my){
                 send(aimedKind,zapHandle,cell);return;
             }
             if(aimedKind==Kind.CAST_CHAINS&&cell!=my&&t>=0){

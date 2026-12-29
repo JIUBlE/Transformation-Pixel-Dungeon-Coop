@@ -25,6 +25,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
@@ -95,6 +97,9 @@ public class LloydsBeacon extends Artifact {
 	@Override
 	public void storeInBundle( Bundle bundle ) {
 		super.storeInBundle( bundle );
+        if(CoopParty.active()!=null&&passiveBuff!=null){
+            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
+        }
 		bundle.put( DEPTH, returnDepth );
 		if (hasReturnMarker()) {
 			refreshReturnMarkerReachability();
@@ -108,6 +113,9 @@ public class LloydsBeacon extends Artifact {
 	@Override
 	public void restoreFromBundle( Bundle bundle ) {
 		super.restoreFromBundle(bundle);
+        chargeCap=3+level();
+        charge=Math.max(0,Math.min(chargeCap,bundle.getInt("charge")));
+        coopPassiveState=bundle.contains("coop_passive")?bundle.getBundle("coop_passive"):null;
 		returnDepth	= bundle.getInt( DEPTH );
 		if (returnDepth != -1
 				&& (!bundle.contains(MARKER_VALID) || bundle.getBoolean(MARKER_VALID))
@@ -355,6 +363,123 @@ public class LloydsBeacon extends Artifact {
 		}
 	}
 
+    // Only the authoritative owner may use a private marker or spend its charge.
+    public int coopCharge(){return charge;}
+    public int coopCap(){return 3+level();}
+    public int coopMarkerDepth(){return hasReturnMarker()?returnDepth:-1;}
+    public int coopMarkerCell(){
+        return hasReturnMarker()&&Dungeon.sameLocation(returnDepth,returnBranch,Dungeon.depth,Dungeon.branch)
+                &&Dungeon.level!=null&&Dungeon.level.insideMap(returnPos)?returnPos:-1;
+    }
+    private boolean coopOwner(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&Dungeon.branch==0&&Dungeon.level!=null
+                &&party.contains(owner)&&!party.incapacitated(owner)&&owner.isAlive()
+                &&party.ownerOf(this)==owner&&isEquipped(owner)&&!owner.belongings.lostInventory()
+                &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()&&isIdentified()&&!cursed
+                &&owner.paralysed==0&&!WarCommander.protects(owner)&&owner.buff(MagicImmune.class)==null;
+    }
+    private boolean noAdjacentEnemies(Hero owner){
+        for(int offset:PathFinder.NEIGHBOURS8){
+            int cell=owner.pos+offset;
+            if(!Dungeon.level.insideMap(cell)||!Dungeon.level.adjacent(owner.pos,cell))continue;
+            Char ch=Actor.findChar(cell);
+            if(ch!=null&&ch.alignment==Char.Alignment.ENEMY)return false;
+        }
+        return true;
+    }
+    private boolean safeMarker(int cell){
+        Level f=Dungeon.level;
+        return f.insideMap(cell)&&f.passable[cell]&&!f.pit[cell]&&!f.secret[cell]
+                &&f.traps.get(cell)==null&&f.plants.get(cell)==null
+                &&com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(cell,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire.class)==0;
+    }
+    // Menu hints do not disclose hidden hostiles, traps or occupancy at a remote marker.
+    public boolean coopSetHint(Hero owner){
+        return coopOwner(owner)&&!Dungeon.level.locked&&Dungeon.returnTeleportMarkerPlacementAllowed();
+    }
+    public boolean coopReturnHint(Hero owner){
+        return coopOwner(owner)&&charge>=3&&coopMarkerCell()>=0&&returnPos!=owner.pos
+                &&Dungeon.returnTeleportMarkerPlacementAllowed();
+    }
+    public boolean coopSetAllowed(Hero owner){
+        return coopSetHint(owner)&&safeMarker(owner.pos)&&noAdjacentEnemies(owner);
+    }
+    public boolean coopReturnAllowed(Hero owner){
+        if(!coopReturnHint(owner)||!safeMarker(returnPos)||!noAdjacentEnemies(owner)||Actor.findChar(returnPos)!=null
+                ||!Dungeon.returnTeleportAllowed(owner,returnDepth,returnBranch,returnPos,returnMarkerReachable))return false;
+        // A private marker must not bypass a newly locked partition or a chasm.
+        PathFinder.buildDistanceMap(owner.pos,Dungeon.level.passable);
+        return PathFinder.distance[returnPos]!=Integer.MAX_VALUE;
+    }
+    public boolean coopZapAllowed(Hero owner){return coopOwner(owner)&&charge>0;}
+    public boolean canZapForCoop(Hero owner,int cell){
+        if(!coopZapAllowed(owner)||!Dungeon.level.insideMap(cell))return false;
+        if(cell==owner.pos)return true;
+        if(owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
+        Char ch=Actor.findChar(cell);
+        return ch instanceof Mob&&ch.alignment==Char.Alignment.ENEMY&&ch.isAlive()&&ch.invisible==0
+                &&((Mob)ch).isVisibleEnemyForHero()&&!WarCommander.protects(ch)
+                &&new Ballistica(owner.pos,cell,Ballistica.MAGIC_BOLT).collisionPos==cell;
+    }
+    public boolean setForCoop(Hero owner){
+        if(owner==null||owner.sprite!=null||!Actor.isCurrentActor(owner)||!coopSetAllowed(owner))return false;
+        Invisibility.dispelForActor(owner);
+        returnDepth=Dungeon.depth;returnBranch=Dungeon.branch;returnPos=owner.pos;
+        returnMarkerValid=true;returnMarkerReachable=Dungeon.returnTeleportPositionAllowed(returnPos);
+        owner.spendAndNext(TIME_TO_USE);
+        return true;
+    }
+    public boolean returnForCoop(Hero owner){
+        if(owner==null||owner.sprite!=null||!Actor.isCurrentActor(owner)||!coopReturnAllowed(owner))return false;
+        int old=owner.pos;
+        owner.move(returnPos,false);
+        if(owner.pos!=returnPos)return false;
+        Buff.detach(owner,Roots.class);
+        owner.interrupt();
+        Invisibility.dispelForActor(owner);
+        charge-=3;gainExp(12);Talent.onArtifactUsed(owner);updateQuickslot();
+        CoopParty party=CoopParty.active();
+        party.refreshVision();
+        party.recordWandTrace(owner,new int[0],0xFFC9E6FF,new int[]{owner.id(),old,owner.pos});
+        owner.spendAndNext(TIME_TO_USE);
+        return true;
+    }
+    public boolean zapForCoop(Hero owner,int cell){
+        if(owner==null||owner.sprite!=null||!Actor.isCurrentActor(owner)||!canZapForCoop(owner,cell))return false;
+        Char ch=cell==owner.pos?owner:Actor.findChar(cell);
+        int old=ch.pos;
+        Ballistica line=ch==owner?null:new Ballistica(owner.pos,cell,Ballistica.MAGIC_BOLT);
+        Invisibility.dispelForActor(owner);
+        charge--;gainExp(4);Talent.onArtifactUsed(owner);updateQuickslot();
+        boolean moved=ch==owner?ScrollOfTeleportation.teleportBeaconForCoop(owner):ScrollOfTeleportation.teleportChar(ch);
+        if(moved&&ch instanceof Mob){
+            Mob mob=(Mob)ch;
+            if(mob.isAlive()&&mob.alignment==Char.Alignment.ENEMY)artifactProc(owner,mob,level(),1);
+            if(mob.state==mob.HUNTING)mob.state=mob.WANDERING;
+            mob.beckon(Dungeon.level.randomDestination(mob));
+        }
+        int[] edges=line==null?new int[0]:new int[2*Math.min(line.dist,256)];
+        for(int i=0;i<edges.length/2;i++){edges[2*i]=line.path.get(i);edges[2*i+1]=line.path.get(i+1);}
+        CoopParty.active().recordWandTrace(owner,edges,0xFFC9E6FF,
+                moved&&ch.pos!=old?new int[]{ch.id(),old,ch.pos}:new int[0]);
+        owner.spendAndNext(TIME_TO_USE);
+        return true;
+    }
+
+    private transient Bundle coopPassiveState;
+    @Override
+    public void activate(Char ch){
+        if(coopPassiveState!=null){
+            passiveBuff=passiveBuff();
+            if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore beacon passive");
+            passiveBuff.restoreFromBundle(coopPassiveState);coopPassiveState=null;
+            return;
+        }
+        super.activate(ch);
+    }
+
 	@Override
 	protected ArtifactBuff passiveBuff() {
 		return new beaconRecharge();
@@ -362,6 +487,8 @@ public class LloydsBeacon extends Artifact {
 	
 	@Override
 	public void charge(Hero target, float amount) {
+        CoopParty party=CoopParty.active();
+        if(party!=null&&(party.ownerOf(this)!=target||!isEquipped(target)))return;
 		if (cursed || target.buff(MagicImmune.class) != null) return;
 		gainCharge(0.133f*amount, true);
 	}

@@ -252,21 +252,31 @@ public class ScrollOfTeleportation extends Scroll {
                 &&Actor.isCurrentActor(reader)&&!WarCommander.protects(reader)
                 &&teleportForCoop(reader,ScrollOfTeleportation.class,-1,true);
     }
+    /** Beacon self-zap uses a connected landing, without the scroll's unexplored preference. */
+    public static boolean teleportBeaconForCoop(Hero owner){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        return party!=null&&party.contains(owner)&&!party.incapacitated(owner)
+                &&Actor.isCurrentActor(owner)&&!WarCommander.protects(owner)
+                &&teleportForCoop(owner,ScrollOfTeleportation.class,-1,false,true);
+    }
     private static boolean teleportForCoop(Char ch, Class source,int gatewayCell) {
         return teleportForCoop(ch,source,gatewayCell,false);
     }
     private static boolean teleportForCoop(Char ch, Class source,int gatewayCell,boolean playerScroll) {
+        return teleportForCoop(ch,source,gatewayCell,playerScroll,playerScroll);
+    }
+    private static boolean teleportForCoop(Char ch, Class source,int gatewayCell,boolean playerScroll,boolean connectedPlayer) {
         if(Char.hasProp(ch,Char.Property.IMMOVABLE)||ch.isImmune(source)||blocksBlacksmithTeleport(ch))return false;
         Level level=Dungeon.level;
         boolean[] passable=Char.hasProp(ch,Char.Property.LARGE)?BArray.and(level.passable,level.openSpace,null):level.passable;
         boolean regular=level instanceof RegularLevel;
         if(gatewayCell>=0)PathFinder.buildDistanceMap(ch.pos,BArray.or(level.passable,level.avoid,null));
-        else if(!regular||playerScroll)PathFinder.buildDistanceMap(ch.pos,passable);
+        else if(!regular||connectedPlayer)PathFinder.buildDistanceMap(ch.pos,passable);
         ArrayList<Integer> candidates=new ArrayList<>(), unseen=new ArrayList<>(), unexplored=new ArrayList<>();
         for(int i=0;i<level.length();i++){
             if(!level.insideMap(i)||!passable[i]||level.pit[i]||level.secret[i]||Actor.findChar(i)!=null
                     ||level.traps.get(i)!=null||level.plants.get(i)!=null||i==level.entrance()||i==level.exit()
-                    ||((!regular||gatewayCell>=0||playerScroll)&&PathFinder.distance[i]==Integer.MAX_VALUE)
+                    ||((!regular||gatewayCell>=0||connectedPlayer)&&PathFinder.distance[i]==Integer.MAX_VALUE)
                     ||(gatewayCell>=0&&level.distance(gatewayCell,i)<=1))continue;
             int terrain=level.map[i];
             if(terrain!=Terrain.EMPTY&&terrain!=Terrain.EMPTY_DECO&&terrain!=Terrain.GRASS&&terrain!=Terrain.EMBERS)continue;

@@ -51,6 +51,8 @@ public final class WndCoopNativeItems extends Window {
                 if(row.getFloat("missileDurability",-1)>=0&&row.getFloat("missileUseCost",-1)>0)name+=" · "+(int)Math.ceil(row.getFloat("missileDurability")/row.getFloat("missileUseCost"))+" 次";
                 if(row.getInt("abilityCharges",-1)>=0)name+=" · 技 "+row.getInt("abilityCharges")+"/"+row.getInt("abilityMaxCharges")+(row.getFloat("abilityCost")==0?" 免费":"");
                 if(row.getInt("tomeCharge",-1)>=0)name+=" · 圣典 "+row.getInt("tomeCharge")+"/"+row.getInt("tomeMaxCharge");
+                if(row.getInt("beaconCharge",-1)>=0)name+=" · "+row.getInt("beaconCharge")+"/"+row.getInt("beaconCap")
+                        +(row.getInt("beaconMarkerDepth",-1)>0?" · 道标"+row.getInt("beaconMarkerDepth")+"层":"");
                 if(row.getInt("eyeCharge",-1)>=0)name+=" · "+row.getInt("eyeCharge")+"%"+(row.getInt("eyeDodges",-1)>=0?" · "+row.getInt("eyeDodges")+"/"+row.getInt("eyeCapacity"):"");
                 if(row.getInt("armbandCharge",-1)>=0)name+=" · "+row.getInt("armbandCharge")+"/"+row.getInt("armbandMaxCharge");
                 if(row.getInt("talismanCharge",-1)>=0)name+=" · "+row.getInt("talismanCharge")+"%";
@@ -192,6 +194,15 @@ public final class WndCoopNativeItems extends Window {
         if((tomeMask&2)!=0){labels.add("神圣武器 · 2");actions.add(()->{if(scene.castPersonalSpell(id,Kind.HOLY_WEAPON))hide();});}
         if((tomeMask&4)!=0){labels.add("神圣护甲 · 1");actions.add(()->{if(scene.castPersonalSpell(id,Kind.HOLY_WARD))hide();});}
         if((tomeMask&8)!=0){labels.add("神圣祝福 · 1");actions.add(()->{scene.beginClericSpell(id,Kind.BLESS_SPELL);hide();});}
+        if(item.getBoolean("beaconSetAllowed",false)){
+            labels.add("设定道标");actions.add(()->submit(Kind.BEACON_SET,id,0));
+        }
+        if(item.getBoolean("beaconReturnAllowed",false)){
+            labels.add("返回道标 · 3充能");actions.add(()->submit(Kind.BEACON_RETURN,id,0));
+        }
+        if(item.getBoolean("beaconZapAllowed",false)){
+            labels.add("传送 · 1充能");actions.add(()->{scene.beginBeacon(id);hide();});
+        }
         if(item.getBoolean("eyeActivateAllowed",false)){
             labels.add("激活 · 瞬间的预知 (20%)");actions.add(()->submit(Kind.ACTIVATE_EYE,id,0));
         }

@@ -8,6 +8,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.LloydsBeacon;
+import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.*;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -101,6 +103,73 @@ public final class CoopChainsSmoke {
             r.party.refreshVision();
             try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
             System.out.println("PASS native chains enemy/anchor, private charge, rank two, invalid target/owner/curse/immunity seat="+slot);
+        }
+    }
+
+    public static final class BeaconSmoke {
+        private static void act(CoopGeneratedRun r,Hero h,Kind kind,LloydsBeacon item,int target,boolean valid){
+            CoopEquipmentSmoke.act(r,h,kind,handle(r,h,item),target,valid);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-beacon-"),"0.3.2fix1",1006);
+            if(args[1].equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                    LloydsBeacon c=(LloydsBeacon)a.belongings.artifact,d=(LloydsBeacon)b.belongings.misc;
+                    check(c.level()==1&&c.coopCharge()==4&&c.coopCap()==4&&d.coopCharge()==0,"exact upgraded meter restore");
+                    check(c.coopMarkerDepth()==1&&d.coopMarkerDepth()==1&&c.coopMarkerCell()!=d.coopMarkerCell(),"separate markers restored");
+                    check(a.buff(LloydsBeacon.beaconRecharge.class)!=null&&b.buff(LloydsBeacon.beaconRecharge.class)!=null,"passives restored");
+                    Bundle state=new Bundle();d.storeInBundle(state);
+                    check(Math.abs(state.getFloat("partialcharge")-.399f)<.0001f,"fractional recharge restored");
+                    d.charge(a,100);check(d.coopCharge()==0,"foreign recharge rejected after restore");
+                    d.charge(b,5);check(d.coopCharge()==1,"fraction combines with actual owner recharge");
+                    System.out.println("PASS native beacon fresh JVM, upgraded cap, personal markers and fractional recharge seat="+slot);
+                }return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                CoopTransitionSmoke.clearThreats(r);
+                Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                LloydsBeacon c=new LloydsBeacon(),d=new LloydsBeacon();c.identify(false);d.identify(false);
+                check(c.collect(a.belongings.backpack)&&d.collect(b.belongings.backpack),"native beacon fixtures");
+                CoopEquipmentSmoke.equip(r,a,c,CoopEquipment.ARTIFACT);CoopEquipmentSmoke.equip(r,b,d,CoopEquipment.MISC);
+                Rat rat=fixture(r,slot);
+                int src=a.pos,mate=b.pos,enemy=rat.pos;
+                check(c.coopCharge()==0&&d.coopCharge()==0,"original empty meter");
+                c.charge(b,100);check(c.coopCharge()==0,"foreign recharge rejected");
+                CoopFirstShopSmoke.untilDue(r,a);float t=time(a),bt=time(b);
+                act(r,a,Kind.BEACON_SET,c,0,true);
+                check(c.coopMarkerCell()==src&&d.coopMarkerCell()==-1&&Math.abs(time(a)-t-1)<.001f
+                        &&Math.abs(time(b)-bt)<.001f,"free private marker costs owner's turn only");
+                act(r,b,Kind.BEACON_SET,d,0,false);
+                c.fillBattleCharge();
+                CoopEquipmentSmoke.act(r,a,Kind.CAST_BEACON,handle(r,b,d),enemy,false);
+                act(r,a,Kind.CAST_BEACON,c,mate,false);
+                Buff immunity=Buff.affect(a,MagicImmune.class,10);
+                act(r,a,Kind.CAST_BEACON,c,enemy,false);immunity.detach();
+                a.pos=src+r.floor.width();b.pos=src;r.party.refreshVision();
+                act(r,a,Kind.BEACON_RETURN,c,0,false);
+                check(c.coopCharge()==3,"occupied marker cannot consume charge");
+                b.pos=mate;r.party.refreshVision();
+                CoopFirstShopSmoke.untilDue(r,a);t=time(a);bt=time(b);
+                act(r,a,Kind.BEACON_RETURN,c,0,true);
+                check(a.pos==src&&b.pos==mate&&c.coopCharge()==0&&Math.abs(time(a)-t-1)<.001f
+                        &&Math.abs(time(b)-bt)<.001f,"native return and independent clocks");
+                c.fillBattleCharge();
+                CoopFirstShopSmoke.untilDue(r,a);t=time(a);bt=time(b);
+                act(r,a,Kind.CAST_BEACON,c,enemy,true);
+                check(rat.pos!=enemy&&a.pos==src&&b.pos==mate&&c.level()==1&&c.coopCharge()==2&&d.coopCharge()==0
+                        &&Math.abs(time(a)-t-1)<.001f&&Math.abs(time(b)-bt)<.001f,"native enemy zap and progression");
+                rat.destroyWithoutRewards();r.party.refreshVision();
+                act(r,b,Kind.BEACON_SET,d,0,true);
+                CoopFirstShopSmoke.untilDue(r,a);t=time(a);bt=time(b);
+                act(r,a,Kind.CAST_BEACON,c,src,true);
+                check(a.pos!=src&&b.pos==mate&&c.coopMarkerCell()==src&&c.coopCharge()==1
+                        &&Math.abs(time(a)-t-1)<.001f&&Math.abs(time(b)-bt)<.001f,"self displacement only");
+                c.fillBattleCharge();d.charge(b,3);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+                System.out.println("PASS native beacon set/return, enemy/self zap, private charge and clocks, occupied and invalid casts seat="+slot);
+            }
         }
     }
 }

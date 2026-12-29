@@ -6,6 +6,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.CoopChainsSmoke;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.LloydsBeacon;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.concurrent.atomic.AtomicReference;
@@ -95,6 +96,82 @@ public final class CoopChainsNetworkSmoke {
             server.close();authority.join(5000);
             if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
             check(!authority.isAlive(),"authority stopped");
+        }
+    }
+
+    public static final class BeaconNetworkSmoke {
+        private static JsonValue beacon(Remote r){
+            for(JsonValue i:r.f().get("inventory"))if("LloydsBeacon".equals(i.getString("knownType","")))return i;
+            throw new AssertionError("missing beacon");
+        }
+        private static JsonValue action(Remote a,Remote b,int slot,Kind kind,int handle,int arg)throws Exception{
+            due(a,b,slot);Remote d=slot==0?a:b,o=slot==0?b:a;
+            int actor=player(d.f(),slot).getInt("id");long before=d.f().getLong("revision");
+            long seq=d.client.submit(kind,handle,arg);
+            await(()->d.event(actor,kind.name(),before)!=null&&o.event(actor,kind.name(),before)!=null,a,b);
+            JsonValue own=d.event(actor,kind.name(),before),other=o.event(actor,kind.name(),before);
+            check(own.getLong("actionId")==other.getLong("actionId")&&own.getLong("inputSequence")==seq
+                    &&other.getLong("inputSequence")==-1,"same action id, private sequence");
+            await(()->stable(a,b),a,b);
+            return own;
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-beacon-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        for(Mob m:run.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+                        for(int i=0;i<2;i++){
+                            LloydsBeacon item=new LloydsBeacon();item.identify(false);item.fillBattleCharge();
+                            check(item.collect(run.party.heroes()[i].belongings.backpack),"beacon fixture");
+                        }
+                        CoopChainsSmoke.fixture(run,slot);server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"beacon-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;
+                due(a,b,slot);
+                action(a,b,slot,Kind.EQUIP_ITEM,beacon(d).getInt("handle"),6);
+                action(a,b,1-slot,Kind.EQUIP_ITEM,beacon(o).getInt("handle"),5);
+                int src=player(d.f(),slot).getInt("cell"),mate=player(d.f(),1-slot).getInt("cell"),enemy=rat(d).getInt("cell");
+                due(a,b,slot);
+                int handle=beacon(d).getInt("handle");
+                long bad=d.client.submit(Kind.CAST_BEACON,beacon(o).getInt("handle"),enemy);final long foreign=bad;await(()->d.rejected(foreign),a,b);
+                bad=d.client.submit(Kind.CAST_BEACON,handle,mate);final long ally=bad;await(()->d.rejected(ally),a,b);
+                action(a,b,slot,Kind.BEACON_SET,handle,0);
+                check(beacon(d).getInt("beaconMarkerCell")==src&&beacon(o).getInt("beaconMarkerCell")==-1,"private marker");
+                due(a,b,slot);
+                bad=d.client.submit(Kind.BEACON_SET,handle,0);final long stale=bad;await(()->d.rejected(stale),a,b);
+                int step=src+d.f().getInt("width");
+                action(a,b,slot,Kind.CELL,step,0);
+                check(player(d.f(),slot).getInt("cell")==step&&beacon(d).getBoolean("beaconReturnAllowed"),"real movement from marker");
+                JsonValue event=action(a,b,slot,Kind.BEACON_RETURN,beacon(d).getInt("handle"),0);
+                check(event.getInt("targetId")==-1&&event.getInt("targetCell")==-1&&event.get("displacements").size==3
+                        &&event.get("displacements").getInt(1)==step&&event.get("displacements").getInt(2)==src,"return displacement receipt");
+                check(player(d.f(),slot).getInt("cell")==src&&player(o.f(),slot).getInt("cell")==src
+                        &&player(o.f(),1-slot).getInt("cell")==mate&&beacon(d).getInt("beaconCharge")==0
+                        &&beacon(o).getInt("beaconCharge")==3,"return on both replicas, owner-only charge");
+                due(a,b,1-slot);
+                int peer=beacon(o).getInt("handle");
+                event=action(a,b,1-slot,Kind.CAST_BEACON,peer,enemy);
+                check(event.getInt("targetId")==-1&&event.get("castTrace").size>=2
+                        &&beacon(o).getInt("beaconCharge")==2&&beacon(d).getInt("beaconCharge")==0,"private hostile cast and trace");
+                due(a,b,1-slot);
+                action(a,b,1-slot,Kind.CAST_BEACON,beacon(o).getInt("handle"),mate);
+                check(player(o.f(),1-slot).getInt("cell")!=mate&&beacon(o).getInt("beaconCharge")==1
+                        &&player(d.f(),slot).getInt("cell")==src,"self zap moves only owner");
+                System.out.println("PASS native beacon two TCP clients, private markers/charges, real move/return, stale/foreign handles, hostile/self zap seat="+slot);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
         }
     }
 }

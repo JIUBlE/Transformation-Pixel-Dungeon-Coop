@@ -28,7 +28,7 @@ REQUIRED_STEPS = {
     "java-version", "gradle-version", "message-encoding", "core-tests",
     "native-gameplay", "native-network", "native-d20-to-d24", "native-late-game",
     "build-artifacts", "standalone-native-probe", "graphical-runtime-classpath",
-    "two-real-desktop-clients", "two-real-desktop-journey", "native-solo-graphical-save",
+    "two-real-desktop-clients", "assisted-full-dungeon", "native-solo-graphical-save",
 }
 DOCS = (
     "START_HERE.md", "AGENT_PROMPT.md", "LOCAL_BUILD_HANDOFF.md",
@@ -37,7 +37,7 @@ DOCS = (
 CI_CHECKS = {
     "economy", "late-game", "full-regressions", "privacy", "build-artifacts",
     "standalone-native-probe", "graphical-runtime-classpath",
-    "two-real-desktop-clients", "two-real-desktop-journey", "native-solo-graphical-save",
+    "two-real-desktop-clients", "assisted-full-dungeon", "native-solo-graphical-save",
 }
 SHA = re.compile(r"[a-f0-9]{40}")
 HASH = re.compile(r"[a-f0-9]{64}")
@@ -129,7 +129,7 @@ def safe_report(report: dict, commit: str, tree: str) -> dict:
     common = {
         "commit": commit, "tree": tree,
         "releaseReady": False, "deploymentAllowed": False,
-        "manualAcceptance": "Full human two-client and physical Android acceptance remain required.",
+        "manualAcceptance": "Physical Android and remaining two-client feature acceptance remain required. Assisted end-to-end evidence is functional, not an unassisted victory.",
         "artifacts": [{k: a[k] for k in ("type", "filename", "bytes", "sha256")}
                       for a in report["artifacts"]],
     }

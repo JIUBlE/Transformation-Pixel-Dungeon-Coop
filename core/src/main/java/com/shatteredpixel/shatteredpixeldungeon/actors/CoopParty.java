@@ -1174,6 +1174,12 @@ public final class CoopParty implements AutoCloseable {
             Item item=quickSlotItem(h,cell);
             return item!=null&&item.getClass()==TalismanOfForesight.class&&((TalismanOfForesight)item).canScryForCoop(h,quantity);
         }
+        if(kind.beaconAction()){
+            Item item=quickSlotItem(h,cell);
+            if(item==null||item.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.artifacts.LloydsBeacon.class)return false;
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.LloydsBeacon b=(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.LloydsBeacon)item;
+            return kind==Kind.CAST_BEACON?b.canZapForCoop(h,quantity):quantity==0&&(kind==Kind.BEACON_SET?b.coopSetAllowed(h):b.coopReturnAllowed(h));
+        }
         if(kind==Kind.CAST_CHAINS){
             Item item=quickSlotItem(h,cell);
             return item!=null&&item.getClass()==EtherealChains.class&&((EtherealChains)item).canCastForCoop(h,quantity);
@@ -1281,6 +1287,13 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.SCRY_TALISMAN){
             Item item=quickSlotItem(h,cell);
             if(item==null||item.getClass()!=TalismanOfForesight.class||!((TalismanOfForesight)item).scryForCoop(h,quantity))return false;
+            itemAccess.invalidate(item);return true;
+        }
+        if(kind.beaconAction()){
+            Item item=quickSlotItem(h,cell);
+            if(item==null||item.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.artifacts.LloydsBeacon.class)return false;
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.LloydsBeacon b=(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.LloydsBeacon)item;
+            if(!(kind==Kind.CAST_BEACON?b.zapForCoop(h,quantity):quantity==0&&(kind==Kind.BEACON_SET?b.setForCoop(h):b.returnForCoop(h))))return false;
             itemAccess.invalidate(item);return true;
         }
         if(kind==Kind.CAST_CHAINS){
