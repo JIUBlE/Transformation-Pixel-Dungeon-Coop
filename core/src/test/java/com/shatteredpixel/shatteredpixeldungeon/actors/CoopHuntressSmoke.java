@@ -406,7 +406,7 @@ public final class CoopHuntressSmoke {
         public static int fixture(CoopGeneratedRun r,int seat,boolean ranked){
             return fixture(r,seat,ranked,false);
         }
-        public static int fixture(CoopGeneratedRun r,int seat,boolean ranked,boolean wrath){
+        private static int prepareCrown(CoopGeneratedRun r,int seat){
             Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
             check(h.heroClass==HeroClass.HUNTRESS&&p.heroClass==HeroClass.HUNTRESS,"two actual original Huntress starts");
             CoopTransitionSmoke.clearThreats(r);
@@ -421,15 +421,31 @@ public final class CoopHuntressSmoke {
                 if(item.cell==h.pos)id=item.itemHandle;
             act(r,h,Kind.PICKUP_ITEM,id,0,true);
             Dungeon.depth=depth;
-            check(r.party.crownUnlocked()&&!r.party.canChooseArmorAbility(h,2),"original crown consumed, production selection remains closed");
-            // Isolated equipment fixture, not a production choice loophole.
-            com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor old=h.belongings.armor;
-            com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor equipped=
-                    com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor.upgrade(h,old);
-            old.suspendForVault(h);h.belongings.armor=equipped;equipped.activate(h);
-            equipped.charge=100f;
-            h.armorAbility=new com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower();
-            Talent.initArmorTalents(h);
+            check(r.party.crownUnlocked()&&r.party.canChooseArmorAbility(h,1)&&r.party.canChooseArmorAbility(h,2)
+                    &&!r.party.canChooseArmorAbility(h,3)&&h.armorAbility==null&&p.armorAbility==null,
+                    "original physical crown unlocks audited choices only, choices remain personal");
+            return c;
+        }
+        private static int addRat(CoopGeneratedRun r,int c,boolean wrath) {
+            Rat m=CoopWandAreaSmoke.rat(r,c+1,wrath?5000:500,wrath?5000:500);m.defenseSkill=0;
+            r.party.refreshVision();return c+1;
+        }
+        /** Same physical crown and original room, no class armor preinstalled for the wire test. */
+        public static int socketFixture(CoopGeneratedRun r,int seat) {
+            return addRat(r,prepareCrown(r,seat),false);
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,boolean ranked,boolean wrath){
+            int c=prepareCrown(r,seat);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,3,0,false);
+            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,2,0,true);
+            check(r.party.armorAbilityIndex(h)==2&&h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower
+                    &&h.buffs(com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor.Charger.class).size()==1
+                    &&h.belongings.armor instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.HuntressArmor
+                    &&p.armorAbility==null,"real native second crown selection, one charger, no peer conversion");
+            near(armor(h).charge,50f,"native initial crown charge");
+            // Controlled fixture charge for repeated original random plant and duration tests.
+            armor(h).charge=100f;
             if(ranked){
                 for(Talent t:new Talent[]{Talent.GROWING_POWER,Talent.WILD_MOMENTUM})
                     for(int rank=0;rank<2;rank++)act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,rank,true);
@@ -440,9 +456,7 @@ public final class CoopHuntressSmoke {
                 for(int rank=0;rank<4;rank++)act(r,h,Kind.UPGRADE_TALENT,Talent.NATURES_WRATH.ordinal()+1,rank,true);
                 check(h.pointsInTalent(Talent.NATURES_WRATH)==4&&p.pointsInTalent(Talent.NATURES_WRATH)==0,"actual rank4 only on owner");
             }else act(r,h,Kind.UPGRADE_TALENT,Talent.NATURES_WRATH.ordinal()+1,1,false);
-            Rat m=CoopWandAreaSmoke.rat(r,c+1,wrath?5000:500,wrath?5000:500);m.defenseSkill=0;
-            r.party.refreshVision();
-            return c+1;
+            return addRat(r,c,wrath);
         }
         private static void activate(CoopGeneratedRun r,Hero h,Hero p,boolean ranked){
             SpiritBow bow=h.belongings.getItem(SpiritBow.class),pb=p.belongings.getItem(SpiritBow.class);
@@ -840,7 +854,8 @@ public final class CoopHuntressSmoke {
             check(id>0,"actual physical crown handle");
             act(r,h,Kind.PICKUP_ITEM,id,0,true);
             Dungeon.depth=depth;
-            check(r.party.crownUnlocked()&&r.party.canChooseArmorAbility(h,1)&&!r.party.canChooseArmorAbility(h,2),"spectral only; other crown gate closed");
+            check(r.party.crownUnlocked()&&r.party.canChooseArmorAbility(h,1)&&r.party.canChooseArmorAbility(h,2)
+                    &&!r.party.canChooseArmorAbility(h,3),"Spectral and Nature's Power admitted; Spirit Hawk still closed");
             for(int cell:new int[]{c+1,c+1-w,c+1+w,c-3}){
                 Rat rat=CoopWandAreaSmoke.rat(r,cell,5000,5000);rat.defenseSkill=0;
             }

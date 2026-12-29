@@ -1,0 +1,25 @@
+name: Native Huntress Nature's Power admission (not release)
+on:
+  push:
+    branches: [coop/v82-natures-power-admission-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-huntress:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Real original crown selection and effects, both seats, fresh JVM and TCP
+        run: >
+          bash ./gradlew :core:verifyMessageEncoding :core:runCoopNaturesPowerSmoke :core:runCoopSpectralBladesSmoke
+          --configure-on-demand --no-problems-report --console=plain --no-daemon

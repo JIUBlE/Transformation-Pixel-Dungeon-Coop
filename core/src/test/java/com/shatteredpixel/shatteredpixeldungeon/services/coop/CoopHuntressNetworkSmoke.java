@@ -140,7 +140,8 @@ public final class CoopHuntressNetworkSmoke {
                 try{
                     CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-nature-wire-"),"0.3.2fix1",1006);
                     try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
-                        cell.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.NaturesPowerSmoke.fixture(r,seat,!wrath,wrath));
+                        cell.set(wrath?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.NaturesPowerSmoke.fixture(r,seat,false,true)
+                                :com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.NaturesPowerSmoke.socketFixture(r,seat));
                         boot.countDown();server.serve(r);
                     }
                 }catch(Throwable t){failure.set(t);server.close();boot.countDown();}
@@ -154,10 +155,29 @@ public final class CoopHuntressNetworkSmoke {
                 long wrong=peer.client.submit(Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
                 await(()->peer.rejected(wrong),a,b);
                 reachTurn(a,b,seat);
+                if(!wrath){
+                    check(owner.f().getInt("armorAbility")==0&&owner.f().get("availableArmorChoices").size==2
+                            &&owner.f().get("availableArmorChoices").get(0).asInt()==1&&owner.f().get("availableArmorChoices").get(1).asInt()==2,
+                            "wire presents both real audited choices, not Spirit Hawk");
+                    long blocked=owner.client.submit(Kind.CHOOSE_ARMOR_ABILITY,3,0);
+                    await(()->owner.rejected(blocked)||owner.ack(blocked,false),a,b);
+                    JsonValue chosen=commit(a,b,seat,Kind.CHOOSE_ARMOR_ABILITY,2,0);
+                    check(chosen.getInt("armorAbility")==2&&Math.abs(chosen.getFloat("armorCharge")-50f)<.001f
+                            &&peer.f().getInt("armorAbility")==0,"real TCP crown conversion and native initial charge, private selection");
+                    com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] talents={
+                        com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.GROWING_POWER,
+                        com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.WILD_MOMENTUM,
+                        com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.HEROIC_ENERGY};
+                    int[] ranks={2,2,1};
+                    for(int i=0;i<talents.length;i++)for(int rank=0;rank<ranks[i];rank++)
+                        commit(a,b,seat,Kind.UPGRADE_TALENT,talents[i].ordinal()+1,rank);
+                }
+                reachTurn(a,b,seat);
                 check(owner.f().getInt("armorAbility")==2&&owner.f().getBoolean("armorActionAllowed")
                         &&!owner.f().getBoolean("armorTargeting")&&peer.f().getInt("armorAbility")==0
-                        &&peer.f().get("availableArmorChoices").size==1&&peer.f().get("availableArmorChoices").get(0).asInt()==1,
-                        "actual diagnostic owner, non-targeted self ability, Nature gate closed while native Spectral choice open");
+                        &&peer.f().get("availableArmorChoices").size==2&&peer.f().get("availableArmorChoices").get(0).asInt()==1
+                        &&peer.f().get("availableArmorChoices").get(1).asInt()==2,
+                        "actual admitted owner, non-targeted self ability, peer still has independent audited choices");
                 float charge=owner.f().getFloat("armorCharge"),cost=owner.f().getFloat("armorChargeUse");
                 float now=player(owner.f(),seat).getFloat("nextTime"),other=player(owner.f(),1-seat).getFloat("nextTime");
                 JsonValue activated=commit(a,b,seat,Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
@@ -246,7 +266,7 @@ public final class CoopHuntressNetworkSmoke {
             try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
                 Remote owner=seat==0?a:b,peer=seat==0?b:a;
                 reachTurn(a,b,seat);
-                long refused=owner.client.submit(Kind.CHOOSE_ARMOR_ABILITY,2,0);
+                long refused=owner.client.submit(Kind.CHOOSE_ARMOR_ABILITY,3,0);
                 await(()->owner.rejected(refused),a,b);
                 commit(a,b,seat,Kind.CHOOSE_ARMOR_ABILITY,1,0);
                 check(owner.f().getInt("armorAbility")==1&&peer.f().getInt("armorAbility")==0&&owner.f().getBoolean("armorTargeting"),"native owner-only crown");

@@ -267,9 +267,7 @@ public final class CoopParty implements AutoCloseable {
                      &&h.belongings.armor.isPermanentlyBound()&&ownerOf(h.belongings.armor)==h
                     :CoopEquipment.armor(h.belongings.armor)))return false;
         ArmorAbility[] choices=h.heroClass.armorAbilities();
-        return index>0&&index<=choices.length&&portedArmorAbility(choices[index-1])
-                // Keep Nature's Power choice closed pending the actual isolated diagnostic.
-                &&!(choices[index-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower);
+        return index>0&&index<=choices.length&&portedArmorAbility(choices[index-1]);
     }
     public boolean canTransferClassArmor(Hero h,Item source){
         return crownUnlocked&&canTrade(h)&&!hasPendingRead(h)&&Dungeon.branch==0&&h.paralysed<=0
