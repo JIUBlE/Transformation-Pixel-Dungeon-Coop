@@ -390,13 +390,18 @@ public final class CoopNativeClient implements AutoCloseable {
                 com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility nativeAbility=armorNative[ability.asInt()-1];
                 boolean decoy=nativeAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy;
                 boolean smoke=nativeAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb;
-                if(decoy?(armorTarget.asBoolean()!=(cost.asFloat()==0))
+                boolean shadow=nativeAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone;
+                // A bound but retained off-floor clone has zero summon cost
+                // and no command/activation permission until it returns.
+                if(shadow?(cost.asFloat()>0?armorTarget.asBoolean():!armorTarget.asBoolean()&&armorAllowed.asBoolean())
+                        :decoy?(armorTarget.asBoolean()!=(cost.asFloat()==0))
                         :(cost.asFloat()<=0||armorTarget.asBoolean()!=(smoke||nativeAbility.useTargeting())))
                     throw new IllegalArgumentException("armor targeting permission");
             }
             java.util.HashSet<Integer> armorIds=new java.util.HashSet<>();
             for(JsonValue id:armorChoices)if(!id.isLong()||id.asLong()<1||id.asLong()>armorNative.length||!armorIds.add(id.asInt())
-                    ||!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(armorNative[id.asInt()-1]))
+                    ||!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(armorNative[id.asInt()-1])
+                    ||armorNative[id.asInt()-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone)
                 throw new IllegalArgumentException("armor choice permission");
         }else if(armorChoices.size!=0||armorAllowed.asBoolean()||ability.asInt()!=0&&cost.asFloat()==0)throw new IllegalArgumentException("armor owner absent");
         JsonValue points=p.get("talentPoints"),talents=p.get("talents");
