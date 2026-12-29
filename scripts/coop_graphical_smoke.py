@@ -41,6 +41,8 @@ def main():
     mode.add_argument("--follow-fixture",nargs="?",const="detour",choices=["detour","blocked"],help="Test explicit follow around a disclosed wall or refusal of an unknown path on two real D1 clients")
     mode.add_argument("--rescue-fixture",choices=["seat0","seat1","no-potion0","no-potion1"],help="Test actual rescue HUD on an explicit native lethal-damage fixture")
     mode.add_argument("--recall-fixture",choices=["seat0","seat1"],help="Test real D6 spectator and merchant recall via controlled checkpoint")
+    mode.add_argument("--shop-theft-fixture",choices=["seat0","seat1"],help="Test native guaranteed theft and shared-risk cancellation using a controlled D6 checkpoint")
+    parser.add_argument("--shop-theft-checkpoint",type=Path,help="Explicit controlled D6 shop theft room checkpoint")
     parser.add_argument("--recall-checkpoint",type=Path,help="Explicit controlled D6 room checkpoint (never a production save)")
     parser.add_argument("--allow-recall",action="store_true",help="Natural journey permits actual loss/recall but requires both original heroes active at final gate")
     parser.add_argument("--seed",type=int,default=123456789,help="Reproducible natural seed")
@@ -51,6 +53,8 @@ def main():
         parser.error("--journey-depth requires --journey")
     if bool(args.recall_fixture)!=bool(args.recall_checkpoint):
         parser.error("--recall-fixture and --recall-checkpoint must be supplied together")
+    if bool(args.shop_theft_fixture)!=bool(args.shop_theft_checkpoint):
+        parser.error("--shop-theft-fixture and --shop-theft-checkpoint must be supplied together")
     if args.allow_recall and not args.journey:
         parser.error("--allow-recall requires --journey")
     if args.seed!=123456789 and not args.journey:
@@ -79,8 +83,8 @@ def main():
                 if not (runtime/info.filename).resolve().is_relative_to(runtime):
                     raise RuntimeError("Unsafe archive entry")
             bundle.extractall(runtime)
-        if args.recall_fixture:
-            checkpoint=args.recall_checkpoint.resolve(strict=True)
+        if args.recall_fixture or args.shop_theft_fixture:
+            checkpoint=(args.recall_checkpoint or args.shop_theft_checkpoint).resolve(strict=True)
             if not checkpoint.is_file() or checkpoint.name!="coop-room-v1.dat":
                 raise RuntimeError("Explicit generated fixture checkpoint required")
             room=runtime/"room";room.mkdir(exist_ok=True)
@@ -115,7 +119,7 @@ def main():
                 native=root/f"native-{slot}";native.mkdir()
                 tmp=root/f"tmp-{slot}";tmp.mkdir()
                 seats.append(launch([java]+(["-XstartOnFirstThread"] if sys.platform=="darwin" else [])+[f"-Dorg.lwjgl.system.SharedLibraryExtractPath={native}",f"-Djava.io.tmpdir={tmp}","-cp",classpath,
-                    "com.shatteredpixel.shatteredpixeldungeon.desktop."+("CoopGraphicalJourneySmoke" if args.journey else "CoopGraphicalRecallSmoke" if args.recall_fixture else fixture_class or "CoopGraphicalSeatSmoke"),str(port),str(slot),str(root)]+([str(args.journey_depth)] if args.journey else [args.recall_fixture[-1]] if args.recall_fixture else fixture_args),
+                    "com.shatteredpixel.shatteredpixeldungeon.desktop."+("CoopGraphicalJourneySmoke" if args.journey else "CoopGraphicalRecallSmoke" if args.recall_fixture else "CoopGraphicalRecallSmoke$CoopGraphicalShopTheftSmoke" if args.shop_theft_fixture else fixture_class or "CoopGraphicalSeatSmoke"),str(port),str(slot),str(root)]+([str(args.journey_depth)] if args.journey else [args.recall_fixture[-1]] if args.recall_fixture else [args.shop_theft_fixture[-1]] if args.shop_theft_fixture else fixture_args),
                     ROOT,dict(env,TPD_GRAPHICAL_TEST_TOKEN=tokens[slot]),f"seat-{slot}"))
             deadline=time.monotonic()+(240+130*(args.journey_depth-2) if args.journey else 150)
             markers=[root/f"seat-{slot}.done" for slot in range(2)]
@@ -146,6 +150,8 @@ def main():
                 print(f"PASS real graphical D1 through D{args.journey_depth}, original combat, actual stair votes, same hero/inventory and final floor arrival/movement; no authority fixtures; recall allowed={args.allow_recall}")
             elif args.recall_fixture:
                 print("PASS two actual portrait GL clients on controlled real D6: spectator camera, insufficient quote, physical gold pickup, paid native recall and unchanged original inventories")
+            elif args.shop_theft_fixture:
+                print("PASS two actual graphical clients on controlled native D6: risk warning/cancel and guaranteed theft, shared sold stock, private item and charge, no wallet debit")
             elif args.brawler_fixture:
                 print("PASS both real portrait clients: native ring equip, bag stance, quickslot cancellation and original buff icon (explicit fixture)")
             elif args.buff_fixture:

@@ -48,14 +48,14 @@ public class Overgrowth extends Armor.Glyph {
 			if (defender instanceof Hero && ((Hero) defender).subClass.is(HeroSubClass.WARDEN)){
 				HeroSubClass subclass = ((Hero)defender).subClass;
 				((Hero) defender).subClass = HeroSubClass.NONE;
-				p.activate( defender );
-				((Hero) defender).subClass = subclass;
+				try { p.activate(defender); }
+                finally { ((Hero)defender).subClass=subclass; }
 			} else {
 				p.activate( defender );
 			}
 			
 			
-			CellEmitter.get( defender.pos ).burst( LeafParticle.LEVEL_SPECIFIC, 10 );
+			if (defender.sprite != null) CellEmitter.get(defender.pos).burst(LeafParticle.LEVEL_SPECIFIC,10);
 			
 		}
 		

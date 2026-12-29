@@ -19,6 +19,12 @@ import java.nio.file.*;
 import java.util.Map;
 import static com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalSeatSmoke.*;
 
+import com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
+import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeItems;
+import com.watabou.noosa.Gizmo;
+
 /** Actual GL clients restore a controlled, real generated D6 checkpoint.
  * Native boss/ash/stairs and lethal fixture are in CoopFirstShopSmoke.
  * Wallet is 499 plus one physical gold to exercise both UI states. */
@@ -111,5 +117,123 @@ public final class CoopGraphicalRecallSmoke {
                 }catch(Throwable e){e.printStackTrace();System.exit(1);}
             }
         },config);
+    }
+
+    /** Two actual GL clients, native generated shop fixture, no direct input
+     * submission. The weak seat cancels the shared-risk warning while the strong
+     * seat steals its guaranteed ration using the displayed native window. */
+    public static final class CoopGraphicalShopTheftSmoke {
+        static int charge(JsonValue f){
+            for(JsonValue i:f.get("inventory"))if("MasterThievesArmband".equals(i.getString("knownType","")))return i.getInt("armbandCharge");
+            throw new AssertionError("missing private armband");
+        }
+        static int rationCount(JsonValue f){
+            int n=0;for(JsonValue i:f.get("inventory"))if(i.getInt("image")==new SmallRation().image)n+=i.getInt("quantity");return n;
+        }
+        static int choose(JsonValue f,boolean strong){
+            int i=0;for(JsonValue o:f.get("shopOffers")){
+                if(o.getInt("stealQuote")>0&&(strong?"SHARED_ESSENTIAL".equals(o.getString("category"))
+                        &&o.getInt("image")==new SmallRation().image&&o.getInt("stealChancePermille")==1000
+                        :o.getInt("stealChancePermille")>0&&o.getInt("stealChancePermille")<500))return i;
+                i++;
+            }
+            throw new AssertionError("missing displayed native theft offer");
+        }
+        static WndOptions open(CoopNativeScene s,JsonValue f,int index,Method tap)throws Exception{
+            int shop=f.get("shopOffers").get(index).getInt("shopId"),cell=-1;
+            for(JsonValue e:f.get("entities"))if(e.getInt("id")==shop)cell=e.getInt("cell");
+            check(cell>=0,"disclosed native merchant");
+            tap.invoke(s,cell);
+            for(int i=0;i<index/4;i++)gesture(button(window(s,WndCoopNativeItems.class),"下一页"),"onClick");
+            WndCoopNativeItems w=window(s,WndCoopNativeItems.class);
+            int ordinal=index%4;RedButton row=null;
+            for(Gizmo g:w.members)if(g instanceof RedButton){
+                RedButton btn=(RedButton)g;
+                if(("偷窃".equals(btn.text())||btn.text().matches("[0-9]+"))&&ordinal--==0){row=btn;break;}
+            }
+            check(row!=null,"actual live shop row");
+            gesture(row,"onClick");return window(s,WndOptions.class);
+        }
+        static void theftOption(WndOptions w){
+            Button[] opts=w.agentMinCliOptionButtons();
+            for(int i=0;i<opts.length;i++)if(opts[i].agentMinControlText().startsWith("偷窃 ·")){
+                check(w.agentMinSelectOption(i),"real theft option");return;
+            }
+            throw new AssertionError("missing native formatted theft option");
+        }
+        public static void main(String[] args)throws Exception{
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),strongSlot=Integer.parseInt(args[3]);
+            boolean strong=slot==strongSlot;Path root=Paths.get(args[2]),profile=root.resolve("profile-"+slot);
+            java.nio.file.Files.createDirectories(profile);
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral test token");
+            String base=profile.toAbsolutePath()+File.separator;
+            Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();
+            config.setTitle("Native D6 shop theft seat "+slot);
+            if("1".equals(System.getenv("TPD_GRAPHICAL_PORTRAIT")))config.setWindowedMode(360,720);else config.setWindowedMode(900,600);
+            config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Method tap=CoopNativeScene.class.getDeclaredMethod("tap",int.class);tap.setAccessible(true);
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+80_000_000_000L;
+                int phase=0,frames=0,food,charge,cost,sharedId;long sequence;float time;
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"shop theft GL timeout phase "+phase);
+                        if(phase==4){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene s=(CoopNativeScene)Game.scene();JsonValue f=s.frame();
+                        if(f==null||f.getBoolean("paused"))return;
+                        if(phase==0){
+                            if(f.getInt("dueSlot")!=strongSlot||++frames<3)return;
+                            check(f.getInt("depth")==6&&f.getInt("gold")==0&&rendered(),"real rendered D6 merchant and empty wallet");
+                            food=rationCount(f);charge=charge(f);sequence=f.getLong("lastSequence");time=f.getFloat("time");
+                            for(JsonValue o:f.get("shopOffers"))if("SHARED_ESSENTIAL".equals(o.getString("category"))&&o.getInt("image")==new SmallRation().image)sharedId=o.getInt("id");
+                            int index=choose(f,strong);JsonValue target=f.get("shopOffers").get(index);cost=target.getInt("stealChargeCost");
+                            WndOptions menu=open(s,f,index,tap);
+                            if(!strong){
+                                theftOption(menu);
+                                WndOptions warning=window(s,WndOptions.class);
+                                check("确认偷窃".equals(warning.agentMinCliOptionButtons()[0].agentMinControlText()),"risk confirmation window");
+                            }
+                            phase=1;frames=0;return;
+                        }
+                        if(phase==1){
+                            if(++frames<3)return;
+                            capture(root,"game-D6-shop-"+(strong?"guaranteed":"risk-warning")+"-seat-"+slot);
+                            if(!strong){
+                                WndOptions warning=window(s,WndOptions.class);
+                                check(warning.agentMinSelectOption(1),"cancel risky attempt");
+                                window(s,WndCoopNativeItems.class).hide();
+                            }
+                            marker(root,"shop-theft-ui-"+slot,"displayed");
+                            phase=2;return;
+                        }
+                        if(phase==2){
+                            if(!both(root,"shop-theft-ui"))return;
+                            if(!java.nio.file.Files.exists(root.resolve("shop-readonly-"+slot))){
+                                check(f.getInt("gold")==0&&f.getFloat("time")==time&&f.getLong("lastSequence")==sequence,"opening and cancel are read-only, no time spent");
+                                marker(root,"shop-readonly-"+slot,"unchanged");
+                            }
+                            if(strong&&!both(root,"shop-readonly"))return;
+                            if(strong)theftOption(window(s,WndOptions.class));
+                            phase=3;return;
+                        }
+                        for(JsonValue o:f.get("shopOffers"))if(o.getInt("id")==sharedId)return;
+                        if(f.getInt("dueSlot")<0)return;
+                        check(f.getInt("gold")==0&&rationCount(f)==food+(strong?1:0)&&charge(f)==charge-(strong?cost:0),
+                                "same shared sold offer, only owner receives item and loses charge");
+                        capture(root,"game-D6-shop-theft-success-seat-"+slot);
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(s);
+                        marker(root,"seat-"+slot+".done",f.getString("stream")+" "+hero(f,0).getInt("cell")+" "+hero(f,1).getInt("cell")+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                        System.out.println("PASS real GL native shop theft/cancel seat="+slot);
+                        phase=4;
+                    }catch(Throwable t){t.printStackTrace();System.exit(1);}
+                }
+            },config);
+        }
     }
 }

@@ -202,6 +202,21 @@ public final class CoopNativeClient implements AutoCloseable {
         if(!p.get("entities").isArray()||!p.get("inventory").isArray()||!p.get("heaps").isArray()
                 ||!p.get("shopOffers").isArray()||!p.get("shopSales").isArray()||!p.get("event").isObject())
             throw new IllegalArgumentException("frame collections");
+        JsonValue theftOutcome=p.get("event").get("shopTheftResult");
+        if(theftOutcome==null||!theftOutcome.isLong()||theftOutcome.asLong()<0||theftOutcome.asLong()>2
+                ||theftOutcome.asLong()>0&&(!"STEAL_OFFER".equals(p.get("event").getString("kind",""))
+                    ||!"HERO".equals(p.get("event").getString("type"))||!"frame".equals(p.getString("type"))))
+            throw new IllegalArgumentException("invalid shop theft receipt");
+        java.util.HashSet<Integer> theftIds=new java.util.HashSet<>();
+        for(JsonValue o:p.get("shopOffers")){
+            JsonValue q=o.get("stealQuote"),cost=o.get("stealChargeCost"),chance=o.get("stealChancePermille");
+            if(q==null||!q.isLong()||cost==null||!cost.isLong()||chance==null||!chance.isLong()
+                    ||q.asLong()<0||q.asLong()>Integer.MAX_VALUE||cost.asLong()<0||cost.asLong()>10
+                    ||chance.asLong()<0||chance.asLong()>1000
+                    ||q.asLong()==0&&(cost.asLong()!=0||chance.asLong()!=0)
+                    ||q.asLong()>0&&(cost.asLong()==0||!theftIds.add(q.asInt())||"SHARED_BUYBACK".equals(o.getString("category"))))
+                throw new IllegalArgumentException("invalid private shop theft quote");
+        }
         if(merchant.asInt()>0){
             JsonValue own=null,shop=null,mate=null;
             for(JsonValue e:p.get("entities")){

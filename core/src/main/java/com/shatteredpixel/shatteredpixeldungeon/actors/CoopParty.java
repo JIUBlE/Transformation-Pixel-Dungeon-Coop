@@ -1198,6 +1198,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM||kind==Kind.TRANSFER_CLASS_ARMOR)
             return Dungeon.branch==0 && CoopEquipment.candidate(this,h,kind,cell,quantity)!=null;
         if(kind==Kind.SELL_OFFER)return Dungeon.branch==0 && quantity==0 && shopBook.canSell(floor,h,cell);
+        if(kind==Kind.STEAL_OFFER)return Dungeon.branch==0&&shopBook.canSteal(floor,h,cell,quantity);
         if(kind==Kind.BUY_OFFER)return Dungeon.branch==0 && quantity==0 && shopBook.canBuy(floor,h,cell);
         if(kind==Kind.PICKUP_ITEM)return Dungeon.branch==0 && itemAccess.pickupCandidate(h,floor,cell)!=null;
         if(kind==Kind.DROP_ITEM){
@@ -1328,6 +1329,7 @@ public final class CoopParty implements AutoCloseable {
         if (kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM||kind==Kind.TRANSFER_CLASS_ARMOR)
             return CoopEquipment.execute(this,h,kind,cell,quantity);
         if (kind==Kind.SELL_OFFER) return shopBook.sell(floor,h,cell);
+        if (kind==Kind.STEAL_OFFER) return shopBook.steal(floor,h,cell,quantity);
         if (kind==Kind.BUY_OFFER) return shopBook.buy(floor,h,cell);
         if (kind==Kind.PICKUP_ITEM) return itemAccess.pickup(h,floor,itemAccess.pickupCandidate(h,floor,cell));
         if (kind==Kind.DROP_ITEM) return itemAccess.drop(h,itemAccess.dropCandidate(h,slotOf(h),cell,quantity),quantity);

@@ -13,6 +13,17 @@ import java.nio.file.Paths;
 import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopItemTransferSmoke.*;
 import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll;
+import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.AntiEntropy;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Overgrowth;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Sorrowmoss;
+import com.watabou.utils.Random;
+import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopItemTransferSmoke.check;
+
 /** Native runtime mob creation, actual successful Swarm melee split, and fresh JVM exact schedule. */
 public final class CoopRuntimeMobSmoke {
     private static Swarm child(CoopGeneratedRun r){
@@ -74,6 +85,55 @@ public final class CoopRuntimeMobSmoke {
             check(refused,"unsafe unscheduled mob checkpoint fails before write");
             try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
             System.out.println("PASS native Swarm split, immediate/delayed GameScene.add, no ghost mob or visual actor seat="+slot);
+        }
+    }
+
+    /** The native curse callback, forced using the original Glyph test hook,
+     * retains real gameplay effects without the absent GameScene/hero sprite. */
+    public static final class CoopArmorCurseSmoke {
+        private static long poisonSeed(){
+            // Native default seed draw; the first Float is the curse proc roll.
+            for(long seed=0;seed<300;seed++){
+                Random.pushGenerator(seed);
+                try{
+                    Random.Float();
+                    if(Generator.randomUsingDefaults(Generator.Category.SEED) instanceof Sorrowmoss.Seed)return seed;
+                }finally{Random.popGenerator();}
+            }
+            throw new AssertionError("native Sorrowmoss fixture seed");
+        }
+        private static void proc(CoopGeneratedRun r,Hero defender,Gnoll attacker,Armor.Glyph glyph,long seed){
+            Armor armor=defender.belongings.armor;
+            armor.inscribe(glyph);
+            Armor.Glyph.forceNextCurseProc(defender,glyph);
+            Actor.addDelayed(new Actor(){
+                {actPriority=VFX_PRIO;}
+                @Override protected boolean act(){
+                    Random.pushGenerator(seed);
+                    try{armor.proc(attacker,defender,3);}
+                    finally{Random.popGenerator();Actor.remove(this);}
+                    return true;
+                }
+            },0);
+            CoopTransitionSmoke.advance(r);
+            check(!Armor.Glyph.forcedCurseProcPending(defender),"native curse invoked");
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-armor-curse-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                CoopTransitionSmoke.clearThreats(r);
+                Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+                a.pos=c;b.pos=c-2*w;Gnoll g=new Gnoll();g.pos=c+1;g.state=g.PASSIVE;
+                r.floor.mobs.add(g);Actor.addDelayed(g,200f);r.party.refreshVision();
+                check(a.sprite==null&&b.sprite==null&&!r.floor.water[c],"headless dry equipped owner fixture");
+                proc(r,a,g,new Overgrowth(),poisonSeed());
+                check(a.buff(Poison.class)!=null&&b.buff(Poison.class)==null,"native plant poisons actual curse wearer only");
+                proc(r,a,g,new AntiEntropy(),42L);
+                check(a.buff(Burning.class)!=null&&b.buff(Burning.class)==null,"native anti-entropy burns actual curse wearer only");
+                System.out.println("PASS headless native Overgrowth plant and AntiEntropy fire owner seat="+slot);
+            }
         }
     }
 }

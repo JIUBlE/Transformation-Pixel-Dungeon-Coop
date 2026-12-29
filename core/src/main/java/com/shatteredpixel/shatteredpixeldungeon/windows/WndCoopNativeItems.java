@@ -65,8 +65,8 @@ public final class WndCoopNativeItems extends Window {
             }else if(!sales&&"PERSONAL_BAG".equals(row.getString("category")))name+=" [个人]";
             RenderedTextBlock desc=text(name,20,y+2,74,7,0xF2DABA);
             int rh=Math.max(24,(int)Math.ceil(desc.height())+5);
-            boolean allowed=bag||row.getBoolean(sales?"canSellHere":"canBuyHere");
-            button(bag?"操作":Integer.toString(row.getInt("price")),96,y+3,34,18,allowed,()->select(row));
+            boolean allowed=bag||row.getBoolean(sales?"canSellHere":"canBuyHere")||!sales&&row.getInt("stealQuote",0)>0;
+            button(bag?"操作":!sales&&!row.getBoolean("canBuyHere")&&row.getInt("stealQuote",0)>0?"偷窃":Integer.toString(row.getInt("price")),96,y+3,34,18,allowed,()->select(row));
             y+=rh;
         }
         button("上一页",0,y,45,17,page>0,()->replace(field,page-1));
@@ -76,7 +76,8 @@ public final class WndCoopNativeItems extends Window {
     }
     @Override public void update(){
         super.update();JsonValue f=scene.frame();
-        if(f==null||!stream.equals(f.getString("stream"))||generation!=f.getLong("floorGeneration"))hide();
+        if(f==null||!stream.equals(f.getString("stream"))||generation!=f.getLong("floorGeneration")
+                ||!field.equals("inventory")&&snapshot.get("shopOffers").size>0&&f.get("shopOffers").size==0)hide();
     }
     private RenderedTextBlock text(String str,float x,float y,int width,int size,int color){
         RenderedTextBlock t=PixelScene.renderTextBlock(str,size);t.maxWidth(width);t.hardlight(color);t.setPos(x,y);add(t);return t;
@@ -100,6 +101,42 @@ public final class WndCoopNativeItems extends Window {
     private void select(JsonValue row){
         if(!field.equals("inventory")){
             int id=row.getInt("id");boolean sale=field.equals("shopSales");
+            JsonValue current=live(field,id);
+            if(current==null){replace(field,page);return;}
+            if(!sale&&current.getInt("stealQuote",0)>0){
+                final int quote=current.getInt("stealQuote"),chance=current.getInt("stealChancePermille"),cost=current.getInt("stealChargeCost");
+                final int price=current.getInt("price");
+                ArrayList<String> choices=new ArrayList<>();ArrayList<Runnable> commands=new ArrayList<>();
+                if(current.getBoolean("canBuyHere")){
+                    choices.add("购买 · "+price+" 金币");
+                    commands.add(()->{
+                        JsonValue now=live(field,id);
+                        if(now!=null&&now.getInt("price")==price&&now.getBoolean("canBuyHere")
+                                &&scene.send(Kind.BUY_OFFER,id,0))WndCoopNativeItems.this.hide();
+                    });
+                }
+                String percent=chance==0?"不足0.1%":chance%10==0?(chance/10)+"%":(chance/10)+"."+(chance%10)+"%";
+                choices.add("偷窃 · "+percent+" · "+cost+"充能");
+                Runnable steal=()->{
+                    JsonValue now=live(field,id);
+                    if(now!=null&&now.getInt("stealQuote",0)==quote
+                            &&scene.send(Kind.STEAL_OFFER,id,quote))WndCoopNativeItems.this.hide();
+                };
+                // Native guaranteed theft is immediate. Only a risky attempt
+                // opens a warning, since both adventurers lose this merchant.
+                commands.add(()->{
+                    if(chance==1000){steal.run();return;}
+                    scene.addToFront(new WndOptions("偷窃商品",
+                            current.getString("displayName")+" · 成功率 "+percent+" · 成功消耗 "+cost+" 充能。\n失败会使商人逃跑，两位玩家均失去本店库存与复活服务，且不消耗充能。",
+                            "确认偷窃","取消"){
+                        @Override protected void onSelect(int i){if(i==0)steal.run();}
+                    });
+                });
+                choices.add("取消");
+                scene.addToFront(new WndOptions("商店",current.getString("displayName"),choices){
+                    @Override protected void onSelect(int i){if(i>=0&&i<commands.size())commands.get(i).run();}
+                });return;
+            }
             scene.addToFront(new WndOptions(sale?"出售":"购买",row.getString("displayName")+" · "+row.getInt("price")+" 金币","确认","取消"){
                 @Override protected void onSelect(int i){
                     JsonValue now=live(field,id);

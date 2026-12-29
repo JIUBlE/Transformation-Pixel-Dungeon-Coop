@@ -228,6 +228,25 @@ public class MasterThievesArmband extends Artifact {
         return coopOwner(owner)&&isIdentified()&&!cursed&&charge>0&&owner.buff(MagicImmune.class)==null
                 &&!WarCommander.protects(owner)&&owner.paralysed==0;
     }
+    public enum ShopTheftResult { INVALID, SUCCESS, FAILED }
+    public int coopShopChargeCost(Hero owner,Item item){
+        if(!coopStealAllowed(owner)||item==null||item.value()<=0||!(passiveBuff instanceof Thievery)
+                ||owner.buff(Thievery.class)!=passiveBuff)return 0;
+        int cost=((Thievery)passiveBuff).chargesToUse(item);
+        return cost>0&&owner.pointsInTalent(Talent.STRENGTH_ARMBAND)==3?Math.max(1,cost-1):cost;
+    }
+    public float coopShopChance(Hero owner,Item item){
+        return coopShopChargeCost(owner,item)>0?((Thievery)passiveBuff).stealChance(item):0;
+    }
+    /** The same native shop roll, cost, experience and talent as solo.
+     * Failed attempts do not debit charge; the caller closes the actual shop. */
+    public ShopTheftResult stealShopForCoop(Hero owner,Item item,int cost,float chance){
+        if(owner==null||owner.sprite!=null||!Actor.isCurrentActor(owner)||cost<=0
+                ||cost!=coopShopChargeCost(owner,item)||Float.compare(chance,coopShopChance(owner,item))!=0)
+            return ShopTheftResult.INVALID;
+        return ((Thievery)passiveBuff).stealForOwner(owner,item)?ShopTheftResult.SUCCESS:ShopTheftResult.FAILED;
+    }
+
     public boolean canStealForCoop(Hero owner,int cell){
         if(!coopStealAllowed(owner)||Dungeon.branch!=0||!Dungeon.level.insideMap(cell)
                 ||!Dungeon.level.adjacent(owner.pos,cell)||owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
@@ -397,19 +416,23 @@ public class MasterThievesArmband extends Artifact {
 		}
 		
 		public boolean steal(Item item){
+            return stealForOwner(Dungeon.hero,item);
+        }
+
+        private boolean stealForOwner(Hero owner,Item item){
 			int chargesUsed = chargesToUse(item);
 			float stealChance = stealChance(item);
 			if (Random.Float() > stealChance){
 				return false;
 			} else {
-				if(hero.pointsInTalent(Talent.STRENGTH_ARMBAND)==3){
+				if(owner.pointsInTalent(Talent.STRENGTH_ARMBAND)==3){
 					chargesUsed=Math.max(1,chargesUsed-1);
 				}
 				charge -= chargesUsed;
 				exp += 4 * chargesUsed;
 				GLog.i(Messages.get(MasterThievesArmband.class, "stole_item", item.name()));
 
-				Talent.onArtifactUsed(Dungeon.hero);
+				Talent.onArtifactUsed(owner);
 				while (exp >= (10 + Math.round(3.33f * level())) && level() < levelCap) {
 					exp -= 10 + Math.round(3.33f * level());
 					Catalog.countUse(MasterThievesArmband.class);

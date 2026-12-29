@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=40;
+    public static final int VERSION=41;
     public static final int ETERNAL_FIRE_WALL=1<<26, ETERNAL_FIRE_HEAT=1<<27;
     public static final int HAZARD_MASK=(1<<28)-1;
     // The selected Huntress plant is a tactical objective, not a damaging
@@ -80,7 +80,7 @@ public final class CoopNativeProtocol {
                 "itemHandle",h.itemHandle,"itemQuantity",h.itemQuantity,"pickupSlotMask",h.pickupSlotMask));
         for(CoopShopBook.OfferView o:f.shopOffers)offers.addChild(object("id",o.id,"shopId",o.shopId,"price",o.price,
                 "image",o.image,"quantity",o.quantity,"knownType",o.knownType,"displayName",o.displayName,"category",o.category,
-                "affordable",o.affordable,"canBuyHere",o.canBuyHere));
+                "affordable",o.affordable,"canBuyHere",o.canBuyHere,"stealQuote",o.stealQuote,"stealChargeCost",o.stealChargeCost,"stealChancePermille",o.stealChancePermille));
         for(CoopShopBook.SaleView o:f.shopSales)sales.addChild(object("id",o.id,"shopId",o.shopId,"price",o.price,
                 "image",o.image,"quantity",o.quantity,"stackQuantity",o.stackQuantity,"displayName",o.displayName,"canSellHere",o.canSellHere));
         JsonValue statuses=array();
@@ -118,7 +118,7 @@ public final class CoopNativeProtocol {
                 "boss",boss,"entities",es,"inventory",inv,"talents",talents,"talentPoints",f.talentPoints(),"masteryUnlocked",f.masteryUnlocked,"crownUnlocked",f.crownUnlocked,"armorAbility",f.armorAbility,"armorCharge",f.armorCharge,"armorChargeUse",f.armorChargeUse,"armorActionAllowed",f.armorActionAllowed,"armorTargeting",f.armorTargeting,"availableArmorChoices",f.availableArmorChoices(),"subclass",f.subclass,"subclassChoices",f.subclassChoices(),"availableSubclasses",f.availableSubclasses(),"rage",f.rage,"berserkAllowed",f.berserkAllowed,"heaps",heaps,"shopOffers",offers,"shopSales",sales,
                 "event",object("type",e.type,"kind",e.kind,"actionId",e.actionId,"inputSequence",e.inputSequence,
                         "actorId",e.actorId,"from",e.from,"to",e.to,"targetId",e.targetId,"targetCell",e.targetCell,
-                        "castTrace",snapshot?new int[0]:e.castTrace(),"castColor",snapshot?0:e.castColor,
+                        "castTrace",snapshot?new int[0]:e.castTrace(),"castColor",snapshot?0:e.castColor,"shopTheftResult",snapshot?0:e.shopTheftResult,
                         "displacements",snapshot?new int[0]:e.displacements())));
     }
 

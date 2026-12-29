@@ -627,6 +627,10 @@ public final class CoopNativeScene extends PixelScene {
                     }
                     frame=p;
                     JsonValue e=p.get("event"),me=player(p,session.slot);
+                    if("frame".equals(p.getString("type"))&&e.getInt("shopTheftResult",0)>0){
+                        clearPath();
+                        notice=e.getInt("shopTheftResult")==1?"偷窃成功，未消耗金币":"偷窃失败：商人逃跑，双方失去本店服务";
+                    }
                     if(me!=null&&e.getInt("actorId")==me.getInt("id")&&e.getLong("inputSequence")==pending){
                         pending=-1;
                         if("REJECTED_BOUNDARY".equals(e.getString("type"))){clearPath();notice="行动未执行";}
@@ -865,6 +869,7 @@ public final class CoopNativeScene extends PixelScene {
             case "RELEASE_CAPE":return "释放荆棘";
             case "THROW_POTION":return "投掷药水";
             case "READ_SCROLL":case "READ_TARGET_SCROLL":case "RESOLVE_PENDING_SCROLL":case "CANCEL_PENDING_SCROLL":return "读卷";
+            case "STEAL_OFFER":return "偷窃商品";
             case "STEAL_ENEMY":return "扒窃";
             case "SCRY_TALISMAN":return "占卜";
             case "CAST_CHAINS":return "以太锁链";

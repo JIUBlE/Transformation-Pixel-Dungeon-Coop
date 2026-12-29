@@ -13,6 +13,11 @@ import java.util.concurrent.atomic.AtomicReference;
 import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke.*;
 import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopArmbandSmoke.CoopArmbandShopSmoke;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation;
+import com.watabou.utils.Random;
+
 /** Real authority, real enemy loot fixture and authenticated TCP clients in both seat orientations. */
 public final class CoopArmbandNetworkSmoke {
     private static JsonValue armband(Remote r){
@@ -101,6 +106,115 @@ public final class CoopArmbandNetworkSmoke {
             server.close();authority.join(5000);
             if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
             check(!authority.isAlive(),"authority stopped");
+        }
+    }
+
+    /** Actual D6 authority and two authenticated clients. Separate success/failure
+     * processes avoid any dependence on test ordering or static runtime state. */
+    public static final class CoopArmbandShopNetworkSmoke {
+        private static JsonValue band(Remote r){
+            for(JsonValue i:r.f().get("inventory"))if("MasterThievesArmband".equals(i.getString("knownType","")))return i;
+            throw new AssertionError("missing armband");
+        }
+        private static JsonValue offer(Remote r,int id){
+            for(JsonValue i:r.f().get("shopOffers"))if(i.getInt("id")==id)return i;
+            return null;
+        }
+        private static JsonValue ration(Remote r){
+            for(JsonValue i:r.f().get("shopOffers"))if("SHARED_ESSENTIAL".equals(i.getString("category"))
+                    &&i.getInt("image")==new SmallRation().image)return i;
+            throw new AssertionError("missing shared native ration");
+        }
+        private static JsonValue risk(Remote r){
+            JsonValue best=null;
+            for(JsonValue i:r.f().get("shopOffers"))if(i.getInt("stealQuote")>0&&i.getInt("stealChancePermille")>0
+                    &&i.getInt("stealChancePermille")<450&&(best==null||i.getInt("stealChancePermille")<best.getInt("stealChancePermille")))best=i;
+            check(best!=null,"native risky quote");return best;
+        }
+        private static void due(Remote a,Remote b,int slot)throws Exception{
+            await(()->stable(a,b),a,b);
+            for(int i=0;a.f().getInt("dueSlot")!=slot&&i<20;i++){
+                Remote d=a.f().getInt("dueSlot")==0?a:b;
+                int id=player(d.f(),d.client.slot()).getInt("id");long rev=d.f().getLong("revision");
+                d.client.submit(Kind.WAIT,-1,0);
+                await(()->d.event(id,"WAIT",rev)!=null,a,b);await(()->stable(a,b),a,b);
+            }
+            check(a.f().getInt("dueSlot")==slot,"requested owner due");
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);boolean fail="failure".equals(args[1]);
+            // fixture gives rank-10 to slot and rank-0 to the other seat.
+            int actor=fail?1-slot:slot;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shop-theft-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        CoopArmbandShopSmoke.fixture(run,slot);
+                        Dungeon.gold=0;
+                        if(fail)CoopArmbandShopSmoke.prepareNetworkFailure(run,actor);
+                        // Deterministic native random seed for isolated failure fixture.
+                        if(fail)Random.pushGenerator(42L);
+                        try{server.serve(run);}finally{if(fail)Random.popGenerator();}
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"armband-shop-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=actor==0?a:b,o=actor==0?b:a;
+                due(a,b,actor);
+                check(d.f().getInt("depth")==6&&o.f().getInt("depth")==6,"actual D6 native shop");
+                JsonValue row=fail?risk(d):ration(d),mate=offer(o,row.getInt("id"));
+                int id=row.getInt("id"),quote=row.getInt("stealQuote"),cost=row.getInt("stealChargeCost"),myCharge=band(d).getInt("armbandCharge"),
+                        mateCharge=band(o).getInt("armbandCharge"),myId=player(d.f(),actor).getInt("id");
+                check(quote>0&&!row.getBoolean("canBuyHere")&&mate!=null&&mate.getInt("stealQuote")!=quote,"owner-private quote independent of wallet");
+                if(!fail){
+                    long bad=d.client.submit(Kind.STEAL_OFFER,id,mate.getInt("stealQuote"));await(()->d.rejected(bad),a,b);
+                    check(band(d).getInt("armbandCharge")==myCharge,"foreign quote does not debit");
+                    // Reconnect invalidates shop quotes via pause and fresh projection.
+                    d.close();await(()->o.f().getBoolean("paused"),o);
+                    try(Remote rejoin=new Remote(server.port(),actor,actor==0?t0:t1)){
+                        await(()->stable(o,rejoin),o,rejoin);
+                        JsonValue next=offer(rejoin,id);
+                        check(next.getInt("stealQuote")>0&&next.getInt("stealQuote")!=quote,"fresh quote after authenticated reconnect");
+                        long stale=rejoin.client.submit(Kind.STEAL_OFFER,id,quote);await(()->rejoin.rejected(stale),o,rejoin);
+                        long rev=rejoin.f().getLong("revision"),seq=rejoin.client.submit(Kind.STEAL_OFFER,id,next.getInt("stealQuote"));
+                        await(()->rejoin.event(myId,"STEAL_OFFER",rev)!=null&&o.event(myId,"STEAL_OFFER",rev)!=null,o,rejoin);
+                        JsonValue e=rejoin.event(myId,"STEAL_OFFER",rev),other=o.event(myId,"STEAL_OFFER",rev);
+                        check(e.getInt("shopTheftResult")==1&&other.getInt("shopTheftResult")==1&&e.getLong("actionId")==other.getLong("actionId")
+                                &&e.getLong("inputSequence")==seq&&other.getLong("inputSequence")==-1&&e.getInt("targetId")==-1&&other.getInt("targetId")==-1,"shared success receipt no private quote leaked");
+                        await(()->stable(o,rejoin),o,rejoin);
+                        check(rejoin.f().getInt("gold")==0&&o.f().getInt("gold")==0&&band(rejoin).getInt("armbandCharge")==myCharge-cost
+                                &&band(o).getInt("armbandCharge")==mateCharge&&offer(rejoin,id)==null&&offer(o,id)==null,"one physical stock consumed, no wallet debit");
+                        Remote seat0=actor==0?rejoin:o,seat1=actor==0?o:rejoin;
+                        due(seat0,seat1,1-actor);
+                        long old=o.client.submit(Kind.STEAL_OFFER,id,mate.getInt("stealQuote"));await(()->o.rejected(old),o,rejoin);
+                    }
+                }else{
+                    long rev=d.f().getLong("revision"),seq=d.client.submit(Kind.STEAL_OFFER,id,quote);
+                    await(()->d.event(myId,"STEAL_OFFER",rev)!=null&&o.event(myId,"STEAL_OFFER",rev)!=null,a,b);
+                    JsonValue e=d.event(myId,"STEAL_OFFER",rev),other=o.event(myId,"STEAL_OFFER",rev);
+                    check(e.getInt("shopTheftResult")==2&&other.getInt("shopTheftResult")==2&&e.getLong("actionId")==other.getLong("actionId")
+                            &&e.getLong("inputSequence")==seq&&other.getLong("inputSequence")==-1,"shared failure receipt");
+                    await(()->stable(a,b),a,b);
+                    check(d.f().get("shopOffers").size==0&&o.f().get("shopOffers").size==0
+                            &&d.f().get("shopSales").size==0&&o.f().get("shopSales").size==0&&band(d).getInt("armbandCharge")==myCharge
+                            &&d.f().getInt("gold")==0&&o.f().getInt("gold")==0,"closed shop, no charge or gold on failure");
+                    d.close();await(()->o.f().getBoolean("paused"),o);
+                    try(Remote rejoin=new Remote(server.port(),actor,actor==0?t0:t1)){
+                        await(()->stable(o,rejoin),o,rejoin);
+                        check(rejoin.f().get("shopOffers").size==0&&rejoin.f().get("event").getInt("shopTheftResult")==0,
+                                "reconnect keeps shop closed without replaying receipt");
+                    }
+                }
+                System.out.println("PASS real two-client shop theft "+(fail?"failure":"success")+" seat="+actor);
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
         }
     }
 }

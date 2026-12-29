@@ -10,6 +10,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ImpShopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.TowerPotionRules;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -46,11 +49,15 @@ public final class CoopShopBook {
         public final String knownType, displayName;
         public final Category category;
         public final boolean affordable, canBuyHere;
-        private OfferView(Offer o, boolean affordable, boolean canBuyHere) {
+        public final int stealQuote,stealChargeCost,stealChancePermille;
+        private OfferView(Offer o, boolean affordable, boolean canBuyHere,Theft theft) {
             id=o.id; shopId=o.shop.id(); price=o.price; image=o.item.image; quantity=o.quantity;
             knownType=o.item.isIdentified() ? o.item.getClass().getSimpleName() : null;
             displayName=o.item.title();
             category=o.category; this.affordable=affordable; this.canBuyHere=canBuyHere;
+            stealQuote=theft==null?0:theft.id;
+            stealChargeCost=theft==null?0:theft.cost;
+            stealChancePermille=theft==null?0:(int)Math.floor(theft.chance*1000f);
         }
     }
 
@@ -78,6 +85,19 @@ public final class CoopShopBook {
         }
     }
 
+    /** Single-use private theft quote, pinned to the observed stock and equipped
+     * armband, not the shared offer identifier or client-supplied chance. */
+    private static final class Theft {
+        final int id,slot,handle,value,charge,level,cost;
+        final float chance;
+        final Offer offer;
+        final MasterThievesArmband band;
+        Theft(int id,int slot,int handle,Offer offer,MasterThievesArmband band,int cost,float chance){
+            this.id=id;this.slot=slot;this.handle=handle;this.offer=offer;this.band=band;
+            value=offer.item.value();charge=band.coopCharge();level=band.level();this.cost=cost;this.chance=chance;
+        }
+    }
+
     private static final class Offer {
         final int id, price, quantity, owner;
         final Item item;
@@ -94,6 +114,9 @@ public final class CoopShopBook {
     private final IdentityHashMap<Level,IdentityHashMap<Shopkeeper,List<Offer>>> books=new IdentityHashMap<>();
     private final List<Set<Class<? extends Bag>>> purchased=Arrays.asList(new HashSet<>(),new HashSet<>());
     private Map<String,Sale> saleQuotes=new HashMap<>();
+    private Map<String,Theft> theftQuotes=new HashMap<>();
+    private int theftReceipt;
+    int takeTheftReceipt(){int result=theftReceipt;theftReceipt=0;return result;}
     private int next=1;
     private int nextId(){
         if(next==Integer.MAX_VALUE)throw new IllegalStateException("Shop offer ID space exhausted");
@@ -137,7 +160,7 @@ public final class CoopShopBook {
     void restoreCheckpoint(Bundle b,Map<Integer,Level> visited){
         next=b.getInt("next");
         if(next<=0)throw new IllegalArgumentException("Invalid saved shop counter");
-        books.clear();saleQuotes.clear();Set<Integer> ids=new HashSet<>();
+        books.clear();saleQuotes.clear();theftQuotes.clear();Set<Integer> ids=new HashSet<>();
         for(int slot=0;slot<2;slot++){
             purchased.get(slot).clear();
             Class[] types=b.getClassArray("purchased_"+slot);
@@ -290,7 +313,7 @@ public final class CoopShopBook {
         List<OfferView> out=new ArrayList<>();
         Map<Shopkeeper,List<Offer>> book=books.get(level);
         if(book!=null)for(List<Offer> stock:book.values())for(Offer o:stock)if(present(level,o,slot))
-            out.add(new OfferView(o,Dungeon.gold>=o.price,eligible(level,party.heroes()[slot],o,slot)));
+            out.add(new OfferView(o,Dungeon.gold>=o.price,eligible(level,party.heroes()[slot],o,slot),theftQuotes.get(theftKey(o,slot))));
         out.sort(Comparator.comparingInt(o->o.id));
         return Collections.unmodifiableList(out);
     }
@@ -327,6 +350,109 @@ public final class CoopShopBook {
         if(o.category==Category.PERSONAL_BAG)purchased.get(o.owner).add(o.item.getClass().asSubclass(Bag.class));
         if(o.heap!=null)o.heap.remove(o.item);
         if(o.category==Category.SHARED_BUYBACK)books.get(level).get(o.shop).remove(o);
+        return true;
+    }
+
+    private static String theftKey(Offer o,int slot){return o.id+":"+slot;}
+
+    private MasterThievesArmband theftBand(Hero hero){
+        Item[] slots={hero.belongings.artifact,hero.belongings.misc};
+        for(Item item:slots)if(item!=null&&item.getClass()==MasterThievesArmband.class
+                &&((MasterThievesArmband)item).coopStealAllowed(hero))return (MasterThievesArmband)item;
+        return null;
+    }
+
+    private boolean theftEligible(Level level,Hero hero,Offer o,int slot){
+        if(o.category==Category.SHARED_BUYBACK||!present(level,o,slot)||!near(level,hero,o.shop)
+                ||party.pendingRead(hero)!=null||hero.belongings.lostInventory()||o.item.value()<=0
+                ||Challenges.isItemBlocked(o.item))return false;
+        // The physical item must have a supported native owner pickup. Bag
+        // quota is still per player; a failed or full inventory cannot reroll.
+        if(o.category==Category.PERSONAL_BAG)
+            return hero.belongings.backpack.canHold(o.item)&&TowerPotionRules.canCollectBag((Bag)o.item,hero.belongings.backpack);
+        return (CoopItemAccess.supportsPickup(o.item,hero)||o.item.getClass()==Ankh.class||o.item.getClass()==Stylus.class)
+                &&TowerPotionRules.pickupAmount(o.item,hero.belongings.backpack)==o.quantity
+                &&canHoldForTheft(hero.belongings.backpack,o.item);
+    }
+
+    private static boolean canHoldForTheft(Bag bag,Item item){
+        if(bag.canHold(item))return true;
+        for(Item child:bag.items)if(child instanceof Bag&&((Bag)child).canHold(item))return true;
+        return false;
+    }
+
+    private boolean theftCurrent(Level level,Hero hero,Theft q){
+        int slot=party.slotOf(hero);
+        return slot==q.slot&&theftEligible(level,hero,q.offer,slot)&&theftBand(hero)==q.band
+                &&party.itemAccess().inventoryHandle(q.band,hero,slot)==q.handle
+                &&q.offer.item.value()==q.value&&q.band.coopCharge()==q.charge&&q.band.level()==q.level
+                &&q.band.coopShopChargeCost(hero,q.offer.item)==q.cost
+                &&Float.compare(q.band.coopShopChance(hero,q.offer.item),q.chance)==0;
+    }
+
+    void refreshThefts(Level level){
+        Map<String,Theft> now=new HashMap<>();
+        Map<Shopkeeper,List<Offer>> book=books.get(level);
+        if(Dungeon.branch==0&&book!=null)for(int slot=0;slot<2;slot++){
+            Hero hero=party.heroes()[slot];
+            MasterThievesArmband band=theftBand(hero);
+            if(band==null)continue;
+            int handle=party.itemAccess().inventoryHandle(band,hero,slot);
+            if(handle<=0)continue;
+            for(List<Offer> stock:book.values())for(Offer o:stock){
+                if(!theftEligible(level,hero,o,slot))continue;
+                int cost=band.coopShopChargeCost(hero,o.item);float chance=band.coopShopChance(hero,o.item);
+                if(cost<=0||!(chance>0&&chance<=1))continue;
+                String key=theftKey(o,slot);
+                Theft prior=theftQuotes.get(key);
+                if(prior==null||!theftCurrent(level,hero,prior))
+                    prior=new Theft(nextId(),slot,handle,o,band,cost,chance);
+                now.put(key,prior);
+            }
+        }
+        theftQuotes=now;
+    }
+
+    private Theft theftCandidate(Level level,Hero hero,int offer,int quote){
+        if(offer<=0||quote<=0)return null;
+        int slot=party.slotOf(hero);
+        Theft q=theftQuotes.get(offer+":"+slot);
+        return q!=null&&q.id==quote&&q.offer.id==offer&&theftCurrent(level,hero,q)?q:null;
+    }
+    boolean canSteal(Level level,Hero hero,int offer,int quote){return theftCandidate(level,hero,offer,quote)!=null;}
+
+    boolean steal(Level level,Hero hero,int offer,int quote){
+        if(!Actor.isCurrentActor(hero))return false;
+        Theft q=theftCandidate(level,hero,offer,quote);
+        if(q==null)return false;
+        Offer o=q.offer;
+        MasterThievesArmband.ShopTheftResult result=q.band.stealShopForCoop(hero,o.item,q.cost,q.chance);
+        if(result==MasterThievesArmband.ShopTheftResult.INVALID)return false;
+        theftReceipt=result==MasterThievesArmband.ShopTheftResult.SUCCESS?1:2;
+        // A confirmed attempt, including failure, cannot be replayed. Other
+        // quotes are reissued only after the committed journal refresh.
+        theftQuotes.values().removeIf(t->t.band==q.band||t.offer==o);
+        party.itemAccess().invalidate(q.band);
+        if(result==MasterThievesArmband.ShopTheftResult.FAILED){
+            o.shop.yell(Messages.get(o.shop,"thief"));
+            o.shop.flee(); // native physical inventory and landmark removal
+            theftQuotes.values().removeIf(t->t.offer.shop==o.shop);
+            saleQuotes.values().removeIf(t->t.shop==o.shop);
+            books.get(level).remove(o.shop); // also remove all virtual stock/buyback
+            hero.spendFixedActionTime(0); // native failure has no pickup turn
+            return true;
+        }
+        o.sold=true;
+        if(o.heap!=null)o.heap.remove(o.item);
+        // Only one actual physical item is transferred. If unexpected native
+        // collection fails, the committed stolen stock goes to ground.
+        if(o.item.doPickUp(hero,hero.pos)){
+            if(o.category==Category.PERSONAL_BAG)purchased.get(o.owner).add(o.item.getClass().asSubclass(Bag.class));
+        }else{
+            level.drop(o.item,hero.pos);
+            hero.spendFixedActionTime(0);
+        }
+        party.itemAccess().invalidate(o.item);
         return true;
     }
 

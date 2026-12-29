@@ -165,6 +165,24 @@ tasks.register('runCoopArmbandNetworkSmoke') {
     }
 }
 
+tasks.register('runCoopArmbandShopNetworkSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            ['success','failure'].each { mode ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopArmbandNetworkSmoke$CoopArmbandShopNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot,mode
+                    systemProperty 'file.encoding', 'UTF-8'
+                }
+            }
+        }
+    }
+}
+
 tasks.register('runCoopCapeNetworkSmoke') {
     group = 'verification'
     dependsOn testClasses
@@ -427,6 +445,25 @@ tasks.register('prepareCoopRecallFixtures') {
     }
 }
 
+tasks.register('prepareCoopShopTheftFixtures') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            def path=layout.buildDirectory.dir("coop-graphics/shop-theft-"+slot).get().asFile
+            delete path
+            path.mkdirs()
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopArmbandSmoke$CoopArmbandShopSmoke'
+                workingDir = rootProject.projectDir
+                args slot,'graphics',path.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+
 tasks.register('runCoopCoreSmoke') {
     group = 'verification'
     dependsOn testClasses
@@ -472,6 +509,13 @@ tasks.register('runCoopCoreSmoke') {
                 run('CoopRuntimeMobSmoke',[slot,'write',runtimeMobDir.absolutePath])
                 run('CoopRuntimeMobSmoke',[slot,'read',runtimeMobDir.absolutePath])
             } finally {delete runtimeMobDir}
+            def theftDir=java.nio.file.Files.createTempDirectory('tpd-coop-shop-theft-').toFile()
+            try {
+                run('CoopArmbandSmoke$CoopArmbandShopSmoke',[slot,'write',theftDir.absolutePath])
+                run('CoopArmbandSmoke$CoopArmbandShopSmoke',[slot,'success',theftDir.absolutePath])
+                run('CoopArmbandSmoke$CoopArmbandShopSmoke',[slot,'failure',theftDir.absolutePath])
+            } finally {delete theftDir}
+            run('CoopRuntimeMobSmoke$CoopArmorCurseSmoke',[slot])
             def armbandDir=java.nio.file.Files.createTempDirectory('tpd-coop-armband-').toFile()
             try {
                 run('CoopArmbandSmoke',[slot,'write',armbandDir.absolutePath])
