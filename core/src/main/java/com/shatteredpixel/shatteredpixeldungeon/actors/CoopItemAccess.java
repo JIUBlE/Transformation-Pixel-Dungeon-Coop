@@ -36,15 +36,26 @@ final class CoopItemAccess {
         }
     }
     private IdentityHashMap<Item,Entry> current=new IdentityHashMap<>();
+    private static final class ContainerEntry {
+        final int handle,cell;final Heap.Type type;final long generation;
+        ContainerEntry(int handle,Heap heap,long generation){this.handle=handle;cell=heap.pos;type=heap.type;this.generation=generation;}
+        boolean matches(Heap heap,long generation){return cell==heap.pos&&type==heap.type&&this.generation==generation;}
+    }
+    private IdentityHashMap<Heap,ContainerEntry> containers=new IdentityHashMap<>();
     private int next=1;
+    private int allocate(){if(next==Integer.MAX_VALUE)throw new IllegalStateException("Item handle space exhausted");return next++;}
+    static boolean closedContainer(Heap heap){return heap!=null&&!heap.isEmpty()&&heap.type!=Heap.Type.HEAP&&heap.type!=Heap.Type.FOR_SALE;}
+    int containerHandle(Heap heap,long generation){
+        ContainerEntry entry=containers.get(heap);
+        return closedContainer(heap)&&entry!=null&&entry.matches(heap,generation)?entry.handle:-1;
+    }
 
     private static int inventoryLocation(int slot){return -2-slot;}
     private void observe(IdentityHashMap<Item,Entry> entries,Item item,int location,boolean equipped) {
         if(item==null||item.quantity()<=0)return;
         Entry old=current.get(item);
         if(old==null||!old.matches(location,item,equipped)){
-            if(next==Integer.MAX_VALUE)throw new IllegalStateException("Item handle space exhausted");
-            old=new Entry(next++,location,item,equipped);
+            old=new Entry(allocate(),location,item,equipped);
         }
         if(entries.put(item,old)!=null)throw new IllegalStateException("Item appears in multiple locations");
     }
@@ -80,7 +91,14 @@ final class CoopItemAccess {
             Hero h=party.heroes()[slot];
             for(Item item:h.belongings)observe(entries,item,inventoryLocation(slot),item.isEquipped(h));
         }
+        IdentityHashMap<Heap,ContainerEntry> visibleContainers=new IdentityHashMap<>();
         for(Heap heap:floor.heaps.valueList()){
+            if(floor.heroFOV[heap.pos]&&closedContainer(heap)){
+                ContainerEntry prior=containers.get(heap);
+                if(prior==null||!prior.matches(heap,party.floorGeneration()))
+                    prior=new ContainerEntry(allocate(),heap,party.floorGeneration());
+                visibleContainers.put(heap,prior);
+            }
             // Do not publish or keep handles for contents of closed/sale containers.
             if(heap.type==Heap.Type.HEAP&&floor.heroFOV[heap.pos]){
                 Item top=selectedGroundItem(heap);
@@ -91,7 +109,7 @@ final class CoopItemAccess {
                 }
             }
         }
-        current=entries;
+        current=entries;containers=visibleContainers;
     }
     void invalidate(Item item){current.remove(item);}
     private int id(Item item,int location,boolean equipped){

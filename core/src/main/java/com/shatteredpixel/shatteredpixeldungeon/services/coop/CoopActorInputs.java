@@ -24,7 +24,7 @@ public final class CoopActorInputs {
         public final Kind kind;
         /** CELL destination, actor ID for ATTACK, or owned food handle for EAT_RATION (-1 quick eat). */
         public final int cell;
-        /** DROP_ITEM: exact stack quantity; EQUIP_ITEM: native slot or explicit seal transfer choice; READ_TARGET_SCROLL: own target item handle; ZAP_WAND/SHOOT_BOW/THROW_MISSILE/THROW_POTION/WEAPON_ABILITY and cleric spells: target map cell; otherwise zero. */
+        /** OPEN_CHEST: container handle; UNLOCK: expected terrain; DROP_ITEM: exact stack quantity; EQUIP_ITEM: native slot or explicit seal transfer choice; READ_TARGET_SCROLL: own target item handle; ZAP_WAND/SHOOT_BOW/THROW_MISSILE/THROW_POTION/WEAPON_ABILITY and cleric spells: target map cell; otherwise zero. */
         public final int quantity;
         public final long sequence;
         public final long epoch;
@@ -131,7 +131,7 @@ public final class CoopActorInputs {
         Slot s = slot(authenticatedSlot);
         if (kind == null || sequence < 0 || expectedEpoch != epoch || sequence <= s.lastSequence
                 || paused() || s.downed || !s.hero.isAlive()||s.pendingRead!=kind.pendingScrollAction()) return false;
-        if ((kind==Kind.SET_QUICK_SLOT ? quantity<0||quantity>=6||cell==0||cell< -1 : kind==Kind.UPGRADE_TALENT ? quantity<0||quantity>32 : kind==Kind.DROP_ITEM ? quantity<=0 : kind==Kind.EQUIP_ITEM ? quantity<1||quantity>ARMOR_KEEP_NEW_GLYPH : (kind==Kind.TRANSFER_CLASS_ARMOR||kind==Kind.READ_TARGET_SCROLL||kind.pendingScrollAction()) ? quantity<=0 : (kind==Kind.ZAP_WAND||kind==Kind.SHOOT_BOW||kind==Kind.THROW_MISSILE || kind==Kind.THROW_POTION||kind==Kind.WEAPON_ABILITY||kind.clericSpell()) ? quantity<0 : quantity!=0)
+        if ((kind==Kind.SET_QUICK_SLOT ? quantity<0||quantity>=6||cell==0||cell< -1 : kind==Kind.UPGRADE_TALENT ? quantity<0||quantity>32 : kind==Kind.DROP_ITEM ? quantity<=0 : kind==Kind.EQUIP_ITEM ? quantity<1||quantity>ARMOR_KEEP_NEW_GLYPH : (kind==Kind.TRANSFER_CLASS_ARMOR||kind==Kind.READ_TARGET_SCROLL||kind.pendingScrollAction()) ? quantity<=0 : (kind==Kind.OPEN_CHEST||kind==Kind.UNLOCK||kind==Kind.ZAP_WAND||kind==Kind.SHOOT_BOW||kind==Kind.THROW_MISSILE || kind==Kind.THROW_POTION||kind==Kind.WEAPON_ABILITY||kind.clericSpell()) ? quantity<0 : quantity!=0)
                 || (kind==Kind.TRANSFER_CLASS_ARMOR||kind==Kind.CHOOSE_ARMOR_ABILITY||kind==Kind.CHOOSE_SUBCLASS||kind==Kind.UPGRADE_TALENT||kind==Kind.PICKUP_ITEM||kind==Kind.DROP_ITEM||kind==Kind.BUY_OFFER||kind==Kind.SELL_OFFER||kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM||kind==Kind.DRINK_POTION||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL||kind==Kind.RESOLVE_PENDING_SCROLL||kind==Kind.ZAP_WAND||kind==Kind.SHOOT_BOW||kind==Kind.TOGGLE_CLOAK||kind==Kind.THROW_MISSILE || kind==Kind.THROW_POTION||kind==Kind.WEAPON_ABILITY||kind.clericSpell())&&cell<=0) return false;
         if ((kind == Kind.TARGET_ARMOR_ABILITY || kind == Kind.CELL || kind == Kind.TRANSITION || kind==Kind.START_ASCENT || kind == Kind.UNLOCK || kind==Kind.OPEN_CHEST) && cell < 0 || (kind == Kind.ATTACK || kind == Kind.RESCUE || kind == Kind.RECALL || kind == Kind.INTERACT_BOSS) && cell <= 0) return false;
         if ((kind == Kind.FOLLOW || kind == Kind.TRANSITION || kind==Kind.FINISH_RUN || kind==Kind.START_ASCENT) && mode != Mode.EXPLORATION) return false;

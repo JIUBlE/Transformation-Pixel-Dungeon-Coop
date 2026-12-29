@@ -211,7 +211,8 @@ public final class CoopGraphicalSeatSmoke {
             boolean assigned=false,ate=false,held=false,released=false,waited=false,cut=false,rejoining=false;
             RedButton heldWait;
             int dropCell=-1,dropHandle=-1,foodBeforeTransfer=-1,roundGold=-1;
-            boolean dropSent=false,vacateSent=false,collectSent=false;
+            boolean dropSent=false,vacateSent=false,collectSent=false,stairSent=false;
+            int approachStair=-1;
             void result(CoopNativeScene s,JsonValue f)throws Exception{
                 CoopNativeClient c=(CoopNativeClient)client.get(s);
                 if(c.rttMillis()<0)return;
@@ -221,7 +222,7 @@ public final class CoopGraphicalSeatSmoke {
                 mark("seat-final",result);
                 java.nio.file.Files.move(root.resolve("seat-final-"+slot),root.resolve("seat-"+slot+".done"),StandardCopyOption.ATOMIC_MOVE);
                 complete=true;
-                System.out.println("PASS rendered seat "+slot+": private inventory, owner quickslot assignment/use, food recovery and partner movement, held/released wait, pause and reconnect, single-tap physical ration transfer");
+                System.out.println("PASS rendered seat "+slot+": private inventory, owner quickslot assignment/use, food recovery and partner movement, held/released wait, pause and reconnect, single-tap physical ration transfer, one distant stair click without implicit vote");
             }
             void mark(String p,String value)throws Exception{marker(root,p+"-"+slot,value);}
             boolean both(String p){return CoopGraphicalSeatSmoke.both(root,p);}
@@ -446,7 +447,37 @@ public final class CoopGraphicalSeatSmoke {
                         return;
                     case 16:
                         if(!both("transferred"))return;
-                        same("transferred");result(s,f);
+                        same("transferred");
+                        for(int c=0;c<f.get("terrain").size;c++)if(f.get("terrain").getInt(c)==Terrain.ENTRANCE
+                                ||f.get("terrain").getInt(c)==Terrain.ENTRANCE_SP){approachStair=c;break;}
+                        check(approachStair>=0&&eater.getInt("cell")!=approachStair&&!near(eater.getInt("cell"),approachStair,f.getInt("width")),
+                                "known distant entry stair after native physical transfer");
+                        mark("approach-ready",Integer.toString(approachStair));phase=17;
+                        return;
+                    case 17:
+                        if(!both("approach-ready"))return;
+                        same("approach-ready");
+                        check(f.getInt("depth")==1&&f.getInt("firstTransitionVote")==-1&&f.getInt("secondTransitionVote")==-1,
+                                "automated approach never votes or changes floors");
+                        if(slot==0&&!stairSent&&readyToAct(s,f)){
+                            stairSent=true;tap.invoke(s,approachStair);return;
+                        }
+                        if(slot==0&&stairSent&&near(eater.getInt("cell"),approachStair,f.getInt("width"))){
+                            WndOptions prompt=null;
+                            for(Gizmo g:s.members)if(g instanceof WndOptions)prompt=(WndOptions)g;
+                            if(prompt!=null){
+                                Button[] choices=prompt.agentMinCliOptionButtons();
+                                check(choices.length==3&&"确认转层".equals(choices[1].agentMinControlText()),"real stair confirmation opens only at interaction range");
+                                check(prompt.agentMinSelectOption(2),"explicit cancel of real transition menu");
+                                mark("approach-arrived",cells(f));phase=18;
+                            }
+                        }else if(slot==1&&java.nio.file.Files.exists(root.resolve("approach-arrived-0"))){
+                            mark("approach-arrived",cells(f));phase=18;
+                        }else if(slot==1&&readyToAct(s,f))gesture(button(s,"等待"),"onClick");
+                        return;
+                    case 18:
+                        if(!both("approach-arrived"))return;
+                        same("approach-arrived");result(s,f);
                 }
             }
             @Override public void create(){

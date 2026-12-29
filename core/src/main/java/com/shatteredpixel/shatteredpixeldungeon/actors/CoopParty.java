@@ -1130,10 +1130,10 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.ACTIVATE_BERSERK)return cell==-1&&quantity==0&&canActivateBerserk(h);
         if(kind==Kind.SEARCH)return cell==-1&&quantity==0;
         if(kind==Kind.OPEN_CHEST){
-            if(Dungeon.branch!=0||quantity!=0||cell<0||cell>=floor.length()||h.fieldOfView==null||!h.fieldOfView[cell]
+            if(Dungeon.branch!=0||quantity<0||cell<0||cell>=floor.length()||h.fieldOfView==null||!h.fieldOfView[cell]
                     ||(cell!=h.pos&&!floor.adjacent(h.pos,cell)))return false;
             Heap heap=floor.heaps.get(cell);
-            if(heap==null||heap.isEmpty()||heap.type==Heap.Type.HEAP||heap.type==Heap.Type.FOR_SALE)return false;
+            if(!CoopItemAccess.closedContainer(heap)||quantity>0&&itemAccess.containerHandle(heap,floorGeneration)!=quantity)return false;
             if(heap.type==Heap.Type.LOCKED_CHEST)return Notes.keyCount(new GoldenKey(Dungeon.depth))>0;
             if(heap.type==Heap.Type.CRYSTAL_CHEST)return Notes.keyCount(new CrystalKey(Dungeon.depth))>0;
             return true;
@@ -1162,7 +1162,8 @@ public final class CoopParty implements AutoCloseable {
         }
         if(kind.sharedPickup())return quantity==0&&pickupCandidate(h,kind,cell)!=null;
         if (kind != Kind.UNLOCK || cell < 0 || cell >= floor.length()
-                || h.fieldOfView == null || !h.fieldOfView[cell] || !floor.adjacent(h.pos, cell)) return false;
+                || h.fieldOfView == null || !h.fieldOfView[cell] || !floor.adjacent(h.pos, cell)
+                || quantity<0 || quantity>0&&floor.map[cell]!=quantity) return false;
         Key key = keyForLock(cell);
         return key != null && Notes.keyCount(key) > 0;
     }

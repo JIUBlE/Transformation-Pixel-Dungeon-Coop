@@ -139,6 +139,61 @@ public final class CoopNativeNetworkSmoke {
         }
         System.out.println("PASS exact shared pickup over TCP: ash, gold, key, foreign/unbound/stale handle rejection");
     }
+    static int fixtureCell(CoopGeneratedRun run,int slot){
+        int pos=run.party.heroes()[slot].pos,w=run.floor.width();
+        for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+            int cell=pos+dx+dy*w;
+            if(cell!=pos&&run.floor.insideMap(cell)&&run.floor.passable[cell]&&!run.floor.pit[cell]
+                    &&run.floor.traps.get(cell)==null&&run.floor.heaps.get(cell)==null
+                    &&com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(cell)==null
+                    && (run.floor.map[cell]==Terrain.EMPTY||run.floor.map[cell]==Terrain.EMPTY_DECO||run.floor.map[cell]==Terrain.GRASS))
+                return cell;
+        }
+        throw new AssertionError("no native fixture neighbour for "+slot);
+    }
+    static JsonValue heapAt(JsonValue f,int cell){
+        for(JsonValue heap:f.get("heaps"))if(heap.getInt("cell")==cell)return heap;
+        return null;
+    }
+    static void exactContextActions(Remote a,Remote b,int[] chestCells,int[] doorCells)throws Exception{
+        for(int slot=0;slot<2;slot++){
+            reachTurn(a,b,slot);
+            Remote actor=slot==0?a:b,other=slot==0?b:a;
+            int cell=chestCells[slot],door=doorCells[slot];
+            JsonValue chest=heapAt(actor.f(),cell);
+            check(chest!=null&&"CHEST".equals(chest.getString("type"))&&chest.getInt("goldQuantity")==0
+                    &&chest.getInt("itemHandle")==-1&&chest.getInt("containerHandle")>0,"opaque container handle without loot disclosure");
+            int handle=chest.getInt("containerHandle"),id=player(actor.f(),slot).getInt("id");
+            int gold=actor.f().getInt("gold");
+            float time=player(actor.f(),slot).getFloat("nextTime");
+            long missing=actor.client.submit(Kind.OPEN_CHEST,cell,0);
+            await(()->actor.ack(missing,false),a,b);
+            long forged=actor.client.submit(Kind.OPEN_CHEST,cell,handle+100000);
+            await(()->actor.ack(forged,true)&&actor.rejected(forged),a,b);
+            check(actor.f().getInt("gold")==gold&&player(actor.f(),slot).getFloat("nextTime")==time,"invalid container costs no time");
+            long rev=actor.f().getLong("revision"),seq=actor.client.submit(Kind.OPEN_CHEST,cell,handle);
+            await(()->actor.ack(seq,true)&&actor.event(id,"OPEN_CHEST",rev)!=null&&other.event(id,"OPEN_CHEST",rev)!=null,a,b);
+            check(heapAt(actor.f(),cell).getInt("containerHandle")==-1&&heapAt(actor.f(),cell).getInt("goldQuantity")==13+slot
+                    &&actor.f().getInt("gold")==gold&&actor.event(id,"OPEN_CHEST",rev).getInt("targetId")==-1
+                    &&actor.event(id,"OPEN_CHEST",rev).getInt("targetCell")==cell,"actual open reveals one physical heap and correct tile receipt");
+            reachTurn(a,b,slot);
+            time=player(actor.f(),slot).getFloat("nextTime");
+            long stale=actor.client.submit(Kind.OPEN_CHEST,cell,handle);
+            await(()->actor.ack(stale,true)&&actor.rejected(stale),a,b);
+            check(player(actor.f(),slot).getFloat("nextTime")==time,"stale chest cannot reopen");
+            int keys=actor.f().getInt("ironKeys");
+            check(actor.f().get("terrain").getInt(door)==Terrain.LOCKED_DOOR&&keys>0,"actual iron lock fixture");
+            long noTile=actor.client.submit(Kind.UNLOCK,door,0);
+            await(()->actor.ack(noTile,false),a,b);
+            long wrongTile=actor.client.submit(Kind.UNLOCK,door,Terrain.CRYSTAL_DOOR);
+            await(()->actor.ack(wrongTile,true)&&actor.rejected(wrongTile),a,b);
+            check(actor.f().getInt("ironKeys")==keys&&player(actor.f(),slot).getFloat("nextTime")==time,"wrong lock type loses neither key nor time");
+            long doorRev=actor.f().getLong("revision"),unlock=actor.client.submit(Kind.UNLOCK,door,Terrain.LOCKED_DOOR);
+            await(()->actor.ack(unlock,true)&&actor.event(id,"UNLOCK",doorRev)!=null&&other.event(id,"UNLOCK",doorRev)!=null,a,b);
+            check(actor.f().get("terrain").getInt(door)==Terrain.DOOR&&actor.f().getInt("ironKeys")==keys-1,"actual lock and exactly one key");
+        }
+        System.out.println("PASS both seats exact chest/lock over native transport, no hidden contents, no stale reopening or mistaken key spend");
+    }
     public static void main(String[] args)throws Exception {
         String token0=CoopNativeServer.newToken(),token1=CoopNativeServer.newToken();
         final boolean tls=args.length==2;
@@ -148,6 +203,7 @@ public final class CoopNativeNetworkSmoke {
                 CoopNativeServer.tlsContext(Paths.get(args[0]),CoopNativeTlsSmoke.TEST_PASSWORD.toCharArray())):
                 new CoopNativeServer(0,token0,token1);
         AtomicReference<Throwable> failure=new AtomicReference<>();
+        int[] chestCells=new int[2],doorCells=new int[2];
         Thread authority=new Thread(()->{
             try{
                 CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-network-"),"0.3.2fix1",1006);
@@ -167,6 +223,15 @@ public final class CoopNativeNetworkSmoke {
                         run.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.keys.WornKey(1),at);
                         run.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmberSeal(),at);
                     }
+                    for(int i=1;i>=0;i--){
+                        chestCells[i]=fixtureCell(run,i);
+                        run.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.Gold(13+i),chestCells[i]).type=
+                                com.shatteredpixel.shatteredpixeldungeon.items.Heap.Type.CHEST;
+                        doorCells[i]=fixtureCell(run,i);
+                        com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(doorCells[i],Terrain.LOCKED_DOOR);
+                        com.shatteredpixel.shatteredpixeldungeon.journal.Notes.add(new com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey(1));
+                    }
+                    run.party.refreshVision();
                     server.serve(run);
                 }
             }catch(Throwable t){failure.set(t);server.close();}
@@ -203,6 +268,7 @@ public final class CoopNativeNetworkSmoke {
             check(!a.f().toString().contains(token0)&&!b.f().toString().contains(token1),"credentials not in snapshots");
 
             exactSharedPickup(a,b);
+            exactContextActions(a,b,chestCells,doorCells);
             await(()->stable(aa,bb),a,b);
             Remote due=a.f().getInt("dueSlot")==0?a:b,other=due==a?b:a;
             int slot=due.client.slot(),actor=player(due.f(),slot).getInt("id");

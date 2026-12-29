@@ -45,7 +45,7 @@ public final class CoopContainerSmoke {
         send(r,h,Kind.WAIT,-1);
         for(int slot=0;slot<2;slot++){
             CoopWorldJournal.HeapView v=view(r,slot,cell);
-            check(v.type.equals(type.name())&&v.goldQuantity==0&&v.itemHandle<0&&v.itemQuantity==0&&v.pickupSlotMask==0,
+            check(v.type.equals(type.name())&&v.goldQuantity==0&&v.containerHandle>0&&v.itemHandle<0&&v.itemQuantity==0&&v.pickupSlotMask==0,
                     "no closed contents leaked into either projection");
         }
         return heap;
@@ -59,7 +59,18 @@ public final class CoopContainerSmoke {
             Notes.add(key);check(Notes.keyCount(key)==1,"fixture team key");
         }
         int origin=h.pos,cell=heap.pos,gold=Dungeon.gold;
-        send(r,h,Kind.OPEN_CHEST,cell);
+        int handle=view(r,1,cell).containerHandle;
+        check(r.party.canUtility(h,Kind.OPEN_CHEST,cell,handle)&&!r.party.canUtility(h,Kind.OPEN_CHEST,cell,handle+100000),"exact container identity");
+        // Replace with an identical-looking different world object. No stale
+        // route may operate on the newly published object.
+        Heap replacement=new Heap();replacement.pos=cell;replacement.type=heap.type;replacement.items.addAll(heap.items);
+        r.floor.heaps.put(cell,replacement);heap=replacement;
+        int newHandle=view(r,1,cell).containerHandle;
+        check(newHandle>0&&newHandle!=handle&&!r.party.canUtility(h,Kind.OPEN_CHEST,cell,handle),"same cell/type replacement cannot be opened by old handle");
+        check(r.party.canUtility(h,Kind.OPEN_CHEST,cell,newHandle),"new exact handle");
+        untilDecision(r,h);
+        check(r.party.inputs().submit(r.party.slotOf(h),++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.OPEN_CHEST,cell,newHandle),"new exact open queued");
+        CoopTransitionSmoke.advance(r);
         check(h.pos==origin&&h.actionSpendCount()>before&&heap.type==Heap.Type.HEAP,"real stationary native opening spends time");
         check(r.driver.recovery(1)!=null&&r.driver.recovery(1).kind==Kind.OPEN_CHEST,"opening uses individual recovery");
         check(Dungeon.gold==gold&&view(r,0,cell).goldQuantity==amount&&view(r,1,cell).goldQuantity==amount,"one exposed physical heap, not auto payment");

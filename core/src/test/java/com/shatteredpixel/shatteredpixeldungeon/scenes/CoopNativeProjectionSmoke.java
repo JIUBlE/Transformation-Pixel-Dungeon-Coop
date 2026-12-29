@@ -33,6 +33,8 @@ public final class CoopNativeProjectionSmoke {
         CoopNativeScene.applyPathHazards(danger,new int[]{8,1<<23},6);
         require(CoopNativeScene.nextStep(danger,w,h,6,8)==-1,"auto path will not target a disclosed boss warning");
         pickupPlans();
+        contextPlans();
+        System.out.println("PASS safe contextual approach: nearest reachable neighbour, exact chest/lock identity, stale state and explicit stair vote boundary");
         System.out.println("PASS exact contextual pickup: identity, seat, visibility, stream, floor, epoch, container and shared priority");
         System.out.println("PASS native map projection: known path, unknown/trap/wall rejection, door, current cell");
     }
@@ -64,6 +66,38 @@ public final class CoopNativeProjectionSmoke {
         require(p.kind==Kind.PICKUP_GOLD&&p.handle==22,"gold priority");
         p=CoopNativeScene.GroundPickup.select(groundFrame("s",1,2,visible,visible,"HEAP",17,3,-1,-1,23),0,7);
         require(p.kind==Kind.PICKUP_KEY&&p.handle==23,"key priority");
+    }
+    static JsonValue contextFrame(String stream,long floor,long epoch,String personal,String render,int tile,String type,int handle,int keys){
+        int[] terrain=new int[25];Arrays.fill(terrain,Terrain.EMPTY);terrain[9]=tile;
+        return object("stream",stream,"floorGeneration",floor,"inputEpoch",epoch,"personalFov",personal,"renderFov",render,
+                "terrain",terrain,"goldenKeys",keys,"crystalKeys",keys,"ironKeys",keys,"wornKeys",keys,
+                "heaps",Arrays.asList(object("cell",9,"type",type,"containerHandle",handle)));
+    }
+    static void contextPlans(){
+        String visible="1111111111111111111111111",hidden="1111111110111111111111111";
+        JsonValue f=contextFrame("s",2,3,visible,visible,Terrain.EMPTY,"LOCKED_CHEST",32,1);
+        CoopNativeScene.ContextApproach p=CoopNativeScene.ContextApproach.select(f,9);
+        require(p!=null&&p.type==CoopNativeScene.ContextApproach.Type.CHEST&&p.identity==32&&p.matches(f)&&p.hasKey(f),"exact locked chest");
+        require(!p.matches(contextFrame("s",2,3,visible,visible,Terrain.EMPTY,"LOCKED_CHEST",33,1)),"same-looking replacement rejected");
+        require(!p.matches(contextFrame("s",2,3,visible,visible,Terrain.EMPTY,"HEAP",-1,1)),"already opened");
+        require(!p.matches(contextFrame("s",2,3,hidden,visible,Terrain.EMPTY,"LOCKED_CHEST",32,1)),"not personally visible");
+        require(!p.matches(contextFrame("s",2,4,visible,visible,Terrain.EMPTY,"LOCKED_CHEST",32,1)),"changed epoch");
+        require(!p.hasKey(contextFrame("s",2,3,visible,visible,Terrain.EMPTY,"LOCKED_CHEST",32,0)),"partner used last key");
+        p=CoopNativeScene.ContextApproach.select(contextFrame("s",2,3,visible,visible,Terrain.LOCKED_DOOR,"HEAP",-1,1),9);
+        require(p!=null&&p.type==CoopNativeScene.ContextApproach.Type.LOCK&&p.identity==Terrain.LOCKED_DOOR,"expected locked tile");
+        require(!p.matches(contextFrame("s",2,3,visible,visible,Terrain.CRYSTAL_DOOR,"HEAP",-1,1)),"different lock");
+        p=CoopNativeScene.ContextApproach.select(contextFrame("s",2,3,hidden,hidden,Terrain.EXIT,"HEAP",-1,0),9);
+        require(p!=null&&p.type==CoopNativeScene.ContextApproach.Type.STAIR&&p.hasKey(f),"remembered stair only requests approach");
+        JsonValue onStair=contextFrame("s",2,3,visible,visible,Terrain.EXIT,"CHEST",35,0);
+        require(CoopNativeScene.ContextApproach.select(onStair,9).type==CoopNativeScene.ContextApproach.Type.CHEST
+                &&CoopNativeScene.ContextApproach.stairAt(onStair,9).type==CoopNativeScene.ContextApproach.Type.STAIR,
+                "a container on a stair remains accessible and stair confirmation remains explicit");
+        int[] t=new int[25];Arrays.fill(t,-1);t[6]=t[7]=t[8]=Terrain.EMPTY;t[9]=Terrain.LOCKED_DOOR;
+        require(CoopNativeScene.nextStepAdjacent(t,5,5,6,9)==7,"walk toward blocked lock");
+        t[7]=Terrain.TRAP;require(CoopNativeScene.nextStepAdjacent(t,5,5,6,9)==-1,"no automatic walk through hazard");
+        t[7]=Terrain.SECRET_TRAP;require(CoopNativeScene.nextStepAdjacent(t,5,5,6,9)==-1,"disclosed secret trap cannot be auto stepped");
+        t[11]=t[12]=t[13]=Terrain.EMPTY;require(CoopNativeScene.nextStepAdjacent(t,5,5,6,9)==12,"safe alternative path");
+        require(CoopNativeScene.nextStepAdjacent(t,5,5,8,9)==-1,"already at interaction boundary");
     }
     private static void require(boolean ok,String label){if(!ok)throw new AssertionError(label);}
 }

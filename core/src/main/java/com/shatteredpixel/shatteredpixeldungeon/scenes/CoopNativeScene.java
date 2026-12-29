@@ -72,6 +72,7 @@ public final class CoopNativeScene extends PixelScene {
     }
     private int left,top,cols,rows,originX,originY,goal=-1;
     private GroundPickup groundGoal;
+    private ContextApproach contextGoal;
     /** An exact, player-visible item chosen by one map tap. No operation is
      * inferred from a newly exposed or replaced object after walking. */
     static final class GroundPickup {
@@ -107,7 +108,57 @@ public final class CoopNativeScene extends PixelScene {
             return current!=null&&kind==current.kind&&handle==current.handle;
         }
     }
-    private void clearPath(){goal=-1;groundGoal=null;}
+    /** Local route intent, pinned to the clicked visible object or terrain.
+     * A staircase is approached, never voted on automatically. */
+    static final class ContextApproach {
+        enum Type { CHEST, LOCK, STAIR }
+        final Type type;final int cell,identity;final String stream,containerType;
+        final long generation,epoch;
+        private ContextApproach(JsonValue frame,Type type,int cell,int identity,String containerType){
+            this.type=type;this.cell=cell;this.identity=identity;this.containerType=containerType;
+            stream=frame.getString("stream");generation=frame.getLong("floorGeneration");epoch=frame.getLong("inputEpoch");
+        }
+        static ContextApproach select(JsonValue frame,int cell){
+            if(frame==null||cell<0||cell>=frame.get("terrain").size)return null;
+            int tile=frame.get("terrain").getInt(cell);
+            if(visibleToSelf(frame,cell)){
+                if(lock(tile))return new ContextApproach(frame,Type.LOCK,cell,tile,"");
+                for(JsonValue heap:frame.get("heaps"))if(heap.getInt("cell")==cell&&container(heap)){
+                    int handle=heap.getInt("containerHandle",-1);
+                    if(handle>0)return new ContextApproach(frame,Type.CHEST,cell,handle,heap.getString("type"));
+                }
+            }
+            return stairAt(frame,cell);
+        }
+        static ContextApproach stairAt(JsonValue frame,int cell){
+            if(frame==null||cell<0||cell>=frame.get("terrain").size)return null;
+            int tile=frame.get("terrain").getInt(cell);
+            return stair(tile)?new ContextApproach(frame,Type.STAIR,cell,tile,""):null;
+        }
+        boolean matches(JsonValue frame){
+            if(frame==null||!stream.equals(frame.getString("stream"))||generation!=frame.getLong("floorGeneration")
+                    ||epoch!=frame.getLong("inputEpoch"))return false;
+            ContextApproach current=type==Type.STAIR?stairAt(frame,cell):select(frame,cell);
+            return current!=null&&current.type==type&&current.identity==identity&&containerType.equals(current.containerType);
+        }
+        boolean hasKey(JsonValue frame){
+            if(type==Type.CHEST){
+                if("LOCKED_CHEST".equals(containerType))return frame.getInt("goldenKeys")>0;
+                if("CRYSTAL_CHEST".equals(containerType))return frame.getInt("crystalKeys")>0;
+            }else if(type==Type.LOCK){
+                if(identity==Terrain.LOCKED_DOOR)return frame.getInt("ironKeys")>0;
+                if(identity==Terrain.CRYSTAL_DOOR)return frame.getInt("crystalKeys")>0;
+                if(identity==Terrain.LOCKED_EXIT)return frame.getInt("wornKeys")>0;
+                return false;
+            }
+            return true;
+        }
+        String label(){return type==Type.CHEST?"前往开箱":type==Type.LOCK?"前往解锁":"前往楼梯";}
+    }
+    private static boolean visibleToSelf(JsonValue frame,int cell){
+        return frame.getString("personalFov").charAt(cell)=='1'&&frame.getString("renderFov").charAt(cell)=='1';
+    }
+    private void clearPath(){goal=-1;groundGoal=null;contextGoal=null;}
     private long pending=-1;
     private int lastReadToken;
     private int lastDivinationSerial;
@@ -561,7 +612,7 @@ public final class CoopNativeScene extends PixelScene {
             if((hazard&8388608)!=0)mode+=" · 跃击危险，撤离";
             else if((hazard&ETERNAL_FIRE_HEAT)!=0)mode+=" · 火墙热区，撤离";
         }
-        if(goal>=0)mode+=groundGoal==null?" · 自动移动":" · 前往拾取";
+        if(goal>=0)mode+=" · "+(contextGoal!=null?contextGoal.label():groundGoal==null?"自动移动":"前往拾取");
         status.text(disconnected?"连接中断 · "+notice:mode+(notice.isEmpty()?"":" · "+notice));
     }
     private String remaining(float end){
@@ -935,8 +986,11 @@ public final class CoopNativeScene extends PixelScene {
             if(e.getInt("slot")>=0){
                 // An occupied stair is precisely the normal co-op confirmation
                 // case: one hero stands on it, the partner taps it from nearby.
-                if(near(my,cell,w)&&stair(t)&&"ACTIVE".equals(e.getString("life")))transitionMenu(cell,false);
-                else partyMenu();
+                if(stair(t)&&"ACTIVE".equals(e.getString("life"))){
+                    if(near(my,cell,w))transitionMenu(cell,false);
+                    else if("EXPLORATION".equals(shown.getString("mode")))startContext(ContextApproach.stairAt(shown,cell));
+                    else partyMenu();
+                }else partyMenu();
                 return;
             }
             if(e.getString("type").contains("Shopkeeper")){itemMenu("shopOffers");return;}
@@ -944,12 +998,20 @@ public final class CoopNativeScene extends PixelScene {
                 send(Kind.INTERACT_BOSS,e.getInt("id"),0);return;
             }
         }
-        if(near(my,cell,w)&&(t==Terrain.LOCKED_DOOR||t==Terrain.CRYSTAL_DOOR||t==Terrain.LOCKED_EXIT||t==Terrain.HERO_LKD_DR)){send(Kind.UNLOCK,cell,0);return;}
-        if(near(my,cell,w))for(JsonValue heap:shown.get("heaps"))if(heap.getInt("cell")==cell&&container(heap)){
-            openChest(heap);return;
-        }
-        if(near(my,cell,w)&&stair(t)){transitionMenu(cell,false);return;}
         boolean exploring="EXPLORATION".equals(shown.getString("mode"));
+        ContextApproach approach=ContextApproach.select(shown,cell);
+        if(approach!=null){
+            if(!approach.hasKey(shown)){notice="需要对应的团队钥匙";return;}
+            if(near(my,cell,w)){finishContext(approach);return;}
+            if(exploring){startContext(approach);return;}
+            notice="交战中请先手动接近目标";return;
+        }
+        // Unsupported key types or other-seat-only objects may not be
+        // touched by an unattended local route.
+        if(t==Terrain.HERO_LKD_DR||lock(t)){notice="未发现可用的锁或钥匙";return;}
+        for(JsonValue heap:shown.get("heaps"))if(heap.getInt("cell")==cell&&container(heap)){
+            notice="需在本人视野内选中容器";return;
+        }
         GroundPickup selected=exploring&&!stair(t)?GroundPickup.select(shown,session.slot,cell):null;
         if(selected!=null){
             // An explicit adjacent dangerous move remains possible, but it
@@ -962,9 +1024,28 @@ public final class CoopNativeScene extends PixelScene {
         if(near(my,cell,w)){send(Kind.CELL,cell,0);return;}
         if(exploring&&t>=0){goal=cell;advancePath();}
     }
-    private boolean stair(int t){return t==Terrain.ENTRANCE||t==Terrain.EXIT||t==Terrain.UNLOCKED_EXIT||t==Terrain.ENTRANCE_SP;}
+    private static boolean lock(int t){return t==Terrain.LOCKED_DOOR||t==Terrain.CRYSTAL_DOOR||t==Terrain.LOCKED_EXIT;}
+    private static boolean stair(int t){return t==Terrain.ENTRANCE||t==Terrain.EXIT||t==Terrain.UNLOCKED_EXIT||t==Terrain.ENTRANCE_SP;}
+    private void startContext(ContextApproach approach){
+        if(approach==null||!approach.hasKey(shown)){notice="当前无法接近交互目标";return;}
+        contextGoal=approach;goal=approach.cell;advancePath();
+    }
+    private void finishContext(ContextApproach approach){
+        JsonValue me=self();
+        if(me==null||!approach.matches(shown)||!approach.hasKey(shown)
+                ||!near(me.getInt("cell"),approach.cell,shown.getInt("width"))){
+            notice="交互目标或钥匙已变化";return;
+        }
+        switch(approach.type){
+            case CHEST:send(Kind.OPEN_CHEST,approach.cell,approach.identity);break;
+            case LOCK:send(Kind.UNLOCK,approach.cell,approach.identity);break;
+            case STAIR:transitionMenu(approach.cell,me.getInt("cell")==approach.cell);break;
+        }
+    }
     private void transitionMenu(int cell,boolean standing){
         clearPath();
+        final ContextApproach stairTarget=ContextApproach.stairAt(shown,cell);
+        if(stairTarget==null||stairTarget.type!=ContextApproach.Type.STAIR)return;
         boolean ascentPrompt=shown.getInt("depth")==25&&shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("ascending",false)
                 &&shown.get("terrain").getInt(cell)==Terrain.ENTRANCE;
         boolean surface=shown.getInt("depth")==1&&shown.getBoolean("ascending",false)&&shown.get("terrain").getInt(cell)==Terrain.ENTRANCE;
@@ -974,7 +1055,16 @@ public final class CoopNativeScene extends PixelScene {
         boolean occupied=!standing&&partner!=null&&partner.getInt("cell")==cell&&"ACTIVE".equals(partner.getString("life"));
         addToFront(new WndOptions(title,desc,standing?"拾取":occupied?"队友操作":"移动到这里",ascentPrompt?"开始返程":"确认转层","取消"){
             @Override protected void onSelect(int index){
-                if(index==0){if(standing)pickup();else if(occupied)partyMenu();else send(Kind.CELL,cell,0);}
+                JsonValue current=self();
+                if(index==2)return;
+                if(current==null||!"ACTIVE".equals(current.getString("life"))||shown.getBoolean("paused")
+                        ||!stairTarget.matches(shown)||!near(current.getInt("cell"),cell,shown.getInt("width"))){
+                    notice="楼梯或队伍状态已变化，请重新点选";return;
+                }
+                JsonValue currentPartner=player(shown,1-session.slot);
+                boolean nowStanding=current.getInt("cell")==cell;
+                boolean nowOccupied=currentPartner!=null&&currentPartner.getInt("cell")==cell&&"ACTIVE".equals(currentPartner.getString("life"));
+                if(index==0){if(nowStanding)pickup();else if(nowOccupied)partyMenu();else send(Kind.CELL,cell,0);}
                 else if(index==1)send(ascentPrompt?Kind.START_ASCENT:Kind.TRANSITION,cell,0);
             }
         });
@@ -997,12 +1087,22 @@ public final class CoopNativeScene extends PixelScene {
         if(groundGoal!=null&&!groundGoal.matches(shown,session.slot)){
             clearPath();notice="拾取目标已变化，停止自动移动";return;
         }
+        if(contextGoal!=null&&(!contextGoal.matches(shown)||!contextGoal.hasKey(shown))){
+            clearPath();notice="交互目标或钥匙已变化，停止自动移动";return;
+        }
         // Submit only at our actual turn boundary, not while the other seat
         // is moving or this one is recovering. One click cannot queue an
         // extra pickup action during combat or behind a long recovery.
         if(pending>=0||shown.getInt("dueSlot")!=session.slot||!me.get("recoveryKind").isNull()
                 ||me.getLong("rescueActionId",0)>0)return;
         int src=me.getInt("cell"),w=shown.getInt("width"),h=shown.getInt("height");
+        if(contextGoal!=null&&near(src,goal,w)){
+            ContextApproach approach=contextGoal;clearPath();
+            if(unsafePickupCell(shown,src)||unsafePickupCell(shown,approach.cell)){
+                notice="交互位置有危险，请手动确认";return;
+            }
+            finishContext(approach);return;
+        }
         if(src==goal){
             GroundPickup picked=groundGoal;clearPath();
             if(picked!=null&&!unsafePickupCell(shown,src))sendInternal(picked.kind,picked.handle,0);
@@ -1017,7 +1117,7 @@ public final class CoopNativeScene extends PixelScene {
             int at=heap.getInt("cell");if(at!=src&&container(heap))terrain[at]=-1;
         }
         applyPathHazards(terrain,shown.get("hazards").asIntArray(),src);
-        int step=nextStep(terrain,w,h,src,goal);
+        int step=contextGoal==null?nextStep(terrain,w,h,src,goal):nextStepAdjacent(terrain,w,h,src,goal);
         if(step<0){clearPath();notice="无法安全寻路";return;}
         if(!sendInternal(Kind.CELL,step,0))clearPath();
     }
@@ -1030,18 +1130,29 @@ public final class CoopNativeScene extends PixelScene {
         }
     }
     /** Only already-known passable terrain; no speculation into unrevealed cells. */
-    static int nextStep(int[] t,int w,int h,int start,int end){
-        if(start<0||end<0||start>=t.length||end>=t.length||start==end)return -1;
+    static int nextStep(int[] t,int w,int h,int start,int end){return routeStep(t,w,h,start,end,false);}
+    /** Find the closest reachable adjacent cell without stepping on the
+     * clicked container, locked tile, or stair itself. */
+    static int nextStepAdjacent(int[] t,int w,int h,int start,int end){return routeStep(t,w,h,start,end,true);}
+    private static boolean safePathTile(int tile){
+        return tile>=0&&tile<Terrain.flags.length&&tile!=Terrain.SECRET_TRAP&&tile!=Terrain.TRAP&&tile!=Terrain.CHASM
+                &&(Terrain.flags[tile]&Terrain.PASSABLE)!=0&&(Terrain.flags[tile]&Terrain.AVOID)==0;
+    }
+    private static int routeStep(int[] t,int w,int h,int start,int end,boolean adjacent){
+        if(w<=0||h<=0||(long)w*h!=t.length||start<0||end<0||start>=t.length||end>=t.length||start==end)return -1;
+        if(adjacent&&Math.abs(start%w-end%w)<=1&&Math.abs(start/w-end/w)<=1)return -1;
         int[] q=new int[t.length],parent=new int[t.length];Arrays.fill(parent,-1);
         int head=0,tail=1;q[0]=start;parent[start]=start;
         while(head<tail){
             int c=q[head++];
-            if(c==end){while(parent[c]!=start)c=parent[c];return c;}
+            if(adjacent?Math.abs(c%w-end%w)<=1&&Math.abs(c/w-end/w)<=1:c==end){
+                while(parent[c]!=start)c=parent[c];return c;
+            }
             for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
                 int x=c%w+dx,y=c/w+dy;
                 if(x<0||y<0||x>=w||y>=h)continue;
                 int n=x+y*w,v=t[n];
-                if(parent[n]!=-1||v<0||v>=Terrain.flags.length||(Terrain.flags[v]&Terrain.PASSABLE)==0)continue;
+                if(parent[n]!=-1||adjacent&&n==end||!safePathTile(v))continue;
                 parent[n]=c;q[tail++]=n;
             }
         }
@@ -1068,7 +1179,9 @@ public final class CoopNativeScene extends PixelScene {
                 ||("CRYSTAL_CHEST".equals(type)&&shown.getInt("crystalKeys")==0)){
             notice="需要对应的团队钥匙";return;
         }
-        send(Kind.OPEN_CHEST,heap.getInt("cell"),0);
+        ContextApproach approach=ContextApproach.select(shown,heap.getInt("cell"));
+        if(approach!=null&&approach.type==ContextApproach.Type.CHEST)finishContext(approach);
+        else notice="容器目标已变化";
     }
     private void partyMenu(){
         clearPath();

@@ -215,6 +215,18 @@ public final class CoopNativeClient implements AutoCloseable {
                         throw new IllegalArgumentException("shared resource handle alias");
                 }
             }
+            // Visible closed-container identity is opaque and shares the
+            // allocator with items; it never identifies concealed contents.
+            boolean closed;
+            try{
+                com.shatteredpixel.shatteredpixeldungeon.items.Heap.Type heapType=com.shatteredpixel.shatteredpixeldungeon.items.Heap.Type.valueOf(type.asString());
+                closed=heapType!=com.shatteredpixel.shatteredpixeldungeon.items.Heap.Type.HEAP&&heapType!=com.shatteredpixel.shatteredpixeldungeon.items.Heap.Type.FOR_SALE;
+            }catch(IllegalArgumentException bad){throw new IllegalArgumentException("heap type",bad);}
+            JsonValue container=heap.get("containerHandle");
+            if(container==null||!container.isLong()||container.asLong()>Integer.MAX_VALUE
+                    ||(closed?container.asLong()<=0:container.asLong()!=-1)
+                    ||closed&&!localHandles.add(container.asInt()))
+                throw new IllegalArgumentException("closed container handle");
             for(int handle:localHandles)if(!groundHandles.add(handle))throw new IllegalArgumentException("duplicate ground handle");
             JsonValue pickup=heap.get("pickupSlotMask");
             if(pickup==null||!pickup.isLong()||pickup.asLong()<0||pickup.asLong()>3
