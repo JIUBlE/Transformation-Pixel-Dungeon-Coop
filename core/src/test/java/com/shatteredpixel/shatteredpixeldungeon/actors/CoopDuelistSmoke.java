@@ -505,7 +505,7 @@ public final class CoopDuelistSmoke {
             CoopFirstShopSmoke.moveFixture(r,h,center-1);CoopFirstShopSmoke.moveFixture(r,peer,center-w);
             Rat target=CoopWandAreaSmoke.rat(r,center,1000,1000);
             target.defenseSkill=0;
-            Rat victim=CoopWandAreaSmoke.rat(r,center-2,300,1000);
+            Rat victim=CoopWandAreaSmoke.rat(r,center-3,300,1000);
             victim.defenseSkill=0;
             r.party.refreshVision();
             ready(r,h);
@@ -551,7 +551,7 @@ public final class CoopDuelistSmoke {
             Talent.CombinedLethalityAbilityTracker tracker=h.buff(Talent.CombinedLethalityAbilityTracker.class);
             check(tracker!=null&&tracker.sameWeapon(secondary)&&!tracker.sameWeapon(primary)
                     &&!tracker.sameWeapon((MeleeWeapon)secondary.duplicate()),"short-lived original exact physical identity survives checkpoint");
-            int center=proof.getInt("center");Rat victim=(Rat)Actor.findChar(center-2);
+            int center=proof.getInt("center");Rat victim=(Rat)Actor.findChar(center-3);
             check(victim!=null&&victim.HP==300&&Actor.findChar(center).HP==proof.getInt("source_hp"),"native two actual victims restored");
             ready(r,h);
             check(h.buff(Talent.CombinedLethalityAbilityTracker.class)!=null&&h.buff(Talent.VariedChargeTracker.class)!=null,
