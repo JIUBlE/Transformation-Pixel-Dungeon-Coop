@@ -1020,7 +1020,8 @@ public final class CoopConsumableSmoke {
 
     /** This is a controlled test on the native unsupported Tower branch, not
      * a cooperative transition or admission path. The original boss and its
-     * own phase token must activate the original WarCommander protection. */
+     * own phase token must activate original WarCommander protection. The
+     * headless-unsafe GUI/deployment Host is isolated in this fixture. */
     public static final class ColdWarProtectionSmoke {
         public static void main(String[] args)throws Exception{
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-war-cold-"),"0.3.2fix1",1006);
@@ -1054,15 +1055,56 @@ public final class CoopConsumableSmoke {
                     if(tower.isBossArenaCell(cell)&&tower.insideMap(cell)&&tower.passable[cell]
                             &&tower.traps.get(cell)==null&&Actor.findChar(cell)==null){arena=cell;break;}
                 check(arena>=0,"actual open War arena cell");
-                // Controlled position only; the original occupancy callback
-                // launches the real original War boss and preparation phase.
-                primary.pos=arena;tower.occupyCell(primary);
-                com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController battle=
-                        com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(primary);
-                check(battle!=null&&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.PREPARATION,
-                        "actual original War encounter entered preparation");
-                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight boss=battle.liveOwner();
-                check(boss!=null&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(boss)
+                // The full native Tower entry is deliberately NOT admitted:
+                // its real seal path dispatches GUI callbacks on Gdx.app,
+                // which is absent in a headless authority. Isolate its actual
+                // controller/lease/marker semantics with a fixture Host,
+                // using the generated floor, native boss and safe cells.
+                // No production phase, marker or token is forged.
+                int bossCell=-1;
+                for(int cell=arena+1;cell<tower.length();cell++)
+                    if(tower.isBossArenaCell(cell)&&tower.insideMap(cell)&&tower.passable[cell]
+                            &&tower.traps.get(cell)==null&&Actor.findChar(cell)==null){bossCell=cell;break;}
+                check(bossCell>=0,"actual native boss fixture cell");
+                final int heroSeat=arena,bossSeat=bossCell;
+                final com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight boss=
+                        new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight();
+                boss.pos=bossSeat;tower.mobs.add(boss);Actor.add(boss);
+                final com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController battle=
+                        new com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController();
+                check(battle.bind(new com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController.Host(){
+                    @Override public int ownerId(){return boss.id();}
+                    @Override public com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight owner(){return boss;}
+                    @Override public String encounterToken(){return battle.encounterToken();}
+                    @Override public com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel level(){return tower;}
+                    @Override public com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController.Preparation preflight(
+                            com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel f,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight owner){
+                        check(f==tower&&owner==boss,"native controller preflight identities");
+                        return new com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController.Preparation(heroSeat,bossSeat);
+                    }
+                    @Override public void enterPreparation(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){
+                        check(b==battle&&b.liveOwner()==boss,"live original owner in native phase transition");
+                        check(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.install(primary,b)!=null
+                                &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.placeAtSavedSeats(primary,b),
+                                "native commander marker and magic lease installed through actual transition");
+                    }
+                    @Override public void enterCommand(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){throw new AssertionError("fixture outside phase");}
+                    @Override public int survivorClassMask(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){throw new AssertionError("fixture outside phase");}
+                    @Override public void returnLoans(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){throw new AssertionError("fixture outside phase");}
+                    @Override public void removeCommandUnits(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){throw new AssertionError("fixture outside phase");}
+                    @Override public void releaseHeroRestrictions(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){throw new AssertionError("fixture outside phase");}
+                    @Override public void enterDuel(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){throw new AssertionError("fixture outside phase");}
+                    @Override public void clearOwnedState(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b,
+                            com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController.ExitReason why){throw new AssertionError("fixture outside phase");}
+                    @Override public void cancelCallbacks(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){throw new AssertionError("fixture outside phase");}
+                    @Override public void removeOwnedUnits(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){throw new AssertionError("fixture outside phase");}
+                }),"actual controller bound to live native boss");
+                check(battle.prepare(tower,boss)&&battle.begin()
+                        &&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.PREPARATION
+                        &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(primary)==battle,
+                        "actual War controller starts preparation and resolves original protection");
+                check(battle.liveOwner()==boss&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(boss)
                         &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(companion),
                         "actual phase-specific commander and boss protection, not a global or peer lock");
                 int hp=primary.HP,cell=primary.pos,paralysis=primary.paralysed;
@@ -1090,7 +1132,8 @@ public final class CoopConsumableSmoke {
                 Freezing.affect(companion.pos,null);
                 check(companion.buff(Frost.class)!=null,"actual unprotected companion still receives original cold");
                 check(Dungeon.hero==party.heroes()[0],"primary remains original identity");
-                System.out.println("PASS actual generated native War Knight preparation damage/move/cold guards, unprotected companion and terrain (isolated unsupported Tower branch)");
+                check(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.release(primary,battle),"native marker lease releases");
+                System.out.println("PASS actual original War controller preparation damage/move/cold guards, unprotected companion and terrain (generated Tower floor, controlled Host only)");
             }finally{Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
         }
     }
