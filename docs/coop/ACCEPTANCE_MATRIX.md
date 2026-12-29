@@ -168,3 +168,5 @@ v63 强制坠坑与便携交接：真实 Hero.move/Level.occupyCell、漂浮自�
 - 当前提交用于检验以上候选合并后是否互不干扰。专项数存在重叠，不累加为完整玩法覆盖率。仍待真实外层/Android 图形运行、所有职业与剩余特殊物品/天赋、完整局和最终固定版本构建/交付证据。本地执行器离线的未提交改动不覆盖；未连接或修改 VPS，不生成正式发布。
 
 - Rogue 烟幕王冠 `51ef156b20a0ea0d59175de5aac96cfab336718d`：[独立 CI](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52619769922) 8/8 PASS。实际双席原版烟幕、六格范围、root 自身无位移释放、原生致盲与断追、替身生命/防御/私有归属、潜行原版零耗时及充能、冠技和天赋选择、TCP 重连与独立 JVM 写读。物理王冠来自明确 D20 夹具，不等于自然 Boss 全程。Body Replacement 拒绝原地及危险机关/植物落点以防角色重叠；烟幕动画当前简化为端点，真实图形验收待补。其余未审计王冠仍闭。组合回归同时保留 Ninja 烟幕毒气旧测试。
+
+- 普通冰霜/麻痹/浮空药水 `7f438a404c6e9f9c61e29b4c828af52dd7061e0c`：[独立 CI](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52620343853) 18 个新增 PASS，含三种实际原版 THROW_POTION × 两席 × 原生投掷/fresh JVM/TCP。保留原版数值、几何、时间，无源环境不冒充主英雄，默认关闭友伤、双方同意及单方撤销后未来效果分别验证；已有生效的状态不伪造刷新。原 Nature 16 项同时通过。普通药水二次环境冻结、exotic/brew 链、火焰引爆仍需独立审计。两次组合回归之间先保留当前工作分支，不以独立绿灯替代联合验收。
