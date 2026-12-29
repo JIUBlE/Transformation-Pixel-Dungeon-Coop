@@ -23,7 +23,7 @@ public final class CoopBuffDetails {
             Haste.class,Stamina.class,Slow.class,Cripple.class,Roots.class,Paralysis.class,
             Invisibility.class,Blindness.class,Weakness.class,Vulnerable.class,Hex.class,
             Vertigo.class,Chill.class,Frost.class,Recharging.class,Bless.class,Drowsy.class,
-            MagicImmune.class,FocusedCasting.class,ArcaneConfluence.class,Terror.class,Amok.class,Panic.class,com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing.Cleanse.class,MindVision.class,Light.class,
+            MagicImmune.class,com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword.OKU_OneSword.class,Talent.XiaDef.class,FocusedCasting.class,ArcaneConfluence.class,Terror.class,Amok.class,Panic.class,com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing.Cleanse.class,MindVision.class,Light.class,
             MagicalSight.class,Levitation.class,Degrade.class,EnhancedRings.class,
             AnkhInvulnerability.class,BlobImmunity.class,Foresight.class,Charm.class,
             Adrenaline.class,com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun.HasteSprayCooldown.class,com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.friar.HolyPrayer.HolyPrayerBlessing.class,Talent.RewindTimeUsed.class,Talent.HeavyWound.class,HolyWeapon.HolyWepBuff.class,HolyWard.HolyArmBuff.class,CapeOfThorns.ThornsEffect.class));

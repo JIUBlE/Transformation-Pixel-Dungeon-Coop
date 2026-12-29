@@ -25,17 +25,27 @@ public class OneSword extends ArmorAbility {
         baseChargeUse = 50f;
     }
 
+    public boolean useForCoop(ClassArmor armor, Hero owner){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!Actor.isCurrentActor(owner)||owner.sprite!=null||owner.armorAbility!=this
+                ||owner.belongings.armor!=armor||!party.canActivateArmorAbility(owner))return false;
+        activate(armor,owner,null);
+        return true;
+    }
+
     @Override
     protected void activate(ClassArmor armor, Hero hero, Integer target) {
 
         Buff.prolong(hero, OKU_OneSword.class, OKU_OneSword.DURATION);
-        hero.sprite.operate(hero.pos);
-        Sample.INSTANCE.play(Assets.Sounds.HEALTH_WARN);
-        hero.sprite.emitter().burst(BloodParticle.BURST, 10);
+        if(hero.sprite!=null){
+            hero.sprite.operate(hero.pos);
+            Sample.INSTANCE.play(Assets.Sounds.HEALTH_WARN);
+            hero.sprite.emitter().burst(BloodParticle.BURST, 10);
+        }
         armor.charge -= chargeUse(hero);
         Talent.onArmorAbility(hero, chargeUse(hero));
         armor.updateQuickslot();
-        Invisibility.dispel();
+        Invisibility.dispel(hero);
         hero.spendAndNext(Actor.TICK);
     }
 

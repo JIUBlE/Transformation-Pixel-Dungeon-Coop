@@ -254,12 +254,6 @@ public class RingOfKing extends Ring{
                 &&!com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(this);
     }
 
-    /** Invoked after the physical rune is consumed on the current owner's turn. */
-    public void inscribeForCoop(Hero owner,boolean glyph){
-        if(!Actor.isCurrentActor(owner)||!coopRuneTarget(owner))throw new IllegalStateException("Royal ring is not owned by the selecting actor");
-        applyRandomRune(glyph?1:0);
-    }
-
     public String coopRuneDetails(Hero owner){
         CoopParty party=CoopParty.active();
         if(party==null||party.ownerOf(this)!=owner||!isIdentified())return "";

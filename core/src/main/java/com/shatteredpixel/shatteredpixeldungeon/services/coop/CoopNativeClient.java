@@ -113,15 +113,15 @@ public final class CoopNativeClient implements AutoCloseable {
         JsonValue token=p.get("pendingScrollToken"),pendingType=p.get("pendingScrollType"),pendingName=p.get("pendingScrollName");
         if(token==null||!token.isLong()||token.asLong()<0||token.asLong()>Integer.MAX_VALUE||pendingType==null||pendingName==null
                 ||(token.asLong()==0?(!pendingType.isNull()||!pendingName.isNull()):
-                  (!pendingType.isString()||!pendingType.asString().matches("ScrollOf(Upgrade|Identify|RemoveCurse|Transmutation|Metamorphosis)|StoneOfEnchantment")
+                  (!pendingType.isString()||!pendingType.asString().matches("ScrollOf(Upgrade|Identify|RemoveCurse|Transmutation|Metamorphosis)|StoneOfEnchantment|RuneString")
                     ||!pendingName.isString()||pendingName.asString().isEmpty()||pendingName.asString().length()>128)))
             throw new IllegalArgumentException("pending read projection");
-        boolean stoneChoice=token.asLong()>0&&"StoneOfEnchantment".equals(pendingType.asString());
-        JsonValue stoneRank=p.get("stoneChoiceRank"),stoneTarget=p.get("stoneChoiceTarget"),stoneWeapon=p.get("stoneChoiceWeapon"),stoneChoices=p.get("stoneChoices");
+        boolean stoneChoice=token.asLong()>0&&("StoneOfEnchantment".equals(pendingType.asString())||"RuneString".equals(pendingType.asString()));
+        JsonValue stoneRank=p.get("stoneChoiceRank"),stoneTarget=p.get("stoneChoiceTarget"),stoneWeapon=p.get("stoneChoiceWeapon"),stoneRoyal=p.get("stoneChoiceRoyal"),stoneChoices=p.get("stoneChoices");
         if(stoneRank==null||!stoneRank.isLong()||stoneRank.asLong()<0||stoneRank.asLong()>3
                 ||stoneTarget==null||!stoneTarget.isLong()||stoneTarget.asLong()<-1||stoneTarget.asLong()==0||stoneTarget.asLong()>Integer.MAX_VALUE
-                ||stoneWeapon==null||!stoneWeapon.isBoolean()||stoneChoices==null||!stoneChoices.isArray()
-                ||(!stoneChoice&&(stoneRank.asLong()!=0||stoneTarget.asLong()!=-1||stoneWeapon.asBoolean()||stoneChoices.size!=0))
+                ||stoneWeapon==null||!stoneWeapon.isBoolean()||stoneRoyal==null||!stoneRoyal.isBoolean()||stoneChoices==null||!stoneChoices.isArray()
+                ||(!stoneChoice&&(stoneRank.asLong()!=0||stoneTarget.asLong()!=-1||stoneWeapon.asBoolean()||stoneRoyal.asBoolean()||stoneChoices.size!=0))
                 ||stoneChoice&&(stoneRank.asLong()==0||stoneChoices.size!=3))
             throw new IllegalArgumentException("native stone candidate projection");
         if(stoneChoice){
@@ -130,7 +130,7 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.coopEffect(stoneWeapon.asBoolean(),choice.asString())==null)
                 throw new IllegalArgumentException("native stone candidate type");
             boolean found=stoneTarget.asLong()==-1;
-            for(JsonValue gear:p.get("inventory"))if(gear.getInt("handle")==stoneTarget.asInt()&&gear.getBoolean("stoneEnchantTarget",false))found=true;
+            for(JsonValue gear:p.get("inventory"))if(gear.getInt("handle")==stoneTarget.asInt()&&gear.getBoolean(stoneRoyal.asBoolean()?"royalRuneTarget":"stoneEnchantTarget",false))found=true;
             if(!found)throw new IllegalArgumentException("native stone target ownership");
         }
         JsonValue report=p.get("divinationSerial"),names=p.get("divinationNames"),images=p.get("divinationImages");
@@ -235,6 +235,10 @@ public final class CoopNativeClient implements AutoCloseable {
             throw new IllegalArgumentException("invalid shop theft receipt");
         java.util.HashSet<Integer> theftIds=new java.util.HashSet<>();
         for(JsonValue o:p.get("shopOffers")){
+            String category=o.getString("category","");
+            if(!java.util.Arrays.asList("SHARED_ORIGINAL","SHARED_ESSENTIAL","PERSONAL_BAG","SHARED_BUYBACK","PERSONAL_TINCTURE").contains(category)
+                    ||"PERSONAL_TINCTURE".equals(category)&&(!"Tincture".equals(o.getString("knownType",""))||o.getInt("quantity")!=1))
+                throw new IllegalArgumentException("invalid private shop category");
             JsonValue q=o.get("stealQuote"),cost=o.get("stealChargeCost"),chance=o.get("stealChancePermille");
             if(q==null||!q.isLong()||cost==null||!cost.isLong()||chance==null||!chance.isLong()
                     ||q.asLong()<0||q.asLong()>Integer.MAX_VALUE||cost.asLong()<0||cost.asLong()>10
@@ -396,6 +400,7 @@ public final class CoopNativeClient implements AutoCloseable {
             }
         }
         if(stoneChoice){
+            if(stoneRoyal.asBoolean()&&!ownPrincess)throw new IllegalArgumentException("royal stone owner class");
             boolean rankMatches=false;
             int id=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.STR_RUNE.ordinal()+1;
             for(JsonValue row:talents)if(row.getInt("id")==id&&row.getInt("rank")==stoneRank.asInt())rankMatches=true;
@@ -482,6 +487,9 @@ public final class CoopNativeClient implements AutoCloseable {
             }
         }
         boolean matchingToolkit=kitEnergy.asLong()==-1;
+        java.util.HashMap<Integer,JsonValue> privateItems=new java.util.HashMap<>();
+        java.util.HashSet<Integer> staffOfferIds=new java.util.HashSet<>();
+        for(JsonValue item:p.get("inventory"))privateItems.put(item.getInt("handle"),item);
         for(JsonValue item:p.get("inventory")){
             JsonValue kc0=item.get("toolkitCharge"),kw=item.get("toolkitWarmup"),ku=item.get("toolkitUpgradeLimit");
             if(kc0==null||!kc0.isLong()||kc0.asLong()<-1||kc0.asLong()>Integer.MAX_VALUE
@@ -496,9 +504,14 @@ public final class CoopNativeClient implements AutoCloseable {
             if(kitEnergy.asLong()>=0&&kc0.asLong()==kitEnergy.asLong()&&kw.asLong()==100&&item.getBoolean("equipped")
                     &&!item.getBoolean("cursed"))matchingToolkit=true;
             String throwType=item.getString("knownType","");
+            JsonValue raven=item.get("ravenInspectCost");
+            if(raven==null||!raven.isLong()||(raven.asLong()!=0&&raven.asLong()!=20&&raven.asLong()!=30)
+                    ||raven.asLong()>0&&(item.getBoolean("curseKnown")||throwType!=null&&!throwType.isEmpty()))
+                throw new IllegalArgumentException("private Raven inspection permission");
             JsonValue royal=item.get("royalRuneAllowed"),royalTarget=item.get("royalRuneTarget"),royalDetails=item.get("royalRuneDetails");
             if(royal==null||!royal.isBoolean()||royalTarget==null||!royalTarget.isBoolean()||royalDetails==null||!royalDetails.isString()
-                    ||royal.asBoolean()&&!"RuneString".equals(throwType)&&!"StoneOfEnchantment".equals(throwType)
+                    ||royal.asBoolean()&&(!ownPrincess||!"RuneString".equals(throwType)&&!"StoneOfEnchantment".equals(throwType))
+                    ||royalTarget.asBoolean()&&!ownPrincess
                     ||(royalTarget.asBoolean()||!royalDetails.asString().isEmpty())&&!"RingOfKing".equals(throwType)
                     ||royalDetails.asString().length()>1024)throw new IllegalArgumentException("royal rune permission");
             JsonValue ritual=item.get("ritualRemaining"),ritualAttack=item.get("ritualAttackAllowed"),ritualStab=item.get("ritualStabAllowed");
@@ -510,10 +523,34 @@ public final class CoopNativeClient implements AutoCloseable {
                 throw new IllegalArgumentException("personal ritual dagger permission");
             JsonValue enchant=item.get("stoneEnchantAllowed"),enchantTarget=item.get("stoneEnchantTarget"),enchantDetails=item.get("stoneEnchantDetails");
             if(enchant==null||!enchant.isBoolean()||enchantTarget==null||!enchantTarget.isBoolean()||enchantDetails==null||!enchantDetails.isString()
-                    ||enchant.asBoolean()&&(!"StoneOfEnchantment".equals(throwType)||item.getBoolean("equipped"))
+                    ||enchant.asBoolean()&&(!"StoneOfEnchantment".equals(throwType)&&!"RuneString".equals(throwType)||item.getBoolean("equipped"))
                     ||enchantTarget.asBoolean()&&(item.getInt("equipmentTier",-1)<1||item.getInt("quantity")!=1)
                     ||!enchantDetails.asString().isEmpty()&&(!enchantTarget.asBoolean()||throwType.isEmpty())
                     ||enchantDetails.asString().length()>1024)throw new IllegalArgumentException("stone enchant permission");
+            JsonValue imbue=item.get("staffImbueOffers"),preserve=item.get("staffImbuePreserve"),
+                    emptyStaff=item.get("staffImbueEmpty"),blockedStaff=item.get("staffMeleeBlocked");
+            if(imbue==null||!imbue.isArray()||imbue.size%3!=0||imbue.size/3>privateItems.size()
+                    ||preserve==null||!preserve.isBoolean()||emptyStaff==null||!emptyStaff.isBoolean()
+                    ||blockedStaff==null||!blockedStaff.isBoolean()
+                    ||(imbue.size>0||blockedStaff.asBoolean())&&(!throwType.isEmpty()&&!"MagesStaff".equals(throwType)
+                      ||item.getInt("equipmentTier",-1)<1||item.getInt("quantity")!=1)
+                    ||(preserve.asBoolean()||emptyStaff.asBoolean())&&imbue.size==0
+                    ||preserve.asBoolean()&&emptyStaff.asBoolean()||blockedStaff.asBoolean()&&!item.getBoolean("curseKnown"))
+                throw new IllegalArgumentException("private staff imbue projection");
+            java.util.HashSet<Integer> selectedWands=new java.util.HashSet<>();
+            for(int i=0;i<imbue.size;i+=3){
+                JsonValue target=imbue.get(i),quote=imbue.get(i+1),level=imbue.get(i+2);
+                if(!target.isLong()||!quote.isLong()||!level.isLong()||target.asLong()<=0||target.asLong()>Integer.MAX_VALUE
+                        ||quote.asLong()<=0||quote.asLong()>Integer.MAX_VALUE||level.asLong()<Integer.MIN_VALUE||level.asLong()>Integer.MAX_VALUE)
+                    throw new IllegalArgumentException("staff quote fields");
+                JsonValue wand=privateItems.get(target.asInt());
+                if(wand==null||wand==item||wand.getInt("quantity")!=1||wand.getBoolean("equipped")
+                        ||wand.getInt("equipmentTier",-1)!=-1
+                        ||!wand.getString("knownType","").isEmpty()&&!java.util.Arrays.asList("WandOfBlastWave","WandOfCorrosion","WandOfCorruption","WandOfCursedFlame","WandOfDisintegration","WandOfFireblast","WandOfFrost","WandOfLightning","WandOfLivingEarth","WandOfMagicMissile","WandOfPrismaticLight","WandOfRegrowth","WandOfTransfusion","WandOfWarding").contains(wand.getString("knownType",""))
+                        ||!selectedWands.add(target.asInt())||privateItems.containsKey(quote.asInt())||!staffOfferIds.add(quote.asInt())
+                        ||level.asInt()!=Integer.MIN_VALUE&&(!item.getBoolean("levelKnown")||wand.getString("knownType","").isEmpty()))
+                    throw new IllegalArgumentException("private staff target or leaked unknown level");
+            }
             JsonValue stoneCost=item.get("royalStoneCost");
             if(stoneCost==null||!stoneCost.isLong()||stoneCost.asLong()!=-1&&stoneCost.asLong()!=4&&stoneCost.asLong()!=6&&stoneCost.asLong()!=8
                     ||stoneCost.asLong()>0&&(!com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone.coopTransformType(throwType)

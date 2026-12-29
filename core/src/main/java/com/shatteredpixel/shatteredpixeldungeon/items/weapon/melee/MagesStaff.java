@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArcaneConfluence;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArtifactRecharge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -173,6 +174,7 @@ public class MagesStaff extends MeleeWeapon {
 
 	@Override
 	public int proc(Char attacker, Char defender, int damage) {
+        if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null&&!coopMeleeAllowed())return damage;
 		if (attacker instanceof Hero) {
 			Hero hero = (Hero) attacker;
 			FocusedCasting focusedCasting = hero.buff(FocusedCasting.class);
@@ -245,6 +247,88 @@ public class MagesStaff extends MeleeWeapon {
 	public void onDetach( ) {
 		if (wand != null) wand.stopCharging();
 	}
+
+    /** The original selector's ownership requirements, without invoking a graphical modal. */
+    public boolean coopImbueSource(Hero owner) {
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&owner.isAlive()&&!party.incapacitated(owner)
+                &&Dungeon.branch==0&&!owner.belongings.lostInventory()
+                &&getClass()==MagesStaff.class&&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()
+                &&party.ownerOf(this)==owner&&owner.belongings.contains(this)
+                &&owner.paralysed<=0&&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner);
+    }
+
+    public boolean coopImbueCandidate(Hero owner,Item item) {
+        return coopImbueSource(owner)&&item instanceof Wand&&item!=wand&&item.quantity()==1
+                &&item.whaleOwner()==0&&!item.isExtractionRaidLoot()
+                &&owner.belongings.backpack.contains(item)&&owner.belongings.contains(item);
+    }
+
+    public boolean coopPreservesWand(Hero owner) {
+        Talent.WandPreservationCounter counter=owner.buff(Talent.WandPreservationCounter.class);
+        return wand!=null&&owner.hasTalent(Talent.WAND_PRESERVATION)&&(counter==null||counter.count()==0);
+    }
+
+    public int imbuedLevel(Wand selected) {
+        int level=Math.max(trueLevel(),selected.trueLevel());
+        if(trueLevel()>0&&selected.trueLevel()>=trueLevel())level++;
+        return level;
+    }
+
+    /** No unsupported curse proc may be entered via a staff in a headless room.
+     * Original random curses are retained on the actual item until removed. */
+    public boolean coopMeleeAllowed() {
+        return !hasCurseEnchant() || enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Wayward
+                || enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Polarized
+                || enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Heavy
+                || enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Sacrificial;
+    }
+
+    public boolean imbueForCoop(Hero owner,Wand selected) {
+        if(!Actor.isCurrentActor(owner)||!coopImbueCandidate(owner,selected))return false;
+        if(selected.detach(owner.belongings.backpack)!=selected)return false;
+        Wand previous=wand;
+        int oldStaffCharges=previous==null?0:previous.curCharges;
+        if(owner.randomMode&&!selected.isKnown())Wand.setKnownForCoop(owner,selected.getClass());
+        boolean preserve=coopPreservesWand(owner);
+        // Detach the old item's charger even when it is consumed forever;
+        // a preserved physical wand re-registers at normal backpack/holster speed.
+        if(previous!=null){
+            previous.stopCharging();
+            previous.setStaffOwner(null);
+        }
+        wand=null;
+        if(preserve){
+            Talent.WandPreservationCounter counter=Buff.affect(owner,Talent.WandPreservationCounter.class);
+            counter.countUp(1);
+            previous.level(0);
+            if(!previous.collect(owner.belongings.backpack))Dungeon.level.drop(previous,owner.pos);
+            GLog.p(Messages.get(this,"preserved"));
+        }
+        selected.resinBonus=0;
+        selected.updateLevel();
+        // Calculate after clearing the resin, as in native imbueWand.
+        level(imbuedLevel(selected));
+        wand=selected;
+        selected.levelKnown=selected.curChargeKnown=true;
+        updateWand(false);
+        selected.curCharges=Math.min(selected.maxCharges,selected.curCharges+oldStaffCharges);
+        applyWandChargeBuff(owner);
+        if(selected.cursed&&(!cursed||!hasCurseEnchant())){
+            equipCursed(owner);
+            cursed=cursedKnown=true;
+            enchant(Enchantment.randomCurse());
+        }
+        // The staff owns the effective curse; the native execute path would
+        // synchronize it before every wand use. Do not revive a stale curse
+        // after an ordinary remove-curse action.
+        selected.cursed=cursed||hasCurseEnchant();
+        if(cursedKnown)selected.cursedKnown=true;
+        updateQuickslot();
+        Badges.validateItemLevelAquired(this);
+        owner.spendFixedActionTime(0);
+        return true;
+    }
 
 	public Item imbueWand(Wand wand, Char owner){
 		identifyWandTypeOnImbue(

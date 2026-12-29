@@ -1024,4 +1024,230 @@ public final class CoopWandAreaSmoke {
         }
     }
 
+    /** Select only real private quotes; the original imbue is a zero-time item mutation. */
+    public static final class StaffImbueSmoke {
+        static final int HIDDEN=Integer.MIN_VALUE;
+        static CoopWorldJournal.InventoryItem row(CoopGeneratedRun r,Hero h,com.shatteredpixel.shatteredpixeldungeon.items.Item i){
+            int id=handle(r,h,i);
+            for(CoopWorldJournal.InventoryItem row:r.driver.journal().snapshot(r.party.slotOf(h)).inventory)if(row.handle==id)return row;
+            throw new AssertionError("item not projected");
+        }
+        static int[] quote(CoopGeneratedRun r,Hero h,MagesStaff staff,Wand target){
+            int id=handle(r,h,target);
+            int[] offers=row(r,h,staff).staffImbueOffers();
+            for(int i=0;i<offers.length;i+=3)if(offers[i]==id)return new int[]{offers[i+1],offers[i+2]};
+            throw new AssertionError("missing native private quote");
+        }
+        static int charger(Hero h,Wand w){
+            for(Wand.Charger c:h.buffs(Wand.Charger.class))if(c.wand()==w)return c.id();
+            throw new AssertionError("missing physical native wand charger");
+        }
+        public static void fixture(CoopGeneratedRun r,int slot){
+            CoopTransitionSmoke.clearThreats(r);
+            for(Hero h:r.party.heroes()){
+                while(h.lvl<8)h.earnExp(h.maxExp(),null);
+                CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,Talent.WAND_PRESERVATION.ordinal()+1,0,true);
+                check(h.pointsInTalent(Talent.WAND_PRESERVATION)==1,"legitimate native rank");
+                MagesStaff staff=h.belongings.getItem(MagesStaff.class);
+                staff.level(2);staff.updateWand(false);
+                Wand frost=collect(h,new WandOfFrost(),4);
+                Wand cursed=new WandOfCorrosion();cursed.level(3);cursed.cursed=true;
+                check(cursed.collect(h.belongings.backpack),"controlled unknown cursed native wand fixture");
+                cursed.levelKnown=false;cursed.cursedKnown=false;cursed.curChargeKnown=false;
+            }
+            check(!CoopParty.portedSubclass(HeroSubClass.BATTLEMAGE),"full specialization still closed");
+        }
+        static void first(CoopGeneratedRun r,int slot){
+            Hero h=r.party.heroes()[slot],peer=r.party.heroes()[1-slot];
+            MagesStaff staff=h.belongings.getItem(MagesStaff.class),other=peer.belongings.getItem(MagesStaff.class);
+            Wand prev=staff.wand(),target=h.belongings.getItem(WandOfFrost.class);
+            int handle=handle(r,h,staff),foreign=handle(r,peer,other);
+            int[] qt=quote(r,h,staff,target),pt=quote(r,peer,other,peer.belongings.getItem(WandOfFrost.class));
+            check(row(r,h,staff).staffImbuePreserve&&qt[1]==5&&quote(r,h,staff,h.belongings.getItem(WandOfCorrosion.class))[1]==HIDDEN,
+                    "owner-visible native level, preserve warning, unknown wand hides outcome");
+            for(int n=0;n<2;n++){
+                CoopWorldJournal.Frame f=r.driver.journal().snapshot(n);
+                com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(
+                        new com.badlogic.gdx.utils.JsonReader().parse(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(f,true,-1)),n);
+            }
+            act(r,h,Kind.STAFF_IMBUE,foreign,pt[0],false);
+            act(r,peer,Kind.STAFF_IMBUE,handle,qt[0],false);
+            act(r,h,Kind.STAFF_IMBUE,handle,pt[0],false);
+            // Changing an actual input item invalidates the original confirmation
+            // even if the ordinary handle did not change (known/unknown state).
+            target.level(5);act(r,h,Kind.STAFF_IMBUE,handle,qt[0],false);target.level(4);
+            CoopFirstShopSmoke.untilDue(r,h);
+            int before=charger(h,prev);prev.curCharges=2;target.curCharges=1;
+            float due=Actor.absoluteTime()+h.cooldown();int q=quote(r,h,staff,target)[0];
+            act(r,h,Kind.STAFF_IMBUE,handle(r,h,staff),q,true);
+            check(staff.wand()==target&&staff.trueLevel()==5&&target.trueLevel()==5&&target.curCharges==3
+                    &&h.belongings.contains(prev)&&prev.trueLevel()==0&&!h.belongings.contains(target)
+                    &&charger(h,prev)!=before&&CoopItemTransferSmoke.charges(h,target)
+                    &&!CoopItemTransferSmoke.charges(peer,target)&&other.wand() instanceof WandOfMagicMissile
+                    &&h.buff(Talent.WandPreservationCounter.class).count()==1&&peer.buff(Talent.WandPreservationCounter.class)==null
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-due)<.001f,"native level merge, old physical wand +0, exact charger ownership and zero time");
+            check(h.quickSlots().getSlot(staff)>=0&&!row(r,h,staff).staffImbuePreserve,"native quickslot retained and once-only preservation");
+            act(r,h,Kind.STAFF_IMBUE,handle,q,false);
+        }
+        static void second(CoopGeneratedRun r,int slot){
+            Hero h=r.party.heroes()[slot],peer=r.party.heroes()[1-slot];
+            MagesStaff staff=h.belongings.getItem(MagesStaff.class);
+            Wand prev=staff.wand(),cursed=h.belongings.getItem(WandOfCorrosion.class);
+            int[] q=quote(r,h,staff,cursed);
+            check(q[1]==HIDDEN&&!row(r,h,staff).staffImbuePreserve,"unidentified level not disclosed and no second preservation");
+            act(r,h,Kind.STAFF_IMBUE,handle(r,h,staff),q[0],true);
+            check(staff.wand()==cursed&&staff.cursed&&staff.cursedKnown&&staff.hasCurseEnchant()&&cursed.cursed
+                    &&!h.belongings.contains(prev)&&!CoopItemTransferSmoke.charges(h,prev)&&h.buff(Talent.WandPreservationCounter.class).count()==1
+                    &&!row(r,h,staff).zapAllowed&&peer.belongings.getItem(MagesStaff.class).wand() instanceof WandOfMagicMissile,
+                    "native curse confirmed, old wand destroyed, discarded old charger gone, partner unaffected");
+            act(r,h,Kind.UNEQUIP_ITEM,handle(r,h,staff),0,false);
+        }
+        static void cure(CoopGeneratedRun r,int slot){
+            Hero h=r.party.heroes()[slot],peer=r.party.heroes()[1-slot];
+            MagesStaff staff=h.belongings.getItem(MagesStaff.class);
+            check(staff.cursed&&staff.hasCurseEnchant()&&staff.wand().cursed
+                    &&h.buff(Talent.WandPreservationCounter.class).count()==1&&h.belongings.getItem(WandOfMagicMissile.class)!=null
+                    &&peer.buff(Talent.WandPreservationCounter.class)==null,"persisted native curse, old wand and exact owner preservation");
+            com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse scroll=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse();
+            scroll.identify(false);check(scroll.collect(h.belongings.backpack),"native curse removal fixture");
+            act(r,h,Kind.READ_TARGET_SCROLL,handle(r,h,scroll),handle(r,h,staff),true);
+            check(!staff.cursed&&!staff.hasCurseEnchant()&&!staff.wand().cursed&&row(r,h,staff).zapAllowed
+                    &&h.belongings.getItem(scroll.getClass())==null&&staff.wand() instanceof WandOfCorrosion,
+                    "actual native remove-curse restores embedded wand usability");
+            int c=CoopTransitionSmoke.adjacent(r.floor,h.pos);
+            Rat enemy=rat(r,c,500,500);
+            staff.wand().fillBattleCharge();
+            act(r,h,Kind.ZAP_WAND,handle(r,h,staff),c,true);
+            check(staff.wand().curCharges<staff.wand().maxCharges&&enemy.isAlive(),"real newly imbued wand casts from same physical staff");
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-staff-imbue-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    Bundle root=store.read(),proof=root.getBundle("imbueProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        Hero h=r.party.heroes()[slot];MagesStaff staff=h.belongings.getItem(MagesStaff.class);
+                        check(charger(h,staff.wand())==proof.getInt("staffCharger")
+                                &&charger(h,h.belongings.getItem(WandOfMagicMissile.class))==proof.getInt("oldCharger"),"both real item-owned timer ids survive restart");
+                        cure(r,slot);
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                fixture(r,slot);first(r,slot);second(r,slot);
+                Hero h=r.party.heroes()[slot];MagesStaff staff=h.belongings.getItem(MagesStaff.class);
+                Bundle root=r.checkpoint(),proof=new Bundle();
+                proof.put("staffCharger",charger(h,staff.wand()));proof.put("oldCharger",charger(h,h.belongings.getItem(WandOfMagicMissile.class)));
+                root.put("imbueProof",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(root);}
+            }
+            System.out.println("PASS native staff private imbue "+mode+" seat "+slot);
+        }
+    }
+
+    /** Delayed post-hit actor and existing native summon are exercised in new JVMs. */
+    public static final class StaffPersistSmoke {
+        static Bundle write(CoopGeneratedRun r,int seat,String scenario){
+            BattlemageSmoke.fixture(r,seat,scenario);
+            Hero h=BattlemageSmoke.owner,p=BattlemageSmoke.peer;
+            MagesStaff staff=BattlemageSmoke.staff;
+            int[] cells=line(r);
+            CoopFirstShopSmoke.moveFixture(r,h,cells[0]);
+            CoopFirstShopSmoke.moveFixture(r,p,cells[4]);
+            Rat enemy=rat(r,cells[2],5000,5000);
+            Buff.prolong(enemy,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class,50f);
+            if("earth".equals(scenario)){
+                for(int n=0;n<5&&guardian(r,h)==null;n++){
+                    CoopFirstShopSmoke.untilDue(r,h);staff.wand().fillBattleCharge();
+                    act(r,h,Kind.ZAP_WAND,handle(r,h,staff),enemy.pos,true);
+                }
+                check(guardian(r,h)!=null,"actual owner staff summon");
+                Wand q=collect(p,new WandOfLivingEarth(),5);
+                for(int n=0;n<5&&guardian(r,p)==null;n++){
+                    CoopFirstShopSmoke.untilDue(r,p);q.fillBattleCharge();
+                    zap(r,p,q,enemy.pos,true);
+                }
+                check(guardian(r,p)!=null,"actual peer summon");
+            }
+            // Only relocate fixture characters, never substitute their actual actions or effects.
+            int attackCell=-1;
+            for(int k:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int c=enemy.pos+k;
+                if(r.floor.insideMap(c)&&r.floor.passable[c]&&Actor.findChar(c)==null&&r.floor.traps.get(c)==null){attackCell=c;break;}
+            }
+            check(attackCell>=0,"clear melee fixture");
+            CoopFirstShopSmoke.moveFixture(r,h,attackCell);
+            BattlemageSmoke.ready(r,enemy);
+            if("frost".equals(scenario))Buff.prolong(enemy,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill.class,20f);
+            WandOfLivingEarth.EarthGuardian a=guardian(r,h),b=guardian(r,p);
+            if("earth".equals(scenario)){
+                check(a!=null&&b!=null,"both actual summons present at attack");
+                a.HP=1;b.HP=1;
+            }
+            act(r,h,Kind.ATTACK,enemy.id(),0,true);
+            Bundle proof=new Bundle();proof.put("enemy",enemy.id());
+            if("earth".equals(scenario)){
+                check(a.HP>1&&b.HP==1&&a.summonOwner()==h&&b.summonOwner()==p
+                    &&a.defenseSkill==(h.lvl+4)/2&&b.defenseSkill==(p.lvl+4)/2,
+                    "native melee restoration repairs and scales actual owner's guardian only");
+                proof.put("a",a.id());proof.put("b",b.id());proof.put("aHP",a.HP);
+            }else{
+                WandOfFrost.PendingStaffFreeze pending=enemy.buff(WandOfFrost.PendingStaffFreeze.class);
+                check(pending!=null&&enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class)==null,"post-hit waiting actor");
+                Bundle actor=new Bundle();pending.storeInBundle(actor);
+                proof.put("actor",actor);proof.put("id",pending.id());proof.put("cooldown",pending.cooldown());
+            }
+            Bundle root=r.checkpoint();root.put("staffPersistProof",proof);return root;
+        }
+        static void read(CoopGeneratedRun r,int seat,String scenario,Bundle proof){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Rat enemy=(Rat)Actor.findById(proof.getInt("enemy"));
+            check(enemy!=null&&enemy.isAlive(),"real target restored");
+            if("earth".equals(scenario)){
+                WandOfLivingEarth.EarthGuardian a=guardian(r,h),b=guardian(r,p);
+                check(a!=null&&b!=null&&a.id()==proof.getInt("a")&&b.id()==proof.getInt("b")
+                    &&a.HP==proof.getInt("aHP")&&b.HP==1&&a.defenseSkill==(h.lvl+4)/2
+                    &&b.defenseSkill==(p.lvl+4)/2,"native distinct owner guardian identities and HP persisted");
+                BattlemageSmoke.owner=h;BattlemageSmoke.peer=p;BattlemageSmoke.staff=h.belongings.getItem(MagesStaff.class);
+                BattlemageSmoke.ready(r,enemy);a.HP=1;b.HP=1;
+                check(r.floor.adjacent(h.pos,enemy.pos),"restored native melee position");
+                act(r,h,Kind.ATTACK,enemy.id(),0,true);
+                check(a.HP>1&&b.HP==1&&a.summonOwner()==h&&b.summonOwner()==p,"restored guardian repaired by actual owner");
+            }else{
+                WandOfFrost.PendingStaffFreeze pending=enemy.buff(WandOfFrost.PendingStaffFreeze.class);
+                check(pending!=null&&pending.id()==proof.getInt("id")&&Math.abs(pending.cooldown()-proof.getFloat("cooldown"))<.001f,
+                    "fresh JVM pending actor id and deadline");
+                Bundle actor=new Bundle(),saved=proof.getBundle("actor");
+                pending.storeInBundle(actor);
+                check(actor.getInt("attacker")==h.id()&&actor.getInt("duration")==saved.getInt("duration")
+                    &&actor.getInt("duration")>0,"native source and exact duration persisted");
+                for(int n=0;n<100&&r.driver.due()!=pending;n++)next(r);
+                check(r.driver.due()==pending,"authoritative pending actor scheduled");
+                next(r);
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost f=enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class);
+                check(f!=null&&enemy.buff(WandOfFrost.PendingStaffFreeze.class)==null
+                    &&Actor.findById(proof.getInt("id"))==null,"one delayed native freeze resolved after restart");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String scenario=args[1],phase=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-staff-persist-"),"0.3.2fix1",1006);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                if("write".equals(phase)){
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                        store.write(write(r,seat,scenario));
+                    }
+                }else{
+                    Bundle root=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){read(r,seat,scenario,root.getBundle("staffPersistProof"));}
+                }
+            }
+            System.out.println("PASS native staff persistence "+scenario+" "+phase+" seat "+seat);
+        }
+    }
+
 }

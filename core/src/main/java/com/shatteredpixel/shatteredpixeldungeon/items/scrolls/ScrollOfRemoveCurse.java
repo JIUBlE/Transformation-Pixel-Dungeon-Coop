@@ -135,6 +135,13 @@ public class ScrollOfRemoveCurse extends InventoryScroll {
 		if (party == null || reader == null || !party.contains(reader)
 				|| party.ownerOf(item) != reader || !uncursable(reader,item)) return false;
 		uncurse(reader,item);
+        if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff){
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff staff=(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff)item;
+            if(staff.wand()!=null){
+                staff.wand().cursed=staff.cursed||staff.hasCurseEnchant();
+                staff.wand().cursedKnown=true;staff.wand().updateLevel();
+            }
+        }
 		Reason.gainReason(reader,10);
 		Degrade.detach(reader, Degrade.class);
 		return true;

@@ -1,5 +1,21 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
+import com.badlogic.gdx.utils.JsonReader;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Wakizashi;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.*;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.*;
+import java.nio.file.*;
+import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.act;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -860,4 +876,151 @@ public final class CoopRogueSmoke {
         }
     }
 
+
+    /** Native Ninja diagnostic fixtures, with separate locally gated actual-class mode.
+     * Production profession admission remains closed. Test-only positioning and HP
+     * support coverage; all item, armor, hit and talent actions use authority. */
+    public static final class CoopNinjaSmoke {
+        public static long seed(){return CoopDwarfKingRecoverySmoke.seed();}
+        static void near(float a,float b,String label){check(Math.abs(a-b)<.005f,label+" "+a+" vs "+b);}
+        static void rank(CoopGeneratedRun r,Hero h,Talent t,int n){
+            for(int i=0;i<n;i++)act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,i,true);
+            check(h.rawTalentPoints(t)==n,"actual original rank "+t);
+        }
+        static void initializeFixture(CoopGeneratedRun r,int seat,boolean actual){
+            Hero h=r.party.heroes()[seat];
+            CoopTransitionSmoke.clearThreats(r);
+            if(actual){
+                check(h.heroClass==HeroClass.NINJA&&h.belongings.weapon instanceof Wakizashi
+                        &&h.belongings.artifact instanceof Shuriken_Box,"actual native Ninja initial setup");
+            }else{
+                h.heroClass=HeroClass.NINJA;h.talents.clear();Talent.initClassTalents(h);
+                Wakizashi blade=new Wakizashi();blade.identify();check(blade.collect(h.belongings.backpack),"native Wakizashi fixture");
+                CoopEquipmentSmoke.equip(r,h,blade,CoopEquipment.PRIMARY);
+                Shuriken_Box box=new Shuriken_Box();box.identify();check(box.collect(h.belongings.backpack),"native box fixture");
+                CoopEquipmentSmoke.equip(r,h,box,CoopEquipment.ARTIFACT);
+            }
+            h.upLevel(15);
+            r.party.refreshVision();
+        }
+        static void starter(CoopGeneratedRun r,int seat,boolean actual){
+            initializeFixture(r,seat,actual);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            rank(r,h,Talent.NINJA_MEAL,2);
+            act(r,h,Kind.UPGRADE_TALENT,Talent.HUNTING_INTUITION.ordinal()+1,0,false); // unknown missile authority not yet admitted
+            rank(r,h,Talent.YUNYING_MEAL,2);rank(r,h,Talent.XIA,2);
+            Shuriken_Box box=h.belongings.getItem(Shuriken_Box.class);
+            CoopConsumableSmoke.waitDue(r,h);
+            int charge=box.coopCharge(),meals=Dungeon.eat_item;
+            Food food=new Food();check(food.collect(h.belongings.backpack),"native food");
+            food=h.belongings.getItem(Food.class);
+            long before=h.actionSpendCount();float due=Actor.absoluteTime()+h.cooldown();
+            act(r,h,Kind.EAT_RATION,handle(r,h,food),0,true);
+            check(box.coopCharge()==charge+2&&Dungeon.eat_item==meals+1&&h.buff(Invisibility.class)!=null
+                    &&p.buff(Invisibility.class)==null&&h.actionSpendCount()>before,"owner meal box refill/invisibility and native shared use cap");
+            near(Actor.absoluteTime()+h.cooldown()-due,1f,"native fast meal");
+            check(h.buff(Invisibility.class).cooldown()>=3.99f,"native 4-turn invisibility");
+            ThrowingKnife m=new ThrowingKnife();m.quantity(2);check(m.collect(h.belongings.backpack),"physical un-ID missile");
+            check(!m.isIdentified()&&!m.coopThrowAllowed(h),"unreviewed unknown sets remain closed");
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,p,c-r.floor.width());
+            Rat rat=CoopWandAreaSmoke.rat(r,c,500,500);r.party.refreshVision();
+            CoopConsumableSmoke.waitDue(r,h);
+            Buff.affect(h,LuckyCoin.LuckyStrikeTracker.class);
+            act(r,h,Kind.THROW_MISSILE,handle(r,h,m),rat.pos,false);
+            m.identify(); // controlled ordinary base-set fixture; unknown/upgraded sets not claimed
+            CoopMissileSmoke.fire(r,h,m,rat.pos,true);
+            check(rat.HP<500,"native known ordinary missile hits");
+            rat.destroyWithoutRewards();r.party.refreshVision();
+            ScrollOfMagicMapping scroll=new ScrollOfMagicMapping();scroll.identify();
+            check(scroll.collect(h.belongings.backpack),"physical mapping scroll");
+            scroll=h.belongings.getItem(ScrollOfMagicMapping.class);
+            act(r,h,Kind.READ_SCROLL,handle(r,h,scroll),0,true);
+            check(h.buff(Talent.XiaDef.class)!=null&&h.buff(Talent.XiaDef.class).cooldown()>=4.99f
+                    &&p.buff(Talent.XiaDef.class)==null,"native scroll-triggered personal 5-turn dodge buff");
+            System.out.println("PASS Ninja native starter meal, ordinary missile and scroll seat "+seat+" actual="+actual);
+        }
+        public static void prepareArmor(CoopGeneratedRun r,int seat,boolean actual){
+            // Always use genuine native floor, bosses, crown and legal talent upgrades.
+            CoopDwarfKingRecoverySmoke.prepare(r,0);CoopDwarfKingRecoverySmoke.enter(r);
+            DwarfKing b=CoopDwarfKingRecoverySmoke.boss(r);
+            CoopDwarfKingRecoverySmoke.phase2(r,b,false);CoopDwarfKingRecoverySmoke.clearBoss(r,b);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            initializeFixture(r,seat,actual);
+            int cell=CoopFirstShopSmoke.findDrop(r,KingsCrown.class);
+            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,3,0,false);
+            CoopFirstShopSmoke.moveFixture(r,h,cell);
+            int id=-1;
+            for(CoopWorldJournal.HeapView v:r.driver.journal().snapshot(seat).visibleHeaps)if(v.cell==cell)id=v.itemHandle;
+            check(id>0,"physical native crown");
+            act(r,h,Kind.PICKUP_ITEM,id,0,true);check(r.party.crownUnlocked(),"real crown unlocked");
+            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,3,0,true);
+            check(h.armorAbility instanceof OneSword&&h.belongings.armor instanceof NinjaArmor&&p.armorAbility==null,"only actual owner original ninja armor");
+            h.lvl=30;h.HP=h.HT=1000;
+            rank(r,h,Talent.OFFENSIVE,2);rank(r,h,Talent.GLIMPSE,2);rank(r,h,Talent.KILL_CONTINUE,3);
+            ((ClassArmor)h.belongings.armor).charge=100;
+            CoopConsumableSmoke.waitDue(r,h);
+        }
+        static void use(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            ClassArmor a=(ClassArmor)h.belongings.armor;
+            float speed=h.speed(),attack=h.attackDelay(),peerSpeed=p.speed(),peerAttack=p.attackDelay();
+            float charge=a.charge,cost=h.armorAbility.chargeUse(h);
+            Buff.affect(h,Invisibility.class,20f);Buff.affect(p,Invisibility.class,20f);
+            CoopConsumableSmoke.waitDue(r,h);
+            float time=Actor.absoluteTime()+h.cooldown();
+            act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            near(a.charge,charge-cost,"native armor charge");
+            near(Actor.absoluteTime()+h.cooldown()-time,1f,"native one turn activation");
+            OneSword.OKU_OneSword buff=h.buff(OneSword.OKU_OneSword.class);
+            check(buff!=null&&p.buff(OneSword.OKU_OneSword.class)==null&&h.invisible==0&&p.invisible>0,"actual self-only sword and invisibility dispel");
+            near(buff.cooldown(),10f,"native 10-turn effect");
+            near(h.speed()/speed,2.75f,"native GLIMPSE rank 2 speed");
+            near(attack/h.attackDelay(),1.75f,"native OFFENSIVE rank 2 attack speed");
+            near(p.speed(),peerSpeed,"peer movement untouched");
+            near(p.attackDelay(),peerAttack,"peer attack untouched");
+            Rat rat=CoopFreemanContractSmoke.target(r,h);
+            // Wakizashi carries the original blade trait; never assume its coefficient.
+            int mult=Talent.onAttackProcMult(h,rat,100);
+            int expected=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon.hasTrait(h.belongings.weapon,
+                    com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon.WeaponTrait.ONE_SWORD_BLADE,h)?180:160;
+            check(Math.abs(mult-expected)<=1,"native blade multiplier "+mult+" expected "+expected);
+            check(Talent.onAttackProcMult(p,rat,100)==100,"peer damage not inherited");
+            rat.HP=1;
+            CoopConsumableSmoke.waitDue(r,h);
+            float old=Actor.absoluteTime()+buff.cooldown();long dealt=r.party.combatStats().run(seat).dealt;
+            Buff.affect(h,LuckyCoin.LuckyStrikeTracker.class);
+            act(r,h,Kind.ATTACK,rat.id(),0,true);
+            check(!rat.isAlive()&&r.party.combatStats().run(seat).dealt>dealt,"native actual melee kill");
+            near(Actor.absoluteTime()+buff.cooldown(),old+3,"actual owner's original kill extension");
+            Rat other=CoopFreemanContractSmoke.target(r,p);other.HP=1;
+            CoopConsumableSmoke.waitDue(r,p);old=Actor.absoluteTime()+buff.cooldown();
+            Buff.affect(p,LuckyCoin.LuckyStrikeTracker.class);
+            act(r,p,Kind.ATTACK,other.id(),0,true);
+            check(!other.isAlive(),"actual peer kill");
+            near(Actor.absoluteTime()+buff.cooldown(),old,"peer kill does not renew owner's sword");
+            for(int s=0;s<2;s++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(s),true,-1)),s);
+            System.out.println("PASS Ninja native OneSword owner timing, speed, hit and kill extensions seat "+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];boolean actual=args.length>3&&args[3].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-ninja-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    check(h.heroClass==HeroClass.NINJA&&h.armorAbility instanceof OneSword
+                            &&h.buff(OneSword.OKU_OneSword.class)!=null&&p.buff(OneSword.OKU_OneSword.class)==null
+                            &&h.pointsInTalent(Talent.KILL_CONTINUE)==3,"actual scratch gate fresh JVM exact original skill/talents");
+                }
+            }else{
+                HeroClass a=actual?HeroClass.NINJA:HeroClass.ROGUE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(seed(),seat==0?a:HeroClass.WARRIOR,seat==1?a:HeroClass.MAGE)){
+                    if(mode.equals("starter"))starter(r,seat,actual);
+                    else{prepareArmor(r,seat,actual);use(r,seat);
+                        if(mode.equals("write")&&actual){try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}}
+                    }
+                }
+            }
+        }
+    }
 }

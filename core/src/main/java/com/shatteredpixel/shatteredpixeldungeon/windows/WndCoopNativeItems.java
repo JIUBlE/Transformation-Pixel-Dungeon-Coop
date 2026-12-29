@@ -79,7 +79,7 @@ public final class WndCoopNativeItems extends Window {
                 if(row.getBoolean("levelKnown")&&row.getInt("displayedLevel")!=0)name+=" ("+(row.getInt("displayedLevel")>0?"+":"")+row.getInt("displayedLevel")+")";
                 if(row.getBoolean("curseKnown")&&row.getBoolean("cursed"))name+=" [诅咒]";
                 if(row.getInt("strengthRequirement",-1)>=0)name+=" · 力量"+(row.getBoolean("levelKnown")?"需求":"估计")+" "+row.getInt("strengthRequirement");
-            }else if(!sales&&"PERSONAL_BAG".equals(row.getString("category")))name+=" [个人]";
+            }else if(!sales&&("PERSONAL_BAG".equals(row.getString("category"))||"PERSONAL_TINCTURE".equals(row.getString("category"))))name+=" [个人]";
             RenderedTextBlock desc=text(name,20,y+2,74,7,0xF2DABA);
             int rh=Math.max(24,(int)Math.ceil(desc.height())+5);
             boolean allowed=bag||row.getBoolean(sales?"canSellHere":"canBuyHere")||!sales&&row.getInt("stealQuote",0)>0;
@@ -213,6 +213,19 @@ public final class WndCoopNativeItems extends Window {
         int stoneCost=item.getInt("royalStoneCost",-1);
         if(stoneCost>0){labels.add("转换附魔符石 · "+stoneCost+"能量");actions.add(()->confirmRoyalStone(id,stoneCost));}
         if(item.getBoolean("stoneEnchantAllowed",false)){labels.add("为装备附魔");actions.add(()->stoneEnchantTargets(id));}
+        int ravenCost=item.getInt("ravenInspectCost",0);
+        if(ravenCost>0){
+            labels.add(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RAVENS_EYE.title()+" · "+ravenCost+" 理智");
+            actions.add(()->scene.addToFront(new WndOptions(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RAVENS_EYE.title(),
+                    Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.Item.class,"eye_prompt")+" · "+ravenCost+" 理智",
+                    Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.Item.class,"eye_yes"),
+                    Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.Item.class,"eye_no")){
+                @Override protected void onSelect(int i){
+                    JsonValue liveItem=live("inventory",id);
+                    if(i==0&&liveItem!=null&&liveItem.getInt("ravenInspectCost",0)==ravenCost)submit(Kind.RAVENS_INSPECT,id,0);
+                }
+            }));
+        }
         if(item.getBoolean("royalRuneAllowed",false)){labels.add("为王储之戒注入符文");actions.add(()->royalRuneTargets(id));}
         if(item.getBoolean("packageChoiceAllowed",false)){labels.add("打开专属礼包");actions.add(()->packageChoices(id));}
         if(item.getBoolean("sealAffixAllowed",false)){labels.add("缀附纹章");actions.add(()->sealTargets(id));}
@@ -348,6 +361,9 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("sprayPotionAllowed",false)){labels.add("装填已辨识药剂");actions.add(()->sprayPotions(id));}
         if(item.getBoolean("shurikenThrowAllowed",false)){labels.add("瞄准投掷手里剑 · 1枚");actions.add(()->{scene.beginShuriken(id);hide();});}
         if(item.getBoolean("bowAllowed",false)){labels.add("拉弓瞄准");actions.add(()->{scene.beginBow(id);hide();});}
+        if(item.get("staffImbueOffers")!=null&&item.get("staffImbueOffers").size>0){
+            labels.add("注入魔杖");actions.add(()->staffImbueTargets(id));
+        }
         if(item.getBoolean("zapAllowed",false)){
             labels.add("瞄准施法");actions.add(()->{scene.beginZap(id,item.getString("zapAim","ENEMY"));hide();});
         }
@@ -368,6 +384,7 @@ public final class WndCoopNativeItems extends Window {
         if(details.isEmpty())details=item.getString("royalRuneDetails","");
         if(item.getBoolean("sprayConcentrated",false))
             details=Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun.class,"concentrated");
+        if(item.getBoolean("staffMeleeBlocked",false))details+=(details.isEmpty()?"":"\n\n")+"此诅咒的战斗效果尚未适配联机，需先解除诅咒才能使用法杖近战。";
         scene.addToFront(new WndOptions(item.getString("displayName"),details.isEmpty()?"选择物品操作":details,labels){
             @Override protected void onSelect(int i){actions.get(i).run();}
         });
@@ -434,6 +451,43 @@ public final class WndCoopNativeItems extends Window {
             }
         });
     }
+    private boolean currentStaffQuote(int staff,int target,int quote){
+        JsonValue source=live("inventory",staff),wand=live("inventory",target);
+        if(source==null||wand==null||source.get("staffImbueOffers")==null)return false;
+        JsonValue offers=source.get("staffImbueOffers");
+        for(int i=0;i<offers.size;i+=3)if(offers.getInt(i)==target&&offers.getInt(i+1)==quote)return true;
+        return false;
+    }
+    private void staffImbueTargets(int source){
+        JsonValue staff=live("inventory",source);if(staff==null)return;
+        JsonValue offers=staff.get("staffImbueOffers");if(offers==null||offers.size==0)return;
+        ArrayList<String> names=new ArrayList<>();ArrayList<Integer> targets=new ArrayList<>(),quotes=new ArrayList<>(),levels=new ArrayList<>();
+        for(int i=0;i<offers.size;i+=3){
+            int target=offers.getInt(i),quote=offers.getInt(i+1);JsonValue wand=live("inventory",target);
+            if(wand==null)continue;
+            names.add(wand.getString("displayName"));targets.add(target);quotes.add(quote);levels.add(offers.getInt(i+2));
+        }
+        if(names.isEmpty())return;
+        names.add("取消");
+        scene.addToFront(new WndOptions("注入魔杖","选择你自己的魔杖，确认之前不会消耗物品或时间。",names){
+            @Override protected void onSelect(int i){
+                if(i>=targets.size()||!currentStaffQuote(source,targets.get(i),quotes.get(i)))return;
+                JsonValue s=live("inventory",source),wand=live("inventory",targets.get(i));
+                int level=levels.get(i);
+                String body="确认将这根魔杖注入法杖？\n\n"+(level==Integer.MIN_VALUE?"存在未知等级，注入后将按原版规则计算最终等级。":"注入后的原版基础等级： "+level+"。");
+                if(!wand.getBoolean("curseKnown")||wand.getBoolean("cursed"))
+                    body+="\n\n魔杖可能携带诅咒，注入后可能使法杖受到随机诅咒。部分诅咒的近战特效暂未适配联机，需要先解除诅咒。";
+                if(!s.getBoolean("staffImbueEmpty"))
+                    body+=s.getBoolean("staffImbuePreserve")?"\n\n本次触发魔杖保留天赋，原来的魔杖以 +0 等级归还；每局仅一次。":"\n\n原来的魔杖将永久消失。";
+                scene.addToFront(new WndOptions(wand.getString("displayName"),body,"确认注入","取消"){
+                    @Override protected void onSelect(int choice){
+                        if(choice==0&&currentStaffQuote(source,targets.get(i),quotes.get(i)))submit(Kind.STAFF_IMBUE,source,quotes.get(i));
+                    }
+                });
+            }
+        });
+    }
+
     private void stoneEnchantTargets(int source){
         JsonValue row=live("inventory",source),f=scene.frame();if(f==null||row==null||!row.getBoolean("stoneEnchantAllowed",false))return;
         ArrayList<String> names=new ArrayList<>();ArrayList<Integer> handles=new ArrayList<>();
@@ -442,7 +496,7 @@ public final class WndCoopNativeItems extends Window {
         }
         if(handles.isEmpty()){scene.addToFront(new WndMessage("没有可附魔的普通装备"));return;}
         names.add("取消");
-        scene.addToFront(new WndOptions("附魔装备","选择自己的普通武器或护甲。按你的天赋随机附魔或选择候选，替换旧附魔或刻印，消耗一枚符石及一次行动。",names){
+        scene.addToFront(new WndOptions("附魔装备","选择自己的普通武器或护甲。按你的天赋随机附魔或选择候选，替换旧附魔或刻印，消耗一个符文及一次行动。",names){
             @Override protected void onSelect(int i){
                 if(i>=handles.size())return;
                 JsonValue s=live("inventory",source),t=live("inventory",handles.get(i));
@@ -465,7 +519,7 @@ public final class WndCoopNativeItems extends Window {
         });
     }
     private void royalRuneBranch(int source,int target){
-        scene.addToFront(new WndOptions("王储之戒","随机注入原版附魔或刻印，替换相应的旧效果。消耗一枚符文及一次行动。选择前不消耗。",
+        scene.addToFront(new WndOptions("王储之戒","按你的天赋随机注入或选择原版附魔、刻印，替换相应的旧效果。消耗一枚符文及一次行动。选择前不消耗。",
                 "注入附魔","注入刻印","取消"){
             @Override protected void onSelect(int i){if(i<2&&live("inventory",source)!=null&&live("inventory",target)!=null)
                 submit(i==0?Kind.ROYAL_RUNE_ENCHANT:Kind.ROYAL_RUNE_GLYPH,source,target);}

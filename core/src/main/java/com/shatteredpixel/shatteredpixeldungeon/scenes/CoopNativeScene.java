@@ -918,6 +918,7 @@ public final class CoopNativeScene extends PixelScene {
             case "HORN_FEED":return "献祭食物";
             case "CHOOSE_SUBCLASS":return "转职";
             case "SUBCLASS_PRISM":return "职业蜕变";
+            case "STAFF_IMBUE":return "法杖注入";
             case "PREPARED_ATTACK":return "刺杀";
             case "TRANSFER_CLASS_ARMOR":return "迁移护甲";
             case "CHOOSE_ARMOR_ABILITY":return "护甲觉醒";
@@ -949,6 +950,7 @@ public final class CoopNativeScene extends PixelScene {
             case "DRONE_GUIDE":return "指挥无人机";
             case "DRONE_RECYCLE":return "回收无人机";
             case "DRONE_UPGRADE":return "强化指令工具";
+            case "RAVENS_INSPECT":return "渡鸦之眼";
             case "READ_SCROLL":case "READ_TARGET_SCROLL":case "RESOLVE_PENDING_SCROLL":case "CANCEL_PENDING_SCROLL":return "读卷";
             case "STEAL_OFFER":return "偷窃商品";
             case "STEAL_ENEMY":return "扒窃";
@@ -1955,10 +1957,12 @@ public final class CoopNativeScene extends PixelScene {
         if(token<=0)return;
         closePendingReadWindow();
         String kind=shown.getString("pendingScrollType","");
-        if("StoneOfEnchantment".equals(kind)){
+        if("StoneOfEnchantment".equals(kind)||"RuneString".equals(kind)){
+            final String title=shown.getBoolean("stoneChoiceRoyal")?"王储之戒符文选择":"附魔选择";
+            final String spent="RuneString".equals(kind)?"符石串":"符石";
             final int target=shown.getInt("stoneChoiceTarget",-1);
             if(target<0){
-                readSelectionWindow=new WndOptions("附魔选择","原目标已失效。符石已消耗，不能重新抽取。","结束选择","稍后处理"){
+                readSelectionWindow=new WndOptions(title,"原目标已失效。"+spent+"已消耗，不能重新抽取。","结束选择","稍后处理"){
                     @Override protected boolean optionCurrent(int index){return currentPendingRead(stream,gen,token);}
                     @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token))hide();}
                     @Override protected void onSelect(int index){if(index==0&&currentPendingRead(stream,gen,token))send(Kind.CANCEL_PENDING_SCROLL,-1,token);}
@@ -1972,7 +1976,7 @@ public final class CoopNativeScene extends PixelScene {
                 names.add(com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.effectName(weapon,value.asString()));
             }
             names.add("稍后选择");
-            readSelectionWindow=new WndOptions("附魔选择","已消耗一枚符石及一次行动。候选与目标均已锁定，确认不会再次消耗。",names){
+            readSelectionWindow=new WndOptions(title,"已消耗一个"+spent+"及一次行动。候选与目标均已锁定，确认不会再次消耗。",names){
                 {for(int i=0;i<3;i++)setOptionEnabled(i,(mask&1<<i)!=0);}
                 @Override protected boolean optionCurrent(int index){return currentPendingRead(stream,gen,token)&&(index==3||(mask&1<<index)!=0);}
                 @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token)||shown.getInt("stoneChoiceTarget",-1)!=target)hide();}

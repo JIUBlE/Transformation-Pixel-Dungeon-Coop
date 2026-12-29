@@ -193,6 +193,9 @@ public class ShopRoom extends SpecialRoom {
 			itemsToSpawn = generateItems();
 		}
 
+		// The cooperative ledger grants this class talent independently at the
+		// first observation of each merchant, never through Dungeon.hero.
+		if (cooperativeTinctures()) itemsToSpawn.removeIf(Tincture.class::isInstance);
 		// Append after the seeded stock so extras neither draw items nor move existing offers.
 		Hero hero = plannedStock ? Dungeon.hero : null;
 		TimekeepersHourglass hourglass = hero == null ? null : shopHourglass(hero);
@@ -203,7 +206,7 @@ public class ShopRoom extends SpecialRoom {
 			itemsToSpawn.removeIf(item -> item != null && isOrdinaryShopBag(item.getClass()));
 		}
 		if (hero != null) {
-			int extraTinctures = tincturesToSpawn(hero) - tincturesInStock();
+			int extraTinctures = generatedTinctures(hero) - tincturesInStock();
 			for (int i = 0; i < extraTinctures; i++) itemsToSpawn.add(new Tincture());
 			if (hourglass != null && itemsToSpawn.stream().noneMatch(TimekeepersHourglass.sandBag.class::isInstance)) {
 				extraSand = sandBagsToSpawn(hourglass, generationDepth());
@@ -358,7 +361,7 @@ public class ShopRoom extends SpecialRoom {
 			TimekeepersHourglass hourglass = shopHourglass(Dungeon.hero);
 			int sandBags = sandBagsToSpawn(hourglass, generationDepth);
 			Bag bag = ChooseBag(Dungeon.hero.belongings);
-			int tinctures = tincturesToSpawn(Dungeon.hero);
+			int tinctures = generatedTinctures(Dungeon.hero);
 			Generator.State state = itemRandom == null ? null : Generator.snapshot();
 			java.util.List<GenerationPlan.Drop> stock = GenerationPlan.shop(GenerationPlan.Context.capture(), generationDepth,
 					Dungeon.challenges, bag == null ? null : bag.getClass(), tinctures, sandBags, state, itemRandom, null);
@@ -441,7 +444,7 @@ public class ShopRoom extends SpecialRoom {
 
 		itemsToSpawn.add( new SmallRation() );
 		itemsToSpawn.add( new SmallRation() );
-		for (int i = 0, tinctures = tincturesToSpawn(Dungeon.hero); i < tinctures; i++){
+		for (int i = 0, tinctures = generatedTinctures(Dungeon.hero); i < tinctures; i++){
 			itemsToSpawn.add( new Tincture() );
 		}
 		
@@ -504,7 +507,14 @@ public class ShopRoom extends SpecialRoom {
 		return (int) itemsToSpawn.stream().filter(Tincture.class::isInstance).count();
 	}
 
-	private static int tincturesToSpawn(Hero hero) {
+	private static boolean cooperativeTinctures() {
+		return com.shatteredpixel.shatteredpixeldungeon.items.CoopResourceBudget.generatingCoop()
+				|| com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null;
+	}
+	private static int generatedTinctures(Hero hero) {
+		return cooperativeTinctures()?0:tincturesToSpawn(hero);
+	}
+	public static int tincturesToSpawn(Hero hero) {
 		int points = hero == null ? 0 : hero.pointsInTalent(Talent.TRANQUIL_TINCTURE);
 		return points > 0 ? points + 1 : 0;
 	}

@@ -466,6 +466,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
     /** Native, physical wand action for the cooperative authority. No selectors or graphics callbacks. */
     public boolean coopAimAllowed(Hero owner) {
         return owner != null && cursedKnown && !cursed && (!owner.randomMode || isKnown())
+                && (staffOwner==null || !staffOwner.cursed&&!staffOwner.hasCurseEnchant())
                 && (getClass() == WandOfMagicMissile.class || getClass() == WandOfFrost.class
                     || getClass() == WandOfPrismaticLight.class || getClass() == WandOfLightning.class
                     || getClass() == WandOfTransfusion.class || getClass() == WandOfDisintegration.class

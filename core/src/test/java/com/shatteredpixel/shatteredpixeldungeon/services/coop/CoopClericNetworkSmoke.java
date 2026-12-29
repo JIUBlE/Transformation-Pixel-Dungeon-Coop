@@ -493,4 +493,208 @@ public final class CoopClericNetworkSmoke {
             }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
         }
     }
+    public static final class FriarTalents {
+        static JsonValue talent(Remote r,Talent t){
+            for(JsonValue row:r.f().get("talents"))if(row.getInt("id")==t.ordinal()+1)return row;
+            throw new AssertionError("missing personal native talent "+t);
+        }
+        static boolean has(Remote r,int slot,String name){
+            return CoopMissileNetworkSmoke.hasBuff(player(r.f(),slot),name);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-friar-talents-tcp-"),"0.3.2fix1",1006);
+                    HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarTalents.fixture(r,seat,actual);
+                        server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);server.close();}
+            });auth.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                if(actual)FriarSpray.perform(a,b,seat,Kind.CHOOSE_SUBCLASS,com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.ALCHEMIST.ordinal()+1,0);
+                Talent[] base={Talent.WHISPERING_MEAL,Talent.LIQUID_BARRIER,Talent.HUMAN_GLORY};
+                Talent[] alchemist={Talent.ALCHEMY_SHIELD,Talent.CLOSE_BLAST,Talent.CONSERVATION};
+                for(Talent t:base){
+                    check(talent(h,t).getBoolean("ported")&&talent(h,t).getBoolean("upgradeAllowed")
+                            &&talent(p,t).getInt("rank")==0&&!talent(p,t).getBoolean("upgradeAllowed"),"private native base options "+t);
+                    for(int i=0;i<2;i++)FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,t.ordinal()+1,i);
+                }
+                for(Talent t:alchemist){
+                    check(talent(h,t).getBoolean("upgradeAllowed"),"personal subclass native option "+t);
+                    FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,t.ordinal()+1,0);
+                }
+                int cell=player(h.f(),seat).getInt("cell"),near=CoopMissileNetworkSmoke.enemy(p,cell+1).getInt("id"),
+                        far=CoopMissileNetworkSmoke.enemy(p,cell+3).getInt("id");
+                check(h.f().getString("personalFov").charAt(cell+3)=='0'&&p.f().getString("personalFov").charAt(cell+3)=='1',"actual split field of view");
+                JsonValue food=FriarSpray.item(h,"Food");check(food.getBoolean("eatAllowed"),"regular food UI");
+                FriarSpray.perform(a,b,seat,Kind.EAT_RATION,food.getInt("handle"),0);
+                check(CoopMissileNetworkSmoke.hasBuff(AlchemistCone.entity(p,near),"Terror")&&!CoopMissileNetworkSmoke.hasBuff(AlchemistCone.entity(p,far),"Terror"),
+                        "shared native effect, no terror through teammate vision");
+                JsonValue tincture=FriarSpray.item(h,"Tincture");check(tincture.getBoolean("eatAllowed"),"native Tincture use projected");
+                FriarSpray.perform(a,b,seat,Kind.EAT_RATION,tincture.getInt("handle"),0);
+                check(FriarSpray.reason(h).equals("74/100")&&FriarSpray.reason(p).equals("65/100"),"native physical food and Tincture restore actual personal Reason: "+FriarSpray.reason(h)+"/"+FriarSpray.reason(p));
+                long forged=h.client.submit(Kind.DRINK_POTION,FriarSpray.item(p,"PotionOfHaste").getInt("handle"),0);
+                await(()->h.rejected(forged),a,b);
+                FriarSpray.perform(a,b,seat,Kind.DRINK_POTION,FriarSpray.item(h,"PotionOfHaste").getInt("handle"),0);
+                check(has(h,seat,"BlobImmunity")&&has(p,seat,"BlobImmunity")&&!has(h,1-seat,"BlobImmunity"),"actual visible native owner barrier");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote restored=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(p,restored),p,restored);
+                    for(Talent t:base)check(talent(restored,t).getInt("rank")==2&&talent(p,t).getInt("rank")==0,"reconnected personal ranks");
+                    for(Talent t:alchemist)check(talent(restored,t).getInt("rank")==1,"reconnected subclass ranks");
+                    check(has(restored,seat,"BlobImmunity")&&FriarSpray.reason(restored).equals("74/100"),"reconnect owner buff and reason");
+                }
+                System.out.println("PASS dual TCP Friar owner talent ranks and effects seat="+seat+" actual="+actual);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
+
+    public static final class RavensEye {
+        static JsonValue gear(Remote r,int image){
+            for(JsonValue row:r.f().get("inventory"))if(row.getInt("image")==image)return row;
+            throw new AssertionError("missing personal gear image "+image);
+        }
+        static void unknown(JsonValue gear,int cost){
+            check(!gear.getBoolean("curseKnown")&&!gear.getBoolean("cursed")&&!gear.getBoolean("levelKnown")
+                    &&gear.getInt("displayedLevel")==0&&gear.get("knownType").isNull()&&gear.getInt("ravenInspectCost")==cost,"private uninspected item flags and cost");
+        }
+        static void revealed(JsonValue gear,boolean cursed){
+            check(gear.getBoolean("curseKnown")&&gear.getBoolean("cursed")==cursed&&!gear.getBoolean("levelKnown")
+                    &&gear.getInt("displayedLevel")==0&&gear.get("knownType").isNull()&&gear.getInt("ravenInspectCost")==0,"only native curse information revealed");
+        }
+        static void invalidFrame(Remote owner,int seat,int swordImage,int variant){
+            JsonValue frame=new com.badlogic.gdx.utils.JsonReader().parse(owner.f().toJson(com.badlogic.gdx.utils.JsonWriter.OutputType.json));
+            for(JsonValue row:frame.get("inventory"))if(row.getInt("image")==swordImage){
+                row.remove("ravenInspectCost");
+                if(variant==1)row.addChild("ravenInspectCost",new JsonValue("30"));
+                if(variant==2)row.addChild("ravenInspectCost",new JsonValue(29));
+                if(variant==3)row.addChild("ravenInspectCost",new JsonValue(20));
+                break;
+            }
+            try{CoopNativeClient.validateFrame(frame,seat);throw new AssertionError("invalid raven projection accepted "+variant);}
+            catch(IllegalArgumentException expected){check(expected.getMessage().contains("Raven inspection permission"),"exact raven schema rejection");}
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            int sword=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.SWORD,
+                dagger=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.DAGGER,
+                axe=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.HAND_AXE;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-raven-tcp-"),"0.3.2fix1",1006);
+                    HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.RavensEye.fixture(r,seat,actual);
+                        server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);server.close();}
+            });auth.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                unknown(gear(h,sword),0);unknown(gear(p,sword),0);
+                FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,Talent.RAVENS_EYE.ordinal()+1,0);
+                FriarSpray.perform(a,b,1-seat,Kind.UPGRADE_TALENT,Talent.RAVENS_EYE.ordinal()+1,0);
+                unknown(gear(h,sword),30);unknown(gear(p,sword),30);
+                for(int v=0;v<3;v++)invalidFrame(h,seat,sword,v);
+                CoopMissileNetworkSmoke.due(a,b,seat);
+                int first=gear(h,sword).getInt("handle"),peer=gear(p,sword).getInt("handle");
+                check(first!=peer,"distinct physical handles");
+                long bad=h.client.submit(Kind.RAVENS_INSPECT,peer,0);await(()->h.rejected(bad),a,b);
+                FriarSpray.perform(a,b,seat,Kind.RAVENS_INSPECT,first,0);
+                revealed(gear(h,sword),true);unknown(gear(p,sword),30);
+                invalidFrame(h,seat,sword,3);
+                check(FriarSpray.reason(h).equals("35/100")&&FriarSpray.reason(p).equals("80/100"),"native rank one cost");
+                FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,Talent.RAVENS_EYE.ordinal()+1,1);
+                unknown(gear(h,dagger),20);
+                FriarSpray.perform(a,b,seat,Kind.RAVENS_INSPECT,gear(h,dagger).getInt("handle"),0);
+                revealed(gear(h,dagger),false);unknown(gear(h,axe),0);
+                check(FriarSpray.reason(h).equals("15/100")&&FriarSpray.reason(p).equals("80/100"),"rank two exact native cost");
+                CoopMissileNetworkSmoke.due(a,b,seat);
+                long poor=h.client.submit(Kind.RAVENS_INSPECT,gear(h,axe).getInt("handle"),0);
+                await(()->h.rejected(poor),a,b);
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote restored=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(p,restored),p,restored);
+                    revealed(gear(restored,sword),true);revealed(gear(restored,dagger),false);
+                    unknown(gear(restored,axe),0);unknown(gear(p,sword),30);
+                    check(FriarSpray.reason(restored).equals("15/100"),"reconnect preserves only real inspected flags and Reason");
+                }
+                System.out.println("PASS dual TCP native Raven Eye privacy/cost seat="+seat+" actual="+actual);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
+
+    public static final class TinctureShop {
+        static java.util.List<JsonValue> offers(Remote r){
+            java.util.List<JsonValue> list=new java.util.ArrayList<>();
+            for(JsonValue row:r.f().get("shopOffers"))if("PERSONAL_TINCTURE".equals(row.getString("category","")))list.add(row);
+            return list;
+        }
+        static java.util.Set<Integer> ids(Remote r){
+            java.util.Set<Integer> result=new java.util.HashSet<>();
+            for(JsonValue row:offers(r)){
+                check(row.getString("knownType").equals("Tincture")&&row.getInt("quantity")==1&&row.getInt("price")==50,"native private stock price");
+                result.add(row.getInt("id"));
+            }
+            return result;
+        }
+        static int count(Remote r){
+            int total=0;for(JsonValue row:r.f().get("inventory"))if("Tincture".equals(row.getString("knownType","")))total+=row.getInt("quantity");
+            return total;
+        }
+        static void badProjection(Remote owner,int seat){
+            JsonValue copy=new com.badlogic.gdx.utils.JsonReader().parse(owner.f().toJson(com.badlogic.gdx.utils.JsonWriter.OutputType.json));
+            for(JsonValue row:copy.get("shopOffers"))if("PERSONAL_TINCTURE".equals(row.getString("category",""))){
+                row.remove("quantity");row.addChild("quantity",new JsonValue(2));break;
+            }
+            try{CoopNativeClient.validateFrame(copy,seat);throw new AssertionError("invalid tincture quantity accepted");}
+            catch(IllegalArgumentException expected){check(expected.getMessage().contains("private shop category"),"exact shop schema rejection");}
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-tincture-shop-tcp-"),"0.3.2fix1",1006);
+                    HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.TinctureShop.fixture(r,seat,actual);
+                        server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);server.close();}
+            });auth.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                java.util.Set<Integer> mine=ids(h),peer=ids(p);
+                check(mine.size()==3&&peer.size()==2&&java.util.Collections.disjoint(mine,peer)
+                        &&h.f().getInt("depth")==6&&p.f().getInt("depth")==6,"actual D6 native private paid finite quotas");
+                badProjection(h,seat);
+                int myId=mine.iterator().next(),peerId=peer.iterator().next();
+                long forged=h.client.submit(Kind.BUY_OFFER,peerId,0);await(()->h.rejected(forged),a,b);
+                FriarSpray.perform(a,b,seat,Kind.BUY_OFFER,myId,0);mine.remove(myId);
+                check(mine.equals(ids(h))&&peer.equals(ids(p))&&h.f().getInt("gold")==450&&p.f().getInt("gold")==450
+                        &&count(h)==1&&count(p)==0,"one paid actual purchase, no peer quota consumption");
+                FriarSpray.perform(a,b,1-seat,Kind.BUY_OFFER,peerId,0);peer.remove(peerId);
+                check(peer.equals(ids(p))&&mine.equals(ids(h))&&h.f().getInt("gold")==400&&p.f().getInt("gold")==400,"shared wallet both receipts");
+                FriarSpray.perform(a,b,seat,Kind.EAT_RATION,FriarSpray.item(h,"Tincture").getInt("handle"),0);
+                check(count(h)==0&&count(p)==1&&FriarSpray.reason(h).equals("71/100")&&FriarSpray.reason(p).equals("65/100"),"real native bought food consumed by its owner");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote restored=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(p,restored),p,restored);
+                    check(mine.equals(ids(restored))&&peer.equals(ids(p))&&restored.f().getInt("gold")==400&&count(restored)==0&&count(p)==1,"reconnect preserves both finite personal catalogues");
+                }
+                System.out.println("PASS dual TCP native tincture merchants seat="+seat+" actual="+actual);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
+
 }

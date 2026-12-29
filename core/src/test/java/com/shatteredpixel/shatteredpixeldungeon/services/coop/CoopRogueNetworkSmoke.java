@@ -1,5 +1,9 @@
 package com.shatteredpixel.shatteredpixeldungeon.services.coop;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.CoopNinjaSmoke;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
+import java.nio.file.*;
 import com.badlogic.gdx.utils.JsonValue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.CoopShurikenBoxSmoke;
@@ -299,4 +303,59 @@ public final class CoopRogueNetworkSmoke {
         }
     }
 
+
+    /** Native armor from the genuine D20 crown; role-gated fixture vs actual-class
+     * diagnostic. No fake sockets or simulated damage/time engines. */
+    public static final class CoopNinjaNetworkSmoke {
+        static JsonValue sword(JsonValue f){
+            for(JsonValue row:f.get("selfBuffDetails"))if(row.getInt("icon")==BuffIndicator.ONESWORD)return row;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ninja-tcp-"),"0.3.2fix1",1006);
+                    HeroClass type=actual?HeroClass.NINJA:HeroClass.ROGUE;
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopNinjaSmoke.seed(),seat==0?type:HeroClass.WARRIOR,seat==1?type:HeroClass.MAGE)){
+                        CoopNinjaSmoke.prepareArmor(r,seat,actual);
+                        r.party.refreshVision();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"ninja-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                await(()->stable(a,b),a,b);Remote h=seat==0?a:b,p=seat==0?b:a;
+                check(h.f().getInt("armorAbility")==3&&h.f().getBoolean("armorActionAllowed")
+                        &&p.f().getInt("armorAbility")==0,"personal native OneSword permission");
+                reachTurn(a,b,1-seat);
+                long forged=p.client.submit(Kind.ACTIVATE_ARMOR_ABILITY,-1,0);await(()->p.rejected(forged),a,b);
+                reachTurn(a,b,seat);
+                long rev=h.f().getLong("revision");
+                int actor=player(h.f(),seat).getInt("id");
+                long seq=h.client.submit(Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
+                await(()->h.event(actor,"ACTIVATE_ARMOR_ABILITY",rev)!=null&&p.event(actor,"ACTIVATE_ARMOR_ABILITY",rev)!=null,a,b);
+                JsonValue oe=h.event(actor,"ACTIVATE_ARMOR_ABILITY",rev),pe=p.event(actor,"ACTIVATE_ARMOR_ABILITY",rev);
+                check(oe.getLong("actionId")==pe.getLong("actionId")&&oe.getLong("inputSequence")==seq&&pe.getLong("inputSequence")==-1,"one native replicated action and owner sequence only");
+                await(()->stable(a,b),a,b);
+                JsonValue own=sword(h.f());
+                check(own!=null&&sword(p.f())==null&&own.getString("mode").equals("NATIVE")&&own.getFloat("turns")>8f,"precise original owner duration, no peer self buff");
+                float turns=own.getFloat("turns");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote rejoin=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(seat==0?rejoin:p,seat==0?p:rejoin),p,rejoin);
+                    check(sword(rejoin.f())!=null&&sword(p.f())==null
+                            &&Math.abs(sword(rejoin.f()).getFloat("turns")-turns)<.01f,"native owner duration unchanged across reconnect");
+                }
+                System.out.println("PASS Ninja native OneSword two TCP seats "+seat+" actual="+actual);
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
 }

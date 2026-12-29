@@ -1583,6 +1583,153 @@ public final class CoopEquipmentSmoke {
         }
     }
 
+    public static final class RoyalStoneChoiceSmoke {
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString> RUNE=
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString.RuneString1> SPENT=
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString.RuneString1.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment> STONE=
+                com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.class;
+        public static void fixture(CoopGeneratedRun r,int seat,int rank,boolean shuffled,boolean royal){
+            StoneChoiceSmoke.fixture(r,seat,rank,shuffled);
+            for(Hero h:r.party.heroes()){
+                check(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString().quantity(3).identify(false).collect(h.belongings.backpack),"actual physical rune strings");
+                if(royal){
+                    // Native item and STR_RUNE were acquired before switching the
+                    // diagnostic class. The public PRINCESS gate stays closed.
+                    h.heroClass=HeroClass.PRINCESS;
+                    RingOfKing ring=(RingOfKing)new RingOfKing().identify(false);
+                    h.belongings.ring=ring;ring.activate(h);
+                    ring.applyEnchantment(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Projecting());
+                    ring.applyGlyph(new Obfuscation());
+                }
+            }
+            r.party.refreshVision();
+        }
+        private static Item target(Hero h,boolean royal,boolean weapon){
+            return royal?h.belongings.getItem(RingOfKing.class):weapon?h.belongings.getItem(Shortsword.class):h.belongings.getItem(LeatherArmor.class);
+        }
+        private static String effect(Item target,boolean weapon){
+            Object e=target instanceof RingOfKing?(weapon?((RingOfKing)target).enchantment:((RingOfKing)target).glyph):
+                    weapon?((Weapon)target).enchantment:((Armor)target).glyph;
+            return e==null?"":e.getClass().getSimpleName();
+        }
+        private static void paid(Hero h,Hero peer,boolean rune){
+            check(count(h,RUNE)==(rune?2:3)&&count(peer,RUNE)==3&&count(h,SPENT)==(rune?1:0)&&count(peer,SPENT)==0
+                    &&count(h,STONE)==(rune?3:2)&&count(peer,STONE)==3,"one exact consumed source; rune string alone yields one spent physical unit");
+        }
+        private static void unchanged(Hero peer,boolean royal,boolean weapon){
+            check(effect(target(peer,royal,weapon),weapon).equals(weapon?"Projecting":"Obfuscation"),"peer unchanged native effect");
+        }
+        private static void checkQuality(Hero h,boolean weapon,String key,int q){
+            Class<?> type=com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.coopEffect(weapon,key);
+            Class<?>[] pool=weapon?Weapon.Enchantment.qualityPool(h.randomMode,com.shatteredpixel.shatteredpixeldungeon.Dungeon.seed,q):
+                    Armor.Glyph.qualityPool(h.randomMode,com.shatteredpixel.shatteredpixeldungeon.Dungeon.seed,q);
+            check(java.util.Arrays.asList(pool).contains(type),"native quality position "+q+" for "+key);
+        }
+        private static void begin(CoopGeneratedRun r,int seat,int rank,boolean royal,boolean rune,boolean weapon){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            Item gear=target(h,royal,weapon),source=rune?h.belongings.getItem(RUNE):h.belongings.getItem(STONE);
+            Kind kind=!royal?Kind.STONE_ENCHANT:weapon?Kind.ROYAL_RUNE_ENCHANT:Kind.ROYAL_RUNE_GLYPH;
+            act(r,h,kind,handle(r,h,source),handle(r,peer,target(peer,royal,weapon)),false);
+            act(r,h,kind,handle(r,peer,rune?peer.belongings.getItem(RUNE):peer.belongings.getItem(STONE)),handle(r,h,gear),false);
+            check(count(h,RUNE)==3&&count(h,STONE)==3&&count(h,SPENT)==0,"foreign handles do not consume native source");
+            String old=effect(gear,weapon),other=royal?effect(gear,!weapon):"";
+            act(r,h,kind,handle(r,h,source),handle(r,h,gear),true);
+            paid(h,peer,rune);unchanged(peer,royal,weapon);
+            check(h.cooldown()==1f,"original single turn");
+            if(royal)check(other.equals(effect(gear,!weapon)),"the other royal rune branch is preserved");
+            if(rank==0){
+                check(r.party.pendingStone(h)==null&&!effect(gear,weapon).equals(old),"instant native random inscription");
+                StoneChoiceSmoke.assertPool(h,weapon,effect(gear,weapon));
+            }else{
+                com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.Selection selection=r.party.pendingStone(h);
+                check(selection!=null&&selection.royal==royal&&selection.weapon==weapon&&selection.rank==rank
+                        &&selection.currentTarget(r.party,h)==gear&&effect(gear,weapon).equals(old)
+                        &&r.party.pendingStone(peer)==null,"native old exact effect and private physical target");
+                String[] options=selection.choices();
+                check(new java.util.HashSet<>(java.util.Arrays.asList(options)).size()==3&&!java.util.Arrays.asList(options).contains(old),"distinct native options exclude old type");
+                for(String type:options)StoneChoiceSmoke.assertPool(h,weapon,type);
+                // Ordinary and royal glyph use [random,common,uncommon];
+                // the native royal weapon uses [common,uncommon,random].
+                if(!h.randomMode){
+                    checkQuality(h,weapon,options[royal&&weapon?0:1],0);
+                    checkQuality(h,weapon,options[royal&&weapon?1:2],1);
+                }
+                CoopWorldJournal.Frame frame=r.driver.journal().snapshot(seat),mate=r.driver.journal().snapshot(1-seat);
+                check(frame.stoneChoiceRoyal==royal&&frame.stoneChoiceTarget==handle(r,h,gear)&&mate.stoneChoices().length==0&&!mate.stoneChoiceRoyal,
+                        "private native royal branch wire and exact handle");
+                com.badlogic.gdx.utils.JsonValue forged=new JsonReader().parse(CoopNativeProtocol.frame(frame,true,r.party.inputs().lastSequence(seat)));
+                forged.remove("stoneChoiceRoyal");forged.addChild("stoneChoiceRoyal",new com.badlogic.gdx.utils.JsonValue(!royal));
+                boolean rejected=false;
+                try{CoopNativeClient.validateFrame(forged,seat);}catch(IllegalArgumentException expected){rejected=true;}
+                check(rejected,"mismatched private royal target branch rejected by wire validator");
+            }
+            StoneChoiceSmoke.frames(r);
+        }
+        private static void finish(CoopGeneratedRun r,int seat,int rank,boolean royal,boolean rune,boolean weapon){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.Selection selection=r.party.pendingStone(h);
+            check(selection!=null&&selection.royal==royal&&selection.weapon==weapon&&selection.rank==rank,"native selection restored");
+            Item gear=selection.currentTarget(r.party,h);check(gear==target(h,royal,weapon),"same exact physical owner target");
+            int token=r.party.pendingReadToken(h),chosen=rank==1?2:3,forbidden=rank==1?3:2;
+            String[] options=selection.choices();
+            if(rank<3)act(r,h,Kind.RESOLVE_PENDING_SCROLL,forbidden,token,false);
+            act(r,h,Kind.RESOLVE_PENDING_SCROLL,chosen,token+1,false);
+            act(r,h,Kind.CANCEL_PENDING_SCROLL,-1,token,false);
+            check(!r.party.inputs().submit(1-seat,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.RESOLVE_PENDING_SCROLL,chosen,token),"peer cannot resolve token");
+            check(java.util.Arrays.equals(options,r.party.pendingStone(h).choices()),"invalid request does not reroll");
+            act(r,h,Kind.RESOLVE_PENDING_SCROLL,chosen,token,true);
+            paid(h,peer,rune);unchanged(peer,royal,weapon);
+            check(h.cooldown()==0&&r.party.pendingStone(h)==null&&gear.coopStoneTargetToken()==0&&options[chosen-1].equals(effect(gear,weapon)),
+                    "exact selected native effect applied once, no extra time");
+            if(royal){
+                RingOfKing ring=(RingOfKing)gear;
+                if(weapon)check(((Weapon)h.belongings.weapon).hasEnchant(ring.enchantment.getClass(),h)&&ring.getWeapon().level()==ring.truelevel(),"native owner's actual ring enchant projection");
+                else check(h.glyphLevel(ring.glyph.getClass())==ring.truelevel()&&h.belongings.armor.hasGlyph(ring.glyph.getClass(),h),"native owner's actual ring glyph scaling");
+                check(effect(gear,!weapon).equals(weapon?"Obfuscation":"Projecting"),"native other ring branch remains unchanged");
+            }
+            StoneChoiceSmoke.frames(r);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]);boolean royal=Boolean.parseBoolean(args[2]),
+                    rune=Boolean.parseBoolean(args[3]),weapon=Boolean.parseBoolean(args[4]),random=Boolean.parseBoolean(args[5]);
+            String mode=args[6];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-royal-stone-choice-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[7]))){
+                    com.watabou.utils.Bundle b=store.read(),proof=b.getBundle("royalChoiceProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(b)){
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                        Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                        paid(h,peer,rune);check(h.pointsInTalent(Talent.STR_RUNE)==rank&&h.randomMode==random,"restored real original native rank and random partition");
+                        if(royal)for(Hero member:r.party.heroes())member.heroClass=HeroClass.PRINCESS;
+                        if(rank>0){
+                            check(java.util.Arrays.equals(proof.getStringArray("choices"),r.party.pendingStone(h).choices()),"fresh JVM pending native candidates unchanged");
+                            finish(r,seat,rank,royal,rune,weapon);
+                        }else check(proof.getString("effect").equals(effect(target(h,royal,weapon),weapon)),"fresh JVM exact random native effect");
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                fixture(r,seat,rank,random,royal);begin(r,seat,rank,royal,rune,weapon);
+                if(mode.equals("write")){
+                    Hero h=r.party.heroes()[seat];
+                    com.watabou.utils.Bundle proof=new com.watabou.utils.Bundle();
+                    if(rank>0)proof.put("choices",r.party.pendingStone(h).choices());
+                    else proof.put("effect",effect(target(h,royal,weapon),weapon));
+                    // Normalize only diagnostic class identity to the original
+                    // supported classes. Preserve exact ring, paid unit, target
+                    // marker, STR_RUNE rank and actual original talent tree.
+                    if(royal){r.party.heroes()[0].heroClass=HeroClass.WARRIOR;r.party.heroes()[1].heroClass=HeroClass.MAGE;}
+                    com.watabou.utils.Bundle b=r.checkpoint();b.put("royalChoiceProof",proof);
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[7]))){store.write(b);}
+                }else if(rank>0)finish(r,seat,rank,royal,rune,weapon);
+            }
+            System.out.println("PASS native royal/rune string candidate seat="+seat+" rank="+rank+" royal="+royal+" rune="+rune+" weapon="+weapon+" shuffled="+random+" "+mode);
+        }
+    }
+
     /** Exercise the newly admitted damage-over-time effects through actual
      * native melee, not synthetic damage or manually attached victim buffs. */
     public static final class StoneEffectSmoke {

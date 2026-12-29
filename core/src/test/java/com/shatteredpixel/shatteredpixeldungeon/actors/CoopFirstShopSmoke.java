@@ -230,6 +230,7 @@ public final class CoopFirstShopSmoke {
         Set<Integer> extras0=ids(offers(r,0,CoopShopBook.Category.SHARED_ESSENTIAL));
         check(!shared0.isEmpty()&&shared0.equals(ids(offers(r,1,CoopShopBook.Category.SHARED_ORIGINAL))),"same existing stock both players");
         check(extras0.size()==4&&extras0.equals(ids(offers(r,1,CoopShopBook.Category.SHARED_ESSENTIAL))),"four shared essentials once not per player");
+        check(offers(r,0,CoopShopBook.Category.PERSONAL_TINCTURE).isEmpty()&&offers(r,1,CoopShopBook.Category.PERSONAL_TINCTURE).isEmpty(),"no class talent means no personal tincture stock");
         for(Heap heap:r.floor.heaps.valueList())if(heap.type==Heap.Type.FOR_SALE)
             check(!ShopRoom.isOrdinaryShopBag(heap.peek().getClass()),"no third physical bag offer");
         // Explicit test-only funding. No claim about actual playthrough income.

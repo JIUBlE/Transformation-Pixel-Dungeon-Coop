@@ -15,6 +15,10 @@ import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
@@ -42,6 +46,71 @@ final class CoopItemAccess {
         boolean matches(Heap heap,long generation){return cell==heap.pos&&type==heap.type&&this.generation==generation;}
     }
     private IdentityHashMap<Heap,ContainerEntry> containers=new IdentityHashMap<>();
+    /** Ephemeral capability for the exact original confirmation dialog.
+     * The hidden state is compared only on authority, not serialized to the
+     * viewer. IDs never overlap the ordinary inventory capability namespace. */
+    static final class StaffImbueQuote {
+        final int id,staffHandle,targetHandle,sourceLevel,targetLevel,resin,visibleLevel;
+        final Hero owner;
+        final MagesStaff staff;
+        final Wand selected,previous;
+        final com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Enchantment enchantment;
+        final boolean preserve,staffKnown,staffCursed,staffCurseKnown,targetCursed,targetCurseKnown,targetIdentified;
+        StaffImbueQuote(int id,Hero owner,MagesStaff staff,Wand selected,int staffHandle,int targetHandle){
+            this.id=id;this.owner=owner;this.staff=staff;this.selected=selected;previous=staff.wand();
+            this.staffHandle=staffHandle;this.targetHandle=targetHandle;
+            enchantment=staff.enchantment;
+            sourceLevel=staff.trueLevel();targetLevel=selected.trueLevel();resin=selected.resinBonus;
+            preserve=staff.coopPreservesWand(owner);staffKnown=staff.levelKnown;
+            staffCursed=staff.cursed;staffCurseKnown=staff.cursedKnown;
+            targetCursed=selected.cursed;targetCurseKnown=selected.cursedKnown;
+            targetIdentified=selected.isIdentified();
+            visibleLevel=staffKnown&&targetIdentified?staff.imbuedLevel(selected):Integer.MIN_VALUE;
+        }
+        boolean matches(CoopItemAccess access,Hero owner,MagesStaff staff,Wand selected,int slot) {
+            return this.owner==owner&&this.staff==staff&&this.selected==selected
+                    &&staffHandle==access.inventoryHandle(staff,owner,slot)&&targetHandle==access.inventoryHandle(selected,owner,slot)
+                    &&staff.coopImbueCandidate(owner,selected)&&staff.wand()==previous
+                    &&sourceLevel==staff.trueLevel()&&targetLevel==selected.trueLevel()&&resin==selected.resinBonus
+                    &&enchantment==staff.enchantment&&preserve==staff.coopPreservesWand(owner)&&staffKnown==staff.levelKnown
+                    &&staffCursed==staff.cursed&&staffCurseKnown==staff.cursedKnown
+                    &&targetCursed==selected.cursed&&targetCurseKnown==selected.cursedKnown&&targetIdentified==selected.isIdentified();
+        }
+    }
+    private HashMap<Integer,StaffImbueQuote> staffQuotes=new HashMap<>();
+    private void refreshStaffQuotes(CoopParty party){
+        HashMap<Integer,StaffImbueQuote> old=staffQuotes,fresh=new HashMap<>();
+        for(int slot=0;slot<2;slot++){
+            Hero owner=party.heroes()[slot];
+            if(!party.canTrade(owner)||party.hasPendingRead(owner))continue;
+            for(Item source:owner.belongings)if(source instanceof MagesStaff){
+                MagesStaff staff=(MagesStaff)source;
+                if(!staff.coopImbueSource(owner))continue;
+                for(Item item:owner.belongings)if(item instanceof Wand&&staff.coopImbueCandidate(owner,item)){
+                    Wand wand=(Wand)item;StaffImbueQuote q=null;
+                    int sid=inventoryHandle(staff,owner,slot),wid=inventoryHandle(wand,owner,slot);
+                    if(sid<=0||wid<=0)continue;
+                    for(StaffImbueQuote oldQuote:old.values())if(oldQuote.matches(this,owner,staff,wand,slot)){q=oldQuote;break;}
+                    if(q==null)q=new StaffImbueQuote(allocate(),owner,staff,wand,sid,wid);
+                    fresh.put(q.id,q);
+                }
+            }
+        }
+        staffQuotes=fresh;
+    }
+    StaffImbueQuote staffQuote(Hero owner,int slot,int staffHandle,int quoteId){
+        StaffImbueQuote q=staffQuotes.get(quoteId);
+        return q!=null&&q.staffHandle==staffHandle&&q.matches(this,owner,q.staff,q.selected,slot)?q:null;
+    }
+    int[] staffImbueOffers(Hero owner,Item staff){
+        List<StaffImbueQuote> offers=new ArrayList<>();
+        for(StaffImbueQuote q:staffQuotes.values())if(q.owner==owner&&q.staff==staff)offers.add(q);
+        offers.sort((a,b)->Integer.compare(a.targetHandle,b.targetHandle));
+        int[] rows=new int[offers.size()*3];int i=0;
+        for(StaffImbueQuote q:offers){rows[i++]=q.targetHandle;rows[i++]=q.id;rows[i++]=q.visibleLevel;}
+        return rows;
+    }
+
     private int next=1;
     private final java.util.HashMap<String,Integer> alchemy0=new java.util.HashMap<>(),alchemy1=new java.util.HashMap<>();
     int alchemyId(int slot,String key){
@@ -117,7 +186,7 @@ final class CoopItemAccess {
                 }
             }
         }
-        current=entries;containers=visibleContainers;
+        current=entries;containers=visibleContainers;refreshStaffQuotes(party);
     }
     void invalidate(Item item){current.remove(item);}
     private int id(Item item,int location,boolean equipped){

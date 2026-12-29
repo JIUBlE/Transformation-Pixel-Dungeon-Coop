@@ -151,4 +151,88 @@ public final class CoopWandNetworkSmoke {
         }
     }
 
+    /** Real client-confirmed quote, physical wand ownership, preserve/curse/cleanse. */
+    public static final class StaffImbueNetworkSmoke {
+        private static JsonValue item(Remote r,String type){
+            for(JsonValue row:r.f().get("inventory"))if(type.equals(row.getString("knownType","")))return row;
+            return null;
+        }
+        private static int[] offer(Remote r,boolean hidden){
+            JsonValue offers=item(r,"MagesStaff").get("staffImbueOffers");
+            for(int i=0;i<offers.size;i+=3){
+                int level=offers.getInt(i+2),target=offers.getInt(i);
+                if(hidden&&level==Integer.MIN_VALUE||!hidden&&item(r,"WandOfFrost")!=null&&target==item(r,"WandOfFrost").getInt("handle"))
+                    return new int[]{target,offers.getInt(i+1),level};
+            }
+            throw new AssertionError("missing private staff offer");
+        }
+        private static void commit(Remote a,Remote b,int seat,Kind kind,int source,int arg)throws Exception{
+            CoopFreerunnerNetworkSmoke.due(a,b,seat);
+            Remote h=seat==0?a:b,p=seat==0?b:a;
+            int id=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision");
+            long seq=h.client.submit(kind,source,arg);
+            await(()->h.event(id,kind.name(),rev)!=null&&p.event(id,kind.name(),rev)!=null,a,b);
+            JsonValue e=h.event(id,kind.name(),rev),f=p.event(id,kind.name(),rev);
+            check(e.getLong("actionId")==f.getLong("actionId")&&e.getLong("inputSequence")==seq
+                    &&f.getLong("inputSequence")==-1&&e.getInt("targetId")==-1&&f.getInt("targetId")==-1,
+                    "shared event never publishes private staff or wand handle/quote");
+            await(()->stable(a,b),a,b);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-staff-imbue-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.StaffImbueSmoke.fixture(r,seat);
+                        for(Hero h:r.party.heroes()){
+                            com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse scroll=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse();
+                            scroll.identify(false);check(scroll.collect(h.belongings.backpack),"actual cleanse fixture");
+                        }
+                        server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"staff-imbue-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;
+                CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                int source=item(h,"MagesStaff").getInt("handle"),peerSource=item(p,"MagesStaff").getInt("handle");
+                int[] known=offer(h,false),unknown=offer(h,true),foreign=offer(p,false);
+                check(known[2]==5&&unknown[2]==Integer.MIN_VALUE&&item(h,"MagesStaff").getBoolean("staffImbuePreserve")
+                        &&known[1]!=foreign[1],"visible native quote and hidden level on unknown target");
+                long denied=h.client.submit(Kind.STAFF_IMBUE,source,foreign[1]);await(()->h.rejected(denied),a,b);
+                long forged=h.client.submit(Kind.STAFF_IMBUE,peerSource,foreign[1]);await(()->h.rejected(forged),a,b);
+                commit(a,b,seat,Kind.STAFF_IMBUE,source,known[1]);
+                JsonValue newStaff=item(h,"MagesStaff");
+                check(newStaff.getInt("handle")!=source&&newStaff.getInt("displayedLevel")==5&&!newStaff.getBoolean("staffImbuePreserve")
+                        &&item(h,"WandOfMagicMissile").getInt("displayedLevel")==0&&item(h,"WandOfFrost")==null
+                        &&item(p,"MagesStaff").getBoolean("staffImbuePreserve")&&item(p,"WandOfFrost")!=null,"native +5, physical retained +0, once only, independent peer");
+                CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                long replay=h.client.submit(Kind.STAFF_IMBUE,source,known[1]);await(()->h.rejected(replay),a,b);
+                int[] current=offer(h,true);
+                check(current[1]!=unknown[1]&&current[2]==Integer.MIN_VALUE,"old confirmation invalidated by new embedded wand; hidden value remains hidden");
+                commit(a,b,seat,Kind.STAFF_IMBUE,newStaff.getInt("handle"),current[1]);
+                check(item(h,"MagesStaff").getBoolean("cursed")&&!item(h,"MagesStaff").getBoolean("zapAllowed")
+                        &&item(h,"WandOfMagicMissile")!=null&&item(p,"MagesStaff").getBoolean("staffImbuePreserve"),"confirmed native curse, no second retained wand");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote rejoin=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    Remote x=seat==0?rejoin:p,y=seat==0?p:rejoin;
+                    await(()->stable(x,y),x,y);
+                    check(item(rejoin,"MagesStaff").getBoolean("cursed")&&!item(rejoin,"MagesStaff").getBoolean("staffImbuePreserve")
+                            &&item(rejoin,"WandOfMagicMissile")!=null,"exact physical curse and preserved wand after reconnect");
+                    commit(x,y,seat,Kind.READ_TARGET_SCROLL,item(rejoin,"ScrollOfRemoveCurse").getInt("handle"),item(rejoin,"MagesStaff").getInt("handle"));
+                    check(!item(rejoin,"MagesStaff").getBoolean("cursed")&&item(rejoin,"MagesStaff").getBoolean("zapAllowed")
+                            &&item(rejoin,"ScrollOfRemoveCurse")==null&&item(p,"ScrollOfRemoveCurse")!=null,"actual scroll consumed by proper owner, curse cleared only on correct staff");
+                }
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+            System.out.println("PASS actual TCP native staff imbue confirmation, ownership, curse/cleanse and reconnect seat "+seat);
+        }
+    }
+
 }

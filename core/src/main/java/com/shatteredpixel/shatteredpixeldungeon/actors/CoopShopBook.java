@@ -20,6 +20,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.Tincture;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
@@ -42,7 +43,10 @@ import java.util.*;
  * are virtual offers, so room size and seeded generation are unchanged.
  * Lives for the current run; committed checkpoints retain purchases and rebind original physical stock. */
 public final class CoopShopBook {
-    public enum Category { SHARED_ORIGINAL, SHARED_ESSENTIAL, PERSONAL_BAG, SHARED_BUYBACK }
+    public enum Category {
+        SHARED_ORIGINAL, SHARED_ESSENTIAL, PERSONAL_BAG, SHARED_BUYBACK, PERSONAL_TINCTURE;
+        public boolean personal(){return this==PERSONAL_BAG||this==PERSONAL_TINCTURE;}
+    }
 
     public static final class OfferView {
         public final int id, shopId, price, image, quantity;
@@ -187,7 +191,7 @@ public final class CoopShopBook {
                     int price=row.getInt("price"),owner=row.getInt("owner"),quantity=row.getInt("quantity");
                     Category category=row.getEnum("category",Category.class);
                     if(id<=0||id>=next||!ids.add(id)||price<=0||quantity<=0||owner< -1||owner>1
-                            ||(category==Category.PERSONAL_BAG)!=(owner>=0))throw new IllegalArgumentException("Invalid saved offer");
+                            ||category==null||category.personal()!=(owner>=0))throw new IllegalArgumentException("Invalid saved offer");
                     Heap heap=null;Item item;
                     if(category==Category.SHARED_ORIGINAL){
                         heap=level.heaps.get(row.getInt("heap"));
@@ -198,7 +202,8 @@ public final class CoopShopBook {
                         if(idx<0||idx>=shop.buybackItems.size())throw new IllegalArgumentException("Missing buyback");
                         item=shop.buybackItems.get(idx);
                     }else item=(Item)row.get("virtual");
-                    if(item==null||item.quantity()!=quantity||category==Category.PERSONAL_BAG&&!personalBag(item))
+                    if(item==null||item.quantity()!=quantity||category==Category.PERSONAL_BAG&&!personalBag(item)
+                            ||category==Category.PERSONAL_TINCTURE&&(item.getClass()!=Tincture.class||quantity!=1))
                         throw new IllegalArgumentException("Saved stock changed");
                     stock.add(new Offer(id,shop,item,heap,owner,price,category));
                 }
@@ -267,6 +272,11 @@ public final class CoopShopBook {
                     // Remove just the original global-quota bag, now represented
                     // by the two personal offers. Do not rerun native generation.
                     heap.remove(item);
+                }else if(item.getClass()==Tincture.class){
+                    // Defensive migration for older unobserved physical stock.
+                    // Never grant a second quota merely because slot zero
+                    // contributed a native generated tincture.
+                    heap.remove(item);
                 }else add(list,shop,item,heap,-1,Category.SHARED_ORIGINAL,heap.salePrice());
             }
             for(int slot=0;slot<2;slot++) {
@@ -277,6 +287,15 @@ public final class CoopShopBook {
                 if(bag!=null)personal(list,shop,bag,slot,Dungeon.depth);
                 if(shop instanceof ImpShopkeeper&&!unavailable.contains(HikingBackpack.class))
                     personal(list,shop,HikingBackpack.class,slot,Dungeon.depth);
+                Hero hero=party.heroes()[slot];
+                if(hero.heroClass==com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.FRIAR){
+                    // A finite paid entitlement per eligible hero, sampled
+                    // once at observation, not replenished on a revisit.
+                    for(int n=0;n<ShopRoom.tincturesToSpawn(hero);n++){
+                        Tincture item=new Tincture();
+                        add(list,shop,item,null,slot,Category.PERSONAL_TINCTURE,Shopkeeper.sellPrice(item,Dungeon.scalingDepth()));
+                    }
+                }
             }
             if(!Dungeon.isChallenged(Challenges.NO_HEALING))essential(list,shop,new PotionOfHealing(),Dungeon.depth);
             if(!Dungeon.isChallenged(Challenges.NO_FOOD))essential(list,shop,new SmallRation(),Dungeon.depth);

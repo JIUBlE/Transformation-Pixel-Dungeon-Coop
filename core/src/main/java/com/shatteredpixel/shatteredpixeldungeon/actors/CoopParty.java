@@ -111,11 +111,15 @@ public final class CoopParty implements AutoCloseable {
     public boolean activeStoneTargetToken(int token){
         return token>0&&(pendingStones[0]!=null&&pendingReadTokens[0]==token||pendingStones[1]!=null&&pendingReadTokens[1]==token);
     }
-    public void beginPendingStone(Hero h,com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment unit,
+    private static boolean stoneSelectionSource(Item unit){
+        return unit!=null&&(unit.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.class
+                ||unit.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString.class);
+    }
+    public void beginPendingStone(Hero h,Item unit,
                                   com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.Selection selection){
         int slot=slotOf(h);
         if(slot<0||active()!=this||!Actor.isCurrentActor(h)||incapacitated(h)||hasPendingRead(h)
-                ||unit==null||unit.quantity()!=1||h.belongings.contains(unit)||selection==null
+                ||!stoneSelectionSource(unit)||unit.quantity()!=1||h.belongings.contains(unit)||selection==null
                 ||nextPendingReadToken<=0||nextPendingReadToken==Integer.MAX_VALUE)
             throw new IllegalStateException("Invalid committed stone selection");
         int token=nextPendingReadToken++;
@@ -227,7 +231,8 @@ public final class CoopParty implements AutoCloseable {
     public static boolean portedArmorAbility(ArmorAbility ability){
         return ability instanceof Endure||ability instanceof Shockwave||ability instanceof HeroicLeap||ability instanceof ElementalBlast
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify||ability instanceof HolyPrayer||ability instanceof ReasonDose||ability instanceof ConcentratedPotion
-                ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract;
+                ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract
+                ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword;
     }
     public int armorAbilityIndex(Hero h){
         if(h.armorAbility==null)return 0;
@@ -665,8 +670,8 @@ public final class CoopParty implements AutoCloseable {
                 if(unit.quantity()!=1||p.heroes()[i].belongings.contains(unit)||unit.whaleOwner()!=0||unit.isExtractionRaidLoot())
                     throw new IllegalArgumentException("Invalid detached selection unit");
                 if(stone){
-                    if(unit.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.class)
-                        throw new IllegalArgumentException("Invalid detached stone");
+                    if(!stoneSelectionSource(unit))
+                        throw new IllegalArgumentException("Invalid detached rune");
                     p.pendingStones[i]=com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.Selection.load(
                             b.getBundle("pending_stone_"+i),p,p.heroes()[i],token);
                 }else{
@@ -1357,16 +1362,20 @@ public final class CoopParty implements AutoCloseable {
     public static boolean portedTalent(Talent talent){
         if(freemanPotential(talent))return true;
         switch(talent){
+            case OFFENSIVE: case GLIMPSE: case KILL_CONTINUE:
+            case NINJA_MEAL: case YUNYING_MEAL: case XIA:
             case CONCENTRATED_ESSENCE: case REAGENT_ENHANCEMENT: case REUSE_REAGENT:
             case HEART_DOSE: case SHIELD_DOSE: case CALM_DOSE:
             case ELITE_RECRUIT: case PRIM_ACCU: case SOUL_CONTRACT:
             case PIOUS_FAITH: case SUPREME_BLESSING: case HATRED_OF_EVIL:
-            case FAST_RELOAD: case REWIND_TIME: case BRIGHT_WARRIOR: case NEVER_COMPROMISE:
-            case ROYAL_MEAL: case MORE_RING: case RUNE_EXPERT: case LIGHT_BOX: case QUICK_TOOL: case LIGHT_CLOAK: case STR_RUNE:
+            case TRANQUIL_TINCTURE: case RAVENS_EYE: case WHISPERING_MEAL: case LIQUID_BARRIER: case FAST_RELOAD: case HUMAN_GLORY:
+            case ALCHEMY_SHIELD: case CLOSE_BLAST: case CONSERVATION:
+            case REWIND_TIME: case BRIGHT_WARRIOR: case NEVER_COMPROMISE:
+            case ROYAL_MEAL: case MORE_RING: case LIGHT_BOX: case QUICK_TOOL: case RUNE_EXPERT: case LIGHT_CLOAK: case STR_RUNE:
             case SLIME_GREENHOUSE: case LIQUID_ARMOR: case ENERGY_ABSORPTION:
             case HEARTY_MEAL: case VETERANS_INTUITION: case IRON_STOMACH: case LIQUID_WILLPOWER:
             case IRON_WILL: case RUNIC_TRANSFERENCE:
-            case EMPOWERING_MEAL: case BACKUP_BARRIER: case ENERGIZING_MEAL: case INSCRIBED_POWER:
+            case EMPOWERING_MEAL: case BACKUP_BARRIER: case ENERGIZING_MEAL: case INSCRIBED_POWER: case WAND_PRESERVATION:
             case PROTECTIVE_SHADOWS: case MYSTICAL_MEAL: case INSCRIBED_STEALTH: case WIDE_SEARCH:
             case FOLLOWUP_STRIKE: case INVIGORATING_MEAL: case HEIGHTENED_SENSES:
             case STRENGTHENING_MEAL: case AGGRESSIVE_BARRIER: case FOCUSED_MEAL: case LIQUID_AGILITY:
@@ -1391,11 +1400,13 @@ public final class CoopParty implements AutoCloseable {
                 ||h.paralysed>0||id<=0||id>NATIVE_TALENTS.length)return false;
         Talent talent=NATIVE_TALENTS[id-1];
         if(!portedTalent(talent)||freemanPotential(talent)&&h.heroClass!=HeroClass.FREEMAN
-                ||(talent==Talent.FAST_RELOAD||talent==Talent.REWIND_TIME||talent==Talent.BRIGHT_WARRIOR||talent==Talent.NEVER_COMPROMISE)&&h.heroClass!=HeroClass.FRIAR
+                ||(talent==Talent.TRANQUIL_TINCTURE||talent==Talent.RAVENS_EYE||talent==Talent.WHISPERING_MEAL||talent==Talent.LIQUID_BARRIER||talent==Talent.FAST_RELOAD||talent==Talent.HUMAN_GLORY||talent==Talent.REWIND_TIME||talent==Talent.BRIGHT_WARRIOR||talent==Talent.NEVER_COMPROMISE)&&h.heroClass!=HeroClass.FRIAR
+                ||(talent==Talent.ALCHEMY_SHIELD||talent==Talent.CLOSE_BLAST||talent==Talent.CONSERVATION)&&(h.heroClass!=HeroClass.FRIAR||h.subClass!=HeroSubClass.ALCHEMIST)
                 ||(talent==Talent.ROYAL_MEAL||talent==Talent.MORE_RING)&&h.heroClass!=HeroClass.PRINCESS
                 ||(talent==Talent.PIOUS_FAITH||talent==Talent.SUPREME_BLESSING||talent==Talent.HATRED_OF_EVIL)&&!(h.armorAbility instanceof HolyPrayer)
                 ||(talent==Talent.HEART_DOSE||talent==Talent.SHIELD_DOSE||talent==Talent.CALM_DOSE)&&!(h.armorAbility instanceof ReasonDose)
                 ||(talent==Talent.CONCENTRATED_ESSENCE||talent==Talent.REAGENT_ENHANCEMENT||talent==Talent.REUSE_REAGENT)&&!(h.armorAbility instanceof ConcentratedPotion)
+                ||(talent==Talent.OFFENSIVE||talent==Talent.GLIMPSE||talent==Talent.KILL_CONTINUE)&&!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword)
                 ||talent==Talent.QUICK_TOOL&&h.heroClass!=HeroClass.DM400||expectedRank<0||expectedRank>=talent.maxPoints())return false;
         for(int tier=1;tier<=Math.min(4,h.talents.size());tier++){
             Integer rank=h.talents.get(tier-1).get(talent);
@@ -1406,6 +1417,16 @@ public final class CoopParty implements AutoCloseable {
 
     public boolean stoneEnchantTarget(Hero h,Item item){
         return contains(h)&&!incapacitated(h)&&!won()&&Dungeon.branch==0&&CoopEquipment.stoneEnchantTarget(this,h,item);
+    }
+    /** Only the acting owner's physical inventory, never another seat or a shop/ground item. */
+    public int ravenInspectCost(Hero h,Item item){
+        if(!canTrade(h)||hasPendingRead(h)||Dungeon.branch!=0||h.paralysed>0
+                ||h.heroClass!=HeroClass.FRIAR||h.belongings.lostInventory()||item==null
+                ||item.quantity()<=0||item.whaleOwner()!=0||item.isExtractionRaidLoot()||ownerOf(item)!=h
+                ||!Talent.canRavensEyeInspect(h,item))return 0;
+        Reason reason=h.buff(Reason.class);
+        int cost=h.pointsInTalent(Talent.RAVENS_EYE)==1?30:20;
+        return reason!=null&&reason.reason>=cost?cost:0;
     }
     private Item quickSlotItem(Hero h,int handle){
         if(handle<=0)return null;
@@ -1424,6 +1445,7 @@ public final class CoopParty implements AutoCloseable {
                 &&CoopConsumables.canUse(this,h,kind,cell,quantity);
         if (!canTrade(h)||hasPendingRead(h)) return false;
         if(kind.alchemyAction())return CoopAlchemy.canUse(this,h,kind,cell,quantity);
+        if(kind==Kind.RAVENS_INSPECT)return quantity==0&&ravenInspectCost(h,quickSlotItem(h,cell))>0;
         if(kind.ritualAction()){
             Item item=quickSlotItem(h,cell);
             return Dungeon.branch==0&&item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.class
@@ -1450,7 +1472,9 @@ public final class CoopParty implements AutoCloseable {
             Item item=quickSlotItem(h,cell);
             if(kind==Kind.STONE_ENCHANT)
                 return item instanceof com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment
-                    &&((com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment)item).coopCanInscribe(h,quickSlotItem(h,quantity));
+                    &&((com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment)item).coopCanInscribe(h,quickSlotItem(h,quantity))
+                    ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString
+                    &&((com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString)item).coopCanInscribe(h,quickSlotItem(h,quantity));
             if(kind==Kind.ROYAL_RUNE_TRANSFORM)
                 return item instanceof com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone
                         &&quantity>0&&((com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone)item).coopTransformCost(h)==quantity;
@@ -1461,7 +1485,7 @@ public final class CoopParty implements AutoCloseable {
                        ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment
                             &&((com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment)item).coopRingRuneAllowed(h))
                     &&target instanceof com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing
-                    &&((com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing)target).coopRuneTarget(h);
+                    &&com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.coopCanRuneTarget(h,target,true,kind==Kind.ROYAL_RUNE_ENCHANT);
         }
         if(kind.honeyAction())return Dungeon.branch==0&&CoopHoney.canUse(this,h,kind,quickSlotItem(h,cell),quantity);
         if(kind.droneAction()){
@@ -1480,6 +1504,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind.slimeAction())return Dungeon.branch==0&&CoopSlime.canUse(h,kind,quickSlotItem(h,cell),quantity);
         if(kind==Kind.SET_QUICK_SLOT)return quantity>=0&&quantity<com.shatteredpixel.shatteredpixeldungeon.QuickSlot.SIZE
                 &&(cell==-1||quickSlotItem(h,cell)!=null);
+        if(kind==Kind.STAFF_IMBUE)return itemAccess.staffQuote(h,slotOf(h),cell,quantity)!=null;
         if(kind==Kind.SUBCLASS_PRISM){
             Item item=quickSlotItem(h,cell);
             return item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.spells.MetamorphosisPrism.class
@@ -1579,6 +1604,12 @@ public final class CoopParty implements AutoCloseable {
     public boolean executeUtility(Hero h, Kind kind, int cell, int quantity) {
         if (!Actor.isCurrentActor(h) || !canUtility(h, kind, cell, quantity)) return false;
         if(kind.alchemyAction())return CoopAlchemy.execute(this,h,kind,cell,quantity);
+        if(kind==Kind.RAVENS_INSPECT){
+            Item item=quickSlotItem(h,cell);
+            if(!Talent.inspectWithRavensEyeForCoop(h,item))return false;
+            itemAccess.invalidate(item);
+            return true;
+        }
         if(kind.ritualAction()){
             return ((com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger)quickSlotItem(h,cell))
                     .attackForCoop(h,quantity,kind==Kind.RITUAL_STAB);
@@ -1628,7 +1659,19 @@ public final class CoopParty implements AutoCloseable {
             if(h.armorAbility instanceof HolyPrayer)return ((HolyPrayer)h.armorAbility).useForCoop(armor,h);
             if(h.armorAbility instanceof ReasonDose)return ((ReasonDose)h.armorAbility).useForCoop(armor,h);
             if(h.armorAbility instanceof ConcentratedPotion)return ((ConcentratedPotion)h.armorAbility).useForCoop(armor,h);
+            if(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword)
+                return ((com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword)h.armorAbility).useForCoop(armor,h);
             return false;
+        }
+        if(kind==Kind.STAFF_IMBUE){
+            CoopItemAccess.StaffImbueQuote q=itemAccess.staffQuote(h,slotOf(h),cell,quantity);
+            if(q==null)return false;
+            boolean used=q.staff.imbueForCoop(h,q.selected);
+            if(used){
+                itemAccess.invalidate(q.staff);itemAccess.invalidate(q.selected);
+                if(q.previous!=null)itemAccess.invalidate(q.previous);
+            }
+            return used;
         }
         if(kind==Kind.SUBCLASS_PRISM){
             Item item=quickSlotItem(h,cell);
@@ -1669,7 +1712,9 @@ public final class CoopParty implements AutoCloseable {
             Item source=quickSlotItem(h,cell);
             if(kind==Kind.STONE_ENCHANT){
                 Item target=quickSlotItem(h,quantity);
-                boolean used=((com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment)source).inscribeEquipmentForCoop(h,target);
+                boolean used=source instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString
+                        ?((com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString)source).inscribeEquipmentForCoop(h,target)
+                        :((com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment)source).inscribeEquipmentForCoop(h,target);
                 if(used){itemAccess.invalidate(source);itemAccess.invalidate(target);}
                 return used;
             }

@@ -87,14 +87,14 @@ public final class WndCoopShop extends Window {
             if(tab==Tab.SELL){
                 for(SaleView sale:f.shopSales)if(sale.shopId==shopId)sales.add(sale);
             }else{
-                for(OfferView o:f.shopOffers)if(o.shopId==shopId&&(o.category==Category.PERSONAL_BAG)==(tab==Tab.PERSONAL))buys.add(o);
+                for(OfferView o:f.shopOffers)if(o.shopId==shopId&&o.category.personal()==(tab==Tab.PERSONAL))buys.add(o);
                 // Recover sold items without paging through the whole catalogue.
                 buys.sort((a,b)->Boolean.compare(b.category==Category.SHARED_BUYBACK,a.category==Category.SHARED_BUYBACK));
             }
         }
         int size=tab==Tab.SELL?sales.size():buys.size();
         page=Math.min(page,Math.max(0,(size-1)/PAGE_SIZE));
-        String hint=tab==Tab.PERSONAL?"每种背包本人限购一次":tab==Tab.SELL?"出售本人未装备的普通物品":"全队共享库存 · 原价回购";
+        String hint=tab==Tab.PERSONAL?"个人背包限购 · 天赋补给按店限量":tab==Tab.SELL?"出售本人未装备的普通物品":"全队共享库存 · 原价回购";
         RenderedTextBlock subtitle=text(hint,1,33,6,0xC2B79C,WIDTH-2);
         float y=subtitle.bottom()+3;
         if(size==0){
@@ -107,7 +107,7 @@ public final class WndCoopShop extends Window {
                         0xFF392D25,0xECD5A6,()->submit(sellOffer,sale.id));
             }else{
                 OfferView o=buys.get(i);
-                boolean personal=o.category==Category.PERSONAL_BAG,returned=o.category==Category.SHARED_BUYBACK;
+                boolean personal=o.category.personal(),returned=o.category==Category.SHARED_BUYBACK;
                 y=row(y,(returned?"回购：":"")+o.displayName,o.image,o.price,o.canBuyHere,
                         personal?0xFF293737:returned?0xFF263B30:0xFF302B23,
                         personal?0xB8E1D7:returned?0xC5E2BD:WHITE,()->submit(buyOffer,o.id));

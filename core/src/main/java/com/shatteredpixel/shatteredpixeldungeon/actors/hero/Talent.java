@@ -2620,8 +2620,11 @@ public enum Talent {
         }
 		if (hero.hasTalent(WHISPERING_MEAL)){
 			float duration = hero.pointsInTalent(WHISPERING_MEAL) == 1 ? 2f : 4f;
+			// Shared exploration does not grant either hero the other's combat vision.
+			boolean[] vision = CoopParty.active() == null ? Dungeon.level.heroFOV : hero.fieldOfView;
 			for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])){
-				if (mob.alignment == Char.Alignment.ENEMY && Dungeon.level.heroFOV[mob.pos]){
+				if (mob.alignment == Char.Alignment.ENEMY && vision != null
+						&& mob.pos >= 0 && mob.pos < vision.length && vision[mob.pos]){
 					Buff.affect(mob, Terror.class, duration).object = hero.id();
 				}
 			}
@@ -3030,9 +3033,16 @@ public enum Talent {
 		});
 	}
 
-	private static void inspectWithRavensEye( Hero hero, Item item ){
+	public static boolean inspectWithRavensEyeForCoop(Hero owner, Item item){
+		CoopParty party = CoopParty.active();
+		if (party == null || owner == null || !Actor.isCurrentActor(owner)
+				|| owner.sprite != null || party.ravenInspectCost(owner, item) == 0) return false;
+		return inspectWithRavensEye(owner, item);
+	}
+
+	private static boolean inspectWithRavensEye( Hero hero, Item item ){
 		if (!canRavensEyeInspect(hero, item)){
-			return;
+			return false;
 		}
 
 		int points = hero.pointsInTalent(RAVENS_EYE);
@@ -3041,7 +3051,7 @@ public enum Talent {
 			Reason reason = hero.buff(Reason.class);
 			if (reason == null || reason.reason < cost){
 				GLog.w(Messages.get(Item.class, "no_reason"));
-				return;
+				return false;
 			}
 			Reason.loseReason(hero, cost);
 		} else {
@@ -3058,10 +3068,13 @@ public enum Talent {
 		}
 
 		hero.busy();
-		hero.sprite.operate(hero.pos);
-		hero.sprite.parent.add( new Identification( hero.sprite.center().offset( 0, -16 ) ) );
-		Sample.INSTANCE.play(Assets.Sounds.READ);
+		if (hero.sprite != null) {
+			hero.sprite.operate(hero.pos);
+			hero.sprite.parent.add( new Identification( hero.sprite.center().offset( 0, -16 ) ) );
+			Sample.INSTANCE.play(Assets.Sounds.READ);
+		}
 		hero.spendAndNext(1f);
+		return true;
 	}
 
 	public static boolean hasBlockingWeapon( Hero hero ){
@@ -4632,10 +4645,11 @@ public enum Talent {
 			elemental.HP = elemental.HT;
 			ScrollOfTeleportation.appear( elemental, emeny.pos );
 		}
-		if(hero.hasTalent(Talent.KILL_CONTINUE) && hero.buff(OneSword.OKU_OneSword.class)!=null
-				&& cause==hero  && hero.belongings.attackingWeapon() instanceof MeleeWeapon){
-			Buff.affect(hero, OneSword.OKU_OneSword.class, hero.pointsInTalent(Talent.KILL_CONTINUE));
-		}
+		Hero directKiller=CoopParty.active()==null?hero:(cause instanceof Hero&&CoopParty.active().contains((Hero)cause)?(Hero)cause:null);
+        if(directKiller!=null&&directKiller.hasTalent(Talent.KILL_CONTINUE)&&directKiller.buff(OneSword.OKU_OneSword.class)!=null
+                &&cause==directKiller&&directKiller.belongings.attackingWeapon() instanceof MeleeWeapon){
+            Buff.affect(directKiller, OneSword.OKU_OneSword.class, directKiller.pointsInTalent(Talent.KILL_CONTINUE));
+        }
 		if(hero.hasTalent(Talent.BURNING_BLOOD)){
             hero.heal(hero.pointsInTalent(Talent.BURNING_BLOOD));
 
@@ -4660,9 +4674,9 @@ public enum Talent {
 					break;
 			}
 		}
-		if(cause instanceof Hero && hero.hasTalent(NINJA_SOCIAL)){
-			Buff.affect(hero, NinjaSocial.class).set(1+2*hero.pointsInTalent(NINJA_SOCIAL));
-		}
+		if(cause instanceof Hero && directKiller!=null && directKiller.hasTalent(NINJA_SOCIAL)){
+            Buff.affect(directKiller, NinjaSocial.class).set(1+2*directKiller.pointsInTalent(NINJA_SOCIAL));
+        }
 		if(cause instanceof Hero && hero.hasTalent(KILL_SPREE)){
 			Buff.affect(hero, Healing.class).setHeal((int)((0.025f+0.025f*hero.pointsInTalent(KILL_SPREE))*emeny.HT),0.25f, 0);
 			Buff.affect(hero,ArtifactRecharge.class).extend(1+1*hero.pointsInTalent(KILL_SPREE));

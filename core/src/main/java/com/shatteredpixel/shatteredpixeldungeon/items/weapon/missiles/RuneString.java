@@ -84,30 +84,32 @@ public class RuneString extends MissileWeapon {
             GameScene.selectItem(itemSelector);
         }
     }
-    /** Only the original ordinary random royal-ring branch: no strong-rune choice is silently substituted. */
-    public boolean coopRingRuneAllowed(Hero owner){
+    private boolean coopSourceAllowed(Hero owner){
         CoopParty party=CoopParty.active();
-        return party!=null&&owner!=null&&party.contains(owner)&&owner.isAlive()&&!party.incapacitated(owner)
-                &&owner.heroClass==HeroClass.PRINCESS&&owner.paralysed==0&&!owner.hasTalent(Talent.STR_RUNE)
+        return party!=null&&owner!=null&&party.contains(owner)&&owner.isAlive()&&!party.incapacitated(owner)&&!party.won()
+                &&owner.paralysed==0&&Dungeon.branch==0
+                &&owner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune.class)==null
                 &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
-                &&owner.pointsNegative(Talent.CURSEDMAN)==0&&party.ownerOf(this)==owner
-                &&owner.belongings.backpack.contains(this)&&!owner.belongings.lostInventory()
+                &&party.ownerOf(this)==owner&&owner.belongings.backpack.contains(this)&&!owner.belongings.lostInventory()
                 &&isIdentified()&&quantity()>0&&!cursed&&enchantment==null&&level()==0
                 &&whaleOwner()==0&&!isExtractionRaidLoot()&&!com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(this);
     }
 
+    public boolean coopOrdinaryRuneAllowed(Hero owner){
+        return coopSourceAllowed(owner)&&!(owner.hasTalent(Talent.STR_RUNE)&&owner.pointsNegative(Talent.CURSEDMAN)>0);
+    }
+    public boolean coopCanInscribe(Hero owner,Item target){
+        return coopOrdinaryRuneAllowed(owner)&&StoneOfEnchantment.coopCanRuneTarget(owner,target,false,target instanceof Weapon);
+    }
+    public boolean inscribeEquipmentForCoop(Hero owner,Item target){
+        return StoneOfEnchantment.inscribeForCoop(this,owner,target,false,target instanceof Weapon);
+    }
+
+    public boolean coopRingRuneAllowed(Hero owner){
+        return coopSourceAllowed(owner)&&owner.heroClass==HeroClass.PRINCESS&&owner.pointsNegative(Talent.CURSEDMAN)==0;
+    }
     public boolean inscribeRingForCoop(Hero owner,RingOfKing target,boolean glyph){
-        if(!Actor.isCurrentActor(owner)||!coopRingRuneAllowed(owner)||target==null||!target.coopRuneTarget(owner))return false;
-        if(detach(owner.belongings.backpack)==null)return false;
-        RuneString1 spent=new RuneString1();
-        spent.quantity(1).identify(false);
-        if(!spent.collect(owner.belongings.backpack))Dungeon.level.drop(spent,owner.pos);
-        Catalog.countUse(getClass());
-        target.inscribeForCoop(owner,glyph);
-        owner.spend(1f);
-        Invisibility.dispel(owner);
-        updateQuickslot();
-        return true;
+        return StoneOfEnchantment.inscribeForCoop(this,owner,target,true,!glyph);
     }
 
     private final WndBag.ItemSelector itemSelector = new WndBag.ItemSelector() {

@@ -941,12 +941,15 @@ public abstract class Char extends Actor {
 			if((enemy instanceof Hero)&& hero.hasTalent(Talent.CRAZY_DANCER)){
 				Buff.affect(this,Amok.class,1+hero.pointsInTalent(Talent.CRAZY_DANCER));
 			}
-			if((enemy instanceof Hero)&& hero.hasTalent(Talent.AGILE_ATTACK)){
-				Buff.affect(enemy,Talent.AgileAttack.class);
-			}
-			if((enemy instanceof Hero)&& hero.hasTalent(Talent.YOU_SCARED_ME) && enemy.shielding()<(hero.pointsInTalent(Talent.YOU_SCARED_ME)+1)*2){
-				Buff.affect(enemy, Barrier.class).incShield(Math.min(1+hero.pointsInTalent(Talent.YOU_SCARED_ME),(hero.pointsInTalent(Talent.YOU_SCARED_ME)+1)*2-enemy.shielding()));
-			}
+			Hero evadingHero=enemy instanceof Hero ? (CoopParty.active()==null?hero:(Hero)enemy) : null;
+            if(evadingHero!=null && evadingHero.hasTalent(Talent.AGILE_ATTACK)){
+                Buff.affect(enemy,Talent.AgileAttack.class);
+            }
+            if(evadingHero!=null && evadingHero.hasTalent(Talent.YOU_SCARED_ME)
+                    && enemy.shielding()<(evadingHero.pointsInTalent(Talent.YOU_SCARED_ME)+1)*2){
+                Buff.affect(enemy, Barrier.class).incShield(Math.min(1+evadingHero.pointsInTalent(Talent.YOU_SCARED_ME),
+                        (evadingHero.pointsInTalent(Talent.YOU_SCARED_ME)+1)*2-enemy.shielding()));
+            }
 			boolean skilledParry = enemy instanceof Hero
 					&& SkilledParry.blocks((Hero) enemy, this);
 			if (!skilledParry) enemy.onAttackEvaded(this);
