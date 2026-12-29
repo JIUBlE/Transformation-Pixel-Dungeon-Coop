@@ -40,7 +40,89 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 
 public class Freezing extends OwnedFlame {
     public static Freezing seedFromCast(int cell,int amount,Char caster){
+        Freezing existing=(Freezing)Dungeon.level.blobs.get(Freezing.class);
+        if(existing!=null&&existing.coopEvolving){
+            existing.queueCold(cell,amount,caster);
+            return existing;
+        }
         return seedOwned(cell,amount,Freezing.class,caster);
+    }
+
+    // A real cold tick can burst a Frost/Purity bottle during its own
+    // iteration. In co-op the original input is processed at most once;
+    // native new seed amounts merge into the next buffer with provenance.
+    private transient boolean coopEvolving;
+    private transient int[] coldOwners;
+
+    private void queueCold(int cell,int amount,Char caster){
+        if(amount<=0)return;
+        CoopParty p=CoopParty.active();
+        int source=p!=null&&p.contains(caster)?caster.id():0;
+        queueColdId(cell,amount,source);
+    }
+    private void queueColdId(int cell,int amount,int source){
+        if(amount<=0)return;
+        coldOwners[cell]=off[cell]==0?source:coldOwners[cell]==source?source:0;
+        off[cell]+=amount;
+        volume+=amount;
+        area.union(cell%Dungeon.level.width(),cell/Dungeon.level.width());
+    }
+    @Override public void seed(Level level,int cell,int amount){
+        if(coopEvolving)queueCold(cell,amount,null);
+        else super.seed(level,cell,amount);
+    }
+    @Override public void clear(int cell){
+        if(!coopEvolving){super.clear(cell);return;}
+        volume-=cur[cell]+off[cell];
+        cur[cell]=off[cell]=0;
+        if(casters!=null)casters[cell]=0;
+        coldOwners[cell]=0;
+    }
+    @Override public void fullyClear(){
+        if(!coopEvolving){super.fullyClear();return;}
+        java.util.Arrays.fill(cur,0);java.util.Arrays.fill(off,0);
+        if(casters!=null)java.util.Arrays.fill(casters,0);
+        java.util.Arrays.fill(coldOwners,0);
+        area.setEmpty();volume=0;
+    }
+
+    private void evolveCoop(){
+        int left=area.left,right=area.right,top=area.top,bottom=area.bottom;
+        Fire fire=(Fire)Dungeon.level.blobs.get(Fire.class);
+        CursedFlame cursed=(CursedFlame)Dungeon.level.blobs.get(CursedFlame.class);
+        java.util.Arrays.fill(off,0);
+        coldOwners=new int[cur.length];
+        volume=0;for(int value:cur)volume+=value;
+        coopEvolving=true;
+        try{
+            for(int x=left-1;x<=right;x++)for(int y=top-1;y<=bottom;y++){
+                int cell=x+y*Dungeon.level.width();
+                if(!Dungeon.level.insideMap(cell)||cur[cell]<=0)continue;
+                // A preceding frozen bottle may have created one of the
+                // opposing blobs; read the live level when resolving a cell.
+                if(fire==null)fire=(Fire)Dungeon.level.blobs.get(Fire.class);
+                if(cursed==null)cursed=(CursedFlame)Dungeon.level.blobs.get(CursedFlame.class);
+                boolean hasFire=fire!=null&&fire.volume>0&&fire.cur[cell]>0;
+                boolean hasCursed=cursed!=null&&cursed.volume>0&&cursed.cur[cell]>0;
+                if(hasFire||hasCursed){
+                    if(hasFire)fire.clear(cell);
+                    if(hasCursed)cursed.clear(cell);
+                    clear(cell);
+                    continue;
+                }
+                int source=casterAt(cell);
+                freeze(cell,owner(source));
+                // Purity or another nested effect can clear this input.
+                // Newly seeded ice is already in off, not this old input.
+                int old=cur[cell];
+                cur[cell]=0;volume-=old;
+                queueColdId(cell,Math.max(0,old-1),source);
+            }
+            volume=0;for(int value:off)volume+=value;
+            casters=coldOwners;
+        }finally{
+            coopEvolving=false;coldOwners=null;
+        }
     }
 
 	/** Releases one frost potion's worth of cold around a cell on the active level. */
@@ -61,7 +143,8 @@ public class Freezing extends OwnedFlame {
 	
 	@Override
 	protected void evolve() {
-		
+        if(CoopParty.active()!=null){evolveCoop();return;}
+
 		int cell;
 		
 		Fire fire = (Fire)Dungeon.level.blobs.get( Fire.class );
@@ -105,7 +188,7 @@ public class Freezing extends OwnedFlame {
                 &&(party==null||!party.blocksFriendlyEffect(caster,ch))) {
             if(party!=null)party.noteFriendlyAction(caster,ch);
 			if (ch.buff(Frost.class) != null){
-				Buff.affect(ch, Frost.class, 2f);
+				Frost.affectFromCast(ch,caster,2f);
 			} else {
 				Chill chill = ch.buff(Chill.class);
 				float turnsToAdd = Dungeon.level.water[cell] ? 5f : 3f;
@@ -120,13 +203,13 @@ public class Freezing extends OwnedFlame {
 				if (chill != null
 						&& chill.cooldown() >= Chill.DURATION &&
 						!ch.isImmune(Frost.class)){
-					Buff.affect(ch, Frost.class, Frost.DURATION);
+					Frost.affectFromCast(ch,caster,Frost.DURATION);
 				}
 			}
 		}
 		
 		Heap heap = Dungeon.level.heaps.get( cell );
-		if (heap != null) heap.freeze();
+		if (heap != null) heap.freeze(caster);
 	}
 	
 	@Override
@@ -151,9 +234,9 @@ public class Freezing extends OwnedFlame {
 		if (ch != null&&(party==null||!party.blocksFriendlyEffect(caster,ch))) {
             if(party!=null)party.noteFriendlyAction(caster,ch);
 			if (Dungeon.level.water[ch.pos]){
-				Buff.prolong(ch, Frost.class, Frost.DURATION * 3);
+				Frost.prolongFromCast(ch,caster,Frost.DURATION*3);
 			} else {
-				Buff.prolong(ch, Frost.class, Frost.DURATION);
+				Frost.prolongFromCast(ch,caster,Frost.DURATION);
 			}
 		}
 
@@ -173,7 +256,7 @@ public class Freezing extends OwnedFlame {
 		
 		Heap heap = Dungeon.level.heaps.get( cell );
 		if (heap != null) {
-			heap.freeze();
+			heap.freeze(caster);
 		}
 		
 		if (Dungeon.level.heroFOV[cell]) {

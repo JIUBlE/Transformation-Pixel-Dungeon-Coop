@@ -25,6 +25,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.BronzeWatch;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -49,6 +51,38 @@ public class Frost extends FlavourBuff {
 		announced = true;
 	}
 	
+    // Source is relevant only while the initial native attach freezes
+    // one real inventory unit. The periodic Frost buff has no source effect.
+    private transient Hero initialFreezeOwner;
+
+    private static Frost forCast(Char target,Hero caster){
+        Frost frost=target.buff(Frost.class);
+        if(frost!=null)return frost;
+        CoopParty party=CoopParty.active();
+        Frost created=new Frost();
+        created.initialFreezeOwner=party!=null&&party.contains(caster)?caster:null;
+        try{
+            created.attachTo(target);
+            return created;
+        }finally{created.initialFreezeOwner=null;}
+    }
+
+    public static Frost affectFromCast(Char target,Hero caster,float duration){
+        if(CoopParty.active()==null)return Buff.affect(target,Frost.class,duration);
+        duration=BronzeWatch.adjustDuration(target,duration);
+        Frost frost=forCast(target,caster);
+        frost.spend(duration*target.resist(Frost.class));
+        return frost;
+    }
+
+    public static Frost prolongFromCast(Char target,Hero caster,float duration){
+        if(CoopParty.active()==null)return Buff.prolong(target,Frost.class,duration);
+        duration=BronzeWatch.adjustDuration(target,duration);
+        Frost frost=forCast(target,caster);
+        frost.postpone(duration*target.resist(Frost.class));
+        return frost;
+    }
+
 	@Override
 	public boolean attachTo( Char target ) {
 		Buff.detach( target, Burning.class );
@@ -76,7 +110,7 @@ public class Frost extends FlavourBuff {
 					Item toFreeze = Random.element(freezable).detach( hero.belongings.backpack );
 					GLog.w( Messages.capitalize(Messages.get(this, "freezes", toFreeze.title())) );
 					if (toFreeze instanceof Potion){
-						((Potion) toFreeze).shatter(hero.pos);
+                        ((Potion)toFreeze).shatterFromEnvironment(initialFreezeOwner,hero.pos);
 					} else if (toFreeze instanceof MysteryMeat){
 						FrozenCarpaccio carpaccio = new FrozenCarpaccio();
 						if (!carpaccio.collect( hero.belongings.backpack )) {
@@ -90,8 +124,15 @@ public class Frost extends FlavourBuff {
 				Item item = ((Thief) target).item;
 
 				if (item instanceof Potion && !item.unique) {
-					((Potion) ((Thief) target).item).shatter(target.pos);
-					((Thief) target).item = null;
+                    if(CoopParty.active()!=null){
+                        // A recursive cold/status callback must not freeze the
+                        // same carried item a second time or erase a new item.
+                        ((Thief)target).item=null;
+                        ((Potion)item).shatterFromEnvironment(initialFreezeOwner,target.pos);
+                    }else{
+                        ((Potion)item).shatter(target.pos);
+                        ((Thief)target).item=null;
+                    }
 				} else if (item instanceof MysteryMeat){
 					((Thief) target).item = new FrozenCarpaccio();
 				}

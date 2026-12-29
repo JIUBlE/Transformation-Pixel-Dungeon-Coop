@@ -758,7 +758,25 @@ public final class CoopHuntressSmoke {
                 burned=true;
             }
             check(burned&&Dungeon.hero==r.party.heroes()[0],"actual Firebloom environmental source");
-            System.out.println("PASS native Nature's Wrath slain-target environment, water Icecap, consent/revoke, native immunity and delayed fire seat="+seat);
+            // The actual original Icecap's radius must survive a nested
+            // frozen Purity bottle calling PathFinder for a larger area.
+            boolean radius=false;
+            for(int n=0;n<350&&!radius;n++){
+                if(previous!=null&&previous.isAlive())previous.destroyWithoutRewards();
+                clearFire(r);ensureActive(r,h);meat(r,cell+w);meat(r,cell+2);
+                Heap old=r.floor.heaps.get(cell-w);if(old!=null)old.destroy();
+                r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity(),cell-w);
+                Rat target=CoopWandAreaSmoke.rat(r,cell,5000,5000);target.defenseSkill=0;previous=target;
+                Random.pushGenerator(17000L+n);
+                try{shoot(r,h,bow,cell,true);}finally{Random.popGenerator();}
+                if(frozen(r,cell+w)){
+                    radius=true;
+                    check(r.floor.heaps.get(cell-w)==null&&!frozen(r,cell+2)&&r.floor.heaps.get(cell+2).peek() instanceof MysteryMeat,
+                            "real Icecap radius unchanged by larger native Purity PathFinder callback");
+                }
+            }
+            check(radius,"actual Native Icecap re-entrant geometry");
+            System.out.println("PASS native Nature's Wrath slain-target environment, water Icecap, consent/revoke, native immunity, delayed fire and nested radius seat="+seat);
         }
 
         public static void main(String[] args)throws Exception{

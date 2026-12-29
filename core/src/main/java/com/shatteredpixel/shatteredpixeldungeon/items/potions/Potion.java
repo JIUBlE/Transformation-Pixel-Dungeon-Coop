@@ -369,8 +369,28 @@ public class Potion extends Item {
                     ||getClass()==PotionOfCorrosiveGas.class||getClass()==PotionOfSnapFreeze.class
                     ||getClass()==PotionOfShroudingFog.class||getClass()==PotionOfStormClouds.class));
     }
-    // Only explicitly committed cooperative actions can supply blob provenance.
+    // Only explicitly committed actions or proven native hazards supply
+    // potion provenance. Unknown environmental shatters never inherit it.
     protected static Hero coopEffectOwner;
+
+    /** The native freezing callback has already removed the physical bottle.
+     * Run its real shatter with scoped source, including nested callbacks.
+     * This is not a throw, drink, talent proc, item activation or extra turn.
+     * It does not change any of the co-op potion action admission rules. */
+    public final void shatterFromEnvironment(Hero caster,int cell){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null){shatter(cell);return;}
+        Hero source=party.contains(caster)?caster:null;
+        Hero previousUser=curUser,previousOwner=coopEffectOwner;
+        Item previousItem=curItem;
+        try{
+            curUser=source;coopEffectOwner=source;curItem=this;
+            shatter(cell);
+        }finally{
+            curUser=previousUser;curItem=previousItem;coopEffectOwner=previousOwner;
+        }
+    }
 
     /** An unidentified bottle is never distinguished by an ally-target probe.
      * Only already-known, non-hazardous native splashes can be used to

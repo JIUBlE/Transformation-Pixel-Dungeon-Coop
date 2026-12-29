@@ -55,9 +55,12 @@ public class Icecap extends Plant {
 		}
 		
 		PathFinder.buildDistanceMap( pos, BArray.not( Dungeon.level.losBlocking, null ), 1 );
-
-		for (int i=0; i < PathFinder.distance.length; i++) {
-			if (PathFinder.distance[i] < Integer.MAX_VALUE) {
+        // A frozen ground or carried potion can synchronously invoke its own
+        // PathFinder. Preserve this committed plant's original radius.
+        int[] distance=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null
+                ?PathFinder.distance.clone():PathFinder.distance;
+		for (int i=0; i < distance.length; i++) {
+			if (distance[i] < Integer.MAX_VALUE) {
 				Freezing.affect(i,caster);
 				int affected = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?pos+i:i;
                 if (Actor.findChar(affected) instanceof Mob){
