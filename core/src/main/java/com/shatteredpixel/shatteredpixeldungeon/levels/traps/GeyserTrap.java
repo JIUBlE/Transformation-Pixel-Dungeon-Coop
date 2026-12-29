@@ -55,6 +55,19 @@ public class GeyserTrap extends Trap {
 
 	public int centerKnockBackDirection = -1;
 	public Object source = this;
+    // Only a synchronous committed brew throw supplies a caster. Map traps
+    // and other environmental activations retain their native behavior.
+    public transient Hero coopCaster;
+
+    private boolean hostileEffectAllowed(CoopParty party,Char target){
+        return party==null||coopCaster==null||!party.blocksFriendlyEffect(coopCaster,target);
+    }
+    private void waterDamage(Char target,int amount){
+        CoopParty party=CoopParty.active();
+        if(party!=null&&party.contains(coopCaster))
+            party.combatStats().withActorEffect(coopCaster,target,this,()->target.damage(amount,this,DamageTag.PHYSICAL,DamageTag.WATER));
+        else target.damage(amount,this,DamageTag.PHYSICAL,DamageTag.WATER);
+    }
 
 	@Override
 	public void activate() {
@@ -98,11 +111,11 @@ public class GeyserTrap extends Trap {
 				}
 
 				//does the equivalent of a bomb's damage against fiery enemies.
-				if (Char.hasProp(ch, Char.Property.FIERY)){
+				if (hostileEffectAllowed(party,ch)&&Char.hasProp(ch, Char.Property.FIERY)){
 					int dmg = Random.NormalIntRange(5 + scalingDepth(), 10 + scalingDepth()*2);
 					dmg *= 0.67f;
 					if (!ch.isImmune(GeyserTrap.class)){
-						ch.damage(dmg, this, DamageTag.PHYSICAL, DamageTag.WATER);
+						waterDamage(ch,dmg);
 					}
 				}
 
@@ -116,7 +129,10 @@ public class GeyserTrap extends Trap {
 					//trim it to just be the part that goes past them
 					trajectory = new Ballistica(trajectory.collisionPos, trajectory.path.get(trajectory.path.size() - 1), Ballistica.PROJECTILE);
 					//knock them back along that ballistica
-					if(party!=null)WandOfBlastWave.throwCharForGeyser(ch, trajectory, 2, source);
+					if(party!=null){
+                        if(hostileEffectAllowed(party,ch))
+                            WandOfBlastWave.throwCharForGeyser(ch,trajectory,2,source,coopCaster);
+                    }
 					else WandOfBlastWave.throwChar(ch, trajectory, 2, true, true, source);
 				}
 			}
@@ -150,10 +166,10 @@ public class GeyserTrap extends Trap {
 			if (targetpos != -1 && !Dungeon.level.insideMap(targetpos)) targetpos = -1;
 
 			//does the equivalent of a bomb's damage against fiery enemies.
-			if (Char.hasProp(ch, Char.Property.FIERY)){
+			if (hostileEffectAllowed(party,ch)&&Char.hasProp(ch, Char.Property.FIERY)){
 				int dmg = Random.NormalIntRange(5 + scalingDepth(), 10 + scalingDepth()*2);
 				if (!ch.isImmune(GeyserTrap.class)){
-					ch.damage(dmg, this, DamageTag.PHYSICAL, DamageTag.WATER);
+					waterDamage(ch,dmg);
 				}
 			}
 
@@ -166,7 +182,10 @@ public class GeyserTrap extends Trap {
 				//trace a ballistica in the direction of our target
 				Ballistica trajectory = new Ballistica(pos, targetpos, Ballistica.MAGIC_BOLT);
 				//knock them back along that ballistica
-				if(party!=null)WandOfBlastWave.throwCharForGeyser(ch, trajectory, 2, source);
+				if(party!=null){
+                        if(hostileEffectAllowed(party,ch))
+                            WandOfBlastWave.throwCharForGeyser(ch,trajectory,2,source,coopCaster);
+                    }
 				else WandOfBlastWave.throwChar(ch, trajectory, 2, true, true, source);
 			}
 		}

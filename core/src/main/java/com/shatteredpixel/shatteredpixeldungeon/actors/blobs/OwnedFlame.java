@@ -1,7 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.blobs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
-import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -19,8 +18,9 @@ abstract class OwnedFlame extends Blob {
 
     protected static Hero owner(int casterId){
         CoopParty party=CoopParty.active();
-        Actor actor=casterId>0?Actor.findById(casterId):null;
-        return party!=null&&actor instanceof Hero&&party.contains((Hero)actor)?(Hero)actor:null;
+        if(party!=null&&casterId>0)for(Hero hero:party.heroes())
+            if(hero.id()==casterId)return hero;
+        return null;
     }
 
     public final Hero provenOwnerAt(int cell){

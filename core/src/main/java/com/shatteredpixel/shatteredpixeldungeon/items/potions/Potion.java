@@ -354,7 +354,10 @@ public class Potion extends Item {
     }
     public final boolean throwableCoopPotion(){
         return regularCoopPotion()||!anonymous&&(getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.BlizzardBrew.class
-                ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.InfernalBrew.class);
+                ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.InfernalBrew.class
+                ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.ShockingBrew.class
+                ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.CausticBrew.class
+                ||getClass()==AquaBrew.class);
     }
     // Only explicitly committed cooperative actions can supply blob provenance.
     protected static Hero coopEffectOwner;
@@ -440,6 +443,13 @@ public class Potion extends Item {
             Item detached=detach(owner.belongings.backpack);
             if(!(detached instanceof Potion))throw new IllegalStateException("Verified potion could not detach");
             curItem=detached;
+            java.util.LinkedHashMap<Char,Integer> pushOrigins=new java.util.LinkedHashMap<>();
+            if(detached instanceof AquaBrew)for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS9){
+                int pos=cell+offset;
+                if(!Dungeon.level.insideMap(pos))continue;
+                Char occupant=Actor.findChar(pos);
+                if(occupant!=null)pushOrigins.put(occupant,pos);
+            }
             if(victim==null)owner.spend(delay);
             ((Potion)detached).onThrow(cell);
             if(victim!=null){
@@ -454,8 +464,15 @@ public class Potion extends Item {
                 }
                 owner.spend(delay);
             }
+            int[] pushes=new int[pushOrigins.size()*3];int pushCount=0;
+            for(java.util.Map.Entry<Char,Integer> entry:pushOrigins.entrySet()){
+                Char displaced=entry.getKey();int before=entry.getValue();
+                if(displaced.pos!=before&&Dungeon.level.insideMap(displaced.pos)){
+                    pushes[pushCount++]=displaced.id();pushes[pushCount++]=before;pushes[pushCount++]=displaced.pos;
+                }
+            }
             com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()
-                    .recordWandTrace(owner,edges,0xFFC6D2E8);
+                    .recordWandTrace(owner,edges,0xFFC6D2E8,java.util.Arrays.copyOf(pushes,pushCount));
             owner.next();
             return true;
         }finally{

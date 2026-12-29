@@ -26,6 +26,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -46,7 +48,8 @@ public class Ooze extends Buff implements Buff.TotalDamage {
 	}
 
 	private float left;
-	private boolean acted = false; //whether the debuff has done any damage at all yet
+	private int provenCasterId;
+    private boolean acted = false; //whether the debuff has done any damage at all yet
 
 	private static final String LEFT	= "left";
 	private static final String ACTED   = "acted";
@@ -56,6 +59,7 @@ public class Ooze extends Buff implements Buff.TotalDamage {
 		super.storeInBundle( bundle );
 		bundle.put( LEFT, left );
 		bundle.put( ACTED, acted );
+        bundle.put("proven_caster_id",provenCasterId);
 	}
 	
 	@Override
@@ -63,6 +67,7 @@ public class Ooze extends Buff implements Buff.TotalDamage {
 		super.restoreFromBundle(bundle);
 		left = bundle.getFloat(LEFT);
 		acted = bundle.getBoolean(ACTED);
+        provenCasterId=bundle.getInt("proven_caster_id");
 	}
 	
 	@Override
@@ -85,14 +90,42 @@ public class Ooze extends Buff implements Buff.TotalDamage {
 		return Messages.get(this, "desc", dispTurns(left));
 	}
 	
-	public void set(float left){
-		this.left = BronzeWatch.adjustDuration(target, left);
-		acted = false;
-	}
+	public void set(float left){setFrom(left,null);}
+
+    /** set replaces the native duration rather than stacking a second dose. */
+    public void setFrom(float duration,Hero caster){
+        this.left=BronzeWatch.adjustDuration(target,duration);
+        acted=false;
+        CoopParty party=CoopParty.active();
+        provenCasterId=party!=null&&party.contains(caster)?caster.id():0;
+    }
+
+    public Hero provenOwner(){
+        CoopParty party=CoopParty.active();
+        if(party!=null&&provenCasterId>0)for(Hero hero:party.heroes())
+            if(hero.id()==provenCasterId)return hero;
+        return null;
+    }
+
+    private Hero talentOwner(){return CoopParty.active()==null?hero:provenOwner();}
+
+    private boolean protectedTeammate(){
+        CoopParty party=CoopParty.active();
+        return party!=null&&party.blocksFriendlyEffect(provenOwner(),target);
+    }
+
+    private void oozeDamage(int amount){
+        CoopParty party=CoopParty.active();Hero caster=provenOwner();
+        Char victim=target;
+        if(party!=null&&caster!=null)
+            party.combatStats().withActorEffect(caster,victim,this,()->victim.damage(amount,this,DamageTag.PHYSICAL,DamageTag.OOZE));
+        else victim.damage(amount,this,DamageTag.PHYSICAL,DamageTag.OOZE);
+    }
 
 	/** Restores a saved state without applying BronzeWatch a second time. */
 	void setUnadjusted(float duration, boolean acted) {
-		left = Math.max(duration, left);
+		if(duration>left)provenCasterId=0;
+        left = Math.max(duration, left);
 		this.acted = acted;
 	}
 
@@ -119,7 +152,8 @@ public class Ooze extends Buff implements Buff.TotalDamage {
 	@Override
 	public boolean act() {
 		if (target == null) return true;
-		boolean potentOoze = hero != null && hero.hasTalent(Talent.POTENT_OOZE);
+		Hero talentOwner=talentOwner();
+        boolean potentOoze = talentOwner != null && talentOwner.hasTalent(Talent.POTENT_OOZE);
 		//washing away happens before debuff effects if debuff has gotten to act
 		//史莱姆
 		if (acted && cleansingWater() && !potentOoze){
@@ -130,15 +164,17 @@ public class Ooze extends Buff implements Buff.TotalDamage {
 				return true;
 			}
 			if(potentOoze && acted && cleansingWater()){
-				left -=4 - 1*hero.pointsInTalent(Talent.POTENT_OOZE);
+				left -=4 - talentOwner.pointsInTalent(Talent.POTENT_OOZE);
 			}
 			acted = true;
-			if (Dungeon.scalingDepth() > 5) {
-				target.damage(1 + Dungeon.scalingDepth() / 5, this, DamageTag.PHYSICAL, DamageTag.OOZE);
+			if (protectedTeammate()){
+                // Existing doses age normally; disabling friendly fire suppresses their damage.
+            } else if (Dungeon.scalingDepth() > 5) {
+                oozeDamage(1 + Dungeon.scalingDepth() / 5);
 			} else if (Dungeon.scalingDepth() == 5){
-				target.damage(1, this, DamageTag.PHYSICAL, DamageTag.OOZE); //1 dmg per turn vs Goo
+				oozeDamage(1); //1 dmg per turn vs Goo
 			} else if (Random.Int(2) == 0) {
-				target.damage(1, this, DamageTag.PHYSICAL, DamageTag.OOZE); //0.5 dmg per turn in sewers
+				oozeDamage(1); //0.5 dmg per turn in sewers
 			}
 
 			if (!target.isAlive() && target == Dungeon.hero) {
@@ -166,19 +202,21 @@ public class Ooze extends Buff implements Buff.TotalDamage {
 	public Buff.DamageEvent[] totalDamage() {
 		int ticks = (int)Math.ceil(left / TICK);
 		if (cleansingWater()) {
-			if (hero == null || !hero.hasTalent(Talent.POTENT_OOZE)) ticks = Math.min(1, ticks);
-			else ticks = (int)Math.ceil(left / (TICK + 4 - hero.pointsInTalent(Talent.POTENT_OOZE)));
+			Hero talentOwner=talentOwner();
+            if (talentOwner == null || !talentOwner.hasTalent(Talent.POTENT_OOZE)) ticks = Math.min(1, ticks);
+            else ticks = (int)Math.ceil(left / (TICK + 4 - talentOwner.pointsInTalent(Talent.POTENT_OOZE)));
 		}
 		return Buff.repeatDamage(nextTurnDamage(), ticks);
 	}
 
 	@Override
 	public Buff.DamageEvent[] nextTurnDamage() {
-		if (target == null || !target.isAlive()) return new Buff.DamageEvent[0];
+		if (target == null || !target.isAlive()||protectedTeammate()) return new Buff.DamageEvent[0];
 		if (target instanceof Hero && ((Hero) target).subClass.is(HeroSubClass.DARKSLIME)) {
 			return new Buff.DamageEvent[0];
 		}
-		boolean potentOoze = hero != null && hero.hasTalent(Talent.POTENT_OOZE);
+		Hero talentOwner=talentOwner();
+        boolean potentOoze = talentOwner != null && talentOwner.hasTalent(Talent.POTENT_OOZE);
 		if (acted && cleansingWater() && !potentOoze) return new Buff.DamageEvent[0];
 
 		float expectedDamage;

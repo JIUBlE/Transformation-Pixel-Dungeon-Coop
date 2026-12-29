@@ -28,6 +28,8 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
@@ -49,7 +51,10 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
 
-public class Electricity extends Blob {
+public class Electricity extends OwnedFlame {
+    public static Electricity seedFromCast(int cell,int amount,Hero caster){
+        return seedOwned(cell,amount,Electricity.class,caster);
+    }
 	
 	{
 		//acts after mobs, to give them a chance to resist paralysis
@@ -63,25 +68,31 @@ public class Electricity extends Blob {
 		
 		water = Dungeon.level.water;
 		int cell;
+        CoopParty party=CoopParty.active();
 		
 		//spread first..
 		for (int i = area.left-1; i <= area.right; i++) {
 			for (int j = area.top-1; j <= area.bottom; j++) {
 				cell = i + j*Dungeon.level.width();
+                if(!Dungeon.level.insideMap(cell))continue;
 
 				if (cur[cell] > 0) {
-					spreadFromCell(cell, cur[cell]);
+					spreadFromCell(cell,cur[cell],casterAt(cell));
 				}
 			}
 		}
 		
 		//..then decrement/shock
+        int[] nextCasters=casters==null?null:new int[cur.length];
 		for (int i = area.left-1; i <= area.right; i++) {
 			for (int j = area.top-1; j <= area.bottom; j++) {
 				cell = i + j*Dungeon.level.width();
+                if(!Dungeon.level.insideMap(cell))continue;
 				if (cur[cell] > 0) {
 					int c = Dungeon.level.map[cell];
-					if(hero!=null && hero.hasTalent(Talent.LIGHT_CROP)){
+					Hero caster=owner(casterAt(cell));
+                    Hero cropOwner=party==null?hero:caster;
+                    if(cropOwner!=null && cropOwner.hasTalent(Talent.LIGHT_CROP)){
 						if(c==Terrain.GRASS){
 							Level.set( cell, Terrain.HIGH_GRASS);
 							GameScene.updateMap( cell );
@@ -94,12 +105,17 @@ public class Electricity extends Blob {
 						}
 					}
 					Char ch = Actor.findChar( cell );
-					if (ch != null && (!ch.isImmune(this.getClass()) && !(ch instanceof GoldBoss))) {
+					if (ch != null && (!ch.isImmune(this.getClass()) && !(ch instanceof GoldBoss))
+                            &&(party==null||!party.blocksFriendlyEffect(caster,ch))) {
+                        if(party!=null)party.noteFriendlyAction(caster,ch);
 						if (ch.buff(Paralysis.class) == null){
 							Buff.prolong( ch, Paralysis.class, cur[cell]);
 						}
 						if (cur[cell] % 2 == 1) {
-							ch.damage(Math.round(Random.Float(2 + Dungeon.scalingDepth() / 5f)), this, DamageTag.PHYSICAL, DamageTag.ELECTRIC);
+							int damage=Math.round(Random.Float(2 + Dungeon.scalingDepth() / 5f));
+                            if(party!=null&&caster!=null)
+                                party.combatStats().withActorEffect(caster,ch,this,()->ch.damage(damage,this,DamageTag.PHYSICAL,DamageTag.ELECTRIC));
+                            else ch.damage(damage,this,DamageTag.PHYSICAL,DamageTag.ELECTRIC);
 							if (!ch.isAlive() && ch == hero){
 								if (Dungeon.fail( this )) {
 									GLog.n( Messages.get(this, "ondeath") );
@@ -122,6 +138,7 @@ public class Electricity extends Blob {
 					}
 					
 					off[cell] = cur[cell] - 1;
+                    if(nextCasters!=null&&off[cell]>0)nextCasters[cell]=casterAt(cell);
 					volume += off[cell];
 				} else {
 					off[cell] = 0;
@@ -129,17 +146,23 @@ public class Electricity extends Blob {
 			}
 		}
 		
+        casters=nextCasters;
 	}
 	
-	private void spreadFromCell( int cell, int power ){
+	private void spreadFromCell(int cell,int power,int source){
 		if (cur[cell] == 0) {
 			area.union(cell % Dungeon.level.width(), cell / Dungeon.level.width());
 		}
-		cur[cell] = Math.max(cur[cell], power);
+		if(casters!=null&&cur[cell]<power){
+            // A stronger conductive wave replaces the stored strength.
+            // If an existing different source contributed, leave it unproven.
+            casters[cell]=cur[cell]==0||casterAt(cell)==source?source:0;
+        }
+        cur[cell] = Math.max(cur[cell], power);
 		
 		for (int c : PathFinder.NEIGHBOURS4){
-			if (water[cell + c] && cur[cell + c] < power){
-				spreadFromCell(cell + c, power);
+			if (Dungeon.level.insideMap(cell+c)&&water[cell+c]&&cur[cell+c]<power){
+                spreadFromCell(cell+c,power,casterAt(cell));
 			}
 		}
 	}

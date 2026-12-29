@@ -1215,8 +1215,12 @@ public final class CoopNativeScene extends PixelScene {
     public void beginWeaponAbility(int handle){
         beginZap(handle,"ENEMY");aimedKind=Kind.WEAPON_ABILITY;notice="选择视野内敌人施展武器技，取消键退出";
     }
-    public void beginPotion(int handle){
-        beginZap(handle,"GROUND");aimedKind=Kind.THROW_POTION;notice="选择敌人、空地或可见火墙；已辨识无害药水可灭火、洗去淤泥";
+    public void beginPotion(int handle){beginPotion(handle,false);}
+    public void beginPotion(int handle,boolean brew){
+        beginZap(handle,"GROUND");aimedKind=Kind.THROW_POTION;
+        boolean friendly=shown!=null&&shown.getBoolean("friendlyFire",false);
+        notice=brew?(friendly?"选择自己、敌人、队友或空地 · 注意范围效果":"选择自己、敌人或空地 · 友伤关闭")
+                :"选择敌人、空地或可见火墙；已辨识无害药水可灭火、洗去淤泥";
     }
     public void beginMissile(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_MISSILE;notice="点击可见敌人或空地投掷，取消键退出";

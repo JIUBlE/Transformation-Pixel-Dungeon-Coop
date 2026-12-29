@@ -3472,7 +3472,7 @@ public enum Talent {
 			}
 		}
 		if(hero.subClass.is(HeroSubClass.DARKSLIME) && Random.Int(10)<5){
-			Buff.affect(enemy,Ooze.class).set(20);
+			Buff.affect(enemy,Ooze.class).setFrom(20,hero);
 		}
 
 		if(hero.pointsInTalent(Talent.WATER_ATTACK)>0 && Dungeon.level.water[hero.pos]){
@@ -4044,7 +4044,7 @@ public enum Talent {
 			}
 		}
 		if(hero.subClass.is(HeroSubClass.DARKSLIME) && Random.Int(20)<3){
-			Buff.affect(enemy,Ooze.class).set(20);
+			Buff.affect(enemy,Ooze.class).setFrom(20,hero);
 		}
 		//史莱姆娘7.22
 		if (hero.subClass.is(HeroSubClass.WATERSLIME) && hero.buff(Talent.SlimeMucusCooldown.class) == null){

@@ -232,6 +232,13 @@ tasks.register('runCoopAdvancedAlchemyNetworkSmoke') {
                 args slot
                 systemProperty 'file.encoding', 'UTF-8'
             }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopChainsNetworkSmoke$MoreBrewNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding', 'UTF-8'
+            }
         }
     }
 }
@@ -668,6 +675,12 @@ tasks.register('runCoopCoreSmoke') {
                 brewDir.mkdirs()
                 run('CoopChainsSmoke$BrewSmoke',[slot,'write',brewDir.absolutePath])
                 run('CoopChainsSmoke$BrewSmoke',[slot,'read',brewDir.absolutePath])
+                ['shock','caustic','aqua'].each { mode ->
+                    def extraDir=new File(alchemyDir,mode)
+                    extraDir.mkdirs()
+                    run('CoopChainsSmoke$MoreBrewSmoke',[slot,mode,extraDir.absolutePath])
+                    if(mode!='aqua')run('CoopChainsSmoke$MoreBrewSmoke',[slot,mode+'-read',extraDir.absolutePath])
+                }
                 def toolkitDir=new File(alchemyDir,'toolkit')
                 toolkitDir.mkdirs()
                 run('CoopChainsSmoke$ToolkitSmoke',[slot,'write',toolkitDir.absolutePath])

@@ -645,6 +645,130 @@ public final class CoopChainsSmoke {
         }
     }
 
+    public static final class MoreBrewSmoke {
+        public static int fixture(CoopGeneratedRun r,int slot){
+            CoopTransitionSmoke.clearThreats(r);
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+            a.pos=c-3;b.pos=c+2;
+            for(Hero h:new Hero[]{a,b}){
+                AlchemySmoke.put(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.ShockingBrew(),1);
+                AlchemySmoke.put(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.CausticBrew(),2);
+                AlchemySmoke.put(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew(),3);
+            }
+            r.party.refreshVision();return c+1;
+        }
+        private static Rat rat(CoopGeneratedRun r,int pos,boolean fiery){
+            Rat enemy=new Rat();enemy.pos=pos;enemy.HT=enemy.HP=100;enemy.state=enemy.PASSIVE;
+            if(fiery)enemy.addProperties(Char.Property.FIERY);
+            r.floor.mobs.add(enemy);Actor.addDelayed(enemy,100f);r.party.refreshVision();return enemy;
+        }
+        private static void step(CoopGeneratedRun r){
+            Actor a=r.driver.due();
+            if(a instanceof Hero&&((Hero)a).paralysed==0&&r.driver.recovery(r.party.slotOf((Hero)a))==null)
+                CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)a),Kind.WAIT,-1);
+            CoopTransitionSmoke.advance(r);
+        }
+        private static void tickTo(CoopGeneratedRun r,java.util.function.BooleanSupplier done,String why){
+            for(int i=0;i<600&&!done.getAsBoolean();i++)step(r);
+            check(done.getAsBoolean(),why);
+        }
+        private static void votes(CoopGeneratedRun r,int slot){
+            FriendlyFireSmoke.vote(r,slot,Kind.FRIENDLY_FIRE_ON);
+            FriendlyFireSmoke.vote(r,1-slot,Kind.FRIENDLY_FIRE_ON);
+        }
+        private static void connect(CoopGeneratedRun r){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+        }
+        private static void throwBrew(CoopGeneratedRun r,Hero h,Class<? extends com.shatteredpixel.shatteredpixeldungeon.items.Item> cls,int cell,boolean valid){
+            com.shatteredpixel.shatteredpixeldungeon.items.Item i=BrewSmoke.find(h,cls);
+            CoopEquipmentSmoke.act(r,h,Kind.THROW_POTION,handle(r,h,i),cell,valid);
+        }
+        private static boolean push(CoopWorldJournal.Frame f,int id,int from,int to){
+            int[] d=f.event.displacements();
+            for(int i=0;i+2<d.length;i+=3)if(d[i]==id&&d[i+1]==from&&d[i+2]==to)return true;
+            return false;
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-more-brews-"),"0.3.2fix1",1006);
+            Class<? extends com.shatteredpixel.shatteredpixeldungeon.items.Item> shock=com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.ShockingBrew.class,
+                    caustic=com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.CausticBrew.class,
+                    aqua=com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew.class;
+            if(mode.endsWith("-read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];connect(r);
+                    if(mode.startsWith("shock")){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity e=
+                                (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity.class);
+                        check(e!=null&&e.provenOwnerAt(b.pos)==a&&!r.party.friendlyFire(),"restored electric owner");
+                        int hp=b.HP;votes(r,slot);
+                        tickTo(r,()->b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class)!=null,"native consented electrical paralysis");
+                        tickTo(r,()->b.HP<hp,"native consented electric damage");
+                    }else{
+                        com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze ooze=b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze.class);
+                        check(ooze!=null&&ooze.provenOwner()==a&&ooze.nextTurnDamage().length==0&&!r.party.friendlyFire(),"restored owner and opt-out prediction");
+                        int hp=b.HP;float start=Actor.absoluteTime();
+                        tickTo(r,()->Actor.absoluteTime()>=start+2,"advance restored ooze");
+                        check(b.HP==hp,"restored friendly ooze deals no damage");
+                    }
+                    System.out.println("PASS restored native "+mode+" seat="+slot);
+                }return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                int c=fixture(r,slot),w=r.floor.width();
+                Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                if(mode.equals("shock")){
+                    Rat enemy=rat(r,c+w,false);
+                    int water1=c-3+w,water2=c-4+w;
+                    Level.set(water1,Terrain.WATER);Level.set(water2,Terrain.WATER);r.party.refreshVision();
+                    int hp=b.HP,enemyHP=enemy.HP;
+                    throwBrew(r,a,shock,b.pos,false);throwBrew(r,a,shock,c,true);
+                    check(count(a,shock)==0&&count(b,shock)==1,"native electric bottle use");
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity e=
+                            (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity.class);
+                    check(e!=null&&e.provenOwnerAt(b.pos)==a,"electric owner at seed");
+                    tickTo(r,()->e.provenOwnerAt(water2)==a,"actual conducted wave reaches unseeded water");
+                    tickTo(r,()->enemy.HP<enemyHP,"actual hostile electrical damage");
+                    check(b.HP==hp&&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class)==null
+                            &&r.party.combatStats().run(slot).dealt>0&&r.party.combatStats().run(1-slot).dealt==0,"safe party, owner electrical output");
+                    enemy.destroyWithoutRewards();r.party.refreshVision();
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+                }else if(mode.equals("caustic")){
+                    Rat enemy=rat(r,c+w,false);int hp=enemy.HP;
+                    throwBrew(r,a,caustic,b.pos,false);throwBrew(r,a,caustic,c,true);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze ooze=enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze.class);
+                    check(ooze!=null&&ooze.provenOwner()==a&&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze.class)==null
+                            &&count(a,caustic)==1&&count(b,caustic)==2,"native Ooze applies only to allowed target");
+                    tickTo(r,()->enemy.HP<hp,"native ooze damage");
+                    check(r.party.combatStats().run(slot).dealt>0&&r.party.combatStats().run(1-slot).dealt==0,"correct Ooze combat attribution");
+                    votes(r,slot);throwBrew(r,a,caustic,b.pos,true);
+                    ooze=b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze.class);
+                    check(ooze!=null&&ooze.provenOwner()==a&&ooze.nextTurnDamage().length>0,"native friendly ooze with consent");
+                    FriendlyFireSmoke.vote(r,1-slot,Kind.FRIENDLY_FIRE_OFF);
+                    final int safeHP=b.HP;float start=Actor.absoluteTime();
+                    tickTo(r,()->Actor.absoluteTime()>=start+2,"tick opted-out Ooze");
+                    check(b.HP==safeHP&&ooze.nextTurnDamage().length==0,"immediate opt-out suppresses ongoing damage");
+                    enemy.destroyWithoutRewards();r.party.refreshVision();
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+                }else{
+                    Rat enemy=rat(r,c-w,true);int hp=enemy.HP,mate=b.pos,enemyFrom=enemy.pos;
+                    Buff.affect(b,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning.class).reignite(b);
+                    throwBrew(r,a,aqua,mate,false);throwBrew(r,a,aqua,c,true);
+                    check(r.floor.water[c]&&r.floor.water[mate]&&b.pos==mate&&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning.class)==null
+                            &&enemy.HP<hp&&enemy.pos!=enemyFrom&&count(a,aqua)==2&&count(b,aqua)==3,"native flood, safe ally, hostile water damage and push");
+                    check(push(r.driver.journal().snapshot(slot),enemy.id(),enemyFrom,enemy.pos)
+                            &&r.party.combatStats().run(slot).dealt>0,"native push receipt and owner damage");
+                    votes(r,slot);throwBrew(r,a,aqua,mate,true);
+                    check(b.pos!=mate&&push(r.driver.journal().snapshot(slot),b.id(),mate,b.pos)
+                            &&push(r.driver.journal().snapshot(1-slot),b.id(),mate,b.pos)&&count(a,aqua)==1,"consented teammate displacement in both frames");
+                }
+                System.out.println("PASS actual native "+mode+" owner and effects seat="+slot);
+            }
+        }
+    }
+
     public static final class ToolkitSmoke {
         public static void fixture(CoopGeneratedRun r,int slot){
             int station=AlchemySmoke.fixture(r,slot);

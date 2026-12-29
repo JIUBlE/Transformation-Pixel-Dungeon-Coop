@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
@@ -53,14 +54,16 @@ public class CausticBrew extends Brew {
 			Sample.INSTANCE.play( Assets.Sounds.SHATTER );
 		}
 		
-		PathFinder.buildDistanceMap( cell, BArray.not( Dungeon.level.solid, null ), 3 );
+		CoopParty party=CoopParty.active();
+        PathFinder.buildDistanceMap( cell, BArray.not( Dungeon.level.solid, null ), 3 );
 		for (int i = 0; i < PathFinder.distance.length; i++) {
 			if (PathFinder.distance[i] < Integer.MAX_VALUE) {
-				Splash.at( i, 0x000000, 5);
+				if(party==null)Splash.at( i, 0x000000, 5);
 				Char ch = Actor.findChar(i);
 				
-				if (ch != null){
-					Buff.affect(ch, Ooze.class).set( Ooze.DURATION );
+				if (ch != null&&(party==null||!party.blocksFriendlyEffect(coopEffectOwner,ch))){
+                    if(party!=null)party.noteFriendlyAction(coopEffectOwner,ch);
+                    Buff.affect(ch,Ooze.class).setFrom(Ooze.DURATION,coopEffectOwner);
 				}
 			}
 		}

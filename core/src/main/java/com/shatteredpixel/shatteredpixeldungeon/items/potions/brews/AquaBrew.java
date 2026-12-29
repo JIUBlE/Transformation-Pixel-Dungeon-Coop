@@ -39,6 +39,7 @@ public class AquaBrew extends Brew {
 		GeyserTrap geyser = new GeyserTrap();
 		geyser.pos = cell;
 		geyser.source = this;
+        geyser.coopCaster=coopEffectOwner;
 
 		int userPos = curUser == null ? cell : curUser.pos;
 		if (userPos != cell){

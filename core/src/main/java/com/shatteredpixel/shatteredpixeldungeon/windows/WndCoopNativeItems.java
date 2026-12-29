@@ -215,8 +215,12 @@ public final class WndCoopNativeItems extends Window {
             }));
         }
         if(item.getBoolean("throwPotionAllowed",item.getBoolean("drinkAllowed"))){
-            labels.add("投掷药水");actions.add(()->scene.addToFront(new WndOptions("投掷药水","药水可能被浪费，火焰及气体也可能伤及队友。已辨识的无害药水可用来给自己或队友灭火、洗去淤泥。确认瞄准？","瞄准","取消"){
-                @Override protected void onSelect(int i){if(i==0){scene.beginPotion(id);WndCoopNativeItems.this.hide();}}
+            boolean brew=!item.getBoolean("drinkAllowed");
+            String label=brew?"投掷药剂":"投掷药水";
+            String warning=brew?"范围效果可能持续或改变地形。注意环境危险和当前友伤设置。确认瞄准？"
+                    :"药水可能被浪费，火焰及气体也可能伤及队友。已辨识的无害药水可用来给自己或队友灭火、洗去淤泥。确认瞄准？";
+            labels.add(label);actions.add(()->scene.addToFront(new WndOptions(label,warning,"瞄准","取消"){
+                @Override protected void onSelect(int i){if(i==0){scene.beginPotion(id,brew);WndCoopNativeItems.this.hide();}}
             }));
         }
         int tomeMask=item.getInt("tomeSpellMask",0);

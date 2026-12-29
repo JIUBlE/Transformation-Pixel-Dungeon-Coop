@@ -519,6 +519,79 @@ public final class CoopChainsNetworkSmoke {
         }
     }
 
+    public static final class MoreBrewNetworkSmoke {
+        private static JsonValue item(Remote r,String type){return AlchemyNetworkSmoke.find(r,type);}
+        private static boolean buff(Remote r,int slot,String name){
+            for(JsonValue b:player(r.f(),slot).get("buffs"))if(name.equalsIgnoreCase(b.asString()))return true;
+            return false;
+        }
+        private static void reject(Remote a,Remote b,Remote d,Kind kind,int handle,int cell)throws Exception{
+            long seq=d.client.submit(kind,handle,cell);check(seq>=0,"submitted invalid attempt");
+            await(()->d.rejected(seq),a,b);
+        }
+        private static void setting(Remote a,Remote b,Remote d,Remote o,int slot,boolean on)throws Exception{
+            long seq=d.client.submit(on?Kind.FRIENDLY_FIRE_ON:Kind.FRIENDLY_FIRE_OFF,-1,0);
+            if(on){
+                await(()->d.ack(seq,true)&&FriendlyFireNetworkSmoke.setting(d,false,slot)&&FriendlyFireNetworkSmoke.setting(o,false,slot),a,b);
+                long second=o.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                await(()->o.ack(second,true)&&FriendlyFireNetworkSmoke.setting(a,true,-1)&&FriendlyFireNetworkSmoke.setting(b,true,-1)&&stable(a,b),a,b);
+            }else await(()->d.ack(seq,true)&&FriendlyFireNetworkSmoke.setting(a,false,-1)&&FriendlyFireNetworkSmoke.setting(b,false,-1)&&stable(a,b),a,b);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-more-brew-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        CoopChainsSmoke.MoreBrewSmoke.fixture(run,slot);server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"more-brew-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;
+                due(a,b,slot);
+                int c=player(d.f(),slot).getInt("cell")+4,mate=player(d.f(),1-slot).getInt("cell");
+                for(String type:new String[]{"ShockingBrew","CausticBrew","AquaBrew"}){
+                    JsonValue i=item(d,type);check(i!=null&&i.getBoolean("throwPotionAllowed")&&!i.getBoolean("drinkAllowed"),"native throw-only "+type);
+                }
+                int caustic=item(d,"CausticBrew").getInt("handle"),aqua=item(d,"AquaBrew").getInt("handle");
+                reject(a,b,d,Kind.DRINK_POTION,caustic,0);
+                reject(a,b,d,Kind.THROW_POTION,item(o,"AquaBrew").getInt("handle"),c);
+                reject(a,b,d,Kind.THROW_POTION,caustic,mate);
+                BeaconNetworkSmoke.action(a,b,slot,Kind.THROW_POTION,caustic,c);
+                check(!buff(d,1-slot,"Ooze")&&!buff(o,1-slot,"Ooze")&&item(d,"CausticBrew").getInt("quantity")==1
+                        &&item(o,"CausticBrew").getInt("quantity")==2,"default protected and exact split");
+                BeaconNetworkSmoke.action(a,b,slot,Kind.THROW_POTION,aqua,c);
+                check(d.f().get("terrain").getInt(c)==Terrain.WATER&&o.f().get("terrain").getInt(c)==Terrain.WATER
+                        &&player(o.f(),1-slot).getInt("cell")==mate&&item(d,"AquaBrew").getInt("quantity")==2,"shared flooded map, no forced mate movement");
+                setting(a,b,d,o,slot,true);
+                JsonValue event=BeaconNetworkSmoke.action(a,b,slot,Kind.THROW_POTION,item(d,"AquaBrew").getInt("handle"),mate);
+                int moved=player(o.f(),1-slot).getInt("cell");
+                check(moved!=mate&&player(d.f(),1-slot).getInt("cell")==moved&&event.get("displacements").size==3
+                        &&event.get("displacements").getInt(1)==mate&&event.get("displacements").getInt(2)==moved,"authoritative ally displacement receipt");
+                setting(a,b,d,o,slot,false);
+                BeaconNetworkSmoke.action(a,b,slot,Kind.THROW_POTION,item(d,"ShockingBrew").getInt("handle"),c);
+                check(item(d,"ShockingBrew")==null&&item(o,"ShockingBrew")!=null
+                        &&BrewNetworkSmoke.hazard(d,c,1048576)&&BrewNetworkSmoke.hazard(o,c,1048576),"native electric hazard projection");
+                o.close();await(()->d.f().getBoolean("paused"),d);
+                try(Remote back=new Remote(server.port(),1-slot,slot==0?t1:t0)){
+                    await(()->stable(d,back),d,back);
+                    check(player(back.f(),1-slot).getInt("cell")==moved&&item(back,"ShockingBrew")!=null
+                            &&BrewNetworkSmoke.hazard(back,c,1048576)&&!back.f().getBoolean("friendlyFire"),"reconnect preserves actual positions, item and hazard");
+                }
+                System.out.println("PASS actual dual-client shock/caustic/aqua permissions, shared terrain, displacement receipt and reconnect seat="+slot);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
     public static final class ToolkitNetworkSmoke {
         private static JsonValue item(Remote r,String type){return AlchemyNetworkSmoke.find(r,type);}
         private static JsonValue kit(Remote r){return item(r,"AlchemistsToolkit");}
