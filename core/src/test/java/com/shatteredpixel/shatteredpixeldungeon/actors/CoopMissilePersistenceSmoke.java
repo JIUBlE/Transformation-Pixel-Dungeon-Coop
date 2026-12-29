@@ -97,9 +97,12 @@ public final class CoopMissilePersistenceSmoke {
                     ThrowingKnife knife=h.belongings.getItem(ThrowingKnife.class);
                     int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
                     CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,other,c-w);
-                    Rat rat=CoopWandAreaSmoke.rat(r,c+1,500,500);
+                    // As for the special-ammunition fixture above, verify persistence using
+                    // an exact one-hit, zero-evasion native target; no extra unit may be consumed by misses.
+                    Rat rat=CoopWandAreaSmoke.rat(r,c+1,500,500);rat.defenseSkill=0;
                     CoopMissileSmoke.fire(r,h,knife,c+w,true);
-                    for(int i=0;i<2&&rat.HP==500;i++)CoopMissileSmoke.fire(r,h,knife,rat.pos,true);
+                    Buff.affect(h,LuckyCoin.LuckyStrikeTracker.class,10);
+                    CoopMissileSmoke.fire(r,h,knife,rat.pos,true);
                     PinCushion pin=rat.buff(PinCushion.class);
                     check(pin!=null&&knife.quantity()>0&&pin.getStuckItems().size()==1&&r.driver.recovery(1).kind==Kind.THROW_MISSILE,"native embedded and grounded ammunition and running recovery");
                     Bundle root=r.checkpoint(),v=new Bundle();
