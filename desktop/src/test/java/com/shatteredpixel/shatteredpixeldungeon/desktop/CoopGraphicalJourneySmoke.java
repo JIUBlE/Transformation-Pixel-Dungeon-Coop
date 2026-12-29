@@ -10,6 +10,10 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeItems;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
+import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
+import com.watabou.noosa.Gizmo;
 import com.watabou.noosa.Game;
 import com.watabou.utils.FileUtils;
 import java.io.File;
@@ -276,7 +280,7 @@ public final class CoopGraphicalJourneySmoke {
             boolean complete=false,arrived=false,bossSeen=false,bossDefeated=false;
             Set<Integer> rejectedEquipment=new HashSet<>();
             Set<Long> rejected=new HashSet<>();
-            Set<Integer> refusedLoot=new HashSet<>(),refusedWand=new HashSet<>();
+            Set<Integer> refusedLoot=new HashSet<>(),refusedWand=new HashSet<>(),refusedReads=new HashSet<>();
             @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
             void mark(String name,String value)throws Exception{marker(root,name+"-"+slot,value);}
             boolean both(String name){return CoopGraphicalSeatSmoke.both(root,name);}
@@ -394,7 +398,9 @@ public final class CoopGraphicalJourneySmoke {
                     if(heap!=null&&f.getLong("revision")==issuedRevision)refusedLoot.add(attemptFrom);
                     else loots++;
                 }else if("zap".equals(lastAttempt)&&f.getLong("revision")==issuedRevision)refusedWand.add(attemptTarget);
-                else if("equip".equals(lastAttempt)&&f.getLong("revision")==issuedRevision)rejectedEquipment.add(attemptTarget);
+                else if("unknown-read".equals(lastAttempt)){
+                    for(JsonValue item:f.get("inventory"))if(item.getInt("handle")==attemptTarget&&item.getBoolean("unknownScrollAllowed",false))refusedReads.add(attemptTarget);
+                }else if("equip".equals(lastAttempt)&&f.getLong("revision")==issuedRevision)rejectedEquipment.add(attemptTarget);
                 else if("attack".equals(lastAttempt)&&f.getLong("revision")>issuedRevision)attacks++;
                 lastAttempt="";
             }
@@ -406,6 +412,62 @@ public final class CoopGraphicalJourneySmoke {
                 WndOptions menu=window(s,WndOptions.class);
                 check(menu.agentMinSelectOption(1),"actual co-op stair confirmation, including occupied teammate stair");
                 System.out.println("seat "+slot+" voted native stair "+stair+" positions "+cells(f)+" dealt "+damage(f));
+            }
+            boolean chooseOption(WndOptions menu,String label){
+                Button[] options=menu.agentMinCliOptionButtons();
+                for(int i=0;i<options.length;i++)if(label.equals(options[i].agentMinControlText()))return menu.agentMinSelectOption(i);
+                return false;
+            }
+            boolean readUnknown(CoopNativeScene s,JsonValue f)throws Exception{
+                int index=0;
+                for(JsonValue item:f.get("inventory")){
+                    int handle=item.getInt("handle");
+                    if(item.getBoolean("unknownScrollAllowed",false)&&!refusedReads.contains(handle)){
+                        attempt(s,f,"unknown-read",handle);
+                        gesture(button(s,"背包"),"onClick");
+                        for(int page=0;page<index/4;page++)gesture(button(window(s,WndCoopNativeItems.class),"下一页"),"onClick");
+                        WndCoopNativeItems inventory=window(s,WndCoopNativeItems.class);
+                        int left=index%4;RedButton row=null;
+                        for(Gizmo g:inventory.members)if(g instanceof RedButton&&"操作".equals(((RedButton)g).text())&&left--==0){row=(RedButton)g;break;}
+                        check(row!=null,"actual unknown scroll inventory row");
+                        gesture(row,"onClick");
+                        check(chooseOption(window(s,WndOptions.class),"阅读未知卷轴"),"actual generic unidentified read button");
+                        if(pending.getLong(s)<0){lastAttempt="";refusedReads.add(handle);inventory.hide();}
+                        return true;
+                    }
+                    index++;
+                }
+                return false;
+            }
+            void resolveUnknown(CoopNativeScene s,JsonValue f)throws Exception{
+                String kind=f.getString("pendingScrollType");
+                String allowed="ScrollOfUpgrade".equals(kind)?"upgradeTargetAllowed":
+                        "ScrollOfIdentify".equals(kind)?"identifyTargetAllowed":
+                        "ScrollOfRemoveCurse".equals(kind)?"removeCurseTargetAllowed":"transmutationTargetAllowed";
+                int ordinal=0,best=-1,bestScore=Integer.MIN_VALUE,bestHandle=-1;
+                for(JsonValue item:f.get("inventory"))if(item.getBoolean(allowed,false)){
+                    int score=-1000;
+                    if("ScrollOfUpgrade".equals(kind))score=(item.getInt("equippedSlot")==1?200:item.getInt("equippedSlot")==3?150:0)+item.getInt("equipmentTier",0);
+                    else if("ScrollOfIdentify".equals(kind))score=(item.getBoolean("drinkAllowed")?100:0)+item.getInt("quantity");
+                    else if("ScrollOfRemoveCurse".equals(kind))score=item.getBoolean("cursed")?100:-1000;
+                    else if(!item.getBoolean("equipped")&&!item.getBoolean("eatAllowed",false))score=0;
+                    if(score>bestScore){bestScore=score;best=ordinal;bestHandle=item.getInt("handle");}
+                    ordinal++;
+                }
+                // Reopen from the shipping backpack button; the page and all
+                // choices come exclusively from the recipient's visible projection.
+                gesture(button(s,"背包"),"onClick");
+                if(best<0){
+                    check(chooseOption(window(s,WndOptions.class),"放弃阅读"),"actual cancel-selector menu");
+                    attempt(s,f,"unknown-cancel",-1);
+                    check(chooseOption(window(s,WndOptions.class),"确认放弃"),"actual cancel confirmation");
+                }else{
+                    for(int page=0;page<best/3;page++)check(chooseOption(window(s,WndOptions.class),"下一页"),"actual next target page");
+                    attempt(s,f,"unknown-resolve",bestHandle);
+                    check(window(s,WndOptions.class).agentMinSelectOption(best%3),"actual private target choice");
+                    System.out.println("seat "+slot+" selected native "+kind+" through real menu, target page "+(best/3+1));
+                }
+                check(pending.getLong(s)>=0,"pending scroll UI submitted an action");
             }
             boolean readKnown(CoopNativeScene s,JsonValue f,String type)throws Exception{
                 for(JsonValue i:f.get("inventory")){
@@ -455,7 +517,7 @@ public final class CoopGraphicalJourneySmoke {
                     else if(bossSeen)bossDefeated=true;
                 }
                 boolean bossGate=floorDepth!=5||(bossDefeated&&f.getInt("ashCredits")>=1);
-                if(bossGate&&exit>=0&&damage(f)>floorStartDamage&&"EXPLORATION".equals(f.getString("mode"))
+                if(f.getInt("pendingScrollToken",0)==0&&bossGate&&exit>=0&&damage(f)>floorStartDamage&&"EXPLORATION".equals(f.getString("mode"))
                         &&("ACTIVE".equals(me.getString("life"))&&"ACTIVE".equals(mate.getString("life")))
                         &&(pos==exit||other==exit)&&dist(pos,exit,w)<=1&&dist(other,exit,w)<=1){
                     vote(s,f,exit);return;
@@ -463,6 +525,7 @@ public final class CoopGraphicalJourneySmoke {
                 if(!actReady(s,f))return;
                 check(!"LOST".equals(me.getString("life"))&&!"LOST".equals(mate.getString("life")),"journey lost hero");
                 if(!"ACTIVE".equals(me.getString("life")))return;
+                if(f.getInt("pendingScrollToken",0)>0){resolveUnknown(s,f);return;}
                 boolean healing=false;for(JsonValue buff:me.get("buffs"))if("Healing".equals(buff.asString()))healing=true;
                 if(!healing&&me.getInt("hp")*4<me.getInt("maxHp")*3){
                     for(JsonValue i:f.get("inventory"))if(i.getBoolean("drinkAllowed")&&"PotionOfHealing".equals(i.getString("knownType",""))){
@@ -620,6 +683,9 @@ public final class CoopGraphicalJourneySmoke {
                         }
                     }
                 }
+                if(destination>=6&&"EXPLORATION".equals(f.getString("mode"))&&dist(pos,other,w)<=1
+                        &&me.getInt("hp")*4>=me.getInt("maxHp")*3&&mate.getInt("hp")*4>=mate.getInt("maxHp")*3
+                        &&!route.unsafe[pos]&&!route.unsafe[other]&&!burning&&!ooze&&readUnknown(s,f))return;
                 if(destination>=6&&me.getInt("hp")*2<me.getInt("maxHp")&&me.getInt("hunger",0)<230&&food(f)>0
                         &&"EXPLORATION".equals(f.getString("mode"))&&dist(pos,other,w)<=1&&!route.unsafe[pos]){
                     waitTurn(s,f);return;
@@ -738,7 +804,7 @@ public final class CoopGraphicalJourneySmoke {
                 current=target=attemptFrom=attemptTarget=leaderLast=arrivedMove=-1;leaderStill=0;
                 searches=searchDisclosures=hazardWaits=0;searchRecoveryObserved=false;
                 lastAttempt="";priorSequence=-1;priorInventory="";arrived=false;arrival=null;
-                rejected.clear();refusedLoot.clear();refusedWand.clear();
+                rejected.clear();refusedLoot.clear();refusedWand.clear();refusedReads.clear();
                 repeatedEdges.clear();loopRejected.clear();loopResets=noSubmitStreak=0;
                 disclosedCount=progressLoot=progressContainers=-1;progressDamage=-1;
             }

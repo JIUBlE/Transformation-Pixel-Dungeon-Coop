@@ -47,6 +47,7 @@ public final class CoopNativeScene extends PixelScene {
     private int left,top,cols,rows,originX,originY,goal=-1;
     private long pending=-1;
     private int lastReadToken;
+    private WndOptions readSelectionWindow;
     private Kind pendingKind;
     private boolean disconnected;
     private String notice="";
@@ -193,7 +194,7 @@ public final class CoopNativeScene extends PixelScene {
                     }break;
                 case "action_rejected":
                     if(p.getLong("sequence")==pending){pending=-1;goal=-1;notice="行动不满足条件";}break;
-                case "transport_error": disconnected=true;pending=-1;goal=-1;notice="连接中断，请重连";break;
+                case "transport_error": closePendingReadWindow();disconnected=true;pending=-1;goal=-1;notice="连接中断，请重连";break;
                 case "status": notice="PARTY_VICTORY".equals(p.getString("code",""))?"共同通关，权威结算已确认":"服务端状态："+p.getString("code","未知");break;
                 default:break;
             }
@@ -202,7 +203,7 @@ public final class CoopNativeScene extends PixelScene {
         if(shown!=null){
             int readToken=shown.getInt("pendingScrollToken",0);
             if(readToken!=lastReadToken){
-                lastReadToken=readToken;
+                lastReadToken=readToken;closePendingReadWindow();
                 if(readToken>0){goal=-1;zapHandle=-1;pendingReadMenu();}
             }
         }
@@ -671,33 +672,72 @@ public final class CoopNativeScene extends PixelScene {
             @Override protected void onSelect(int i){if(i==0)send(Kind.FINISH_RUN,-1,0);else if(i==1)send(Kind.CANCEL,-1,0);}
         });
     }
-    private void pendingReadMenu(){
-        if(shown==null)return;
+    private boolean currentPendingRead(String stream,long generation,int token){
+        return shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")
+                &&shown.getInt("pendingScrollToken",0)==token&&!disconnected;
+    }
+    private void closePendingReadWindow(){
+        if(readSelectionWindow!=null&&readSelectionWindow.parent!=null)readSelectionWindow.hide();
+        readSelectionWindow=null;
+    }
+    private void pendingReadMenu(){pendingReadMenu(0);}
+    private void pendingReadMenu(int requestedPage){
+        if(shown==null||disconnected)return;
         final int token=shown.getInt("pendingScrollToken",0);
         final String stream=shown.getString("stream");final long gen=shown.getLong("floorGeneration");
         if(token<=0)return;
+        closePendingReadWindow();
         String kind=shown.getString("pendingScrollType","");
-        String allowed="ScrollOfUpgrade".equals(kind)?"upgradeTargetAllowed":
+        final String allowed="ScrollOfUpgrade".equals(kind)?"upgradeTargetAllowed":
                 "ScrollOfIdentify".equals(kind)?"identifyTargetAllowed":
                 "ScrollOfRemoveCurse".equals(kind)?"removeCurseTargetAllowed":"transmutationTargetAllowed";
+        java.util.ArrayList<JsonValue> targets=new java.util.ArrayList<>();
+        for(JsonValue item:shown.get("inventory"))if(item.getBoolean(allowed,false))targets.add(item);
+        // The original option window is bounded even with a fully expanded bag.
+        final int pageSize=3,pages=Math.max(1,(targets.size()+pageSize-1)/pageSize),page=Math.max(0,Math.min(requestedPage,pages-1));
         java.util.ArrayList<String> names=new java.util.ArrayList<>();
         java.util.ArrayList<Integer> handles=new java.util.ArrayList<>();
-        for(JsonValue item:shown.get("inventory"))if(item.getBoolean(allowed,false)){
-            names.add(item.getString("displayName"));handles.add(item.getInt("handle"));
+        for(int i=page*pageSize;i<Math.min(targets.size(),(page+1)*pageSize);i++){
+            JsonValue item=targets.get(i);
+            String label=item.getString("displayName")+" ×"+item.getInt("quantity");
+            if(item.getBoolean("equipped"))label+=" [装备]";
+            names.add(label);handles.add(item.getInt("handle"));
         }
-        names.add("放弃阅读");names.add("稍后选择");
-        addToFront(new WndOptions(shown.getString("pendingScrollName","卷轴"),"卷轴已消耗，请选择自己的目标物品。",names){
+        final int prevIndex=page>0?names.size():-1;
+        if(prevIndex>=0)names.add("上一页");
+        final int nextIndex=page+1<pages?names.size():-1;
+        if(nextIndex>=0)names.add("下一页");
+        final int cancelIndex=names.size();names.add("放弃阅读");names.add("稍后选择");
+        readSelectionWindow=new WndOptions(shown.getString("pendingScrollName","卷轴"),
+                (targets.isEmpty()?"没有适用目标，可放弃阅读。":"卷轴已消耗，请选择自己的目标物品。")+" "+(page+1)+"/"+pages,names){
+            @Override protected boolean optionCurrent(int index){return currentPendingRead(stream,gen,token);}
+            @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token))hide();}
             @Override protected void onSelect(int index){
-                if(shown==null||!stream.equals(shown.getString("stream"))||gen!=shown.getLong("floorGeneration")||shown.getInt("pendingScrollToken",0)!=token)return;
-                if(index<handles.size())send(Kind.RESOLVE_PENDING_SCROLL,handles.get(index),token);
-                else if(index==handles.size())CoopNativeScene.this.addToFront(new WndOptions("放弃阅读","卷轴已经被阅读，放弃仍消耗一次阅读时间。","确认放弃","返回选择"){
-                    @Override protected void onSelect(int choice){
-                        if(shown==null||!stream.equals(shown.getString("stream"))||gen!=shown.getLong("floorGeneration")||shown.getInt("pendingScrollToken",0)!=token)return;
-                        if(choice==0)send(Kind.CANCEL_PENDING_SCROLL,-1,token);else pendingReadMenu();
+                if(!currentPendingRead(stream,gen,token))return;
+                if(index<handles.size()){
+                    int handle=handles.get(index);
+                    for(JsonValue item:shown.get("inventory"))if(item.getInt("handle")==handle&&item.getBoolean(allowed,false)){
+                        if(!send(Kind.RESOLVE_PENDING_SCROLL,handle,token))pendingReadMenu(page);
+                        return;
                     }
-                });
+                    pendingReadMenu(page);
+                }else if(index==prevIndex)pendingReadMenu(page-1);
+                else if(index==nextIndex)pendingReadMenu(page+1);
+                else if(index==cancelIndex){
+                    readSelectionWindow=new WndOptions("放弃阅读","卷轴已经被阅读，放弃仍消耗一次阅读时间。","确认放弃","返回选择"){
+                        @Override protected boolean optionCurrent(int choice){return currentPendingRead(stream,gen,token);}
+                        @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token))hide();}
+                        @Override protected void onSelect(int choice){
+                            if(!currentPendingRead(stream,gen,token))return;
+                            if(choice==0){if(!send(Kind.CANCEL_PENDING_SCROLL,-1,token))pendingReadMenu(page);}
+                            else pendingReadMenu(page);
+                        }
+                    };
+                    CoopNativeScene.this.addToFront(readSelectionWindow);
+                }
             }
-        });
+        };
+        addToFront(readSelectionWindow);
     }
     private void itemMenu(String field){
         if(shown==null)return;
