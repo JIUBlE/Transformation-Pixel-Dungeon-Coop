@@ -294,6 +294,8 @@ public final class CoopWorldJournal {
         public final String pendingScrollType,pendingScrollName;
         public final int selfStrength,selfExp,selfMaxExp;
         public final List<Integer> selfBuffIcons;
+        public final List<com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.Row> selfBuffDetails;
+        public final boolean selfBuffDetailsTruncated;
         public final long revision, inputEpoch, floorGeneration;
         public final int firstTransitionVote, secondTransitionVote;
         public final int slot, width, height, depth, branch, dueSlot;
@@ -375,13 +377,10 @@ public final class CoopWorldJournal {
             pendingScrollType=pendingRead==null?null:pendingRead.getClass().getSimpleName();
             pendingScrollName=pendingRead==null?null:pendingRead.name();
             selfStrength=owner.STR();selfExp=owner.exp;selfMaxExp=owner.maxExp();
-            // Project native buff icon IDs from THIS hero, not Dungeon.hero.
-            java.util.TreeSet<Integer> icons=new java.util.TreeSet<>();
-            for(Buff buff:owner.buffs()){
-                int icon=buff.icon();
-                if(icon>=0&&icon<256&&icon!=com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.NONE)icons.add(icon);
-            }
-            selfBuffIcons=Collections.unmodifiableList(new ArrayList<>(icons));
+            // Snapshot only the authenticated owner's actual visible Buffs.
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails detail=
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.capture(owner);
+            selfBuffIcons=detail.icons;selfBuffDetails=detail.rows;selfBuffDetailsTruncated=detail.truncated;
             ArrayList<InventoryItem> inv = new ArrayList<>();
             for (Item item : owner.belongings) inv.add(new InventoryItem(item, owner,party,slot));
             inventory = Collections.unmodifiableList(inv);

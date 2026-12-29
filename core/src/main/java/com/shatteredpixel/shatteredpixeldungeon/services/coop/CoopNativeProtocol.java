@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=29;
+    public static final int VERSION=30;
     public static final int ETERNAL_FIRE_WALL=1<<26, ETERNAL_FIRE_HEAT=1<<27;
     public static final int HAZARD_MASK=(1<<28)-1;
     // The selected Huntress plant is a tactical objective, not a damaging
@@ -83,6 +83,11 @@ public final class CoopNativeProtocol {
                 "affordable",o.affordable,"canBuyHere",o.canBuyHere));
         for(CoopShopBook.SaleView o:f.shopSales)sales.addChild(object("id",o.id,"shopId",o.shopId,"price",o.price,
                 "image",o.image,"quantity",o.quantity,"stackQuantity",o.stackQuantity,"displayName",o.displayName,"canSellHere",o.canSellHere));
+        JsonValue statuses=array();
+        for(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.Row row:f.selfBuffDetails)
+            statuses.addChild(object("icon",row.icon,"name",row.name,"description",row.description,"type",row.type,
+                    "mode",row.mode,"metric",row.metric,"turns",row.turns,"fade",row.fade,
+                    "red",row.red,"green",row.green,"blue",row.blue));
         CoopWorldJournal.Event e=f.event;
         CoopWorldJournal.BossView b=f.boss;
         JsonValue boss=b==null?null:object("name",b.name,"hp",b.hp,"maxHp",b.maxHp,
@@ -97,7 +102,7 @@ public final class CoopNativeProtocol {
         return encode(object("type",snapshot?"snapshot":"frame","protocol",VERSION,"slot",f.slot,
                 "stream",f.stream,"revision",f.revision,"inputEpoch",f.inputEpoch,"floorGeneration",f.floorGeneration,
                 "lastSequence",lastSequence,"width",f.width,"height",f.height,"depth",f.depth,"branch",f.branch,
-                "tilesTexture",f.tilesTexture,"waterTexture",f.waterTexture,"selfStrength",f.selfStrength,"selfExp",f.selfExp,"selfMaxExp",f.selfMaxExp,"selfBuffIcons",f.selfBuffIcons,
+                "tilesTexture",f.tilesTexture,"waterTexture",f.waterTexture,"selfStrength",f.selfStrength,"selfExp",f.selfExp,"selfMaxExp",f.selfMaxExp,"selfBuffIcons",f.selfBuffIcons,"selfBuffDetails",statuses,"selfBuffDetailsTruncated",f.selfBuffDetailsTruncated,
                 "time",f.time,"decisionTime",f.decisionTime,"dueSlot",f.dueSlot,"mode",f.mode,"paused",f.paused,
                 "partyFailed",f.partyFailed,"partyWon",f.partyWon,"amuletHolder",f.amuletHolder,
                 "victoryDepth",f.victoryDepth,"victoryTime",f.victoryTime,

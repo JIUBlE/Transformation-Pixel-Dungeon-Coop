@@ -349,6 +349,12 @@ public final class CoopNativeNetworkSmoke {
             int left=0;
             for(JsonValue item:a.f().get("inventory"))if("ScrollOfRecharging".equals(item.getString("knownType","")))left+=item.getInt("quantity");
             check(left==1&&player(a.f(),0).get("buffs").toString().contains("Recharging")&&!player(b.f(),1).get("buffs").toString().contains("Recharging"),"one original scroll, personal effect");
+            int recharging=com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.RECHARGING;
+            boolean ownDetail=false,foreignDetail=false;
+            for(JsonValue detail:a.f().get("selfBuffDetails"))if(detail.getInt("icon")==recharging)
+                ownDetail=detail.getFloat("turns")>0&&"NATIVE".equals(detail.getString("mode"));
+            for(JsonValue detail:b.f().get("selfBuffDetails"))if(detail.getInt("icon")==recharging)foreignDetail=true;
+            check(ownDetail&&!foreignDetail,"native timed scroll detail remains private on real wire");
             check(aa.event(heroId,"READ_SCROLL",readRev).getInt("targetId")==-1&&bb.event(heroId,"READ_SCROLL",readRev).getInt("targetId")==-1,"read never exposes private handle");
             for(int tries=0;tries<12;tries++){
                 await(()->stable(aa,bb),a,b);

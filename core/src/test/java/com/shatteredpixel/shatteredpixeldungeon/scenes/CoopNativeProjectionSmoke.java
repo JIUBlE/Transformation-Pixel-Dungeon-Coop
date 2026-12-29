@@ -32,6 +32,11 @@ public final class CoopNativeProjectionSmoke {
         danger=terrain.clone();
         CoopNativeScene.applyPathHazards(danger,new int[]{8,1<<23},6);
         require(CoopNativeScene.nextStep(danger,w,h,6,8)==-1,"auto path will not target a disclosed boss warning");
+        JsonValue icons=object("icons",new int[]{1,2,3,4,5,6,7,8,9,10,11,12,13}).get("icons");
+        require(CoopNativeScene.buffIconAt(icons,31,15)==1&&CoopNativeScene.buffIconAt(icons,39,15)==2
+                &&CoopNativeScene.buffIconAt(icons,31,23)==7&&CoopNativeScene.buffIconAt(icons,78,30)==12,"actual HUD two-row buff hit targets");
+        require(CoopNativeScene.buffIconAt(icons,79,15)==-1&&CoopNativeScene.buffIconAt(icons,31,31)==-1
+                &&CoopNativeScene.buffIconAt(icons,30,15)==-1&&CoopNativeScene.buffIconAt(null,31,15)==-1,"bounds, overflow and no frame");
         pickupPlans();
         contextPlans();
         System.out.println("PASS safe contextual approach: nearest reachable neighbour, exact chest/lock identity, stale state and explicit stair vote boundary");

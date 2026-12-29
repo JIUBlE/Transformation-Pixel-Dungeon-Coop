@@ -20,13 +20,17 @@ jobs:
       - name: Mandatory UTF-8 regression
         run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --no-problems-report --console=plain --no-daemon
       - name: Native scroll, consumable and time regressions
-        run: bash ./gradlew :core:runCoopCoreSmoke :core:runCoopNativeProjectionSmoke :core:runCoopMasterySmoke :core:runCoopCrownSmoke :core:runCoopNativeNetworkSmoke :core:runCoopRescueNetworkSmoke :core:runCoopUnknownScrollNetworkSmoke :core:runCoopPrisonSmoke :core:runCoopSewerBossSmoke :core:runCoopSewerHazardsSmoke --no-problems-report --console=plain --no-daemon
+        run: bash ./gradlew :core:runCoopCoreSmoke :core:runCoopNativeProjectionSmoke :core:runCoopBuffDetailsSmoke :core:runCoopMasterySmoke :core:runCoopCrownSmoke :core:runCoopNativeNetworkSmoke :core:runCoopRescueNetworkSmoke :core:runCoopUnknownScrollNetworkSmoke :core:runCoopPrisonSmoke :core:runCoopSewerBossSmoke :core:runCoopSewerHazardsSmoke --no-problems-report --console=plain --no-daemon
       - name: Build native server and real graphical seats
         run: bash ./gradlew :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
       - name: Narrow portrait native HUD, head health and quickslot regression
         env:
           TPD_GRAPHICAL_PORTRAIT: '1'
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
+      - name: Native portrait buff detail projection (controlled status fixture)
+        env:
+          TPD_GRAPHICAL_PORTRAIT: '1'
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --buff-fixture --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
       - name: Original single-player GL save and separate JVM reload
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_solo_graphical_smoke.py --classpath desktop/build/coop-graphics/classpath.txt
       - name: Natural two-client two-region journey to D11

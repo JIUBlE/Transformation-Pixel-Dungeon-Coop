@@ -300,6 +300,32 @@ public final class CoopNativeClient implements AutoCloseable {
         java.util.HashSet<Integer> iconIds=new java.util.HashSet<>();
         for(JsonValue icon:nativeIcons)if(!icon.isLong()||icon.asLong()<0||icon.asLong()>=256||icon.asInt()==127||!iconIds.add(icon.asInt()))
             throw new IllegalArgumentException("invalid owner buff icon");
+        JsonValue details=p.get("selfBuffDetails"),truncated=p.get("selfBuffDetailsTruncated");
+        if(details==null||!details.isArray()||details.size>com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.MAX_ROWS
+                ||truncated==null||!truncated.isBoolean()||truncated.asBoolean()&&details.size!=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.MAX_ROWS)
+            throw new IllegalArgumentException("owner buff details");
+        java.util.HashSet<Integer> rowIcons=new java.util.HashSet<>();
+        int lastIcon=-1;
+        for(JsonValue row:details){
+            JsonValue icon=row.get("icon"),name=row.get("name"),desc=row.get("description"),type=row.get("type"),mode=row.get("mode"),metric=row.get("metric");
+            if(icon==null||!icon.isLong()||icon.asLong()<lastIcon||icon.asLong()>=256||!iconIds.contains(icon.asInt())
+                    ||name==null||!name.isString()||name.asString().trim().isEmpty()||name.asString().length()>com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.MAX_NAME
+                    ||desc==null||!desc.isString()||desc.asString().trim().isEmpty()||desc.asString().length()>com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.MAX_DESC
+                    ||metric==null||!metric.isString()||metric.asString().length()>com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.MAX_METRIC
+                    ||type==null||!type.isString()||!java.util.Arrays.asList("POSITIVE","NEGATIVE","NEUTRAL").contains(type.asString())
+                    ||mode==null||!mode.isString()||!java.util.Arrays.asList("NATIVE","STATIC","UNAVAILABLE").contains(mode.asString()))
+                throw new IllegalArgumentException("invalid owner buff row");
+            for(String field:new String[]{"turns","fade","red","green","blue"}){
+                JsonValue n=row.get(field);
+                if(n==null||!n.isNumber()||!Float.isFinite(n.asFloat()))throw new IllegalArgumentException("nonfinite owner buff detail");
+                float v=n.asFloat();
+                if("turns".equals(field)?v!=-1&&(v<0||v>com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.MAX_TURNS)
+                        :v<0||v>("fade".equals(field)?1:3))
+                    throw new IllegalArgumentException("owner buff detail range");
+            }
+            lastIcon=icon.asInt();rowIcons.add(lastIcon);
+        }
+        if(!truncated.asBoolean()&&!rowIcons.equals(iconIds))throw new IllegalArgumentException("missing owner buff detail");
         for(JsonValue entity:p.get("entities")){
             JsonValue shield=entity.get("shield");
             if(shield==null||!shield.isLong()||shield.asLong()<0||shield.asLong()>Integer.MAX_VALUE)throw new IllegalArgumentException("shield projection");

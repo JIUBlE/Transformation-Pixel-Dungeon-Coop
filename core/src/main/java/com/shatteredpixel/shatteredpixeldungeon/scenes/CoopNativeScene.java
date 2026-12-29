@@ -19,6 +19,9 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIcon;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.watabou.noosa.ui.Component;
 import com.shatteredpixel.shatteredpixeldungeon.windows.IconTitle;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopCombatStats;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeItems;
@@ -59,6 +62,21 @@ public final class CoopNativeScene extends PixelScene {
     private RenderedTextBlock selfLevel,selfHealthText,selfAction;
     private Group selfBuffs;
     private String lastAvatar="",lastBuffs="";
+    private final Map<Integer,BuffBadge> buffBadges=new HashMap<>();
+    private static final class BuffBadge {
+        final BuffIcon image;final ColorBlock shade;
+        BuffBadge(int icon,int n,Group group){
+            image=new BuffIcon(icon,false);image.x=31+(n%6)*8;image.y=15+(n/6)*8;group.add(image);
+            shade=new ColorBlock(7,1,0xA0000000);shade.x=image.x;shade.y=image.y;shade.visible=false;group.add(shade);
+        }
+        void refresh(JsonValue row){
+            image.resetColor();
+            if(row!=null)image.hardlight(row.getFloat("red"),row.getFloat("green"),row.getFloat("blue"));
+            float fade=row==null?0:row.getFloat("fade");
+            shade.visible=fade>0;shade.size(7,Math.max(0.01f,7*fade));
+            shade.y=image.y+7-7*fade;
+        }
+    }
     private final CoopTool[] quickTools=new CoopTool[6];
     private final Map<Integer,HeadHealth> headHealth=new HashMap<>();
     private static final class HeadHealth {
@@ -315,15 +333,31 @@ public final class CoopNativeScene extends PixelScene {
         selfBuffs=new Group();selfBuffs.camera=uiCamera;add(selfBuffs);
         selfAction=uiCamera.width<190?label(2,39,uiCamera.width-4,6,0xE5BD8C):label(86,30,Math.max(10,uiCamera.width-86),6,0xE5BD8C);
         PointerArea portrait=new PointerArea(0,0,82,38){
-            @Override protected void onClick(PointerEvent event){if(shown!=null)heroMenu();}
+            @Override protected void onClick(PointerEvent event){
+                PointF p=uiCamera.screenToCamera((int)event.current.x,(int)event.current.y);statusTap(p.x,p.y);
+            }
         };portrait.camera=uiCamera;add(portrait);
+    }
+    static int buffIconAt(JsonValue icons,float x,float y){
+        if(icons==null||!Float.isFinite(x)||!Float.isFinite(y)||x<31||x>=79||y<15||y>=31)return -1;
+        int n=(int)((x-31)/8)+6*(int)((y-15)/8);
+        return n<icons.size&&n<12?icons.getInt(n):-1;
+    }
+    private void statusTap(float x,float y){
+        if(shown==null)return;
+        int icon=buffIconAt(shown.get("selfBuffIcons"),x,y);
+        if(icon>=0)showBuffDetails(icon);else heroMenu();
+    }
+    public void showBuffDetails(int icon){
+        if(shown==null||disconnected)return;
+        clearPath();addToFront(new BuffDetailsWindow(this,icon));
     }
     private void heroMenu(){
         clearPath();
         JsonValue me=self();if(me==null)return;
         addToFront(new WndOptions("角色", "等级 "+me.getInt("heroLevel")+" · 经验 "+shown.getInt("selfExp")+"/"+shown.getInt("selfMaxExp")
-                +" · 力量 "+shown.getInt("selfStrength")+" · 饥饿 "+me.getInt("hunger"),"天赋与能力","个人背包","返回"){
-            @Override protected void onSelect(int i){if(i==0)showTalents();else if(i==1)itemMenu("inventory");}
+                +" · 力量 "+shown.getInt("selfStrength")+" · 饥饿 "+me.getInt("hunger"),"天赋与能力","个人背包","状态详情","返回"){
+            @Override protected void onSelect(int i){if(i==0)showTalents();else if(i==1)itemMenu("inventory");else if(i==2)showBuffDetails(-1);}
         });
     }
     private void refreshSelfStatus(){
@@ -353,11 +387,82 @@ public final class CoopNativeScene extends PixelScene {
         JsonValue buffIcons=shown.get("selfBuffIcons");
         String signature=buffIcons.toString();
         if(!signature.equals(lastBuffs)){
-            lastBuffs=signature;for(Gizmo old:selfBuffs.members)if(old!=null)old.destroy();selfBuffs.clear();
+            lastBuffs=signature;for(Gizmo old:selfBuffs.members)if(old!=null)old.destroy();selfBuffs.clear();buffBadges.clear();
             int n=0;
-            for(JsonValue icon:buffIcons){if(n>=12)break;BuffIcon image=new BuffIcon(icon.asInt(),false);image.x=31+(n%6)*8;image.y=15+(n/6)*8;selfBuffs.add(image);n++;}
+            for(JsonValue icon:buffIcons){if(n>=12)break;buffBadges.put(icon.asInt(),new BuffBadge(icon.asInt(),n++,selfBuffs));}
         }
+        java.util.HashSet<Integer> painted=new java.util.HashSet<>();
+        for(JsonValue row:shown.get("selfBuffDetails")){
+            int id=row.getInt("icon");BuffBadge badge=buffBadges.get(id);
+            if(badge!=null&&painted.add(id))badge.refresh(row);
+        }
+        for(Map.Entry<Integer,BuffBadge> e:buffBadges.entrySet())if(!painted.contains(e.getKey()))e.getValue().refresh(null);
         selfAction.text(actorState(own));
+    }
+    /** Live, read-only personal status detail; no local countdown or input. */
+    public static final class BuffDetailsWindow extends Window {
+        private final CoopNativeScene scene;
+        private final int filter,width;
+        private final String stream;
+        private final long generation;
+        private final RenderedTextBlock heading;
+        private final Component content;
+        private final ScrollPane pane;
+        private final RedButton close;
+        private JsonValue lastFrame;
+        private String signature="";
+        private int displayedRows;
+        BuffDetailsWindow(CoopNativeScene scene,int filter){
+            this.scene=scene;this.filter=filter;
+            stream=scene.shown.getString("stream");generation=scene.shown.getLong("floorGeneration");
+            width=Math.min(148,uiCamera.width-16);
+            heading=PixelScene.renderTextBlock("状态详情",9);heading.hardlight(TITLE_COLOR);heading.setPos(0,0);add(heading);
+            content=new Component();pane=new ScrollPane(content);add(pane);
+            close=new RedButton("关闭",7){@Override protected void onClick(){hide();}};add(close);
+            refresh();
+        }
+        public int displayedRows(){return displayedRows;}
+        private void refresh(){
+            JsonValue f=scene.shown;
+            if(f==null||scene.disconnected||!stream.equals(f.getString("stream"))||generation!=f.getLong("floorGeneration")){
+                if(parent!=null)hide();return;
+            }
+            if(f==lastFrame)return;lastFrame=f;
+            ArrayList<JsonValue> selected=new ArrayList<>();
+            StringBuilder key=new StringBuilder();
+            for(JsonValue row:f.get("selfBuffDetails"))if(filter<0||filter==row.getInt("icon")){selected.add(row);key.append(row.toString());}
+            boolean truncated=f.getBoolean("selfBuffDetailsTruncated");key.append(truncated);
+            String next=key.toString();if(signature.equals(next))return;signature=next;
+            float oldY=content.camera.scroll.y;
+            for(Gizmo g:content.members)if(g!=null)g.destroy();content.clear();
+            float y=0;displayedRows=selected.size();
+            for(JsonValue row:selected){
+                BuffIcon icon=new BuffIcon(row.getInt("icon"),true);
+                icon.hardlight(row.getFloat("red"),row.getFloat("green"),row.getFloat("blue"));
+                IconTitle title=new IconTitle(icon,row.getString("name"));
+                title.setRect(0,y,width-4,0);content.add(title);y=title.bottom()+2;
+                String type=row.getString("type"),info="POSITIVE".equals(type)?"增益":"NEGATIVE".equals(type)?"减益":"状态";
+                float turns=row.getFloat("turns");
+                if(turns>=0)info+=" · 剩余约 "+Messages.decimalFormat("#.##",turns)+" 回合";
+                else if(!row.getString("metric").isEmpty())info+=" · "+row.getString("metric");
+                String mode=row.getString("mode");
+                if("STATIC".equals(mode))info+=" · 静态说明";
+                else if("UNAVAILABLE".equals(mode))info+=" · 详情未适配";
+                RenderedTextBlock meta=PixelScene.renderTextBlock(info,6);
+                meta.hardlight("NEGATIVE".equals(type)?0xE89B89:0xCACBB4);meta.maxWidth(width-4);meta.setPos(0,y);content.add(meta);y=meta.bottom()+2;
+                RenderedTextBlock desc=PixelScene.renderTextBlock(row.getString("description"),6);
+                desc.maxWidth(width-4);desc.setPos(0,y);content.add(desc);y=desc.bottom()+6;
+            }
+            if(selected.isEmpty()||truncated){
+                String msg=truncated?"部分状态详情尚未完整显示。":filter>=0?"该状态已结束。":"当前没有可查看的状态。";
+                RenderedTextBlock note=PixelScene.renderTextBlock(msg,6);note.maxWidth(width-4);note.setPos(0,y);content.add(note);y=note.bottom()+3;
+            }
+            float top=heading.bottom()+4,body=Math.min(Math.max(12,y),Math.max(12,uiCamera.height-top-42));
+            content.setSize(width-2,Math.max(1,y));resize(width,(int)Math.ceil(top+body+20));
+            pane.setRect(0,top,width,body);pane.scrollTo(0,oldY);
+            close.setRect(0,top+body+3,width,16);
+        }
+        @Override public void update(){super.update();refresh();}
     }
     private String actorState(JsonValue e){
         if("DOWNED".equals(e.getString("life")))return "倒地 "+remaining(e.getFloat("bleedoutDeadline"))+"回合";

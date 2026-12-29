@@ -334,6 +334,9 @@ public class Hunger extends Buff implements Hero.Doom {
 	}
 
 	private boolean heroClassIs(HeroClass heroClass) {
+		// In co-op the hunger icon, name and description belong to the target.
+		if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null && target instanceof Hero)
+			return ((Hero) target).heroClass == heroClass;
 		return hero != null && hero.heroClass == heroClass;
 	}
 
