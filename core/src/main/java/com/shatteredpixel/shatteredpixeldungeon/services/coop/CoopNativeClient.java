@@ -57,7 +57,7 @@ public final class CoopNativeClient implements AutoCloseable {
                 }
                 if(!welcome)throw new IllegalStateException("Before hello");
                 if("snapshot".equals(type)||"frame".equals(type)){
-                    validate(p);
+                    validateFrame(p,slot);
                     boolean full="snapshot".equals(type);
                     if(latest!=null){
                         long generation=p.getLong("floorGeneration"),prevGeneration=latest.getLong("floorGeneration");
@@ -87,7 +87,8 @@ public final class CoopNativeClient implements AutoCloseable {
         }
         return null;
     }
-    private void validate(JsonValue p){
+    /** The actual receiver validation, also reused by native authority wire regressions. */
+    public static void validateFrame(JsonValue p,int slot){
         if(p.getInt("protocol")!=CoopNativeProtocol.VERSION||p.getInt("slot")!=slot
                 ||p.getLong("revision")<0||p.getLong("inputEpoch")<0||p.getLong("floorGeneration")<0
                 ||p.getLong("lastSequence")<-1||p.getString("stream").length()>64)
@@ -143,8 +144,18 @@ public final class CoopNativeClient implements AutoCloseable {
         int previous=-1;
         for(int i=0;i<hazards.size;i+=2){
             int cell=hazards.getInt(i),mask=hazards.getInt(i+1);
-            if(cell<=previous||cell<0||cell>=w*h||mask<=0||(mask&~1048575)!=0||render.charAt(cell)!='1')
+            if(cell<=previous||cell<0||cell>=w*h||mask<=0||(mask&~4194303)!=0||render.charAt(cell)!='1')
                 throw new IllegalArgumentException("invalid visible hazard");
+            previous=cell;
+        }
+        JsonValue traps=p.get("traps");
+        if(traps==null||!traps.isArray()||(traps.size&1)!=0||traps.size>w*h*2)
+            throw new IllegalArgumentException("traps");
+        previous=-1;
+        for(int i=0;i<traps.size;i+=2){
+            int cell=traps.getInt(i),index=traps.getInt(i+1);
+            if(cell<=previous||cell<0||cell>=w*h||index<0||index>=112||index%16>8||render.charAt(cell)!='1')
+                throw new IllegalArgumentException("invalid visible trap");
             previous=cell;
         }
         if(!p.get("entities").isArray()||!p.get("inventory").isArray()||!p.get("heaps").isArray()

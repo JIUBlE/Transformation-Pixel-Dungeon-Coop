@@ -14,6 +14,9 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.traps.*;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHeadlessRuntime;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopGeneratedRun;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol;
+import com.badlogic.gdx.utils.JsonReader;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.HashSet;
@@ -111,6 +114,8 @@ public final class CoopSewerHazardsSmoke {
         }
         if(bit!=0){
             check(mask(r,1,cell,bit),"visible personal hazard projection");
+            // Validate while the newly seeded hazard is still present, not merely after it expires.
+            CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(1),true,r.party.inputs().lastSequence(1))),1);
             check(!a.fieldOfView[cell]&&!mask(r,0,cell,bit),"no hidden hazard leak");
             for(int i=0;i<100;i++){
                 tick(r);
@@ -134,6 +139,10 @@ public final class CoopSewerHazardsSmoke {
             b.pos=origin;r.party.refreshVision();
             CoopDartSearchSmoke.send(r,b,Kind.CELL,cell);
             check(t.active&&b.pos!=cell&&Actor.findChar(b.pos)==b,"repeatable native gateway without recursive activation");
+        }
+        for(int slot=0;slot<2;slot++){
+            CoopWorldJournal.Frame frame=r.driver.journal().snapshot(slot);
+            CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(frame,true,r.party.inputs().lastSequence(slot))),slot);
         }
         System.out.println("PASS native sewer "+kind+" with real secondary authority step");
     }

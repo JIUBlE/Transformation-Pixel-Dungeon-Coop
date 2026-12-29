@@ -354,8 +354,9 @@ public final class CoopWorldJournal {
 
     static int[] visibleTraps(Level level,boolean[] fov) {
         int[] pairs=new int[level.traps.valueList().size()*2];int n=0;
-        for(com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap t:level.traps.valueList()){
-            if(!t.visible||t.pos<0||t.pos>=level.length()||!fov[t.pos]
+        for(int cell=0;cell<level.length();cell++){
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap t=level.traps.get(cell);
+            if(t==null||!t.visible||t.pos!=cell||!fov[cell]
                     ||t.shape<0||t.shape>6||t.color<0||t.color>8)continue;
             pairs[n++]=t.pos;
             pairs[n++]=t.shape*16+(t.active?t.color:com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.BLACK);
