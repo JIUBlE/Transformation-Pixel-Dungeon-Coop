@@ -1479,12 +1479,12 @@ public final class CoopConsumableSmoke {
                 fills.add(filler);
             }
             check(full&&a.belongings.backpack.items.size()>=a.belongings.backpack.capacity(),"controlled native full pack, no artificial capacity change");
-            int heaps=Dungeon.level.heaps.size();
+            int heaps=groundItemCount(weapon);
             boolean noDestination=false;
             try{book.takeBack(a,x);}
             catch(WarEquipmentLoans.LoanFailure failure){noDestination=failure.reason==WarEquipmentLoans.Rejection.NO_DESTINATION;}
             check(noDestination&&book.loan(x).state()==WarEquipmentLoans.State.HELD&&book.loan(x).item()==weapon
-                    &&party.ownerOf(weapon)==null&&Dungeon.level.heaps.size()==heaps,
+                    &&party.ownerOf(weapon)==null&&groundItemCount(weapon)==heaps,
                     "full native backpack retains exact private return, no shared floor spill");
             for(Item filler:fills)check(filler.detachAll(a.belongings.backpack)==filler,"restore controlled inventory before retry");
             check(book.takeBack(a,x)&&party.ownerOf(weapon)==a&&book.takeBack(b,y)&&party.ownerOf(armor)==b
@@ -1494,6 +1494,14 @@ public final class CoopConsumableSmoke {
             check(Actor.absoluteTime()==before,"native loan and return remain zero-time during preparation");
             System.out.println("PASS both real native command seats, crossed-bag/return and spectator rejection, physical shared-book loans and owner return");
             return result;
+        }
+        private static int groundItemCount(Item absent){
+            int count=0;
+            for(int cell=0;cell<Dungeon.level.length();cell++){
+                Heap heap=Dungeon.level.heaps.get(cell);
+                if(heap!=null){check(!heap.items.contains(absent),"private loan never appears on shared ground");count+=heap.items.size();}
+            }
+            return count;
         }
         private static PrimordialHero nativeUnit(HeroClass type){
             for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:Dungeon.level.mobs)
