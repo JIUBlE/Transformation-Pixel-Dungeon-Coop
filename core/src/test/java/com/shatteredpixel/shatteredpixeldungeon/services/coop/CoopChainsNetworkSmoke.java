@@ -1,5 +1,9 @@
 package com.shatteredpixel.shatteredpixeldungeon.services.coop;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopChainsSmoke.CoopSelectorPotionsSmoke;
+import java.nio.file.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopChainsSmoke.CoopDragonBreathSmoke;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke.CoopPitSmoke;
 import com.badlogic.gdx.utils.JsonValue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopChainsSmoke;
@@ -572,6 +576,67 @@ public final class CoopChainsNetworkSmoke {
         }
     }
 
+    public static final class HoneyNetworkSmoke {
+        private static JsonValue item(Remote r,String type){return AlchemyNetworkSmoke.find(r,type);}
+        private static JsonValue bee(Remote r){
+            for(JsonValue e:r.f().get("entities"))if("Bee".equals(e.getString("type","")))return e;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-honey-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopChainsSmoke.CoopHoneySmoke.fixture(run,slot,2);
+                        check(new com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfHoneyedHealing()
+                                .collect(run.party.heroes()[1-slot].belongings.backpack),"peer honey fixture");
+                        server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"honey-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;
+                due(a,b,slot);
+                int mate=player(o.f(),1-slot).getInt("cell"),center=mate-d.f().getInt("width");
+                JsonValue pot=item(d,"Honeypot");
+                check(pot!=null&&pot.getBoolean("honeyShatterAllowed")&&pot.getBoolean("honeyThrowAllowed")
+                        &&!pot.getBoolean("honeyEatAllowed")&&item(o,"Honeypot")==null,"owner pot affordances");
+                long bad=d.client.submit(Kind.HONEY_THROW,pot.getInt("handle"),mate);
+                await(()->d.rejected(bad),a,b);
+                due(a,b,1-slot);
+                long foreign=o.client.submit(Kind.HONEY_SHATTER,pot.getInt("handle"),0);
+                await(()->o.rejected(foreign),a,b);
+                BeaconNetworkSmoke.action(a,b,slot,Kind.HONEY_THROW,pot.getInt("handle"),center);
+                check(item(d,"Honeypot").getInt("quantity")==1&&bee(d)!=null&&bee(o)!=null
+                        &&bee(d).getBoolean("hostile")&&bee(o).getBoolean("hostile"),"native wild bee on both clients");
+                int target=bee(o).getInt("cell");
+                BeaconNetworkSmoke.action(a,b,1-slot,Kind.THROW_POTION,item(o,"ElixirOfHoneyedHealing").getInt("handle"),target);
+                check(item(o,"ElixirOfHoneyedHealing")==null&&bee(d)!=null&&bee(o)!=null
+                        &&!bee(d).getBoolean("hostile")&&!bee(o).getBoolean("hostile"),"actual native tame on both clients");
+                BeaconNetworkSmoke.action(a,b,slot,Kind.HONEY_SHATTER,item(d,"Honeypot").getInt("handle"),0);
+                check(item(d,"Honeypot")==null&&item(d,"ShatteredPot")!=null&&item(d,"ShatteredPot").getBoolean("honeyThrowAllowed")
+                        &&item(o,"ShatteredPot")==null,"private actual shattered pot");
+                o.close();await(()->d.f().getBoolean("paused"),d);
+                try(Remote back=new Remote(server.port(),1-slot,slot==0?t1:t0)){
+                    await(()->stable(d,back),d,back);
+                    boolean tamed=false;for(JsonValue e:back.f().get("entities"))
+                        if("Bee".equals(e.getString("type",""))&&!e.getBoolean("hostile"))tamed=true;
+                    check(tamed&&item(back,"ElixirOfHoneyedHealing")==null,"rejoin real tamed bee and consumed dose");
+                }
+                System.out.println("PASS actual dual TCP native pot throw/shatter, wild/tame, personal inventory and reconnect seat="+slot);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
     public static final class BrewNetworkSmoke {
         private static JsonValue item(Remote r,String type){return AlchemyNetworkSmoke.find(r,type);}
         private static boolean hazard(Remote r,int cell,int bit){
@@ -746,6 +811,227 @@ public final class CoopChainsNetworkSmoke {
                             &&item(back,"BlizzardBrew")!=null&&item(back,"ElixirOfIcyTouch")==null,"reconnect exact owner toolkit state");
                 }
                 System.out.println("PASS real dual TCP toolkit warmup, private wallet, native upgrades, effects and reconnect seat="+slot);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
+    /** Two physical TCP connection workers; test assertions limited to received JSON. */
+    public static final class CoopSelectorPotionsNetworkSmoke {
+        private static JsonValue item(Remote r,String type){
+            for(JsonValue row:r.f().get("inventory"))if(type.equals(row.getString("knownType","")))return row;
+            return null;
+        }
+        private static void action(Remote a,Remote b,int slot,Kind kind,int handle,int target)throws Exception{
+            reachTurn(a,b,slot);
+            Remote d=slot==0?a:b,o=slot==0?b:a;
+            int actor=player(d.f(),slot).getInt("id");
+            long rev=d.f().getLong("revision"),seq=d.client.submit(kind,handle,target);
+            await(()->d.event(actor,kind.name(),rev)!=null&&o.event(actor,kind.name(),rev)!=null,a,b);
+            JsonValue own=d.event(actor,kind.name(),rev),other=o.event(actor,kind.name(),rev);
+            check(own.getLong("actionId")==other.getLong("actionId")&&own.getLong("inputSequence")==seq
+                    &&other.getLong("inputSequence")==-1&&own.getInt("targetId")==-1&&other.getInt("targetId")==-1
+                    &&own.getInt("targetCell")==-1&&other.getInt("targetCell")==-1,"private selector event, shared action receipt");
+            await(()->stable(a,b),a,b);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-selector-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        CoopSelectorPotionsSmoke.fixture(r,slot);server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"selector-potion-authority");
+            auth.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;
+                reachTurn(a,b,slot);
+                JsonValue mastery=item(d,"PotionOfMastery"),insp=item(d,"PotionOfDivineInspiration");
+                check(mastery.getBoolean("masteryPotionAllowed")&&!mastery.getBoolean("drinkAllowed")&&insp.getInt("inspirationTierMask")==15
+                        &&item(o,"PotionOfMastery")==null&&item(o,"PotionOfDivineInspiration")==null,"known source owner only");
+                int id=mastery.getInt("handle"),peer=item(o,"Longsword").getInt("handle");
+                int req=item(d,"Longsword").getInt("strengthRequirement"),peerReq=item(o,"Longsword").getInt("strengthRequirement");
+                long bad=d.client.submit(Kind.USE_MASTERY,id,peer);await(()->d.rejected(bad),a,b);
+                reachTurn(a,b,1-slot);
+                long foreign=o.client.submit(Kind.USE_MASTERY,id,peer);await(()->o.rejected(foreign),a,b);
+                action(a,b,slot,Kind.USE_MASTERY,id,item(d,"Longsword").getInt("handle"));
+                check(!item(d,"Longsword").getBoolean("masteryTargetAllowed")&&item(d,"Longsword").getInt("strengthRequirement")==req-2
+                        &&item(o,"Longsword").getBoolean("masteryTargetAllowed")&&item(o,"Longsword").getInt("strengthRequirement")==peerReq
+                        &&item(d,"PotionOfMastery").getInt("quantity")==1,"native strength requirement private outcome");
+                int before=d.f().get("talentPoints").getInt(0),otherBefore=o.f().get("talentPoints").getInt(0);
+                action(a,b,slot,Kind.USE_INSPIRATION,item(d,"PotionOfDivineInspiration").getInt("handle"),1);
+                check(item(d,"PotionOfDivineInspiration").getInt("inspirationTierMask")==14
+                        &&d.f().get("talentPoints").getInt(0)==before+2&&o.f().get("talentPoints").getInt(0)==otherBefore,"personal native tier bonus");
+                reachTurn(a,b,slot);
+                long dup=d.client.submit(Kind.USE_INSPIRATION,item(d,"PotionOfDivineInspiration").getInt("handle"),1);await(()->d.rejected(dup),a,b);
+                check(item(d,"PotionOfDivineInspiration").getInt("quantity")==4,"duplicate leaves source unchanged");
+                d.close();await(()->o.f().getBoolean("paused"),o);
+                try(Remote back=new Remote(server.port(),slot,slot==0?t0:t1)){
+                    await(()->stable(o,back),o,back);
+                    check(item(back,"PotionOfDivineInspiration").getInt("inspirationTierMask")==14
+                            &&item(back,"Longsword").getInt("strengthRequirement")==req-2,"private state reconnect");
+                }
+                System.out.println("PASS dual TCP native mastery and inspiration private source/target, personal points and reconnect seat="+slot);
+            }finally{
+                server.close();auth.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!auth.isAlive(),"authority stopped");
+            }
+        }
+    }
+
+    /** Two independent sockets, actual single native authority and cone actions. */
+    public static final class CoopDragonBreathNetworkSmoke {
+        private static JsonValue bottle(Remote r){
+            for(JsonValue i:r.f().get("inventory"))if("PotionOfDragonsBreath".equals(i.getString("knownType","")))return i;
+            throw new AssertionError("native bottle missing");
+        }
+        private static boolean hasBuff(JsonValue hero,String buff){
+            for(JsonValue i:hero.get("buffs"))if(buff.equals(i.asString()))return true;
+            return false;
+        }
+        private static void due(Remote a,Remote b,int slot)throws Exception{
+            await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+            for(int i=0;a.f().getInt("dueSlot")!=slot&&i<20;i++){
+                Remote d=a.f().getInt("dueSlot")==0?a:b;
+                int id=player(d.f(),d.client.slot()).getInt("id");
+                long rev=d.f().getLong("revision"),epoch=d.f().getLong("inputEpoch");
+                float next=player(d.f(),d.client.slot()).getFloat("nextTime");
+                long seq=d.client.submit(Kind.WAIT,-1,0);
+                if(seq>=0)await(()->d.event(id,"WAIT",rev)!=null||d.rejected(seq)||d.ack(seq,false)
+                        ||d.f().getLong("inputEpoch")!=epoch
+                        ||d.f().getLong("revision")>rev&&d.f().getLong("lastSequence")==seq
+                            &&player(d.f(),d.client.slot()).getFloat("nextTime")>next,a,b);
+                await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+            }
+            check(a.f().getInt("dueSlot")==slot,"requested owner due");
+        }
+        private static void cast(Remote a,Remote b,int slot,int center)throws Exception{
+            due(a,b,slot);Remote d=slot==0?a:b,o=slot==0?b:a;
+            int actor=player(d.f(),slot).getInt("id");
+            long before=d.f().getLong("revision"),seq=d.client.submit(Kind.DRAGON_BREATH,bottle(d).getInt("handle"),center);
+            await(()->d.event(actor,"DRAGON_BREATH",before)!=null&&o.event(actor,"DRAGON_BREATH",before)!=null,a,b);
+            JsonValue own=d.event(actor,"DRAGON_BREATH",before),peer=o.event(actor,"DRAGON_BREATH",before);
+            check(own.getLong("actionId")==peer.getLong("actionId")&&own.getLong("inputSequence")==seq&&peer.getLong("inputSequence")==-1,
+                    "same actual action, private input sequence");
+            check(own.getInt("targetId")==-1&&peer.getInt("targetId")==-1
+                    &&own.getInt("targetCell")==center&&peer.getInt("targetCell")==center
+                    &&own.get("castTrace").size>0&&peer.get("castTrace").size>0
+                    &&own.getInt("castColor")==peer.getInt("castColor"),"both visible native cone receipts, no inventory id");
+            await(()->stable(a,b),a,b);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-breath-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        CoopDragonBreathSmoke.fixture(r,slot,false);server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"dragon-breath-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;due(a,b,slot);
+                int mate=player(o.f(),1-slot).getInt("cell"),center=mate-1;
+                int own=bottle(d).getInt("handle"),other=bottle(o).getInt("handle");
+                check(own!=other&&bottle(d).getBoolean("dragonBreathAllowed")&&!bottle(d).getBoolean("throwPotionAllowed")
+                        &&!bottle(d).getBoolean("drinkAllowed"),"private native aim permission");
+                long wrong=d.client.submit(Kind.DRAGON_BREATH,other,center);
+                await(()->d.rejected(wrong),a,b);check(bottle(d).getInt("quantity")==3,"foreign handle rejection");
+                cast(a,b,slot,center);
+                check(bottle(d).getInt("quantity")==2&&bottle(o).getInt("quantity")==1,"exact owner consumption");
+                check(!hasBuff(player(d.f(),1-slot),"Burning")&&!hasBuff(player(o.f(),1-slot),"Burning"),
+                        "default hidden from damage in native cone");
+                due(a,b,slot);long stale=d.client.submit(Kind.DRAGON_BREATH,own,center);
+                await(()->d.rejected(stale),a,b);
+                long first=d.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->d.ack(first,true),a,b);
+                long second=o.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                await(()->o.ack(second,true)&&a.f().getBoolean("friendlyFire")&&b.f().getBoolean("friendlyFire"),a,b);
+                cast(a,b,slot,center);
+                check(hasBuff(player(d.f(),1-slot),"Burning")&&hasBuff(player(o.f(),1-slot),"Burning")
+                        &&bottle(d).getInt("quantity")==1,"actual peer burning with consent");
+                o.close();await(()->d.f().getBoolean("paused"),d);
+                try(Remote back=new Remote(server.port(),1-slot,slot==0?t1:t0)){
+                    await(()->stable(d,back),d,back);
+                    check(back.f().getBoolean("friendlyFire")&&hasBuff(player(back.f(),1-slot),"Burning")
+                            &&bottle(back).getInt("quantity")==1,"reconnect effect and exact private stack");
+                }
+                System.out.println("PASS dual TCP native dragon breath cone receipt, caster inventory, consent, rejection and reconnect seat="+slot);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
+    /** Actual two independent TCP clients, native seed and real room authority. */
+    public static final class CoopPitNetworkSmoke {
+        private static JsonValue inventory(Remote r,String type){
+            for(JsonValue i:r.f().get("inventory"))if(type.equals(i.getString("knownType","")))return i;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();int[] pit={-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-pit-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(CoopPitSmoke.SEED,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        pit[0]=CoopPitSmoke.fixture(run,slot);server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"pit-authority");
+            authority.start();
+            try(Remote x=new Remote(server.port(),0,t0);Remote y=new Remote(server.port(),1,t1)){
+                Remote a=slot==0?x:y,b=slot==0?y:x;
+                await(()->stable(x,y),x,y);
+                // Schedule the actual drink without giving away the other hero's turn.
+                for(int i=0;a.f().getInt("dueSlot")!=slot;i++){
+                    check(i<20,"protected owner due");int due=a.f().getInt("dueSlot");
+                    Remote next=due==0?x:y;long rev=next.f().getLong("revision");
+                    long seq=next.client.submit(Kind.WAIT,-1,0);
+                    await(()->next.ack(seq,true)&&stable(x,y)&&next.f().getLong("revision")>rev,x,y);
+                }
+                JsonValue elixir=inventory(a,"ElixirOfFeatherFall");
+                check(elixir!=null&&elixir.getBoolean("drinkAllowed")&&inventory(b,"ElixirOfFeatherFall")==null,"owner-only native feather inventory");
+                int cell=pit[0];check(a.f().get("terrain").getInt(cell)==Terrain.CHASM&&b.f().get("terrain").getInt(cell)==Terrain.CHASM,"actual revealed pit");
+                long bad=a.client.submit(Kind.PIT_DESCENT,player(a.f(),slot).getInt("cell"),0);
+                await(()->a.ack(bad,false),x,y);
+                int actorId=player(a.f(),slot).getInt("id");long rev=a.f().getLong("revision");
+                long drank=a.client.submit(Kind.DRINK_POTION,elixir.getInt("handle"),0);
+                await(()->a.ack(drank,true)&&a.event(actorId,"DRINK_POTION",rev)!=null&&stable(x,y),x,y);
+                for(int i=0;player(a.f(),slot).getLong("recoveryActionId")!=0;i++){
+                    check(i<20,"native personal drink recovery");
+                    int due=a.f().getInt("dueSlot");Remote next=due==0?x:y;
+                    long before=next.f().getLong("revision"),q=next.client.submit(Kind.WAIT,-1,0);
+                    await(()->next.ack(q,true)&&stable(x,y)&&next.f().getLong("revision")>before,x,y);
+                }
+                int hp=player(a.f(),slot).getInt("hp"),other=player(b.f(),1-slot).getInt("hp");
+                String stream=a.f().getString("stream");
+                long va=a.client.submit(Kind.PIT_DESCENT,cell,0);
+                await(()->a.ack(va,true)&&a.f().getInt(slot==0?"firstTransitionVote":"secondTransitionVote")==cell,x,y);
+                check(a.f().getInt("depth")==1&&stream.equals(b.f().getString("stream")),"one vote did not leave floor");
+                long vb=b.client.submit(Kind.PIT_DESCENT,cell,0);
+                await(()->b.ack(vb,true)&&stable(x,y)&&a.f().getInt("depth")==2&&b.f().getInt("depth")==2,x,y);
+                // World actors may settle between network frames; require final HP.
+                await(()->stable(x,y)&&player(b.f(),1-slot).getInt("hp")<other,x,y);
+                check(!stream.equals(a.f().getString("stream"))&&a.f().getString("stream").equals(b.f().getString("stream"))
+                        &&player(a.f(),slot).getInt("hp")==hp&&player(b.f(),1-slot).getInt("hp")<other,"two real clients got same new floor, own original fall penalty");
+                System.out.println("PASS real TCP dual native chasm votes, map change, personal feather and fall damage seat="+slot);
             }finally{
                 server.close();authority.join(10000);
                 if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());

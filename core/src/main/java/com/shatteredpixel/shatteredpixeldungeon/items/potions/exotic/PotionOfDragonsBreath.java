@@ -25,6 +25,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -55,6 +57,91 @@ public class PotionOfDragonsBreath extends ExoticPotion {
 	{
 		icon = ItemSpriteSheet.Icons.POTION_DRGBREATH;
 	}
+
+    /** Only a known, physical bottle may advertise the specialised aim action.
+     * Unknown exotic potions retain the same opaque inventory permissions. */
+    public final boolean coopAimAllowed(Hero hero){
+        CoopParty party=CoopParty.active();
+        return party!=null&&party.contains(hero)&&hero.isAlive()&&!party.incapacitated(hero)
+                &&!anonymous&&isKnown()&&quantity()>0&&whaleOwner()==0&&!isExtractionRaidLoot()
+                &&!hero.belongings.lostInventory()&&hero.belongings.backpack.contains(this)
+                &&!WarCommander.protects(hero);
+    }
+
+    public final boolean canBreatheForCoop(Hero owner,int cell){
+        return coopAimAllowed(owner)&&Dungeon.branch==0&&Dungeon.level!=null
+                &&cell!=owner.pos&&Dungeon.level.insideMap(cell)
+                &&owner.fieldOfView!=null&&owner.fieldOfView[cell];
+    }
+
+    /** Native six-tile, sixty-degree cone. No selector is ever executed on
+     * the authority: opening the client aim spends nothing, one bottle and
+     * its original turn cost commit only after the direction is validated. */
+    public final boolean breatheForCoop(Hero owner,int cell){
+        if(!Actor.isCurrentActor(owner)||!canBreatheForCoop(owner,cell))return false;
+        CoopParty party=CoopParty.active();
+        Level level=Dungeon.level;
+        Ballistica bolt=new Ballistica(owner.pos,cell,Ballistica.WONT_STOP);
+        ConeAOE cone=new ConeAOE(bolt,6,60,
+                Ballistica.STOP_SOLID|Ballistica.STOP_TARGET|Ballistica.IGNORE_SOFT_SOLID);
+        PotionOfDragonsBreath used=(PotionOfDragonsBreath)detach(owner.belongings.backpack);
+        if(used==null)return false;
+        owner.busy();
+        party.recordCoopConeTrace(owner,cone,0xFFFFA143);
+        used.igniteCone(owner,level,bolt,cone,party);
+        used.finishBreath(owner);
+        return true;
+    }
+
+    private static void igniteCell(int cell,Hero owner,CoopParty party){
+        GameScene.add(party==null?Blob.seed(cell,5,Fire.class):Fire.seedFromCast(cell,5,owner));
+    }
+
+    private void igniteCone(Hero hero,Level level,Ballistica bolt,ConeAOE cone,CoopParty party){
+		ArrayList<Integer> adjacentCells = new ArrayList<>();
+		for (int cell : cone.cells) {
+			if (cell == bolt.sourcePos) continue;
+			if (level.map[cell] == Terrain.DOOR) {
+				Level.set(cell, Terrain.OPEN_DOOR);
+				GameScene.updateMap(cell);
+			}
+
+			if (level.adjacent(bolt.sourcePos, cell) && !level.flamable[cell]) {
+				adjacentCells.add(cell);
+			} else {
+				igniteCell(cell,hero,party);
+			}
+
+			Char ch = Actor.findChar(cell);
+			if (ch != null && (party==null||!party.blocksFriendlyEffect(hero,ch)&&!ch.rejectsAttackDelivery(hero))) {
+                if(party!=null){
+                    party.noteFriendlyAction(hero,ch);
+                    Buff.affect(ch,Burning.class).reigniteFrom(ch,hero);
+                }else Buff.affect(ch, Burning.class).reignite(ch);
+				Buff.affect(ch, Cripple.class, 5f);
+			}
+		}
+
+		// Let a short-range cast reach flammable barricades and bookshelves beyond those cells.
+		for (int cell : adjacentCells) {
+			for (int offset : PathFinder.NEIGHBOURS4) {
+				int next = cell + offset;
+				if (level.trueDistance(next, bolt.sourcePos) > level.trueDistance(cell, bolt.sourcePos)
+						&& level.flamable[next] && Fire.volumeAt(next, Fire.class) == 0) {
+					igniteCell(next,hero,party);
+				}
+			}
+		}
+
+    }
+
+    private void finishBreath(Hero hero){
+        hero.spendAndNext(1f);
+        if(!anonymous){
+            Catalog.countUse(PotionOfDragonsBreath.class);
+            if(Random.Float()<talentChance)Talent.onPotionUsed(hero,hero.pos,talentFactor);
+        }
+    }
 
 	@Override
 	//need to override drink so that time isn't spent right away
@@ -159,43 +246,8 @@ public class PotionOfDragonsBreath extends ExoticPotion {
 
 		private void ignite(Ballistica bolt, ConeAOE cone) {
 			if (!current()) return;
-			ArrayList<Integer> adjacentCells = new ArrayList<>();
-			for (int cell : cone.cells) {
-				if (cell == bolt.sourcePos) continue;
-				if (level.map[cell] == Terrain.DOOR) {
-					Level.set(cell, Terrain.OPEN_DOOR);
-					GameScene.updateMap(cell);
-				}
-
-				if (level.adjacent(bolt.sourcePos, cell) && !level.flamable[cell]) {
-					adjacentCells.add(cell);
-				} else {
-					GameScene.add(Blob.seed(cell, 5, Fire.class));
-				}
-
-				Char ch = Actor.findChar(cell);
-				if (ch != null) {
-					Buff.affect(ch, Burning.class).reignite(ch);
-					Buff.affect(ch, Cripple.class, 5f);
-				}
-			}
-
-			// Let a short-range cast reach flammable barricades and bookshelves beyond those cells.
-			for (int cell : adjacentCells) {
-				for (int offset : PathFinder.NEIGHBOURS4) {
-					int next = cell + offset;
-					if (level.trueDistance(next, bolt.sourcePos) > level.trueDistance(cell, bolt.sourcePos)
-							&& level.flamable[next] && Fire.volumeAt(next, Fire.class) == 0) {
-						GameScene.add(Blob.seed(next, 5, Fire.class));
-					}
-				}
-			}
-
-			hero.spendAndNext(1f);
-			if (!anonymous) {
-				Catalog.countUse(PotionOfDragonsBreath.class);
-				if (Random.Float() < talentChance) Talent.onPotionUsed(hero, hero.pos, talentFactor);
-			}
+			igniteCone(hero, level, bolt, cone, null);
+			finishBreath(hero);
 		}
 		
 		@Override

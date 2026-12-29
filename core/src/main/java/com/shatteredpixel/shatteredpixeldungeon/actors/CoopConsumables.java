@@ -36,6 +36,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.UnstableSpellbook;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDragonsBreath;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
@@ -45,6 +46,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.TormentedSpirit;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Degrade;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfMastery;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration;
 
 /** A committed use of one physical source and, for targeted scrolls, one
  * observed inventory target. No local GUI selectors run in the authority. */
@@ -53,6 +56,19 @@ final class CoopConsumables {
         return item!=null&&item.quantity()>0&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()
                 &&!h.belongings.lostInventory()&&h.belongings.contains(item);
     }
+    static boolean masteryPotionAllowed(Hero h,Item item){
+        return portable(h,item)&&h.belongings.backpack.contains(item)
+                &&item.getClass()==PotionOfMastery.class&&((PotionOfMastery)item).masteryKnownForCoop()
+                &&!WarCommander.protects(h);
+    }
+    static boolean masteryTargetAllowed(Hero h,Item item){
+        return portable(h,item)&&PotionOfMastery.eligible(item);
+    }
+    static int inspirationTierMask(Hero h,Item item){
+        return portable(h,item)&&h.belongings.backpack.contains(item)
+                &&item.getClass()==PotionOfDivineInspiration.class&&!WarCommander.protects(h)
+                ?((PotionOfDivineInspiration)item).availableTiersForCoop(h):0;
+    }
     static boolean canDrink(Hero h,Item item) {
         return portable(h,item)&&h.belongings.backpack.contains(item)
                 &&item instanceof Potion&&((Potion)item).drinkableCoopPotion()&&!WarCommander.protects(h);
@@ -60,6 +76,9 @@ final class CoopConsumables {
     static boolean canThrow(Hero h,Item item) {
         return portable(h,item)&&h.belongings.backpack.contains(item)
                 &&item instanceof Potion&&((Potion)item).throwableCoopPotion()&&!WarCommander.protects(h);
+    }
+    static boolean canBreathe(Hero h,Item item){
+        return portable(h,item)&&item instanceof PotionOfDragonsBreath&&((PotionOfDragonsBreath)item).coopAimAllowed(h);
     }
     static boolean canRead(Hero h,Item item) {
         if(!readable(h,item)||!((Scroll)item).knownTargetScrollForCoop())return false;
@@ -130,7 +149,10 @@ final class CoopConsumables {
         }
         if(pending!=null)return false;
         Item from=find(p,h,source);
+        if(kind==Kind.USE_MASTERY)return masteryPotionAllowed(h,from)&&masteryTargetAllowed(h,find(p,h,target));
+        if(kind==Kind.USE_INSPIRATION)return target>=1&&target<=4&&(inspirationTierMask(h,from)&(1<<(target-1)))!=0;
         if(kind==Kind.DRINK_POTION)return target==0&&canDrink(h,from);
+        if(kind==Kind.DRAGON_BREATH)return canBreathe(h,from)&&((PotionOfDragonsBreath)from).canBreatheForCoop(h,target);
         if(kind==Kind.THROW_POTION)return canThrow(h,from)&&((Potion)from).canThrowForCoop(h,target);
         if(kind==Kind.READ_SCROLL){
             if(target!=0)return false;
@@ -159,8 +181,16 @@ final class CoopConsumables {
             return true;
         }
         Item from=find(p,h,source);
-        if(kind==Kind.DRINK_POTION){
+        if(kind==Kind.USE_MASTERY){
+            Item to=find(p,h,target);
+            if(!((PotionOfMastery)from).selectForCoop(h,to))return false;
+            p.itemAccess().invalidate(to);
+        }else if(kind==Kind.USE_INSPIRATION){
+            if(!((PotionOfDivineInspiration)from).selectForCoop(h,target))return false;
+        }else if(kind==Kind.DRINK_POTION){
             if(!((Potion)from).drinkForCoop(h))return false;
+        } else if(kind==Kind.DRAGON_BREATH){
+            if(!((PotionOfDragonsBreath)from).breatheForCoop(h,target))return false;
         } else if(kind==Kind.THROW_POTION){
             if(!((Potion)from).throwForCoop(h,target))return false;
         } else if(kind==Kind.READ_SCROLL) {

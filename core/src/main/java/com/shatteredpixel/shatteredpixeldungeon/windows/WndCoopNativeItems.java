@@ -209,10 +209,30 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("eatAllowed",false)){
             labels.add("食用");actions.add(()->submit(Kind.EAT_RATION,id,0));
         }
+        if(item.getBoolean("honeyShatterAllowed",false)){
+            labels.add("打碎蜂蜜罐");actions.add(()->scene.addToFront(new WndOptions("打碎蜂蜜罐","蜜蜂仍是野生敌人，可能攻击附近英雄。","打碎","取消"){
+                @Override protected void onSelect(int i){if(i==0)submit(Kind.HONEY_SHATTER,id,0);}
+            }));
+        }
+        if(item.getBoolean("honeyThrowAllowed",false)){
+            labels.add("投掷蜂蜜罐");actions.add(()->{scene.beginHoneyThrow(id);hide();});
+        }
+        if(item.getBoolean("honeyEatAllowed",false)){
+            labels.add("食用碎罐");actions.add(()->submit(Kind.HONEY_EAT,id,0));
+        }
+        if(item.getBoolean("masteryPotionAllowed",false)){
+            labels.add("饮用并选择装备");actions.add(()->masteryTargets(id,0));
+        }
+        if(item.getInt("inspirationTierMask",0)!=0){
+            labels.add("饮用并选择天赋阶层");actions.add(()->inspirationTiers(id));
+        }
         if(item.getBoolean("drinkAllowed")){
             labels.add("饮用");actions.add(()->scene.addToFront(new WndOptions("饮用药水","确认饮用这瓶药水？未知药水可能有负面效果。","饮用","取消"){
                 @Override protected void onSelect(int i){if(i==0)submit(Kind.DRINK_POTION,id,0);}
             }));
+        }
+        if(item.getBoolean("dragonBreathAllowed",false)){
+            labels.add("饮用 · 瞄准龙息");actions.add(()->{scene.beginDragonBreath(id);hide();});
         }
         if(item.getBoolean("throwPotionAllowed",item.getBoolean("drinkAllowed"))){
             boolean brew=!item.getBoolean("drinkAllowed");
@@ -337,6 +357,46 @@ public final class WndCoopNativeItems extends Window {
         names.add("取消");
         scene.addToFront(new WndOptions("献祭食物","消耗一份自己的食物来升级丰饶之角，不恢复饥饿。",names){
             @Override protected void onSelect(int i){if(i<handles.size()&&live("inventory",handles.get(i))!=null)submit(Kind.HORN_FEED,source,handles.get(i));}
+        });
+    }
+    private void masteryTargets(int source,int page){
+        JsonValue f=scene.frame(),bottle=live("inventory",source);
+        if(f==null||bottle==null||!bottle.getBoolean("masteryPotionAllowed",false))return;
+        ArrayList<JsonValue> targets=new ArrayList<>();
+        for(JsonValue row:f.get("inventory"))if(row.getBoolean("masteryTargetAllowed",false))targets.add(row);
+        if(targets.isEmpty()){scene.addToFront(new WndMessage("没有适用的目标"));return;}
+        int pageSize=5,pages=(targets.size()+pageSize-1)/pageSize;
+        final int currentPage=Math.max(0,Math.min(page,pages-1));
+        ArrayList<String> names=new ArrayList<>();ArrayList<Integer> handles=new ArrayList<>();
+        for(int i=currentPage*pageSize;i<Math.min(targets.size(),(currentPage+1)*pageSize);i++){
+            JsonValue row=targets.get(i);names.add(row.getString("displayName")+(row.getBoolean("equipped")?" [装备]":""));
+            handles.add(row.getInt("handle"));
+        }
+        final int previous=currentPage>0?names.size():-1;if(previous>=0)names.add("上一页");
+        final int next=currentPage+1<pages?names.size():-1;if(next>=0)names.add("下一页");
+        names.add("取消");
+        scene.addToFront(new WndOptions("选择目标","选择自己的适用装备；确认后消耗一瓶药剂，不消耗行动时间。 "+(currentPage+1)+"/"+pages,names){
+            @Override protected void onSelect(int i){
+                if(i<handles.size()){
+                    JsonValue current=live("inventory",source),target=live("inventory",handles.get(i));
+                    if(current!=null&&current.getBoolean("masteryPotionAllowed",false)&&target!=null&&target.getBoolean("masteryTargetAllowed",false))
+                        submit(Kind.USE_MASTERY,source,handles.get(i));
+                }else if(i==previous)masteryTargets(source,currentPage-1);
+                else if(i==next)masteryTargets(source,currentPage+1);
+            }
+        });
+    }
+    private void inspirationTiers(int source){
+        JsonValue bottle=live("inventory",source);
+        if(bottle==null)return;
+        scene.addToFront(new WndOptions("选择天赋阶层","永久增加选定阶层的两点天赋点数，每个阶层仅能获得一次。",
+                "第一阶层","第二阶层","第三阶层","第四阶层"){
+            @Override protected boolean enabled(int index){
+                JsonValue now=live("inventory",source);
+                return now!=null&&(now.getInt("inspirationTierMask",0)&(1<<index))!=0;
+            }
+            @Override protected boolean optionCurrent(int index){return enabled(index);}
+            @Override protected void onSelect(int i){if(enabled(i))submit(Kind.USE_INSPIRATION,source,i+1);}
         });
     }
     private void scrollTargets(int source,String kind){

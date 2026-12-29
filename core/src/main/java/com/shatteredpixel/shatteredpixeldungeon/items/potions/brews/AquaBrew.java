@@ -34,6 +34,16 @@ public class AquaBrew extends Brew {
 		talentChance = 1/(float)Recipe.OUT_QUANTITY;
 	}
 
+    public void shatterForCoop(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner,int cell){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!party.contains(owner))
+            throw new IllegalStateException("Invalid native cooperative geyser");
+        com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero previousUser=curUser,previousCaster=coopEffectOwner;
+        com.shatteredpixel.shatteredpixeldungeon.items.Item previousItem=curItem;
+        try{curUser=owner;curItem=this;coopEffectOwner=owner;shatter(cell);}
+        finally{curUser=previousUser;curItem=previousItem;coopEffectOwner=previousCaster;}
+    }
+
 	@Override
 	public void shatter(int cell) {
 		GeyserTrap geyser = new GeyserTrap();

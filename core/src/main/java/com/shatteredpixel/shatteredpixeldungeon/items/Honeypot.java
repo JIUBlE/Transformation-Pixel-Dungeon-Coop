@@ -130,7 +130,8 @@ public class Honeypot extends Item {
 			
 			for (int n : PathFinder.NEIGHBOURS4) {
 				int c = pos + n;
-				if (!Dungeon.level.solid[c] && Actor.findChar( c ) == null) {
+				if (!Dungeon.level.solid[c] && Actor.findChar(c)==null
+                            &&(party==null||safeCoopPotCell(c))) {
 					candidates.add( c );
 				}
 			}
@@ -141,7 +142,8 @@ public class Honeypot extends Item {
 		if (newPos != -1) {
 			if(talentHero!=null&&talentHero.hasTalent(Talent.HONEY_FISH)){
 				if(talentHero.pointsInTalent(Talent.HONEY_FISH)==2){
-					new AquaBrew().shatter(newPos);
+					if(party==null)new AquaBrew().shatter(newPos);
+                    else new AquaBrew().shatterForCoop(talentHero,newPos);
 				}
 				Dungeon.level.setCellToWater(true, newPos);
 				Mob piranha = Piranha.random();
@@ -172,6 +174,126 @@ public class Honeypot extends Item {
 		}
 	}
 	
+    private static boolean safeCoopPotCell(int cell){
+        com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=Dungeon.level;
+        if(!floor.insideMap(cell))return false;
+        Heap heap=floor.heaps.get(cell);
+        return floor.passable[cell]&&!floor.pit[cell]
+                &&floor.traps.get(cell)==null&&floor.plants.get(cell)==null
+                &&(heap==null||heap.type==Heap.Type.HEAP);
+    }
+
+    public static boolean coopPotOwned(Hero owner,Item item){
+        CoopParty party=CoopParty.active();
+        return party!=null&&party.contains(owner)&&owner.isAlive()&&!party.incapacitated(owner)
+                &&!owner.belongings.lostInventory()&&item!=null&&item.quantity()>0&&item.whaleOwner()==0
+                &&!item.isExtractionRaidLoot()&&owner.belongings.backpack.contains(item)
+                &&!com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(item)
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner);
+    }
+    public static boolean canShatterForCoop(Hero owner,Item item,int cell){
+        if(!coopPotOwned(owner,item)||item.getClass()!=Honeypot.class||!safeCoopPotCell(cell))return false;
+        if(Actor.findChar(cell)==null)return true;
+        for(int n:PathFinder.NEIGHBOURS4)if(safeCoopPotCell(cell+n)&&Actor.findChar(cell+n)==null)return true;
+        return false;
+    }
+    public static boolean canThrowForCoop(Hero owner,Item item,int cell){
+        if(!coopPotOwned(owner,item)||(item.getClass()!=Honeypot.class&&item.getClass()!=ShatteredPot.class)
+                ||!safeCoopPotCell(cell)||owner.fieldOfView==null||!owner.fieldOfView[cell]
+                ||item.throwPos(owner,cell)!=cell)return false;
+        Char target=Actor.findChar(cell);
+        CoopParty party=CoopParty.active();
+        if(target!=null&&(target==owner||!target.isAlive()||target.invisible!=0
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target)
+                ||!CoopParty.attackTarget(owner,target)))return false;
+        return item.getClass()==ShatteredPot.class||canShatterForCoop(owner,item,cell);
+    }
+    private static Item shatterUnit(Hero owner,Honeypot unit,Char holder,int pos){
+        Catalog.countUse(unit.getClass());
+        java.util.List<Item.GenerationSource> origins=unit.generationSources();
+        Item result=unit.shatterForHero(holder,pos,owner);
+        if(result.getClass()!=ShatteredPot.class)throw new IllegalStateException("Verified native honeypot failed to shatter");
+        if(origins.size()==1)result.inheritSingleGenerationSource(origins.get(0));
+        return result;
+    }
+    private static java.util.LinkedHashMap<Char,Integer> traceOrigins(){
+        java.util.LinkedHashMap<Char,Integer> origins=new java.util.LinkedHashMap<>();
+        for(Char ch:Actor.chars())if(ch.isAlive())origins.put(ch,ch.pos);
+        return origins;
+    }
+    private static void trace(Hero owner,int[] edges,java.util.LinkedHashMap<Char,Integer> origins){
+        int[] pushes=new int[origins.size()*3];int n=0;
+        for(java.util.Map.Entry<Char,Integer> e:origins.entrySet())if(e.getKey().pos!=e.getValue()
+                &&Dungeon.level.insideMap(e.getKey().pos)){
+            pushes[n++]=e.getKey().id();pushes[n++]=e.getValue();pushes[n++]=e.getKey().pos;
+        }
+        CoopParty.active().recordWandTrace(owner,edges,0xFFE6B943,java.util.Arrays.copyOf(pushes,n));
+    }
+    public static boolean shatterInHandForCoop(Hero owner,Item item){
+        if(!Actor.isCurrentActor(owner)||!canShatterForCoop(owner,item,owner.pos))return false;
+        java.util.LinkedHashMap<Char,Integer> origins=traceOrigins();
+        Item unit=item.detach(owner.belongings.backpack);
+        if(!(unit instanceof Honeypot))throw new IllegalStateException("Missing native honeypot");
+        Item result=shatterUnit(owner,(Honeypot)unit,owner,owner.pos);
+        if(!result.collect(owner.belongings.backpack)){
+            ((ShatteredPot)result).dropPot(owner,owner.pos);
+            Dungeon.level.drop(result,owner.pos);
+        }
+        trace(owner,new int[0],origins);
+        // The native in-hand shatter calls next() without spending time.
+        owner.commitCoopInstantAction();owner.next();return true;
+    }
+    public static boolean throwPotForCoop(Hero owner,Item item,int cell){
+        if(!Actor.isCurrentActor(owner)||!canThrowForCoop(owner,item,cell))return false;
+        Hero previousUser=curUser;Item previousItem=curItem;
+        try{
+            curUser=owner;curItem=item;
+            Char target=Actor.findChar(cell);owner.beginRangedAction();item.throwSound();
+            float delay=item.castDelay(owner,cell);
+            com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica line=
+                new com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica(owner.pos,cell,
+                    com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica.WONT_STOP);
+            int dist=Math.min(256,line.path.indexOf(cell));int[] edges=new int[Math.max(0,dist)*2];
+            for(int i=0;i<dist;i++){edges[2*i]=line.path.get(i);edges[2*i+1]=line.path.get(i+1);}
+            java.util.LinkedHashMap<Char,Integer> origins=traceOrigins();
+            Item unit=item.detach(owner.belongings.backpack);
+            if(unit==null)throw new IllegalStateException("Missing native pot");
+            curItem=unit;
+            if(target==null)owner.spend(delay);
+            if(unit instanceof Honeypot){
+                Dungeon.level.drop(shatterUnit(owner,(Honeypot)unit,null,cell),cell);
+            }else{
+                unit.onThrow(cell);
+            }
+            if(target!=null){
+                if(Actor.isHostile(owner,target)&&target.isAlive()&&owner.hasTalent(Talent.IMPROVISED_PROJECTILES)
+                        &&owner.buff(Talent.ImprovisedProjectileCooldown.class)==null){
+                    Buff.affect(target,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness.class,
+                            1f+owner.pointsInTalent(Talent.IMPROVISED_PROJECTILES));
+                    Buff.affect(owner,Talent.ImprovisedProjectileCooldown.class,20f);
+                }
+                if(owner.buff(Talent.LethalMomentumTracker.class)!=null){
+                    owner.buff(Talent.LethalMomentumTracker.class).detach();delay=0f;
+                }
+                owner.spend(delay);
+            }
+            trace(owner,edges,origins);owner.next();return true;
+        }finally{curUser=previousUser;curItem=previousItem;}
+    }
+    public static boolean canEatPotForCoop(Hero owner,Item item){
+        return owner!=null&&owner.heroClass==HeroClass.SLIMEGIRL&&coopPotOwned(owner,item)&&item.getClass()==ShatteredPot.class;
+    }
+    public static boolean eatPotForCoop(Hero owner,Item item){
+        if(!Actor.isCurrentActor(owner)||!canEatPotForCoop(owner,item))return false;
+        Item unit=item.detach(owner.belongings.backpack);
+        if(unit==null)throw new IllegalStateException("Missing native broken pot");
+        Buff.detach(owner,Poison.class);Catalog.countUse(unit.getClass());
+        Talent.onFoodEaten(owner,60,unit);GLog.i(Messages.get(unit,"eat"));
+        Talent.onFoodEaten(owner,60,unit);Statistics.foodEaten++;
+        Sample.INSTANCE.play(Assets.Sounds.EAT);Badges.validateFoodEaten();
+        owner.spendAndNext(1f);return true;
+    }
+
 	@Override
 	public boolean isUpgradable() {
 		return false;
@@ -235,8 +357,9 @@ public class Honeypot extends Item {
 
 		@Override
 		public boolean doPickUp(Hero hero, int pos) {
-			if ( super.doPickUp(hero, pos) ){
-				pickupPot( hero );
+			ArrayList<Bee> matched=findBees(pos);
+            if ( super.doPickUp(hero, pos) ){
+                for(Bee bee:matched)updateBee(bee,-1,hero);
 				return true;
 			} else {
 				return false;
@@ -245,14 +368,16 @@ public class Honeypot extends Item {
 
 		@Override
 		public void doDrop(Hero hero) {
-			super.doDrop(hero);
-			dropPot(hero, hero.pos);
+			ArrayList<Bee> matched=findBees(hero);
+            super.doDrop(hero);
+            for(Bee bee:matched)updateBee(bee,hero.pos,null);
 		}
 
 		@Override
 		protected void onThrow(int cell) {
-			super.onThrow(cell);
-			dropPot(curUser, cell);
+			ArrayList<Bee> matched=findBees(curUser);
+            super.onThrow(cell);
+            for(Bee bee:matched)updateBee(bee,cell,null);
 		}
 
 		public void pickupPot(Char holder){
@@ -287,6 +412,7 @@ public class Honeypot extends Item {
 		//returns up to quantity bees which match the current pot Pos
 		private ArrayList<Bee> findBees( int potPos ){
 			ArrayList<Bee> bees = new ArrayList<>();
+            if(quantity<=0||potPos<0)return bees;
 			for (Char c : Actor.chars()){
 				if (c instanceof Bee && ((Bee) c).potPos() == potPos){
 					bees.add((Bee) c);
@@ -302,6 +428,7 @@ public class Honeypot extends Item {
 		//returns up to quantity bees which match the current pot holder
 		private ArrayList<Bee> findBees( Char potHolder ){
 			ArrayList<Bee> bees = new ArrayList<>();
+            if(quantity<=0||potHolder==null)return bees;
 			for (Char c : Actor.chars()){
 				if (c instanceof Bee && ((Bee) c).potHolderID() == potHolder.id()){
 					bees.add((Bee) c);

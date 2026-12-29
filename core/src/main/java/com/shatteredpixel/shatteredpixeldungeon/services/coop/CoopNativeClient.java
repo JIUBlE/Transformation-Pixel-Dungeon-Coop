@@ -438,6 +438,8 @@ public final class CoopNativeClient implements AutoCloseable {
                 throw new IllegalArgumentException("private toolkit projection");
             if(kitEnergy.asLong()>=0&&kc0.asLong()==kitEnergy.asLong()&&kw.asLong()==100&&item.getBoolean("equipped")
                     &&!item.getBoolean("cursed"))matchingToolkit=true;
+            JsonValue breath=item.get("dragonBreathAllowed");
+            if(breath==null||!breath.isBoolean()||breath.asBoolean()&&(!"PotionOfDragonsBreath".equals(item.getString("knownType",""))||item.getBoolean("drinkAllowed")||item.getBoolean("throwPotionAllowed")))throw new IllegalArgumentException("dragon breath permission");
             JsonValue throwPotion=item.get("throwPotionAllowed");
             String throwType=item.getString("knownType","");
             if(throwPotion==null||!throwPotion.isBoolean()||throwPotion.asBoolean()&&!item.getBoolean("drinkAllowed")
@@ -445,6 +447,11 @@ public final class CoopNativeClient implements AutoCloseable {
                     &&!"ShockingBrew".equals(throwType)&&!"CausticBrew".equals(throwType)&&!"AquaBrew".equals(throwType)
                     &&!"PotionOfCorrosiveGas".equals(throwType)&&!"PotionOfSnapFreeze".equals(throwType)
                     &&!"PotionOfShroudingFog".equals(throwType)&&!"PotionOfStormClouds".equals(throwType))throw new IllegalArgumentException("potion throw permission");
+            JsonValue honeyShatter=item.get("honeyShatterAllowed"),honeyThrow=item.get("honeyThrowAllowed"),honeyEat=item.get("honeyEatAllowed");
+            if(honeyShatter==null||!honeyShatter.isBoolean()||honeyThrow==null||!honeyThrow.isBoolean()||honeyEat==null||!honeyEat.isBoolean()
+                    ||honeyShatter.asBoolean()&&!"Honeypot".equals(throwType)
+                    ||honeyThrow.asBoolean()&&!"Honeypot".equals(throwType)&&!"ShatteredPot".equals(throwType)
+                    ||honeyEat.asBoolean()&&!"ShatteredPot".equals(throwType))throw new IllegalArgumentException("native honey pot permission");
             JsonValue costs=item.get("alchemyCosts"),unit=item.get("energyPerUnit");
             if(costs==null||!costs.isArray()||costs.size!=7||unit==null||!unit.isLong()||unit.asLong()<0||unit.asLong()>Integer.MAX_VALUE||unit.asLong()>0&&!alchemy.asBoolean())throw new IllegalArgumentException("alchemy quote");
             for(JsonValue quote:costs)if(!quote.isLong()||quote.asLong()<-1||quote.asLong()>Integer.MAX_VALUE||quote.asLong()>=0&&!alchemy.asBoolean())throw new IllegalArgumentException("alchemy cost");
@@ -557,6 +564,15 @@ public final class CoopNativeClient implements AutoCloseable {
             if(equipMask<0||equipMask>255||sealLevel< -1||sealLevel>32
                     ||(equipMask&192)!=0&&((equipMask&4)==0||(equipMask&192)!=192||sealLevel!=-1))
                 throw new IllegalArgumentException("invalid private armor transfer projection");
+            JsonValue mastery=item.get("masteryPotionAllowed"),masteryTarget=item.get("masteryTargetAllowed"),
+                    inspiration=item.get("inspirationTierMask");
+            String knownSelectorType=item.getString("knownType","");
+            if(mastery==null||!mastery.isBoolean()||masteryTarget==null||!masteryTarget.isBoolean()
+                    ||inspiration==null||!inspiration.isLong()||inspiration.asLong()<0||inspiration.asLong()>15
+                    ||mastery.asBoolean()&&(!"PotionOfMastery".equals(knownSelectorType)||item.getBoolean("drinkAllowed")||item.getBoolean("throwPotionAllowed"))
+                    ||inspiration.asInt()!=0&&(!"PotionOfDivineInspiration".equals(knownSelectorType)||item.getBoolean("drinkAllowed")||item.getBoolean("throwPotionAllowed"))
+                    ||(mastery.asBoolean()||inspiration.asInt()!=0)&&masteryTarget.asBoolean())
+                throw new IllegalArgumentException("selector potion projection");
             JsonValue direct=item.get("directScrollAllowed"),unknown=item.get("unknownScrollAllowed"),targeted=item.get("targetScrollAllowed"),type=item.get("knownType");
             JsonValue uncurse=item.get("removeCurseTargetAllowed"),transmute=item.get("transmutationTargetAllowed");
             if(unknown==null||!unknown.isBoolean()||transmute==null||!transmute.isBoolean()||uncurse==null||!uncurse.isBoolean()||direct==null||!direct.isBoolean()||targeted==null||!targeted.isBoolean()||type==null

@@ -1,5 +1,21 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
+import com.shatteredpixel.shatteredpixeldungeon.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bee;
+import com.shatteredpixel.shatteredpixeldungeon.items.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfHoneyedHealing;
+import java.nio.file.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.ScaleArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Longsword;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLiquidFlame;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDragonsBreath;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
@@ -973,6 +989,321 @@ public final class CoopChainsSmoke {
                 check(r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.class)!=null,"native toxic imbue emits gas on actor ticks");
                 try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
                 System.out.println("PASS toolkit warmup, personal-first share, upgrade, authority checks and elemental elixirs seat="+slot);
+            }
+        }
+    }
+
+    /** Actual native pot objects, bee creation, transfer, recipe, healing and tame;
+     * controlled placement and materials isolate mechanics from loot/route luck. */
+    public static final class CoopHoneySmoke {
+        public static int fixture(CoopGeneratedRun r,int slot,int quantity){
+            CoopTransitionSmoke.clearThreats(r);int c=CoopWandAreaSmoke.blastCenter(r);
+            Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+            a.pos=c-2;b.pos=c+r.floor.width();
+            a.HT=a.HP=b.HT=b.HP=300; // controlled test survivability only
+            check(new Honeypot().quantity(quantity).collect(a.belongings.backpack),"real intact pot fixture");
+            for(Hero h:new Hero[]{a,b}){
+                Item hp=new PotionOfHealing();hp.identify(false);hp.quantity(3);
+                check(hp.collect(h.belongings.backpack),"real potion fixture");
+            }
+            r.floor.cleanWalls();r.party.refreshVision();return c;
+        }
+        public static Bee beeAt(CoopGeneratedRun r,int cell){
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
+                if(m instanceof Bee&&((Bee)m).potPos()==cell)return (Bee)m;
+            return null;
+        }
+        static int beeHeld(CoopGeneratedRun r,Hero h){
+            int n=0;for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
+                if(m instanceof Bee&&((Bee)m).potHolderID()==h.id())n++;
+            return n;
+        }
+        static void action(CoopGeneratedRun r,Hero h,Kind kind,Class<? extends Item> type,int target,boolean valid){
+            Item item=h.belongings.getItem(type);check(item!=null,"owned source "+type);
+            CoopEquipmentSmoke.act(r,h,kind,handle(r,h,item),target,valid);
+        }
+        static void craft(CoopGeneratedRun r,Hero h){
+            r.driver.journal().snapshot(r.party.slotOf(h));
+            for(CoopAlchemy.Plan plan:CoopAlchemy.plans(r.party,h))if(plan.recipe.getClass()==ElixirOfHoneyedHealing.Recipe.class){
+                int before=Dungeon.energy;
+                CoopEquipmentSmoke.act(r,h,Kind.ALCHEMY_PLAN,plan.id,plan.cost+1,true);
+                check(Dungeon.energy==before-4&&h.belongings.getItem(ElixirOfHoneyedHealing.class)!=null,"real native honeyed recipe");return;
+            }
+            throw new AssertionError("missing honeyed healing native plan");
+        }
+        static void waitExploration(CoopGeneratedRun r,Hero h){
+            for(int i=0;i<24&&!CoopAlchemy.available(r.party,h);i++)CoopEquipmentSmoke.act(r,h,Kind.WAIT,-1,0,true);
+            check(CoopAlchemy.available(r.party,h),"safe alchemy boundary");
+        }
+        static void connect(CoopGeneratedRun r){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);String mode=args[1];Path dir=Paths.get(args[2]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-honey-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(dir);CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                    connect(r);
+                    Bee bee=null;for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)if(m instanceof Bee)bee=(Bee)m;
+                    check(bee!=null&&bee.alignment==Char.Alignment.ALLY&&bee.potPos()==-1&&bee.potHolderID()==-1
+                            &&b.belongings.getItem(ElixirOfHoneyedHealing.class)==null,"real tamed bee and consumed dose persisted");
+                    check(a.belongings.getItem(ElixirOfHoneyedHealing.class)==null,"all actual doses consumed");
+                    System.out.println("PASS native tamed bee save and exact item consumption seat="+slot);
+                }return;
+            }
+            if(mode.equals("eat")){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    fixture(r,slot,1);Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                    // Class-action-only fixture; advanced class creation is not yet supported.
+                    a.heroClass=HeroClass.SLIMEGIRL;
+                    action(r,a,Kind.HONEY_SHATTER,Honeypot.class,0,true);
+                    Buff.affect(a,Poison.class).set(6f);Buff.affect(b,Poison.class).set(6f);
+                    action(r,a,Kind.HONEY_EAT,Honeypot.ShatteredPot.class,0,true);
+                    check(a.belongings.getItem(Honeypot.ShatteredPot.class)==null&&a.buff(Poison.class)==null&&b.buff(Poison.class)!=null,"native slime broken-pot eating personal");
+                    System.out.println("PASS native slimegirl broken-pot eating seat="+slot);
+                }return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                int c=fixture(r,slot,3);Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                int donor=a.pos;
+                int id=handle(r,a,a.belongings.getItem(Honeypot.class));
+                CoopEquipmentSmoke.act(r,b,Kind.HONEY_SHATTER,id,0,false);
+                for(int i=0;i<3;i++)action(r,a,Kind.HONEY_SHATTER,Honeypot.class,0,true);
+                check(a.belongings.getItem(Honeypot.class)==null&&count(a,Honeypot.ShatteredPot.class)==3&&beeHeld(r,a)==3,"three actual native bee/physical pot creations");
+                action(r,a,Kind.HONEY_EAT,Honeypot.ShatteredPot.class,0,false);
+                action(r,a,Kind.DROP_ITEM,Honeypot.ShatteredPot.class,1,true);
+                check(count(a,Honeypot.ShatteredPot.class)==2&&beeHeld(r,a)==2&&beeAt(r,donor)!=null,"partial drop updates one real bee");
+                int newCell=freshCell(r,a);CoopFirstShopSmoke.moveFixture(r,a,newCell);
+                CoopFirstShopSmoke.moveFixture(r,b,donor);
+                CoopEquipmentSmoke.act(r,b,Kind.PICKUP_ITEM,ground(r,donor),0,true);
+                check(beeHeld(r,b)==1&&count(b,Honeypot.ShatteredPot.class)==1,"native physical transfer retargets associated wild bee");
+                int throwCell=CoopTransitionSmoke.adjacent(r.floor,b.pos);
+                for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                    int cell=b.pos+offset;
+                    if(r.floor.insideMap(cell)&&r.floor.passable[cell]&&!r.floor.pit[cell]&&Actor.findChar(cell)==null&&r.floor.heaps.get(cell)==null
+                        &&r.floor.traps.get(cell)==null&&r.floor.plants.get(cell)==null){throwCell=cell;break;}
+                }
+                action(r,b,Kind.HONEY_THROW,Honeypot.ShatteredPot.class,throwCell,true);
+                check(count(b,Honeypot.ShatteredPot.class)==0&&beeAt(r,throwCell)!=null,"native broken-pot throw retargets bee");
+                Char occupying=Actor.findChar(throwCell);
+                if(occupying instanceof Bee){occupying.pos=freshCell(r,b);r.party.refreshVision();}
+                CoopFirstShopSmoke.moveFixture(r,b,throwCell);
+                CoopEquipmentSmoke.act(r,b,Kind.PICKUP_ITEM,ground(r,throwCell),0,true);
+                check(beeHeld(r,b)==1,"native pickup after throw");
+                // Isolate the independent alchemy exercise after the wild-bee combat.
+                c=CoopChainsSmoke.AlchemySmoke.fixture(r,slot);r.floor.cleanWalls();r.party.refreshVision();
+                Dungeon.energy=12;waitExploration(r,a);craft(r,a);craft(r,a);craft(r,b);
+                check(Dungeon.energy==0&&count(a,ElixirOfHoneyedHealing.class)==2&&count(b,ElixirOfHoneyedHealing.class)==1
+                        &&count(a,Honeypot.ShatteredPot.class)==0&&count(b,Honeypot.ShatteredPot.class)==0,"exact shared native recipe costs/outputs");
+                Level.set(c,Terrain.EMPTY);CoopFirstShopSmoke.moveFixture(r,a,c-1);CoopFirstShopSmoke.moveFixture(r,b,c);
+                a.HP=a.HT/2;b.HP=b.HT/2;
+                Buff.affect(a,Poison.class).set(6f);Buff.affect(b,Poison.class).set(6f);
+                Hunger ha=Buff.affect(a,Hunger.class),hb=Buff.affect(b,Hunger.class);ha.level=400;hb.level=400;
+                action(r,a,Kind.DRINK_POTION,ElixirOfHoneyedHealing.class,0,true);
+                check(a.buff(Healing.class)!=null&&a.buff(Poison.class)==null&&b.buff(Poison.class)!=null&&ha.level<hb.level,"native personal healing and hunger");
+                Potion honey=(Potion)a.belongings.getItem(ElixirOfHoneyedHealing.class);
+                int challenges=Dungeon.challenges;Dungeon.challenges|=Challenges.NO_HEALING;
+                check(!honey.canThrowForCoop(a,b.pos),"no-healing challenge cannot poison protected teammate");
+                Dungeon.challenges=challenges;
+                action(r,a,Kind.THROW_POTION,ElixirOfHoneyedHealing.class,b.pos,true);
+                check(b.buff(Healing.class)!=null&&b.buff(Poison.class)==null,"native supportive teammate honey healing");
+                check(new Honeypot().collect(a.belongings.backpack),"intact pot native throw fixture");
+                int target=c-r.floor.width();action(r,a,Kind.HONEY_THROW,Honeypot.class,target,true);
+                Bee bee=beeAt(r,target);check(bee!=null&&bee.alignment==Char.Alignment.ENEMY,"native thrown intact pot spawns wild bee");
+                action(r,b,Kind.THROW_POTION,ElixirOfHoneyedHealing.class,bee.pos,true);
+                check(bee.alignment==Char.Alignment.ALLY&&bee.potPos()==-1&&bee.potHolderID()==-1&&count(b,ElixirOfHoneyedHealing.class)==0,
+                        "actual native tame and consumed physical potion");
+                try(CoopRoomStore store=new CoopRoomStore(dir)){store.write(r.checkpoint());}
+                System.out.println("PASS native honey pot creation, bee retargeting, actual recipe/drink/support/tame seat="+slot);
+            }
+        }
+    }
+
+    /** Real native authority; control only loot, safety and station location for the selection cases. */
+    public static final class CoopSelectorPotionsSmoke {
+        public static void fixture(CoopGeneratedRun r,int slot){
+            Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+            CoopTransitionSmoke.clearThreats(r);
+            CoopChainsSmoke.AlchemySmoke.fixture(r,slot);
+            r.floor.cleanWalls();r.party.refreshVision();
+            Dungeon.energy=40;
+            for(Hero h:r.party.heroes())for(Item gear:new Item[]{new Longsword(),new ScaleArmor()}){
+                gear.identify(false);
+                check(gear.collect(h.belongings.backpack),"gear collected");
+            }
+            // Unknown exotic uses no type-dependent public action flags.
+            PotionOfDivineInspiration unknown=new PotionOfDivineInspiration();
+            if(!unknown.isKnown()){
+                check(unknown.collect(a.belongings.backpack),"unknown exotic fixture");
+                int hid=handle(r,a,unknown);
+                CoopWorldJournal.InventoryItem row=inventory(r,a,hid);
+                check(row.knownType==null&&!row.masteryPotionAllowed&&row.inspirationTierMask==0,"unknown selection not leaked");
+                CoopEquipmentSmoke.act(r,a,Kind.USE_INSPIRATION,hid,1,false);
+                check(unknown.quantity()==1&&a.belongings.backpack.contains(unknown),"unknown forged use did not identify/consume");
+                unknown.detach(a.belongings.backpack);
+            }
+            Item str=new PotionOfStrength().quantity(2), xp=new PotionOfExperience().quantity(5);
+            str.identify(false);xp.identify(false);
+            check(str.collect(a.belongings.backpack)&&xp.collect(a.belongings.backpack),"regular recipe input");
+            for(int i=0;i<2;i++)CoopPotionEconomySmoke.convert(r,a,PotionOfStrength.class,PotionOfMastery.class);
+            for(int i=0;i<5;i++)CoopPotionEconomySmoke.convert(r,a,PotionOfExperience.class,PotionOfDivineInspiration.class);
+            check(Dungeon.energy==12,"seven actual native exotic recipes");
+            check(count(a,PotionOfMastery.class)==2&&count(a,PotionOfDivineInspiration.class)==5
+                    &&count(b,PotionOfMastery.class)==0&&count(b,PotionOfDivineInspiration.class)==0,"exact private crafting");
+            // Controlled level for checking currently unlocked tier's real bonus points.
+            a.lvl=b.lvl=5;
+        }
+        private static CoopWorldJournal.InventoryItem inventory(CoopGeneratedRun r,Hero h,int handle){
+            for(CoopWorldJournal.InventoryItem row:r.driver.journal().snapshot(r.party.slotOf(h)).inventory)
+                if(row.handle==handle)return row;
+            throw new AssertionError("inventory row unavailable");
+        }
+        private static void checkRestored(CoopGeneratedRun r,int slot){
+            Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+            Longsword weapon=a.belongings.getItem(Longsword.class);
+            ScaleArmor armor=a.belongings.getItem(ScaleArmor.class);
+            check(weapon.masteryPotionBonus&&armor.masteryPotionBonus,"mastery persists on exact gear");
+            check(!b.belongings.getItem(Longsword.class).masteryPotionBonus&&!b.belongings.getItem(ScaleArmor.class).masteryPotionBonus,"partner unmodified");
+            check(count(a,PotionOfMastery.class)==0&&count(a,PotionOfDivineInspiration.class)==1,"exact consumed quantities persisted");
+            for(int tier=1;tier<=4;tier++)check(a.buff(PotionOfDivineInspiration.DivineInspirationTracker.class).isBoosted(tier)&&a.bonusTalentPoints(tier)==2,"one +2 bonus per tier");
+            check(b.buff(PotionOfDivineInspiration.DivineInspirationTracker.class)==null,"partner no personal tracker");
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);String mode=args[1];Path dir=Paths.get(args[2]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-selector-potions-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(dir);CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    checkRestored(r,slot);
+                    Hero a=r.party.heroes()[slot];Item left=a.belongings.getItem(PotionOfDivineInspiration.class);
+                    check(inventory(r,a,handle(r,a,left)).inspirationTierMask==0,"spent tier mask persisted");
+                    System.out.println("PASS selector potions native ownership, all tiers and exact inventory persistence seat="+slot);
+                }return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                fixture(r,slot);Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                Longsword w=a.belongings.getItem(Longsword.class),other=b.belongings.getItem(Longsword.class);
+                ScaleArmor armor=a.belongings.getItem(ScaleArmor.class);
+                Item mastery=a.belongings.getItem(PotionOfMastery.class), inspiration=a.belongings.getItem(PotionOfDivineInspiration.class);
+                int mh=handle(r,a,mastery),target=handle(r,a,w),foreign=handle(r,b,other);
+                int strength=w.STRReq(w.level()),armorReq=armor.STRReq(armor.level());
+                check(inventory(r,a,mh).masteryPotionAllowed&&!inventory(r,a,mh).drinkAllowed&&inventory(r,a,target).masteryTargetAllowed,"private native selector projections");
+                CoopEquipmentSmoke.act(r,a,Kind.DRINK_POTION,mh,0,false);
+                CoopEquipmentSmoke.act(r,a,Kind.USE_MASTERY,mh,foreign,false);
+                CoopEquipmentSmoke.act(r,b,Kind.USE_MASTERY,mh,foreign,false);
+                check(mastery.quantity()==2&&!w.masteryPotionBonus&&!other.masteryPotionBonus,"forged selection spends nothing");
+                CoopFirstShopSmoke.untilDue(r,a);
+                float before=Actor.absoluteTime()+a.cooldown();
+                CoopEquipmentSmoke.act(r,a,Kind.USE_MASTERY,mh,target,true);
+                check(w.masteryPotionBonus&&w.STRReq(w.level())==strength-2&&Math.abs(Actor.absoluteTime()+a.cooldown()-before)<.0001,
+                        "native mastery weapon -2 and zero time");
+                int newSource=handle(r,a,mastery);
+                CoopEquipmentSmoke.act(r,a,Kind.USE_MASTERY,mh,handle(r,a,armor),false);
+                CoopEquipmentSmoke.act(r,a,Kind.USE_MASTERY,newSource,handle(r,a,w),false);
+                check(mastery.quantity()==1&&!inventory(r,a,handle(r,a,w)).masteryTargetAllowed,"duplicate target denied");
+                CoopEquipmentSmoke.act(r,a,Kind.USE_MASTERY,newSource,handle(r,a,armor),true);
+                check(armor.masteryPotionBonus&&armor.STRReq(armor.level())==armorReq-2&&count(a,PotionOfMastery.class)==0,"native armor mastery");
+                int oldPoints=a.talentPointsAvailable(1),otherPoints=b.talentPointsAvailable(1);
+                check(inventory(r,a,handle(r,a,inspiration)).inspirationTierMask==15,"all native tier choices");
+                for(int tier=1;tier<=4;tier++){
+                    CoopFirstShopSmoke.untilDue(r,a);
+                    float due=Actor.absoluteTime()+a.cooldown();
+                    int source=handle(r,a,inspiration);
+                    CoopEquipmentSmoke.act(r,a,Kind.USE_INSPIRATION,source,tier,true);
+                    check(Actor.absoluteTime()+a.cooldown()>due&&a.bonusTalentPoints(tier)==2
+                            &&b.bonusTalentPoints(tier)==0,"native personal inspiration duration/points");
+                    CoopResourceBudgetSmoke.settle(r);
+                    check(inventory(r,a,handle(r,a,inspiration)).inspirationTierMask==(15&~((1<<tier)-1)),"selected tier retired");
+                    CoopEquipmentSmoke.act(r,a,Kind.USE_INSPIRATION,handle(r,a,inspiration),tier,false);
+                }
+                check(a.talentPointsAvailable(1)==oldPoints+2&&b.talentPointsAvailable(1)==otherPoints,"native unlocked tier points");
+                checkRestored(r,slot);
+                Files.createDirectories(dir);try(CoopRoomStore store=new CoopRoomStore(dir)){store.write(r.checkpoint());}
+                System.out.println("PASS real alchemy, native mastery zero-time and inspiration four personal tiers, foreign/stale/duplicate rejection seat="+slot);
+            }
+        }
+    }
+
+    /** Real native cone, explicit fixture on the generated floor (not natural loot).
+     * Each spell and setting uses authenticated/scheduled actor inputs. */
+    public static final class CoopDragonBreathSmoke {
+        public static int fixture(CoopGeneratedRun r,int slot,boolean craft){
+            int c=CoopChainsSmoke.AlchemySmoke.fixture(r,slot),w=r.floor.width();
+            r.floor.cleanWalls();r.party.refreshVision();
+            Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+            // Explicitly arrange unknown recipe status for the privacy fixture.
+            if(craft)Potion.getKnown().remove(PotionOfLiquidFlame.class);
+            PotionOfDragonsBreath p=new PotionOfDragonsBreath();
+            check(p.collect(a.belongings.backpack),"fixture bottle");
+            if(craft){
+                check(!p.isKnown()&&!p.coopAimAllowed(a),"unknown dragon breath permission remains concealed");
+                check(!CoopConsumables.canUse(r.party,a,Kind.DRAGON_BREATH,handle(r,a,p),c),"cannot probe unknown potion");
+                PotionOfLiquidFlame raw=new PotionOfLiquidFlame();raw.identify(false);raw.quantity(2);
+                check(raw.collect(a.belongings.backpack),"fixture native potion");Dungeon.energy=20;
+                CoopPotionEconomySmoke.convert(r,a,PotionOfLiquidFlame.class,PotionOfDragonsBreath.class);
+                CoopPotionEconomySmoke.convert(r,a,PotionOfLiquidFlame.class,PotionOfDragonsBreath.class);
+                check(Dungeon.energy==12,"exact two native recipes");
+            }else{p.identify(false);p.quantity(3);}
+            PotionOfDragonsBreath peer=new PotionOfDragonsBreath();peer.identify(false);check(peer.collect(b.belongings.backpack),"peer private bottle");
+            Level.set(c,Terrain.EMPTY);
+            a.pos=c-2;b.pos=c+1;a.HT=a.HP=b.HT=b.HP=120;
+            Rat enemy=new Rat();enemy.pos=c+w;enemy.HT=enemy.HP=400;enemy.state=enemy.PASSIVE;
+            r.floor.mobs.add(enemy);Actor.addDelayed(enemy,100f);
+            Level.set(c-w,Terrain.DOOR);
+            r.floor.cleanWalls();r.party.refreshVision();
+            return c;
+        }
+        private static void vote(CoopGeneratedRun r,int slot,Kind kind){
+            CoopActorInputs in=r.party.inputs();check(in.submit(slot,++CoopTransitionSmoke.seq,in.epoch(),kind,-1,0),"friend setting");
+        }
+        private static void actual(CoopGeneratedRun r,int slot,Path save)throws Exception{
+            int c=fixture(r,slot,true);Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+            Item bottle=a.belongings.getItem(PotionOfDragonsBreath.class);
+            int old=handle(r,a,bottle),other=handle(r,b,b.belongings.getItem(PotionOfDragonsBreath.class));
+            check(bottle.quantity()==3&&a.belongings.getItem(PotionOfLiquidFlame.class)==null,"real exotic stock");
+            CoopEquipmentSmoke.act(r,a,Kind.DRAGON_BREATH,other,c,false);
+            CoopEquipmentSmoke.act(r,a,Kind.DRAGON_BREATH,old,a.pos,false);
+            CoopEquipmentSmoke.act(r,a,Kind.DRINK_POTION,old,0,false);
+            CoopEquipmentSmoke.act(r,a,Kind.THROW_POTION,old,c,false);
+            check(bottle.quantity()==3,"invalid attempts preserve exact units");
+            CoopEquipmentSmoke.act(r,a,Kind.DRAGON_BREATH,old,c,true);
+            Rat enemy=(Rat)Actor.findChar(c+r.floor.width());
+            check(enemy.buff(Burning.class)!=null&&enemy.buff(Burning.class).responsibleChar(enemy)==a
+                    &&enemy.buff(Cripple.class)!=null,"native cone applied actual hostile status with caster");
+            Fire fire=(Fire)r.floor.blobs.get(Fire.class);
+            check(fire!=null&&fire.provenOwnerAt(c)==a&&r.floor.map[c-r.floor.width()]==Terrain.OPEN_DOOR,
+                    "native cone terrain effect and proven fire");
+            check(b.buff(Burning.class)==null&&b.buff(Cripple.class)==null&&!r.party.friendlyFire(),"default protected peer within cone");
+            check(bottle.quantity()==2&&b.belongings.getItem(PotionOfDragonsBreath.class).quantity()==1,"one actual bottle spent");
+            CoopEquipmentSmoke.act(r,a,Kind.DRAGON_BREATH,old,c,false);
+            vote(r,slot,Kind.FRIENDLY_FIRE_ON);vote(r,1-slot,Kind.FRIENDLY_FIRE_ON);
+            CoopEquipmentSmoke.act(r,a,Kind.DRAGON_BREATH,handle(r,a,bottle),c,true);
+            check(b.buff(Burning.class)!=null&&b.buff(Burning.class).responsibleChar(b)==a
+                    &&b.buff(Cripple.class)!=null&&bottle.quantity()==1,"mutual consent native peer cone");
+            try(CoopRoomStore store=new CoopRoomStore(save)){store.write(r.checkpoint());}
+            System.out.println("PASS native crafted dragon breath source, six-tile cone, door/fire, FF both modes, exact unit and stale/foreign/self rejection seat="+slot);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);Path d=Paths.get(args[2]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-dragon-breath-"),"0.3.2fix1",1006);
+            if(args[1].equals("write")){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){actual(r,slot,d);}
+            }else{
+                try(CoopRoomStore store=new CoopRoomStore(d);CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                    check(r.party.friendlyFire()&&b.buff(Burning.class)!=null&&b.buff(Burning.class).responsibleChar(b)==a
+                            &&a.belongings.getItem(PotionOfDragonsBreath.class).quantity()==1,"native persistent bottle/caster and setting");
+                    Fire fire=(Fire)r.floor.blobs.get(Fire.class);
+                    check(fire!=null&&fire.provenOwnerAt(b.pos)==a,"persisted native fire at mate");
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    vote(r,1-slot,Kind.FRIENDLY_FIRE_OFF);
+                    int hp=b.HP;
+                    for(int i=0;i<4;i++)CoopEquipmentSmoke.act(r,a,Kind.WAIT,-1,0,true);
+                    check(b.HP==hp&&b.buff(Burning.class)==null,"native ongoing fire damage disabled on opt-out");
+                    System.out.println("PASS fresh JVM dragon breath provenance and FF disable existing burning seat="+slot);
+                }
             }
         }
     }

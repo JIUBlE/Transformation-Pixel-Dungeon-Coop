@@ -17,6 +17,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire;
 import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.ETERNAL_FIRE_WALL;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.TERRAIN_COLLAPSE_WARNING;
 import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.ETERNAL_FIRE_HEAT;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
@@ -131,7 +132,8 @@ public final class CoopWorldJournal {
         public final int energyPerUnit,toolkitCharge,toolkitWarmup,toolkitUpgradeLimit;
         public final int image, quantity, quickSlot, handle, displayedLevel, equipmentTier, strengthRequirement;
         public final boolean levelKnown, curseKnown, cursed;
-        public final boolean classArmorTransferAllowed,throwPotionAllowed;
+        public final boolean classArmorTransferAllowed,throwPotionAllowed,honeyShatterAllowed,honeyThrowAllowed,honeyEatAllowed,masteryPotionAllowed,masteryTargetAllowed,dragonBreathAllowed;
+        public final int inspirationTierMask;
         public final boolean equipped, dropAllowed, unequipAllowed, drinkAllowed, eatAllowed, directScrollAllowed, unknownScrollAllowed, targetScrollAllowed, upgradeTargetAllowed, identifyTargetAllowed, removeCurseTargetAllowed, transmutationTargetAllowed;
         public final int equippedSlot, equipSlotMask, sealLevel, wandCharges, wandMaxCharges;
         public final boolean zapAllowed, wandChargesKnown, bowAllowed, cloakAllowed, cloakActive, missileAllowed;
@@ -199,6 +201,13 @@ public final class CoopWorldJournal {
             sealLevel=seal==null?-1:seal.trueLevel();
             unequipAllowed=CoopEquipment.canUnequip(owner,item);
             drinkAllowed=CoopConsumables.canDrink(owner,item);throwPotionAllowed=CoopConsumables.canThrow(owner,item);
+            honeyShatterAllowed=CoopHoney.shatterAllowed(owner,item);
+            honeyThrowAllowed=CoopHoney.throwAllowed(owner,item);
+            honeyEatAllowed=CoopHoney.eatAllowed(owner,item);
+            masteryPotionAllowed=CoopConsumables.masteryPotionAllowed(owner,item);
+            masteryTargetAllowed=CoopConsumables.masteryTargetAllowed(owner,item);
+            inspirationTierMask=CoopConsumables.inspirationTierMask(owner,item);
+            dragonBreathAllowed=CoopConsumables.canBreathe(owner,item);
             eatAllowed=com.shatteredpixel.shatteredpixeldungeon.items.food.Food.canCoopEat(owner,item);
             directScrollAllowed=CoopConsumables.canReadDirect(owner,item);
             unknownScrollAllowed=CoopConsumables.canReadUnknown(owner,item);
@@ -681,7 +690,19 @@ public final class CoopWorldJournal {
                     if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=8192;
             for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300.FallingRockBuff rock:
                     mob.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300.FallingRockBuff.class))
-                for(int cell:rock.warningCells())if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=4096;
+                for(int cell:rock.warningCells())if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=TERRAIN_COLLAPSE_WARNING;
+        }
+        // DelayedPit is originally a one-turn environmental warning; project
+        // its existing visible geometry before damage, including when its
+        // owning seat has become incapacitated.
+        if(CoopParty.active()!=null)for(Actor a:Actor.all()){
+            if(!(a instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap.DelayedPit))continue;
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap.DelayedPit pit=
+                    (com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap.DelayedPit)a;
+            if(pit.depth!=Dungeon.depth||pit.branch!=Dungeon.branch||pit.positions==null)continue;
+            for(int cell:pit.positions)
+                if(cell>=0&&cell<masks.length&&fov[cell]&&level.insideMap(cell)&&(!level.solid[cell]||level.passable[cell]))
+                    masks[cell]|=TERRAIN_COLLAPSE_WARNING;
         }
         int count=0;for(int mask:masks)if(mask!=0)count++;
         int[] out=new int[count*2];int n=0;
@@ -751,11 +772,11 @@ public final class CoopWorldJournal {
         int publicId = before == null && after == null ? 0 : sourceId;
         int publicFrom = publicId == 0 ? -1 : from >= 0 ? from : before == null ? -1 : before.cell;
         int publicTo = publicId == 0 ? -1 : to >= 0 ? to : after == null ? -1 : after.cell;
-        int publicTarget = kind != Kind.UNLOCK && kind != Kind.OPEN_CHEST && kind != Kind.BUY_OFFER && kind != Kind.STEAL_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.CAST_CHAINS && kind != Kind.KEY_INSERT && kind != Kind.SCRY_TALISMAN && kind != Kind.STEAL_ENEMY && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.ACTIVATE_EYE && (kind==null||!kind.beaconAction()) && kind != Kind.HOURGLASS_FREEZE && kind != Kind.HOURGLASS_STOP && kind != Kind.HOURGLASS_STASIS && (kind==null||!kind.hornAction()) && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.ACTIVATE_BERSERK && kind != Kind.THROW_MISSILE && kind != Kind.THROW_POTION && kind != Kind.WEAPON_ABILITY && (kind==null||!kind.clericSpell()) && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
+        int publicTarget = kind != Kind.UNLOCK && kind != Kind.OPEN_CHEST && kind != Kind.BUY_OFFER && kind != Kind.STEAL_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && (kind==null||!kind.selectorPotionAction()) && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.CAST_CHAINS && kind != Kind.KEY_INSERT && kind != Kind.SCRY_TALISMAN && kind != Kind.STEAL_ENEMY && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.ACTIVATE_EYE && (kind==null||!kind.beaconAction()) && kind != Kind.HOURGLASS_FREEZE && kind != Kind.HOURGLASS_STOP && kind != Kind.HOURGLASS_STASIS && (kind==null||!kind.hornAction()) && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.ACTIVATE_BERSERK && kind != Kind.THROW_MISSILE && kind != Kind.THROW_POTION && kind != Kind.DRAGON_BREATH && (kind==null||!kind.honeyAction()) && kind != Kind.WEAPON_ABILITY && (kind==null||!kind.clericSpell()) && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
         int targetCell = kind == Kind.UNLOCK || kind == Kind.OPEN_CHEST ? target
-                : (kind == Kind.TARGET_ARMOR_ABILITY || kind == Kind.ZAP_WAND || kind == Kind.CAST_CHAINS || kind == Kind.KEY_INSERT || kind == Kind.CAST_BEACON || kind == Kind.SCRY_TALISMAN || kind == Kind.STEAL_ENEMY || kind == Kind.SHOOT_BOW || kind == Kind.THROW_MISSILE || kind == Kind.THROW_POTION || kind == Kind.WEAPON_ABILITY || (kind!=null&&kind.clericSpell())) && target>=0 && target<floor.length() && floor.heroFOV[target] ? target
+                : (kind == Kind.TARGET_ARMOR_ABILITY || kind == Kind.ZAP_WAND || kind == Kind.CAST_CHAINS || kind == Kind.KEY_INSERT || kind == Kind.CAST_BEACON || kind == Kind.SCRY_TALISMAN || kind == Kind.STEAL_ENEMY || kind == Kind.SHOOT_BOW || kind == Kind.THROW_MISSILE || kind == Kind.THROW_POTION || kind == Kind.DRAGON_BREATH || kind == Kind.HONEY_THROW || kind == Kind.WEAPON_ABILITY || (kind!=null&&kind.clericSpell())) && target>=0 && target<floor.length() && floor.heroFOV[target] ? target
                 : kind == Kind.PICKUP_ITEM || kind == Kind.DROP_ITEM ? publicTo : -1;
-        CoopParty.WandTrace trace=party.takeWandTrace(source,type==EventType.HERO&&(kind==Kind.TARGET_ARMOR_ABILITY||kind==Kind.ACTIVATE_ARMOR_ABILITY||kind==Kind.ZAP_WAND || kind==Kind.CAST_BEACON || kind==Kind.BEACON_RETURN || kind==Kind.CAST_CHAINS || kind==Kind.KEY_INSERT || kind==Kind.SCRY_TALISMAN || kind==Kind.STEAL_ENEMY||kind==Kind.SHOOT_BOW||kind==Kind.THROW_MISSILE || kind==Kind.THROW_POTION||kind==Kind.GUIDING_LIGHT||kind==Kind.BLESS_SPELL) || type==EventType.WORLD&&(source instanceof CoopParty.OwnedSummon||source instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.Sentry));
+        CoopParty.WandTrace trace=party.takeWandTrace(source,type==EventType.HERO&&(kind==Kind.TARGET_ARMOR_ABILITY||kind==Kind.ACTIVATE_ARMOR_ABILITY||kind==Kind.ZAP_WAND || kind==Kind.CAST_BEACON || kind==Kind.BEACON_RETURN || kind==Kind.CAST_CHAINS || kind==Kind.KEY_INSERT || kind==Kind.SCRY_TALISMAN || kind==Kind.STEAL_ENEMY||kind==Kind.SHOOT_BOW||kind==Kind.THROW_MISSILE || kind==Kind.THROW_POTION||kind==Kind.DRAGON_BREATH||(kind!=null&&kind.honeyAction())||kind==Kind.GUIDING_LIGHT||kind==Kind.BLESS_SPELL) || type==EventType.WORLD&&(source instanceof CoopParty.OwnedSummon||source instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.Sentry));
         int theft=party.shopBook().takeTheftReceipt();
         if(theft!=0&&(type!=EventType.HERO||kind!=Kind.STEAL_OFFER))
             throw new IllegalStateException("Orphaned committed theft receipt");
@@ -765,7 +786,7 @@ public final class CoopWorldJournal {
             int viewer=party.life(slot)==CoopParty.Life.LOST&&!party.failed()?1-slot:slot;
             int[] edges=trace==null?new int[0]:visibleTrace(trace.edges,party.heroes()[viewer].fieldOfView);
             int[] pushes=trace==null?new int[0]:visibleDisplacements(trace.displacements,party.heroes()[viewer].fieldOfView);
-            Event event = new Event(type, actionId, seq, publicId, publicFrom, publicTo, publicTarget, (kind==Kind.UNLOCK||kind==Kind.OPEN_CHEST||kind==Kind.TARGET_ARMOR_ABILITY||kind==Kind.SCRY_TALISMAN || kind==Kind.STEAL_ENEMY||kind==Kind.SHOOT_BOW||kind==Kind.THROW_MISSILE || kind==Kind.THROW_POTION||kind==Kind.WEAPON_ABILITY||(kind!=null&&kind.clericSpell()))&&targetCell>=0&&!party.heroes()[viewer].fieldOfView[targetCell]?-1:targetCell, kind,edges,trace==null?0:trace.color,pushes,theft);
+            Event event = new Event(type, actionId, seq, publicId, publicFrom, publicTo, publicTarget, (kind==Kind.UNLOCK||kind==Kind.OPEN_CHEST||kind==Kind.TARGET_ARMOR_ABILITY||kind==Kind.SCRY_TALISMAN || kind==Kind.STEAL_ENEMY||kind==Kind.SHOOT_BOW||kind==Kind.THROW_MISSILE || kind==Kind.THROW_POTION||kind==Kind.DRAGON_BREATH||kind==Kind.HONEY_THROW||kind==Kind.WEAPON_ABILITY||(kind!=null&&kind.clericSpell()))&&targetCell>=0&&!party.heroes()[viewer].fieldOfView[targetCell]?-1:targetCell, kind,edges,trace==null?0:trace.color,pushes,theft);
             pair[slot] = new Frame(stream, revision, slot, floor, event, party, driver, known, entities, heaps);
         }
         history.addLast(pair);

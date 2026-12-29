@@ -241,6 +241,27 @@ tasks.register('runCoopAdvancedAlchemyNetworkSmoke') {
             }
             javaexec {
                 classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopChainsNetworkSmoke$HoneyNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopChainsNetworkSmoke$CoopSelectorPotionsNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopChainsNetworkSmoke$CoopDragonBreathNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopChainsNetworkSmoke$BrewNetworkSmoke'
                 workingDir = rootProject.projectDir
                 args slot
@@ -622,6 +643,17 @@ tasks.register('runCoopCoreSmoke') {
             run('CoopGeneratedRunSmoke', ['core/src/main/assets',seed,'WARRIOR','MAGE'])
         }
         ['-1','0','1'].each { lost -> run('CoopTransitionSmoke',[lost]) }
+        ['0','1'].each { slot ->
+            run('CoopTransitionSmoke$CoopPitSmoke',[slot])
+            ['trap','feather-trap'].each { mode -> run('CoopTransitionSmoke$CoopPitSmoke',[slot,mode]) }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopChainsNetworkSmoke$CoopPitNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
         ['123456789','3'].each { seed ->
             ['-1','0','1'].each { lost -> run('CoopFirstShopSmoke',[seed,lost]) }
             run('CoopFirstShopSmoke',[seed,'-1','commerce'])
@@ -695,6 +727,19 @@ tasks.register('runCoopCoreSmoke') {
                 exoticThrowDir.mkdirs()
                 run('CoopChainsSmoke$ExoticThrowSmoke',[slot,'write',exoticThrowDir.absolutePath])
                 run('CoopChainsSmoke$ExoticThrowSmoke',[slot,'read',exoticThrowDir.absolutePath])
+                def honeyDir=new File(alchemyDir,'honey')
+                honeyDir.mkdirs()
+                run('CoopChainsSmoke$CoopHoneySmoke',[slot,'write',honeyDir.absolutePath])
+                run('CoopChainsSmoke$CoopHoneySmoke',[slot,'read',honeyDir.absolutePath])
+                run('CoopChainsSmoke$CoopHoneySmoke',[slot,'eat',honeyDir.absolutePath])
+                def selectorPotionDir=new File(alchemyDir,'selector-potions')
+                selectorPotionDir.mkdirs()
+                run('CoopChainsSmoke$CoopSelectorPotionsSmoke',[slot,'write',selectorPotionDir.absolutePath])
+                run('CoopChainsSmoke$CoopSelectorPotionsSmoke',[slot,'read',selectorPotionDir.absolutePath])
+                def breathDir=new File(alchemyDir,'dragon-breath')
+                breathDir.mkdirs()
+                run('CoopChainsSmoke$CoopDragonBreathSmoke',[slot,'write',breathDir.absolutePath])
+                run('CoopChainsSmoke$CoopDragonBreathSmoke',[slot,'read',breathDir.absolutePath])
                 def brewDir=new File(alchemyDir,'brew')
                 brewDir.mkdirs()
                 run('CoopChainsSmoke$BrewSmoke',[slot,'write',brewDir.absolutePath])

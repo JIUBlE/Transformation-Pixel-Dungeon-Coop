@@ -162,14 +162,27 @@ public class Chasm implements Hero.Doom {
 	}
 
 	public static void heroLand() {
-		
-		Hero hero = Dungeon.hero;
+        land(Dungeon.hero,true,true);
+    }
+
+    /** A unilateral environmental trap cannot split a shared-floor room.
+     * The caught seat receives the original landing consequence on this
+     * floor, without moving or penalizing the unaffected teammate. */
+    public static void coopForcedPitfall(Hero hero){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!party.contains(hero)||party.incapacitated(hero))
+            throw new IllegalStateException("Expected active cooperative trap victim");
+        land(hero,false,false);
+    }
+
+    private static void land(Hero hero,boolean visual,boolean occupy){
+        if(hero==null||!hero.isAlive())return;
 		
 		ElixirOfFeatherFall.FeatherBuff b = hero.buff(ElixirOfFeatherFall.FeatherBuff.class);
 		boolean featherFallActive = b != null;
 
 		if (b != null){
-			hero.sprite.emitter().burst( Speck.factory( Speck.JET ), 20);
+			if(visual&&hero.sprite!=null)hero.sprite.emitter().burst( Speck.factory( Speck.JET ), 20);
 			b.processFall();
 		}
 		if (shouldApplyPotentialEnergy(featherFallActive, hero.hasTalent(Talent.POTENTIAL_ENERGY))){
@@ -179,9 +192,9 @@ public class Chasm implements Hero.Doom {
 			return;
 		}
 		
-		PixelScene.shake( 4, 1f );
+		if(visual)PixelScene.shake( 4, 1f );
 
-		Dungeon.level.occupyCell(hero );
+		if(occupy)Dungeon.level.occupyCell(hero );
 		if(hero.pointsNegative(Talent.MAMBA_OUT)>0){
 			Viscosity.DeferedDamage deferred = Buff.affect( hero, Viscosity.DeferedDamage.class );
 			deferred.prolong( (int)(hero.HT*0.25*hero.pointsNegative(Talent.MAMBA_OUT)) );
@@ -233,8 +246,11 @@ public class Chasm implements Hero.Doom {
 		
 		@Override
 		public boolean act() {
-			heroLand();
-			detach();
+            com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+            if(party!=null){
+                if(target instanceof Hero&&party.contains(target)&&!party.incapacitated(target))land((Hero)target,false,true);
+            }else heroLand();
+            detach();
 			return true;
 		}
 	}

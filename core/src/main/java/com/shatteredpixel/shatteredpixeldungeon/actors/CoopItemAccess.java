@@ -135,6 +135,8 @@ final class CoopItemAccess {
                 ||item instanceof com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed
                 ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.quest.GooBlob.class
+                ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.class
+                ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot.class
                 || Artifact.coopEquipmentSupported(item)
                 || !item.unique&&(item instanceof MeleeWeapon||item instanceof Armor||item instanceof Ring
                 ||item instanceof Wand||item instanceof Artifact
@@ -155,6 +157,7 @@ final class CoopItemAccess {
             return item.quantity()==1&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()&&!Challenges.isItemBlocked(item)
                     &&com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass.coopSandTarget(owner)!=null;
         if(!ordinary(item))return false;
+        if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot.class)return true;
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon)return true;
         // Forced auto-equipping invokes the legacy selector/equipment path.
         if(item instanceof MeleeWeapon&&owner.pointsNegative(Talent.BE_INCONSTANT)>0)return false;
@@ -165,6 +168,7 @@ final class CoopItemAccess {
     }
     static boolean supportsDrop(Item item,Hero owner) {
         if(!ordinary(item)||item.isEquipped(owner)||!owner.belongings.backpack.contains(item))return false;
+        if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot.class)return true;
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon){
             com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon missile=(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon)item;
             return missile.isIdentified()&&missile.level()==0&&missile.truelevel()==0&&missile.enchantment==null&&!missile.cursed;

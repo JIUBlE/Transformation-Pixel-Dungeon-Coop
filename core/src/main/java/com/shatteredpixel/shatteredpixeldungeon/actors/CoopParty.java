@@ -676,7 +676,7 @@ public final class CoopParty implements AutoCloseable {
                     || h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Stasis.StasisBuff.class) != null)
                 return null;
             int vote = inputs.transitionVote(slot);
-            if (vote < 0 || vote >= floor.length()) return null;
+            if (inputs.fallVote(slot) || vote < 0 || vote >= floor.length()) return null;
             com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition transition = floor.getTransition(vote);
             if (transition == null || chosen != null && transition != chosen
                     || !(transition.inside(floor, h.pos) || floor.adjacent(h.pos, transition.cell()))) return null;
@@ -707,10 +707,47 @@ public final class CoopParty implements AutoCloseable {
         return chosen;
     }
 
+    /** A deliberate pit descent is a separate vote, never an ordinary move
+     * or a single-player scene switch. All active seats stand adjacent to
+     * the same visible chasm and independently agree to fall together. */
+    public boolean canVoteFall(int slot,int cell){
+        if(slot<0||slot>1||active()!=this||won||failed()||ascending()||floor.locked||rescue!=null
+                ||inputs.paused()||inputs.mode()!=CoopActorInputs.Mode.EXPLORATION||hasThreat()||Dungeon.branch!=0
+                ||Dungeon.depth<1||Dungeon.depth>=25||Dungeon.bossLevel()
+                ||!(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel)
+                ||life[slot]!=Life.ACTIVE||!floor.insideMap(cell)||!floor.pit[cell]||floor.solid[cell]
+                ||floor.getTransition(cell)!=null||Actor.findChar(cell)!=null)return false;
+        Hero h=heroes()[slot];
+        return h.isAlive()&&!frozen(h)&&!h.rooted&&!h.flying
+                &&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Stasis.StasisBuff.class)==null
+                &&h.fieldOfView!=null&&h.fieldOfView[cell]&&legalCell(h.pos)&&floor.adjacent(h.pos,cell);
+    }
+
+    public int votedFallCell(){
+        int cell=-1;
+        for(int slot=0;slot<2;slot++){
+            if(life[slot]==Life.LOST)continue;
+            int vote=inputs.transitionVote(slot);
+            if(!inputs.fallVote(slot)||!canVoteFall(slot,vote)||cell>=0&&vote!=cell)return -1;
+            cell=vote;
+        }
+        return cell;
+    }
+
+    public void leaveForFall(int cell){
+        if(cell<0||cell!=votedFallCell()||Actor.processing())
+            throw new IllegalStateException("Invalid cooperative fall");
+        leaveFloor();
+    }
+
     public void leaveForTransition(com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition transition) {
         if (transition == null || transition != votedTransition() || Actor.processing())
             throw new IllegalStateException("Invalid cooperative transition");
         if(!ascending()&&amuletHolder>=0&&Dungeon.depth==25&&transition.destDepth==24)ascent.begin();
+        leaveFloor();
+    }
+
+    private void leaveFloor(){
         for (Hero h : heroes()) {
             Level.beforeCoopTransition(h);
             h.interrupt();
@@ -835,6 +872,9 @@ public final class CoopParty implements AutoCloseable {
     public float guardUntil(int slot) { return guardUntil[slot]; }
     public Rescue rescue() { return rescue; }
     boolean suspended(Actor actor) {
+        // Delayed environmental pitfall is associated with a hero for native
+        // persistence, but it must still resolve if that anchor is downed.
+        if(actor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap.DelayedPit)return false;
         if (actor instanceof Char) return incapacitated((Char) actor);
         return actor instanceof Buff && incapacitated(((Buff) actor).target);
     }
@@ -851,7 +891,7 @@ public final class CoopParty implements AutoCloseable {
         guardUntil[slot] = -1;
         inputs.setDowned(slot, true);
         cancelRescue(slot);
-        for (Buff b : hero.buffs()) pausedBuffs.put(b, Math.max(0f, b.cooldown()));
+        for (Buff b : hero.buffs()) if(!(b instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap.DelayedPit))pausedBuffs.put(b, Math.max(0f, b.cooldown()));
         // No rescue from an invalid/pit cell. Never call the single-player
         // death routine, which would delete the entire game.
         if (!floor.insideMap(hero.pos) || floor.pit[hero.pos] || floor.invalidHeroPos(hero.pos)) {
@@ -1178,6 +1218,7 @@ public final class CoopParty implements AutoCloseable {
                 &&CoopConsumables.canUse(this,h,kind,cell,quantity);
         if (!canTrade(h)||pendingRead(h)!=null) return false;
         if(kind.alchemyAction())return CoopAlchemy.canUse(this,h,kind,cell,quantity);
+        if(kind.honeyAction())return Dungeon.branch==0&&CoopHoney.canUse(this,h,kind,quickSlotItem(h,cell),quantity);
         if(kind==Kind.SET_QUICK_SLOT)return quantity>=0&&quantity<com.shatteredpixel.shatteredpixeldungeon.QuickSlot.SIZE
                 &&(cell==-1||quickSlotItem(h,cell)!=null);
         if(kind==Kind.UPGRADE_TALENT)return canUpgradeCoopTalent(h,cell,quantity);
@@ -1242,7 +1283,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.THROW_MISSILE)return Dungeon.branch==0&&CoopMissiles.canThrow(this,h,cell,quantity);
         if(kind.clericSpell())return Dungeon.branch==0&&CoopClericSpells.canCast(this,h,kind,cell,quantity);
         if(kind==Kind.WEAPON_ABILITY)return Dungeon.branch==0&&CoopMeleeAbilities.canUse(this,h,cell,quantity);
-        if(kind==Kind.DRINK_POTION||kind==Kind.THROW_POTION||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL)
+        if(kind==Kind.DRINK_POTION||kind.selectorPotionAction()||kind==Kind.THROW_POTION||kind==Kind.DRAGON_BREATH||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL)
             return Dungeon.branch==0 && CoopConsumables.canUse(this,h,kind,cell,quantity);
         if(kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM||kind==Kind.TRANSFER_CLASS_ARMOR)
             return Dungeon.branch==0 && CoopEquipment.candidate(this,h,kind,cell,quantity)!=null;
@@ -1268,6 +1309,7 @@ public final class CoopParty implements AutoCloseable {
     public boolean executeUtility(Hero h, Kind kind, int cell, int quantity) {
         if (!Actor.isCurrentActor(h) || !canUtility(h, kind, cell, quantity)) return false;
         if(kind.alchemyAction())return CoopAlchemy.execute(this,h,kind,cell,quantity);
+        if(kind.honeyAction())return CoopHoney.execute(this,h,kind,quickSlotItem(h,cell),quantity);
         if(kind==Kind.CHOOSE_ARMOR_ABILITY)return chooseArmorAbility(h,cell);
         if(kind==Kind.TARGET_ARMOR_ABILITY){
             ClassArmor armor=(ClassArmor)h.belongings.armor;
@@ -1394,7 +1436,7 @@ public final class CoopParty implements AutoCloseable {
         if (kind==Kind.THROW_MISSILE)return CoopMissiles.throwItem(this,h,cell,quantity);
         if (kind.clericSpell())return CoopClericSpells.cast(this,h,kind,cell,quantity);
         if (kind==Kind.WEAPON_ABILITY)return CoopMeleeAbilities.use(this,h,cell,quantity);
-        if (kind==Kind.DRINK_POTION||kind==Kind.THROW_POTION||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL||kind.pendingScrollAction())
+        if (kind==Kind.DRINK_POTION||kind.selectorPotionAction()||kind==Kind.THROW_POTION||kind==Kind.DRAGON_BREATH||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL||kind.pendingScrollAction())
             return CoopConsumables.execute(this,h,kind,cell,quantity);
         if (kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM||kind==Kind.TRANSFER_CLASS_ARMOR)
             return CoopEquipment.execute(this,h,kind,cell,quantity);

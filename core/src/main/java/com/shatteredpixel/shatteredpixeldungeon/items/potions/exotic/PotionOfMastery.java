@@ -23,6 +23,8 @@ package com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -67,6 +69,48 @@ public class PotionOfMastery extends ExoticPotion {
 		GameScene.selectItem(new MasteryChoice(hero, Dungeon.level, paid));
 	}
 
+    /** Original item selector predicate shared by the local and authority actions. */
+    public static boolean eligible(Item item) {
+        return item instanceof Weapon && !((Weapon)item).masteryPotionBonus
+                && !(item instanceof SpiritBow) && !(item instanceof SprayGun)
+                && !(item instanceof RitualDagger) && !(item instanceof Tatteki)
+                || item instanceof Armor && !((Armor)item).masteryPotionBonus;
+    }
+
+    public boolean masteryKnownForCoop(){return !anonymous&&isKnown();}
+
+    /** The known-bottle native selector only pays when a valid choice is committed. */
+    public boolean selectForCoop(Hero hero,Item target) {
+        CoopParty p=CoopParty.active();
+        if(p==null||!p.contains(hero)||p.incapacitated(hero)||hero.sprite!=null||!hero.isAlive()
+                ||!Actor.isCurrentActor(hero)||!masteryKnownForCoop()||quantity()<=0
+                ||!hero.belongings.backpack.contains(this)||!hero.belongings.contains(target)
+                ||!eligible(target))return false;
+        if(detach(hero.belongings.backpack)==null)return false;
+        applyMastery(hero,target);
+        // The original successful mastery selection spends no turn.
+        hero.commitCoopInstantAction();
+        hero.next();
+        return true;
+    }
+
+    private void applyMastery(Hero hero,Item item) {
+        if (item instanceof Weapon) {
+            ((Weapon) item).masteryPotionBonus = true;
+            GLog.p(Messages.get(PotionOfMastery.class, "weapon_easier"));
+        } else {
+            ((Armor) item).masteryPotionBonus = true;
+            GLog.p(Messages.get(PotionOfMastery.class, "armor_easier"));
+        }
+        updateQuickslot();
+        Sample.INSTANCE.play(Assets.Sounds.DRINK);
+        if(hero.sprite!=null)hero.sprite.operate(hero.pos);
+        if(!anonymous){
+            Catalog.countUse(PotionOfMastery.class);
+            if(Random.Float()<talentChance)Talent.onPotionUsed(hero,hero.pos,talentFactor);
+        }
+    }
+
 	private final class MasteryChoice extends WndBag.ItemSelector {
 		private final Hero hero;
 		private final Level floor;
@@ -91,10 +135,7 @@ public class PotionOfMastery extends ExoticPotion {
 
 		@Override
 		public boolean itemSelectable(Item item) {
-			return current() && (item instanceof Weapon && !((Weapon) item).masteryPotionBonus
-					&& !(item instanceof SpiritBow) && !(item instanceof SprayGun)
-					&& !(item instanceof RitualDagger) && !(item instanceof Tatteki)
-					|| item instanceof Armor && !((Armor) item).masteryPotionBonus);
+			return current() && eligible(item);
 		}
 
 		@Override
@@ -108,20 +149,7 @@ public class PotionOfMastery extends ExoticPotion {
 			if (!paid && detach(hero.belongings.backpack) == null) return;
 			finished = true;
 
-			if (item instanceof Weapon) {
-				((Weapon) item).masteryPotionBonus = true;
-				GLog.p(Messages.get(PotionOfMastery.class, "weapon_easier"));
-			} else {
-				((Armor) item).masteryPotionBonus = true;
-				GLog.p(Messages.get(PotionOfMastery.class, "armor_easier"));
-			}
-			updateQuickslot();
-			Sample.INSTANCE.play(Assets.Sounds.DRINK);
-			hero.sprite.operate(hero.pos);
-			if (!anonymous) {
-				Catalog.countUse(PotionOfMastery.class);
-				if (Random.Float() < talentChance) Talent.onPotionUsed(hero, hero.pos, talentFactor);
-			}
+			applyMastery(hero,item);
 		}
 
 		private WndOptions warning() {

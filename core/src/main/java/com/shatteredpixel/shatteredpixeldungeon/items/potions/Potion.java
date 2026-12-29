@@ -352,6 +352,8 @@ public class Potion extends Item {
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfIcyTouch.class
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfToxicEssence.class
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfMight.class
+                ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfHoneyedHealing.class
+                ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfFeatherFall.class
                 ||isKnown()&&(getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing.class
                     ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfEarthenArmor.class
                     ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfMagicalSight.class
@@ -363,7 +365,7 @@ public class Potion extends Item {
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.InfernalBrew.class
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.ShockingBrew.class
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.CausticBrew.class
-                ||getClass()==AquaBrew.class||isKnown()&&(getClass()==PotionOfCleansing.class
+                ||getClass()==AquaBrew.class||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfHoneyedHealing.class||isKnown()&&(getClass()==PotionOfCleansing.class
                     ||getClass()==PotionOfCorrosiveGas.class||getClass()==PotionOfSnapFreeze.class
                     ||getClass()==PotionOfShroudingFog.class||getClass()==PotionOfStormClouds.class));
     }
@@ -410,9 +412,12 @@ public class Potion extends Item {
                 if(party.incapacitated((Hero)victim))return false;
                 boolean safe=safeCoopSplash()&&(victim.buff(Burning.class)!=null||victim.buff(Ooze.class)!=null);
                 boolean advanced=!regularCoopPotion()&&(victim==owner||party.friendlyTarget(owner,victim));
+                boolean honey=getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfHoneyedHealing.class
+                        &&!Dungeon.isChallenged(Challenges.NO_HEALING);
                 boolean supportive=isKnown()&&(getClass()==PotionOfCleansing.class||getClass()==PotionOfShroudingFog.class||getClass()==PotionOfStormClouds.class);
-                if(!safe&&!advanced&&!supportive)return false;
-            }else if(!Actor.isHostile(owner,victim)||victim.invisible!=0)return false;
+                if(!safe&&!advanced&&!supportive&&!honey)return false;
+            }else if((!Actor.isHostile(owner,victim)&&!(getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfHoneyedHealing.class
+                    &&victim.alignment==Char.Alignment.ALLY))||victim.invisible!=0)return false;
         }
         return victim!=null||floor.passable[impact]||isKnown()&&getClass()==PotionOfStormClouds.class
                 &&!floor.solid[impact]&&floor.traps.get(impact)!=null;

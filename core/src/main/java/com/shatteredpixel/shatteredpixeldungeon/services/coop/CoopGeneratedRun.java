@@ -37,12 +37,12 @@ public final class CoopGeneratedRun implements AutoCloseable {
         this.floor = floor;
         this.party = party;
         visitedFloors.put(Dungeon.depth, floor);
-        this.driver = new CoopFloorDriver(party, this::transitionTo);
+        this.driver = new CoopFloorDriver(party, this::transitionTo,this::fallTo,null);
     }
 
     private CoopGeneratedRun(Level floor, CoopParty party,Map<Integer,Level> visited,Bundle saved){
         this.floor=floor;this.party=party;visitedFloors.putAll(visited);
-        this.driver=new CoopFloorDriver(party,this::transitionTo,saved);
+        this.driver=new CoopFloorDriver(party,this::transitionTo,this::fallTo,saved);
     }
 
     private static Bundle slots(Hero h){
@@ -173,16 +173,33 @@ public final class CoopGeneratedRun implements AutoCloseable {
         if (failed || party != CoopParty.active() || Dungeon.branch != 0
                 || floor != Dungeon.level || transition != party.votedTransition())
             throw new IllegalStateException("Invalid cooperative run transition");
-        final int nextDepth = transition.destDepth;
+        migrate(transition,-1);
+    }
+
+    private void fallTo(int cell){
+        if(failed||party!=CoopParty.active()||floor!=Dungeon.level||cell<0||cell!=party.votedFallCell())
+            throw new IllegalStateException("Invalid cooperative fall");
+        migrate(null,cell);
+    }
+
+    private void migrate(LevelTransition transition,int fallCell){
+        boolean falling=fallCell>=0;
+        boolean weakFloor=falling&&floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel
+                &&((com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel)floor).room(fallCell)
+                    instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.WeakFloorRoom;
+        final int nextDepth=falling?Dungeon.fallDepthForLocation(Dungeon.depth,Dungeon.branch):transition.destDepth;
         Level destination = visitedFloors.get(nextDepth);
         com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass shopGlass=
                 destination==null?party.shopHourglass():null;
         try {
             // Preserve floor-owned native objects and their local deadlines in
             // this JVM. No legacy single-hero disk save is called.
-            party.leaveForTransition(transition);
+            if(falling){
+                if(weakFloor)com.shatteredpixel.shatteredpixeldungeon.journal.Notes.remove(com.shatteredpixel.shatteredpixeldungeon.journal.Notes.Landmark.DISTANT_WELL);
+                party.leaveForFall(fallCell);
+            }else party.leaveForTransition(transition);
             Dungeon.depth = nextDepth;
-            Dungeon.branch = transition.destBranch;
+            Dungeon.branch = falling?0:transition.destBranch;
             if (destination == null){
                 destination=CoopResourceBudget.generate(party.resourceBudgetVersion(),shopGlass,Dungeon::newLevel);
                 // Count only stock actually present on the accepted generated
@@ -196,26 +213,57 @@ public final class CoopGeneratedRun implements AutoCloseable {
                     shopGlass.sandBags+=bags;
                 }
             }
-            LevelTransition arrival = null;
-            for (LevelTransition t : destination.transitions) {
-                if (t.type == transition.destType) { arrival = t; break; }
-            }
-            if (arrival == null) throw new IllegalStateException("No reciprocal destination stair at " + nextDepth);
-            final int pos = arrival.cell();
-            Dungeon.installCoopLevel(destination, pos);
-            int companionCell = pos;
-            if (party.bothActive()) {
-                companionCell = spawnBeside(destination, pos);
-                if (companionCell < 0) throw new IllegalStateException("No safe adjacent arrival");
+            int pos=-1,companionCell=-1;
+            if(falling){
+                // Use the original random landing, including PitRoom for a
+                // WeakFloor jump. Resample until both have safe adjacent ground.
+                for(int tries=0;tries<256;tries++){
+                    int candidate=destination.fallCell(weakFloor);
+                    if(!safeFallCell(destination,candidate))continue;
+                    int other=party.bothActive()?fallBeside(destination,candidate):candidate;
+                    if(other<0)continue;
+                    pos=candidate;companionCell=other;break;
+                }
+                if(pos<0)throw new IllegalStateException("No safe cooperative native fall arrival");
+                Dungeon.installCoopLevel(destination,pos);
+            }else{
+                LevelTransition arrival=null;
+                for(LevelTransition t:destination.transitions)if(t.type==transition.destType){arrival=t;break;}
+                if(arrival==null)throw new IllegalStateException("No reciprocal destination stair at "+nextDepth);
+                pos=arrival.cell();
+                Dungeon.installCoopLevel(destination,pos);
+                companionCell=party.bothActive()?spawnBeside(destination,pos):pos;
+                if(companionCell<0)throw new IllegalStateException("No safe adjacent arrival");
             }
             party.arriveOnFloor(destination, companionCell);
+            if(falling)for(int slot=0;slot<2;slot++)if(party.life(slot)==CoopParty.Life.ACTIVE)
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.affect(party.heroes()[slot],
+                        com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm.Falling.class);
             floor = destination;
             visitedFloors.put(nextDepth, destination);
-            driver = new CoopFloorDriver(party, this::transitionTo);
+            driver = new CoopFloorDriver(party, this::transitionTo,this::fallTo,null);
         } catch (RuntimeException | Error failure) {
             failed = true;
             throw failure; // no retry of a partially completed native transition
         }
+    }
+
+    private static boolean safeFallCell(Level floor,int cell){
+        return cell>=0&&cell<floor.length()&&floor.insideMap(cell)&&floor.passable[cell]&&!floor.solid[cell]&&!floor.pit[cell]
+                &&floor.traps.get(cell)==null&&floor.findMob(cell)==null&&floor.getTransition(cell)==null;
+    }
+    private static int fallBeside(Level floor,int primary){
+        for(int offset:PathFinder.NEIGHBOURS8){
+            int cell=primary+offset;
+            if(!safeFallCell(floor,cell))continue;
+            if(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel){
+                com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel regular=(com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel)floor;
+                if(regular.room(primary) instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.PitRoom
+                        &&regular.room(cell)!=regular.room(primary))continue;
+            }
+            return cell;
+        }
+        return -1;
     }
 
     private static boolean supported(HeroClass type) {

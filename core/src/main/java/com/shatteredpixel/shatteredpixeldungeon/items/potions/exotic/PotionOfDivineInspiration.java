@@ -23,6 +23,8 @@ package com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -79,6 +81,58 @@ public class PotionOfDivineInspiration extends ExoticPotion {
 		}
 		return false;
 	}
+
+    /** Owner-only native tier choices. Selecting a future tier is legal in solo too. */
+    public int availableTiersForCoop(Hero hero){
+        if(anonymous||!isKnown()||hero==null||!hasAvailableTier(hero))return 0;
+        DivineInspirationTracker tracker=hero.buff(DivineInspirationTracker.class);
+        int mask=0;
+        for(int tier=1;tier<=4;tier++)if(tracker==null||!tracker.isBoosted(tier))mask|=1<<(tier-1);
+        return mask;
+    }
+
+    public boolean selectForCoop(Hero hero,int tier){
+        CoopParty p=CoopParty.active();
+        if(p==null||!p.contains(hero)||p.incapacitated(hero)||hero.sprite!=null||!hero.isAlive()
+                ||!Actor.isCurrentActor(hero)||quantity()<=0||!hero.belongings.backpack.contains(this)
+                ||tier<1||tier>4||(availableTiersForCoop(hero)&(1<<(tier-1)))==0)return false;
+        if(detach(hero.belongings.backpack)==null)return false;
+        applyInspiration(hero,tier);
+        return true;
+    }
+
+    private void applyInspiration(Hero hero,int tier){
+        Buff.affect(hero, DivineInspirationTracker.class).setBoosted(tier);
+        hero.busy();
+        if(hero.sprite!=null)hero.sprite.operate(hero.pos);
+        hero.spendAndNext(1f);
+
+        int preciousExperience = hero.pointsInTalent(Talent.PRECIOUS_EXPERIENCE);
+        if (preciousExperience > 0) hero.earnExp((int)(hero.maxExp() * 0.5), PotionOfDivineInspiration.class);
+        if (preciousExperience == 2) Buff.affect(hero, Bless.class, 50);
+
+        if(hero.sprite!=null){
+            for (int i = 1; i <= hero.talents.size(); i++) {
+                if (hero.talentPointsAvailable(i) > 0) {
+                    StatusPane.talentBlink = 10f;
+                    WndHero.lastIdx = 1;
+                    break;
+                }
+            }
+            GameScene.showlevelUpStars();
+        }
+        Sample.INSTANCE.play(Assets.Sounds.DRINK);
+        if(hero.sprite!=null){
+            Sample.INSTANCE.playDelayed(Assets.Sounds.LEVELUP, 0.3f, 0.7f, 1.2f);
+            Sample.INSTANCE.playDelayed(Assets.Sounds.LEVELUP, 0.6f, 0.7f, 1.2f);
+            new Flare(6, 32).color(0xFFFF00, true).show(hero.sprite, 2f);
+        }
+        GLog.p(Messages.get(PotionOfDivineInspiration.class, "bonus"));
+        if (!anonymous) {
+            Catalog.countUse(PotionOfDivineInspiration.class);
+            if (Random.Float() < talentChance) Talent.onPotionUsed(hero, hero.pos, talentFactor);
+        }
+    }
 
 	private final class InspirationChoice {
 		private final Hero hero;
@@ -141,35 +195,7 @@ public class PotionOfDivineInspiration extends ExoticPotion {
 		private void boost(int tier) {
 			if (!canBoost(tier) || paid == null && detach(hero.belongings.backpack) == null) return;
 			finished = true;
-			Buff.affect(hero, DivineInspirationTracker.class).setBoosted(tier);
-
-			hero.busy();
-			hero.sprite.operate(hero.pos);
-			hero.spendAndNext(1f);
-
-			int preciousExperience = hero.pointsInTalent(Talent.PRECIOUS_EXPERIENCE);
-			if (preciousExperience > 0) hero.earnExp((int)(hero.maxExp() * 0.5), PotionOfDivineInspiration.class);
-			if (preciousExperience == 2) Buff.affect(hero, Bless.class, 50);
-
-			for (int i = 1; i <= hero.talents.size(); i++) {
-				if (hero.talentPointsAvailable(i) > 0) {
-					StatusPane.talentBlink = 10f;
-					WndHero.lastIdx = 1;
-					break;
-				}
-			}
-
-			GameScene.showlevelUpStars();
-			Sample.INSTANCE.play(Assets.Sounds.DRINK);
-			Sample.INSTANCE.playDelayed(Assets.Sounds.LEVELUP, 0.3f, 0.7f, 1.2f);
-			Sample.INSTANCE.playDelayed(Assets.Sounds.LEVELUP, 0.6f, 0.7f, 1.2f);
-			new Flare(6, 32).color(0xFFFF00, true).show(hero.sprite, 2f);
-			GLog.p(Messages.get(PotionOfDivineInspiration.class, "bonus"));
-
-			if (!anonymous) {
-				Catalog.countUse(PotionOfDivineInspiration.class);
-				if (Random.Float() < talentChance) Talent.onPotionUsed(hero, hero.pos, talentFactor);
-			}
+			applyInspiration(hero,tier);
 		}
 	}
 

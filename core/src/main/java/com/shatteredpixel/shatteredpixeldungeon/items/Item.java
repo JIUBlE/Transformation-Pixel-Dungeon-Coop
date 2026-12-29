@@ -269,6 +269,7 @@ public class Item implements Bundlable {
         if(part==null)return false;
         if(!(this instanceof MissileWeapon))part.onDetach();
         AgentMinRewardTracker.onDrop(part,owner.pos);
+        if(part instanceof Honeypot.ShatteredPot)((Honeypot.ShatteredPot)part).dropPot(owner,owner.pos);
         Heap heap=Dungeon.level.drop(part,owner.pos);
         if(heap.sprite!=null)heap.sprite.drop(owner.pos);
         updateQuickslot();
@@ -339,16 +340,18 @@ public class Item implements Bundlable {
 		if (!heap.isEmpty() && heap.sprite != null) {
 			heap.sprite.drop( cell );
 		}
-		if(!(this instanceof Weapon) && hero.hasTalent(Talent.FEINT) && curUser==hero && hero.buff(Talent.FeintCooldown.class)==null){
+		Hero feintOwner=CoopParty.active()==null?hero:curUser;
+        if(!(this instanceof Weapon)&&feintOwner!=null&&curUser==feintOwner&&feintOwner.hasTalent(Talent.FEINT)
+                &&feintOwner.buff(Talent.FeintCooldown.class)==null){
 			for (Mob mob : Dungeon.level.mobs.toArray( new Mob[0] )) {
-				if (mob.alignment != Char.Alignment.ALLY && Dungeon.level.heroFOV[mob.pos]) {
+				if (mob.alignment != Char.Alignment.ALLY && (CoopParty.active()==null?Dungeon.level.heroFOV:feintOwner.fieldOfView)[mob.pos]) {
 					if (mob.state != mob.PASSIVE) {
 						mob.state = mob.WANDERING;
 					}
 					mob.beckon( cell );
 				}
 			}
-			Buff.affect(hero,Talent.FeintCooldown.class,25-hero.pointsInTalent(Talent.FEINT)*5);
+			Buff.affect(feintOwner,Talent.FeintCooldown.class,25-feintOwner.pointsInTalent(Talent.FEINT)*5);
 		}
 	}
 	

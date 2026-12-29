@@ -14,7 +14,9 @@ import com.watabou.utils.Bundle;
 public final class CoopActorInputs {
     public static final int ARMOR_TRANSFER_SEAL=7, ARMOR_KEEP_NEW_GLYPH=8;
     public enum Mode { EXPLORATION, COMBAT }
-    public enum Kind { CELL, ATTACK, WAIT, EAT_RATION, RESCUE, PICKUP_ASH, PICKUP_GOLD, PICKUP_KEY, PICKUP_ITEM, DROP_ITEM, BUY_OFFER, SELL_OFFER, EQUIP_ITEM, UNEQUIP_ITEM, DRINK_POTION, READ_TARGET_SCROLL, ZAP_WAND, UNLOCK, RECALL, TRANSITION, FOLLOW, STANDBY_ON, STANDBY_OFF, CANCEL, SHOOT_BOW, TOGGLE_CLOAK, THROW_MISSILE, THROW_POTION, WEAPON_ABILITY, GUIDING_LIGHT, HOLY_WEAPON, HOLY_WARD, BLESS_SPELL, INTERACT_BOSS, FINISH_RUN, START_ASCENT, SEARCH, OPEN_CHEST, READ_SCROLL, RESOLVE_PENDING_SCROLL, CANCEL_PENDING_SCROLL, UPGRADE_TALENT, CHOOSE_SUBCLASS, ACTIVATE_BERSERK, CHOOSE_ARMOR_ABILITY, ACTIVATE_ARMOR_ABILITY, TRANSFER_CLASS_ARMOR, TARGET_ARMOR_ABILITY, SET_QUICK_SLOT, PRICK_CHALICE, RELEASE_CAPE, HOURGLASS_FREEZE, HOURGLASS_STOP, HOURGLASS_STASIS, HORN_SNACK, HORN_EAT, HORN_FEED, CAST_CHAINS, SCRY_TALISMAN, STEAL_ENEMY, STEAL_OFFER, ACTIVATE_EYE, BEACON_SET, BEACON_RETURN, CAST_BEACON, KEY_INSERT, FRIENDLY_FIRE_ON, FRIENDLY_FIRE_OFF, PICKUP_ENERGY, ALCHEMY_CRAFT, ALCHEMY_ENERGIZE, ALCHEMY_PLAN, ALCHEMY_TOOLKIT_UPGRADE;
+    public enum Kind { CELL, ATTACK, WAIT, EAT_RATION, RESCUE, PICKUP_ASH, PICKUP_GOLD, PICKUP_KEY, PICKUP_ITEM, DROP_ITEM, BUY_OFFER, SELL_OFFER, EQUIP_ITEM, UNEQUIP_ITEM, DRINK_POTION, READ_TARGET_SCROLL, ZAP_WAND, UNLOCK, RECALL, TRANSITION, PIT_DESCENT, FOLLOW, STANDBY_ON, STANDBY_OFF, CANCEL, SHOOT_BOW, TOGGLE_CLOAK, THROW_MISSILE, THROW_POTION, WEAPON_ABILITY, GUIDING_LIGHT, HOLY_WEAPON, HOLY_WARD, BLESS_SPELL, INTERACT_BOSS, FINISH_RUN, START_ASCENT, SEARCH, OPEN_CHEST, READ_SCROLL, RESOLVE_PENDING_SCROLL, CANCEL_PENDING_SCROLL, UPGRADE_TALENT, CHOOSE_SUBCLASS, ACTIVATE_BERSERK, CHOOSE_ARMOR_ABILITY, ACTIVATE_ARMOR_ABILITY, TRANSFER_CLASS_ARMOR, TARGET_ARMOR_ABILITY, SET_QUICK_SLOT, PRICK_CHALICE, RELEASE_CAPE, HOURGLASS_FREEZE, HOURGLASS_STOP, HOURGLASS_STASIS, HORN_SNACK, HORN_EAT, HORN_FEED, CAST_CHAINS, SCRY_TALISMAN, STEAL_ENEMY, STEAL_OFFER, ACTIVATE_EYE, BEACON_SET, BEACON_RETURN, CAST_BEACON, KEY_INSERT, FRIENDLY_FIRE_ON, FRIENDLY_FIRE_OFF, PICKUP_ENERGY, ALCHEMY_CRAFT, ALCHEMY_ENERGIZE, ALCHEMY_PLAN, ALCHEMY_TOOLKIT_UPGRADE, HONEY_SHATTER, HONEY_THROW, HONEY_EAT, USE_MASTERY, USE_INSPIRATION, DRAGON_BREATH;
+        public boolean honeyAction(){return this==HONEY_SHATTER||this==HONEY_THROW||this==HONEY_EAT;}
+        public boolean selectorPotionAction(){return this==USE_MASTERY||this==USE_INSPIRATION;}
         public boolean alchemyAction(){return this==ALCHEMY_CRAFT||this==ALCHEMY_ENERGIZE||this==ALCHEMY_PLAN||this==ALCHEMY_TOOLKIT_UPGRADE;}
         public boolean friendlyFireOption(){return this==FRIENDLY_FIRE_ON||this==FRIENDLY_FIRE_OFF;}
         public boolean beaconAction(){return this==BEACON_SET||this==BEACON_RETURN||this==CAST_BEACON;}
@@ -28,7 +30,7 @@ public final class CoopActorInputs {
         public final Kind kind;
         /** CELL destination, actor ID for ATTACK, or owned food handle for EAT_RATION (-1 quick eat). */
         public final int cell;
-        /** OPEN_CHEST: container handle; UNLOCK: expected terrain; DROP_ITEM: exact stack quantity; EQUIP_ITEM: native slot or explicit seal transfer choice; READ_TARGET_SCROLL: own target item handle; ZAP_WAND/SHOOT_BOW/THROW_MISSILE/THROW_POTION/WEAPON_ABILITY and cleric spells: target map cell; otherwise zero. */
+        /** OPEN_CHEST: container handle; UNLOCK: expected terrain; DROP_ITEM: exact stack quantity; EQUIP_ITEM: native slot or explicit seal transfer choice; READ_TARGET_SCROLL: own target item handle; ZAP_WAND/SHOOT_BOW/THROW_MISSILE/THROW_POTION/DRAGON_BREATH/WEAPON_ABILITY and cleric spells: target map cell; otherwise zero. */
         public final int quantity;
         public final long sequence;
         public final long epoch;
@@ -56,7 +58,7 @@ public final class CoopActorInputs {
         boolean cancelRequested;
         boolean pendingRead;
         int transitionCell = -1;
-        boolean finishVote,ascentVote;
+        boolean finishVote,ascentVote,fallVote;
 
         Slot(Hero hero) { this.hero = hero; }
 
@@ -66,7 +68,7 @@ public final class CoopActorInputs {
             follow = false;
             cancelRequested = false;
             transitionCell = -1;
-            finishVote = false;ascentVote=false;
+            finishVote = false;ascentVote=false;fallVote=false;
         }
     }
 
@@ -161,10 +163,10 @@ public final class CoopActorInputs {
         }
         if (kind == null || sequence < 0 || expectedEpoch != epoch || sequence <= s.lastSequence
                 || paused() || s.downed || !s.hero.isAlive()||s.hero.buff(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass.timeStasis.class)!=null||s.pendingRead!=kind.pendingScrollAction()) return false;
-        if ((kind==Kind.SET_QUICK_SLOT ? quantity<0||quantity>=6||cell==0||cell< -1 : kind==Kind.UPGRADE_TALENT ? quantity<0||quantity>32 : kind==Kind.DROP_ITEM||kind.alchemyAction() ? quantity<=0 : kind==Kind.EQUIP_ITEM ? quantity<1||quantity>ARMOR_KEEP_NEW_GLYPH : (kind==Kind.TRANSFER_CLASS_ARMOR||kind==Kind.READ_TARGET_SCROLL||kind==Kind.HORN_FEED||kind==Kind.STEAL_OFFER||kind.pendingScrollAction()) ? quantity<=0 : (kind==Kind.OPEN_CHEST||kind==Kind.UNLOCK||kind==Kind.ZAP_WAND || kind==Kind.CAST_CHAINS || kind==Kind.CAST_BEACON || kind==Kind.KEY_INSERT || kind==Kind.SCRY_TALISMAN || kind==Kind.STEAL_ENEMY||kind==Kind.SHOOT_BOW||kind==Kind.THROW_MISSILE || kind==Kind.THROW_POTION||kind==Kind.WEAPON_ABILITY||kind.clericSpell()) ? quantity<0 : quantity!=0)
-                || (kind==Kind.TRANSFER_CLASS_ARMOR||kind==Kind.CHOOSE_ARMOR_ABILITY||kind==Kind.CHOOSE_SUBCLASS||kind==Kind.UPGRADE_TALENT||kind==Kind.PICKUP_ITEM||kind==Kind.DROP_ITEM||kind==Kind.BUY_OFFER || kind==Kind.STEAL_OFFER||kind==Kind.SELL_OFFER||kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM||kind==Kind.DRINK_POTION||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL||kind==Kind.RESOLVE_PENDING_SCROLL||kind==Kind.ZAP_WAND || kind==Kind.CAST_CHAINS || kind==Kind.CAST_BEACON || kind==Kind.KEY_INSERT || kind==Kind.SCRY_TALISMAN || kind==Kind.STEAL_ENEMY||kind==Kind.SHOOT_BOW||kind==Kind.TOGGLE_CLOAK||kind==Kind.PRICK_CHALICE||kind==Kind.RELEASE_CAPE||kind==Kind.ACTIVATE_EYE||kind.beaconAction()||kind==Kind.HOURGLASS_FREEZE||kind==Kind.HOURGLASS_STOP||kind==Kind.HOURGLASS_STASIS||kind.hornAction()||kind.alchemyAction()||kind==Kind.THROW_MISSILE || kind==Kind.THROW_POTION||kind==Kind.WEAPON_ABILITY||kind.clericSpell())&&cell<=0) return false;
-        if ((kind == Kind.TARGET_ARMOR_ABILITY || kind == Kind.CELL || kind == Kind.TRANSITION || kind==Kind.START_ASCENT || kind == Kind.UNLOCK || kind==Kind.OPEN_CHEST) && cell < 0 || (kind == Kind.ATTACK || kind == Kind.RESCUE || kind == Kind.RECALL || kind == Kind.INTERACT_BOSS) && cell <= 0) return false;
-        if ((kind == Kind.FOLLOW || kind == Kind.TRANSITION || kind==Kind.FINISH_RUN || kind==Kind.START_ASCENT) && mode != Mode.EXPLORATION) return false;
+        if ((kind==Kind.SET_QUICK_SLOT ? quantity<0||quantity>=6||cell==0||cell< -1 : kind==Kind.UPGRADE_TALENT ? quantity<0||quantity>32 : kind==Kind.DROP_ITEM||kind.alchemyAction() ? quantity<=0 : kind==Kind.EQUIP_ITEM ? quantity<1||quantity>ARMOR_KEEP_NEW_GLYPH : (kind==Kind.TRANSFER_CLASS_ARMOR||kind==Kind.READ_TARGET_SCROLL||kind==Kind.HORN_FEED||kind==Kind.STEAL_OFFER||kind.pendingScrollAction()||kind==Kind.USE_MASTERY) ? quantity<=0 : kind==Kind.USE_INSPIRATION ? quantity<1||quantity>4 : (kind==Kind.OPEN_CHEST||kind==Kind.UNLOCK||kind==Kind.ZAP_WAND || kind==Kind.CAST_CHAINS || kind==Kind.CAST_BEACON || kind==Kind.KEY_INSERT || kind==Kind.SCRY_TALISMAN || kind==Kind.STEAL_ENEMY||kind==Kind.SHOOT_BOW||kind==Kind.THROW_MISSILE || kind==Kind.THROW_POTION||kind==Kind.DRAGON_BREATH||kind==Kind.HONEY_THROW||kind==Kind.WEAPON_ABILITY||kind.clericSpell()) ? quantity<0 : quantity!=0)
+                || (kind==Kind.TRANSFER_CLASS_ARMOR||kind==Kind.CHOOSE_ARMOR_ABILITY||kind==Kind.CHOOSE_SUBCLASS||kind==Kind.UPGRADE_TALENT||kind==Kind.PICKUP_ITEM||kind==Kind.DROP_ITEM||kind==Kind.BUY_OFFER || kind==Kind.STEAL_OFFER||kind==Kind.SELL_OFFER||kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM||kind==Kind.DRINK_POTION||kind.selectorPotionAction()||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL||kind==Kind.RESOLVE_PENDING_SCROLL||kind==Kind.ZAP_WAND || kind==Kind.CAST_CHAINS || kind==Kind.CAST_BEACON || kind==Kind.KEY_INSERT || kind==Kind.SCRY_TALISMAN || kind==Kind.STEAL_ENEMY||kind==Kind.SHOOT_BOW||kind==Kind.TOGGLE_CLOAK||kind==Kind.PRICK_CHALICE||kind==Kind.RELEASE_CAPE||kind==Kind.ACTIVATE_EYE||kind.beaconAction()||kind==Kind.HOURGLASS_FREEZE||kind==Kind.HOURGLASS_STOP||kind==Kind.HOURGLASS_STASIS||kind.hornAction()||kind.alchemyAction()||kind.honeyAction()||kind==Kind.THROW_MISSILE || kind==Kind.THROW_POTION||kind==Kind.DRAGON_BREATH||kind==Kind.WEAPON_ABILITY||kind.clericSpell())&&cell<=0) return false;
+        if ((kind == Kind.TARGET_ARMOR_ABILITY || kind == Kind.CELL || kind == Kind.TRANSITION || kind == Kind.PIT_DESCENT || kind==Kind.START_ASCENT || kind == Kind.UNLOCK || kind==Kind.OPEN_CHEST) && cell < 0 || (kind == Kind.ATTACK || kind == Kind.RESCUE || kind == Kind.RECALL || kind == Kind.INTERACT_BOSS) && cell <= 0) return false;
+        if ((kind == Kind.FOLLOW || kind == Kind.TRANSITION || kind == Kind.PIT_DESCENT || kind==Kind.FINISH_RUN || kind==Kind.START_ASCENT) && mode != Mode.EXPLORATION) return false;
         // Two follower intents have no leader. Do not let mutually following
         // clients spend world time while neither is directing the party.
         // Explicit independent standby remains unchanged.
@@ -182,6 +184,7 @@ public final class CoopActorInputs {
             case STANDBY_ON: s.standby = true; break;
             case FOLLOW: s.follow = true; break;
             case TRANSITION: s.transitionCell = cell; break;
+            case PIT_DESCENT: s.transitionCell = cell;s.fallVote=true;break;
             case FINISH_RUN: s.finishVote = true; break;
             case START_ASCENT: s.transitionCell=cell;s.ascentVote=true;break;
             case STANDBY_OFF: break;
@@ -216,6 +219,7 @@ public final class CoopActorInputs {
     public synchronized int transitionVote(int index) { return slot(index).transitionCell; }
     public synchronized boolean finishVote(int index){return slot(index).finishVote;}
     public synchronized boolean ascentVote(int index){return slot(index).ascentVote;}
+    public synchronized boolean fallVote(int index){return slot(index).fallVote;}
 
     public synchronized boolean consumeCancelRequest(int slot) {
         Slot s = slot(slot);

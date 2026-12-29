@@ -24,6 +24,8 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.traps;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -62,7 +64,17 @@ public class PitfallTrap extends Trap {
 			return;
 		}
 
-		DelayedPit p = Buff.append(Dungeon.hero, DelayedPit.class, 1);
+		CoopParty party=CoopParty.active();
+        Hero timerOwner=Dungeon.hero;
+        if(party!=null){
+            // A floor-owned trap timer needs an alive anchor even when the
+            // original primary seat is a spectator.
+            Char triggering=Actor.findChar(pos);
+            if(triggering instanceof Hero&&party.contains(triggering)&&!party.incapacitated(triggering))timerOwner=(Hero)triggering;
+            else if(party.incapacitated(timerOwner))timerOwner=party.heroes()[1];
+            if(party.incapacitated(timerOwner))return;
+        }
+        DelayedPit p = Buff.append(timerOwner, DelayedPit.class, 1);
 		p.depth = Dungeon.depth;
 		p.branch = Dungeon.branch;
 
@@ -76,7 +88,7 @@ public class PitfallTrap extends Trap {
 		}
 		p.setPositions(positions);
 
-		if (pos == Dungeon.hero.pos){
+		if (pos == Dungeon.hero.pos || party!=null&&Actor.findChar(pos) instanceof Hero&&party.contains(Actor.findChar(pos))){
 			GLog.n(Messages.get(this, "triggered_hero"));
 		} else if (Dungeon.level.heroFOV[pos]){
 			GLog.n(Messages.get(this, "triggered"));
@@ -108,6 +120,8 @@ public class PitfallTrap extends Trap {
 		public boolean act() {
 
 			boolean herofell = false;
+            CoopParty party=CoopParty.active();
+            ArrayList<Hero> caught=new ArrayList<>();
 			if (depth == Dungeon.depth && branch == Dungeon.branch && positions != null) {
 				for (int cell : positions) {
 
@@ -123,11 +137,13 @@ public class PitfallTrap extends Trap {
 					if (ch != null && !ch.flying
 							&& !(ch.alignment == Char.Alignment.NEUTRAL && Char.hasProp(ch, Char.Property.IMMOVABLE))
 							&& !(ch.alignment == Char.Alignment.ALLY && ignoreAllies)) {
-						if (ch == Dungeon.hero) {
-							herofell = true;
-						} else {
-							Chasm.mobFall((Mob) ch);
-						}
+						if(party!=null&&ch instanceof Hero&&party.contains(ch)){
+                            if(!party.incapacitated(ch)&&!caught.contains(ch))caught.add((Hero)ch);
+                        }else if(ch==Dungeon.hero){
+                            herofell=true;
+                        }else if(ch instanceof Mob){
+                            Chasm.mobFall((Mob)ch);
+                        }
 					}
 
 					Heap heap = Dungeon.level.heaps.get(cell);
@@ -138,17 +154,19 @@ public class PitfallTrap extends Trap {
 						for (Item item : heap.items) {
 							Dungeon.dropToChasm(item);
 						}
-						heap.sprite.kill();
-						GameScene.discard(heap);
-						heap.sprite.drop();
+						if(heap.sprite!=null){heap.sprite.kill();GameScene.discard(heap);heap.sprite.drop();}
 						Dungeon.level.heaps.remove(cell);
 					}
 
 				}
 			}
 
-			//process hero falling last
-			if (herofell){
+			// Resolve caught cooperative seats independently. A unilateral
+            // trap cannot replace the room's shared map or teleport the peer.
+            if(party!=null)for(Hero hero:caught)
+                if(!party.incapacitated(hero))Chasm.coopForcedPitfall(hero);
+            //process solo hero falling last
+            if (herofell){
 				Chasm.heroFall(Dungeon.hero.pos);
 			}
 

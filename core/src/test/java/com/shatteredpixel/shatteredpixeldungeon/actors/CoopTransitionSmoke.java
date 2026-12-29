@@ -1,5 +1,16 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfFeatherFall;
+import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.PitRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.WeakFloorRoom;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.*;
+import com.watabou.utils.PathFinder;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -154,6 +165,125 @@ public final class CoopTransitionSmoke {
             check(run.party.ledger().seals()==2&&Dungeon.gold==777&&party.floorGeneration()==2,"same room retained on revisit");
             check(old.advanceOne()==CoopFloorDriver.Result.STOPPED,"old driver cannot revive on revisit");
             System.out.println("PASS real generated 1->2->1, lostSlot="+lostSlot+"; party, clocks, frame generations, heap retained");
+        }
+    }
+
+    /** Original seed provides a real generated WeakFloor and PitRoom; fixture only
+     * clears enemies and positions the two heroes by the real pit. */
+    public static final class CoopPitSmoke {
+        public static final long SEED=10;
+        public static int fixture(CoopGeneratedRun run,int protectedSlot){
+            clearThreats(run);
+            RegularLevel f=(RegularLevel)run.floor;
+            for(int cell=0;cell<f.length();cell++){
+                if(!f.insideMap(cell)||!f.pit[cell]||f.solid[cell]||!(f.room(cell) instanceof WeakFloorRoom))continue;
+                int first=-1,second=-1;
+                for(int d:PathFinder.NEIGHBOURS8){
+                    int p=cell+d;
+                    if(!f.insideMap(p)||!f.passable[p]||f.pit[p]||f.traps.get(p)!=null||f.getTransition(p)!=null||Actor.findChar(p)!=null)continue;
+                    if(first<0)first=p;else{second=p;break;}
+                }
+                if(second<0)continue;
+                Hero[] h=run.party.heroes();h[0].pos=first;h[1].pos=second;
+                for(Hero hero:h)hero.HP=hero.HT=80;
+                run.party.refreshVision();
+                if(!run.party.canVoteFall(0,cell)||!run.party.canVoteFall(1,cell))continue;
+                ElixirOfFeatherFall elixir=new ElixirOfFeatherFall();elixir.identify(false);
+                check(elixir.collect(h[protectedSlot].belongings.backpack),"native feather bottle");
+                return cell;
+            }
+            throw new AssertionError("seed missing actual shared WeakFloor approach");
+        }
+        private static boolean warning(CoopGeneratedRun run,int slot,int cell){
+            int[] h=run.driver.journal().snapshot(slot).hazards();
+            for(int i=0;i<h.length;i+=2)if(h[i]==cell&&(h[i+1]&CoopNativeProtocol.TERRAIN_COLLAPSE_WARNING)!=0)return true;
+            return false;
+        }
+        private static void trap(CoopGeneratedRun run,int slot,boolean feather){
+            clearThreats(run);
+            Hero victim=run.party.heroes()[slot],peer=run.party.heroes()[1-slot];
+            victim.HT=victim.HP=80;peer.HT=peer.HP=80;
+            if(feather){
+                ElixirOfFeatherFall bottle=new ElixirOfFeatherFall();bottle.identify(false);
+                check(bottle.collect(victim.belongings.backpack),"native trap feather bottle");
+                CoopEquipmentSmoke.act(run,victim,Kind.DRINK_POTION,CoopItemTransferSmoke.handle(run,victim,bottle),0,true);
+            }
+            Level l=run.floor;
+            int cell=-1;
+            for(int p=0;p<l.length()&&cell<0;p++){
+                if(!l.insideMap(p)||l.distance(peer.pos,p)<6||peer.fieldOfView[p])continue;
+                boolean clean=true;
+                for(int d:PathFinder.NEIGHBOURS9){
+                    int n=p+d;
+                    if(!l.insideMap(n)||!l.passable[n]||l.pit[n]||l.traps.get(n)!=null||l.heaps.get(n)!=null
+                            ||l.plants.get(n)!=null||Actor.findChar(n)!=null||l.getTransition(n)!=null)clean=false;
+                }
+                if(clean)cell=p;
+            }
+            check(cell>=0,"generated clear trap placement");
+            victim.pos=cell+1;run.party.refreshVision();
+            Level.set(cell,Terrain.TRAP,l);PitfallTrap trap=new PitfallTrap();l.setTrap(trap,cell).reveal();
+            CoopDartSearchSmoke.untilDecision(run,victim);
+            int hp=victim.HP,other=peer.HP,peerPos=peer.pos,depth=Dungeon.depth;
+            submit(run,slot,Kind.CELL,cell);
+            advance(run);
+            check(victim.pos==cell&&!trap.active&&victim.buff(PitfallTrap.DelayedPit.class)!=null,"real native delayed pit activation on seat");
+            check(warning(run,slot,cell)&&!warning(run,1-slot,cell),"native collapse warning only in disclosed vision");
+            for(int i=0;victim.buff(PitfallTrap.DelayedPit.class)!=null;i++){
+                check(i<500,"delayed native pit must resolve");
+                Actor due=run.driver.due();
+                if(due instanceof Hero&&run.driver.recovery(run.party.slotOf((Hero)due))==null)submit(run,run.party.slotOf((Hero)due),Kind.WAIT,-1);
+                advance(run);
+            }
+            check(!warning(run,slot,cell),"resolved warning cleared");
+            check(run.floor==l&&Dungeon.depth==depth&&peer.pos==peerPos&&victim.pos==cell&&Actor.findChar(cell)==victim
+                            &&peer.HP==other&&peer.buff(Bleeding.class)==null,"trap must not move or damage uncaught peer or replace shared floor");
+            if(feather)check(victim.HP==hp&&victim.buff(Bleeding.class)==null&&victim.buff(ElixirOfFeatherFall.FeatherBuff.class)!=null
+                   &&victim.buff(ElixirOfFeatherFall.FeatherBuff.class).cooldown()<41,"native feather fall protects actual caught hero");
+            else check(victim.HP<hp&&victim.buff(Bleeding.class)!=null,"native fall injury and bleeding on actual caught hero");
+            System.out.println("PASS delayed native pit, independent caught hero seat="+slot+" feather="+feather);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-pit-native-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun run=CoopGeneratedRun.start(SEED,HeroClass.WARRIOR,HeroClass.MAGE)){
+                if(args.length>1){trap(run,slot,args[1].equals("feather-trap"));return;}
+                int cell=fixture(run,slot);Hero a=run.party.heroes()[slot],b=run.party.heroes()[1-slot];
+                ElixirOfFeatherFall item=a.belongings.getItem(ElixirOfFeatherFall.class);
+                check(item!=null,"native feather potion");
+                CoopEquipmentSmoke.act(run,a,Kind.DRINK_POTION,CoopItemTransferSmoke.handle(run,a,item),0,true);
+                check(a.buff(ElixirOfFeatherFall.FeatherBuff.class)!=null&&b.buff(ElixirOfFeatherFall.FeatherBuff.class)==null,"personal original feather");
+                // Finish the personal drink and reach an actual hero input boundary.
+                for(int i=0;run.driver.recovery(slot)!=null;i++){
+                    check(i<500,"consumption recovery");
+                    Actor due=run.driver.due();
+                    if(due instanceof Hero&&run.driver.recovery(run.party.slotOf((Hero)due))==null)submit(run,run.party.slotOf((Hero)due),Kind.WAIT,-1);
+                    advance(run);
+                }
+                untilHero(run);int hpA=a.HP,hpB=b.HP;
+                Level old=run.floor;long epoch=run.party.inputs().epoch();CoopFloorDriver oldDriver=run.driver;
+                submit(run,slot,Kind.PIT_DESCENT,cell);
+                check(run.party.votedFallCell()==-1&&run.floor==old&&Dungeon.depth==1,"one protected vote never commits descent");
+                submit(run,1-slot,Kind.TRANSITION,cell);
+                check(run.party.votedFallCell()==-1&&run.party.votedTransition()==null,"stair vote cannot substitute for pit consent");
+                run.party.inputs().invalidateWorldInput();
+                submit(run,0,Kind.PIT_DESCENT,cell);submit(run,1,Kind.PIT_DESCENT,cell);
+                check(run.party.votedFallCell()==cell&&oldDriver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED,"actual authority pit relocation");
+                check(Dungeon.depth==2&&run.floor!=old&&Dungeon.hero==run.party.heroes()[0]&&Actor.findById(a.id())==a&&Actor.findById(b.id())==b,"native map and actor identities");
+                check(a.pos!=b.pos&&run.floor.adjacent(a.pos,b.pos),"two distinct local landing cells");
+                check(((RegularLevel)run.floor).room(a.pos) instanceof PitRoom&&((RegularLevel)run.floor).room(a.pos)==((RegularLevel)run.floor).room(b.pos),"both reached actual native PitRoom");
+                check(!run.party.inputs().submit(slot,999999,epoch,Kind.PIT_DESCENT,cell),"stale old-floor vote denied");
+                check(a.buff(Chasm.Falling.class)!=null&&b.buff(Chasm.Falling.class)!=null,"actual native fall actor per seat");
+                for(int i=0;a.buff(Chasm.Falling.class)!=null||b.buff(Chasm.Falling.class)!=null;i++){
+                    check(i<500,"landing actor scheduled");
+                    Actor due=run.driver.due();
+                    if(due instanceof Hero)submit(run,run.party.slotOf((Hero)due),Kind.WAIT,-1);
+                    advance(run);
+                }
+                check(a.HP==hpA&&a.buff(Bleeding.class)==null&&b.HP<hpB&&b.buff(Bleeding.class)!=null,"native landing penalty, independent feather protection");
+                check(a.buff(ElixirOfFeatherFall.FeatherBuff.class)!=null&&a.buff(ElixirOfFeatherFall.FeatherBuff.class).cooldown()<41,"native ten-turn feather fall cost");
+                System.out.println("PASS actual WeakFloor to PitRoom, two votes, no stair bypass, both land; feather seat="+slot);
+            }
         }
     }
 }

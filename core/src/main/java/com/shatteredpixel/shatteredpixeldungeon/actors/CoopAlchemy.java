@@ -140,7 +140,7 @@ final class CoopAlchemy {
     private static boolean planMaterial(Hero owner,Item item){
         return material(owner,item)||item!=null&&item.quantity()>0&&owner.belongings.backpack.contains(item)
                 &&!item.isEquipped(owner)&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()&&!Challenges.isItemBlocked(item)
-                &&item.isIdentified()&&!item.cursed&&(item.getClass()==GooBlob.class||item.getClass()==Food.class
+                &&item.isIdentified()&&!item.cursed&&(item.getClass()==GooBlob.class||item.getClass()==Honeypot.ShatteredPot.class||item.getClass()==Food.class
                 ||item.getClass()==Pasty.class||item.getClass()==StewedMeat.class||item.getClass()==ChargrilledMeat.class
                 ||item.getClass()==FrozenCarpaccio.class||item.getClass()==Blandfruit.class&&((Blandfruit)item).potionAttrib==null);
     }
@@ -148,7 +148,7 @@ final class CoopAlchemy {
             new BlizzardBrew.Recipe(),new InfernalBrew.Recipe(),new AquaBrew.Recipe(),new ShockingBrew.Recipe(),
             new ElixirOfDragonsBlood.Recipe(),new ElixirOfIcyTouch.Recipe(),new ElixirOfToxicEssence.Recipe(),
             new ElixirOfMight.Recipe(),new ElixirOfFeatherFall.Recipe(),new CausticBrew.Recipe(),
-            new ElixirOfArcaneArmor.Recipe(),new ElixirOfAquaticRejuvenation.Recipe()
+            new ElixirOfArcaneArmor.Recipe(),new ElixirOfAquaticRejuvenation.Recipe(),new ElixirOfHoneyedHealing.Recipe()
     };
     private static ArrayList<Item> units(Map<Class<?>,ArrayList<Item>> owned,Class<?> type,int qty){
         ArrayList<Item> out=new ArrayList<>();List<Item> list=owned.get(type);

@@ -706,7 +706,7 @@ public final class CoopNativeScene extends PixelScene {
     private boolean friendlyAim(JsonValue e){
         return shown!=null&&shown.getBoolean("friendlyFire",false)&&e.getInt("slot",-1)==1-session.slot&&"ACTIVE".equals(e.getString("life",""));
     }
-    private boolean automation(Kind k){return k!=null&&k.friendlyFireOption()|| k==Kind.STANDBY_ON||k==Kind.STANDBY_OFF||k==Kind.FOLLOW||k==Kind.CANCEL||k==Kind.TRANSITION||k==Kind.FINISH_RUN||k==Kind.START_ASCENT;}
+    private boolean automation(Kind k){return k!=null&&k.friendlyFireOption()|| k==Kind.STANDBY_ON||k==Kind.STANDBY_OFF||k==Kind.FOLLOW||k==Kind.CANCEL||k==Kind.TRANSITION||k==Kind.PIT_DESCENT||k==Kind.FINISH_RUN||k==Kind.START_ASCENT;}
     public JsonValue frame(){return shown;}
     public boolean send(Kind kind,int target,int amount){zapHandle=-1;clearPath();return sendInternal(kind,target,amount);}
     private boolean sendInternal(Kind kind,int target,int amount){
@@ -790,6 +790,7 @@ public final class CoopNativeScene extends PixelScene {
             for(int i=0;i+1<data.size;i+=2)if(data.getInt(i)==ownCell){hazard=data.getInt(i+1);break;}
             if((hazard&8388608)!=0)mode+=" · 跃击危险，撤离";
             else if((hazard&ETERNAL_FIRE_HEAT)!=0)mode+=" · 火墙热区，撤离";
+            else if((hazard&CoopNativeProtocol.TERRAIN_COLLAPSE_WARNING)!=0)mode+=" · 落石或地面塌陷，撤离";
         }
         if(goal>=0)mode+=" · "+(contextGoal!=null?contextGoal.label():groundGoal==null?"自动移动":"前往拾取");
         hudText(status,disconnected?"连接中断 · "+notice:mode+(notice.isEmpty()?"":" · "+notice));
@@ -904,7 +905,7 @@ public final class CoopNativeScene extends PixelScene {
             case "SEARCH":return "搜索";
             case "OPEN_CHEST":return "开箱";
             case "EQUIP_ITEM":case "UNEQUIP_ITEM":return "换装";
-            case "DRINK_POTION":return "饮药";
+            case "DRINK_POTION":case "USE_MASTERY":case "USE_INSPIRATION":return "饮药";
             case "PRICK_CHALICE":return "刺血";
             case "BEACON_SET":return "设定道标";
             case "BEACON_RETURN":return "返回道标";
@@ -913,6 +914,10 @@ public final class CoopNativeScene extends PixelScene {
             case "ACTIVATE_EYE":return "瞬间的预知";
             case "RELEASE_CAPE":return "释放荆棘";
             case "THROW_POTION":return "投掷药水";
+            case "HONEY_SHATTER":return "打碎蜂蜜罐";
+            case "HONEY_THROW":return "投掷蜂蜜罐";
+            case "HONEY_EAT":return "食用碎罐";
+            case "DRAGON_BREATH":return "龙息";
             case "READ_SCROLL":case "READ_TARGET_SCROLL":case "RESOLVE_PENDING_SCROLL":case "CANCEL_PENDING_SCROLL":return "读卷";
             case "STEAL_OFFER":return "偷窃商品";
             case "STEAL_ENEMY":return "扒窃";
@@ -1223,6 +1228,12 @@ public final class CoopNativeScene extends PixelScene {
         notice=brew?(friendly?"选择自己、敌人、队友或空地 · 注意范围效果":"选择自己、敌人或空地 · 友伤关闭")
                 :"选择敌人、空地或可见火墙；已辨识无害药水可灭火、洗去淤泥";
     }
+    public void beginHoneyThrow(int handle){
+        beginZap(handle,"GROUND");aimedKind=Kind.HONEY_THROW;notice="选择可见敌人或空地，制造的野生蜜蜂仍可能攻击英雄";
+    }
+    public void beginDragonBreath(int handle){
+        beginZap(handle,"GROUND");aimedKind=Kind.DRAGON_BREATH;notice="选择本人视野内的喷吐方向，取消键退出；注意当前友伤设置";
+    }
     public void beginMissile(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_MISSILE;notice="点击可见敌人或空地投掷，取消键退出";
     }
@@ -1263,7 +1274,7 @@ public final class CoopNativeScene extends PixelScene {
         int my=me.getInt("cell"),w=shown.getInt("width"),t=shown.get("terrain").getInt(cell);
         if(zapHandle>=0){
             if(zapGeneration!=shown.getLong("floorGeneration")){zapHandle=-1;notice="楼层已变化";return;}
-            if(aimedKind==Kind.KEY_INSERT&&!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
+            if((aimedKind==Kind.KEY_INSERT||aimedKind==Kind.DRAGON_BREATH)&&!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
             if(aimedKind==Kind.STEAL_ENEMY&&!near(my,cell,w)){notice="只能扒窃相邻敌人";return;}
             if(aimedKind==Kind.SCRY_TALISMAN&&cell!=my){
                 send(aimedKind,zapHandle,cell);return;
@@ -1321,6 +1332,12 @@ public final class CoopNativeScene extends PixelScene {
             return;
         }
         boolean exploring="EXPLORATION".equals(shown.getString("mode"));
+        if(t==Terrain.CHASM){
+            if(!exploring||!near(my,cell,w)||!visibleToSelf(shown,cell)){
+                notice="请在安全时接近深渊后再确认跳下";return;
+            }
+            pitMenu(cell);return;
+        }
         ContextApproach approach=ContextApproach.select(shown,cell);
         if(approach!=null){
             if(!approach.hasKey(shown)){notice="需要对应的团队钥匙";return;}
@@ -1364,6 +1381,24 @@ public final class CoopNativeScene extends PixelScene {
             case STAIR:transitionMenu(approach.cell,me.getInt("cell")==approach.cell);break;
         }
     }
+    private void pitMenu(int cell){
+        clearPath();
+        final String stream=shown.getString("stream");
+        addToFront(new WndOptions("深渊","队伍将共同跳到下一层，每位队员各自承受原版坠落伤害。羽落药剂仅保护饮用者。所有未离场队员必须在同一深渊旁确认。","确认跳下","取消"){
+            @Override protected void onSelect(int index){
+                JsonValue current=self();
+                if(index!=0)return;
+                if(current==null||!"ACTIVE".equals(current.getString("life"))||shown.getBoolean("paused")
+                        ||!stream.equals(shown.getString("stream"))||!"EXPLORATION".equals(shown.getString("mode"))
+                        ||shown.get("terrain").getInt(cell)!=Terrain.CHASM||!visibleToSelf(shown,cell)
+                        ||!near(current.getInt("cell"),cell,shown.getInt("width"))){
+                    notice="深渊或队伍状态已变化，请重新点选";return;
+                }
+                if(send(Kind.PIT_DESCENT,cell,0))notice="已确认跳下，等待另一位队员";
+            }
+        });
+    }
+
     private void transitionMenu(int cell,boolean standing){
         clearPath();
         final ContextApproach stairTarget=ContextApproach.stairAt(shown,cell);
