@@ -863,6 +863,13 @@ public final class CoopHuntressSmoke {
             check(main.HP<5000&&above.HP==5000&&below.HP==5000&&outside.HP==5000,"base native single blade");
             check(h.buff(Invisibility.class)==null&&peer.buff(Invisibility.class)!=null,"native invisibility only on caster");
             check(r.party.combatStats().run(seat).dealt-stat==5000-main.HP&&r.party.combatStats().run(1-seat).dealt==otherStat,"actual native owner damage");
+            NaturesPowerSmoke.decision(r,h);armor(h).charge=100f;
+            Level.set(c,Terrain.WALL);Buff.affect(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MindVision.class,20f);
+            r.party.refreshVision();
+            check(h.fieldOfView[main.pos],"native MindVision proves target visibility, not wall penetration");
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,main.pos,0,false);
+            Buff.detach(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MindVision.class);Level.set(c,Terrain.EMPTY);r.party.refreshVision();
+            main.invisible=1;act(r,h,Kind.TARGET_ARMOR_ABILITY,main.pos,0,false);main.invisible=0;
             train(r,h);
             act(r,peer,Kind.UPGRADE_TALENT,Talent.SPIRIT_BLADES.ordinal()+1,0,false);
             check(h.pointsInTalent(Talent.FAN_OF_BLADES)==2&&h.pointsInTalent(Talent.PROJECTING_BLADES)==2&&h.pointsInTalent(Talent.SPIRIT_BLADES)==4&&peer.pointsInTalent(Talent.SPIRIT_BLADES)==0,"actual personal talent ranks");
@@ -892,7 +899,22 @@ public final class CoopHuntressSmoke {
             int hp=main.HP;
             act(r,h,Kind.TARGET_ARMOR_ABILITY,main.pos,0,true);
             check(main.HP<hp,"actual native attack across wall");
-            Level.set(c,Terrain.EMPTY);r.party.refreshVision();
+            Level.set(c,Terrain.EMPTY);
+            Buff.detach(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MindVision.class);
+            Buff.detach(peer,Invisibility.class);r.party.refreshVision();
+            // True native hit on an authenticated partner, only after mutual opt-in.
+            NaturesPowerSmoke.decision(r,h);armor(h).charge=100f;
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,peer.pos,0,false);
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            int partnerHP=peer.HP;
+            for(int n=0;n<12&&peer.HP==partnerHP;n++){
+                NaturesPowerSmoke.decision(r,h);armor(h).charge=100f;
+                act(r,h,Kind.TARGET_ARMOR_ABILITY,peer.pos,0,true);
+            }
+            check(peer.HP<partnerHP&&peer.HP>0,"mutual consent authorizes actual native player hit");
+            CoopWandAreaSmoke.disableFriendlyFire(r,peer);
+            NaturesPowerSmoke.decision(r,h);armor(h).charge=100f;
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,peer.pos,0,false);
             Bundle root=r.checkpoint(),v=new Bundle();
             v.put("main",main.id());v.put("hp",main.HP);v.put("time",time(h));v.put("charge",armor(h).charge);
             v.put("dealt",r.party.combatStats().run(seat).dealt);root.put("spectral_verify",v);
