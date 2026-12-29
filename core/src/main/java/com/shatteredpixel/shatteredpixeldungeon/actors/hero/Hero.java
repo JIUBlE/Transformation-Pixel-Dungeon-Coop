@@ -853,11 +853,10 @@ public class Hero extends Char {
 
 		if (subClass.is(HeroSubClass.DARKSLIME)) {
 			DarkHook darkHook = Buff.affect(this, DarkHook.class);
-			if (buff(Talent.DarkHookCooldown.class) == null) {
-				ActionIndicator.setAction(darkHook);
-			} else {
-				ActionIndicator.clearAction(darkHook);
-			}
+			if(CoopParty.active()==null){
+                if (buff(Talent.DarkHookCooldown.class) == null) ActionIndicator.setAction(darkHook);
+                else ActionIndicator.clearAction(darkHook);
+            }
 		}
 
 		if (subClass.is(HeroSubClass.NINJA_MASTER)) {
@@ -1375,7 +1374,8 @@ public class Hero extends Char {
 			dr += n * (Random.Int(4) + pointsInTalent(Talent.BREAK_ENEMY_RANKS)-1);
 		}
 		if(subClass.is(HeroSubClass.AU400)){
-			ArrayList<InstructionTool.Drone> drones = InstructionTool.getDroneAlly();
+			ArrayList<InstructionTool.Drone> drones = CoopParty.active()==null
+                    ?InstructionTool.getDroneAlly():InstructionTool.coopDrones(this);
 			if(drones!=null){
 				int num_drones=0;
 				for(InstructionTool.Drone d:drones){
@@ -1871,7 +1871,7 @@ public class Hero extends Char {
     public void queueCoopUtility(Kind kind, int cell, int quantity) {
         CoopParty party = CoopParty.active();
         if (party == null || !party.contains(this) || sprite != null
-                || (kind != Kind.OPEN_CHEST && kind != Kind.SEARCH && !kind.sharedPickup() && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.STEAL_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && !kind.freemanAction() && !kind.ninjaAction() && !kind.princessAction() && !kind.sprayAction() && !kind.ritualAction() && kind != Kind.RAVENS_INSPECT && kind != Kind.DRINK_POTION && kind != Kind.LIGHT_TORCH && !kind.selectorPotionAction() && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && !kind.pendingScrollAction() && kind != Kind.ZAP_WAND && kind != Kind.CAST_CHAINS && kind != Kind.KEY_INSERT && kind != Kind.SCRY_TALISMAN && kind != Kind.STEAL_ENEMY && kind != Kind.SHOOT_BOW && kind != Kind.SHOOT_TATTEKI && kind != Kind.LOAD_TATTEKI && kind != Kind.THROW_SHURIKEN && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.ACTIVATE_EYE && !kind.beaconAction() && kind != Kind.HOURGLASS_FREEZE && kind != Kind.HOURGLASS_STOP && kind != Kind.HOURGLASS_STASIS && !kind.hornAction() && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.SUBCLASS_PRISM && kind != Kind.STAFF_IMBUE && kind != Kind.ACTIVATE_BERSERK && kind != Kind.ACTIVATE_FREERUN && kind != Kind.CHOOSE_FIGHT_STANCE && kind != Kind.THROW_MISSILE && kind != Kind.THROW_ITEM && kind != Kind.THROW_POTION && kind != Kind.THROW_BOMB && kind != Kind.DRAGON_BREATH && !kind.honeyAction() && !kind.droneAction() && !kind.slimeAction() && kind != Kind.WEAPON_ABILITY && kind != Kind.INTERACT_BOSS && kind != Kind.SLIME_ABSORB && !kind.clericSpell() && !kind.alchemyAction()))
+                || (kind != Kind.OPEN_CHEST && kind != Kind.SEARCH && !kind.sharedPickup() && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.STEAL_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && !kind.freemanAction() && !kind.ninjaAction() && !kind.princessAction() && !kind.sprayAction() && !kind.ritualAction() && kind != Kind.RAVENS_INSPECT && kind != Kind.DRINK_POTION && kind != Kind.LIGHT_TORCH && !kind.selectorPotionAction() && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && !kind.pendingScrollAction() && kind != Kind.ZAP_WAND && kind != Kind.CAST_CHAINS && kind != Kind.KEY_INSERT && kind != Kind.SCRY_TALISMAN && kind != Kind.STEAL_ENEMY && kind != Kind.SHOOT_BOW && kind != Kind.SHOOT_TATTEKI && kind != Kind.LOAD_TATTEKI && kind != Kind.THROW_SHURIKEN && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.ACTIVATE_EYE && !kind.beaconAction() && kind != Kind.HOURGLASS_FREEZE && kind != Kind.HOURGLASS_STOP && kind != Kind.HOURGLASS_STASIS && !kind.hornAction() && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.SUBCLASS_PRISM && kind != Kind.STAFF_IMBUE && kind != Kind.ACTIVATE_BERSERK && kind != Kind.ACTIVATE_FREERUN && kind != Kind.CHOOSE_FIGHT_STANCE && kind != Kind.THROW_MISSILE && kind != Kind.THROW_ITEM && kind != Kind.THROW_POTION && kind != Kind.THROW_BOMB && kind != Kind.DRAGON_BREATH && !kind.honeyAction() && !kind.droneAction() && !kind.slimeAction() && kind != Kind.WEAPON_ABILITY && kind != Kind.INTERACT_BOSS && kind != Kind.SLIME_ABSORB && kind != Kind.DARK_HOOK && !kind.clericSpell() && !kind.alchemyAction()))
             throw new IllegalStateException("Invalid cooperative utility");
         curAction = lastAction = null;
         coopUtility = kind; coopUtilityCell = cell; coopUtilityQuantity=quantity;

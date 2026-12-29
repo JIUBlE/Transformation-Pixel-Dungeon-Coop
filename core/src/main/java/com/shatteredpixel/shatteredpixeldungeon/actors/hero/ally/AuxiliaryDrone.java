@@ -11,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
@@ -64,7 +65,7 @@ import java.util.ArrayList;
 public class AuxiliaryDrone extends InstructionTool.Drone {
     public AuxiliaryDrone(){
         super();
-        if(hero!=null){
+        if(CoopParty.active()==null&&hero!=null){
             int hpBonus = (int)(hero.HT*0.33f);
             if (hpBonus > 0){
                 HT += hpBonus;
@@ -122,6 +123,7 @@ public class AuxiliaryDrone extends InstructionTool.Drone {
     public void move(int step, boolean travelling) {
         int oldPos = pos;
         super.move(step, travelling);
+        if(CoopParty.active()!=null)return; // the shared authority rebuilds owner sight
         if (pos != oldPos && hero != null && (this instanceof ScoutDrone
                 || (Dungeon.droneVison && hero.subClass.is(HeroSubClass.AU400)
                 && hero.hasTalent(Talent.HELLO_WORLD)))) {
@@ -142,14 +144,14 @@ public class AuxiliaryDrone extends InstructionTool.Drone {
         }
 
         public void updateVisionDistance() {
-            int lvl = Dungeon.hero == null ? 0 : InstructionTool.Drone.getTool();
-            int talentBonus = hero == null ? 0 : Math.min(3, Math.max(0,
-                    hero.pointsInTalent(Talent.HELLO_WORLD)));
+            Hero owner=CoopParty.active()==null?hero:(Hero)summonOwner();
+            int lvl=CoopParty.active()==null?(owner==null?0:InstructionTool.Drone.getTool()):ownedToolLevel();
+            int talentBonus=owner==null?0:Math.min(3,Math.max(0,owner.pointsInTalent(Talent.HELLO_WORLD)));
             viewDistance = 3 + lvl / 3 + talentBonus;
         }
         public ScoutDrone(){
             super();
-            if(hero!=null){
+            if(CoopParty.active()==null&&hero!=null){
                 int hpBonus = (int)(hero.HT*0.33f);
                 if (hpBonus > 0){
                     HT += hpBonus;
@@ -165,6 +167,20 @@ public class AuxiliaryDrone extends InstructionTool.Drone {
             updateVisionDistance();
             boolean result = super.act();
             if(result){
+                CoopParty party=CoopParty.active();
+                if(party!=null){
+                    Hero owner=(Hero)summonOwner();
+                    if(owner==null||party.incapacitated(owner)||!isAlive())return result;
+                    // Native scout LOS, not shared party or other owner's cache.
+                    if(fieldOfView==null||fieldOfView.length!=Dungeon.level.length())fieldOfView=new boolean[Dungeon.level.length()];
+                    Dungeon.level.updateFieldOfView(this,fieldOfView);
+                    for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0])){
+                        if(mob.isAlive()&&Dungeon.level.insideMap(mob.pos)&&fieldOfView[mob.pos]&&CoopParty.attackTarget(owner,mob)
+                                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(mob))
+                            Buff.affect(mob,WeaknessMark.class,1);
+                    }
+                    return result;
+                }
                 for (Mob mob : Dungeon.level.mobs.toArray( new Mob[0] )) {
                     if (mob.alignment != Char.Alignment.ALLY && fieldOfView[mob.pos]) {
                         Buff.affect(mob,WeaknessMark.class,1);
@@ -190,7 +206,7 @@ public class AuxiliaryDrone extends InstructionTool.Drone {
         private int mirrorCooldown = 0;
         public MirrorDrone(){
             super();
-            if(hero!=null){
+            if(CoopParty.active()==null&&hero!=null){
                 int hpBonus = (int)(hero.HT*0.33f);
                 if (hpBonus > 0){
                     HT += hpBonus;
@@ -205,12 +221,16 @@ public class AuxiliaryDrone extends InstructionTool.Drone {
         protected boolean act() {
             boolean result = super.act();
             if(result){
-                int lvl = InstructionTool.Drone.getTool();
+                CoopParty party=CoopParty.active();
+                Hero owner=party==null?hero:(Hero)summonOwner();
+                if(party!=null&&(owner==null||party.incapacitated(owner)||!isAlive()))return result;
+                int lvl=party==null?InstructionTool.Drone.getTool():ownedToolLevel();
                 mirrorCooldown++;
                 if(mirrorCooldown > 41-lvl){
                     mirrorCooldown=0;
-                    if(hero!=null){
-                        ScrollOfMirrorImage.spawnImages(hero,pos,1);
+                    if(owner!=null){
+                        if(party==null)ScrollOfMirrorImage.spawnImages(owner,pos,1);
+                        else ScrollOfMirrorImage.spawnCoopDroneImage(owner,this);
                     }
                 }
             }
@@ -243,7 +263,7 @@ public class AuxiliaryDrone extends InstructionTool.Drone {
         }
         public ProtectDrone(){
             super();
-            if(hero!=null){
+            if(CoopParty.active()==null&&hero!=null){
                 int hpBonus = (int)(hero.HT*0.33f);
                 if (hpBonus > 0){
                     HT += hpBonus;
@@ -255,7 +275,10 @@ public class AuxiliaryDrone extends InstructionTool.Drone {
         @Override
         public void die( Object cause ) {
             if(cause instanceof Mob){
-                ScrollOfTeleportation.teleportChar((Mob)cause);
+                CoopParty party=CoopParty.active();
+                Hero owner=party==null?hero:(Hero)summonOwner();
+                if(party==null||owner!=null&&!party.incapacitated(owner)&&CoopParty.attackTarget(owner,(Mob)cause))
+                    ScrollOfTeleportation.teleportChar((Mob)cause);
             }
             super.die(cause);
         }
@@ -272,7 +295,7 @@ public class AuxiliaryDrone extends InstructionTool.Drone {
         }
         public EscortDrone(){
             super();
-            if(hero!=null){
+            if(CoopParty.active()==null&&hero!=null){
                 int hpBonus = (int)(hero.HT*0.33f);
                 if (hpBonus > 0){
                     HT += hpBonus;
@@ -305,7 +328,7 @@ public class AuxiliaryDrone extends InstructionTool.Drone {
         }
         public BombDrone(){
             super();
-            if(hero!=null){
+            if(CoopParty.active()==null&&hero!=null){
                 int hpBonus = (int)(hero.HT*0.1f);
                 if (hpBonus > 0){
                     HT += hpBonus;
@@ -350,7 +373,7 @@ public class AuxiliaryDrone extends InstructionTool.Drone {
 
         public ChaosDrone(){
             super();
-            if(hero!=null){
+            if(CoopParty.active()==null&&hero!=null){
                 int hpBonus = (int)(hero.HT*0.33f);
                 if (hpBonus > 0){
                     HT += hpBonus;
@@ -564,18 +587,27 @@ public class AuxiliaryDrone extends InstructionTool.Drone {
         public int icon() { return BuffIndicator.WEAKMARK; }
     };
 
+    private static Hero supportOwner(Char drone){
+        CoopParty party=CoopParty.active();
+        if(party==null)return hero;
+        if(!(drone instanceof AuxiliaryDrone)||!InstructionTool.supportedCoopDrone(drone))return null;
+        Char actual=((AuxiliaryDrone)drone).summonOwner();
+        return actual instanceof Hero&&actual.isAlive()&&!party.incapacitated(actual)?(Hero)actual:null;
+    }
+
     public static class DroneShield extends Buff {
         public int icon() { return BuffIndicator.NONE; }
         @Override
         public boolean act() {
 
+            Hero owner=supportOwner(target);
             if(target.isAlive()){
-                if(hero!=null && hero.pointsInTalent(Talent.ASSIST_UPGRADE)>0){
+                if(owner!=null && owner.pointsInTalent(Talent.ASSIST_UPGRADE)>0){
                     left1++;
                     //
                 }
-                if(hero!=null && left1>60-hero.pointsInTalent(Talent.ASSIST_UPGRADE)*10 && hero.shielding()<hero.HT/2){
-                    Buff.affect(hero, Barrier.class).incShield(4);
+                if(owner!=null && left1>60-owner.pointsInTalent(Talent.ASSIST_UPGRADE)*10 && owner.shielding()<owner.HT/2){
+                    Buff.affect(owner, Barrier.class).incShield(4);
                     left1=0;
                 }
             }
@@ -602,13 +634,14 @@ public class AuxiliaryDrone extends InstructionTool.Drone {
         @Override
         public boolean act() {
 
+            Hero owner=supportOwner(target);
             if(target.isAlive()){
-                if(hero!=null && hero.pointsInTalent(Talent.FAST_CRUISE)>0){
+                if(owner!=null && owner.pointsInTalent(Talent.FAST_CRUISE)>0){
                     left1++;
                     //GLog.w("1");
                 }
-                if(hero!=null && left1>90-hero.pointsInTalent(Talent.FAST_CRUISE)*10){
-                    Buff.affect(hero, Haste.class,2);
+                if(owner!=null && left1>90-owner.pointsInTalent(Talent.FAST_CRUISE)*10){
+                    Buff.affect(owner,Haste.class,2);
                     left1=0;
                 }
             }
@@ -634,14 +667,17 @@ public class AuxiliaryDrone extends InstructionTool.Drone {
 
         @Override
         public boolean act() {
-            left++;
-            if(left>50){
-                if(hero!=null){
-                    Buff.affect(hero, Invisibility.class,4);
-                }else{
-                    Buff.affect(target, Invisibility.class,4);
+            Hero owner=supportOwner(target);
+            if(CoopParty.active()==null||owner!=null){
+                left++;
+                if(left>50){
+                    if(owner!=null){
+                        Buff.affect(owner,Invisibility.class,4);
+                    }else{
+                        Buff.affect(target,Invisibility.class,4);
+                    }
+                    left=0;
                 }
-                left=0;
             }
             spend( TICK );
             return true;

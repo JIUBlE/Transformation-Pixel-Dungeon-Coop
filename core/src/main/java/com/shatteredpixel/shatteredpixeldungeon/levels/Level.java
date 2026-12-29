@@ -2436,6 +2436,18 @@ public abstract class Level implements Bundlable {
                     }
                     continue;
                 }
+                // Cooperative drone sight belongs to its actual owner.
+                if(party!=null&&m instanceof InstructionTool.Drone){
+                    if(m.isAlive()&&insideMap(m.pos)&&((InstructionTool.Drone)m).summonOwner()==c){
+                        if(m instanceof AuxiliaryDrone.ScoutDrone){
+                            ((AuxiliaryDrone.ScoutDrone)m).updateVisionDistance();
+                            boolean[] droneSight=new boolean[length()];
+                            updateNativeFieldOfView(m,droneSight);
+                            BArray.or(personalMindFov,droneSight,personalMindFov);
+                        }else if(Dungeon.droneVison)personalMindFov[m.pos]=true;
+                    }
+                    continue;
+                }
                 if (c != Dungeon.hero) continue;
 				if (!m.isAlive() || m.pos < 0 || m.pos >= length()) {
 					continue;
@@ -2469,7 +2481,7 @@ public abstract class Level implements Bundlable {
 				}
 			}
 
-			if (c == Dungeon.hero && Dungeon.droneVison && c instanceof Hero
+			if (party == null && c == Dungeon.hero && Dungeon.droneVison && c instanceof Hero
 					&& ((Hero) c).subClass.is(HeroSubClass.AU400)
 					&& ((Hero) c).hasTalent(Talent.HELLO_WORLD)) {
 				int points = ((Hero) c).pointsInTalent(Talent.HELLO_WORLD);

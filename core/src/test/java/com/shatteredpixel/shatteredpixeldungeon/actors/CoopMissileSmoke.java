@@ -2,6 +2,12 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PinCushion;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfArcana;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore;
+import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
@@ -258,6 +264,144 @@ public final class CoopMissileSmoke {
                         b.put("intuition_verify",v);store.write(b);
                     }
                 }
+            }
+        }
+    }
+    /** Audited native visible projectile enchantments; no direct proc test or synthetic damage. */
+    public static final class NinjaVisibleMissileSmoke {
+        public static final String[] EFFECTS={"Blazing","Chilling","Venomous","Blocking","CorrosionEnchanted","Vampiric","Vorpal"};
+        public static Weapon.Enchantment effect(String name){
+            switch(name){
+                case "Blazing":return new Blazing();
+                case "Chilling":return new Chilling();
+                case "Venomous":return new Venomous();
+                case "Blocking":return new Blocking();
+                case "CorrosionEnchanted":return new CorrosionEnchanted();
+                case "Vampiric":return new Vampiric();
+                case "Vorpal":return new Vorpal();
+                default:throw new AssertionError("unaudited test effect");
+            }
+        }
+        public static Class<? extends Buff> status(String name){
+            switch(name){
+                case "Blazing":return Burning.class;
+                case "Chilling":return Chill.class;
+                case "Venomous":return Poison.class;
+                case "Blocking":return Blocking.BlockBuff.class;
+                case "CorrosionEnchanted":return Corrosion.class;
+                case "Vorpal":return Bleeding.class;
+                case "Vampiric":return null;
+                default:throw new AssertionError("unknown effect");
+            }
+        }
+        public static boolean dot(String name){
+            return "Blazing".equals(name)||"Venomous".equals(name)||"CorrosionEnchanted".equals(name)||"Vorpal".equals(name);
+        }
+        public static Kunai stack(Hero h,String effect,boolean known,boolean cursed,int quantity){
+            Kunai m=new Kunai();m.level(2);m.levelKnown=false;m.cursedKnown=known;m.cursed=cursed;
+            m.enchant(effect(effect));m.quantity(quantity);check(m.collect(h.belongings.backpack),"real enchanted physical stack");
+            return m;
+        }
+        // The fixture's high actual Arcana ring makes the original proc probability >=1;
+        // production RNG and magnitude are not changed.
+        public static int fixture(CoopGeneratedRun r,int seat,String name,boolean actual){
+            int target=NinjaIntuitionSmoke.prepareTcp(r,seat,actual);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            NinjaIntuitionSmoke.rank(r,h,2);
+            RingOfArcana ring=new RingOfArcana();ring.level(22);ring.identify();
+            check(ring.collect(h.belongings.backpack),"native Arcana controlled ring");
+            CoopEquipmentSmoke.equip(r,h,ring,CoopEquipment.RING);
+            h.HT=peer.HT=2000;h.HP=peer.HP=1000;
+            check(RingOfArcana.enchantPowerMultiplier(h)>20f&&RingOfArcana.enchantPowerMultiplier(peer)==1f,"real owner-only native proc multiplier fixture");
+            Level.set(target,Terrain.EMPTY);r.party.refreshVision();
+            Actor.findChar(target).HT=Actor.findChar(target).HP=10000;
+            return target;
+        }
+        public static void prepareTcp(CoopGeneratedRun r,int seat,String name){
+            fixture(r,seat,name,false);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            stack(h,name,true,false,4);stack(h,name,false,false,3);stack(h,name,false,true,3);
+            stack(peer,name,true,false,4);
+        }
+        private static Buff resulting(String name,Hero h,Char target){
+            Class<? extends Buff> s=status(name);return s==null?null:("Blocking".equals(name)?h:target).buff(s);
+        }
+        private static void vote(CoopGeneratedRun r,int seat,Kind kind){
+            check(r.party.inputs().submit(seat,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),kind,-1,0),"room settings vote");
+        }
+        private static void waitTurn(CoopGeneratedRun r,Hero h){
+            CoopEquipmentSmoke.act(r,h,Kind.WAIT,-1,0,true);
+        }
+        private static void checkEffect(String name,Hero h,Hero peer,Char mob,int ownHp,int otherHp){
+            Buff b=resulting(name,h,mob);
+            if("Vampiric".equals(name))check(h.HP>ownHp&&peer.HP==otherHp,"native vampiric only actual attacker recovery");
+            else {
+                check(b!=null,"native effect applied: "+name);
+                if("Blocking".equals(name))check(h.shielding()>0&&peer.buff(Blocking.BlockBuff.class)==null,"native shield belongs to thrower");
+                if(dot(name))check(((Char.DeathAttribution)b).responsibleChar(mob)==h,"native persistent projectile effect owner "+name);
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String name=args[1],mode=args.length>2?args[2]:"fixture";
+            boolean actual="actual".equals(mode);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-visible-missile-"),"0.3.2fix1",1006);
+            if(args.length>3&&"read".equals(args[3])){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[4]))){
+                    Bundle root=store.read(),v=root.getBundle("visible_missile");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];Char mob=Actor.findCharById(v.getInt("target"));
+                    Kunai m=null;for(Item i:h.belongings)if(i instanceof Kunai&&((Kunai)i).setID==v.getLong("set"))m=(Kunai)i;
+                    check(m!=null&&m.isIdentified()&&m.level()==2&&m.quantity()==v.getInt("qty")
+                            &&m.normalDurabilityLeft()==v.getFloat("wear")&&m.enchantment.getClass()==effect(name).getClass()
+                            &&h.HP==v.getInt("owner_hp")&&peer.HP==v.getInt("peer_hp"),"fresh JVM exact private enchant/stack/wear");
+                    Buff b=resulting(name,h,mob);
+                    check(v.getInt("buff")<0?b==null:b!=null&&b.id()==v.getInt("buff"),"exact native status identity restored");
+                    if(dot(name))check(((Char.DeathAttribution)b).responsibleChar(mob)==h,"restored original DOT owner");
+                    System.out.println("PASS fresh JVM visible native missile "+name+" seat="+seat);
+                    }
+                }return;
+            }
+            HeroClass own=actual?HeroClass.NINJA:HeroClass.ROGUE;
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?own:HeroClass.ROGUE,seat==1?own:HeroClass.ROGUE)){
+                int target=fixture(r,seat,name,actual);Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                Char mob=Actor.findChar(target);
+                Kunai m=stack(h,name,true,false,4),hiddenSafe=stack(h,name,false,false,3),hiddenCurse=stack(h,name,false,true,3),other=stack(peer,name,true,false,4);
+                NinjaIntuitionSmoke.hidden(r,h,m,true);NinjaIntuitionSmoke.hidden(r,h,hiddenSafe,false);NinjaIntuitionSmoke.hidden(r,h,hiddenCurse,false);
+                CoopWorldJournal.InventoryItem a=NinjaIntuitionSmoke.view(r,h,hiddenSafe),b=NinjaIntuitionSmoke.view(r,h,hiddenCurse);
+                check(a.displayName.equals(b.displayName)&&!a.cursed&&!b.cursed,"visible positive enchant does not leak unresolved separate curse flag");
+                fire(r,h,hiddenSafe,target,false);fire(r,h,hiddenCurse,target,false);
+                check(hiddenSafe.quantity()==3&&hiddenCurse.quantity()==3,"same unresolved no-ammo rejection");
+                CoopEquipmentSmoke.act(r,peer,Kind.THROW_MISSILE,handle(r,h,m),target,false);
+                long set=m.setID;
+                float before=m.normalDurabilityLeft(),cost=m.durabilityPerUse();int hp=h.HP,peerHp=peer.HP;
+                fire(r,h,m,target,true);
+                check(m.quantity()==3&&m.isIdentified()&&m.level()==2&&Math.abs(m.normalDurabilityLeft()-(before-cost))<.01f
+                        &&inventory(h,set)+onFloor(r,set)==4&&!other.isIdentified()&&other.quantity()==4,"native physical custody and rank2 private ID");
+                checkEffect(name,h,peer,mob,hp,peerHp);
+                if(args.length>3&&"write".equals(args[3])){
+                    Buff status=resulting(name,h,mob);Bundle root=r.checkpoint(),v=new Bundle();
+                    v.put("target",mob.id());v.put("set",set);v.put("qty",m.quantity());v.put("wear",m.normalDurabilityLeft());
+                    v.put("owner_hp",h.HP);v.put("peer_hp",peer.HP);v.put("buff",status==null?-1:status.id());
+                    root.put("visible_missile",v);try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[4]))){store.write(root);}
+                }
+                if(dot(name)){
+                    // Native DOT must be credited only to the real shooter on a later scheduled turn.
+                    long dealt=r.party.combatStats().run(seat).dealt,others=r.party.combatStats().run(1-seat).dealt;
+                    for(int i=0;i<5&&r.party.combatStats().run(seat).dealt==dealt;i++)waitTurn(r,h);
+                    check(r.party.combatStats().run(seat).dealt>dealt&&r.party.combatStats().run(1-seat).dealt==others,"scheduled native DOT credited to one owner");
+                    // Room protection defaults on; then consensual PvP hit really applies status.
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob rat=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)mob;
+                    rat.destroyWithoutRewards();CoopFirstShopSmoke.moveFixture(r,peer,target);r.party.refreshVision();
+                    fire(r,h,m,peer.pos,false);
+                    vote(r,seat,Kind.FRIENDLY_FIRE_ON);vote(r,1-seat,Kind.FRIENDLY_FIRE_ON);
+                    Buff.affect(h,LuckyCoin.LuckyStrikeTracker.class,10f);fire(r,h,m,peer.pos,true);
+                    Buff friendly=resulting(name,h,peer);check(friendly!=null&&((Char.DeathAttribution)friendly).responsibleChar(peer)==h,"consensual native status and owner");
+                    vote(r,1-seat,Kind.FRIENDLY_FIRE_OFF);int protectedHp=peer.HP;long taken=r.party.combatStats().run(1-seat).taken;
+                    for(int i=0;i<4;i++)waitTurn(r,h);
+                    check(peer.HP>=protectedHp&&r.party.combatStats().run(1-seat).taken==taken&&!r.party.inputs().friendlyFire(),"revoked consent suppresses actual scheduled friendly DOT (native HP regen allowed): "+peer.HP+" vs "+protectedHp);
+                }
+                check(Dungeon.hero==r.party.heroes()[0],"unchanged global player");
+                System.out.println("PASS visible native missile "+name+" seat="+seat+" actual="+actual+" native proc, private unknown level, owner custody"+(dot(name)?", delayed owner/FF revoke":""));
             }
         }
     }

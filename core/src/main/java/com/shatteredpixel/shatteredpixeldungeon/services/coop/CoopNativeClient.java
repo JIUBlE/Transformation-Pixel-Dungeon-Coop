@@ -663,7 +663,7 @@ public final class CoopNativeClient implements AutoCloseable {
                     upgrade=item.get("droneUpgradeAllowed"),program=item.get("droneProgramAllowed"),scroll=item.get("droneScrollAllowed");
             boolean tool="InstructionTool".equals(throwType);
             if(dc==null||!dc.isLong()||dmax==null||!dmax.isLong()||dcost==null||!dcost.isLong()
-                    ||dmask==null||!dmask.isLong()||dmask.asLong()<0||dmask.asLong()>31||!tool&&dmask.asLong()!=0
+                    ||dmask==null||!dmask.isLong()||dmask.asLong()<0||dmask.asLong()>511||!tool&&dmask.asLong()!=0
                     ||make==null||!make.isBoolean()||command==null||!command.isBoolean()
                     ||upgrade==null||!upgrade.isBoolean()||program==null||!program.isBoolean()||scroll==null||!scroll.isBoolean()
                     ||tool&&(dc.asInt()<0||dmax.asInt()<1||dmax.asInt()>10||dc.asInt()>dmax.asInt()||dcost.asInt()<1||dcost.asInt()>11)
@@ -673,7 +673,9 @@ public final class CoopNativeClient implements AutoCloseable {
                             &&(!item.getBoolean("equipped")&&!quickTool||item.getBoolean("cursed"))
                     ||scroll.asBoolean()&&!("ScrollOfUpgrade".equals(throwType)||"ScrollOfRemoveCurse".equals(throwType)
                         ||"ScrollOfRecharging".equals(throwType)||"ScrollOfLullaby".equals(throwType)
-                        ||"ScrollOfRage".equals(throwType)||"ScrollOfTerror".equals(throwType)))throw new IllegalArgumentException("native drone tool projection");
+                        ||"ScrollOfRage".equals(throwType)||"ScrollOfTerror".equals(throwType)
+                        ||"ScrollOfIdentify".equals(throwType)||"ScrollOfMirrorImage".equals(throwType)
+                        ||"ScrollOfTeleportation".equals(throwType)||"ScrollOfMagicMapping".equals(throwType)))throw new IllegalArgumentException("native drone tool projection");
             JsonValue body=item.get("seedBodyAllowed"),eatSeed=item.get("seedEatAllowed"),plant=item.get("seedPlantAllowed"),material=item.get("slimeMaterialAllowed");
             if(body==null||!body.isBoolean()||eatSeed==null||!eatSeed.isBoolean()||plant==null||!plant.isBoolean()
                     ||material==null||!material.isBoolean()||(body.asBoolean()||eatSeed.asBoolean()||plant.asBoolean())&&!"Seed".equals(throwType)

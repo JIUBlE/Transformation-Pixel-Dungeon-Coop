@@ -448,7 +448,11 @@ public final class WndCoopNativeItems extends Window {
                 com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AttackDrone.LaserDrone.class,
                 com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AttackDrone.AnesthesiaDrone.class,
                 com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AttackDrone.RaidDrone.class,
-                com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AttackDrone.ShockDrone.class};
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AttackDrone.ShockDrone.class,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AuxiliaryDrone.ScoutDrone.class,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AuxiliaryDrone.MirrorDrone.class,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AuxiliaryDrone.ProtectDrone.class,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AuxiliaryDrone.EscortDrone.class};
         ArrayList<String> names=new ArrayList<>();ArrayList<Integer> ids=new ArrayList<>();
         for(int i=0;i<models.length;i++)if((mask&(1<<i))!=0){
             names.add(com.shatteredpixel.shatteredpixeldungeon.messages.Messages.titleCase(
@@ -473,7 +477,7 @@ public final class WndCoopNativeItems extends Window {
         }
         if(handles.isEmpty()){scene.addToFront(new WndMessage("没有可用的已鉴定卷轴"));return;}
         names.add("取消");
-        scene.addToFront(new WndOptions("指令工具","升级卷轴强化两级；AT400 支持的指令卷轴录入对应机型并替换本人基础无人机。",names){
+        scene.addToFront(new WndOptions("指令工具","升级卷轴强化两级；AT400 或 AU400 支持的指令卷轴录入对应机型并替换本人基础无人机。",names){
             @Override protected void onSelect(int i){
                 if(i>=handles.size())return;
                 JsonValue current=live("inventory",source),scroll=live("inventory",handles.get(i));

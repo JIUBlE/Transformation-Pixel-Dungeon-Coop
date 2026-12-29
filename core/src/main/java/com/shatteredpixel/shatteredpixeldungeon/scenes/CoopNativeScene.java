@@ -370,6 +370,9 @@ public final class CoopNativeScene extends PixelScene {
                 @Override protected void onSelect(int i){if(i==0)beginPreparationAim();else showBuffDetails(icon);}
             });return;
         }
+        if(icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.DARK_HOOK&&darkHookReady()){
+            showDarkHookAction();return;
+        }
         if(icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.THROW_SKILL&&shown.getInt("ninjaTransportMode",-1)>=0){
             showNinjaSkills();return;
         }
@@ -940,6 +943,7 @@ public final class CoopNativeScene extends PixelScene {
             case "NINJA_TAIJUTSU":return "体术";
             case "NINJA_THROW_PREPARE":return "投掷术";
             case "NINJA_DISMISS":return "解除召唤";
+            case "DARK_HOOK":return Messages.get(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DarkHook.class,"name");
             case "SLIME_ABSORB":return Messages.get(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus.class,"absorb_title");
             case "TRANSFER_CLASS_ARMOR":return "迁移护甲";
             case "CHOOSE_ARMOR_ABILITY":return "护甲觉醒";
@@ -1423,6 +1427,14 @@ public final class CoopNativeScene extends PixelScene {
         if(zapHandle>=0){
             if(zapGeneration!=shown.getLong("floorGeneration")){zapHandle=-1;notice="楼层已变化";return;}
             if((aimedKind==Kind.KEY_INSERT||aimedKind==Kind.DRAGON_BREATH||aimedKind==Kind.THROW_SHURIKEN||aimedKind==Kind.SHOOT_TATTEKI||aimedKind==Kind.SPRAY_GUN||aimedKind.ritualAction())&&!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
+            if(aimedKind==Kind.DARK_HOOK){
+                if(!darkHookReady()){zapHandle=-1;notice="暗钩尚未就绪";return;}
+                if(cell!=my&&visibleToSelf(shown,cell))for(JsonValue e:shown.get("entities"))
+                    if(e.getInt("cell")==cell&&(e.getBoolean("hostile")||friendlyAim(e))){
+                        send(aimedKind,cell,0);return;
+                    }
+                notice="请选择本人视野内有效目标";return;
+            }
             if(aimedKind==Kind.NINJA_TRANSPORT){
                 if(shown.getInt("ninjaTransportMode")==0&&shown.getBoolean("ninjaTransportAllowed")&&visibleToSelf(shown,cell)){
                     send(aimedKind,cell,0);return;
@@ -1845,6 +1857,8 @@ public final class CoopNativeScene extends PixelScene {
         if(stanceUser)labels.add(fightStanceName(shown.getInt("fightStance"))+" · "+(int)shown.getFloat("fightStanceDuration"));
         boolean ninjaUser=chosen==HeroSubClass.NINJA_MASTER&&shown.getInt("ninjaTransportMode",-1)>=0;
         if(ninjaUser)labels.add("忍术 · "+(int)shown.getFloat("ninjaEnergy")+"/10");
+        boolean darkSlime=chosen==HeroSubClass.DARKSLIME;
+        if(darkSlime)labels.add(Messages.get(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DarkHook.class,"name")+(darkHookReady()?" · 就绪":" · 冷却中"));
         labels.add(shown.getInt("armorAbility")==0?"个人护甲能力":"护甲能力 · "+(int)shown.getFloat("armorCharge")+"%");
         labels.add("返回");
         addToFront(new WndOptions("个人天赋","仅使用自己的原版天赋点数，加点不消耗世界回合。",labels){
@@ -1855,7 +1869,8 @@ public final class CoopNativeScene extends PixelScene {
                 else if(index==5&&freerunner)showFreerunAction();
                 else if(index==5&&stanceUser)showFightStance();
                 else if(index==5&&ninjaUser)showNinjaSkills();
-                else if(index==(berserker||freerunner||stanceUser||ninjaUser?6:5))showArmorChoices();
+                else if(index==5&&darkSlime)showDarkHookAction();
+                else if(index==(berserker||freerunner||stanceUser||ninjaUser||darkSlime?6:5))showArmorChoices();
             }
         });
     }
@@ -2093,6 +2108,29 @@ public final class CoopNativeScene extends PixelScene {
             @Override protected void onSelect(int index){
                 if(index==0&&allowed&&shown!=null&&shown.getBoolean("berserkAllowed"))send(Kind.ACTIVATE_BERSERK,-1,0);
                 else showTalents();
+            }
+        });
+    }
+    private boolean darkHookReady(){
+        if(shown==null||shown.getBoolean("spectator")||!"DARKSLIME".equals(shown.getString("subclass")))return false;
+        boolean hook=false;
+        for(JsonValue icon:shown.get("selfBuffIcons")){
+            if(icon.asInt()==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.DHCOOL)return false;
+            if(icon.asInt()==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.DARK_HOOK)hook=true;
+        }
+        return hook;
+    }
+    private void showDarkHookAction(){
+        if(shown==null)return;
+        boolean allowed=darkHookReady();
+        String stream=shown.getString("stream");long generation=shown.getLong("floorGeneration");
+        addToFront(new WndOptions(Messages.get(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DarkHook.class,"name"),
+                allowed?"将视野内敌人拉向自己，不消耗回合。双方同意友伤后也可拉向队友。":"暗钩正在冷却。",
+                allowed?new String[]{"选择目标","返回"}:new String[]{"返回"}){
+            @Override protected void onSelect(int index){
+                if(index==0&&allowed&&shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")&&darkHookReady()){
+                    beginZap(0,"CHARACTER");aimedKind=Kind.DARK_HOOK;notice="选择本人视野内有效目标";
+                }else showTalents();
             }
         });
     }

@@ -206,4 +206,61 @@ public final class CoopMissileNetworkSmoke {
             }finally{server.close();authority.join(5000);if(failure.get()!=null)throw new AssertionError("intuition authority",failure.get());check(!authority.isAlive(),"authority stopped");}
         }
     }
+    /** Native dual TCP evidence for a visible enchanted ordinary missile's private ID and actual effects. */
+    public static final class NinjaVisibleMissileNetworkSmoke {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String name=args[1];
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-visible-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopMissileSmoke.NinjaVisibleMissileSmoke.prepareTcp(r,seat,name);
+                        server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"visible-missile-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote own=seat==0?a:b,peer=seat==0?b:a;due(a,b,seat);
+                int at=player(own.f(),seat).getInt("cell"),target=at+3;
+                JsonValue x=NinjaIntuitionNetworkSmoke.selected(own,4,true),y=NinjaIntuitionNetworkSmoke.selected(peer,4,true);
+                NinjaIntuitionNetworkSmoke.hidden(x);NinjaIntuitionNetworkSmoke.hidden(y);
+                int id=x.getInt("handle"),foreign=y.getInt("handle");
+                check(id!=foreign&&NinjaIntuitionNetworkSmoke.item(peer,id)==null&&NinjaIntuitionNetworkSmoke.item(own,foreign)==null,"private independent physical handles");
+                int rejected=0;String title=null;
+                for(JsonValue row:own.f().get("inventory"))if(row.getInt("image")==NinjaIntuitionNetworkSmoke.IMAGE&&row.getInt("quantity")==3){
+                    NinjaIntuitionNetworkSmoke.hidden(row);
+                    check(!row.getBoolean("missileAllowed")&&!row.getBoolean("curseKnown")&&!row.getBoolean("cursed"),"uniform unresolved visible enchant permission");
+                    if(title==null)title=row.getString("displayName");else check(title.equals(row.getString("displayName")),"same visible name no hidden curse leakage");
+                    long seq=own.client.submit(Kind.THROW_MISSILE,row.getInt("handle"),target);await(()->own.rejected(seq),a,b);rejected++;
+                }
+                check(rejected==2,"two unresolved curse states");
+                long forged=own.client.submit(Kind.THROW_MISSILE,foreign,target);await(()->own.rejected(forged),a,b);
+                int ownHp=player(own.f(),seat).getInt("hp"),peerHp=player(peer.f(),1-seat).getInt("hp");
+                NinjaIntuitionNetworkSmoke.action(a,b,seat,Kind.THROW_MISSILE,id,target);
+                JsonValue identified=NinjaIntuitionNetworkSmoke.selected(own,3,true),other=NinjaIntuitionNetworkSmoke.selected(peer,4,true);
+                check(identified.getBoolean("levelKnown")&&identified.getInt("displayedLevel")==2&&identified.getFloat("missileDurability")>=0,"native private ID after actual projectile");
+                NinjaIntuitionNetworkSmoke.hidden(other);
+                Class<?> effect=com.shatteredpixel.shatteredpixeldungeon.actors.CoopMissileSmoke.NinjaVisibleMissileSmoke.status(name);
+                if(effect==null){
+                    check(player(own.f(),seat).getInt("hp")>ownHp&&player(peer.f(),1-seat).getInt("hp")==peerHp,"both client owner-only heal");
+                }else{
+                    String buff=effect.getSimpleName();JsonValue va="Blocking".equals(name)?player(own.f(),seat):enemy(own,target),vb="Blocking".equals(name)?player(peer.f(),seat):enemy(peer,target);
+                    check(hasBuff(va,buff)&&hasBuff(vb,buff),"both views actual native "+buff);
+                }
+                int hp=enemy(own,target).getInt("hp");float wear=identified.getFloat("missileDurability");
+                check(enemy(peer,target).getInt("hp")==hp,"both world damage views");
+                own.close();await(()->peer.f().getBoolean("paused"),peer);
+                try(Remote rejoin=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->seat==0?stable(rejoin,peer):stable(peer,rejoin),rejoin,peer);
+                    JsonValue again=NinjaIntuitionNetworkSmoke.selected(rejoin,3,true);
+                    check(again.getBoolean("levelKnown")&&again.getInt("displayedLevel")==2&&again.getFloat("missileDurability")==wear
+                            &&enemy(rejoin,target).getInt("hp")==hp&&rejoin.f().get("event").get("castTrace").size==0,"reconnect retains native item ID/wear and no repeated impact");
+                    NinjaIntuitionNetworkSmoke.hidden(NinjaIntuitionNetworkSmoke.selected(peer,4,true));
+                }
+                System.out.println("PASS visible native missile dual TCP "+name+" seat="+seat);
+            }finally{server.close();authority.join(5000);if(failure.get()!=null)throw new AssertionError("visible missile authority",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
 }

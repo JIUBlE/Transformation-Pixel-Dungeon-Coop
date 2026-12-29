@@ -2030,9 +2030,14 @@ public final class CoopEquipmentSmoke {
             long dealt=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
             int hp=target.HP;
             PrincessStarterSmoke.AuditedGnoll mob=target instanceof PrincessStarterSmoke.AuditedGnoll?(PrincessStarterSmoke.AuditedGnoll)target:null;
-            for(int n=0;n<6&&(mob==null?target.HP==hp:mob.runeHits==0);n++)act(r,owner,Kind.ATTACK,target.id(),0,true);
+            // At +0 native AntiMagic can roll zero, and the Gnoll can
+            // independently absorb the entire physical roll. A zero packet
+            // is not evidence of HP damage. Keep exercising real attacks
+            // until both HP loss and a positive auditable glyph packet occur.
+            for(int n=0;n<20&&(target.HP==hp||mob!=null&&(mob.runeHits==0||mob.runeRequested<=0));n++)
+                act(r,owner,Kind.ATTACK,target.id(),0,true);
             check(target.HP<hp,"actual invasion attack");
-            if(mob!=null)check(mob.runeHits>0&&mob.runeOwner==owner&&r.party.combatStats().run(seat).dealt-dealt==hp-target.HP&&other==r.party.combatStats().run(1-seat).dealt,
+            if(mob!=null)check(mob.runeHits>0&&mob.runeRequested>0&&mob.runeOwner==owner&&r.party.combatStats().run(seat).dealt-dealt==hp-target.HP&&other==r.party.combatStats().run(1-seat).dealt,
                     "native AntiMagic extra packet and damage credited solely to owner");
             armor.inscribe(new Potential());
             com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand ownWand=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile();
@@ -3308,8 +3313,7 @@ public final class CoopEquipmentSmoke {
         }
         private static void choose(CoopGeneratedRun r,int seat,boolean heroic){
             Hero h=r.party.heroes()[seat];
-            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,2,0,false);
-            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,3,0,false);
+            check(r.party.canChooseArmorAbility(h,2)&&r.party.canChooseArmorAbility(h,3),"new native RapidWaterfall and MadSlime crowns are selectable");
             Armor old=h.belongings.armor;
             act(r,h,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);
             check(h.belongings.armor.getClass()==SlimeGirlArmor.class&&h.belongings.armor.isPermanentlyBound()
@@ -3423,6 +3427,309 @@ public final class CoopEquipmentSmoke {
                 }
             }
             System.out.println("PASS native slime base + bound Spring owner="+seat+" actual="+actual+" mode="+mode);
+        }
+    }
+
+
+    /** Original MadSlime crown; native authority damage, hunger and personal armor/buffs. */
+    public static final class MadSlimeSmoke {
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfChallenge.ChallengeArena> ARENA=
+                com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfChallenge.ChallengeArena.class;
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing> HEALING=
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing.class;
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier> BARRIER=
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier.class;
+        public static int fixture(CoopGeneratedRun r,int seat){
+            SlimeBaseSpringSmoke.fixture(r,seat,true);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int victim=-1;
+            for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int c=h.pos+offset;
+                if(r.floor.insideMap(c)&&r.floor.passable[c]&&!r.floor.pit[c]&&r.floor.traps.get(c)==null
+                        &&r.floor.getTransition(c)==null&&Actor.findChar(c)==null){victim=c;break;}
+            }
+            check(victim>0,"safe adjacent original target cell");
+            CoopWandAreaSmoke.rat(r,victim,31,31);
+            return victim;
+        }
+        public static void chooseCrown(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat];
+            Armor old=h.belongings.armor;
+            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,3,0,true);
+            check(h.belongings.armor instanceof SlimeGirlArmor&&h.belongings.armor.isPermanentlyBound()
+                    &&h.belongings.armor.trueLevel()==old.trueLevel()
+                    &&h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.MadSlime,
+                    "physical original bound body native evolution");
+        }
+        public static void choose(CoopGeneratedRun r,int seat,String mode){
+            chooseCrown(r,seat);
+            Hero h=r.party.heroes()[seat];
+            Item inspiration=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration.class);
+            act(r,h,Kind.USE_INSPIRATION,handle(r,h,inspiration),4,true);
+            if(!mode.equals("base")){
+                PrincessStarterSmoke.rank(r,h,Talent.NO_PICK,1);
+                PrincessStarterSmoke.rank(r,h,Talent.FOOD_BONUS,4);
+                PrincessStarterSmoke.rank(r,h,mode.equals("heroic")?Talent.HEROIC_ENERGY:Talent.DELICIOUS_DIGESTION,4);
+                PrincessStarterSmoke.rank(r,h,Talent.RESILIENT_MEAL,2);
+                PrincessStarterSmoke.rank(r,h,Talent.TOUGH_MEAL,2);
+            }
+        }
+        static void cast(CoopGeneratedRun r,int seat,int target,String mode){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            ClassArmor armor=(ClassArmor)h.belongings.armor;
+            Char enemy=Actor.findChar(target);
+            check(enemy instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat&&enemy.HP==31&&h.fieldOfView[target],"real visible adjacent native enemy");
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,h.pos,0,false);
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,peer.pos,0,false);
+            act(r,peer,Kind.TARGET_ARMOR_ABILITY,target,0,false);
+            Invisibility unseen=Buff.affect(enemy,Invisibility.class,5f);
+            check(enemy.invisible>0,"actual concealed target fixture");
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,target,0,false);
+            unseen.detach();
+            Buff.affect(enemy,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy.Blazing.class);
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,target,0,false);
+            enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy.Blazing.class).detach();
+            CoopFirstShopSmoke.untilDue(r,h);
+            h.HP=h.HT-100;peer.HP=12;
+            Hunger hunger=h.buff(Hunger.class),otherHunger=peer.buff(Hunger.class);
+            hunger.affectHunger(hunger.hunger()-400);otherHunger.affectHunger(otherHunger.hunger()-200);
+            armor.charge=mode.equals("under")?99f:100f;
+            float before=armor.charge,cost=mode.equals("heroic")?54f:mode.equals("bonus")?(float)(90*Math.pow(.84,4)):90f;
+            check(Math.abs(h.armorAbility.chargeUse(h)-cost)<.001f,"native pre-cast full charge/rank discount "+mode);
+            long count=h.actionSpendCount(),peerCount=peer.actionSpendCount();
+            long dealt=r.party.combatStats().run(seat).dealt,otherDealt=r.party.combatStats().run(1-seat).dealt;
+            int otherBefore=otherHunger.hunger(),otherHP=peer.HP,actualVictimHP=enemy.HP+enemy.shielding();
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,target,0,true);
+            check(!enemy.isAlive()&&r.party.combatStats().run(seat).dealt-dealt==actualVictimHP
+                    &&r.party.combatStats().run(1-seat).dealt==otherDealt,"actual 1314 native devour vs actual effective HP attributed only to caster hp="+enemy.HP+" owner dealt="+(r.party.combatStats().run(seat).dealt-dealt)+" peer dealt="+(r.party.combatStats().run(1-seat).dealt-otherDealt));
+            check(Math.abs(armor.charge-(before-cost))<.001f&&h.cooldown()==1f
+                    &&h.actionSpendCount()==count+1&&peer.actionSpendCount()==peerCount,
+                    "one native action and actual personal charge cost "+mode+" charge="+armor.charge+" cooldown="+h.cooldown());
+            check(hunger.hunger()==(mode.equals("base")?150:100)&&otherHunger.hunger()==otherBefore&&peer.HP==otherHP,
+                    "native 250/300 personal hunger and no peer HP or hunger advance: "+hunger.hunger()+"/"+otherHunger.hunger());
+            if(mode.equals("base")){
+                check(h.buff(ARENA)==null&&h.buff(HEALING)==null&&h.buff(BARRIER)==null,"base cast does not invent talent effects");
+            }else{
+                check(h.buff(ARENA)!=null&&h.buff(ARENA).coopArenaCells().length>0
+                        &&Integer.parseInt(h.buff(ARENA).iconTextDisplay())==100
+                        &&h.buff(HEALING)!=null&&h.shielding()==h.HT/4
+                        &&h.buff(Talent.ResilientArmor.class).left==5
+                        &&h.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health.class)!=null,
+                        "native food bonus arena, four ranks, healing, shield and actual owner food talents");
+            }
+            check(peer.buff(ARENA)==null&&peer.buff(HEALING)==null&&peer.buff(BARRIER)==null&&peer.buff(Talent.ResilientArmor.class)==null,
+                    "no meal buffs or arena copied to peer");
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,target,0,false);
+            check(Math.abs(armor.charge-(before-cost))<1.0f,"no duplicate devour charge");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1],phase=args[2];
+            boolean actual=args.length>4&&args[4].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-mad-slime-"),"0.3.2fix1",1006);
+            if(phase.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                    com.watabou.utils.Bundle cp=store.read(),proof=cp.getBundle("madSlimeProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(cp)){
+                        Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                        check(h.heroClass==HeroClass.SLIMEGIRL&&h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.MadSlime
+                                &&h.belongings.armor instanceof SlimeGirlArmor&&h.belongings.armor.isPermanentlyBound()
+                                &&Math.abs(((ClassArmor)h.belongings.armor).charge-proof.getFloat("charge"))<.001f
+                                &&h.HP==proof.getInt("hp")&&h.shielding()==proof.getInt("shield")&&h.buff(HEALING)!=null
+                                &&h.buff(ARENA)!=null&&java.util.Arrays.equals(h.buff(ARENA).coopArenaCells(),proof.getIntArray("arena"))
+                                &&h.buff(Hunger.class).hunger()==proof.getInt("hunger")&&peer.buff(ARENA)==null
+                                &&r.party.combatStats().run(seat).dealt==proof.getLong("dealt"),
+                                "fresh original class, HP, charge, personal hunger, native persistent arena and credited damage");
+                        r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        int hp=h.HP;
+                        for(int n=0;n<3;n++)act(r,h,Kind.WAIT,-1,0,true);
+                        check(h.HP>hp,"fresh JVM actually advances retained native healing");
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual&&seat==0?HeroClass.SLIMEGIRL:HeroClass.WARRIOR,
+                    actual&&seat==1?HeroClass.SLIMEGIRL:HeroClass.MAGE)){
+                int target=fixture(r,seat);choose(r,seat,mode);cast(r,seat,target,mode);
+                StoneChoiceSmoke.frames(r);
+                if(phase.equals("write")){
+                    check(actual&&!mode.equals("base"),"real class and native buff checkpoint diagnostic");
+                    Hero h=r.party.heroes()[seat];
+                    com.watabou.utils.Bundle cp=r.checkpoint(),proof=new com.watabou.utils.Bundle();
+                    proof.put("charge",((ClassArmor)h.belongings.armor).charge);proof.put("hp",h.HP);
+                    proof.put("shield",h.shielding());proof.put("arena",h.buff(ARENA).coopArenaCells());
+                    proof.put("hunger",h.buff(Hunger.class).hunger());proof.put("dealt",r.party.combatStats().run(seat).dealt);
+                    cp.put("madSlimeProof",proof);
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(cp);}
+                }
+            }
+            System.out.println("PASS MadSlime native seat="+seat+" mode="+mode+" phase="+phase+" actual="+actual);
+        }
+    }
+
+
+    /** Original RapidWaterfall, retained Blob actor and private actual source. */
+    public static final class RapidWaterSmoke {
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall.RapidWater> WATER=
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall.RapidWater.class;
+        static com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall.RapidWater water(CoopGeneratedRun r){
+            return (com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall.RapidWater)r.floor.blobs.get(WATER);
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire fire(CoopGeneratedRun r){
+            return (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.class);
+        }
+        public static int fixture(CoopGeneratedRun r,int seat){
+            SlimeBaseSpringSmoke.fixture(r,seat,true);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int center=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,center);
+            CoopFirstShopSmoke.moveFixture(r,peer,center-w);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FireElemental elemental=
+                    new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FireElemental();
+            elemental.pos=center+1;elemental.HP=elemental.HT=100;elemental.state=elemental.PASSIVE;
+            r.floor.mobs.add(elemental);Actor.add(elemental);
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(center-1,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.SECRET_TRAP);
+            r.floor.setTrap(new com.shatteredpixel.shatteredpixeldungeon.levels.traps.GrippingTrap().hide(),center-1);
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(center+w,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS);
+            r.party.refreshVision();
+            return center;
+        }
+        public static void choose(CoopGeneratedRun r,int seat,int rank){
+            Hero h=r.party.heroes()[seat];
+            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,2,0,true);
+            check(h.belongings.armor instanceof SlimeGirlArmor&&h.belongings.armor.isPermanentlyBound()
+                    &&h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall,
+                    "real native bound Waterfall crown evolution");
+            Item inspiration=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration.class);
+            act(r,h,Kind.USE_INSPIRATION,handle(r,h,inspiration),4,true);
+            if(rank>0){
+                PrincessStarterSmoke.rank(r,h,Talent.VIOLENT_STORM,rank);
+                PrincessStarterSmoke.rank(r,h,Talent.HOLY_BATH,rank);
+                PrincessStarterSmoke.rank(r,h,Talent.HEROIC_ENERGY,rank);
+            }
+            act(r,h,Kind.UPGRADE_TALENT,Talent.NEW_TRAP.ordinal()+1,0,false);
+        }
+        static void launch(CoopGeneratedRun r,int seat,int center,int rank){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            act(r,peer,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,false);
+            CoopFirstShopSmoke.untilDue(r,h);
+            int w=r.floor.width();
+            // Existing genuine native Fire blob, created by controlled fixture
+            // just before the skill (no fake water state).
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.seedFromCast(center+w,10,h));
+            ClassArmor armor=(ClassArmor)h.belongings.armor;armor.charge=100f;
+            float cost=rank==4?21f:35f;
+            long time=h.actionSpendCount(),other=peer.actionSpendCount();
+            check(Math.abs(h.armorAbility.chargeUse(h)-cost)<.001f,"exact native waterfall charge");
+            act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            int vol=(int)(5*(1+.25f*rank));
+            check(water(r)!=null&&water(r).volume==9*vol
+                    &&water(r).provenOwnerAt(center)==h&&water(r).provenOwnerAt(center+1)==h
+                    &&Math.abs(armor.charge-(100f-cost))<.001f&&h.cooldown()==1f
+                    &&h.actionSpendCount()==time+1&&peer.actionSpendCount()==other,
+                    "real native symmetric seed + provenance + exact charge/tick, value="+(water(r)==null?-1:water(r).volume));
+            for(int slot=0;slot<2;slot++){
+                int[] hz=r.driver.journal().snapshot(slot).hazards();
+                boolean got=false;
+                for(int i=0;i<hz.length;i+=2)if(hz[i]==center&&(hz[i+1]&(1<<30))!=0)got=true;
+                check(got,"native water particle hazard shared only visible to each slot "+slot);
+            }
+        }
+        static void evolve(CoopGeneratedRun r,int seat,int center,int rank){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int peerCell=peer.pos,hp=peer.HP;
+            Char elemental=Actor.findChar(center+1);
+            check(elemental instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FireElemental,
+                    "actual original fiery mob and position before delayed water actor");
+            long output=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            int enemyHP=elemental.HP;
+            for(int i=0;i<500;i++){
+                Actor due=r.driver.due();
+                if(due==water(r)){CoopTransitionSmoke.advance(r);break;}
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                    CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                CoopTransitionSmoke.advance(r);
+            }
+            int expected=rank==4?center+3:center+2;
+            check(r.floor.water[center]&&r.floor.water[center-1]&&r.floor.water[center+r.floor.width()]
+                    &&r.floor.traps.get(center-1)==null&&fire(r).cur[center+r.floor.width()]==0,
+                    "actual scheduled water conversion of ordinary floor, trap and fire");
+            check(elemental.pos==expected&&elemental.HP==enemyHP-1
+                    &&r.party.combatStats().run(seat).dealt-output==1
+                    &&r.party.combatStats().run(1-seat).dealt==other,
+                    "actual owner-directed native push and one fiery HP, no collision damage: cell="+elemental.pos+" expected="+expected+" HP "+enemyHP+" -> "+elemental.HP);
+            check(peer.pos==peerCell&&peer.HP==hp,"no teammate move or damage");
+            StoneChoiceSmoke.frames(r);
+        }
+        static void mixed(CoopGeneratedRun r,int seat){
+            int center=fixture(r,seat),w=r.floor.width();
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            choose(r,seat,0);
+            if(peer.heroClass!=HeroClass.SLIMEGIRL){
+                peer.heroClass=HeroClass.SLIMEGIRL;peer.talents.clear();Talent.initClassTalents(peer);
+                peer.belongings.armor=new SlimeArmor();peer.belongings.armor.identify(false);
+                peer.STR=9;peer.updateHT(true);
+            }
+            act(r,peer,Kind.CHOOSE_ARMOR_ABILITY,2,0,true);
+            CoopFirstShopSmoke.untilDue(r,h);
+            ((ClassArmor)h.belongings.armor).charge=100f;
+            ((ClassArmor)peer.belongings.armor).charge=100f;
+            act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            check(water(r).provenOwnerAt(center)==h,"first true cast owns the center");
+            act(r,peer,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            check(water(r).cur[center]>0&&water(r).provenOwnerAt(center)==null
+                    &&water(r).provenOwnerAt(center+w)==h&&water(r).provenOwnerAt(center-2*w)==peer,
+                    "actual overlapping casts retain both unique regions and unproven shared cell");
+            CoopTransitionSmoke.clearThreats(r);
+            int shared=center+1;
+            check(water(r).cur[shared]>0&&water(r).provenOwnerAt(shared)==null&&Actor.findChar(shared)==null,
+                    "actual mixed water cell");
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FireElemental elemental=
+                    new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FireElemental();
+            elemental.HP=elemental.HT=100;elemental.pos=shared;elemental.state=elemental.PASSIVE;
+            r.floor.mobs.add(elemental);Actor.add(elemental);
+            r.party.refreshVision();
+            long a=r.party.combatStats().run(0).dealt,b=r.party.combatStats().run(1).dealt;
+            for(int i=0;i<500;i++){
+                Actor due=r.driver.due();
+                if(due==water(r)){CoopTransitionSmoke.advance(r);break;}
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                    CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                CoopTransitionSmoke.advance(r);
+            }
+            check(elemental.pos==shared&&elemental.HP==99&&r.party.combatStats().run(0).dealt==a
+                    &&r.party.combatStats().run(1).dealt==b,"mixed water applies native environmental HP without inventing directional caster or credit");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]);String phase=args[2];
+            boolean actual=args.length>4&&args[4].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-rapid-water-"),"0.3.2fix1",1006);
+            if(phase.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                    com.watabou.utils.Bundle cp=store.read(),v=cp.getBundle("rapidProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(cp)){
+                        Hero h=r.party.heroes()[seat];
+                        int center=v.getInt("center");
+                        check(h.heroClass==HeroClass.SLIMEGIRL&&water(r).id()==v.getInt("id")&&water(r).volume==v.getInt("volume")
+                                &&water(r).provenOwnerAt(center)==h&&Math.abs(((ClassArmor)h.belongings.armor).charge-v.getFloat("charge"))<.001f,
+                                "fresh JVM native Blob identity, exact volume, source, charge");
+                        r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        evolve(r,seat,center,rank);
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual&&seat==0?HeroClass.SLIMEGIRL:HeroClass.WARRIOR,
+                    actual&&seat==1?HeroClass.SLIMEGIRL:HeroClass.MAGE)){
+                if(phase.equals("mixed")){mixed(r,seat);System.out.println("PASS actual dual cast mixed provenance seat="+seat);return;}
+                int center=fixture(r,seat);choose(r,seat,rank);launch(r,seat,center,rank);
+                if(phase.equals("write")){
+                    check(actual,"real original starter diagnostic");
+                    com.watabou.utils.Bundle cp=r.checkpoint(),v=new com.watabou.utils.Bundle();
+                    v.put("center",center);v.put("id",water(r).id());v.put("volume",water(r).volume);
+                    v.put("charge",((ClassArmor)r.party.heroes()[seat].belongings.armor).charge);cp.put("rapidProof",v);
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(cp);}
+                }else evolve(r,seat,center,rank);
+            }
+            System.out.println("PASS RapidWaterfall actual native scheduled owner water seat="+seat+" rank="+rank+" phase="+phase+" actual="+actual);
         }
     }
 
@@ -3617,6 +3924,231 @@ public final class CoopEquipmentSmoke {
                 StoneChoiceSmoke.frames(r);
             }
             System.out.println("PASS native WaterSlime split/owner/absorb/lifetime seat="+seat+" revival="+revival+" mode="+mode+" actual="+actual);
+        }
+    }
+
+
+    public static final class DarkSlimeSmoke {
+        public static void fixture(CoopGeneratedRun r,int seat,int rank,boolean actual){
+            SlimeBaseSpringSmoke.fixture(r,seat,false);
+            Hero h=r.party.heroes()[seat];
+            int depth=com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth;
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=10;
+            check(r.party.ledger().registerBoss(10,0,87310),"native mastery receipt");
+            r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.TengusMask(),h.pos);
+            int handle=-1;
+            for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(seat).visibleHeaps)if(heap.cell==h.pos)handle=heap.itemHandle;
+            act(r,h,Kind.PICKUP_ITEM,handle,0,true);
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=depth;
+            if(actual)act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.DARKSLIME.ordinal()+1,0,true);
+            else{
+                check(!r.party.canChooseSubclass(h,HeroSubClass.DARKSLIME),"native production subclass gate unchanged");
+                h.subClass=HeroSubClass.DARKSLIME;Talent.initSubclassTalents(h);h.ensureSubclassBuffs();h.updateHT(true);
+            }
+            check(h.subClass==HeroSubClass.DARKSLIME&&h.HT==159&&h.buff(DarkHook.class)!=null,"native 80% HT and active hook ownership");
+            check(new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration().identify(false).collect(h.belongings.backpack),"physical tier-three inspiration");
+            act(r,h,Kind.USE_INSPIRATION,handle(r,h,h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration.class)),3,true);
+            PrincessStarterSmoke.rank(r,h,Talent.POTENT_OOZE,rank);
+            PrincessStarterSmoke.rank(r,h,Talent.DARK_GAS,rank);
+            PrincessStarterSmoke.rank(r,h,Talent.DARK_LIQUID,rank);
+            h.HP=h.HT;
+            r.party.heroes()[1-seat].HP=r.party.heroes()[1-seat].HT;
+        }
+        public static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat target(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);
+            CoopFirstShopSmoke.moveFixture(r,peer,c-w);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=CoopWandAreaSmoke.rat(r,c+1,500,100);
+            r.party.refreshVision();
+            return rat;
+        }
+        private static void attackDefense(CoopGeneratedRun r,int seat,int rank){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat target=target(r,seat);
+            CoopFirstShopSmoke.moveFixture(r,h,target.pos-1);
+            r.party.refreshVision();
+            com.watabou.utils.Random.pushGenerator(84957329L);
+            try{
+                for(int i=0;i<60&&target.buff(Ooze.class)==null;i++)h.attack(target);
+                check(target.buff(Ooze.class)!=null&&target.buff(Ooze.class).provenOwner()==h,"real native attack Ooze proc belongs to actual attacker");
+                Ooze dose=target.buff(Ooze.class);
+                int terrain=r.floor.map[target.pos];
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(target.pos,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WATER);
+                dose.act();
+                if(rank==0)check(target.buff(Ooze.class)==null,"native unranked ooze cleanses in water");
+                else{
+                    check(target.buff(Ooze.class)==dose,"native trained Ooze persists in water");
+                    dose.act();
+                    check(Integer.parseInt(dose.iconTextDisplay())==14+rank,"native owner rank controls exact accelerated water depletion");
+                    dose.detach();
+                }
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(target.pos,terrain);
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll hitter=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll(){
+                    @Override public int attackSkill(Char target){return Char.INFINITE_ACCURACY;}
+                    @Override public int damageRoll(){return 0;}
+                };
+                hitter.pos=h.pos+1;
+                for(int i=0;i<100;i++)hitter.attack(h);
+                check(hitter.buff(Ooze.class)!=null&&hitter.buff(Ooze.class).provenOwner()==h,"real native defenses apply Ooze to attacker with correct owner");
+                check(peer.buff(BlobImmunity.class)==null,"only actual dark defender receives gas immunity");
+            }finally{com.watabou.utils.Random.popGenerator();}
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas toxic=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.class);
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas corrosive=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas.class);
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StenchGas stench=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StenchGas)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StenchGas.class);
+            check((rank>=1)==(toxic!=null)&&(rank>=2)==(corrosive!=null)&&(rank==3)==(stench!=null),"native independent rank gas pools");
+            if(rank>0){
+                int cell=h.pos;
+                check(toxic.provenOwnerAt(cell)==h&&h.buff(BlobImmunity.class)!=null,"native toxic gas proof and self immunity");
+                if(rank>=2)check(corrosive.provenCaster()==h,"native corrosive gas proof");
+                if(rank>=3)check(stench.provenOwnerAt(cell)==h,"native stench gas proof");
+                int mask=0;int[] hazards=CoopWorldJournal.visibleHazards(r.floor,h.fieldOfView);
+                for(int i=0;i+1<hazards.length;i+=2)if(hazards[i]==cell)mask=hazards[i+1];
+                check((mask&4)!=0&&(rank<2||(mask&1)!=0)&&(rank<3||(mask&8)!=0),"all native gas hazards visible");
+                CoopFirstShopSmoke.moveFixture(r,h,cell-1);
+                CoopFirstShopSmoke.moveFixture(r,peer,cell);
+                int hp=peer.HP;
+                toxic.act();if(corrosive!=null)corrosive.act();if(stench!=null)stench.act();
+                check(peer.HP==hp&&peer.buff(Corrosion.class)==null&&peer.buff(Paralysis.class)==null,"proven gases cannot affect teammate by default");
+                CoopWandAreaSmoke.allowFriendlyFire(r);
+                toxic.act();if(corrosive!=null)corrosive.act();if(stench!=null)stench.act();
+                check(peer.HP<hp&&(rank<2||peer.buff(Corrosion.class)!=null)&&(rank<3||peer.buff(Paralysis.class)!=null),"actual gas native damage/paralysis only after two-seat consent");
+                CoopWandAreaSmoke.disableFriendlyFire(r,peer);
+                if(peer.buff(Corrosion.class)!=null)peer.buff(Corrosion.class).detach();
+                if(peer.buff(Paralysis.class)!=null)peer.buff(Paralysis.class).detach();
+            }
+        }
+        public static void mixed(CoopGeneratedRun r,int seat,int[] proof){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int c=proof==null?CoopWandAreaSmoke.blastCenter(r):proof[0];
+            int a=c-2,b=c+2;
+            if(proof==null) {
+                for(Class<? extends com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob> type:
+                        java.util.Arrays.asList(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.class,
+                                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas.class,
+                                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StenchGas.class)){
+                    if(r.floor.blobs.get(type)!=null)r.floor.blobs.get(type).fullyClear();
+                }
+                com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.seedFromCast(a,40,h));
+                com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.seedFromCast(b,40,peer));
+                com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas.seedFromCast(a,40,h));
+                com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas.seedFromCast(b,40,peer));
+                com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StenchGas.seedFromCast(a,40,h));
+                com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StenchGas.seedFromCast(b,40,peer));
+            }
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas toxic=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.class);
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas corrosion=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas.class);
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StenchGas stench=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StenchGas)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StenchGas.class);
+            check(toxic.provenOwnerAt(a)==h&&toxic.provenOwnerAt(b)==peer
+                    &&corrosion.provenOwnerAt(a)==h&&corrosion.provenOwnerAt(b)==peer
+                    &&stench.provenOwnerAt(a)==h&&stench.provenOwnerAt(b)==peer,
+                    "all three disjoint native clouds preserve both exact owners within same floor");
+            if(proof!=null){
+                CoopFirstShopSmoke.moveFixture(r,h,b);CoopFirstShopSmoke.moveFixture(r,peer,a);
+                int hp=h.HP,other=peer.HP;
+                boolean t=false,g=false,v=false;
+                for(int i=0;i<1000&&!(t&&g&&v);i++){
+                    Actor due=r.driver.due();t|=due==toxic;g|=due==corrosion;v|=due==stench;
+                    CoopWandAreaSmoke.next(r);
+                }
+                check(t&&g&&v&&h.HP>=hp&&peer.HP>=other&&h.buff(Corrosion.class)==null&&peer.buff(Corrosion.class)==null
+                        &&h.buff(Paralysis.class)==null&&peer.buff(Paralysis.class)==null,
+                        "fresh JVM disjoint gases from both sources remain safe with default FF");
+            }else{
+                // Preserve seed cell for a separate JVM without inferring it from a regenerated floor.
+                mixedCell=c;
+            }
+        }
+        private static int mixedCell;
+        public static void cast(CoopGeneratedRun r,int seat,int rank,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat target){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            act(r,h,Kind.DARK_HOOK,peer.pos,0,false);
+            check(h.buff(Talent.DarkHookCooldown.class)==null,"default FF rejects teammate before cooldown");
+            act(r,peer,Kind.DARK_HOOK,target.pos,0,false);
+            Invisibility unseen=Buff.affect(target,Invisibility.class,5f);
+            check(target.invisible>0,"actual concealed target fixture");
+            act(r,h,Kind.DARK_HOOK,target.pos,0,false);
+            check(h.buff(Talent.DarkHookCooldown.class)==null,"concealed target cannot cause cooldown");
+            unseen.detach();
+            CoopFirstShopSmoke.untilDue(r,h);
+            int previous=target.pos,destination=h.pos+1;
+            float t=Actor.absoluteTime()+h.cooldown(),peerTime=Actor.absoluteTime()+peer.cooldown();
+            long spend=h.actionSpendCount(),otherSpend=peer.actionSpendCount();
+            act(r,h,Kind.DARK_HOOK,previous,0,true);
+            check(target.pos==destination&&target.buff(Roots.class)!=null
+                    &&Math.abs(target.buff(Roots.class).cooldown()-(rank>=1?4:2))<.001f
+                    &&(rank<2?target.buff(Ooze.class)==null:target.buff(Ooze.class)!=null&&target.buff(Ooze.class).provenOwner()==h)
+                    &&Math.abs(h.buff(Talent.DarkHookCooldown.class).cooldown()-65)<.001f
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-t)<.001f
+                    &&Math.abs(Actor.absoluteTime()+peer.cooldown()-peerTime)<.001f
+                    &&h.actionSpendCount()==spend+1&&peer.actionSpendCount()==otherSpend,
+                    "zero-time native hook, exact pull, root, Ooze, personal cooldown: root="+target.buff(Roots.class).cooldown()+" cd="+h.buff(Talent.DarkHookCooldown.class).cooldown());
+            act(r,h,Kind.DARK_HOOK,target.pos,0,false);
+        }
+        private static void reward(CoopGeneratedRun r,int seat,int rank,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat target){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            // Teammate's real kill of this exact rooted enemy still rewards the hook owner.
+            target.damage(target.HP+100,peer,DamageTag.PHYSICAL);
+            check(!target.isAlive(),"rooted mob died along native death path");
+            check((rank==3)==(h.buff(Recharging.class)!=null)&&(rank==3)==(h.buff(ArtifactRecharge.class)!=null)
+                    &&(rank!=3)==(h.buff(Talent.DarkHookCooldown.class)!=null)
+                    &&peer.buff(Recharging.class)==null&&peer.buff(ArtifactRecharge.class)==null,
+                    "native rank3 hook-owner death recharge and refresh, never teammate");
+            if(rank==3)check(h.buff(ArtifactRecharge.class).left()==5f,"native artifact recharge five turns");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]);String phase=args[2];
+            boolean actual=args.length>4&&args[4].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-dark-slime-"),"0.3.2fix1",1006);
+            if(phase.equals("read")||phase.equals("mixed-read")){
+                try(CoopRoomStore st=new CoopRoomStore(Paths.get(args[3]))){
+                    com.watabou.utils.Bundle cp=st.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(cp)){
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                        Hero h=r.party.heroes()[seat];
+                        if(phase.equals("mixed-read")){
+                            mixed(r,seat,new int[]{cp.getInt("mixed_cell")});
+                            System.out.println("PASS fresh JVM separate gas owners seat="+seat);
+                            return;
+                        }
+                        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat target=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat)Actor.findCharById(cp.getInt("hook_target"));
+                        check(target!=null&&target.buff(Roots.class)!=null&&target.buff(DarkHook.HookRoot.class)!=null
+                                &&target.buff(Ooze.class).provenOwner()==h&&h.subClass==HeroSubClass.DARKSLIME
+                                &&h.pointsInTalent(Talent.DARK_LIQUID)==rank&&target.pos==cp.getInt("hook_cell")
+                                &&Math.abs(h.buff(Talent.DarkHookCooldown.class).cooldown()-cp.getFloat("hook_cd"))<.001f,
+                                "fresh JVM exact native root receipt, target, Ooze and private hook cooldown");
+                        reward(r,seat,rank,target);
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual&&seat==0?HeroClass.SLIMEGIRL:HeroClass.WARRIOR,
+                    actual&&seat==1?HeroClass.SLIMEGIRL:HeroClass.MAGE)){
+                fixture(r,seat,rank,actual);
+                if(phase.equals("gas"))attackDefense(r,seat,rank);
+                else if(phase.equals("mixed-write")){
+                    mixed(r,seat,null);com.watabou.utils.Bundle cp=r.checkpoint();cp.put("mixed_cell",mixedCell);
+                    try(CoopRoomStore st=new CoopRoomStore(Paths.get(args[3]))){st.write(cp);}
+                }else{
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat target=target(r,seat);
+                    cast(r,seat,rank,target);
+                    if(phase.equals("write")){
+                        check(actual&&rank==3,"native diagnostic checkpoint");
+                        com.watabou.utils.Bundle cp=r.checkpoint();cp.put("hook_target",target.id());cp.put("hook_cell",target.pos);
+                        cp.put("hook_cd",r.party.heroes()[seat].buff(Talent.DarkHookCooldown.class).cooldown());
+                        try(CoopRoomStore st=new CoopRoomStore(Paths.get(args[3]))){st.write(cp);}
+                    }else {
+                        reward(r,seat,rank,target);
+                        if(phase.equals("cooldown")){
+                            check(rank==0,"natural cooldown fixture");
+                            Hero h=r.party.heroes()[seat];float started=Actor.absoluteTime();
+                            for(int i=0;i<90&&h.buff(Talent.DarkHookCooldown.class)!=null;i++)act(r,h,Kind.WAIT,-1,0,true);
+                            check(h.buff(Talent.DarkHookCooldown.class)==null&&Actor.absoluteTime()>=started+64
+                                    &&DarkHook.readyForCoop(h),"native cooldown expires on actor schedule, not by other seat actions");
+                        }
+                    }
+                }
+            }
+            System.out.println("PASS native DarkSlime seat="+seat+" rank="+rank+" phase="+phase+" actual="+actual);
         }
     }
 

@@ -5,6 +5,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AuxiliaryDrone;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.*;
@@ -1661,7 +1663,10 @@ public final class CoopRogueSmoke {
             initializeFixture(r,seat,actual);
             Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
             rank(r,h,Talent.NINJA_MEAL,2);
-            act(r,h,Kind.UPGRADE_TALENT,Talent.HUNTING_INTUITION.ordinal()+1,0,false); // unknown missile authority not yet admitted
+            // Native identification now admits publicly curse-resolved ordinary missiles.
+            // Retain the wrong-class denial, and exercise the actual owner's two ranks.
+            act(r,p,Kind.UPGRADE_TALENT,Talent.HUNTING_INTUITION.ordinal()+1,0,false);
+            rank(r,h,Talent.HUNTING_INTUITION,2);
             rank(r,h,Talent.YUNYING_MEAL,2);rank(r,h,Talent.XIA,2);
             Shuriken_Box box=h.belongings.getItem(Shuriken_Box.class);
             CoopConsumableSmoke.waitDue(r,h);
@@ -1965,6 +1970,280 @@ public final class CoopRogueSmoke {
             }
         }
     }
+    /** Native AU400 blueprints, owner-local clocks and real scheduler effects. */
+    public static final class AuxiliaryDroneSmoke {
+        public static final String[] MODELS={"ScoutDrone","MirrorDrone","ProtectDrone","EscortDrone"};
+        private static final Class<?>[] PROGRAMS={com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify.class,
+                com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMirrorImage.class,
+                com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation.class,
+                com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping.class};
+        public static String type(int model){return MODELS[model-6];}
+        public static String scrollType(int model){return PROGRAMS[model-6].getSimpleName();}
+        public static Item program(Hero owner,int model){
+            for(Item item:owner.belongings.backpack)if(item.getClass()==PROGRAMS[model-6])return item;
+            throw new AssertionError("real physical program");
+        }
+        public static AuxiliaryDrone owned(Hero owner,int model){
+            for(InstructionTool.Drone drone:InstructionTool.coopDrones(owner))
+                if(type(model).equals(drone.getClass().getSimpleName()))return (AuxiliaryDrone)drone;
+            return null;
+        }
+        private static void rank(CoopGeneratedRun r,Hero owner,Talent t,int n){
+            for(int i=0;i<n;i++)act(r,owner,Kind.UPGRADE_TALENT,t.ordinal()+1,i,true);
+            check(owner.rawTalentPoints(t)==n,"actual native rank "+t);
+        }
+        public static void fixture(CoopGeneratedRun r,int seat,int model,boolean actual){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            if(actual){
+                CoopTransitionSmoke.clearThreats(r);
+                for(Hero owner:r.party.heroes()){
+                    check(owner.heroClass==HeroClass.DM400&&owner.belongings.artifact instanceof InstructionTool,"actual original DM400 starter");
+                    owner.upLevel(15);
+                }
+                int depth=Dungeon.depth;Dungeon.depth=10;
+                check(r.party.ledger().registerBoss(10,0,97125),"real native mastery item fixture");
+                r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.TengusMask(),h.pos);
+                int id=-1;
+                for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(seat).visibleHeaps)if(heap.cell==h.pos)id=heap.itemHandle;
+                act(r,h,Kind.PICKUP_ITEM,id,0,true);
+                Dungeon.depth=depth;
+                for(Hero owner:r.party.heroes()){
+                    act(r,owner,Kind.CHOOSE_SUBCLASS,HeroSubClass.AU400.ordinal()+1,0,true);
+                    check(owner.subClass==HeroSubClass.AU400,"actual native AU400 Mask selection");
+                    ScrollOfUpgrade upgrade=new ScrollOfUpgrade();upgrade.identify(false);
+                    check(upgrade.collect(owner.belongings.backpack),"physical tool upgrade");
+                }
+                int c=CoopWandAreaSmoke.blastCenter(r);
+                CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,peer,c-r.floor.width());
+            }else{
+                QuickToolSmoke.fixture(r,seat);
+                for(Hero owner:r.party.heroes()){
+                    owner.subClass=HeroSubClass.AU400;
+                    for(Talent t:new Talent[]{Talent.SUSTAIN_MARK,Talent.BATTLE_UPGRADE,Talent.FLY_DRONE})owner.talents.get(2).remove(t);
+                    Talent.initSubclassTalents(owner);
+                }
+            }
+            for(Hero owner:r.party.heroes()){
+                Item scroll=(Item)com.watabou.utils.Reflection.newInstance(PROGRAMS[model-6]);
+                scroll.identify(false);check(scroll.collect(owner.belongings.backpack),"native physical programming scroll");
+            }
+            r.party.refreshVision();
+        }
+        private static float time(Hero h){return Actor.absoluteTime()+h.cooldown();}
+        private static int dr(Hero h,long seed){
+            com.watabou.utils.Random.pushGenerator(seed);
+            try{return h.drRoll();}finally{com.watabou.utils.Random.popGenerator();}
+        }
+        private static MirrorImage clone(Hero h){
+            for(Mob m:Dungeon.level.mobs)if(m instanceof MirrorImage&&((MirrorImage)m).summonOwner()==h)return (MirrorImage)m;
+            return null;
+        }
+        private static int mirrorClock(AuxiliaryDrone drone){
+            Bundle state=new Bundle();drone.storeInBundle(state);return state.getInt("fast");
+        }
+        private static void support(CoopGeneratedRun r,Hero h,Hero peer,AuxiliaryDrone d,int model){
+            // No test-direct buff or pre-filled timer. Let the real native
+            // actors register, spend, reach their exact original thresholds.
+            int loops=0;
+            while((d.buff(AuxiliaryDrone.DroneShield.class)==null||d.buff(AuxiliaryDrone.DroneFast.class)==null
+                    ||model==9&&d.buff(AuxiliaryDrone.DroneEscort.class)==null)&&loops++<1000)CoopWandAreaSmoke.next(r);
+            AuxiliaryDrone.DroneShield shield=d.buff(AuxiliaryDrone.DroneShield.class);
+            AuxiliaryDrone.DroneFast fast=d.buff(AuxiliaryDrone.DroneFast.class);
+            AuxiliaryDrone.DroneEscort escort=d.buff(AuxiliaryDrone.DroneEscort.class);
+            check(shield!=null&&fast!=null&&(model!=9||escort!=null),"real native support actors attached");
+            boolean gotShield=false,gotFast=false,gotEscort=model!=9,gotMirror=model!=7;
+            for(int n=0;n<15000&&!(gotShield&&gotFast&&gotEscort&&gotMirror);n++){
+                Actor due=r.driver.due();int shieldBefore=shield.left1,fastBefore=fast.left1,escortBefore=escort==null?-1:escort.left;
+                int peerShield=peer.shielding();boolean otherHaste=peer.buff(Haste.class)!=null,otherInvis=peer.buff(Invisibility.class)!=null;
+                MirrorImage prior=clone(h);int mirrorBefore=model==7&&due==d?mirrorClock(d):-1;
+                CoopWandAreaSmoke.next(r);
+                if(due==shield&&shieldBefore==50){
+                    check(shield.left1==0&&h.shielding()>=4,"exact native rank1 shield after 51 own buff ticks");gotShield=true;
+                    check(peer.shielding()==peerShield,"peer never receives owner shield");
+                }
+                if(due==fast&&fastBefore==70){
+                    check(fast.left1==0&&h.buff(Haste.class)!=null,"exact native rank2 cruise after 71 own buff ticks");gotFast=true;
+                    check((peer.buff(Haste.class)!=null)==otherHaste,"peer never receives owner haste");
+                }
+                if(due==escort&&escort!=null&&escortBefore==50){
+                    check(escort.left==0&&h.buff(Invisibility.class)!=null,"native escort 51 tick invisibility");gotEscort=true;
+                    check((peer.buff(Invisibility.class)!=null)==otherInvis,"peer never receives owner invisibility");
+                }
+                if(model==7&&due==d&&prior==null&&clone(h)!=null){
+                    check(clone(h).summonOwner()==h&&clone(peer)==null&&mirrorBefore==41-d.ownedToolLevel()
+                            &&mirrorClock(d)==0,"exact native mirror tick and duplicate only original owner");
+                    gotMirror=true;
+                }
+            }
+            check(gotShield&&gotFast&&gotEscort&&gotMirror,"real native support clock effects all reached");
+        }
+
+        private static void scout(CoopGeneratedRun r,Hero h,Hero peer,AuxiliaryDrone d){
+            // Actual distant generated floor cell outside both heroes' sight,
+            // and native scout LOS adds it to only bound owner's personal mask.
+            int remote=-1;
+            for(int c=0;c<r.floor.length();c++)if(!h.fieldOfView[c]&&!peer.fieldOfView[c]&&InstructionTool.safeDroneCell(r.floor,c)){
+                for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                    int at=c+off;
+                    if(r.floor.insideMap(at)&&!h.fieldOfView[at]&&!peer.fieldOfView[at]&&InstructionTool.safeDroneCell(r.floor,at)){
+                        remote=c;break;
+                    }
+                }
+                if(remote>=0)break;
+            }
+            check(remote>=0,"generated remote native scout room");
+            int original=d.pos;d.pos=remote;d.state=d.PASSIVE;r.party.refreshVision();
+            check(h.fieldOfView[remote]&&!peer.fieldOfView[remote]&&r.floor.heroFOV[remote]
+                    &&d.viewDistance==3+d.ownedToolLevel()/3,"native scout owner-only LOS, shared known terrain");
+            int target=-1;
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int at=remote+off;
+                if(InstructionTool.safeDroneCell(r.floor,at)&&h.fieldOfView[at]&&!peer.fieldOfView[at]){target=at;break;}
+            }
+            check(target>=0,"actual visible remote foe");
+            Rat rat=CoopWandAreaSmoke.rat(r,target,1000,1000);Actor.rebaseCoopActor(rat,180f);
+            r.party.refreshVision();
+            int ownSeat=r.party.slotOf(h),peerSeat=r.party.slotOf(peer);
+            CoopWorldJournal.Frame ownFrame=r.driver.journal().snapshot(ownSeat),otherFrame=r.driver.journal().snapshot(peerSeat);
+            check(ownFrame.personalFov()[target]&&otherFrame.teamFov()[target]&&!otherFrame.personalFov()[target]
+                    &&ownFrame.renderFov()[target]&&!otherFrame.renderFov()[target]
+                    &&ownFrame.entity(rat.id())!=null&&otherFrame.entity(rat.id())!=null,
+                    "native team-known foe is shared but only scout owner gains camera LOS");
+            CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(ownFrame,true,-1)),ownSeat);
+            CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(otherFrame,true,-1)),peerSeat);
+            act(r,peer,Kind.ATTACK,rat.id(),0,false); // known team actor never grants personal targeting
+            for(int n=0;n<15000&&rat.buff(AuxiliaryDrone.WeaknessMark.class)==null;n++)CoopWandAreaSmoke.next(r);
+            check(rat.buff(AuxiliaryDrone.WeaknessMark.class)!=null&&h.buff(AuxiliaryDrone.WeaknessMark.class)==null
+                    &&peer.buff(AuxiliaryDrone.WeaknessMark.class)==null,"real native scout status in genuine private LOS");
+            rat.destroy();
+            check(InstructionTool.safeDroneCell(r.floor,original),"native return setup cell");d.pos=original;
+            r.party.refreshVision();
+        }
+
+        private static void live(CoopGeneratedRun r,int seat,int model,String path,boolean actual)throws Exception{
+            fixture(r,seat,model,actual);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            rank(r,h,Talent.QUICK_TOOL,1);rank(r,peer,Talent.QUICK_TOOL,1);
+            rank(r,h,Talent.RECOVER_CHARGE,1);
+            rank(r,h,Talent.ASSIST_UPGRADE,1);rank(r,h,Talent.FAST_CRUISE,2);
+            InstructionTool tool=QuickToolSmoke.tool(h),other=QuickToolSmoke.tool(peer);
+            InstructionTool.Drone base=QuickToolSmoke.make(r,h,peer),foreign=QuickToolSmoke.make(r,peer,h);
+            base.state=base.PASSIVE;foreign.state=foreign.PASSIVE;
+            int cell=base.pos,id=base.id(),hp=3+(int)(h.HT*.33f);
+            int beforeDR=dr(h,101),peerDR=dr(peer,101);
+            act(r,h,Kind.DRONE_UPGRADE,handle(r,h,tool),handle(r,peer,program(peer,model)),false);
+            Item unsafe=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTransmutation();unsafe.identify(false);
+            check(unsafe.collect(h.belongings.backpack),"actual unsupported original Chaos blueprint");
+            act(r,h,Kind.DRONE_UPGRADE,handle(r,h,tool),handle(r,h,unsafe),false);
+            Item bomb=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRetribution();bomb.identify(false);
+            check(bomb.collect(h.belongings.backpack),"actual unsupported original Bomb blueprint");
+            act(r,h,Kind.DRONE_UPGRADE,handle(r,h,tool),handle(r,h,bomb),false);
+            Item wrongClass=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRage();wrongClass.identify(false);
+            check(wrongClass.collect(h.belongings.backpack),"actual AT400-only program");
+            act(r,h,Kind.DRONE_UPGRADE,handle(r,h,tool),handle(r,h,wrongClass),false);
+            Item scroll=program(h,model);DM400TalentSmoke.decision(r,h);
+            int charge=tool.coopCharge(),peerCharge=other.coopCharge();
+            float clock=time(h),peerClock=time(peer);
+            act(r,h,Kind.DRONE_UPGRADE,handle(r,h,tool),handle(r,h,scroll),true);
+            AuxiliaryDrone d=owned(h,model);
+            check(d!=null&&d.pos==cell&&d.id()!=id&&Actor.findById(id)==null&&d.HP==hp&&d.HT==hp
+                    &&d.summonOwner()==h&&foreign.summonOwner()==peer&&tool.coopBlueprintMask()==1<<(model-1)
+                    &&tool.coopCharge()==Math.min(charge+1,tool.coopCap())&&other.coopBlueprintMask()==0
+                    &&other.coopCharge()==peerCharge&&time(h)-clock==1f&&time(peer)==peerClock
+                    &&!h.belongings.backpack.contains(scroll)&&peer.belongings.backpack.contains(program(peer,model)),
+                    "native physical program replaces own base and spends one own turn/scroll");
+            if(model==8){int delta=dr(h,101)-beforeDR;check(delta>=1&&delta<=3&&dr(peer,101)==peerDR,"Protect original DR only owned native drone");}
+            int waypoint=-1;
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int at=d.pos+off;
+                if(InstructionTool.safeDroneCell(r.floor,at)&&h.fieldOfView[at]){waypoint=at;break;}
+            }
+            check(waypoint>=0,"real model movement waypoint");
+            act(r,h,Kind.DRONE_GUIDE,handle(r,h,tool),peer.pos,false);
+            act(r,h,Kind.DRONE_GUIDE,handle(r,h,tool),waypoint,true);
+            int peerPos=foreign.pos;
+            for(int n=0;n<1000&&d.pos!=waypoint;n++)CoopWandAreaSmoke.next(r);
+            check(d.pos==waypoint&&foreign.pos==peerPos,"actual owned model moves, peer drone untouched");
+            d.state=d.PASSIVE;
+            if(model==6)scout(r,h,peer,d);
+            support(r,h,peer,d,model);
+            act(r,h,Kind.DRONE_MAKE,handle(r,h,tool),0,false);
+            act(r,h,Kind.DRONE_MAKE,handle(r,h,tool),model==9?6:model+1,false);
+            // Long-running native clocks allow recharge; if needed use the real upgrade.
+            if(!tool.coopMakeAllowed(h)){
+                ScrollOfUpgrade upgrade=h.belongings.getItem(ScrollOfUpgrade.class);
+                act(r,h,Kind.DRONE_UPGRADE,handle(r,h,tool),handle(r,h,upgrade),true);
+            }
+            act(r,h,Kind.DRONE_MAKE,handle(r,h,tool),model,true);
+            check(InstructionTool.coopDrones(h).size()==2&&InstructionTool.coopDrones(peer).size()==1,"real owned model manufactured");
+            InstructionTool.Drone second=InstructionTool.coopDrones(h).get(1);
+            act(r,h,Kind.DRONE_RECYCLE,handle(r,h,tool),foreign.id(),false);
+            if(model==8){
+                int target=-1;
+                for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)if(InstructionTool.safeDroneCell(r.floor,second.pos+off)){target=second.pos+off;break;}
+                check(target>=0,"native protect foe location");
+                Rat rat=CoopWandAreaSmoke.rat(r,target,1000,1000);int old=rat.pos,partnerPos=peer.pos,ownerPos=h.pos;
+                second.damage(100000,rat,DamageTag.PHYSICAL);
+                check(!second.isAlive()&&rat.isAlive()&&rat.pos!=old&&r.floor.insideMap(rat.pos)&&h.pos==ownerPos&&peer.pos==partnerPos,
+                        "native lethal Protect teleports actual enemy, neither hero");
+                rat.destroy();
+            }else act(r,h,Kind.DRONE_RECYCLE,handle(r,h,tool),second.id(),true);
+            // Native follower migration: preserve exact active support actor identity.
+            int ownerId=d.id(),peerId=foreign.id(),shieldId=d.buff(AuxiliaryDrone.DroneShield.class).id();
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level old=r.floor;
+            for(Mob m:r.floor.mobs.toArray(new Mob[0]))if(m instanceof MirrorImage)m.destroy();
+            QuickToolSmoke.transition(r,LevelTransition.Type.REGULAR_EXIT);
+            check(!old.mobs.contains(d)&&!old.mobs.contains(foreign)&&r.floor.mobs.contains(d)&&r.floor.mobs.contains(foreign)
+                    &&Actor.findById(ownerId)==d&&Actor.findById(peerId)==foreign&&d.summonOwner()==h&&foreign.summonOwner()==peer
+                    &&d.buff(AuxiliaryDrone.DroneShield.class).id()==shieldId,"native owned migration with exact support actor");
+            if(path.equals("_"))return;
+            check(actual,"actual diagnostic class for fresh JVM");
+            CoopTransitionSmoke.untilHero(r);
+            Bundle proof=new Bundle();proof.put("id",ownerId);proof.put("peer",peerId);proof.put("hp",d.HP);proof.put("clock",d.cooldown());
+            AuxiliaryDrone.DroneShield shield=d.buff(AuxiliaryDrone.DroneShield.class);
+            AuxiliaryDrone.DroneFast fast=d.buff(AuxiliaryDrone.DroneFast.class);
+            proof.put("shieldID",shield.id());proof.put("shieldLeft",shield.left1);proof.put("shieldClock",shield.cooldown());
+            proof.put("fastID",fast.id());proof.put("fastLeft",fast.left1);proof.put("fastClock",fast.cooldown());
+            if(model==9){AuxiliaryDrone.DroneEscort e=d.buff(AuxiliaryDrone.DroneEscort.class);proof.put("escortID",e.id());proof.put("escortLeft",e.left);proof.put("escortClock",e.cooldown());}
+            if(model==7){Bundle b=new Bundle();d.storeInBundle(b);proof.put("mirror",b.getInt("fast"));}
+            Bundle root=r.checkpoint();root.put("auxiliaryDroneProof",proof);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+        }
+
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),model=Integer.parseInt(args[1]);String stage=args[2],path=args[3];boolean actual=args.length>4&&args[4].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-au-drone-"),"0.3.2fix1",1006);
+            if(stage.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                    Bundle root=store.read(),proof=root.getBundle("auxiliaryDroneProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];InstructionTool tool=QuickToolSmoke.tool(h);
+                        AuxiliaryDrone d=(AuxiliaryDrone)Actor.findById(proof.getInt("id"));
+                        AuxiliaryDrone.DroneShield shield=d.buff(AuxiliaryDrone.DroneShield.class);AuxiliaryDrone.DroneFast fast=d.buff(AuxiliaryDrone.DroneFast.class);
+                        check(h.heroClass==HeroClass.DM400&&h.subClass==HeroSubClass.AU400&&d.summonOwner()==h
+                                &&type(model).equals(d.getClass().getSimpleName())&&d.HP==proof.getInt("hp")&&Math.abs(d.cooldown()-proof.getFloat("clock"))<.001f
+                                &&tool.coopBlueprintMask()==1<<(model-1)&&QuickToolSmoke.tool(peer).coopBlueprintMask()==0
+                                &&((InstructionTool.Drone)Actor.findById(proof.getInt("peer"))).summonOwner()==peer
+                                &&shield.id()==proof.getInt("shieldID")&&shield.left1==proof.getInt("shieldLeft")&&Math.abs(shield.cooldown()-proof.getFloat("shieldClock"))<.001f
+                                &&fast.id()==proof.getInt("fastID")&&fast.left1==proof.getInt("fastLeft")&&Math.abs(fast.cooldown()-proof.getFloat("fastClock"))<.001f,
+                                "fresh JVM exact native owner, scroll, actor clocks and support state");
+                        if(model==9){AuxiliaryDrone.DroneEscort e=d.buff(AuxiliaryDrone.DroneEscort.class);check(e.id()==proof.getInt("escortID")&&e.left==proof.getInt("escortLeft")&&Math.abs(e.cooldown()-proof.getFloat("escortClock"))<.001f,"fresh escort clock");}
+                        if(model==7){Bundle b=new Bundle();d.storeInBundle(b);check(b.getInt("fast")==proof.getInt("mirror"),"fresh native mirror timer");}
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        r.party.refreshVision();
+                        check(tool.canRecycleForCoop(h,d.id()),"native saved own drone in actual arrival view");
+                        act(r,h,Kind.DRONE_RECYCLE,handle(r,h,tool),d.id(),true);
+                        check(Actor.findById(d.id())==null&&InstructionTool.coopDrones(peer).size()==1,"restored exact own native recycle");
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual?HeroClass.DM400:HeroClass.WARRIOR,actual?HeroClass.DM400:HeroClass.MAGE)){
+                live(r,seat,model,path,actual);
+            }
+            System.out.println("PASS native AU400 "+type(model)+" "+stage+" seat="+seat+" actual="+actual);
+        }
+    }
+
     /** Native DM400 class talents through real owner decisions, including zero-time nourishment. */
     public static final class DM400TalentSmoke {
         public static void fixture(CoopGeneratedRun r,int seat){

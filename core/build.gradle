@@ -983,6 +983,22 @@ tasks.register('runCoopRogueSmoke') {
                     systemProperty 'file.encoding','UTF-8'
                 }
             }
+            ['6','7','8','9'].each { model ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$AuxiliaryDroneSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, model, 'live', '_', 'fixture'
+                    systemProperty 'file.encoding','UTF-8'
+                }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$AuxiliaryDroneNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, model
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
             javaexec {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$QuickToolNetworkSmoke'
@@ -1333,6 +1349,24 @@ tasks.register('runCoopMissileSmoke') {
                 systemProperty 'file.encoding', 'UTF-8'
             }
         }
+        ['0','1'].each { slot ->
+            ['Blazing','Chilling','Venomous','Blocking','CorrosionEnchanted','Vampiric','Vorpal'].each { effect ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopMissileSmoke$NinjaVisibleMissileSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot,effect
+                    systemProperty 'file.encoding','UTF-8'
+                }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopMissileNetworkSmoke$NinjaVisibleMissileNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot,effect
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        }
         def room = java.nio.file.Files.createTempDirectory('tpd-missile-persistence-').toFile()
         try {
             ['write','read'].each { phase ->
@@ -1457,10 +1491,47 @@ tasks.register('runCoopCoreSmoke') {
         }
         ['0','1'].each { slot ->
             ['CoopEquipmentSmoke','CoopItemTransferSmoke','CoopRecallSmoke'].each { run(it,[slot]) }
+            // DarkSlime native zero-time hook, rooted kill rewards, gas ranks and owner-only proof.
+            ['0','1','2','3'].each { rank ->
+                ['hook','gas'].each { scenario ->
+                    run('CoopEquipmentSmoke$DarkSlimeSmoke',[slot,rank,scenario,'-','fixture'])
+                }
+            }
+            run('CoopEquipmentSmoke$DarkSlimeSmoke',[slot,'0','cooldown','-','fixture'])
+            ['enemy','pvp'].each { scenario ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$DarkSlimeNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, scenario, 'fixture'
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
             // Native Slime base talents and bound Spring healing, without opening the class gate.
             ['live','downed','selection','heroic'].each { scenario ->
                 run('CoopEquipmentSmoke$SlimeBaseSpringSmoke',[slot,scenario,'-'])
             }
+            ['base','bonus','under','heroic'].each { scenario ->
+                run('CoopEquipmentSmoke$MadSlimeSmoke',[slot,scenario,'live','-'])
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$MadSlimeNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot, 'fixture'
+                systemProperty 'file.encoding','UTF-8'
+            }
+            ['0','4'].each { rank ->
+                run('CoopEquipmentSmoke$RapidWaterSmoke',[slot,rank,'live','-'])
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$RapidWaterNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot,rank,'fixture'
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+            run('CoopEquipmentSmoke$RapidWaterSmoke',[slot,'0','mixed','-'])
             ['0','1','2','3'].each { rank ->
                 run('CoopEquipmentSmoke$WaterSlimeSmoke',[slot,rank,'live','none','fixture'])
             }

@@ -8,6 +8,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
@@ -60,6 +62,27 @@ public class MadSlime extends ArmorAbility {
         return Messages.get(this, "prompt");
     }
 
+    /** Native devour remains enemy-only, adjacent, and never uses another seat's visibility. */
+    public static boolean canAimForCoop(Hero owner,int cell){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||!Dungeon.level.insideMap(cell)||!Dungeon.level.adjacent(owner.pos,cell)
+                ||owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
+        Char target=Actor.findChar(cell);
+        return target instanceof Mob&&target.alignment==Char.Alignment.ENEMY&&target.isAlive()
+                &&target.invisible==0&&((Mob)target).isVisibleEnemyForHero()
+                &&!party.incapacitated(target)&&!WarCommander.protects(target)&&!target.rejectsAttackDelivery(owner)
+                &&!(target instanceof DemonSpawner)&&!target.properties().contains(Char.Property.BOSS)
+                &&!target.properties().contains(Char.Property.MINIBOSS)&&target.buffs(ChampionEnemy.class).isEmpty();
+    }
+
+    public boolean useForCoop(ClassArmor armor,Hero owner,int cell){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||!Actor.isCurrentActor(owner)||owner.sprite!=null||owner.armorAbility!=this
+                ||owner.belongings.armor!=armor||!party.canActivateArmorAbility(owner)||!canAimForCoop(owner,cell))return false;
+        activate(armor,owner,cell);
+        return true;
+    }
+
     @Override
     protected void activate(ClassArmor armor, Hero hero, Integer target) {
         if (target == null){
@@ -96,24 +119,26 @@ public class MadSlime extends ArmorAbility {
             Talent.onFoodEaten(hero,250* (1 + 0.2f*hero.pointsInTalent(Talent.NO_PICK)),null);
             if(hero.pointsInTalent(Talent.FOOD_BONUS)>1){
                 Buff.affect(hero, ScrollOfChallenge.ChallengeArena.class).setup(hero.pos);
-                GLog.w(Messages.get(this, "eat"));
+                if(CoopParty.active()==null)GLog.w(Messages.get(this, "eat"));
             }
             if(hero.pointsInTalent(Talent.FOOD_BONUS)>2){
                 Buff.affect(hero, Healing.class).setHeal((int)(hero.HT-hero.HP)/4,0.25f,0);
-                GLog.w(Messages.get(this, "eat1"));
+                if(CoopParty.active()==null)GLog.w(Messages.get(this, "eat1"));
             }
             if(hero.pointsInTalent(Talent.FOOD_BONUS)==4){
                 Buff.affect(hero, Barrier.class).setShield(hero.HT/4);
-                GLog.w(Messages.get(this, "eat2"));
+                if(CoopParty.active()==null)GLog.w(Messages.get(this, "eat2"));
             }
         }
         armor.charge -= chargeUse(hero);
         Talent.onArmorAbility(hero, chargeUse(hero));
         armor.updateQuickslot();
-        hero.sprite.operate( hero.pos );
-        hero.busy();
-        SpellSprite.show( hero, SpellSprite.FOOD );
-        Sample.INSTANCE.play( Assets.Sounds.EAT );
+        if(CoopParty.active()==null||hero.sprite!=null){
+            hero.sprite.operate( hero.pos );
+            hero.busy();
+            SpellSprite.show( hero, SpellSprite.FOOD );
+            Sample.INSTANCE.play( Assets.Sounds.EAT );
+        }
         hero.spendAndNext(Actor.TICK);
     }
 

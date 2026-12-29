@@ -296,11 +296,13 @@ public class InstructionTool extends Artifact {
         return owner.pos == targetPos;
     }
 
-    // Stable private blueprint ids; auxiliary models stay unavailable until reviewed.
-    private static final Class<?>[] COOP_ATTACK_BLUEPRINTS={ScrollOfRemoveCurse.class,ScrollOfRecharging.class,
-            ScrollOfLullaby.class,ScrollOfRage.class,ScrollOfTerror.class};
+    // Stable private blueprint ids; unreviewed Bomb/Chaos models stay unavailable.
+    // Stable protocol model IDs: the existing attack models are 1..5.
+    private static final Class<?>[] COOP_BLUEPRINTS={ScrollOfRemoveCurse.class,ScrollOfRecharging.class,
+            ScrollOfLullaby.class,ScrollOfRage.class,ScrollOfTerror.class,
+            ScrollOfIdentify.class,ScrollOfMirrorImage.class,ScrollOfTeleportation.class,ScrollOfMagicMapping.class};
     public static int coopBlueprintId(Class<?> scrollType){
-        for(int i=0;i<COOP_ATTACK_BLUEPRINTS.length;i++)if(COOP_ATTACK_BLUEPRINTS[i]==scrollType)return i+1;
+        for(int i=0;i<COOP_BLUEPRINTS.length;i++)if(COOP_BLUEPRINTS[i]==scrollType)return i+1;
         return 0;
     }
     public int coopBlueprintMask(){
@@ -316,13 +318,19 @@ public class InstructionTool extends Artifact {
             case 3:return new AttackDrone.AnesthesiaDrone();
             case 4:return new AttackDrone.RaidDrone();
             case 5:return new AttackDrone.ShockDrone();
+            case 6:return new AuxiliaryDrone.ScoutDrone();
+            case 7:return new AuxiliaryDrone.MirrorDrone();
+            case 8:return new AuxiliaryDrone.ProtectDrone();
+            case 9:return new AuxiliaryDrone.EscortDrone();
             default:throw new IllegalArgumentException("Unsupported native drone blueprint");
         }
     }
     public static boolean supportedCoopDrone(Char drone){
         Class<?> type=drone.getClass();
         return type==Drone.class||type==AttackDrone.FlashDrone.class||type==AttackDrone.LaserDrone.class
-                ||type==AttackDrone.AnesthesiaDrone.class||type==AttackDrone.RaidDrone.class||type==AttackDrone.ShockDrone.class;
+                ||type==AttackDrone.AnesthesiaDrone.class||type==AttackDrone.RaidDrone.class||type==AttackDrone.ShockDrone.class
+                ||type==AuxiliaryDrone.ScoutDrone.class||type==AuxiliaryDrone.MirrorDrone.class
+                ||type==AuxiliaryDrone.ProtectDrone.class||type==AuxiliaryDrone.EscortDrone.class;
     }
     // Original manufacture/control with only individually reviewed native models.
     public boolean coopToolAllowed(Hero owner){
@@ -379,7 +387,7 @@ public class InstructionTool extends Artifact {
 
     public boolean canMakeForCoop(Hero owner,int model){
         int mask=coopBlueprintMask();
-        return coopMakeAllowed(owner)&&(mask==0?model==0:model>=1&&model<=COOP_ATTACK_BLUEPRINTS.length&&(mask&(1<<(model-1)))!=0);
+        return coopMakeAllowed(owner)&&(mask==0?model==0:model>=1&&model<=COOP_BLUEPRINTS.length&&(mask&(1<<(model-1)))!=0);
     }
     public boolean makeForCoop(Hero owner){return makeForCoop(owner,0);}
     public boolean makeForCoop(Hero owner,int model){
@@ -451,7 +459,11 @@ public class InstructionTool extends Artifact {
     public boolean coopUpgradeAllowed(Hero owner){return coopToolAllowed(owner)&&trueLevel()<10;}
     private static boolean programOwner(Hero owner){
         return owner!=null&&owner.heroClass==com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.DM400
-                &&owner.subClass==HeroSubClass.AT400;
+                &&(owner.subClass==HeroSubClass.AT400||owner.subClass==HeroSubClass.AU400);
+    }
+    private static boolean programOwner(Hero owner,Class<?> scroll){
+        int model=coopBlueprintId(scroll);
+        return programOwner(owner)&&(owner.subClass==HeroSubClass.AT400?model>=1&&model<=5:model>=6&&model<=9);
     }
     public boolean coopProgramAllowed(Hero owner){
         if(!coopToolAllowed(owner)||!programOwner(owner))return false;
@@ -467,7 +479,7 @@ public class InstructionTool extends Artifact {
     public static boolean coopUpgradeScroll(Hero owner,Item item){
         CoopParty party=CoopParty.active();
         return party!=null&&owner!=null&&item!=null&&party.ownerOf(item)==owner&&!owner.belongings.lostInventory()
-                &&(item.getClass()==ScrollOfUpgrade.class||programOwner(owner)&&coopBlueprintId(item.getClass())>0)
+                &&(item.getClass()==ScrollOfUpgrade.class||programOwner(owner,item.getClass()))
                 &&item.isIdentified()&&item.quantity()>0
                 &&owner.belongings.backpack.contains(item)&&item.whaleOwner()==0&&!item.isExtractionRaidLoot();
     }

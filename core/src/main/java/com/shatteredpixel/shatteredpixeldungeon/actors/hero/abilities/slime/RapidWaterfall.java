@@ -7,6 +7,10 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.OwnedCloud;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame;
@@ -48,19 +52,28 @@ public class RapidWaterfall extends ArmorAbility {
         baseChargeUse =35f;
     }
 
+    /** Native self-centered water burst, with actual owner and normal Actor time. */
+    public boolean useForCoop(ClassArmor armor,Hero owner){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||!Actor.isCurrentActor(owner)||owner.sprite!=null
+                ||owner.armorAbility!=this||owner.belongings.armor!=armor||!party.canActivateArmorAbility(owner))return false;
+        activate(armor,owner,null);
+        return true;
+    }
+
     @Override
     protected void activate(ClassArmor armor, Hero hero, Integer target) {
         int vol =5;
         vol *= 1+hero.pointsInTalent(Talent.VIOLENT_STORM)*0.25f;
         int thisvol = vol;
         for (int i : PathFinder.NEIGHBOURS8){
-            if (!Dungeon.level.solid[hero.pos+i]){
-                GameScene.add( Blob.seed( hero.pos+i, vol, RapidWater.class ) );
+            if ((CoopParty.active()==null||Dungeon.level.insideMap(hero.pos+i))&&!Dungeon.level.solid[hero.pos+i]){
+                GameScene.add(CoopParty.active()==null?Blob.seed(hero.pos+i,vol,RapidWater.class):RapidWater.seedFromCast(hero.pos+i,vol,hero));
             } else {
                 thisvol += vol;
             }
         }
-        GameScene.add( Blob.seed( hero.pos, thisvol, RapidWater.class ) );
+        GameScene.add(CoopParty.active()==null?Blob.seed(hero.pos,thisvol,RapidWater.class):RapidWater.seedFromCast(hero.pos,thisvol,hero));
         hero.spendAndNext(Actor.TICK);
         armor.charge -= chargeUse(hero);
         Talent.onArmorAbility(hero, chargeUse(hero));
@@ -77,11 +90,23 @@ public class RapidWaterfall extends ArmorAbility {
     public Talent[] talents() {
         return new Talent[]{Talent.VIOLENT_STORM, Talent.NEW_TRAP, Talent.HOLY_BATH, Talent.HEROIC_ENERGY};
     }
-    public static class RapidWater extends Blob {
+    public static class RapidWater extends OwnedCloud implements Char.DeathAttribution {
         {
             actPriority = BLOB_PRIO;
         }
         public int Reclaim = 0;
+
+        public static RapidWater seedFromCast(int cell,int amount,Hero caster){
+            return seedOwned(cell,amount,RapidWater.class,caster);
+        }
+        // Blob.act clears/recounts volume before processing the old cur cells;
+        // the final dissipating tick still has its original caster.
+        public Hero coopEffectOwnerAt(int cell){
+            return cur==null||cell<0||cell>=cur.length||cur[cell]<=0?null:owner(casterAt(cell));
+        }
+        @Override public Char responsibleChar(Char victim){
+            return victim==null?null:coopEffectOwnerAt(victim.pos);
+        }
 
         @Override
         protected void evolve() {
@@ -95,7 +120,13 @@ public class RapidWaterfall extends ArmorAbility {
                 for (int j = area.top; j < area.bottom; j++){
                     cell = i + j*Dungeon.level.width();
                     if (cur[cell] > 0) {
-                        setCellToWater(true, cell);
+                        CoopParty party=CoopParty.active();
+                        Hero caster=party==null?hero:coopEffectOwnerAt(cell);
+                        // Keep the native one-time conversion and trap removal,
+                        // but respect shared protected traps/custom terrain and
+                        // do not generate unaudited ReclaimTrap activation rewards.
+                        if(party==null)setCellToWater(true, cell);
+                        else Dungeon.level.setCellToWater(true,cell);
                         if (fire != null){
                             fire.clear(cell);
                         }
@@ -104,15 +135,17 @@ public class RapidWaterfall extends ArmorAbility {
                         Char ch = Actor.findChar(cell);
                         if (ch != null
                                 && !ch.isImmune(getClass())
-                                && Char.hasProp(ch, Char.Property.FIERY)){
+                                && Char.hasProp(ch, Char.Property.FIERY)
+                                &&(party==null||!(ch instanceof Hero)||caster!=null&&!party.blocksFriendlyEffect(caster,ch))){
                             ch.damage(1 + Dungeon.scalingDepth()/5, this, DamageTag.PHYSICAL);
                         }
-                        if (ch != null){
+                        if (ch != null&&(party==null||ch.isAlive())){
                             if ( (ch.properties().contains(Char.Property.BOSS_MINION)
                                     || ch.properties().contains(Char.Property.BOSS))
                                     || (ch instanceof Hero)) {
                             }else if(ch.alignment != Char.Alignment.ALLY){
-                                Clobber(ch);
+                                if(party==null)Clobber(ch);
+                                else if(caster!=null)clobberForCoop(ch,caster);
                             }
                         }
 
@@ -121,6 +154,21 @@ public class RapidWaterfall extends ArmorAbility {
                 }
             }
 
+        }
+
+        private void clobberForCoop(Char enemy,Hero caster){
+            CoopParty party=CoopParty.active();
+            if(party==null||caster==null||party.incapacitated(caster)||!caster.isAlive()
+                    ||!Dungeon.level.insideMap(caster.pos)||caster.pos==enemy.pos
+                    ||!(enemy instanceof Mob)||!enemy.isAlive()||WarCommander.protects(enemy)
+                    ||enemy.rejectsAttackDelivery(caster))return;
+            Ballistica ray=new Ballistica(caster.pos,enemy.pos,Ballistica.STOP_TARGET);
+            // A solid obstruction may interrupt the ray before the victim.
+            if(ray.collisionPos!=enemy.pos)return;
+            Ballistica trajectory=new Ballistica(ray.collisionPos,ray.path.get(ray.path.size()-1),Ballistica.PROJECTILE);
+            int dist=Math.max(1,caster.pointsInTalent(Talent.HOLY_BATH));
+            if(!enemy.flying)while(dist>trajectory.dist||(dist>0&&Dungeon.level.pit[trajectory.path.get(dist)]))dist--;
+            WandOfBlastWave.throwCharForRapidWater(this,caster,enemy,trajectory,dist);
         }
 
         public boolean Clobber(Char enemy){

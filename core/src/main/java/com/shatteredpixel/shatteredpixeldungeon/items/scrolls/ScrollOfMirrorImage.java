@@ -96,11 +96,23 @@ public class ScrollOfMirrorImage extends Scroll {
     public static int spawnCoopImages(Hero reader){
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
         if(party==null||!party.contains(reader)||party.incapacitated(reader)||!Actor.isCurrentActor(reader))return 0;
+        return spawnCoopImagesAt(reader,reader.pos,NIMAGES);
+    }
+
+    /** A genuine owned native MirrorDrone's timed spawn, not another scroll read. */
+    public static int spawnCoopDroneImage(Hero reader,com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AuxiliaryDrone.MirrorDrone drone){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!party.contains(reader)||party.incapacitated(reader)||drone==null||!drone.isAlive()
+                ||!Actor.isCurrentActor(drone)||drone.summonOwner()!=reader||!Dungeon.level.mobs.contains(drone))return 0;
+        return spawnCoopImagesAt(reader,drone.pos,1);
+    }
+
+    private static int spawnCoopImagesAt(Hero reader,int origin,int limit){
         com.shatteredpixel.shatteredpixeldungeon.levels.Level level=Dungeon.level;
         ArrayList<Integer> cells=new ArrayList<>();
         for(int delta:PathFinder.NEIGHBOURS9){
-            int cell=reader.pos+delta;
-            if(!level.insideMap(cell)||!level.adjacent(reader.pos,cell)||!level.passable[cell]||level.pit[cell]
+            int cell=origin+delta;
+            if(!level.insideMap(cell)||!level.adjacent(origin,cell)||!level.passable[cell]||level.pit[cell]
                     ||Actor.findChar(cell)!=null||level.traps.get(cell)!=null||level.plants.get(cell)!=null)continue;
             int terrain=level.map[cell];
             if(terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY
@@ -112,7 +124,7 @@ public class ScrollOfMirrorImage extends Scroll {
             cells.add(cell);
         }
         int count=0;
-        while(count<NIMAGES&&!cells.isEmpty()){
+        while(count<limit&&!cells.isEmpty()){
             MirrorImage mob=new MirrorImage();
             mob.duplicate(reader);
             mob.pos=cells.remove(Random.index(cells));

@@ -5,7 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 /** Track the exact contributors of the native diffusion step. A mixture
  * with environmental or differently owned effects is unproven, never
  * attributed to the wrong player. Native effects may read cur or off. */
-abstract class OwnedCloud extends OwnedFlame {
+public abstract class OwnedCloud extends OwnedFlame {
     private int[] nextCasters;
 
     @Override protected void evolve(){

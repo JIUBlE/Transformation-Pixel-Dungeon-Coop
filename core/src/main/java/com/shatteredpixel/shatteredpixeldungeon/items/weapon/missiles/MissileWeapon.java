@@ -65,6 +65,13 @@ import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.CrystalState;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Venomous;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.CorrosionEnchanted;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vampiric;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vorpal;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive;
@@ -865,6 +872,17 @@ abstract public class MissileWeapon extends Weapon {
                 ||type==RuneString.class||type==RuneString.RuneString1.class;
     }
 
+    /** These visible native enchantments have reviewed owner/target and
+     * detached-projectile behavior. Curses and unaudited visible enchantments
+     * remain outside the adapter. */
+    private boolean coopVisibleEnchantSupported(){
+        if(enchantment==null)return true;
+        Class<?> type=enchantment.getClass();
+        return type==Blazing.class||type==Chilling.class||type==Venomous.class
+                ||type==Blocking.class||type==CorrosionEnchanted.class||type==Vampiric.class
+                ||type==Vorpal.class;
+    }
+
     /** Ordinary physical throwable sets with publicly resolved curse/enchant state.
      * Unknown actual levels are legal without exposing their values; never test a
      * hidden curse, hidden enchantment or level to decide the free action permission.
@@ -875,7 +893,7 @@ abstract public class MissileWeapon extends Weapon {
         return party!=null&&owner!=null&&party.contains(owner)&&party.ownerOf(this)==owner
                 &&owner.belongings.backpack.contains(this)&&!owner.belongings.lostInventory()
                 &&coopOrdinaryMissile()&&!spawnedForEffect&&quantity()>0&&whaleOwner()==0&&!isExtractionRaidLoot()
-                &&cursedKnown&&!cursed&&enchantment==null&&augment!=Augment.MAGIC
+                &&cursedKnown&&!cursed&&coopVisibleEnchantSupported()&&augment!=Augment.MAGIC
                 &&owner.pointsInTalent(Talent.QIANFA_THROWING)==0&&owner.pointsInTalent(Talent.PHANTOM_SHOOTER)==0
                 &&owner.pointsInTalent(Talent.SHARED_ENCHANTMENT)==0
                 &&owner.belongings.getItem(TwinDemonEyes.class)==null

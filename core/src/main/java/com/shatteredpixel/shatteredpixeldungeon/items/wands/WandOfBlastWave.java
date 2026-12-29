@@ -304,6 +304,21 @@ public class WandOfBlastWave extends DamageWand {
         for(int i=1;i<=dist;i++)if(!auditedCell(trajectory.path.get(i),true,victim))return;
         throwChar(victim,trajectory,power,closeDoors,true,new ReactiveImpact(source,cause),null,null,false,true);
     }
+    /** Delayed original RapidWater uses the blob's scheduled action, not
+     * the casting hero's current turn. Knockback never adds collision damage. */
+    public static void throwCharForRapidWater(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall.RapidWater water,
+                                              Hero owner,Char victim,Ballistica trajectory,int power){
+        CoopParty party=CoopParty.active();
+        if(party==null||water==null||!Actor.isCurrentActor(water)||owner==null||!party.contains(owner)
+                ||!owner.isAlive()||party.incapacitated(owner)||victim==null||!victim.isAlive()
+                ||victim instanceof Hero||victim.alignment==Char.Alignment.ALLY||WarCommander.protects(victim)
+                ||victim.rejectsAttackDelivery(owner)||trajectory.sourcePos!=victim.pos
+                ||water.coopEffectOwnerAt(victim.pos)!=owner||Char.hasProp(victim,Char.Property.BOSS)
+                ||Char.hasProp(victim,Char.Property.BOSS_MINION))return;
+        int dist=Math.min(trajectory.dist,power);
+        for(int i=1;i<=dist;i++)if(!auditedCell(trajectory.path.get(i),true,victim))return;
+        throwChar(victim,trajectory,power,true,false,new ReactiveImpact(owner,water),null,null,false,true);
+    }
     private static final class ReactiveImpact {
         final Char owner;final Object source;
         ReactiveImpact(Char owner,Object source){this.owner=owner;this.source=source;}

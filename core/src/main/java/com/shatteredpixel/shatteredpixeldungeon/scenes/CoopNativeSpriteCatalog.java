@@ -55,6 +55,10 @@ final class CoopNativeSpriteCatalog {
             case "AnesthesiaDroneSprite": return drone(108);
             case "RaidDroneSprite": return drone(144);
             case "ShockDroneSprite": return drone(180);
+            case "ScoutDroneSprite": return drone(18);
+            case "MirrorDroneSprite": return drone(54);
+            case "ProtectDroneSprite": return drone(90);
+            case "EscortDroneSprite": return drone(126);
             case "EarthGuardianSprite": return new Image(Assets.Sprites.GUARDIAN,0,0,12,15);
             case "ElementalSprite": return new Image(Assets.Sprites.ELEMENTAL,0,0,12,14);
             case "EyeBossSprite": return new Image(Assets.Sprites.EYEBOSS,0,0,16,18);

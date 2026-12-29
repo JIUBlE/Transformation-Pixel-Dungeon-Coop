@@ -1131,7 +1131,7 @@ public enum Talent {
 		public float iconFadePercent() { return Math.max(0, visualcooldown() / 100); }
 		@Override
 		public void detach(){
-			if(hero.subClass.is(HeroSubClass.DARKSLIME)){
+			if(CoopParty.active()==null&&hero!=null&&hero.subClass.is(HeroSubClass.DARKSLIME)){
 				ActionIndicator.setAction(hero.buff(DarkHook.class));
 				BuffIndicator.refreshHero();
 			}
@@ -3492,7 +3492,7 @@ public enum Talent {
 				dmg += Random.IntRange(hero.pointsInTalent(Talent.PATIENT_STRIKE), 2);
 			}
 		}
-		if(hero.subClass.is(HeroSubClass.DARKSLIME) && Random.Int(10)<5){
+		if(hero.subClass.is(HeroSubClass.DARKSLIME) && darkSlimeOozeTarget(hero,enemy) && Random.Int(10)<5){
 			Buff.affect(enemy,Ooze.class).setFrom(20,hero);
 		}
 
@@ -3992,7 +3992,13 @@ public enum Talent {
 		}
 	}
 
-	public static int onDefenseProc(Char enemy, int damage, DamageTag... damageTags) {
+	private static boolean darkSlimeOozeTarget(Hero owner,Char target){
+        CoopParty party=CoopParty.active();
+        return party==null||target!=null&&target.isAlive()&&CoopParty.attackTarget(owner,target)
+                &&!party.incapacitated(target);
+    }
+
+    public static int onDefenseProc(Char enemy, int damage, DamageTag... damageTags) {
 		return onDefenseProc(Dungeon.hero, enemy, damage, damageTags);
 	}
 
@@ -4015,17 +4021,17 @@ public enum Talent {
 			switch (hero.pointsInTalent(Talent.DARK_GAS)){
 				case 3:
 					if(hero.subClass.is(HeroSubClass.DARKSLIME) && Random.Int( 5 ) == 0){
-						GameScene.add(Blob.seed(hero.pos, 20, StenchGas.class));
+						GameScene.add(CoopParty.active()==null?Blob.seed(hero.pos,20,StenchGas.class):StenchGas.seedFromCast(hero.pos,20,hero));
 						darkGasTrue =true;
 					}
 				case 2:
 					if(hero.subClass.is(HeroSubClass.DARKSLIME) && Random.Int( 5 ) == 0){
-						GameScene.add(Blob.seed(hero.pos, 20, CorrosiveGas.class));
+						GameScene.add(CoopParty.active()==null?Blob.seed(hero.pos,20,CorrosiveGas.class):CorrosiveGas.seedFromCast(hero.pos,20,hero));
 						darkGasTrue =true;
 					}
 				case 1:
 					if(hero.subClass.is(HeroSubClass.DARKSLIME) && Random.Int( 5 ) == 0){
-						GameScene.add(Blob.seed(hero.pos, 20, ToxicGas.class));
+						GameScene.add(CoopParty.active()==null?Blob.seed(hero.pos,20,ToxicGas.class):ToxicGas.seedFromCast(hero.pos,20,hero));
 						darkGasTrue =true;
 
 					}
@@ -4081,7 +4087,7 @@ public enum Talent {
 				hero.buff(ResilientArmor.class).detach();
 			}
 		}
-		if(hero.subClass.is(HeroSubClass.DARKSLIME) && Random.Int(20)<3){
+		if(hero.subClass.is(HeroSubClass.DARKSLIME) && darkSlimeOozeTarget(hero,enemy) && Random.Int(20)<3){
 			Buff.affect(enemy,Ooze.class).setFrom(20,hero);
 		}
 		//史莱姆娘7.22
@@ -4657,7 +4663,8 @@ public enum Talent {
 			Buff.affect(hero, Bless.class, hero.pointsInTalent(Talent.JUSTICE_PUNISH));
 		}
 
-		if(hero != null && hero.subClass.is(HeroSubClass.DARKSLIME) && hero.pointsInTalent(Talent.DARK_LIQUID)==3 && emeny.buff(Roots.class)!=null){
+		if(CoopParty.active()!=null)DarkHook.onCoopRootedDeath(emeny,cause);
+        else if(hero != null && hero.subClass.is(HeroSubClass.DARKSLIME) && hero.pointsInTalent(Talent.DARK_LIQUID)==3 && emeny.buff(Roots.class)!=null){
 			Buff.affect(hero, Recharging.class,8);
 			Buff.affect(hero, ArtifactRecharge.class).extend(5);
 			Talent.DarkHookCooldown b = hero.buff(Talent.DarkHookCooldown.class);

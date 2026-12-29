@@ -270,3 +270,24 @@ mkdir -p "$BUILD_DIR"
 - `runCoopHuntressBossSmoke` 普通、倒地、强化严酷、两组跨 JVM；`runCoopHuntressBossNetworkSmoke` 实际两客户端第二席移动触发、原生守望阶段与双方相同公共 HP、可见预警过滤及断线重连。使用定位、生命、旅行和控制命中夹具，不是完整地牢实战。尚未实际 Android 客户端、剩余 Boss、返场铁匠挑战、所有人物技能和完整随机通关验收，不可部署。
 
 阶段 32 回归：67 组核心与 RTT（74 条 PASS）、旧战斗和双 TCP/TLS/投影（72 条 PASS）、16 组旧跨 JVM（32 条 PASS）。女猎手普通、倒地、强化严酷、两组独立 JVM 存档及双 TCP 定向均通过；额外验证鹰的两次保护命中及第三次实际死亡、燃烧销毁触手不生成烬印。Gradle 8.13 wrapper 下载报网络不可达，强制编码任务及正式构建仍未运行完成。
+
+## 忍者正式准入审计（v79 专项，仍不开放入口）
+
+以本分支上游快照 710b6c5 的真实 `Talent.initClassTalents`、`initSubclassTalents` 和三种 `ArmorAbility.talents()` 为准，而不是仅从仍保留的天赋枚举推断可获得的能力：
+
+| 原版路径 | 当前已接入的真实天赋 |
+| --- | --- |
+| 第一阶 | NINJA_MEAL、HUNTING_INTUITION |
+| 第二阶 | YUNYING_MEAL、XIA、FEINT |
+| 第三阶 | LIGHT_BOX |
+| TATTEKI_NINJA | SOKO、KONO_FUKUSA、KUNIKUCHI |
+| NINJA_MASTER | SOUL_HUNTING、USE_ENVIRONMENT、MIND_WATER |
+| OneSword 王冠 | OFFENSIVE、GLIMPSE、KILL_CONTINUE、HEROIC_ENERGY |
+| SpiderJar 王冠 | POWER_GUNPOWDER、TEA_STAINS、FIREWORK、HEROIC_ENERGY |
+| Decoy 王冠 | DEVERSION、SHINKAGE、ALLHUNTING、HEROIC_ENERGY |
+
+上述天赋都具备现有权威升级白名单；三个王冠能力具备选择入口。正式职业入口 NINJA、正式专精选择 NINJA_MASTER 仍保持关闭。SPIDER_SENSE、AGILE_ATTACK、YOU_SCARED_ME、NINJA_SOCIAL、QUICK_SEARCH、QIANFA_THROWING 未被本快照的实际忍者天赋池注册；PHANTOM_SHOOTER 仅出现在注释的旧公共池内。不能为提高完成率而人为恢复这些当前原版无法自然获取的天赋。
+
+普通物理投掷新增七种公开可见的已审计正附魔：Blazing、Chilling、Venomous、Blocking、CorrosionEnchanted、Vampiric、Vorpal。服务端只在 cursedKnown 为真且公开无诅咒时选择可支持的可见附魔类别；实际隐藏等级不参与许可。原版未知诅咒状态（包括实际没有诅咒）统一限制投掷，玩家可使用原版物理净化卷轴合法获知并消除诅咒。其他十二种正附魔及十一种武器诅咒的普通弹药投掷、MAGIC 强化、跨玩家升级套装与未知/附魔弹药丢弃等尚未全覆盖。已审计七种附魔均通过两席位实际 Actor 投掷和双 TCP 原版命中、个人等级鉴定、重连；火焰、毒、腐蚀、流血证明持久归属、实际贡献统计及撤回队友伤害许可后不再损伤队友；隔离测试准入的真实 Ninja 初始角色和新 JVM 读档亦有逐项测试（七附魔 × 两席位，14 组 28 个新 JVM）。本专项使用原版 Kunai 实体检验共享投掷附魔路径，并非逐项组合所有 16 类弹药与每种主动技。另用只在测试编译目录开启入口的真实 Ninja/Master，按实物第10层面具权威拾取/选择流程（Boss 奖励账本为受控夹具）晋升，六组两席位三地形 Transported 写读共 12 个新 JVM 通过。测试只通过合法原版装备 Arcana 控制附魔概率并设置夹具位置和生命，不修改生产概率、伤害或时钟。
+
+正式准入仍需解决实际随机生成中未覆盖的投掷装备及其原版交互、特殊投掷物和复杂组合，并在完整实际 D1–25 原版 Boss/终局、真实双图形客户端与单机兼容验收后决定。此专项并未完成整职准入，也未访问 VPS。

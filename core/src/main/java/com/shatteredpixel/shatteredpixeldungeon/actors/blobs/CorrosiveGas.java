@@ -26,6 +26,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
@@ -39,7 +40,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.watabou.utils.Bundle;
 
-public class CorrosiveGas extends Blob {
+public class CorrosiveGas extends OwnedCloud {
 
 	//FIXME should have strength per-cell
 	private int strength = 0;
@@ -51,18 +52,40 @@ public class CorrosiveGas extends Blob {
 	// Strength and talent rules predate provenance; gas can have multiple seeders.
 	private int provenCasterId;
     public Char provenCaster(){
-        Actor a=provenCasterId<=0?null:Actor.findById(provenCasterId);
+        int id=provenCasterId;
+        if(CoopParty.active()!=null&&cur!=null&&volume>0){
+            id=-1;
+            for(int i=0;i<cur.length;i++)if(cur[i]>0){
+                int here=casterAt(i);
+                if(id==-1)id=here;
+                else if(id!=here)return null;
+            }
+        }
+        Actor a=id<=0?null:Actor.findById(id);
         return a instanceof Char?(Char)a:null;
     }
 
-	/** Keep attribution only while all current gas is from the same proven caster. */
+	/** In coop preserve the local proof of each native cloud contribution.
+     * Solo retains the legacy whole-cloud source handling. */
 	public static CorrosiveGas seedFromCast(int cell, int amount, Char caster) {
 		Level level = Dungeon.level;
 		CorrosiveGas previous = (CorrosiveGas) level.blobs.get(CorrosiveGas.class);
 		int casterId = caster == null ? 0 : caster.id();
-		boolean unmixed = previous == null || previous.volume == 0 || previous.provenCasterId == casterId;
-		CorrosiveGas gas = Blob.seed(cell, amount, CorrosiveGas.class, level);
-		if (amount > 0 && unmixed) gas.provenCasterId = casterId;
+		if(CoopParty.active()!=null){
+            // Ordinary and different-source contributions still mix to unknown
+            // in the same cell, not in every unrelated cell on the floor.
+            boolean occupied=previous!=null&&previous.cur!=null&&previous.cur[cell]>0;
+            int prior=occupied?previous.casterAt(cell):0;
+            CorrosiveGas gas=Blob.seed(cell,amount,CorrosiveGas.class,level);
+            if(amount>0&&casterId>0&&(!occupied||prior==casterId)){
+                if(gas.casters==null)gas.casters=new int[level.length()];
+                gas.casters[cell]=casterId;
+            }
+            return gas;
+        }
+        boolean unmixed = previous == null || previous.volume == 0 || previous.provenCasterId == casterId;
+        CorrosiveGas gas = Blob.seed(cell, amount, CorrosiveGas.class, level);
+        if (amount > 0 && unmixed) gas.provenCasterId = casterId;
 		return gas;
 	}
 
@@ -89,17 +112,16 @@ public class CorrosiveGas extends Blob {
 				for (int j = area.top; j < area.bottom; j++){
 					cell = i + j*Dungeon.level.width();
 					if (cur[cell] > 0 && (ch = Actor.findChar( cell )) != null) {
-						com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
-                        Char actualCaster=provenCaster();
+						CoopParty party=CoopParty.active();
+                        int cellSource=party==null?provenCasterId:casterAt(cell);
+                        Actor sourceActor=cellSource>0?Actor.findById(cellSource):null;
+                        Char actualCaster=sourceActor instanceof Char?(Char)sourceActor:null;
                         if (!ch.isImmune(this.getClass())&&(party==null||!party.blocksFriendlyEffect(actualCaster,ch))){
                             if(party!=null)party.noteFriendlyAction(actualCaster,ch);
 							Buff.affect(ch, Corrosion.class).set(2f, strength, source,
-									casterId, nonHeroSource, provenCasterId);
-							Hero talentOwner=hero;
-                            if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null){
-                                Actor sourceActor=provenCasterId>0?Actor.findById(provenCasterId):null;
-                                talentOwner=sourceActor instanceof Hero&&(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().contains((Hero)sourceActor))?(Hero)sourceActor:null;
-                            }
+									casterId, nonHeroSource, cellSource);
+                            Hero talentOwner=party==null?hero:
+                                    sourceActor instanceof Hero&&party.contains((Hero)sourceActor)?(Hero)sourceActor:null;
                             if(!nonHeroSource && !(ch instanceof Hero) && talentOwner != null && talentOwner.pointsInTalent(Talent.DISABLIITY_POSION)>1){
 								Buff.affect(ch, Cripple.class,1);
 								if(talentOwner.pointsInTalent(Talent.DISABLIITY_POSION)>2){
@@ -144,6 +166,11 @@ public class CorrosiveGas extends Blob {
 		source = bundle.getClass( SOURCE );
 		casterId = bundle.getInt("caster_id"); nonHeroSource = bundle.getBoolean("non_hero_source");
 		provenCasterId = bundle.getInt("proven_caster_id");
+        // Older checkpoints recorded only an unmixed whole-cloud caster.
+        if(casters==null&&provenCasterId>0&&volume>0&&cur!=null){
+            casters=new int[cur.length];
+            for(int i=0;i<cur.length;i++)if(cur[i]>0)casters[i]=provenCasterId;
+        }
 	}
 
 	@Override
@@ -153,6 +180,10 @@ public class CorrosiveGas extends Blob {
 		bundle.put( SOURCE, source );
 		bundle.put("caster_id", casterId); bundle.put("non_hero_source", nonHeroSource);
 		bundle.put("proven_caster_id", provenCasterId);
+        if(CoopParty.active()!=null){
+            Char proven=provenCaster();
+            bundle.put("proven_caster_id",proven==null?0:proven.id());
+        }
 	}
 
 	@Override
