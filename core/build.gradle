@@ -2930,3 +2930,46 @@ tasks.register('runCoopDamageGearSmoke') {
 
 // Include the isolated native repair diagnostic when the full rogue-tool suite runs.
 tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopDamageGearSmoke') }
+
+/** Two authenticated seats, actual native untargeted DM400 gas actor and crown talent integration. */
+tasks.register('runCoopDM400GasSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            ['actors.CoopDamageGearSmoke$GasCrownSmoke','services.coop.CoopDamageGearNetworkSmoke$GasCrownNetworkSmoke'].each { smoke ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                    workingDir = rootProject.projectDir
+                    args slot
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        }
+    }
+}
+
+/** Diagnostic-only actual DM400 gate must be temporarily enabled in the
+ * disposable CI checkout to run this native room write/read verification. */
+tasks.register('runCoopDM400GasPersistenceSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            def room=java.nio.file.Files.createTempDirectory('tpd-dm400-gas-restart-').toFile()
+            try {
+                ['write','read'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopDamageGearSmoke$GasCrownSmoke'
+                        workingDir = rootProject.projectDir
+                        args slot, phase, room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            } finally { delete room }
+        }
+    }
+}
+tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopDM400GasSmoke') }

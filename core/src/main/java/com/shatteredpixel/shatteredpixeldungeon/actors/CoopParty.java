@@ -244,7 +244,8 @@ public final class CoopParty implements AutoCloseable {
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.KingBlade
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.SpringSpell
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.MadSlime
-                ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall;
+                ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall
+                ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.dm400.Discharge_Gas;
     }
     public int armorAbilityIndex(Hero h){
         if(h.armorAbility==null)return 0;
@@ -1459,6 +1460,7 @@ public final class CoopParty implements AutoCloseable {
             case POTENT_HEALING: case EFFICIENT_HEALING: case MASS_HEALING:
             case NO_PICK: case FOOD_BONUS: case DELICIOUS_DIGESTION:
             case VIOLENT_STORM: case HOLY_BATH:
+            case OVER_TIME: case DEADLY_GAS: case DISCHARGE_HAPPY:
             case HEARTY_MEAL: case VETERANS_INTUITION: case IRON_STOMACH: case LIQUID_WILLPOWER:
             case IRON_WILL: case RUNIC_TRANSFERENCE:
             case EMPOWERING_MEAL: case BACKUP_BARRIER: case ENERGIZING_MEAL: case INSCRIBED_POWER: case WAND_PRESERVATION:
@@ -1496,6 +1498,8 @@ public final class CoopParty implements AutoCloseable {
                     &&!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.MadSlime)
                 ||(talent==Talent.VIOLENT_STORM||talent==Talent.HOLY_BATH)
                     &&!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall)
+                ||(talent==Talent.OVER_TIME||talent==Talent.DEADLY_GAS||talent==Talent.DISCHARGE_HAPPY)
+                    &&(h.heroClass!=HeroClass.DM400||!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.dm400.Discharge_Gas))
                 ||(talent==Talent.WATER_BODY||talent==Talent.WATER_REVIVAL||talent==Talent.WATER_REGENERATION)
                     &&(h.heroClass!=HeroClass.SLIMEGIRL||h.subClass!=HeroSubClass.WATERSLIME)
                 ||(talent==Talent.POTENT_OOZE||talent==Talent.DARK_GAS||talent==Talent.DARK_LIQUID)
@@ -1860,6 +1864,8 @@ public final class CoopParty implements AutoCloseable {
                 return ((com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.SpringSpell)h.armorAbility).useForCoop(armor,h);
             if(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall)
                 return ((com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall)h.armorAbility).useForCoop(armor,h);
+            if(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.dm400.Discharge_Gas)
+                return ((com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.dm400.Discharge_Gas)h.armorAbility).useForCoop(armor,h);
             if(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword)
                 return ((com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword)h.armorAbility).useForCoop(armor,h);
             if(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.MarchForward)
