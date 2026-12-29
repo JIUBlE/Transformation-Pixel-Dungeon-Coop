@@ -2874,4 +2874,130 @@ public final class CoopRogueSmoke {
         }
     }
 
+
+    /** Native actor and Perfect Copy phase. Gear-copy talents and production
+     * crown selection stay closed until their owner/proc audit is complete. */
+    public static final class ShadowCloneSmoke {
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly> CLONE=
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly.class;
+        public static com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly clone(Hero h){
+            return com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopClone(h);
+        }
+        static ClassArmor armor(Hero h){return (ClassArmor)h.belongings.armor;}
+        static float time(Actor a){return Actor.absoluteTime()+a.cooldown();}
+        static void near(float a,float b,String m){check(Math.abs(a-b)<.001f,m+" "+a+" vs "+b);}
+        public static int fixture(CoopGeneratedRun r,int seat){
+            int c=SmokeBombSmoke.fixture(r,seat);
+            for(Hero h:r.party.heroes()){
+                check(!r.party.canChooseArmorAbility(h,3),"unreviewed gear-copy crown remains closed");
+                Armor old=h.belongings.armor;ClassArmor upgraded=ClassArmor.upgrade(h,old);
+                old.suspendForVault(h);h.belongings.armor=upgraded;upgraded.activate(h);
+                h.armorAbility=new com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone();
+                Talent.initArmorTalents(h);upgraded.charge=100;
+                check(r.party.armorAbilityIndex(h)==3&&!r.party.armorTargeting(h),"native fixture crown #3");
+            }
+            return c;
+        }
+        static void rank(CoopGeneratedRun r,Hero h,int points){
+            for(int n=0;n<points;n++)act(r,h,Kind.UPGRADE_TALENT,Talent.PERFECT_COPY.ordinal()+1,n,true);
+            check(h.pointsInTalent(Talent.PERFECT_COPY)==points,"legal original Perfect Copy points");
+            check(!r.party.canUpgradeCoopTalent(h,Talent.SHADOW_BLADE.ordinal()+1,0)
+                &&!r.party.canUpgradeCoopTalent(h,Talent.CLONED_ARMOR.ordinal()+1,0),"unsafe copy talents closed");
+        }
+        static void spawn(CoopGeneratedRun r,Hero h){
+            Hero p=r.party.heroes()[1-r.party.slotOf(h)];CoopFirstShopSmoke.untilDue(r,h);
+            float t=time(h),pt=time(p),cost=h.armorAbility.chargeUse(h),charge=armor(h).charge;
+            act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            near(time(h),t+1,"original summon time");near(time(p),pt,"peer clock");
+            near(cost,35,"original charge");near(armor(h).charge,charge-cost,"one original charge");
+            check(clone(h)!=null&&CoopParty.summonOwner(clone(h))==h&&r.floor.adjacent(h.pos,clone(h).pos)
+                &&clone(h).HP==clone(h).HT&&clone(h).HT==80+Math.round(.1f*h.pointsInTalent(Talent.PERFECT_COPY)*(15+5*h.lvl))
+                &&clone(h).attackSkill(h)==h.lvl+10
+                &&h.armorAbility.chargeUse(h)==0&&r.party.armorTargeting(h),"actual bound native clone and stats");
+        }
+        static int safeCell(CoopGeneratedRun r,Hero h,int min,int max){
+            for(int c=0;c<r.floor.length();c++){
+                int distance=r.floor.distance(h.pos,c);
+                if(distance>=min&&distance<=max&&h.fieldOfView[c]&&InstructionTool.safeDroneCell(r.floor,c))return c;
+            }
+            throw new AssertionError("fixture native safe clone cell");
+        }
+        static void command(CoopGeneratedRun r,Hero h,int cell){
+            Hero p=r.party.heroes()[1-r.party.slotOf(h)];CoopFirstShopSmoke.untilDue(r,h);
+            float t=time(h),pt=time(p),charge=armor(h).charge;
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,cell,0,true);
+            near(time(h),t,"original instant command");near(time(p),pt,"peer clock");
+            near(armor(h).charge,charge,"no command charge");
+        }
+        static void swap(CoopGeneratedRun r,Hero h,boolean instant){
+            Hero p=r.party.heroes()[1-r.party.slotOf(h)];CoopFirstShopSmoke.untilDue(r,h);
+            int old=h.pos;clone(h).pos=safeCell(r,h,instant?2:1,instant?3:1);int dest=clone(h).pos;
+            r.party.refreshVision();float t=time(h),pt=time(p),charge=armor(h).charge,cost=instant?0:1f/h.speed();
+            act(r,h,Kind.SHADOW_CLONE_SWAP,clone(h).id(),0,true);
+            check(h.pos==dest&&clone(h).pos==old&&Actor.findChar(dest)==h&&Actor.findChar(old)==clone(h),"real native occupancy swap");
+            near(time(h),t+cost,"native swap actor cost");near(time(p),pt,"peer clock");
+            near(armor(h).charge,charge,"no swap armor charge");
+        }
+        static void write(CoopGeneratedRun r,int seat,String path)throws Exception{
+            fixture(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            rank(r,h,4);spawn(r,h);spawn(r,p);
+            check(clone(h)!=clone(p)&&clone(h).HT>clone(p).HT,"independent native actors and HP");
+            int id=clone(h).id(),peerId=clone(p).id();
+            act(r,p,Kind.SHADOW_CLONE_SWAP,id,0,false);
+            act(r,p,Kind.TARGET_ARMOR_ABILITY,h.pos,0,false);
+            swap(r,p,false);swap(r,h,true);
+            command(r,h,h.pos);check(clone(h).coopMovingToHero(),"native follow order");
+            int cell=safeCell(r,p,1,3);command(r,p,cell);
+            check(clone(p).coopDefendingCell()==cell,"native independent defend order");
+            for(int i=0;i<2;i++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(i),true,-1)),i);
+            clone(h).damage(7,new Rat(),DamageTag.PHYSICAL);check(clone(h).isAlive(),"actual damaged summon");
+            int hp=clone(h).HP;
+            CoopTransitionSmoke.clearThreats(r);
+            LevelTransition exit=CoopTransitionSmoke.stair(r.floor,LevelTransition.Type.REGULAR_EXIT);
+            CoopTransitionSmoke.place(r,exit);CoopTransitionSmoke.untilHero(r);
+            CoopTransitionSmoke.vote(r,exit);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==2,"native shared stairs");
+            check(clone(h)!=null&&clone(h).id()==id&&clone(h).HP==hp&&clone(p)!=null&&clone(p).id()==peerId,
+                  "exact native clones migrate with two owners and HP");
+            CoopTransitionSmoke.clearThreats(r);command(r,h,h.pos);
+            Bundle root=r.checkpoint(),v=new Bundle();
+            for(int s=0;s<2;s++){
+                Hero a=r.party.heroes()[s];com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly ally=clone(a);
+                v.put("id"+s,ally.id());v.put("hp"+s,ally.HP);v.put("pos"+s,ally.pos);
+                v.put("time"+s,time(ally));v.put("follow"+s,ally.coopMovingToHero());v.put("charge"+s,armor(a).charge);
+            }
+            root.put("clone_verify",v);try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+            System.out.println("PASS native Shadow Clone actual owned summon, command, swap, team floor transition seat="+seat);
+        }
+        static void read(int seat,String path)throws Exception{
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                Bundle root=store.read(),v=root.getBundle("clone_verify");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    for(int s=0;s<2;s++){
+                        Hero a=r.party.heroes()[s];com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly ally=clone(a);
+                        check(ally!=null&&ally.id()==v.getInt("id"+s)&&ally.HP==v.getInt("hp"+s)&&ally.pos==v.getInt("pos"+s)
+                                &&ally.coopMovingToHero()==v.getBoolean("follow"+s)&&CoopParty.summonOwner(ally)==a,
+                                "fresh JVM native clone identity/status");
+                        near(time(ally),v.getFloat("time"+s),"exact native ally actor time");near(armor(a).charge,v.getFloat("charge"+s),"exact native armor charge");
+                        r.party.inputs().setConnected(s,true);
+                    }
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    command(r,h,h.pos);check(clone(h).coopMovingToHero(),"post-restore native follow");
+                    int old=clone(h).id(),peer=clone(p).id();
+                    clone(h).damage(10000,new Rat(),DamageTag.PHYSICAL);
+                    check(clone(h)==null&&Actor.findById(old)==null&&clone(p)!=null&&clone(p).id()==peer,"native death unbinds owner only");
+                    armor(h).charge=100;CoopTransitionSmoke.clearThreats(r);spawn(r,h);
+                    check(clone(h).id()!=old&&clone(p).id()==peer,"new native summon after real death");
+                    System.out.println("PASS native Shadow Clone fresh JVM, continuation and death seat="+seat);
+                }
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-clone-"),"0.3.2fix1",1006);
+            if("read".equals(args[1]))read(seat,args[2]);
+            else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){write(r,seat,args[2]);}
+        }
+    }
 }
