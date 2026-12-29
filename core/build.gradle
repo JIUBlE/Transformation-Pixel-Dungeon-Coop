@@ -82,6 +82,34 @@ tasks.register('runCoopNativeServer', JavaExec) {
     }
 }
 
+// Original custom projectile regression, isolated JVM for each native family.
+tasks.register('runCoopSpecialMissileNetworkSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['LuckyCoin','SlimeBall','DamageGear'].each { type ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopMissileNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args type
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+            def room=java.nio.file.Files.createTempDirectory('tpd-coop-special-missile-').toFile()
+            try {
+                ['write','read'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopMissilePersistenceSmoke'
+                        workingDir = rootProject.projectDir
+                        args phase,room.absolutePath,type
+                        systemProperty 'file.encoding', 'UTF-8'
+                    }
+                }
+            } finally {delete room}
+        }
+    }
+}
 tasks.register('runCoopNativeRestartSmoke', JavaExec) {
     group = 'verification'
     dependsOn testClasses

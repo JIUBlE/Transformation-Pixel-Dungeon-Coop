@@ -630,7 +630,9 @@ public final class CoopGraphicalJourneySmoke {
         if(args.length==1&&"aquatic-planner".equals(args[0])){aquaticPlannerSmoke();return;}
         if(args.length!=3&&args.length!=4)throw new IllegalArgumentException("port slot private-test-directory [destination depth]");
         final int destination=args.length==4?Integer.parseInt(args[3]):2;
-        check(destination>=2&&destination<=11,"bounded natural first and second region run");
+        final int resumeDepth=Integer.parseInt(System.getenv().getOrDefault("TPD_GRAPHICAL_RESUME_DEPTH","1"));
+        check(destination>=2&&destination<=11&&resumeDepth>=1&&resumeDepth<destination,
+                "bounded natural first and second region run (optional explicit real checkpoint)");
         int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]);
         Path root=Paths.get(args[2]).toAbsolutePath(),profile=root.resolve("profile-"+slot);
         java.nio.file.Files.createDirectories(profile);
@@ -1240,7 +1242,20 @@ public final class CoopGraphicalJourneySmoke {
                     }
                     int next=route.adjacent(cell);
                     if(next>=0&&next!=pos&&dist(pos,other,w)<=(destination>=6?1:4)){move(s,f,next);return;}
-                    if(destination>=6&&dist(pos,other,w)>2){int regroup=route.adjacent(other);if(regroup>=0&&regroup!=pos){move(s,f,regroup);return;}}
+                    // A two-tile separation needs regrouping too. Previously
+                    // both clients stalled: attack approach required <=1, but
+                    // regroup required >2. Follower first, leader only when
+                    // the follower has no disclosed safe route.
+                    if(destination>=6&&dist(pos,other,w)>1){
+                        Routes follower=new Routes(f,1-slot,Collections.emptySet(),false);
+                        if(slot==1||follower.adjacent(pos)<0){
+                            int regroup=route.adjacent(other);
+                            if(regroup>=0&&regroup!=pos){move(s,f,regroup);return;}
+                        }
+                    }
+                    if(actions%20==0)System.out.println("COMBAT HOLD D"+floorDepth+" seat="+slot+" cells="+cells(f)
+                            +" foe="+threat.getString("type")+"@"+cell+" route="+route.adjacent(cell)
+                            +" regroup="+route.adjacent(other)+" ranged="+hasChargedRanged(f));
                     // Let mobile opponents approach rather than blindly
                     // repeatedly attacking beyond native melee reach.
                     waitTurn(s,f);return;
@@ -1625,7 +1640,9 @@ public final class CoopGraphicalJourneySmoke {
                     }
                     check(f.getInt("slot")==slot&&!f.getBoolean("partyFailed"),"authenticated live party (native life "+life+")");
                     if(visits==null){
-                        check(f.getInt("depth")==1,"starts on generated D1");
+                        check(f.getInt("depth")==resumeDepth,
+                                resumeDepth==1?"starts on generated D1":"starts at explicitly requested real checkpoint depth");
+                        if(resumeDepth>1)System.out.println("RESUMED REAL CHECKPOINT D"+resumeDepth+" cumulative damage="+damage(f));
                         ids=new int[]{hero(f,0).getInt("id"),hero(f,1).getInt("id")};
                         resetFloor(f);
                         mark("journey-start",originalStream+" "+cells(f));

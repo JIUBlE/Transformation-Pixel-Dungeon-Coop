@@ -41,7 +41,7 @@ public class SlimeBall extends MissileWeapon{
     @Override
     public int proc(Char attacker, Char defender, int damage ) {
         Buff.affect( defender, SlimeOoze.class,3);
-        defender.sprite.showStatus(CharSprite.WARNING, Messages.get(SlimeOoze.class, "name"));
+        if(defender.sprite!=null)defender.sprite.showStatus(CharSprite.WARNING, Messages.get(SlimeOoze.class, "name"));
         return super.proc( attacker, defender, damage );
     }
 

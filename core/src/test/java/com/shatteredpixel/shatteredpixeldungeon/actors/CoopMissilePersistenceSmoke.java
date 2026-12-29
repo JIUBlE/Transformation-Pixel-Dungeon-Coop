@@ -7,6 +7,10 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingKnife;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.SlimeBall;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopGeneratedRun;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHeadlessRuntime;
@@ -17,9 +21,75 @@ import java.nio.file.Paths;
 import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopItemTransferSmoke.*;
 
 public final class CoopMissilePersistenceSmoke {
+    private static Class<? extends MissileWeapon> specialClass(String family){
+        switch(family){
+            case "LuckyCoin":return LuckyCoin.class;
+            case "SlimeBall":return SlimeBall.class;
+            case "DamageGear":return DamageGear.class;
+            default:throw new IllegalArgumentException(family);
+        }
+    }
+    private static Buff specialEffect(String family,Hero owner,Char target){
+        if("LuckyCoin".equals(family))return owner.buff(LuckyCoin.LuckyStrikeTracker.class);
+        if("SlimeBall".equals(family))return target.buff(SlimeBall.SlimeOoze.class);
+        return null;
+    }
+    private static void special(CoopRoomStore store,String phase,String family)throws Exception{
+        Class<? extends MissileWeapon> type=specialClass(family);
+        if("write".equals(phase)){
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                CoopTransitionSmoke.clearThreats(r);
+                Hero h=r.party.heroes()[1],other=r.party.heroes()[0];
+                MissileWeapon m=type.getDeclaredConstructor().newInstance();
+                m.identify();m.quantity(3);check(m.collect(h.belongings.backpack),"native special stack");
+                h.quickSlots().setSlot(1,m);
+                int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+                CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,other,c-w);
+                Rat rat=CoopWandAreaSmoke.rat(r,c+1,500,500);rat.defenseSkill=0;
+                CoopMissileSmoke.fire(r,h,m,c+w,true);
+                CoopMissileSmoke.fire(r,h,m,rat.pos,true);
+                Buff status=specialEffect(family,h,rat);
+                check("DamageGear".equals(family)?rat.HP<500:status!=null,"actual special projectile effect");
+                check(m.quantity()==1&&CoopMissileSmoke.onFloor(r,m.setID)==2,"one owned, two world physical units");
+                Bundle root=r.checkpoint(),v=new Bundle();
+                v.put("id",rat.id());v.put("hp",rat.HP);v.put("set",m.setID);
+                v.put("wear",m.normalDurabilityLeft());v.put("ground",c+w);
+                v.put("effect",status==null?-1:status.id());
+                v.put("effect_time",status==null?-1f:status.cooldown());
+                v.put("dealt",r.party.combatStats().run(1).dealt);
+                v.put("deadline",r.driver.journal().snapshot(1).player(1).recoveryEnd);
+                root.put("missile_verify",v);store.write(root);
+                System.out.println("PASS saved native "+family+" ammo, status, quickslot and recovery");
+            }
+        }else{
+            Bundle root=store.read(),v=root.getBundle("missile_verify");
+            try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                Hero h=r.party.heroes()[1],other=r.party.heroes()[0];
+                MissileWeapon m=h.belongings.getItem(type);
+                Char rat=Actor.findCharById(v.getInt("id"));
+                long set=v.getLong("set");
+                check(m!=null&&m.setID==set&&m.quantity()==1&&m.normalDurabilityLeft()==v.getFloat("wear")
+                        &&h.quickSlots().getItem(1)==m&&other.belongings.getItem(type)==null,"exact owned stack, quickslot, durability");
+                Buff status=specialEffect(family,h,rat);
+                check(v.getInt("effect")<0?status==null:status!=null&&status.id()==v.getInt("effect")
+                        &&Math.abs(status.cooldown()-v.getFloat("effect_time"))<.0001f,"exact original status and remaining duration");
+                check(rat.HP==v.getInt("hp")&&r.party.combatStats().run(1).dealt==v.getLong("dealt")
+                        &&CoopMissileSmoke.onFloor(r,set)==2&&r.driver.recovery(1).kind==Kind.THROW_MISSILE
+                        &&r.driver.journal().snapshot(1).player(1).recoveryEnd==v.getFloat("deadline")
+                        &&r.driver.journal().snapshot(1).event.castTrace().length==0,"native world custody and recovery, no repeat animation");
+                for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                CoopMissileSmoke.pick(r,other,v.getInt("ground"));
+                check(CoopMissileSmoke.inventory(other,set)==1&&CoopMissileSmoke.inventory(h,set)==1
+                        &&CoopMissileSmoke.onFloor(r,set)==1,"fresh JVM transfers one real ground unit only");
+                System.out.println("PASS restored native "+family+" custody and status across fresh JVM");
+            }
+        }
+    }
     public static void main(String[] args)throws Exception{
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-missile-persist-"),"0.3.2fix1",1006);
         try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[1]))){
+            if(args.length==3){special(store,args[0],args[2]);return;}
             if("write".equals(args[0])){
                 try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
                     CoopTransitionSmoke.clearThreats(r);

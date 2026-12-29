@@ -31,6 +31,43 @@ public final class CoopMissileFamiliesSmoke {
                 CoopMissileSmoke.fire(r,h,m,rat.pos,true);
                 check(CoopMissileSmoke.inventory(h,set)==1&&CoopMissileSmoke.onFloor(r,set)==2,"one actual target projectile");
             }
+            // Actual custom physical projectiles; guaranteed native hits via
+            // this controlled rat's evasion stat, not a synthetic damage event.
+            rat.defenseSkill=0;
+            LuckyCoin coin=new LuckyCoin();coin.identify();coin.quantity(2);
+            check(coin.collect(h.belongings.backpack),"physical lucky coin stack");
+            long coinSet=coin.setID;
+            CoopEquipmentSmoke.act(r,other,Kind.THROW_MISSILE,handle(r,h,coin),rat.pos,false);
+            CoopMissileSmoke.fire(r,h,coin,other.pos,false);
+            CoopMissileSmoke.fire(r,h,coin,rat.pos,true);
+            check(h.buff(LuckyCoin.LuckyStrikeTracker.class)!=null
+                    &&other.buff(LuckyCoin.LuckyStrikeTracker.class)==null,
+                    "native lucky hit grants only shooter the guaranteed next hit");
+            check(CoopMissileSmoke.inventory(h,coinSet)==1&&CoopMissileSmoke.onFloor(r,coinSet)==1,
+                    "nonsticky coin conserves physical set");
+            // A subsequent actual attack spends that owner's lucky hit.
+            SlimeBall slime=new SlimeBall();slime.identify();slime.quantity(2);
+            check(slime.collect(h.belongings.backpack),"physical slime balls");
+            long slimeSet=slime.setID;
+            float normal=rat.speed();
+            CoopMissileSmoke.fire(r,h,slime,rat.pos,true);
+            check(h.buff(LuckyCoin.LuckyStrikeTracker.class)==null
+                    &&rat.buff(SlimeBall.SlimeOoze.class)!=null&&Math.abs(rat.speed()-normal*.5f)<.0001f,
+                    "native lucky charge consumed; target gains native half-speed ooze");
+            check(h.buff(SlimeBall.SlimeOoze.class)==null&&other.buff(SlimeBall.SlimeOoze.class)==null,
+                    "ooze not applied to either hero");
+            check(CoopMissileSmoke.inventory(h,slimeSet)==1&&CoopMissileSmoke.onFloor(r,slimeSet)==1,
+                    "physical slime ammo conserved");
+            DamageGear gear=new DamageGear();gear.identify();gear.quantity(2);
+            check(gear.collect(h.belongings.backpack),"physical gear");
+            long gearSet=gear.setID;
+            int hp=rat.HP;
+            CoopMissileSmoke.fire(r,h,gear,rat.pos,true);
+            check(rat.HP<hp&&CoopMissileSmoke.inventory(h,gearSet)==1&&CoopMissileSmoke.onFloor(r,gearSet)==1,
+                    "native damaging gear hit and physical nonsticky recovery");
+            check(com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero==r.party.heroes()[0],"no hero pointer swap");
+            System.out.println("PASS native lucky coin, slime ooze and gear projectile owner effects slot="+slot);
+
             // A genuine scheduled move precedes the Shuriken. In combat it is instant:
             // no virtual turn advances and a second ordinary action is still due to that player.
             Shuriken stars=new Shuriken();stars.quantity(3);stars.identify();check(stars.collect(h.belongings.backpack),"instant fixture");
@@ -48,7 +85,7 @@ public final class CoopMissileFamiliesSmoke {
             check(heap!=null&&heap.peek() instanceof Shuriken&&((Shuriken)heap.peek()).parent==null,"partial transfer is detached custody");
             CoopMissileSmoke.pick(r,other,cell);
             check(CoopMissileSmoke.inventory(other,stars.setID)==1&&CoopMissileSmoke.inventory(h,stars.setID)==1,"remaining and transferred shuriken units");
-            System.out.println("PASS nine native missile families slot="+slot+" plus zero-time shuriken and partial transfer");
+            System.out.println("PASS twelve native missile families slot="+slot+" plus zero-time shuriken and partial transfer");
         }
     }
 }
