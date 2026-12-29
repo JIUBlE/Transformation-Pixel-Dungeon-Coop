@@ -61,7 +61,7 @@ public class PotionOfCleansing extends ExoticPotion {
 				com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionPotency.drunk(hero), Cleanse.DURATION));
 		Radiation radiation = hero.buff(Radiation.class);
 		if (radiation != null) radiation.reduceFromCleansing();
-		new Flare( 6, 32 ).color(0xFF4CD2, true).show( curUser.sprite, 2f );
+		if(hero.sprite!=null)new Flare( 6, 32 ).color(0xFF4CD2, true).show(hero.sprite,2f);
 	}
 	
 	@Override

@@ -230,6 +230,7 @@ final class CoopAlchemy {
         else if(recipe instanceof Scroll.ScrollToStone)result=((Scroll.ScrollToStone)recipe).brewFor(owner,inputs);
         else if(recipe instanceof Potion.SeedToPotion)result=((Potion.SeedToPotion)recipe).brewFor(owner,inputs);
         else if(recipe instanceof MeatPie.Recipe)result=((MeatPie.Recipe)recipe).brewFor(owner,inputs);
+        else if(recipe.getClass()==ElixirOfMight.Recipe.class)result=CoopResourceBudget.brewMight(owner,(ElixirOfMight.Recipe)recipe,inputs);
         else if(recipe instanceof Blandfruit.CookFruit)result=recipe.brew(inputs);
         else result=((Recipe.SimpleRecipe)recipe).brewFor(owner,inputs);
         if(result==null||result.quantity()<=0)throw new IllegalStateException("native recipe did not produce output");

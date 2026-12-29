@@ -48,8 +48,8 @@ public class PotionOfStrength extends Potion {
 
 		GLog.p( Messages.get(this, "msg", hero.STR()) );
 		
-		Badges.validateStrengthAttained();
-		Badges.validateDuelistUnlock();
+		Badges.validateStrengthAttained(hero);
+		Badges.validateDuelistUnlock(hero);
 	}
 
 	@Override

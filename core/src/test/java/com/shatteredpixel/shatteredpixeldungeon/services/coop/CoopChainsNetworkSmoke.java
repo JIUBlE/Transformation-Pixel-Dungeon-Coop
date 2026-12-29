@@ -469,6 +469,62 @@ public final class CoopChainsNetworkSmoke {
         }
     }
 
+    public static final class PotionEconomyNetworkSmoke {
+        private static JsonValue item(Remote r,String type){return AlchemyNetworkSmoke.find(r,type);}
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-might-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopPotionEconomySmoke.seed(),HeroClass.WARRIOR,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopPotionEconomySmoke.fixture(run,slot);
+                        run.floor.cleanWalls();run.party.refreshVision();
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopPotionEconomySmoke.exoticMaterials(run.party.heroes()[1-slot]);
+                        server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"might-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;due(a,b,slot);
+                int strength=player(d.f(),slot).getInt("heroStrength"),mateStrength=player(o.f(),1-slot).getInt("heroStrength"),
+                    hp=player(d.f(),slot).getInt("maxHp"),mateHP=player(o.f(),1-slot).getInt("maxHp");
+                int plan=AdvancedAlchemyNetworkSmoke.plan(d,16,1).getInt("id");
+                BeaconNetworkSmoke.action(a,b,slot,Kind.ALCHEMY_PLAN,plan,17);
+                JsonValue might=item(d,"ElixirOfMight");
+                check(might!=null&&might.getBoolean("drinkAllowed")&&!might.getBoolean("throwPotionAllowed")
+                    &&item(o,"ElixirOfMight")==null&&item(d,"PotionOfStrength")==null&&d.f().getInt("energy")==48&&o.f().getInt("energy")==48,"private Might exact shared cost");
+                int id=might.getInt("handle");
+                due(a,b,1-slot);
+                long foreign=o.client.submit(Kind.DRINK_POTION,id,0);await(()->o.rejected(foreign),a,b);
+                BeaconNetworkSmoke.action(a,b,slot,Kind.DRINK_POTION,id,0);
+                check(item(d,"ElixirOfMight")==null&&player(d.f(),slot).getInt("heroStrength")==strength+1
+                    &&player(o.f(),1-slot).getInt("heroStrength")==mateStrength+1
+                    &&player(d.f(),slot).getInt("maxHp")>hp&&player(o.f(),1-slot).getInt("maxHp")==mateHP,"native shared strength, personal max HP");
+                BeaconNetworkSmoke.action(a,b,1-slot,Kind.ALCHEMY_CRAFT,item(o,"PotionOfHealing").getInt("handle"),1);
+                JsonValue shield=item(o,"PotionOfShielding");
+                check(shield!=null&&shield.getBoolean("drinkAllowed")&&!shield.getBoolean("throwPotionAllowed"),"known exotic owner flags");
+                BeaconNetworkSmoke.action(a,b,1-slot,Kind.DRINK_POTION,shield.getInt("handle"),0);
+                check(player(o.f(),1-slot).getInt("shield")>0&&player(d.f(),slot).getInt("shield")==0,"individual native shield");
+                o.close();await(()->d.f().getBoolean("paused"),d);
+                try(Remote back=new Remote(server.port(),1-slot,slot==0?t1:t0)){
+                    await(()->stable(d,back),d,back);
+                    check(item(back,"PotionOfShielding")==null&&player(back.f(),1-slot).getInt("heroStrength")==mateStrength+1
+                        &&player(d.f(),slot).getInt("heroStrength")==strength+1,"rejoin actual personal growth");
+                }
+                System.out.println("PASS dual TCP actual generated Might craft and shared strength, personal max HP and shielding, foreign item denial and reconnect seat="+slot);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
     public static final class BrewNetworkSmoke {
         private static JsonValue item(Remote r,String type){return AlchemyNetworkSmoke.find(r,type);}
         private static boolean hazard(Remote r,int cell,int bit){

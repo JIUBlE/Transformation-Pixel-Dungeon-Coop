@@ -50,7 +50,7 @@ public class ElixirOfMight extends Elixir {
 		identify();
 		
 		hero.STR++;
-		hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, "1", FloatingText.STRENGTH);
+		if(hero.sprite!=null)hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, "1", FloatingText.STRENGTH);
 		
 		Buff.affect(hero, HTBoost.class).reset();
 		HTBoost boost = Buff.affect(hero, HTBoost.class);
@@ -59,8 +59,8 @@ public class ElixirOfMight extends Elixir {
 		hero.updateHT( true );
 		GLog.p( Messages.get(this, "msg", hero.STR()) );
 
-		Badges.validateStrengthAttained();
-		Badges.validateDuelistUnlock();
+		Badges.validateStrengthAttained(hero);
+		Badges.validateDuelistUnlock(hero);
 	}
 	
 	public String desc() {

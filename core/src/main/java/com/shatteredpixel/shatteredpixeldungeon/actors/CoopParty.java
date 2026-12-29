@@ -258,7 +258,8 @@ public final class CoopParty implements AutoCloseable {
      * other seat its personal strength. No second tradable potion is created. */
     public void recordStrengthDose(Hero drinker,Item consumed){
         if(resourceBudgetVersion==0||active()!=this||!contains(drinker)||!Actor.isCurrentActor(drinker)
-                ||consumed==null||consumed.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength.class
+                ||consumed==null||(consumed.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength.class
+                    &&consumed.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfMight.class)
                 ||consumed.quantity()!=1||Dungeon.contentProfile==null)return;
         java.util.List<Item.GenerationSource> sources=consumed.generationSources();
         if(sources.size()!=1||sources.get(0).first!=0||sources.get(0).quantity!=1)return;
@@ -272,6 +273,8 @@ public final class CoopParty implements AutoCloseable {
             sharedStrengthSources|=bit;
             Hero partner=drinker==primary?companion:primary;
             partner.STR++;
+            com.shatteredpixel.shatteredpixeldungeon.Badges.validateStrengthAttained(partner);
+            com.shatteredpixel.shatteredpixeldungeon.Badges.validateDuelistUnlock(partner);
             com.shatteredpixel.shatteredpixeldungeon.utils.GLog.p("队伍共享本次力量成长，队友基础力量 +1。");
             return;
         }

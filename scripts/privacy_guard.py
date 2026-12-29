@@ -27,6 +27,7 @@ ENCODING_TEST = (
 # scan and the private-directory/history rejection remain independent.
 PUBLIC_COOP_PATHS = frozenset({
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopResourceBudgetSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopPotionEconomySmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopDartSearchSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopContainerSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopBuffDetailsSmoke.java",

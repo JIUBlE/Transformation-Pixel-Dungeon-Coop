@@ -131,7 +131,14 @@ public class Item implements Bundlable {
 				: Collections.emptyList();
 	}
 
-	public final List<GenerationSource> generationSources() {
+	/** Internal one-for-one recipe result, after the input was actually consumed. */
+    final void inheritSingleGenerationSource(GenerationSource source){
+        if(source==null||source.quantity!=1||quantity!=1||!generationSources.isEmpty())
+            throw new IllegalArgumentException("Invalid single recipe provenance");
+        generationSources=Collections.singletonList(source);
+    }
+
+    public final List<GenerationSource> generationSources() {
 		return sourceSlice(0, quantity);
 	}
 

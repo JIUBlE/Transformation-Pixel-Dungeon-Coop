@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon;
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -662,7 +663,9 @@ public class Badges {
 		displayBadge( badge );
 	}
 	
-	public static void validateStrengthAttained() {
+	public static void validateStrengthAttained(){validateStrengthAttained(hero);}
+    public static void validateStrengthAttained(Hero hero) {
+        if(hero==null)return;
 		Badge badge = null;
 		
 		if (!local.contains( Badge.STRENGTH_ATTAINED_1 ) && hero.STR >= 12) {
@@ -1328,7 +1331,8 @@ public class Badges {
 		}
 	}
 
-	public static void validateDuelistUnlock(){
+	public static void validateDuelistUnlock(){validateDuelistUnlock(hero);}
+    public static void validateDuelistUnlock(Hero hero){
 		if (!isUnlocked(Badge.UNLOCK_DUELIST) && hero != null
 				&& hero.belongings.weapon instanceof MeleeWeapon
 				&& ((MeleeWeapon) hero.belongings.weapon).tier >= 2

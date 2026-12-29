@@ -48,7 +48,7 @@ public class PotionOfShielding extends ExoticPotion {
 			//~75% of a potion of healing
 			int shield = PotionPotency.amount(PotionPotency.drunk(hero), (int) (0.6f * hero.HT + 10));
 			Buff.affect(hero, Barrier.class).setShield(shield);
-			hero.sprite.showStatusWithIcon( CharSprite.POSITIVE, Integer.toString(shield), FloatingText.SHIELDING );
+			if(hero.sprite!=null)hero.sprite.showStatusWithIcon( CharSprite.POSITIVE, Integer.toString(shield), FloatingText.SHIELDING );
 		}
 	}
 }

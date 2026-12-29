@@ -350,14 +350,20 @@ public class Potion extends Item {
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfAquaticRejuvenation.class
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfDragonsBlood.class
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfIcyTouch.class
-                ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfToxicEssence.class);
+                ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfToxicEssence.class
+                ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfMight.class
+                ||isKnown()&&(getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing.class
+                    ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfEarthenArmor.class
+                    ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfMagicalSight.class
+                    ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfShielding.class
+                    ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfStamina.class));
     }
     public final boolean throwableCoopPotion(){
         return regularCoopPotion()||!anonymous&&(getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.BlizzardBrew.class
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.InfernalBrew.class
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.ShockingBrew.class
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.CausticBrew.class
-                ||getClass()==AquaBrew.class);
+                ||getClass()==AquaBrew.class||isKnown()&&getClass()==PotionOfCleansing.class);
     }
     // Only explicitly committed cooperative actions can supply blob provenance.
     protected static Hero coopEffectOwner;
@@ -402,7 +408,7 @@ public class Potion extends Item {
                 if(party.incapacitated((Hero)victim))return false;
                 boolean safe=safeCoopSplash()&&(victim.buff(Burning.class)!=null||victim.buff(Ooze.class)!=null);
                 boolean advanced=!regularCoopPotion()&&(victim==owner||party.friendlyTarget(owner,victim));
-                if(!safe&&!advanced)return false;
+                if(!safe&&!advanced&&!(isKnown()&&getClass()==PotionOfCleansing.class))return false;
             }else if(!Actor.isHostile(owner,victim)||victim.invisible!=0)return false;
         }
         return victim!=null||floor.passable[impact];
@@ -520,7 +526,9 @@ public class Potion extends Item {
 		hero.busy();
 		apply( hero );
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty room=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
-        if(room!=null&&this instanceof PotionOfStrength)room.recordStrengthDose(hero,consumed);
+        if(room!=null&&(getClass()==PotionOfStrength.class
+                ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfMight.class))
+            room.recordStrengthDose(hero,consumed);
 		
 		Sample.INSTANCE.play( Assets.Sounds.DRINK );
 

@@ -41,6 +41,28 @@ public final class CoopResourceBudget {
         for(int d=1;d<=25;d++)if(GenerationPlan.supplies(seed,d,0,challenges).emits(GenerationPlan.Supply.STRENGTH))mask|=1<<d;
         return mask;
     }
+    /** A native one-to-one strength upgrade retains the consumed unit's
+     * immutable origin, never copies it to an additional product. Only the
+     * authority calls this after detaching the exact physical material. */
+    public static Item brewMight(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner,
+            com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfMight.Recipe recipe,
+            java.util.ArrayList<Item> materials){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!party.contains(owner)||!com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isCurrentActor(owner)
+                ||materials.size()!=1||materials.get(0).getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength.class
+                ||materials.get(0).quantity()!=1||party.ownerOf(materials.get(0))!=null)
+            throw new IllegalStateException("Expected detached native strength unit");
+        Item input=materials.get(0);
+        java.util.List<Item.GenerationSource> sources=input.generationSources();
+        Item result=recipe.brewFor(owner,materials);
+        if(input.quantity()!=0||!input.generationSources().isEmpty()
+                ||result==null||result.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfMight.class
+                ||result.quantity()!=1||sources.size()>1)
+            throw new IllegalStateException("Invalid native strength upgrade");
+        if(sources.size()==1)result.inheritSingleGenerationSource(sources.get(0));
+        return result;
+    }
     /** Conservative finite supplement to four native monster healing sources.
      * Preserve original chance at zero and the same linear decay family; no
      * extra source opportunity for NO_HEALING, old cooperative saves or solo. */
