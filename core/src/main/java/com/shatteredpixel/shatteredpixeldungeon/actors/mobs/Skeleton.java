@@ -25,6 +25,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
@@ -101,10 +103,11 @@ public class Skeleton extends Mob {
 					damage -= (preDmg - damage); //apply the flat reduction twice
 				}
 
+				Hero protectedHero=CoopParty.active()==null?Dungeon.hero:ch instanceof Hero&&CoopParty.active().contains(ch)?(Hero)ch:null;
 				if (ch.buff(MagicImmune.class) == null) {
 					ShieldOfLight.ShieldOfLightTracker shield = ch.buff(ShieldOfLight.ShieldOfLightTracker.class);
 					if (shield != null && shield.object == id()) {
-						int min = 1 + Dungeon.hero.pointsInTalent(Talent.SHIELD_OF_LIGHT);
+						int min = 1 + (protectedHero==null?0:protectedHero.pointsInTalent(Talent.SHIELD_OF_LIGHT));
 						damage -= Random.NormalIntRange(min, 2 * min);
 						damage -= Random.NormalIntRange(min, 2 * min); //apply twice
 						damage = Math.max(damage, 0);
@@ -112,7 +115,7 @@ public class Skeleton extends Mob {
 
 					if (ch.buff(HolyWard.HolyArmBuff.class) != null){
 						//doubled
-						int s=Dungeon.hero.subClass.is(HeroSubClass.PALADIN) ? 6 : 2;
+						int s=protectedHero!=null&&protectedHero.subClass.is(HeroSubClass.PALADIN) ? 6 : 2;
 						damage -= Math.round(s* Armor.Glyph.genericProcChanceMultiplier(ch));
 					}
 				}
@@ -120,7 +123,7 @@ public class Skeleton extends Mob {
 				//apply DR twice (with 2 rolls for more consistency)
 				damage = Math.max( 0,  damage - (ch.drRoll() + ch.drRoll()) );
 				ch.damage( damage, this , DamageTag.PHYSICAL);
-				if (ch == Dungeon.hero && !ch.isAlive()) {
+				if (CoopParty.active()==null && ch == Dungeon.hero && !ch.isAlive()) {
 					heroKilled = true;
 				}
 			}

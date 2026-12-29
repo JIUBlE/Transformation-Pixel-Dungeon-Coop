@@ -1,0 +1,23 @@
+name: Native prison traps and mob authority
+on:
+  push:
+    branches: [coop/ci-prison-native]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prison:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Mandatory UTF-8 regression
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --no-problems-report --console=plain --no-daemon
+      - name: Native prison, sewer traps and both D5 bosses
+        run: bash ./gradlew :core:runCoopPrisonSmoke :core:runCoopSewerHazardsSmoke :core:runCoopSewerBossSmoke :core:runCoopWandBlastNetworkSmoke --no-problems-report --console=plain --no-daemon

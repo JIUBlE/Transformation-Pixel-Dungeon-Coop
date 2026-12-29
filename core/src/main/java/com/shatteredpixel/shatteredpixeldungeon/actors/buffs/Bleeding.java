@@ -105,12 +105,12 @@ public class Bleeding extends Buff implements Buff.TotalDamage {
 			if (dmg > 0) {
 				
 				target.damage( dmg, this , DamageTag.PHYSICAL, DamageTag.BLEEDING);
-				if (target.sprite.visible) {
+				if (target.sprite != null && target.sprite.visible) {
 					Splash.at( target.sprite.center(), -PointF.PI / 2, PointF.PI / 6,
 							target.sprite.blood(), Math.min( 10 * dmg / target.HT, 10 ) );
 				}
 				
-				if (target == Dungeon.hero && !target.isAlive()) {
+				if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null && target == Dungeon.hero && !target.isAlive()) {
 					if (source == Chasm.class){
 						Badges.validateDeathFromFalling();
 					} else if (source == Sacrificial.class){

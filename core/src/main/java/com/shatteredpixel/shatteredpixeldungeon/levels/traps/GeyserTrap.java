@@ -25,6 +25,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
@@ -56,7 +58,7 @@ public class GeyserTrap extends Trap {
 
 	@Override
 	public void activate() {
-		Splash.at( DungeonTilemap.tileCenterToWorld( pos ), -PointF.PI/2, PointF.PI/2, 0x5bc1e3, 100, 0.01f);
+		if (CoopParty.active()==null) Splash.at( DungeonTilemap.tileCenterToWorld( pos ), -PointF.PI/2, PointF.PI/2, 0x5bc1e3, 100, 0.01f);
 		Sample.INSTANCE.play(Assets.Sounds.GAS, 1f, 0.75f);
 
 		Fire fire = (Fire) Dungeon.level.blobs.get(Fire.class);
@@ -78,9 +80,17 @@ public class GeyserTrap extends Trap {
 			}
 		}
 
+		CoopParty party=CoopParty.active();
+		// Authority pushes are synchronous. Snapshot original occupants so a pushed
+		// character cannot be hit twice while the blast visits neighboring cells.
+		Char center=Actor.findChar(pos);
+		ArrayList<Char> neighbors=new ArrayList<>();
 		for (int i : PathFinder.NEIGHBOURS8){
 			if (!Dungeon.level.insideMap(pos + i)) continue;
-			Char ch = Actor.findChar(pos + i);
+			Char ch=Actor.findChar(pos+i);
+			if(ch!=null)neighbors.add(ch);
+		}
+		for (Char ch : neighbors){
 			if (ch != null){
 
 				if (source == this && ch instanceof Mob){
@@ -106,12 +116,13 @@ public class GeyserTrap extends Trap {
 					//trim it to just be the part that goes past them
 					trajectory = new Ballistica(trajectory.collisionPos, trajectory.path.get(trajectory.path.size() - 1), Ballistica.PROJECTILE);
 					//knock them back along that ballistica
-					WandOfBlastWave.throwChar(ch, trajectory, 2, true, true, source);
+					if(party!=null)WandOfBlastWave.throwCharForGeyser(ch, trajectory, 2, source);
+					else WandOfBlastWave.throwChar(ch, trajectory, 2, true, true, source);
 				}
 			}
 		}
 
-		Char ch = Actor.findChar(pos);
+		Char ch = party==null?Actor.findChar(pos):center;
 		if (ch != null){
 			if (source == this && ch instanceof Mob){
 				Buff.prolong(ch, Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);
@@ -119,7 +130,7 @@ public class GeyserTrap extends Trap {
 			int targetpos = -1;
 			if (centerKnockBackDirection != -1){
 				targetpos = centerKnockBackDirection;
-			} else if (ch == Dungeon.hero){
+			} else if (ch == Dungeon.hero || party!=null && ch instanceof Hero && party.contains(ch)){
 				//if it is the hero, random direction that isn't into a hazard
 				ArrayList<Integer> candidates = new ArrayList<>();
 				for (int i : PathFinder.NEIGHBOURS8){
@@ -155,8 +166,10 @@ public class GeyserTrap extends Trap {
 				//trace a ballistica in the direction of our target
 				Ballistica trajectory = new Ballistica(pos, targetpos, Ballistica.MAGIC_BOLT);
 				//knock them back along that ballistica
-				WandOfBlastWave.throwChar(ch, trajectory, 2, true, true, source);
+				if(party!=null)WandOfBlastWave.throwCharForGeyser(ch, trajectory, 2, source);
+				else WandOfBlastWave.throwChar(ch, trajectory, 2, true, true, source);
 			}
 		}
+		if(party!=null)party.refreshVision();
 	}
 }

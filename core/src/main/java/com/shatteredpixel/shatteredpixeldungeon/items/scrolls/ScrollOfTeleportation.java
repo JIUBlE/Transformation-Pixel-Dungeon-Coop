@@ -118,7 +118,7 @@ public class ScrollOfTeleportation extends Scroll {
 	public static boolean teleportChar( Char ch, Class source ) {
 		if (WarCommander.protects(ch)) return false;
         if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null)
-            return teleportForCoop(ch,source);
+            return teleportForCoop(ch,source,-1);
 
 		if (!(Dungeon.level instanceof RegularLevel)){
 			return teleportInNonRegularLevel( ch, false );
@@ -237,17 +237,26 @@ public class ScrollOfTeleportation extends Scroll {
 
 	//teleports to a random pathable location on the floor
 	//prefers not seen(optional) > not visible > visible
-    private static boolean teleportForCoop(Char ch, Class source) {
+    /** Permanent gateways need a path-connected, nonrecursive anchor, unlike a
+     * normal one-way scroll which may land in an isolated regular room. */
+    public static boolean teleportForGateway(Char ch,int gatewayCell){
+        if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null)
+            return teleportChar(ch);
+        return teleportForCoop(ch,ScrollOfTeleportation.class,gatewayCell);
+    }
+    private static boolean teleportForCoop(Char ch, Class source,int gatewayCell) {
         if(Char.hasProp(ch,Char.Property.IMMOVABLE)||ch.isImmune(source)||blocksBlacksmithTeleport(ch))return false;
         Level level=Dungeon.level;
         boolean[] passable=Char.hasProp(ch,Char.Property.LARGE)?BArray.and(level.passable,level.openSpace,null):level.passable;
         boolean regular=level instanceof RegularLevel;
-        if(!regular)PathFinder.buildDistanceMap(ch.pos,passable);
+        if(gatewayCell>=0)PathFinder.buildDistanceMap(ch.pos,BArray.or(level.passable,level.avoid,null));
+        else if(!regular)PathFinder.buildDistanceMap(ch.pos,passable);
         ArrayList<Integer> candidates=new ArrayList<>(), unseen=new ArrayList<>();
         for(int i=0;i<level.length();i++){
             if(!level.insideMap(i)||!passable[i]||level.pit[i]||level.secret[i]||Actor.findChar(i)!=null
                     ||level.traps.get(i)!=null||level.plants.get(i)!=null||i==level.entrance()||i==level.exit()
-                    ||(!regular&&PathFinder.distance[i]==Integer.MAX_VALUE))continue;
+                    ||((!regular||gatewayCell>=0)&&PathFinder.distance[i]==Integer.MAX_VALUE)
+                    ||(gatewayCell>=0&&level.distance(gatewayCell,i)<=1))continue;
             int terrain=level.map[i];
             if(terrain!=Terrain.EMPTY&&terrain!=Terrain.EMPTY_DECO&&terrain!=Terrain.GRASS&&terrain!=Terrain.EMBERS)continue;
             if(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(i,

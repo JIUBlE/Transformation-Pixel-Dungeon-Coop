@@ -250,6 +250,13 @@ public class WandOfBlastWave extends DamageWand {
 		throwChar(ch, trajectory, power, closeDoors, collideDmg, cause, callback, knockbackCallback, startImmediately, false);
 	}
 
+	/** Run the original collision/damage/landing path without a graphics callback. */
+	public static void throwCharForGeyser(Char ch, Ballistica trajectory, int power, Object cause) {
+		if(CoopParty.active()==null)throw new IllegalStateException("Cooperative displacement only");
+		if(!ch.isAlive())return;
+		throwChar(ch, trajectory, power, true, true, cause, null, null, false, true);
+	}
+
 	/** Resolve a no-collision-damage push before the caller computes a second landing. */
 	public static void placeKnockbackImmediately(Char ch, Ballistica trajectory, int power, Object cause,
 	                                             KnockbackCallback callback) {
@@ -297,6 +304,11 @@ public class WandOfBlastWave extends DamageWand {
 		}
 
 		final int newPos = trajectory.path.get(dist);
+		// Separate pit traversal is not yet a supported two-seat transition.
+		if(CoopParty.active()!=null&&ch instanceof Hero&&CoopParty.active().contains(ch)
+				&&Dungeon.level.pit[newPos]){
+			completeKnockback(callback,knockbackCallback,false,0);return;
+		}
 
 		if (newPos == ch.pos) {
 			completeKnockback(callback, knockbackCallback, true, 0);
@@ -346,7 +358,7 @@ public class WandOfBlastWave extends DamageWand {
 				if (closeDoors && Dungeon.level.map[oldPos] == Terrain.OPEN_DOOR){
 					Door.leave(oldPos);
 				}
-				if(coopCaster==null||ch.isAlive())Dungeon.level.occupyCell(ch);
+				if(CoopParty.active()==null||ch.isAlive())Dungeon.level.occupyCell(ch);
                 if(coopCaster!=null)CoopParty.active().refreshVision();
 				if (ch.sprite != null && ch.sprite == pushingSprite) {
 					pushingSprite.place(ch.pos);

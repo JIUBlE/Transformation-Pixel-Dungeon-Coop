@@ -24,6 +24,8 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Chains;
@@ -81,7 +83,7 @@ public class Guard extends Mob {
 			int newPos = -1;
 			for (int i : chain.subPath(1, chain.dist)){
 				//find the closest position to the guard that's open for the target
-				if (!Dungeon.level.solid[i] && Actor.findChar(i) == null
+				if (!Dungeon.level.solid[i] && (CoopParty.active()==null || !Dungeon.level.pit[i]) && Actor.findChar(i) == null
 						&& (Dungeon.level.openSpace[i] || !Char.hasProp(enemy, Property.LARGE))){
 					newPos = i;
 					break;
@@ -122,10 +124,13 @@ public class Guard extends Mob {
 
 	private void pullEnemy( Char enemy, int pullPos ){
 		enemy.pos = pullPos;
-		enemy.sprite.place(pullPos);
+		if(enemy.sprite!=null)enemy.sprite.place(pullPos);
 		Dungeon.level.occupyCell(enemy);
-		Cripple.prolong(enemy, Cripple.class, 4f);
-		if (enemy == Dungeon.hero) {
+		if(CoopParty.active()==null||enemy.isAlive())Cripple.prolong(enemy, Cripple.class, 4f);
+		if(CoopParty.active()!=null){
+			if(enemy instanceof Hero&&CoopParty.active().contains(enemy))((Hero)enemy).interrupt();
+			CoopParty.active().refreshVision();
+		} else if (enemy == Dungeon.hero) {
 			Dungeon.hero.interrupt();
 			Dungeon.observe();
 			GameScene.updateFog();
@@ -180,7 +185,7 @@ public class Guard extends Mob {
 					&& !canAttack( enemy )
 					&& Dungeon.level.distance( pos, enemy.pos ) < 5){
 				// A synchronous pull can change visibility when the target lands.
-				boolean animate = sprite.visible || enemy.sprite.visible;
+				boolean animate = CoopParty.active()==null && (sprite.visible || enemy.sprite.visible);
 				if (chain(enemy.pos, animate)) return !animate;
 			}
 			return super.act( enemyInFOV, justAlerted );

@@ -332,10 +332,10 @@ public final class CoopFloorDriver {
         return (floor.passable[cell]||floor.avoid[cell])
                 && (trap instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.PoisonDartTrap
                     ||trap instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap
-                    || supportedSewerTrap(trap.getClass()));
+                    || supportedRegionalTrap(trap.getClass()));
     }
 
-    private static boolean supportedSewerTrap(Class<?> type) {
+    private static boolean supportedRegionalTrap(Class<?> type) {
         return type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.ChillingTrap.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.ShockingTrap.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.ToxicTrap.class
@@ -345,7 +345,10 @@ public final class CoopFloorDriver {
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.FlockTrap.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.SummoningTrap.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.TeleportationTrap.class
-                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.GatewayTrap.class;
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.GatewayTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.BurningTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.GrippingTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.GeyserTrap.class;
     }
 
     private int followCell(Hero hero, Hero[] members) {

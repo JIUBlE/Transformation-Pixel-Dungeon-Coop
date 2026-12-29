@@ -27,6 +27,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
@@ -83,7 +84,12 @@ public class DM100 extends Mob implements Callback, MagicalRangedAttack {
 	}
 
 	//used so resistances can differentiate between melee and magical attacks
-	public static class LightningBolt{}
+	public static class LightningBolt implements Char.DeathAttribution {
+        private final Char caster;
+        public LightningBolt(){this(null);} // environmental vault bolts have no mob owner
+        public LightningBolt(Char caster){this.caster=caster;}
+        @Override public Char responsibleChar(Char victim){return caster;}
+    }
 	
 	@Override
 	public boolean doRangedAttack(Char enemy) {
@@ -93,14 +99,14 @@ public class DM100 extends Mob implements Callback, MagicalRangedAttack {
 		if (rangedHit(enemy)) {
 			int dmg = templateDamageRoll(3, 10);
 			dmg = Math.round(dmg * AscensionChallenge.statModifier(this));
-			enemy.damage( dmg, new LightningBolt() , DamageTag.MAGICAL);
+			enemy.damage( dmg, new LightningBolt(CoopParty.active()==null?null:this) , DamageTag.MAGICAL);
 
-			if (enemy.sprite.visible) {
+			if (enemy.sprite!=null && enemy.sprite.visible) {
 				enemy.sprite.centerEmitter().burst(SparkParticle.FACTORY, 3);
 				enemy.sprite.flash();
 			}
 
-			if (enemy == Dungeon.hero) {
+			if (CoopParty.active()==null && enemy == Dungeon.hero) {
 				PixelScene.shake( 2, 0.3f );
 
 				if (!enemy.isAlive()) {
@@ -113,7 +119,7 @@ public class DM100 extends Mob implements Callback, MagicalRangedAttack {
 			showRangedMiss(enemy);
 		}
 
-		if (sprite != null && (sprite.visible || enemy.sprite.visible)) {
+		if (CoopParty.active()==null && sprite != null && (sprite.visible || enemy.sprite!=null && enemy.sprite.visible)) {
 			sprite.zap( enemy.pos );
 			return false;
 		} else {

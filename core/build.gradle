@@ -744,3 +744,21 @@ tasks.register('runCoopSewerBossSmoke') {
         } finally {delete rooms}
     }
 }
+
+
+// Native D7 trap/mob fixtures run in separate clean JVMs.
+tasks.register('runCoopPrisonSmoke') {
+    group='verification'
+    dependsOn testClasses
+    doLast {
+        ['burning','gripping','geyser','guard','dm100','skeleton'].each { mode ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopSewerHazardsSmoke'
+                workingDir=rootProject.projectDir
+                args mode
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}

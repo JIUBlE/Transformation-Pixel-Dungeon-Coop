@@ -5,8 +5,12 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
-import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
-import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.*;
+import com.shatteredpixel.shatteredpixeldungeon.levels.PrisonLevel;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
+import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopFirstShopSmoke.moveFixture;
+import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopFirstShopSmoke.descend;
+import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopFirstShopSmoke.damageBoss;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -51,6 +55,9 @@ public final class CoopSewerHazardsSmoke {
             case "summoning":return new SummoningTrap();
             case "teleportation":return new TeleportationTrap();
             case "gateway":return new GatewayTrap();
+            case "burning":return new BurningTrap();
+            case "gripping":return new GrippingTrap();
+            case "geyser":return new GeyserTrap();
             default:throw new IllegalArgumentException(kind);
         }
     }
@@ -94,10 +101,17 @@ public final class CoopSewerHazardsSmoke {
         CoopFloorDriver.Result result=r.driver.advanceOne();
         check(result==CoopFloorDriver.Result.ADVANCED,"real trap action "+kind+" result="+result);
         check(b.actionSpendCount()>spend&&Dungeon.hero==a,"secondary uses real movement time without hero swapping");
-        check(t.visible&&(!t.active||kind.equals("gateway")),"native trap activation/disarm");
-        if(b.fieldOfView[cell])check(containsTrap(r.driver.journal().snapshot(1).traps(),cell),"post-trigger actual native icon receipt");
+        check(t.visible&&(!t.active||kind.equals("gateway")||kind.equals("gripping")),"native trap activation/disarm");
+        if(b.fieldOfView[cell]&&!kind.equals("geyser"))check(containsTrap(r.driver.journal().snapshot(1).traps(),cell),"post-trigger actual native icon receipt");
         int bit=0;
         switch(kind){
+            case "burning":bit=2;check(Blob.volumeAt(cell,Fire.class)>0,"native fire seeded");break;
+            case "gripping":check(b.buff(Bleeding.class)!=null&&b.buff(Cripple.class)!=null&&a.buff(Cripple.class)==null&&t.active,"repeatable native bleed/cripple belongs to actual victim");break;
+            case "geyser":
+                check(l.water[cell]&&l.traps.get(cell)==null,"original geyser floods and removes trap");
+                check(b.pos!=cell&&Actor.findChar(b.pos)==b&&l.insideMap(b.pos),"native geyser displacement has actual destination");
+                check(r.driver.journal().snapshot(1).player(1).cell==b.pos,"actual geyser destination in frame");
+                break;
             case "chilling":bit=16;check(Blob.volumeAt(cell,Freezing.class)>0,"original freezing blob");break;
             case "shocking":bit=1048576;check(Blob.volumeAt(cell,Electricity.class)>0,"original electricity blob");break;
             case "toxic":bit=4;check(Blob.volumeAt(cell,ToxicGas.class)>0,"original toxic gas");break;
@@ -108,6 +122,10 @@ public final class CoopSewerHazardsSmoke {
             case "summoning":check(l.mobs.stream().anyMatch(m->!before.contains(m)&&m.alignment==Char.Alignment.ENEMY&&Actor.findChar(m.pos)==m),"native delayed enemy summon registered");break;
             case "teleportation":case "gateway":
                 check(b.pos!=cell&&b.pos!=origin&&Actor.findChar(b.pos)==b&&l.insideMap(b.pos),"original teleport has actual authority destination");
+                if(kind.equals("gateway")){
+                    com.watabou.utils.PathFinder.buildDistanceMap(cell,com.watabou.utils.BArray.or(l.passable,l.avoid,null));
+                    check(com.watabou.utils.PathFinder.distance[b.pos]!=Integer.MAX_VALUE&&l.distance(cell,b.pos)>1,"permanent anchor must be reachable and outside origin blast");
+                }
                 check(r.driver.journal().snapshot(1).player(1).cell==b.pos,"recipient receives displacement");
                 break;
             default:throw new AssertionError();
@@ -123,16 +141,21 @@ public final class CoopSewerHazardsSmoke {
                 if(kind.equals("shocking")&&b.buff(Paralysis.class)!=null)break;
                 if(kind.equals("toxic")&&b.HP<hp)break;
                 if(kind.equals("confusion")&&b.buff(Vertigo.class)!=null)break;
+                if(kind.equals("burning")&&b.buff(Burning.class)!=null)break;
             }
             check(a.HP>=other,"offscreen partner not affected by local hazard");
             check(kind.equals("chilling")?(b.buff(Chill.class)!=null||b.buff(Frost.class)!=null)
                     :kind.equals("shocking")?b.buff(Paralysis.class)!=null
-                    :kind.equals("toxic")?b.HP<hp:b.buff(Vertigo.class)!=null,"native hazard evolves and affects victim");
+                    :kind.equals("toxic")?b.HP<hp:kind.equals("burning")?b.buff(Burning.class)!=null:b.buff(Vertigo.class)!=null,"native hazard evolves and affects victim");
         }
         if(kind.equals("shocking")){
             long previousSpend=b.actionSpendCount();int at=b.pos;
             for(int i=0;i<200&&b.actionSpendCount()==previousSpend;i++)tick(r);
             check(b.actionSpendCount()>previousSpend&&b.pos==at,"native paralysis consumes own turn without any input or movement");
+        }
+        if(kind.equals("gripping")){
+            for(int i=0;i<200&&b.HP>=hp;i++)tick(r);
+            check(b.HP<hp&&t.active,"native bleeding actor ticks while gripping trap remains active");
         }
         if(kind.equals("flock")){
             for(int i=0;i<300&&l.mobs.stream().anyMatch(m->m instanceof Sheep&&!before.contains(m));i++)tick(r);
@@ -149,12 +172,66 @@ public final class CoopSewerHazardsSmoke {
             CoopWorldJournal.Frame frame=r.driver.journal().snapshot(slot);
             CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(frame,true,r.party.inputs().lastSequence(slot))),slot);
         }
-        System.out.println("PASS native sewer "+kind+" with real secondary authority step");
+        System.out.println("PASS native regional trap "+kind+" with real secondary authority step");
     }
     public static void main(String[] args)throws Exception{
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-coop-sewer-hazard-"),"0.3.2fix1",1006);
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
-            scenario(r,args[0]);
+            if(args[0].equals("burning")||args[0].equals("gripping")||args[0].equals("geyser")) {
+                PrisonActors.travel(r);
+            }
+            if(args[0].equals("guard")||args[0].equals("dm100")||args[0].equals("skeleton")){
+                PrisonActors.travel(r);PrisonActors.fixture(r,args[0]);
+            }else scenario(r,args[0]);
+        }
+    }
+    /** Isolated generated D7 fixtures. Travel and placements are not natural playthrough. */
+    static final class PrisonActors {
+        static void travel(CoopGeneratedRun r)throws Exception {
+            CoopSewerBossSmoke.travel(r);
+            Mob boss=CoopSewerBossSmoke.boss(r);
+            CoopSewerBossSmoke.ability(r,boss,null);
+            CoopSewerBossSmoke.finish(r,boss);
+            CoopTransitionSmoke.clearThreats(r);descend(r);
+            check(Dungeon.depth==7&&r.floor instanceof PrisonLevel,"generated prison");
+            CoopTransitionSmoke.clearThreats(r);
+        }
+        static void fixture(CoopGeneratedRun r,String kind){
+            Hero a=r.party.heroes()[0],b=r.party.heroes()[1];Level l=r.floor;
+            Mob enemy=kind.equals("guard")?new Guard():kind.equals("dm100")?new DM100():new Skeleton();
+            int pos=-1,victim=-1;
+            int range=kind.equals("skeleton")?1:3;
+            for(int c=0;c<l.length()&&pos<0;c++){
+                if(!l.insideMap(c)||!l.passable[c]||l.pit[c]||l.traps.get(c)!=null||l.distance(a.pos,c)<7||Actor.findChar(c)!=null||a.fieldOfView[c])continue;
+                for(int d=0;d<l.length();d++){
+                    if(!l.insideMap(d)||!l.passable[d]||l.pit[d]||l.traps.get(d)!=null||l.distance(c,d)!=range
+                        ||l.distance(a.pos,d)<7||Actor.findChar(d)!=null||a.fieldOfView[d])continue;
+                    Ballistica path=new Ballistica(c,d,Ballistica.PROJECTILE);
+                    if(path.collisionPos==d){pos=c;victim=d;break;}
+                }
+            }
+            check(pos>=0,"legal isolated prison actor position");
+            moveFixture(r,b,victim);
+            enemy.pos=pos;enemy.state=enemy.HUNTING;l.mobs.add(enemy);Actor.addDelayed(enemy,0);
+            enemy.beckon(b.pos);r.party.refreshVision();
+            int hp=b.HP,partner=a.HP;long taken=r.party.combatStats().run(1).taken,spend=a.actionSpendCount();
+            if(kind.equals("skeleton")){
+                damageBoss(r,enemy,b,10000);
+                check(!enemy.isAlive()&&b.HP<hp,"native skeleton bone explosion hits secondary victim");
+            } else {
+                for(int i=0;i<600;i++){
+                    if(kind.equals("guard")&&b.pos!=victim&&b.buff(Cripple.class)!=null)break;
+                    if(kind.equals("dm100")&&r.party.combatStats().run(1).taken>taken)break;
+                    CoopSewerBossSmoke.tick(r);
+                }
+                if(kind.equals("guard"))check(b.pos!=victim&&l.distance(enemy.pos,b.pos)==1&&b.buff(Cripple.class)!=null,"native guard chain and cripple secondary");
+                else check(l.distance(enemy.pos,b.pos)>1&&r.party.combatStats().run(1).taken>taken,"native ranged lightning damage without adjacency; hp "+hp+"->"+b.HP+" dist="+l.distance(enemy.pos,b.pos)+" taken="+taken+"->"+r.party.combatStats().run(1).taken+" enemy="+enemy.pos+" victim="+b.pos);
+            }
+            check(a.HP>=partner&&Dungeon.hero==a&&Actor.findChar(b.pos)==b,"no primary bleed/target swap or phantom occupancy");
+            for(int i=0;i<200&&a.actionSpendCount()==spend;i++)CoopSewerBossSmoke.tick(r);
+            check(a.actionSpendCount()>spend,"partner still has independent action");
+            for(int slot=0;slot<2;slot++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(slot),true,r.party.inputs().lastSequence(slot))),slot);
+            System.out.println("PASS native D7 "+kind+" actual secondary victim and independent authority clock");
         }
     }
 }
