@@ -1003,4 +1003,130 @@ public final class CoopHuntressSmoke {
             try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){live(r,seat,args[2]);}
         }
     }
+    /** Controlled original crown fixture; third selection remains closed. */
+    public static final class SpiritHawkSmoke{
+        static com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpiritHawk.HawkAlly hawk(Hero h){
+            return com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpiritHawk.coopHawk(h);
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor armor(Hero h){
+            return (com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor)h.belongings.armor;
+        }
+        static float time(Actor a){return Actor.absoluteTime()+a.cooldown();}
+        static void near(float a,float b,String m){check(Math.abs(a-b)<.001f,m+" "+a+" vs "+b);}
+        static void rank(CoopGeneratedRun r,Hero h,Talent t,int points){
+            for(int n=0;n<points;n++)act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,n,true);
+            check(h.pointsInTalent(t)==points,"native rank "+t);
+        }
+        static void spawn(CoopGeneratedRun r,Hero h){
+            Hero p=r.party.heroes()[1-r.party.slotOf(h)];
+            CoopFirstShopSmoke.untilDue(r,h);
+            float t=time(h),pt=time(p),cost=h.armorAbility.chargeUse(h),charge=armor(h).charge;
+            act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            near(time(h),t+1,"native summon one turn");near(time(p),pt,"peer clock");
+            near(cost,35,"native charge");near(armor(h).charge,charge-cost,"charge deducted");
+            check(hawk(h)!=null&&CoopParty.summonOwner(hawk(h))==h&&hawk(h).HP==10&&hawk(h).HT==10
+                    &&h.armorAbility.chargeUse(h)==0&&r.party.armorTargeting(h),"native owned hawk");
+        }
+        static void command(CoopGeneratedRun r,Hero h,int cell){
+            Hero p=r.party.heroes()[1-r.party.slotOf(h)];CoopFirstShopSmoke.untilDue(r,h);
+            float t=time(h),pt=time(p),charge=armor(h).charge;
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,cell,0,true);
+            near(time(h),t,"native zero-time command");near(time(p),pt,"peer clock");near(armor(h).charge,charge,"no extra charge");
+        }
+
+        static void vision(CoopGeneratedRun r,Hero h,Hero p){
+            int origin=hawk(h).pos;boolean found=false;
+            for(int c=0;c<r.floor.length()&&!found;c++){
+                if(h.fieldOfView[c]||p.fieldOfView[c]||!com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.safeDroneCell(r.floor,c))continue;
+                hawk(h).pos=c;r.party.refreshVision();
+                found=h.fieldOfView[c]&&!p.fieldOfView[c]&&r.floor.visited[c]&&r.floor.heroFOV[c];
+            }
+            hawk(h).pos=origin;r.party.refreshVision();
+            check(found,"hawkeye private live sight and shared exploration");
+        }
+        static void combat(CoopGeneratedRun r,Hero h){
+            int seat=r.party.slotOf(h),cell=-1;
+            for(int d:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int c=hawk(h).pos+d;
+                if(r.floor.adjacent(hawk(h).pos,c)&&h.fieldOfView[c]&&com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.safeDroneCell(r.floor,c)){cell=c;break;}
+            }
+            check(cell>=0,"safe actual target");
+            Rat target=CoopWandAreaSmoke.rat(r,cell,500,500);target.defenseSkill=0;
+            Actor.rebaseCoopActor(target,200f);r.party.refreshVision();command(r,h,cell);
+            boolean hit=false;
+            for(int n=0;n<500&&!hit;n++){
+                Actor due=r.driver.due();int before=target.HP;
+                long dealt=r.party.combatStats().run(seat).dealt,peer=r.party.combatStats().run(1-seat).dealt;
+                CoopWandAreaSmoke.next(r);
+                if(due==hawk(h)&&target.HP<before){
+                    check(r.party.combatStats().run(seat).dealt==dealt+before-target.HP&&r.party.combatStats().run(1-seat).dealt==peer,"own hawk damage");
+                    check(target.buff(Blindness.class)!=null&&target.buff(Cripple.class)!=null,"native eyes impair actual target");
+                    hit=true;
+                }
+            }
+            check(hit,"native actor attack");target.destroyWithoutRewards();r.party.refreshVision();
+        }
+
+        static void write(CoopGeneratedRun r,int seat,String path)throws Exception{
+            NaturesPowerSmoke.prepareCrown(r,seat);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];p.upLevel(29);
+            for(Hero a:r.party.heroes()){
+                check(!r.party.canChooseArmorAbility(a,3),"third crown choice closed");
+                com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor old=a.belongings.armor;
+                com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor upgraded=com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor.upgrade(a,old);
+                old.suspendForVault(a);a.belongings.armor=upgraded;upgraded.activate(a);
+                a.armorAbility=new com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpiritHawk();
+                Talent.initArmorTalents(a);upgraded.charge=100;
+            }
+            rank(r,h,Talent.EAGLE_EYE,3);rank(r,h,Talent.GO_FOR_THE_EYES,3);rank(r,h,Talent.SWIFT_SPIRIT,2);rank(r,p,Talent.SWIFT_SPIRIT,1);
+            spawn(r,h);vision(r,h,p);spawn(r,p);
+            check(hawk(h)!=hawk(p)&&hawk(h).eagleEyeRank()==3&&hawk(p).eagleEyeRank()==0,"independent native hawks");
+            near(hawk(h).speed(),3,"owner native speed");near(hawk(p).speed(),2.5f,"peer native speed");
+            for(int n=0;n<4;n++)check(hawk(h).defenseSkill(p)==Char.INFINITE_EVASION,"native dodge budget");
+            check(hawk(h).defenseSkill(p)!=Char.INFINITE_EVASION&&hawk(p).usedDodges()==0,"own dodge budget exhaustion");
+            act(r,p,Kind.TARGET_ARMOR_ABILITY,h.pos,0,false);
+            combat(r,h);command(r,h,h.pos);check(hawk(h).movingToOwner(),"actual follow owner");
+            for(int i=0;i<2;i++)com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(
+                new com.badlogic.gdx.utils.JsonReader().parse(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(r.driver.journal().snapshot(i),true,-1)),i);
+            int id=hawk(h).id(),pid=hawk(p).id();
+            CoopTransitionSmoke.clearThreats(r);
+            com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition exit=CoopTransitionSmoke.stair(r.floor,com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT);
+            CoopTransitionSmoke.place(r,exit);CoopTransitionSmoke.untilHero(r);CoopTransitionSmoke.vote(r,exit);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==2,"native transition");
+            check(hawk(h)!=null&&hawk(p)!=null&&hawk(h).id()==id&&hawk(p).id()==pid,"native hawks migrate");
+            Bundle root=r.checkpoint(),v=new Bundle();
+            for(int i=0;i<2;i++){Hero a=r.party.heroes()[i];v.put("id"+i,hawk(a).id());v.put("life"+i,hawk(a).remainingTime());v.put("time"+i,time(hawk(a)));v.put("dodges"+i,hawk(a).usedDodges());}
+            root.put("hawk_verify",v);try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+            System.out.println("PASS controlled native Spirit Hawk private vision, own attack, time, charge, dodge and transition seat="+seat);
+        }
+
+        static void read(int seat,String path)throws Exception{
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                Bundle root=store.read(),v=root.getBundle("hawk_verify");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    for(int i=0;i<2;i++){
+                        Hero a=r.party.heroes()[i];
+                        check(hawk(a)!=null&&hawk(a).id()==v.getInt("id"+i)&&hawk(a).usedDodges()==v.getInt("dodges"+i),"fresh JVM owner/dodges");
+                        near(hawk(a).remainingTime(),v.getFloat("life"+i),"native duration");near(time(hawk(a)),v.getFloat("time"+i),"exact clock");
+                        r.party.inputs().setConnected(i,true);
+                    }
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    command(r,h,h.pos);int old=hawk(h).id(),other=hawk(p).id();
+                    hawk(h).damage(10000,new Rat(),DamageTag.PHYSICAL);
+                    check(hawk(h)==null&&hawk(p)!=null&&hawk(p).id()==other,"death clears only own binding");
+                    CoopTransitionSmoke.clearThreats(r);armor(h).charge=100;spawn(r,h);
+                    check(hawk(h).id()!=old&&hawk(p).id()==other,"native resummon");
+                    System.out.println("PASS controlled native Spirit Hawk fresh JVM, death, resummon seat="+seat);
+                }
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-hawk-"),"0.3.2fix1",1006);
+            if("read".equals(args[1]))read(seat,args[2]);
+            else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){write(r,seat,args[2]);}
+        }
+    }
+
 }

@@ -50,6 +50,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.He
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.DeathMark;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpectralBlades;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpiritHawk;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.mage.ElementalBlast;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
@@ -238,7 +239,7 @@ public final class CoopParty implements AutoCloseable {
     }
     public static boolean portedArmorAbility(ArmorAbility ability){
         return ability instanceof Endure||ability instanceof Shockwave||ability instanceof HeroicLeap||ability instanceof SmokeBomb||ability instanceof DeathMark||ability instanceof ElementalBlast||ability instanceof SpectralBlades||ability instanceof Feint
-                ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower
+                ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower||ability instanceof SpiritHawk
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify||ability instanceof HolyPrayer||ability instanceof ReasonDose||ability instanceof ConcentratedPotion
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword
@@ -267,7 +268,8 @@ public final class CoopParty implements AutoCloseable {
                      &&h.belongings.armor.isPermanentlyBound()&&ownerOf(h.belongings.armor)==h
                     :CoopEquipment.armor(h.belongings.armor)))return false;
         ArmorAbility[] choices=h.heroClass.armorAbilities();
-        return index>0&&index<=choices.length&&portedArmorAbility(choices[index-1]);
+        return index>0&&index<=choices.length&&portedArmorAbility(choices[index-1])
+                &&!(choices[index-1] instanceof SpiritHawk);
     }
     public boolean canTransferClassArmor(Hero h,Item source){
         return crownUnlocked&&canTrade(h)&&!hasPendingRead(h)&&Dungeon.branch==0&&h.paralysed<=0
@@ -282,6 +284,7 @@ public final class CoopParty implements AutoCloseable {
         ClassArmor armor=(ClassArmor)h.belongings.armor;
         return armor.charge>=h.armorAbility.chargeUse(h)
                 &&(!(h.armorAbility instanceof ElementalBlast)||ElementalBlast.hasCoopStaff(h))
+                &&(!(h.armorAbility instanceof SpiritHawk)||SpiritHawk.canUseForCoop(h))
                 &&(!(h.armorAbility instanceof HeroicLeap)&&!(h.armorAbility instanceof Feint)||!h.rooted)
                 &&(!(h.armorAbility instanceof ReasonDose)||h.buff(Reason.class)!=null)
                 &&(!(h.armorAbility instanceof ConcentratedPotion)||ConcentratedPotion.hasCoopGun(h))
@@ -297,6 +300,7 @@ public final class CoopParty implements AutoCloseable {
      }
      public boolean armorTargeting(Hero h){
          if(h.armorAbility instanceof SmokeBomb)return true;
+         if(h.armorAbility instanceof SpiritHawk)return SpiritHawk.hasCoopHawk(h);
          if(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy)
              return com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.hasCoopDecoys(h);
          return h.armorAbility!=null&&h.armorAbility.useTargeting();
@@ -625,6 +629,7 @@ public final class CoopParty implements AutoCloseable {
             Feint.validateRestored(other,primary,companion,other==floor);
             DeathMark.validateRestored(other,primary,companion);
         }
+        SpiritHawk.validateRestored(visited.values(),primary,companion);
         validateEndgame();
         Bundle b=new Bundle();b.put("generation",floorGeneration);b.put("inputs",inputs.checkpoint());
         b.put("mastery_unlocked",masteryUnlocked);
@@ -690,6 +695,7 @@ public final class CoopParty implements AutoCloseable {
             Feint.validateRestored(other,primary,companion,other==floor);
             DeathMark.validateRestored(other,primary,companion);
         }
+        SpiritHawk.validateRestored(visited.values(),primary,companion);
         CoopParty p=new CoopParty(floor,primary,companion);
         String[] states=b.getStringArray("life");float[] guard=b.getFloatArray("guard");int[] view=b.getIntArray("view");
         long generation=b.getLong("generation");
@@ -939,9 +945,10 @@ public final class CoopParty implements AutoCloseable {
 
     private final ArrayList<com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.Drone> migratingDrones=new ArrayList<>();
     private final ArrayList<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.Decoyman> migratingDecoys=new ArrayList<>();
+    private final ArrayList<SpiritHawk.HawkAlly> migratingHawks=new ArrayList<>();
     private Level droneDepartureFloor;
     private void takeDronesForTransition(){
-        if(!migratingDrones.isEmpty()||!migratingDecoys.isEmpty())throw new IllegalStateException("Incomplete owned ally transition");
+        if(!migratingDrones.isEmpty()||!migratingDecoys.isEmpty()||!migratingHawks.isEmpty())throw new IllegalStateException("Incomplete owned ally transition");
         droneDepartureFloor=floor;
         for(Hero owner:heroes())if(life[slotOf(owner)]!=Life.LOST)
             for(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.Drone drone:
@@ -956,6 +963,10 @@ public final class CoopParty implements AutoCloseable {
                 decoy.clearDefensingPos();
                 floor.mobs.remove(decoy);migratingDecoys.add(decoy);
             }
+        for(Hero owner:heroes())if(life[slotOf(owner)]!=Life.LOST){
+            SpiritHawk.HawkAlly hawk=SpiritHawk.coopHawk(owner);
+            if(hawk!=null){hawk.clearDefensingPos();floor.mobs.remove(hawk);migratingHawks.add(hawk);}
+        }
     }
     private void restoreDronesAfterTransition(){
         for(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.Drone drone:migratingDrones){
@@ -981,7 +992,15 @@ public final class CoopParty implements AutoCloseable {
             decoy.pos=cell;decoy.clearEnemy();decoy.state=decoy.WANDERING;decoy.fieldOfView=new boolean[floor.length()];
             floor.mobs.add(decoy);Actor.add(decoy);
         }
-        migratingDecoys.clear();migratingDrones.clear();droneDepartureFloor=null;
+        for(SpiritHawk.HawkAlly hawk:migratingHawks){
+            Hero owner=(Hero)hawk.summonOwner();
+            if(owner==null)throw new IllegalStateException("Missing native hawk owner");
+            int cell=droneArrivalCell(owner.pos);
+            if(cell<0){droneDepartureFloor.mobs.add(hawk);continue;}
+            hawk.pos=cell;hawk.clearEnemy();hawk.state=hawk.WANDERING;hawk.fieldOfView=new boolean[floor.length()];
+            floor.mobs.add(hawk);Actor.add(hawk);
+        }
+        migratingHawks.clear();migratingDecoys.clear();migratingDrones.clear();droneDepartureFloor=null;
     }
     private int droneArrivalCell(int origin){
         java.util.ArrayDeque<Integer> queue=new java.util.ArrayDeque<>();
@@ -1542,6 +1561,7 @@ public final class CoopParty implements AutoCloseable {
             case EVASIVE_ARMOR: case PROJECTILE_MOMENTUM: case SPEEDY_STEALTH:
             case FREERUNNER_AFTERIMAGE: case MOMENTUM_RESERVE: case WARMUP_PREPARATION:
             case GROWING_POWER: case WILD_MOMENTUM: case NATURES_WRATH:
+            case EAGLE_EYE: case GO_FOR_THE_EYES: case SWIFT_SPIRIT:
             case FAN_OF_BLADES: case PROJECTING_BLADES: case SPIRIT_BLADES:
             case SUSTAINED_RETRIBUTION: case SHRUG_IT_OFF: case EVEN_THE_ODDS: case HEROIC_ENERGY:
             case BLAST_RADIUS: case ELEMENTAL_POWER: case REACTIVE_BARRIER:
@@ -1568,6 +1588,8 @@ public final class CoopParty implements AutoCloseable {
                     &&(h.heroClass!=HeroClass.MAGE||h.subClass!=HeroSubClass.BATTLEMAGE)
                 ||(talent==Talent.FAN_OF_BLADES||talent==Talent.PROJECTING_BLADES||talent==Talent.SPIRIT_BLADES)
                     &&(h.heroClass!=HeroClass.HUNTRESS||!(h.armorAbility instanceof SpectralBlades))
+                ||(talent==Talent.EAGLE_EYE||talent==Talent.GO_FOR_THE_EYES||talent==Talent.SWIFT_SPIRIT)
+                    &&!(h.armorAbility instanceof SpiritHawk)
                 ||(talent==Talent.GROWING_POWER||talent==Talent.WILD_MOMENTUM||talent==Talent.NATURES_WRATH)
                     &&!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower)
                 ||(talent==Talent.ELEMENT_CURSE||talent==Talent.AFFLICTED_ILLNESS||talent==Talent.SPREAD_PAIN)
@@ -1754,6 +1776,7 @@ public final class CoopParty implements AutoCloseable {
                 ||h.armorAbility instanceof SmokeBomb&&SmokeBomb.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof DeathMark&&DeathMark.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof SpectralBlades&&SpectralBlades.canAimForCoop(h,cell)
+                ||h.armorAbility instanceof SpiritHawk&&SpiritHawk.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof Feint&&Feint.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify
                 &&com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.canAimForCoop(h,cell)
@@ -1929,6 +1952,7 @@ public final class CoopParty implements AutoCloseable {
             if(h.armorAbility instanceof SmokeBomb)return ((SmokeBomb)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof DeathMark)return ((DeathMark)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof SpectralBlades)return ((SpectralBlades)h.armorAbility).useForCoop(armor,h,cell);
+            if(h.armorAbility instanceof SpiritHawk)return ((SpiritHawk)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof Feint)return ((Feint)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract)
                 return ((com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract)h.armorAbility).useForCoop(armor,h,cell);
@@ -1950,6 +1974,7 @@ public final class CoopParty implements AutoCloseable {
             ClassArmor armor=(ClassArmor)h.belongings.armor;
             if(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower)return ((com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower)h.armorAbility).useForCoop(armor,h);
             if(h.armorAbility instanceof Endure)return ((Endure)h.armorAbility).useForCoop(armor,h);
+            if(h.armorAbility instanceof SpiritHawk)return ((SpiritHawk)h.armorAbility).useForCoop(armor,h,-1);
             if(h.armorAbility instanceof ElementalBlast)return ((ElementalBlast)h.armorAbility).useForCoop(armor,h);
             if(h.armorAbility instanceof HolyPrayer)return ((HolyPrayer)h.armorAbility).useForCoop(armor,h);
             if(h.armorAbility instanceof ReasonDose)return ((ReasonDose)h.armorAbility).useForCoop(armor,h);
