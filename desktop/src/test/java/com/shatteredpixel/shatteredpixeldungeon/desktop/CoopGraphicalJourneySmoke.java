@@ -38,7 +38,7 @@ public final class CoopGraphicalJourneySmoke {
     static class Routes {
         final int w,h,src;
         final int[] terrain,distance,first;
-        final boolean[] occupied,unsafe;
+        final boolean[] occupied,unsafe,aquaticRisk;
         final int[] hazardMask;
         Routes(JsonValue f,int slot,Set<Long> reject,boolean ignorePartner){
             this(f,slot,reject,ignorePartner,false);
@@ -56,7 +56,7 @@ public final class CoopGraphicalJourneySmoke {
             w=f.getInt("width");h=f.getInt("height");src=hero(f,slot).getInt("cell");
             terrain=f.get("terrain").asIntArray();distance=new int[terrain.length];first=new int[terrain.length];
             Arrays.fill(distance,-1);Arrays.fill(first,-1);
-            occupied=new boolean[terrain.length];unsafe=new boolean[terrain.length];hazardMask=new int[terrain.length];
+            occupied=new boolean[terrain.length];unsafe=new boolean[terrain.length];aquaticRisk=new boolean[terrain.length];hazardMask=new int[terrain.length];
             for(JsonValue e:f.get("entities")){
                 int at=e.getInt("cell");
                 if(at!=src&&at>=0&&at<terrain.length&&!"LOST".equals(e.getString("life",""))
@@ -67,12 +67,26 @@ public final class CoopGraphicalJourneySmoke {
                 int c=hazards.getInt(i),mask=hazards.getInt(i+1);
                 hazardMask[c]=mask;unsafe[c]=mask!=0;
             }
+            // A visible native piranha can move through its water pool and
+            // attack adjacent land. Avoid voluntary close-water routes; this
+            // is solely the test player's disclosed-map decision, not an
+            // authority movement restriction or a change to damage.
+            for(JsonValue e:f.get("entities"))if(e.getBoolean("hostile",false)
+                    &&"Piranha".equals(e.getString("type",""))&&e.getInt("hp")>0&&visible(f,e.getInt("cell"))){
+                int at=e.getInt("cell");
+                for(int dy=-2;dy<=2;dy++)for(int dx=-2;dx<=2;dx++){
+                    int x=at%w+dx,y=at/w+dy;
+                    if(x<=0||x>=w-1||y<=0||y>=h-1)continue;
+                    int c=x+y*w,d=Math.max(Math.abs(dx),Math.abs(dy));
+                    if(d<=1||terrain[c]==Terrain.WATER)unsafe[c]=aquaticRisk[c]=true;
+                }
+            }
             ArrayDeque<Integer> q=new ArrayDeque<>();q.add(src);distance[src]=0;first[src]=src;
             while(!q.isEmpty()){
                 int p=q.remove();
                 for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
                     int x=p%w+dx,y=p/w+dy,c=x+y*w;
-                    if(x<=0||x>=w-1||y<=0||y>=h-1||distance[c]>=0||occupied[c]||(unsafe[c]&&!(allowConfusion&&hazardMask[c]==2097152))
+                    if(x<=0||x>=w-1||y<=0||y>=h-1||distance[c]>=0||occupied[c]||aquaticRisk[c]||(unsafe[c]&&!(allowConfusion&&hazardMask[c]==2097152))
                             ||!(passable(terrain[c])||(allowTrap&&terrain[c]==Terrain.TRAP))
                             ||reject.contains(edge(p,c)))continue;
                     // No unknown cells. Ordinary route search excludes active
@@ -182,6 +196,8 @@ public final class CoopGraphicalJourneySmoke {
         for(JsonValue e:f.get("entities"))if(e.getBoolean("hostile")&&e.getInt("hp")>0&&visible(f,e.getInt("cell"))){
             int d=dist(at,e.getInt("cell"),w);
             if(adjacent&&d!=1)continue;
+            // Original piranhas stay in water. Do not chase an optional fish room.
+            if("Piranha".equals(e.getString("type",""))&&d>1)continue;
             int s=d*200+e.getInt("hp");
             if(s<score){score=s;best=e;}
         }
@@ -803,6 +819,7 @@ public final class CoopGraphicalJourneySmoke {
                     if(!life.equals(lastLife)){
                         System.out.println("seat "+slot+" D"+f.getInt("depth")+" life="+life+" A="+hero(f,0).getInt("hp")+" hunger="+hero(f,0).getInt("hunger")+" buffs="+hero(f,0).get("buffs")
                             +" B="+hero(f,1).getInt("hp")+" hunger="+hero(f,1).getInt("hunger")+" buffs="+hero(f,1).get("buffs")+" recent="+lastAttempt+" personal food="+food(f)+" "+diagnostic(s,f));
+                        if(life.contains("DOWNED"))for(String trace:recentFrames)System.out.println("DOWNING FRAME "+trace);
                         lastLife=life;
                     }
                     check(f.getInt("slot")==slot&&!f.getBoolean("partyFailed"),"authenticated live party (native life "+life+")");

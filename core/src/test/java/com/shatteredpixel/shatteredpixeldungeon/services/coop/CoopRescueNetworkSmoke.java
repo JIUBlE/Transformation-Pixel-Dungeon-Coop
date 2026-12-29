@@ -70,7 +70,8 @@ public final class CoopRescueNetworkSmoke {
                 float before=alive.f().getFloat("time");
                 long rejected=alive.client.submit(Kind.RESCUE,downId,0);
                 check(rejected>=0,"forged rescue request sent");
-                await(()->alive.ack(rejected,false),a,b);
+                // Input admission succeeds; native action validation is a separate rejection packet.
+                await(()->alive.ack(rejected,true)&&alive.rejected(rejected),a,b);
                 check("NO_KNOWN_HEALING".equals(alive.f().getString("rescueEligibility"))&&alive.f().getFloat("time")==before,"invalid rescue does not start or consume time");
             }
             long bad=down.client.submit(Kind.WAIT,-1,0);
