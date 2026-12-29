@@ -29,6 +29,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Beam;
@@ -166,18 +168,18 @@ public class Necromancer extends Mob {
 	}
 	
 	public void onZapComplete(){
-		if (mySkeleton == null || mySkeleton.sprite == null || !mySkeleton.isAlive()){
+		if (mySkeleton == null || (CoopParty.active()==null&&mySkeleton.sprite == null) || !mySkeleton.isAlive()){
 			return;
 		}
 		
 		//heal skeleton first
 		if (mySkeleton.HP < mySkeleton.HT){
 
-			if (sprite.visible || mySkeleton.sprite.visible) {
+			if (CoopParty.active()==null&&(sprite.visible || mySkeleton.sprite.visible)) {
 				sprite.parent.add(new Beam.HealthRay(sprite.center(), mySkeleton.sprite.center()));
 			}
 
-			if (mySkeleton.sprite.visible) {
+			if (mySkeleton.sprite!=null&&mySkeleton.sprite.visible) {
                 mySkeleton.heal(mySkeleton.HT/5);
 			}else{
                 mySkeleton.heal(mySkeleton.HT/5,false);
@@ -186,22 +188,32 @@ public class Necromancer extends Mob {
 		//otherwise give it adrenaline
 		} else if (mySkeleton.buff(Adrenaline.class) == null) {
 
-			if (sprite.visible || mySkeleton.sprite.visible) {
+			if (CoopParty.active()==null&&(sprite.visible || mySkeleton.sprite.visible)) {
 				sprite.parent.add(new Beam.HealthRay(sprite.center(), mySkeleton.sprite.center()));
 			}
 			
 			Buff.affect(mySkeleton, Adrenaline.class, 3f);
 		}
 		
-		next();
-	}
+        if(CoopParty.active()==null)next();
+    }
 
-	public void summonMinion(){
+    /** Only the native pending target is disclosed, never an enemy's hidden position. */
+    public int coopSummoningCell(){return isAlive()&&summoning?summoningPos:-1;}
+
+    protected boolean invalidCoopSummon(){
+        if(CoopParty.active()==null)return false;
+        if(Dungeon.level.insideMap(summoningPos)&&!Dungeon.level.solid[summoningPos]&&!Dungeon.level.pit[summoningPos])return false;
+        summoning=false;spend(TICK);return true;
+    }
+
+    public void summonMinion(){
+        if(invalidCoopSummon())return;
 		if (Actor.findChar(summoningPos) != null) {
 
 			int pushPos = pos;
 			for (int c : PathFinder.NEIGHBOURS8) {
-				if (Actor.findChar(summoningPos + c) == null
+				if ((CoopParty.active()==null||Dungeon.level.insideMap(summoningPos+c)&&!Dungeon.level.pit[summoningPos+c]) && Actor.findChar(summoningPos + c) == null
 						&& Dungeon.level.passable[summoningPos + c]
 						&& (Dungeon.level.openSpace[summoningPos + c] || !hasProp(Actor.findChar(summoningPos), Property.LARGE))
 						&& Dungeon.level.trueDistance(pos, summoningPos + c) > Dungeon.level.trueDistance(pos, pushPos)) {
@@ -217,10 +229,11 @@ public class Necromancer extends Mob {
 					summoningPos = pushPos;
 				} else {
 					Char ch = Actor.findChar(summoningPos);
-					Actor.add(new Pushing(ch, ch.pos, pushPos));
+					if(CoopParty.active()==null)Actor.add(new Pushing(ch,ch.pos,pushPos));
 
 					ch.pos = pushPos;
 					Dungeon.level.occupyCell(ch);
+                    if(CoopParty.active()!=null)CoopParty.active().refreshVision();
 				}
 
 			} else {
@@ -228,8 +241,8 @@ public class Necromancer extends Mob {
 				//attempt to damage the blocker in addition to waiting
 				Char blocker = Actor.findChar(summoningPos);
 				if (blocker.alignment != alignment){
-					blocker.damage( templateDamageRoll(2, 10), new SummoningBlockDamage() , DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
-					if (blocker == Dungeon.hero && !blocker.isAlive()){
+					blocker.damage( templateDamageRoll(2, 10), new SummoningBlockDamage(CoopParty.active()==null?null:this) , DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
+					if (CoopParty.active()==null&&blocker == Dungeon.hero && !blocker.isAlive()){
 						Badges.validateDeathFromEnemyMagic();
 						Dungeon.fail(this);
 						GLog.n( Messages.capitalize(Messages.get(Char.class, "kill", name())) );
@@ -248,9 +261,10 @@ public class Necromancer extends Mob {
         mySkeleton.updateSpriteState();
 		mySkeleton.pos = summoningPos;
 		WarOwned.inherit(mySkeleton, this);
-		GameScene.add( mySkeleton );
-		Dungeon.level.occupyCell( mySkeleton );
-		((NecromancerSprite)sprite).finishSummoning();
+        if(CoopParty.active()==null)GameScene.add(mySkeleton);
+        else {Dungeon.level.mobs.add(mySkeleton);Actor.addDelayed(mySkeleton,0);}
+        Dungeon.level.occupyCell(mySkeleton);
+        if(sprite instanceof NecromancerSprite)((NecromancerSprite)sprite).finishSummoning();
 
 		for (Buff b : buffs()){
 			if (b.revivePersists) {
@@ -259,7 +273,12 @@ public class Necromancer extends Mob {
 		}
 	}
 
-	public static class SummoningBlockDamage{}
+	public static class SummoningBlockDamage implements Char.DeathAttribution{
+        private final Char summoner;
+        public SummoningBlockDamage(){this(null);}
+        public SummoningBlockDamage(Char summoner){this.summoner=summoner;}
+        @Override public Char responsibleChar(Char victim){return summoner;}
+    }
 	
 	private class Hunting extends Mob.Hunting{
 		
@@ -315,11 +334,12 @@ public class Necromancer extends Mob {
 				if (summoningPos != -1){
 					
 					summoning = true;
-					sprite.zap( summoningPos );
+					if(sprite!=null)sprite.zap(summoningPos);
 
-					if (Dungeon.level.heroFOV[pos] || Dungeon.level.heroFOV[summoningPos]){
-						Dungeon.hero.interrupt();
-					}
+                    if(CoopParty.active()==null){
+                        if(Dungeon.level.heroFOV[pos]||Dungeon.level.heroFOV[summoningPos])Dungeon.hero.interrupt();
+                    }else for(Hero h:CoopParty.active().heroes())
+                        if(h.isAlive()&&(h.fieldOfView[pos]||h.fieldOfView[summoningPos]))h.interrupt();
 					
 					spend( firstSummon ? TICK : 2*TICK );
 				} else {
@@ -351,7 +371,8 @@ public class Necromancer extends Mob {
 						
 						if (telePos != -1){
 							
-							ScrollOfTeleportation.appear(mySkeleton, telePos);
+							if(CoopParty.active()==null)ScrollOfTeleportation.appear(mySkeleton,telePos);
+                            else {mySkeleton.move(telePos,false);CoopParty.active().refreshVision();}
 							mySkeleton.teleportSpend();
 							
 							if (sprite != null && sprite.visible){

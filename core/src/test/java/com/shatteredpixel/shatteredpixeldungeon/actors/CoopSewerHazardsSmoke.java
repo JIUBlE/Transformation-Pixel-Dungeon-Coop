@@ -22,6 +22,8 @@ import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHeadlessRuntim
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopGeneratedRun;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore;
+import java.nio.file.Path;
 import com.badlogic.gdx.utils.JsonReader;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -178,12 +180,27 @@ public final class CoopSewerHazardsSmoke {
     }
     public static void main(String[] args)throws Exception{
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-coop-sewer-hazard-"),"0.3.2fix1",1006);
+        if(args[0].equals("summon-read")){
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                Necromancer caster=null;
+                for(Mob m:r.floor.mobs)if(m instanceof Necromancer&&((Necromancer)m).coopSummoningCell()>=0){caster=(Necromancer)m;break;}
+                check(caster!=null&&Dungeon.depth==7,"pending D7 necromancer restored");
+                check(mask(r,1,caster.coopSummoningCell(),16777216),"restored native pending summon warning");
+                PrisonActors.completeSummon(r,caster,args[1]);
+                System.out.println("PASS cross-JVM native "+args[1]+" warning, spawn, owner and death");
+            }return;
+        }
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+            if(args[0].equals("summon-write")){
+                PrisonActors.travel(r);PrisonActors.fixture(r,args[1],Paths.get(args[2]));return;
+            }
             if(args[0].equals("burning")||args[0].equals("gripping")||args[0].equals("geyser")) {
                 PrisonActors.travel(r);
             }
-            if(args[0].equals("guard")||args[0].equals("dm100")||args[0].equals("skeleton")||args[0].equals("thief")||args[0].equals("thief-pot")){
-                PrisonActors.travel(r);PrisonActors.fixture(r,args[0]);
+            if(args[0].equals("guard")||args[0].equals("dm100")||args[0].equals("skeleton")||args[0].equals("thief")||args[0].equals("thief-pot")||args[0].equals("necromancer")||args[0].equals("spectral")){
+                PrisonActors.travel(r);PrisonActors.fixture(r,args[0],null);
             }else scenario(r,args[0]);
         }
     }
@@ -198,7 +215,22 @@ public final class CoopSewerHazardsSmoke {
             check(Dungeon.depth==7&&r.floor instanceof PrisonLevel,"generated prison");
             CoopTransitionSmoke.clearThreats(r);
         }
-        static void fixture(CoopGeneratedRun r,String kind){
+        static void completeSummon(CoopGeneratedRun r,Necromancer caster,String kind){
+            Level l=r.floor;Hero b=r.party.heroes()[1];
+            Mob minion=null;
+            for(int i=0;i<400&&minion==null;i++){
+                CoopSewerBossSmoke.tick(r);
+                for(Mob m:l.mobs)if(m!=caster&&(kind.equals("spectral")?m instanceof Wraith:m instanceof Necromancer.NecroSkeleton))minion=m;
+            }
+            check(minion!=null&&Actor.findById(minion.id())==minion&&Actor.findChar(minion.pos)==minion,"native minion registered in world");
+            if(kind.equals("necromancer")){
+                for(int i=0;i<150&&minion.buff(Adrenaline.class)==null;i++)CoopSewerBossSmoke.tick(r);
+                check(minion.HP==minion.HT||minion.buff(Adrenaline.class)!=null,"native heal or adrenaline resolved without sprite callback");
+            }
+            damageBoss(r,caster,b,10000);
+            check(!caster.isAlive()&&!minion.isAlive()&&Actor.findById(minion.id())==null,"native caster death releases its actual summoned actor");
+        }
+        static void fixture(CoopGeneratedRun r,String kind,Path save)throws Exception{
             Hero a=r.party.heroes()[0],b=r.party.heroes()[1];Level l=r.floor;
             // Native item-info strength estimate must not reveal an unidentified +3.
             com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor unknown=new com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor();
@@ -214,7 +246,8 @@ public final class CoopSewerHazardsSmoke {
             check(r.driver.journal().snapshot(0).inventory.stream().noneMatch(i->i.handle==estimateHandle),"other recipient never gets private item handle");
             unknown.detachAll(b.belongings.backpack);
             boolean theft=kind.startsWith("thief");
-            Mob enemy=theft?new Thief():kind.equals("guard")?new Guard():kind.equals("dm100")?new DM100():new Skeleton();
+            boolean summon=kind.equals("necromancer")||kind.equals("spectral");
+            Mob enemy=theft?new Thief():kind.equals("necromancer")?new Necromancer():kind.equals("spectral")?new SpectralNecromancer():kind.equals("guard")?new Guard():kind.equals("dm100")?new DM100():new Skeleton();
             int pos=-1,victim=-1;
             int range=theft||kind.equals("skeleton")?1:3;
             for(int c=0;c<l.length()&&pos<0;c++){
@@ -239,7 +272,24 @@ public final class CoopSewerHazardsSmoke {
             enemy.pos=pos;enemy.state=enemy.HUNTING;l.mobs.add(enemy);Actor.addDelayed(enemy,0);
             enemy.beckon(b.pos);r.party.refreshVision();
             int hp=b.HP,partner=a.HP;long taken=r.party.combatStats().run(1).taken,spend=a.actionSpendCount();
-            if(theft){
+            if(summon){
+                Necromancer caster=(Necromancer)enemy;int warning=-1;
+                for(int i=0;i<400;i++){
+                    warning=caster.coopSummoningCell();
+                    if(warning>=0)break;
+                    CoopSewerBossSmoke.tick(r);
+                }
+                check(warning>=0&&l.distance(warning,b.pos)<=1,"native summoning target near actual secondary");
+                check(mask(r,1,warning,16777216)&&!mask(r,0,warning,16777216),"native pending summon warning per recipient");
+                CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(1),true,r.party.inputs().lastSequence(1))),1);
+                if(save!=null){
+                    Files.createDirectories(save);
+                    try(CoopRoomStore store=new CoopRoomStore(save)){store.write(r.checkpoint());}
+                    System.out.println("PASS saved D7 "+kind+" pending native summoning");
+                    return;
+                }
+                completeSummon(r,caster,kind);
+            } else if(theft){
                 Thief thief=(Thief)enemy;
                 for(int i=0;i<300&&thief.item==null;i++)CoopSewerBossSmoke.tick(r);
                 Item carried=thief.item;

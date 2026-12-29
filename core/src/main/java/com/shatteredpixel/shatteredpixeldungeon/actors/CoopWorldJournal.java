@@ -400,6 +400,10 @@ public final class CoopWorldJournal {
             for(int cell=0;cell<masks.length;cell++)if(fov[cell]&&com.watabou.utils.PathFinder.distance[cell]<Integer.MAX_VALUE)masks[cell]|=1024;
         }
         for(Mob mob:level.mobs){
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Necromancer){
+                int cell=((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Necromancer)mob).coopSummoningCell();
+                if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=16777216;
+            }
             if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Goo)
                 for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Goo)mob).coopWarningCells())
                     if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=4194304;

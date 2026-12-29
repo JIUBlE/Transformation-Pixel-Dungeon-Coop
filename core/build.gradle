@@ -751,14 +751,23 @@ tasks.register('runCoopPrisonSmoke') {
     group='verification'
     dependsOn testClasses
     doLast {
-        ['burning','gripping','geyser','guard','dm100','skeleton','thief','thief-pot'].each { mode ->
+        def run={List arguments ->
             javaexec {
                 classpath=sourceSets.test.runtimeClasspath
                 mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopSewerHazardsSmoke'
                 workingDir=rootProject.projectDir
-                args mode
+                args arguments
                 systemProperty 'file.encoding','UTF-8'
             }
         }
+        ['burning','gripping','geyser','guard','dm100','skeleton','thief','thief-pot','necromancer','spectral'].each { mode -> run([mode]) }
+        def rooms=java.nio.file.Files.createTempDirectory('tpd-coop-necromancer-').toFile()
+        try {
+            ['necromancer','spectral'].each { mode ->
+                def room=new File(rooms,mode).absolutePath
+                run(['summon-write',mode,room])
+                run(['summon-read',mode,room])
+            }
+        } finally { rooms.deleteDir() }
     }
 }

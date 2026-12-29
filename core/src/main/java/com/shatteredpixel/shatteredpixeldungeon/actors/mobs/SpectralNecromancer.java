@@ -29,6 +29,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Pushing;
@@ -67,7 +69,8 @@ public class SpectralNecromancer extends Necromancer {
 		if(hero!=null && hero.hasTalent(Talent.FAST_BREAK)){
 			mlvl+=hero.pointsInTalent(Talent.FAST_BREAK)+1;
 		}
-		if (Dungeon.hero.lvl > mlvl + 2) return;
+		if(CoopParty.active()==null){if(Dungeon.hero.lvl>mlvl+2)return;}
+        else {boolean eligible=false;for(Hero h:CoopParty.active().heroes())if(h.isAlive()&&h.lvl<=maxLvl+2+h.pointsInTalent(Talent.FAST_BREAK))eligible=true;if(!eligible)return;}
 
 		super.rollToDropLoot();
 
@@ -75,7 +78,7 @@ public class SpectralNecromancer extends Necromancer {
 		do {
 			ofs = PathFinder.NEIGHBOURS8[Random.Int(8)];
 		} while (Dungeon.level.solid[pos + ofs] && !Dungeon.level.passable[pos + ofs]);
-		Dungeon.level.drop( new ScrollOfRemoveCurse(), pos + ofs ).sprite.drop( pos );
+		Dungeon.level.dropAndAnimate(new ScrollOfRemoveCurse(),pos+ofs,pos);
 	}
 
 	@Override
@@ -111,19 +114,20 @@ public class SpectralNecromancer extends Necromancer {
 
 	@Override
 	public void summonMinion() {
+        if(invalidCoopSummon())return;
 		if (Actor.findChar(summoningPos) != null) {
 
 			//cancel if character cannot be moved
 			if (Char.hasProp(Actor.findChar(summoningPos), Property.IMMOVABLE)){
 				summoning = false;
-				((SpectralNecromancerSprite)sprite).finishSummoning();
+				if(sprite instanceof SpectralNecromancerSprite)((SpectralNecromancerSprite)sprite).finishSummoning();
 				spend(TICK);
 				return;
 			}
 
 			int pushPos = pos;
 			for (int c : PathFinder.NEIGHBOURS8) {
-				if (Actor.findChar(summoningPos + c) == null
+				if ((CoopParty.active()==null||Dungeon.level.insideMap(summoningPos+c)&&!Dungeon.level.pit[summoningPos+c])&&Actor.findChar(summoningPos + c) == null
 						&& Dungeon.level.passable[summoningPos + c]
 						&& (Dungeon.level.openSpace[summoningPos + c] || !hasProp(Actor.findChar(summoningPos), Property.LARGE))
 						&& Dungeon.level.trueDistance(pos, summoningPos + c) > Dungeon.level.trueDistance(pos, pushPos)) {
@@ -134,17 +138,18 @@ public class SpectralNecromancer extends Necromancer {
 			//push enemy, or wait a turn if there is no valid pushing position
 			if (pushPos != pos) {
 				Char ch = Actor.findChar(summoningPos);
-				Actor.add( new Pushing( ch, ch.pos, pushPos ) );
+				if(CoopParty.active()==null)Actor.add(new Pushing(ch,ch.pos,pushPos));
 
 				ch.pos = pushPos;
-				Dungeon.level.occupyCell(ch );
+				Dungeon.level.occupyCell(ch);
+                if(CoopParty.active()!=null)CoopParty.active().refreshVision();
 
 			} else {
 
 				Char blocker = Actor.findChar(summoningPos);
 				if (blocker.alignment != alignment){
-					blocker.damage( templateDamageRoll(2, 10), new SummoningBlockDamage() , DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
-					if (blocker == Dungeon.hero && !blocker.isAlive()){
+					blocker.damage( templateDamageRoll(2, 10), new SummoningBlockDamage(CoopParty.active()==null?null:this) , DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
+					if (CoopParty.active()==null&&blocker == Dungeon.hero && !blocker.isAlive()){
 						Badges.validateDeathFromEnemyMagic();
 						Dungeon.fail(this);
 						GLog.n( Messages.capitalize(Messages.get(Char.class, "kill", name())) );
@@ -164,8 +169,8 @@ public class SpectralNecromancer extends Necromancer {
 			return;
 		}
 		wraith.adjustStats(4);
-		Dungeon.level.occupyCell( wraith );
-		((SpectralNecromancerSprite)sprite).finishSummoning();
+		if(CoopParty.active()==null)Dungeon.level.occupyCell(wraith);
+		if(sprite instanceof SpectralNecromancerSprite)((SpectralNecromancerSprite)sprite).finishSummoning();
 
 		for (Buff b : buffs()){
 			if (b.revivePersists) {
