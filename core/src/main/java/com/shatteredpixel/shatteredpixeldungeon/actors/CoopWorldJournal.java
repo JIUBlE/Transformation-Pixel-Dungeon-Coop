@@ -246,6 +246,7 @@ public final class CoopWorldJournal {
 
     public static final class Frame {
         public final String stream, tilesTexture, waterTexture;
+        public final CoopParty.RescueEligibility rescueEligibility;
         public final int selfStrength,selfExp,selfMaxExp;
         public final long revision, inputEpoch, floorGeneration;
         public final int firstTransitionVote, secondTransitionVote;
@@ -304,6 +305,7 @@ public final class CoopWorldJournal {
             this.entities = Collections.unmodifiableList(new ArrayList<>(entities));
             visibleHeaps = Collections.unmodifiableList(new ArrayList<>(heaps));
             Hero owner = party.heroes()[slot];
+            rescueEligibility=party.rescueEligibility(owner,party.heroes()[1-slot]);
             selfStrength=owner.STR();selfExp=owner.exp;selfMaxExp=owner.maxExp();
             ArrayList<InventoryItem> inv = new ArrayList<>();
             for (Item item : owner.belongings) inv.add(new InventoryItem(item, owner,party,slot));

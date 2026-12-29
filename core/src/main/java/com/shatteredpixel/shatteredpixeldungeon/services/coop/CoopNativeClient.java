@@ -93,6 +93,9 @@ public final class CoopNativeClient implements AutoCloseable {
                 ||p.getLong("revision")<0||p.getLong("inputEpoch")<0||p.getLong("floorGeneration")<0
                 ||p.getLong("lastSequence")<-1||p.getString("stream").length()>64)
             throw new IllegalArgumentException("frame header");
+        JsonValue eligibility=p.get("rescueEligibility");
+        if(eligibility==null||!eligibility.isString())throw new IllegalArgumentException("rescue eligibility");
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.RescueEligibility.valueOf(eligibility.asString());
         int w=p.getInt("width"),h=p.getInt("height");
         if(w<=0||h<=0||(long)w*h>65536||p.get("terrain").size!=w*h)throw new IllegalArgumentException("map shape");
         for(String field:new String[]{"personalFov","teamFov","renderFov"}){

@@ -25,7 +25,7 @@ public final class CoopRescueNetworkSmoke {
     }
     public static void main(String[] args)throws Exception {
         int downSlot=Integer.parseInt(args[0]),survivor=1-downSlot;
-        boolean rescue=args[1].equals("rescue");
+        boolean rescue=args[1].equals("rescue"),noPotion=args[1].equals("no-potion");
         String token0=CoopNativeServer.newToken(),token1=CoopNativeServer.newToken();
         CoopNativeServer server=new CoopNativeServer(0,token0,token1);
         AtomicReference<Throwable> failure=new AtomicReference<>();
@@ -42,8 +42,10 @@ public final class CoopRescueNetworkSmoke {
                                 &&run.floor.passable[i]&&!run.floor.pit[i]&&run.floor.traps.get(i)==null&&Actor.findChar(i)==null){c=i;break;}
                         check(c>=0,"adjacent generated rescue cell");alive.pos=c;
                     }
-                    PotionOfHealing potion=new PotionOfHealing();potion.identify(false);
-                    check(potion.collect(alive.belongings.backpack),"owned real healing potion");
+                    if(!noPotion){
+                        PotionOfHealing potion=new PotionOfHealing();potion.identify(false);
+                        check(potion.collect(alive.belongings.backpack),"owned real healing potion");
+                    }
                     run.party.refreshVision();
                     Actor.addDelayed(new Actor(){
                         {actPriority=VFX_PRIO;}
@@ -61,7 +63,16 @@ public final class CoopRescueNetworkSmoke {
             Remote down=downSlot==0?a:b,alive=survivor==0?a:b;
             await(()->stable(a,b)&&life(a,downSlot).equals("DOWNED")&&life(b,downSlot).equals("DOWNED")&&a.f().getInt("dueSlot")==survivor,a,b);
             int downId=player(alive.f(),downSlot).getInt("id"),aliveId=player(alive.f(),survivor).getInt("id");
-            int count=potionCount(alive);check(count>0,"survivor sees actual own potion");
+            int count=potionCount(alive);check(noPotion?count==0:count>0,"survivor sees actual own potion state");
+            check((noPotion?"NO_KNOWN_HEALING":"READY").equals(alive.f().getString("rescueEligibility"))
+                    &&"NOT_ACTIVE".equals(down.f().getString("rescueEligibility")),"recipient-private native rescue eligibility");
+            if(noPotion){
+                float before=alive.f().getFloat("time");
+                long rejected=alive.client.submit(Kind.RESCUE,downId,0);
+                check(rejected>=0,"forged rescue request sent");
+                await(()->alive.ack(rejected,false),a,b);
+                check("NO_KNOWN_HEALING".equals(alive.f().getString("rescueEligibility"))&&alive.f().getFloat("time")==before,"invalid rescue does not start or consume time");
+            }
             long bad=down.client.submit(Kind.WAIT,-1,0);
             check(bad>=0,"downed packet sent for authority rejection");await(()->down.ack(bad,false),a,b);
             long revision=alive.f().getLong("revision");

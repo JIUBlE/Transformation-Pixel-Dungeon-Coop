@@ -606,14 +606,26 @@ public final class CoopParty implements AutoCloseable {
                     && ((PotionOfHealing) item).isKnown()) return (PotionOfHealing) item;
         return null;
     }
+    /** Recipient-private eligibility, based on the same native validation as the action.
+     * Only known healing potion availability is disclosed, never an unknown item's class. */
+    public enum RescueEligibility {
+        NOT_DOWNED, NOT_ACTIVE, BUSY, TOO_FAR, TIME_FROZEN, NO_HEALING_CHALLENGE, NO_KNOWN_HEALING, TOO_LATE, READY
+    }
+    public RescueEligibility rescueEligibility(Hero h,Hero target){
+        int source=slotOf(h),dest=slotOf(target);
+        if(source<0||dest<0||source==dest||active()!=this||life[source]!=Life.ACTIVE||!h.isAlive())return RescueEligibility.NOT_ACTIVE;
+        if(life[dest]!=Life.DOWNED)return RescueEligibility.NOT_DOWNED;
+        if(rescue!=null)return RescueEligibility.BUSY;
+        if(!floor.adjacent(h.pos,target.pos))return RescueEligibility.TOO_FAR;
+        if(frozen(h))return RescueEligibility.TIME_FROZEN;
+        if(Dungeon.isChallenged(Challenges.NO_HEALING))return RescueEligibility.NO_HEALING_CHALLENGE;
+        if(potion(h)==null)return RescueEligibility.NO_KNOWN_HEALING;
+        if(expiries[dest]==null||Actor.absoluteTime()+Math.max(0,h.cooldown())+RESCUE_TIME>deadline(dest)+.0001f)
+            return RescueEligibility.TOO_LATE;
+        return RescueEligibility.READY;
+    }
     public boolean canRescue(Hero h, Hero target) {
-        int source = slotOf(h), dest = slotOf(target);
-        return source >= 0 && dest >= 0 && source != dest && active() == this && rescue == null
-                && life[source] == Life.ACTIVE && h.isAlive() && life[dest] == Life.DOWNED
-                && floor.adjacent(h.pos, target.pos) && !frozen(h)
-                && !Dungeon.isChallenged(Challenges.NO_HEALING) && potion(h) != null
-                && expiries[dest] != null
-                && Actor.absoluteTime() + Math.max(0, h.cooldown()) + RESCUE_TIME <= deadline(dest) + .0001f;
+        return rescueEligibility(h,target)==RescueEligibility.READY;
     }
     public boolean startRescue(Hero h, Hero target, long actionId) {
         if (!Actor.isCurrentActor(h) || !canRescue(h, target)) return false;

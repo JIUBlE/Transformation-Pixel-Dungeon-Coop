@@ -1,6 +1,6 @@
 # 原版 Java 联机协议 v6（本机开发验收）
 
-当前客户端与服务端必须使用同一握手版本 v9；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
+当前客户端与服务端必须使用同一握手版本 v10；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
 
 **不是正式发布或 VPS 部署说明。** v1 Python 试炼保持独立。v2 已从原版真实随机关卡及双角色 Actor 调度器输出真实 TCP 状态，已验证首层独立双桌面 GL 客户端及 Android debug APK 构建；仍需实际 Android、完整原版界面、职业行为、持久存档覆盖及全流程验收。已有本机 TLS 运输层测试；当前禁止正式公网部署。
 
@@ -202,4 +202,8 @@ UI 支持本地端口和槽位令牌、个人短按等待 / 长按待命（松�
 
 * Teleportation spends the physical unit, relocates only the reader, clears their Roots on success, and uses a reachable safe landing, preferring unexplored cells then personal unseen cells. No-landing failure spends no turn as in the original; connected landings intentionally prevent an isolated co-op hero. Ordinary trap/gateway teleport paths are unchanged.
 * Retribution uses the reader's missing HP and native damage formula, freezes the actual personal visible target list, attributes damage to the actual caster, and applies weakness/blindness to that reader only. The untouched partner remains independently schedulable.
-* Mirror Image creates up to two original native MirrorImage actors near the reader, rejecting occupied, hazardous and unsupported landing surfaces. Owner identity is the saved actor ID, never a substituted Dungeon.hero; lost/unresolved owners' copies are removed without rewards. Friendly invisible copies have an explicit owner-tagged map projection, still constrained by visibility, using the original hero avatar. Unknown readable scrolls and Transmutation remain unsupported. A separate cross-JVM test now additionally requires unchanged saved actor IDs, one exact remaining physical unit, a native scheduled mirror attack, and exact owner damage attribution (pending CI).
+* Mirror Image creates up to two original native MirrorImage actors near the reader, rejecting occupied, hazardous and unsupported landing surfaces. Owner identity is the saved actor ID, never a substituted Dungeon.hero; lost/unresolved owners' copies are removed without rewards. Friendly invisible copies have an explicit owner-tagged map projection, still constrained by visibility, using the original hero avatar. Unknown readable scrolls and Transmutation remain unsupported. A separate cross-JVM test now additionally requires unchanged saved actor IDs, one exact remaining physical unit, a native scheduled mirror attack, and exact owner damage attribution (passed the core step of CI run 52434680787).
+
+### v10 recipient-private rescue eligibility
+
+Each frame has required `rescueEligibility`: NOT_ACTIVE, NOT_DOWNED, BUSY, TOO_FAR, TIME_FROZEN, NO_HEALING_CHALLENGE, NO_KNOWN_HEALING, TOO_LATE or READY. It is computed by the same predicate used for authority validation, from the recipient's own known healing potion availability and actual native timing. Unknown potion types are never revealed. The graphical client only opens the rescue commitment dialog when READY, and otherwise explains the blocking condition. The action still revalidates against authority state, so a stale positive projection cannot bypass any rule. This is a wire schema change (v10); update both client and server together. A real two-TCP-seat no-potion scenario now requires private eligibility and rejection of a forged rescue command, then ordinary survivor time and eventual spectating. Pending newly added CI.

@@ -492,7 +492,8 @@ public final class CoopGraphicalJourneySmoke {
                     }
                 }
                 // Never abandon a downed partner when a rescue can begin safely.
-                if("DOWNED".equals(mate.getString("life"))&&enemy(f,slot,true)==null&&dist(pos,other,w)==1){
+                boolean canRescue="READY".equals(f.getString("rescueEligibility","NOT_ACTIVE"));
+                if(canRescue&&enemy(f,slot,true)==null&&dist(pos,other,w)==1){
                     attempt(s,f,"rescue",other);tap.invoke(s,other);
                     check(window(s,WndOptions.class).agentMinSelectOption(0),"actual rescue menu");return;
                 }
@@ -515,7 +516,7 @@ public final class CoopGraphicalJourneySmoke {
                     attempt(s,f,"attack",adjacent.getInt("cell"));tap.invoke(s,adjacent.getInt("cell"));return;
                 }
                 if("DOWNED".equals(mate.getString("life"))){
-                    if(dist(pos,other,w)==1){
+                    if(canRescue&&dist(pos,other,w)==1){
                         attempt(s,f,"rescue",other);tap.invoke(s,other);
                         check(window(s,WndOptions.class).agentMinSelectOption(0),"actual rescue menu");return;
                     }
@@ -775,7 +776,7 @@ public final class CoopGraphicalJourneySmoke {
                         +" B="+b.getInt("hp")+"@"+b.getInt("cell")+" event="+(e==null?"none":
                         e.getString("type","")+" "+e.getString("kind","")+" actor="+e.getInt("actorId",-1)
                                 +" from="+e.getInt("from",-1)+" to="+e.getInt("to",-1)+" target="+e.getInt("targetId",-1))
-                        +" near="+detail+" hazards="+hazards+" attempted="+lastAttempt);
+                        +" near="+detail+" hazards="+hazards+" rescue="+f.getString("rescueEligibility","NOT_ACTIVE")+" attempted="+lastAttempt);
                 while(recentFrames.size()>40)recentFrames.removeFirst();
             }
             @Override public void render(){

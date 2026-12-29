@@ -784,7 +784,7 @@ tasks.register('runCoopRescueNetworkSmoke') {
     dependsOn testClasses
     doLast {
         ['0','1'].each { slot ->
-            ['rescue','expire'].each { scenario ->
+            ['rescue','expire','no-potion'].each { scenario ->
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRescueNetworkSmoke'

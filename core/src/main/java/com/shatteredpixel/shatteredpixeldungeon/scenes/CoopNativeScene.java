@@ -613,9 +613,22 @@ public final class CoopNativeScene extends PixelScene {
         if(teammate==null)return;
         int id=teammate.getInt("id");
         String life=teammate.getString("life");
-        if("DOWNED".equals(life))addToFront(new WndOptions("队友倒地","靠近队友才能救援。","救援","取消"){
-            @Override protected void onSelect(int i){if(i==0)send(Kind.RESCUE,id,0);}
-        });
+        if("DOWNED".equals(life)){
+            String eligibility=shown.getString("rescueEligibility","NOT_ACTIVE");
+            switch(eligibility){
+                case "READY":
+                    addToFront(new WndOptions("队友倒地","消耗一瓶已鉴定的治疗药剂，持续一回合救援；受击或移动会中断。","救援","取消"){
+                        @Override protected void onSelect(int i){if(i==0)send(Kind.RESCUE,id,0);}
+                    });break;
+                case "TOO_FAR":notice="请先靠近倒地队友";break;
+                case "NO_KNOWN_HEALING":notice="需要一瓶已鉴定的治疗药剂";break;
+                case "TIME_FROZEN":notice="时停结束后才能救援";break;
+                case "NO_HEALING_CHALLENGE":notice="当前挑战禁止治疗救援";break;
+                case "TOO_LATE":notice="剩余倒地时间不足以完成救援";break;
+                case "BUSY":notice="救援已经开始";break;
+                default:notice="当前无法救援";break;
+            }
+        }
         else if("LOST".equals(life)){
             JsonValue me=self();int shop=-1;
             if(me!=null)for(JsonValue e:shown.get("entities"))
