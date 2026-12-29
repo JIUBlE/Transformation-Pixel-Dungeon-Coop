@@ -289,8 +289,6 @@ public class SmokeBomb extends ArmorAbility {
             CoopParty party=CoopParty.active();
             return actor instanceof Hero&&party!=null&&party.contains((Hero)actor)?(Hero)actor:null;
         }
-        @Override protected Hero directorHero(){return CoopParty.active()==null?hero:(Hero)summonOwner();}
-        @Override protected boolean hasPrivateDirectorVision(){return true;}
         @Override public void storeInBundle(Bundle bundle){
             super.storeInBundle(bundle);if(coopOwnerId>0)bundle.put("coop_owner",coopOwnerId);
         }
