@@ -121,6 +121,7 @@ public final class CoopWorldJournal {
         public final String knownType, displayName;
         public final int image, quantity, quickSlot, handle, displayedLevel, equipmentTier, strengthRequirement;
         public final boolean levelKnown, curseKnown, cursed;
+        public final boolean classArmorTransferAllowed;
         public final boolean equipped, dropAllowed, unequipAllowed, drinkAllowed, eatAllowed, directScrollAllowed, unknownScrollAllowed, targetScrollAllowed, upgradeTargetAllowed, identifyTargetAllowed, removeCurseTargetAllowed, transmutationTargetAllowed;
         public final int equippedSlot, equipSlotMask, sealLevel, wandCharges, wandMaxCharges;
         public final boolean zapAllowed, wandChargesKnown, bowAllowed, cloakAllowed, cloakActive, missileAllowed;
@@ -156,6 +157,7 @@ public final class CoopWorldJournal {
             dropAllowed=CoopItemAccess.supportsDrop(item,owner);
             equippedSlot=CoopEquipment.slot(owner,item);
             equipSlotMask=CoopEquipment.mask(owner,item);
+            classArmorTransferAllowed=party.canTransferClassArmor(owner,item);
             com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal seal=item instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor
                     ?((com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor)item).checkSeal():null;
             sealLevel=seal==null?-1:seal.trueLevel();
@@ -618,7 +620,7 @@ public final class CoopWorldJournal {
         int publicId = before == null && after == null ? 0 : sourceId;
         int publicFrom = publicId == 0 ? -1 : from >= 0 ? from : before == null ? -1 : before.cell;
         int publicTo = publicId == 0 ? -1 : to >= 0 ? to : after == null ? -1 : after.cell;
-        int publicTarget = kind != Kind.UNLOCK && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.UPGRADE_TALENT && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.ACTIVATE_BERSERK && kind != Kind.THROW_MISSILE && kind != Kind.THROW_POTION && kind != Kind.WEAPON_ABILITY && (kind==null||!kind.clericSpell()) && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
+        int publicTarget = kind != Kind.UNLOCK && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.UPGRADE_TALENT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.ACTIVATE_BERSERK && kind != Kind.THROW_MISSILE && kind != Kind.THROW_POTION && kind != Kind.WEAPON_ABILITY && (kind==null||!kind.clericSpell()) && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
         int targetCell = kind == Kind.UNLOCK ? target
                 : (kind == Kind.ZAP_WAND || kind == Kind.SHOOT_BOW || kind == Kind.THROW_MISSILE || kind == Kind.THROW_POTION || kind == Kind.WEAPON_ABILITY || (kind!=null&&kind.clericSpell())) && target>=0 && target<floor.length() && floor.heroFOV[target] ? target
                 : kind == Kind.PICKUP_ITEM || kind == Kind.DROP_ITEM ? publicTo : -1;

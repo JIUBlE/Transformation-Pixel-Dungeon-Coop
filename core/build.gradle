@@ -958,5 +958,14 @@ tasks.register('runCoopCrownSmoke') {
                 run(["read-${mode}".toString(), room.absolutePath])
             }
         } finally { delete rooms }
+        ['transfer','transfer-reverse'].each { mode ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopDwarfKingNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args mode
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
     }
 }

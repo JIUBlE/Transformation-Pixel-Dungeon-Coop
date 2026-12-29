@@ -8,7 +8,7 @@ permissions:
 jobs:
   scroll:
     runs-on: ubuntu-22.04
-    timeout-minutes: 32
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,8 +25,8 @@ jobs:
         run: bash ./gradlew :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
       - name: Original single-player GL save and separate JVM reload
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_solo_graphical_smoke.py --classpath desktop/build/coop-graphics/classpath.txt
-      - name: Natural two-client first-region journey to D6
-        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --journey --journey-depth 6 --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt
+      - name: Natural two-client two-region journey to D11
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --journey --journey-depth 11 --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt
 
   candidate-build:
     runs-on: ubuntu-22.04

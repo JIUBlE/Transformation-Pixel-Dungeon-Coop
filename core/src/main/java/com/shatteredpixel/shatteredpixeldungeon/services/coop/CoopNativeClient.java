@@ -278,6 +278,11 @@ public final class CoopNativeClient implements AutoCloseable {
         }
         for(JsonValue item:p.get("inventory")){
             int equipMask=item.getInt("equipSlotMask",-1),sealLevel=item.getInt("sealLevel",-2);
+            JsonValue armorTransfer=item.get("classArmorTransferAllowed");
+            if(armorTransfer==null||!armorTransfer.isBoolean()||armorTransfer.asBoolean()&&
+                    (!crown.asBoolean()||ability.asInt()==0||item.getBoolean("equipped")||item.getInt("quantity")!=1
+                    ||item.getInt("equipmentTier")<1||item.getInt("equipmentTier")>5||(equipMask&4)!=0))
+                throw new IllegalArgumentException("class armor transfer projection");
             if(equipMask<0||equipMask>255||sealLevel< -1||sealLevel>32
                     ||(equipMask&192)!=0&&((equipMask&4)==0||(equipMask&192)!=192||sealLevel!=-1))
                 throw new IllegalArgumentException("invalid private armor transfer projection");

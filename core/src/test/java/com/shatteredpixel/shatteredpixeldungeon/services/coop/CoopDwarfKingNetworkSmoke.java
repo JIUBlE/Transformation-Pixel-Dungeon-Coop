@@ -35,8 +35,67 @@ public final class CoopDwarfKingNetworkSmoke {
         check(owner.client.submit(kind,cell,0)>=0,"input queued");
         await(()->stable(a,b)&&a.f().getLong("revision")>rev&&owner.event(id,kind.name(),rev)!=null,a,b);
     }
+    static JsonValue armor(Remote r){
+        for(JsonValue row:r.f().get("inventory"))if(row.getInt("equippedSlot")==3)return row;
+        throw new AssertionError("equipped awakened armor");
+    }
+    static JsonValue source(Remote r){
+        String type=r.client.slot()==0?"MailArmor":"ScaleArmor";
+        for(JsonValue row:r.f().get("inventory"))if(type.equals(row.getString("knownType",""))&&row.getBoolean("classArmorTransferAllowed"))return row;
+        throw new AssertionError("native private transfer source");
+    }
+    static boolean hasHandle(Remote r,int id){
+        for(JsonValue row:r.f().get("inventory"))if(row.getInt("handle")==id)return true;
+        return false;
+    }
+    static void transfer(Remote a,Remote b,int seat,int[] oldSource,int[] oldDest)throws Exception{
+        Remote owner=seat==0?a:b,mate=seat==0?b:a;
+        CoopMissileNetworkSmoke.due(a,b,seat);
+        JsonValue item=source(owner);
+        int src=item.getInt("handle"),dest=armor(owner).getInt("handle"),partnerDest=armor(mate).getInt("handle");
+        oldSource[seat]=src;oldDest[seat]=dest;
+        check(!hasHandle(mate,src)&&!hasHandle(mate,dest),"private source and destination handles");
+        int level=item.getInt("displayedLevel"),tier=item.getInt("equipmentTier");
+        int ability=owner.f().getInt("armorAbility"),mateTier=armor(mate).getInt("equipmentTier");
+        float charge=owner.f().getFloat("armorCharge");
+        long wrong=owner.client.submit(Kind.TRANSFER_CLASS_ARMOR,src,partnerDest);
+        await(()->owner.ack(wrong,true)&&owner.rejected(wrong),a,b);
+        check(hasHandle(owner,src)&&hasHandle(owner,dest),"foreign destination does not consume either armor");
+        long rev=owner.f().getLong("revision");
+        int id=player(owner.f(),seat).getInt("id");
+        long seq=owner.client.submit(Kind.TRANSFER_CLASS_ARMOR,src,dest);
+        await(()->owner.event(id,"TRANSFER_CLASS_ARMOR",rev)!=null&&mate.event(id,"TRANSFER_CLASS_ARMOR",rev)!=null,a,b);
+        JsonValue mine=owner.event(id,"TRANSFER_CLASS_ARMOR",rev),theirs=mate.event(id,"TRANSFER_CLASS_ARMOR",rev);
+        check(mine.getLong("actionId")==theirs.getLong("actionId")&&mine.getLong("inputSequence")==seq
+                &&theirs.getLong("inputSequence")==-1&&theirs.getInt("targetId")==-1&&theirs.getInt("targetCell")==-1,
+                "one shared action receipt with private handles and input sequence");
+        await(()->stable(a,b),a,b);
+        check(!hasHandle(owner,src)&&!hasHandle(owner,dest)&&armor(owner).getInt("equipmentTier")==tier
+                &&armor(owner).getInt("displayedLevel")==level&&owner.f().getInt("armorAbility")==ability
+                &&armor(mate).getInt("equipmentTier")==mateTier&&armor(mate).getInt("handle")==partnerDest
+                &&owner.f().getFloat("armorCharge")>=charge&&owner.f().getFloat("armorCharge")<=charge+1f,
+                "source consumed exactly once, new owner gear and charge, partner untouched");
+    }
+    static void transferNetwork(Remote a,Remote b,CoopNativeServer server,String token1)throws Exception{
+        int[] sources=new int[2],destinations=new int[2];
+        transfer(a,b,0,sources,destinations);
+        transfer(a,b,1,sources,destinations);
+        int tier=armor(b).getInt("equipmentTier"),ability=b.f().getInt("armorAbility");float charge=b.f().getFloat("armorCharge");
+        b.close();await(()->a.f().getBoolean("paused"),a);
+        try(Remote rejoin=new Remote(server.port(),1,token1)){
+            await(()->stable(a,rejoin),a,rejoin);
+            check(armor(rejoin).getInt("equipmentTier")==tier&&rejoin.f().getInt("armorAbility")==ability
+                    &&rejoin.f().getFloat("armorCharge")==charge&&!hasHandle(rejoin,sources[1]),"reconnect preserves evolved armor without replay");
+            CoopMissileNetworkSmoke.due(a,rejoin,1);
+            long retry=rejoin.client.submit(Kind.TRANSFER_CLASS_ARMOR,sources[1],destinations[1]);
+            await(()->rejoin.ack(retry,true)&&rejoin.rejected(retry),a,rejoin);
+            check(armor(rejoin).getInt("equipmentTier")==tier,"stale double-consumption rejected after reconnect");
+        }
+        System.out.println("PASS native D20 crown armor transfer dual TCP: private handles, foreign and stale rejection, synchronized action and reconnect");
+    }
     public static void main(String[] args)throws Exception{
         boolean inWave=args.length==1&&"wave".equals(args[0]);
+        boolean armorTransfer=args.length==1&&args[0].startsWith("transfer"),reverse=armorTransfer&&args[0].endsWith("-reverse");
         String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
         CoopNativeServer server=new CoopNativeServer(0,t0,t1);
         AtomicInteger trigger=new AtomicInteger(-1);
@@ -44,8 +103,9 @@ public final class CoopDwarfKingNetworkSmoke {
         Thread authority=new Thread(()->{
             try{
                 CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-d20-tcp-"),"0.3.2fix1",1006);
-                try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopDwarfKingRecoverySmoke.seed(),HeroClass.WARRIOR,HeroClass.MAGE)){
-                    if(inWave)CoopDwarfKingRecoverySmoke.prepareWarningForNetwork(r);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopDwarfKingRecoverySmoke.seed(),reverse?HeroClass.MAGE:HeroClass.WARRIOR,reverse?HeroClass.WARRIOR:HeroClass.MAGE)){
+                    if(armorTransfer)CoopDwarfKingRecoverySmoke.prepareArmorTransferNetwork(r);
+                    else if(inWave)CoopDwarfKingRecoverySmoke.prepareWarningForNetwork(r);
                     else trigger.set(CoopDwarfKingRecoverySmoke.prepareNetwork(r));
                     server.serve(r);
                 }
@@ -55,6 +115,7 @@ public final class CoopDwarfKingNetworkSmoke {
         try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
             await(()->stable(a,b),a,b);
             check(a.f().getInt("depth")==20&&b.f().getInt("depth")==20,"actual native D20");
+            if(armorTransfer){transferNetwork(a,b,server,t1);return;}
             if(!inWave){
                 check(boss(a.f())==null&&boss(b.f())==null,"boss not active before both enter");
                 for(int i=0;a.f().getInt("dueSlot")!=1;i++){check(i<20,"second seat turn");step(a,b,Kind.WAIT,-1);}

@@ -10,6 +10,11 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.MailArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.ScaleArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Obfuscation;
+import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.mage.ElementalBlast;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging;
@@ -181,7 +186,69 @@ public final class CoopDwarfKingRecoverySmoke {
             check(f.crownUnlocked==r.party.crownUnlocked()&&f.armorAbility==r.party.armorAbilityIndex(r.party.heroes()[seat]),"own armor projection");
         }
     }
-    static void crown(CoopGeneratedRun r){
+    static int inventoryId(CoopGeneratedRun r,Hero h,Item item){return CoopItemTransferSmoke.handle(r,h,item);}
+    static void transferArmor(CoopGeneratedRun r){
+        Hero[] heroes=r.party.heroes();
+        Armor[] sources={new MailArmor(),new ScaleArmor()};
+        int[] ids=new int[2];
+        for(int seat=0;seat<2;seat++){
+            Hero h=heroes[seat];
+            Armor source=sources[seat];
+            source.level(2+seat);source.inscribe(new Obfuscation());source.glyphHardened=true;
+            source.levelKnown=source.cursedKnown=true;
+            check(source.collect(h.belongings.backpack),"own armor source");
+            ScrollOfUpgrade scroll=new ScrollOfUpgrade();scroll.identify();scroll.quantity(2);
+            check(scroll.collect(h.belongings.backpack),"native upgrade stack");
+            scroll=h.belongings.getItem(ScrollOfUpgrade.class);
+            int countBefore=CoopItemTransferSmoke.count(h,ScrollOfUpgrade.class);
+            int before=h.belongings.armor.trueLevel();
+            CoopEquipmentSmoke.act(r,h,Kind.READ_TARGET_SCROLL,inventoryId(r,h,scroll),inventoryId(r,h,h.belongings.armor),true);
+            check(h.belongings.armor.trueLevel()==before+1,"original awake armor remains upgrade target");
+            CoopEquipmentSmoke.act(r,h,Kind.READ_TARGET_SCROLL,inventoryId(r,h,scroll),inventoryId(r,h,source),true);
+            check(source.upgradeScrollUses==1&&CoopItemTransferSmoke.count(h,ScrollOfUpgrade.class)==countBefore-2,"native source receives exactly one upgrade credit");
+            check(r.party.canTransferClassArmor(h,source)&&!r.party.canTransferClassArmor(h,h.belongings.armor),"only owned backpack base is eligible");
+            ids[seat]=inventoryId(r,h,source);
+        }
+        for(int seat=0;seat<2;seat++){
+            Hero h=heroes[seat],mate=heroes[1-seat];
+            Armor source=sources[seat];
+            ClassArmor current=(ClassArmor)h.belongings.armor,other=(ClassArmor)mate.belongings.armor;
+            BrokenSeal seal=current.checkSeal();
+            int sourceLevel=source.trueLevel(),sourceTier=source.tier,sourceCredit=source.upgradeScrollUses;
+            int expectedLevel=sourceLevel+(seal!=null&&seal.level()>0?1:0);
+            int oldId=inventoryId(r,h,current);
+            Object glyph=source.glyph,ability=h.armorAbility;
+            ClassArmor.Charger charger=h.buff(ClassArmor.Charger.class);
+            check(charger!=null,"exact actual charge actor before transfer");
+            CoopWorldJournal.Frame view=r.driver.journal().snapshot(seat);
+            boolean projected=false;
+            for(CoopWorldJournal.InventoryItem row:view.inventory)if(row.handle==ids[seat])projected=row.classArmorTransferAllowed;
+            check(projected,"owner's private transfer projection");
+            for(CoopWorldJournal.InventoryItem row:r.driver.journal().snapshot(1-seat).inventory)check(row.handle!=ids[seat],"no foreign target handle");
+            CoopEquipmentSmoke.act(r,mate,Kind.TRANSFER_CLASS_ARMOR,ids[seat],inventoryId(r,mate,other),false);
+            CoopEquipmentSmoke.act(r,h,Kind.TRANSFER_CLASS_ARMOR,oldId,oldId,false);
+            CoopEquipmentSmoke.act(r,h,Kind.TRANSFER_CLASS_ARMOR,ids[seat],inventoryId(r,mate,other),false);
+            CoopConsumableSmoke.waitDue(r,h);
+            float charge=current.charge,otherCharge=other.charge;
+            int otherTier=other.tier,otherLevel=other.trueLevel(),otherCredit=other.upgradeScrollUses;
+            CoopEquipmentSmoke.act(r,h,Kind.TRANSFER_CLASS_ARMOR,ids[seat],oldId,true);
+            check(h.belongings.armor==current&&!h.belongings.contains(source)&&current.trueLevel()==expectedLevel
+                    &&current.tier==sourceTier&&current.upgradeScrollUses==sourceCredit
+                    &&current.checkSeal()==seal&&current.glyph==glyph&&current.glyphHardened==source.glyphHardened
+                    &&h.armorAbility==ability&&current.charge==charge&&h.buff(ClassArmor.Charger.class)==charger,
+                    "native transfer consumes one source, replaces base investment, preserves charge and seal");
+            if(seal!=null)check(h.buff(BrokenSeal.WarriorShield.class)!=null&&seal.level()==1
+                    &&seal.upgradeScrollUses==1&&h.buff(BrokenSeal.WarriorShield.class).maxShield()>0,"single upgraded native seal and shield survive");
+            check(mate.belongings.armor==other&&other.charge==otherCharge&&other.tier==otherTier
+                    &&other.trueLevel()==otherLevel&&other.upgradeScrollUses==otherCredit,"partner armor and investment unchanged");
+            check(r.driver.recovery(seat)!=null&&r.driver.recovery(seat).kind==Kind.TRANSFER_CLASS_ARMOR,"native personal transfer recovery");
+            check(inventoryId(r,h,current)!=oldId,"destination handle invalidated after transformation");
+            CoopEquipmentSmoke.act(r,h,Kind.TRANSFER_CLASS_ARMOR,ids[seat],oldId,false);
+            armorProjection(r);
+        }
+        System.out.println("PASS native crown armor transfer, exact scroll credit and owner charge actor, private handles");
+    }
+    static void unlockCrown(CoopGeneratedRun r){
         Hero[] heroes=r.party.heroes();int w=heroes[0].heroClass==HeroClass.WARRIOR?0:1,m=1-w;Hero warrior=heroes[w],mage=heroes[m];
         int cell=findDrop(r,KingsCrown.class);
         CoopEquipmentSmoke.act(r,mage,Kind.CHOOSE_ARMOR_ABILITY,1,0,false);
@@ -214,6 +281,23 @@ public final class CoopDwarfKingRecoverySmoke {
         }
         check(warrior.armorAbility instanceof Endure&&mage.armorAbility instanceof ElementalBlast,"independent native choices");
         armorProjection(r);
+    }
+    public static void prepareArmorTransferNetwork(CoopGeneratedRun r){
+        prepare(r,0);enter(r);DwarfKing b=boss(r);phase2(r,b,false);phase3(r,b);deferred(r,b);clearBoss(r,b);
+        unlockCrown(r);CoopTransitionSmoke.clearThreats(r);
+        for(int i=0;i<2;i++){
+            Hero h=r.party.heroes()[i];
+            Armor base=i==0?new MailArmor():new ScaleArmor();
+            base.level(2+i);base.levelKnown=base.cursedKnown=true;
+            check(base.collect(h.belongings.backpack),"native private network armor source");
+        }
+        r.party.refreshVision();
+    }
+    static void crown(CoopGeneratedRun r){
+        unlockCrown(r);
+        Hero[] heroes=r.party.heroes();int w=heroes[0].heroClass==HeroClass.WARRIOR?0:1,m=1-w;
+        Hero warrior=heroes[w],mage=heroes[m];
+        transferArmor(r);
         // Make sure a charge-consuming mage action leaves the partner untouched.
         ClassArmor mageArmor=(ClassArmor)mage.belongings.armor;
         ClassArmor warArmor=(ClassArmor)warrior.belongings.armor;
@@ -260,6 +344,11 @@ public final class CoopDwarfKingRecoverySmoke {
                     Hero[] h=r.party.heroes();int w=h[0].heroClass==HeroClass.WARRIOR?0:1;
                     check(r.party.crownUnlocked()&&h[w].armorAbility instanceof Endure&&h[1-w].armorAbility instanceof ElementalBlast
                             &&h[w].buff(Endure.EndureTracker.class)!=null&&r.driver.recovery(w)!=null,"restored crown/charge/recovery after process restart");
+                    for(int seat=0;seat<2;seat++){
+                        ClassArmor a=(ClassArmor)h[seat].belongings.armor;
+                        check(a.tier==(seat==0?3:4)&&a.upgradeScrollUses==1&&h[seat].buff(ClassArmor.Charger.class)!=null,
+                                "transferred tier, scroll credit and original charger restored");
+                    }
                     armorProjection(r);
                     CoopTransitionSmoke.clearThreats(r);
                     waitFor(r,()->r.driver.recovery(0)==null&&r.driver.recovery(1)==null&&r.party.inputs().mode()==CoopActorInputs.Mode.EXPLORATION,"both recovery clocks and combat linger drain");

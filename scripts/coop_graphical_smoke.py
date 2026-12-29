@@ -35,7 +35,7 @@ def main():
     parser.add_argument("--server",type=Path,required=True)
     parser.add_argument("--classpath",type=Path,required=True)
     parser.add_argument("--journey",action="store_true",help="Play real D1 to D2 using only the graphical projections")
-    parser.add_argument("--journey-depth",type=int,choices=(2,3,4,5,6),default=2,help="Optional additional natural floors, requires --journey")
+    parser.add_argument("--journey-depth",type=int,choices=range(2,12),default=2,help="Optional additional natural floors, requires --journey")
     args=parser.parse_args()
     if args.journey_depth!=2 and not args.journey:
         parser.error("--journey-depth requires --journey")

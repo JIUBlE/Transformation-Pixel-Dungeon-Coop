@@ -115,6 +115,10 @@ public final class WndCoopNativeItems extends Window {
             labels.add("换甲并迁移印记 · 优先新甲刻印");
             actions.add(()->confirmSealTransfer(id,ARMOR_KEEP_NEW_GLYPH));
         }
+        if(item.getBoolean("classArmorTransferAllowed")){
+            labels.add("迁移已觉醒护甲");
+            actions.add(()->confirmClassArmorTransfer(id));
+        }
         if(item.getBoolean("unequipAllowed")){labels.add("卸下");actions.add(()->submit(Kind.UNEQUIP_ITEM,id,0));}
         if(item.getBoolean("dropAllowed")){
             labels.add("丢弃 1 件");actions.add(()->submit(Kind.DROP_ITEM,id,1));
@@ -157,6 +161,25 @@ public final class WndCoopNativeItems extends Window {
         labels.add("返回");actions.add(()->{});
         scene.addToFront(new WndOptions(item.getString("displayName"),"选择物品操作",labels){
             @Override protected void onSelect(int i){actions.get(i).run();}
+        });
+    }
+    private void confirmClassArmorTransfer(int id){
+        JsonValue selected=live("inventory",id);
+        if(selected==null||!selected.getBoolean("classArmorTransferAllowed"))return;
+        JsonValue frame=scene.frame();if(frame==null)return;
+        int destination=-1;
+        for(JsonValue row:frame.get("inventory"))if(row.getInt("equippedSlot")==3)destination=row.getInt("handle");
+        if(destination<=0)return;
+        final int expected=destination;
+        scene.addToFront(new WndOptions("迁移护甲能力",
+                "将王冠魔力转移到 "+selected.getString("displayName")+"。旧护甲被摧毁；等级、升级卷轴投入及刻印以新护甲为准，原有破碎印记按原版规则迁移。能力和充能保留。消耗一次行动。",
+                "确认迁移","取消"){
+            @Override protected void onSelect(int i){
+                JsonValue now=live("inventory",id);
+                JsonValue dest=live("inventory",expected);
+                if(i==0&&now!=null&&now.getBoolean("classArmorTransferAllowed")&&dest!=null&&dest.getInt("equippedSlot")==3)
+                    submit(Kind.TRANSFER_CLASS_ARMOR,id,expected);
+            }
         });
     }
     private void confirmSealTransfer(int id,int choice){

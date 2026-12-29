@@ -438,7 +438,7 @@ public final class CoopGraphicalJourneySmoke {
         if(args.length==1&&"aquatic-planner".equals(args[0])){aquaticPlannerSmoke();return;}
         if(args.length!=3&&args.length!=4)throw new IllegalArgumentException("port slot private-test-directory [destination depth]");
         final int destination=args.length==4?Integer.parseInt(args[3]):2;
-        check(destination>=2&&destination<=6,"bounded natural early-floor run");
+        check(destination>=2&&destination<=11,"bounded natural first and second region run");
         int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]);
         Path root=Paths.get(args[2]).toAbsolutePath(),profile=root.resolve("profile-"+slot);
         java.nio.file.Files.createDirectories(profile);
@@ -461,7 +461,7 @@ public final class CoopGraphicalJourneySmoke {
             int[] visits,ids,arrival,searchTerrain;
             boolean[] searched;
             int searches=0,searchDisclosures=0,hazardWaits=0;
-            int shownDivinationSerial;
+            int shownDivinationSerial,ashAtArrival;
             boolean searchRecoveryObserved=false;
             int current=-1,target=-1,attemptFrom=-1,attemptTarget=-1,actions=0,steps=0,attacks=0,loots=0;
             int leaderLast=-1,leaderStill=0;
@@ -487,6 +487,7 @@ public final class CoopGraphicalJourneySmoke {
                         +" notice="+notice.get(s)+" last="+lastAttempt+" positions="+cells(f);
             }
             boolean complete=false,arrived=false,bossSeen=false,bossDefeated=false;
+            final Set<Integer> refusedBuys=new HashSet<>();
             Set<Integer> rejectedEquipment=new HashSet<>();
             Set<Long> rejected=new HashSet<>(),refusedSplashes=new HashSet<>();
             Set<Integer> refusedLoot=new HashSet<>(),refusedWand=new HashSet<>(),refusedReads=new HashSet<>();
@@ -610,6 +611,7 @@ public final class CoopGraphicalJourneySmoke {
                 else if("unknown-read".equals(lastAttempt)){
                     for(JsonValue item:f.get("inventory"))if(item.getInt("handle")==attemptTarget&&item.getBoolean("unknownScrollAllowed",false))refusedReads.add(attemptTarget);
                 }else if("equip".equals(lastAttempt)&&f.getLong("revision")==issuedRevision)rejectedEquipment.add(attemptTarget);
+                else if("buy".equals(lastAttempt)&&f.getLong("revision")==issuedRevision)refusedBuys.add(attemptTarget);
                 else if("attack".equals(lastAttempt)&&f.getLong("revision")>issuedRevision)attacks++;
                 lastAttempt="";
             }
@@ -758,12 +760,14 @@ public final class CoopGraphicalJourneySmoke {
                 inspectAttempt(s,f);
                 Routes route=new Routes(f,slot,rejected,false);
                 int exit=route.exit();
-                if(floorDepth==5){
+                boolean bossFloor=floorDepth==5||floorDepth==10;
+                if(bossFloor){
                     JsonValue nativeBoss=f.get("boss");
                     if(nativeBoss!=null&&!nativeBoss.isNull())bossSeen=true;
                     else if(bossSeen)bossDefeated=true;
                 }
-                boolean bossGate=floorDepth!=5||(bossDefeated&&f.getInt("ashCredits")>=1);
+                boolean masteryReady=floorDepth!=10||f.getBoolean("masteryUnlocked")&&!"NONE".equals(f.getString("subclass"));
+                boolean bossGate=!bossFloor||(bossDefeated&&f.getInt("ashCredits")>ashAtArrival&&masteryReady);
                 if(f.getInt("pendingScrollToken",0)==0&&bossGate&&exit>=0&&damage(f)>floorStartDamage&&"EXPLORATION".equals(f.getString("mode"))
                         &&("ACTIVE".equals(me.getString("life"))&&"ACTIVE".equals(mate.getString("life")))
                         &&(pos==exit||other==exit)&&dist(pos,exit,w)<=1&&dist(other,exit,w)<=1){
@@ -916,6 +920,41 @@ public final class CoopGraphicalJourneySmoke {
                     // repeatedly attacking beyond native melee reach.
                     waitTurn(s,f);return;
                 }
+                if(floorDepth==10&&destination>=11){
+                    // Visible corpse interaction is the native alternate prison
+                    // boss entry. Move both real heroes into the disclosed room
+                    // before using the normal map-tap interaction.
+                    for(JsonValue corpse:f.get("entities"))if("DiedTengu".equals(corpse.getString("type"))&&visible(f,corpse.getInt("cell"))){
+                        int cell=corpse.getInt("cell");
+                        if(dist(pos,cell,w)>1){
+                            int next=route.adjacent(cell);if(next>=0&&next!=pos){move(s,f,next);return;}
+                        }else if(dist(other,cell,w)<=1){
+                            attempt(s,f,"boss-interact",cell);tap.invoke(s,cell);return;
+                        }else{waitTurn(s,f);return;}
+                    }
+                    if(f.getBoolean("masteryUnlocked")&&"NONE".equals(f.getString("subclass"))&&"EXPLORATION".equals(f.getString("mode"))){
+                        int want=("WARRIOR".equals(me.getString("type"))?
+                                com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.BERSERKER:
+                                com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.WARLOCK).ordinal()+1;
+                        for(JsonValue choice:f.get("availableSubclasses"))if(choice.asInt()==want){
+                            attempt(s,f,"mastery",want);check(s.send(Kind.CHOOSE_SUBCLASS,want,0),"native personal mastery selection");return;
+                        }
+                    }
+                }
+                if(floorDepth>=6&&destination>=11&&"EXPLORATION".equals(f.getString("mode"))){
+                    int healingStock=0;
+                    for(JsonValue item:f.get("inventory"))if("PotionOfHealing".equals(item.getString("knownType","")))healingStock+=item.getInt("quantity");
+                    for(JsonValue offer:f.get("shopOffers")){
+                        String type=offer.getString("knownType","");
+                        int cost=offer.getInt("price"),id=offer.getInt("id");
+                        boolean healingNeed="PotionOfHealing".equals(type)&&healingStock<2;
+                        boolean foodNeed=("Food".equals(type)||"SmallRation".equals(type)||"Pasty".equals(type))&&food(f)==0;
+                        if((healingNeed||foodNeed)&&offer.getBoolean("canBuyHere")&&!refusedBuys.contains(id)
+                                &&(f.getInt("gold")-cost>=500||me.getInt("hp")*2<me.getInt("maxHp")||foodNeed)){
+                            attempt(s,f,"buy",id);if(!s.send(Kind.BUY_OFFER,id,0)){refusedBuys.add(id);lastAttempt="";}return;
+                        }
+                    }
+                }
                 JsonValue pile=heapAt(f,pos);
                 if(canOpen(f,pile)&&!refusedLoot.contains(pos)){open(s,f,pos);return;}
                 if(pile!=null&&!refusedLoot.contains(pos)&&(pile.getInt("ashQuantity")>0||pile.getInt("goldQuantity")>0||pile.getInt("keyQuantity")>0
@@ -975,6 +1014,19 @@ public final class CoopGraphicalJourneySmoke {
                 if(destination>=6&&me.getInt("hp")*2<me.getInt("maxHp")&&!healing
                         &&"EXPLORATION".equals(f.getString("mode"))&&dist(pos,other,w)<=1&&!route.unsafe[pos]
                         &&readKnown(s,f,"ScrollOfLullaby"))return;
+                if(floorDepth==10&&bossDefeated&&destination>=11&&(!f.getBoolean("masteryUnlocked")||f.getInt("ashCredits")<=ashAtArrival)){
+                    // Progression drops are mandatory and may be beyond the
+                    // ordinary five-cell opportunistic-loot radius.
+                    int reward=-1;
+                    for(JsonValue heap:f.get("heaps")){
+                        int c=heap.getInt("cell");
+                        boolean progression=heap.getInt("ashQuantity")>0||(!f.getBoolean("masteryUnlocked")
+                                &&heap.getInt("image")==com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.MASK
+                                &&(heap.getInt("pickupSlotMask")&(1<<slot))!=0);
+                        if(progression&&!refusedLoot.contains(c)&&route.distance[c]>0&&(reward<0||route.distance[c]<route.distance[reward]))reward=c;
+                    }
+                    if(reward>=0){move(s,f,route.first[reward]);return;}
+                }
                 if(slot==1){
                     if(leaderLast==other)leaderStill++;else{leaderStill=0;leaderLast=other;}
                     if(bossGate&&exit>=0&&damage(f)>floorStartDamage&&dist(pos,exit,w)<=1&&other!=exit){
@@ -1102,7 +1154,7 @@ public final class CoopGraphicalJourneySmoke {
             }
             void resetFloor(JsonValue f){
                 floorDepth=f.getInt("depth");generation=f.getLong("floorGeneration");originalStream=f.getString("stream");
-                floorStartDamage=damage(f);
+                floorStartDamage=damage(f);ashAtArrival=f.getInt("ashCredits");bossSeen=bossDefeated=false;refusedBuys.clear();
                 visits=new int[f.getInt("width")*f.getInt("height")];searched=new boolean[visits.length];
                 current=target=attemptFrom=attemptTarget=leaderLast=arrivedMove=-1;leaderStill=0;
                 searches=searchDisclosures=hazardWaits=0;searchRecoveryObserved=false;
@@ -1122,7 +1174,8 @@ public final class CoopGraphicalJourneySmoke {
                 if(!arrived){
                     check(damage(f)>floorStartDamage&&priorSequence>=0&&f.getLong("lastSequence")>priorSequence,"real combat carried into D2 and accepted stair sequence");
                     if(slot==0&&floorDepth==1)check(searches>0&&searchRecoveryObserved,"real intentional search committed with native recovery");
-                    if(floorDepth==5)check(bossSeen&&bossDefeated&&f.getInt("ashCredits")>=1,"actual native first boss defeated and shared ash collected before D6");
+                    if(floorDepth==5||floorDepth==10)check(bossSeen&&bossDefeated&&f.getInt("ashCredits")>ashAtArrival,"actual native regional boss defeated and new shared ash collected");
+                    if(floorDepth==10)check(f.getBoolean("masteryUnlocked")&&!"NONE".equals(f.getString("subclass")),"native mastery preserved after D10");
                     check(inventory(f).equals(priorInventory),"own inventory preserved across floor");
                     check("ACTIVE".equals(hero(f,0).getString("life"))&&"ACTIVE".equals(hero(f,1).getString("life")),"both alive on D2");
                     arrival=new int[]{hero(f,0).getInt("cell"),hero(f,1).getInt("cell")};

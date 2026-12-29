@@ -59,6 +59,13 @@ final class CoopEquipment {
         return c==RingOfHaste.class||c==RingOfFuror.class||c==RingOfMight.class||c==RingOfAccuracy.class
                 ||c==RingOfEvasion.class||c==RingOfTenacity.class||c==RingOfElements.class||c==RingOfEnergy.class||c==RingOfSharpshooting.class;
     }
+    static boolean classArmorTransferTarget(Hero h,Item item){
+        if(h.belongings.lostInventory()||!ordinary(item)||!armor(item)||slot(h,item)!=0
+                ||!h.belongings.backpack.contains(item)||!(h.belongings.armor instanceof ClassArmor))return false;
+        Armor source=(Armor)item;
+        Armor current=h.belongings.armor;
+        return !source.isPermanentlyBound()&&(source.checkSeal()==null||current.checkSeal()==null);
+    }
     static boolean upgradeTarget(Hero h,Item item) {
         if(!ordinary(item)||!item.isUpgradable()||!h.belongings.contains(item))return false;
         if(weapon(item)||armor(item)||ring(item)||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor&&h.belongings.armor==item)return true;
@@ -110,6 +117,8 @@ final class CoopEquipment {
         for(Item item:h.belongings)if(p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle){
             if(kind==Kind.EQUIP_ITEM&&quantity>=1&&quantity<=ARMOR_KEEP_NEW_GLYPH&&(mask(h,item)&(1<<(quantity-1)))!=0)return item;
             if(kind==Kind.UNEQUIP_ITEM&&quantity==0&&canUnequip(h,item))return item;
+            if(kind==Kind.TRANSFER_CLASS_ARMOR&&quantity>0&&p.canTransferClassArmor(h,item)
+                    &&p.itemAccess().inventoryHandle(h.belongings.armor,h,p.slotOf(h))==quantity)return item;
             return null;
         }
         return null;
@@ -117,6 +126,13 @@ final class CoopEquipment {
     static boolean execute(CoopParty p,Hero h,Kind kind,int handle,int quantity) {
         Item item=candidate(p,h,kind,handle,quantity);
         if(item==null)return false;
+        if(kind==Kind.TRANSFER_CLASS_ARMOR){
+            ClassArmor destination=(ClassArmor)h.belongings.armor;
+            if(!destination.transferFromForCoop(h,(Armor)item))return false;
+            p.itemAccess().invalidate(item);
+            p.itemAccess().invalidate(destination);
+            return true;
+        }
         int quick=h.quickSlots().getSlot(item);
         int actualSlot=quantity>=ARMOR_TRANSFER_SEAL?ARMOR:quantity;
         Item old=kind==Kind.EQUIP_ITEM?at(h,actualSlot):null;

@@ -321,6 +321,7 @@ public final class CoopNativeScene extends PixelScene {
         switch(kind){
             case "EAT_RATION":return "进食";
             case "CHOOSE_SUBCLASS":return "转职";
+            case "TRANSFER_CLASS_ARMOR":return "迁移护甲";
             case "CHOOSE_ARMOR_ABILITY":return "护甲觉醒";
             case "ACTIVATE_ARMOR_ABILITY":return "护甲能力";
             case "SEARCH":return "搜索";
@@ -870,7 +871,7 @@ public final class CoopNativeScene extends PixelScene {
         for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility a:choices)
             labels.add(a.name()+(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(a)?"":" · 待适配"));
         labels.add("返回");
-        addToFront(new WndOptions("选择护甲能力","觉醒将永久升级当前穿戴的护甲，保留等级、刻印和印记。暂不支持觉醒后更换护甲，请先穿好计划使用的护甲。",labels){
+        addToFront(new WndOptions("选择护甲能力","觉醒将永久升级当前穿戴的护甲，保留等级、刻印和印记。觉醒后可在背包中选择另一件护甲迁移能力，原护甲等级会被新护甲等级替代。",labels){
             @Override protected void onSelect(int index){if(index<choices.length)showArmorDetail(index+1);else showTalents();}
         });
     }

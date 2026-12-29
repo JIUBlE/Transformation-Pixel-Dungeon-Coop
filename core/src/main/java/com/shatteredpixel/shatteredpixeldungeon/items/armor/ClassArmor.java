@@ -299,45 +299,7 @@ abstract public class ClassArmor extends Armor {
 										((HeroSprite) hero.sprite).updateArmor();
 									}
 								}
-								level(armor.trueLevel());
-								transferUpgradeScrollUses(ClassArmor.this, armor);
-								tier = armor.tier;
-								augment = armor.augment;
-								cursed = armor.cursed;
-								curseInfusionBonus = armor.curseInfusionBonus;
-								masteryPotionBonus = armor.masteryPotionBonus;
-								if (armor.checkSeal() != null) {
-									inscribe(armor.glyph);
-									seal = armor.checkSeal();
-								} else if (checkSeal() != null){
-									//automates the process of detaching the seal manually
-									// and re-affixing it to the new armor
-									if (seal.level() > 0){
-										int newLevel = trueLevel() + 1;
-										level(newLevel);
-										Badges.validateItemLevelAquired(ClassArmor.this);
-									}
-
-									//if both source and destination armor have glyphs
-									// we assume the player wants the glyph on the destination armor
-									// they can always manually detach first if they don't.
-									// otherwise we automate glyph transfer just like upgrades
-									if (armor.glyph == null && seal.canTransferGlyph()){
-										//do nothing, keep our glyph
-									} else {
-										inscribe(armor.glyph);
-										seal.setGlyph(null);
-									}
-								} else {
-									inscribe(armor.glyph);
-								}
-
-								if (armor.levelKnown && armor.cursedKnown) {
-									identify();
-								} else {
-									levelKnown = armor.levelKnown;
-									cursedKnown = true;
-								}
+								applyTransfer(armor,hero,false);
 
 								GLog.p( Messages.get(ClassArmor.class, "transfer_complete") );
 								hero.sprite.operate(hero.pos);
@@ -354,6 +316,78 @@ abstract public class ClassArmor extends Armor {
 
 		}
 	}
+
+    // Native transfer replaces the base gear, not the crown entitlement or
+    // its charging actor. Authority accepts only the exact owned source item.
+    public boolean transferFromForCoop(Hero owner,Armor source){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!Actor.isCurrentActor(owner)||owner.sprite!=null||owner.belongings.armor!=this
+                ||!party.canTransferClassArmor(owner,source))return false;
+        if(source.detach(owner.belongings.backpack)!=source||owner.belongings.contains(source))
+            throw new IllegalStateException("Failed to consume confirmed armor source");
+        applyTransfer(source,owner,true);
+        // Keep the existing charging actor and the exact seal identity.
+        // Rebind only the WarriorShield pointer if necessary.
+        if(seal!=null)Buff.affect(owner,com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal.WarriorShield.class).setArmor(this);
+        source.seal=null;
+        owner.spendAndNext(Actor.TICK);
+        return true;
+    }
+
+    private void applyTransfer(Armor armor,Hero owner,boolean coop){
+		level(armor.trueLevel());
+        if(coop){
+            // The old base armor is destroyed rather than keeping its hardening
+            // or random strength modifiers after adopting an entirely new base.
+            glyphHardened=armor.glyphHardened;
+            randomModeSTRReqOffset=armor.randomModeSTRReqOffset;
+        }
+		transferUpgradeScrollUses(this, armor);
+		tier = armor.tier;
+		augment = armor.augment;
+		cursed = armor.cursed;
+		curseInfusionBonus = armor.curseInfusionBonus;
+		masteryPotionBonus = armor.masteryPotionBonus;
+		if (armor.checkSeal() != null) {
+            if(coop)seal=armor.checkSeal();
+			inscribe(armor.glyph);
+			seal = armor.checkSeal();
+		} else if (checkSeal() != null){
+			//automates the process of detaching the seal manually
+			// and re-affixing it to the new armor
+			if (seal.level() > 0){
+				int newLevel = trueLevel() + 1;
+				level(newLevel);
+				Badges.validateItemLevelAquired(this);
+			}
+
+			//if both source and destination armor have glyphs
+			// we assume the player wants the glyph on the destination armor
+			// they can always manually detach first if they don't.
+			// otherwise we automate glyph transfer just like upgrades
+			if (armor.glyph == null && (coop ? seal.canTransferGlyph(owner) : seal.canTransferGlyph())){
+				//do nothing, keep our glyph
+			} else {
+				inscribe(armor.glyph);
+				seal.setGlyph(null);
+			}
+		} else {
+			inscribe(armor.glyph);
+		}
+
+		if (armor.levelKnown && armor.cursedKnown) {
+            if(coop){
+                com.shatteredpixel.shatteredpixeldungeon.journal.Catalog.setSeen(getClass());
+                com.shatteredpixel.shatteredpixeldungeon.Statistics.itemTypesDiscovered.add(getClass());
+                if(!isIdentified())Talent.onItemIdentified(owner,this);
+                identify(false);
+            }else identify();
+		} else {
+			levelKnown = armor.levelKnown;
+			cursedKnown = true;
+		}
+
+    }
 
 	@Override
 	public String desc() {

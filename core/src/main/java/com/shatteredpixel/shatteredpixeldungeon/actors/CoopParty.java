@@ -180,6 +180,11 @@ public final class CoopParty implements AutoCloseable {
         ArmorAbility[] choices=h.heroClass.armorAbilities();
         return index>0&&index<=choices.length&&portedArmorAbility(choices[index-1]);
     }
+    public boolean canTransferClassArmor(Hero h,Item source){
+        return crownUnlocked&&canTrade(h)&&pendingRead(h)==null&&Dungeon.branch==0&&h.paralysed<=0
+                &&!WarCommander.protects(h)&&portedArmorAbility(h.armorAbility)&&armorAbilityIndex(h)>0
+                &&CoopEquipment.classArmorTransferTarget(h,source);
+    }
     public boolean canActivateArmorAbility(Hero h){
         if(!crownUnlocked||!canTrade(h)||pendingRead(h)!=null||Dungeon.branch!=0||h.paralysed>0
                 ||WarCommander.protects(h)||h.belongings.lostInventory()
@@ -1116,7 +1121,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.WEAPON_ABILITY)return Dungeon.branch==0&&CoopMeleeAbilities.canUse(this,h,cell,quantity);
         if(kind==Kind.DRINK_POTION||kind==Kind.THROW_POTION||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL)
             return Dungeon.branch==0 && CoopConsumables.canUse(this,h,kind,cell,quantity);
-        if(kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM)
+        if(kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM||kind==Kind.TRANSFER_CLASS_ARMOR)
             return Dungeon.branch==0 && CoopEquipment.candidate(this,h,kind,cell,quantity)!=null;
         if(kind==Kind.SELL_OFFER)return Dungeon.branch==0 && quantity==0 && shopBook.canSell(floor,h,cell);
         if(kind==Kind.BUY_OFFER)return Dungeon.branch==0 && quantity==0 && shopBook.canBuy(floor,h,cell);
@@ -1180,7 +1185,7 @@ public final class CoopParty implements AutoCloseable {
         if (kind==Kind.WEAPON_ABILITY)return CoopMeleeAbilities.use(this,h,cell,quantity);
         if (kind==Kind.DRINK_POTION||kind==Kind.THROW_POTION||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL||kind.pendingScrollAction())
             return CoopConsumables.execute(this,h,kind,cell,quantity);
-        if (kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM)
+        if (kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM||kind==Kind.TRANSFER_CLASS_ARMOR)
             return CoopEquipment.execute(this,h,kind,cell,quantity);
         if (kind==Kind.SELL_OFFER) return shopBook.sell(floor,h,cell);
         if (kind==Kind.BUY_OFFER) return shopBook.buy(floor,h,cell);
