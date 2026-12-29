@@ -164,17 +164,17 @@ public final class CoopNativeProjectionSmoke {
             require(plan!=null&&plan.primary==41&&plan.secondary==52&&plan.primaryImage==61&&plan.secondaryImage==63
                     &&plan.canSubmit(f,seat),"original two physical weapon icons and exact action handles");
             require(CoopNativeScene.ChampionSwapPlan.select(f,1-seat)==null,"private seat bound");
-            f.get("dueSlot").set(1-seat);
+            f.get("dueSlot").set((long)(1-seat),null);
             require(plan.matches(f,seat)&&!plan.canSubmit(f,seat),"visible projection while waiting, button not actionable");
-            f.get("dueSlot").set(seat);f.get("paused").set(true);
+            f.get("dueSlot").set((long)(seat),null);f.get("paused").set(true);
             require(!plan.canSubmit(f,seat),"disconnection pause disables shortcut");
-            f.get("paused").set(false);f.get("pendingScrollToken").set(7);
+            f.get("paused").set(false);f.get("pendingScrollToken").set((long)(7),null);
             require(!plan.canSubmit(f,seat),"private pending selection disables shortcut");
-            f.get("pendingScrollToken").set(0);f.get("stream").set("new");
+            f.get("pendingScrollToken").set((long)(0),null);f.get("stream").set("new");
             require(!plan.matches(f,seat),"held pointer cannot act on a new stream");
-            f.get("stream").set("swap-room");f.get("floorGeneration").set(2);
+            f.get("stream").set("swap-room");f.get("floorGeneration").set((long)(2),null);
             require(!plan.matches(f,seat),"held pointer cannot act on a new floor");
-            f.get("floorGeneration").set(1);f.get("inputEpoch").set(3);
+            f.get("floorGeneration").set((long)(1),null);f.get("inputEpoch").set((long)(3),null);
             require(!plan.matches(f,seat),"held pointer cannot act on changed input epoch");
             require(!plan.matches(championFrame(seat,52,41,true,false,false),seat)
                     &&!plan.matches(championFrame(seat,55,52,true,false,false),seat),"held pointer cannot change the depicted physical pair");
