@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=18;
+    public static final int VERSION=19;
     public static final int HAZARD_MASK=(1<<26)-1;
     public static final int MAX_REQUEST=8192;
     public static final int MAX_FRAME=CoopWireClient.MAX_NATIVE_FRAME;
@@ -52,7 +52,8 @@ public final class CoopNativeProtocol {
     }
 
     public static String frame(CoopWorldJournal.Frame f, boolean snapshot, long lastSequence) {
-        JsonValue es=array(),inv=array(),heaps=array(),offers=array(),sales=array();
+        JsonValue es=array(),inv=array(),heaps=array(),offers=array(),sales=array(),talents=array();
+        for(CoopWorldJournal.TalentView t:f.talents)talents.addChild(object("id",t.id,"tier",t.tier,"rank",t.rank,"max",t.max,"ported",t.ported,"upgradeAllowed",t.upgradeAllowed));
         for(CoopWorldJournal.Entity e:f.entities)es.addChild(object(
                 "id",e.id,"slot",e.slot,"cell",e.cell,"hp",e.hp,"maxHp",e.maxHp,"hunger",e.hunger,"type",e.type,
                 "heroLevel",e.heroLevel,"heroStrength",e.heroStrength,"armorTier",e.armorTier,"summonOwnerSlot",e.summonOwnerSlot,"summonTier",e.summonTier,"summonFadeTicks",e.summonFadeTicks,"spriteType",e.spriteType,"alignment",e.alignment,"hostile",e.hostile,
@@ -104,7 +105,7 @@ public final class CoopNativeProtocol {
                 "gold",f.gold,"ashCredits",f.ashCredits,"recallPrice",f.recallPrice,
                 "ironKeys",f.ironKeys,"goldenKeys",f.goldenKeys,"crystalKeys",f.crystalKeys,"wornKeys",f.wornKeys,
                 "terrain",f.terrain(),"hazards",f.hazards(),"challengeArenas",f.challengeArenas(),"plants",f.plants(),"traps",f.traps(),"personalFov",mask(f.personalFov()),"teamFov",mask(f.teamFov()),"renderFov",mask(f.renderFov()),
-                "boss",boss,"entities",es,"inventory",inv,"heaps",heaps,"shopOffers",offers,"shopSales",sales,
+                "boss",boss,"entities",es,"inventory",inv,"talents",talents,"talentPoints",f.talentPoints(),"heaps",heaps,"shopOffers",offers,"shopSales",sales,
                 "event",object("type",e.type,"kind",e.kind,"actionId",e.actionId,"inputSequence",e.inputSequence,
                         "actorId",e.actorId,"from",e.from,"to",e.to,"targetId",e.targetId,"targetCell",e.targetCell,
                         "castTrace",snapshot?new int[0]:e.castTrace(),"castColor",snapshot?0:e.castColor,

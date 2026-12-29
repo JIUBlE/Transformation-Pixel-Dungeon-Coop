@@ -394,8 +394,63 @@ public final class CoopUnknownScrollNetworkSmoke {
         for(JsonValue packet:remote.packets)if("status".equals(packet.getString("type"))&&"SAVE_FAILURE".equals(packet.getString("code")))return true;
         return false;
     }
+    private static JsonValue talentRow(Remote r,Talent talent){
+        for(JsonValue t:r.f().get("talents"))if(t.getInt("id")==talent.ordinal()+1)return t;
+        return null;
+    }
+    private static void talentWire(int seat)throws Exception{
+        Talent own=seat==0?Talent.HEARTY_MEAL:Talent.EMPOWERING_MEAL;
+        Talent foreign=seat==0?Talent.EMPOWERING_MEAL:Talent.HEARTY_MEAL;
+        String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};
+        Path room=Files.createTempDirectory("tpd-talents-wire-");
+        CoopRoomStore store=new CoopRoomStore(room);
+        CoopNativeServer server=new CoopNativeServer(0,tokens[0],tokens[1]);
+        AtomicReference<Throwable> failure=new AtomicReference<>();
+        Thread authority=new Thread(()->{
+            try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room.resolve("profile"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    for(Mob mob:r.floor.mobs.toArray(new Mob[0]))if(mob.alignment==Char.Alignment.ENEMY)mob.destroyWithoutRewards();
+                    Hero h=r.party.heroes()[seat];h.earnExp(h.maxExp(),null);
+                    r.party.refreshVision();server.serve(r,store);
+                }
+            }catch(Throwable ex){ex.printStackTrace();failure.set(ex);server.close();}
+        },"native-talent-authority");
+        authority.start();
+        try(Remote owner=new Remote(server.port(),seat,tokens[seat]);Remote mate=new Remote(server.port(),1-seat,tokens[1-seat])){
+            readerDue(owner,mate);
+            check(talentRow(owner,own).getBoolean("upgradeAllowed")&&talentRow(mate,own)==null,"owner-only upgrade projection");
+            long rejected=owner.client.submit(Kind.UPGRADE_TALENT,foreign.ordinal()+1,0);
+            await(()->owner.ack(rejected,true)&&owner.rejected(rejected)&&stable(owner,mate),owner,mate);
+            long before=owner.f().getLong("revision");
+            float decision=owner.f().getFloat("decisionTime");
+            float mateTime=player(owner.f(),1-seat).getFloat("nextTime");
+            int actor=player(owner.f(),seat).getInt("id");
+            long seq=owner.client.submit(Kind.UPGRADE_TALENT,own.ordinal()+1,0);
+            await(()->owner.ack(seq,true)&&owner.event(actor,"UPGRADE_TALENT",before)!=null
+                    &&mate.event(actor,"UPGRADE_TALENT",before)!=null&&stable(owner,mate)
+                    &&talentRow(owner,own).getInt("rank")==1,owner,mate);
+            check(talentRow(mate,own)==null&&owner.f().get("talentPoints").getInt(0)==0,"private spent point");
+            check(Math.abs(owner.f().getFloat("decisionTime")-decision)<.001f
+                    &&Math.abs(player(owner.f(),1-seat).getFloat("nextTime")-mateTime)<.001f,"zero time on both TCP clients");
+            long dup=owner.client.submit(Kind.UPGRADE_TALENT,own.ordinal()+1,0);
+            await(()->owner.ack(dup,true)&&owner.rejected(dup)&&stable(owner,mate),owner,mate);
+            check(talentRow(owner,own).getInt("rank")==1,"stale rank rejected");
+            long rev=owner.f().getLong("revision");
+            check(store.read().getBundle("driver").getBundle("journal").getLong("revision")==rev,"durable revision before publication");
+            owner.close();await(()->mate.f().getBoolean("paused"),mate);
+            try(Remote resumed=new Remote(server.port(),seat,tokens[seat])){
+                await(()->stable(resumed,mate),resumed,mate);
+                check(resumed.f().getLong("revision")==rev&&talentRow(resumed,own).getInt("rank")==1
+                        &&resumed.f().get("talentPoints").getInt(0)==0,"reconnect keeps exact earned rank");
+            }
+            System.out.println("PASS actual TCP private talent seat="+seat+" zero time, stale/foreign rejected, durable reconnect");
+        }finally{server.close();authority.join(10000);store.close();}
+        check(!authority.isAlive()&&failure.get()==null,"authority stopped");
+    }
     public static void main(String[] args)throws Exception{
         int seat=Integer.parseInt(args[0]);
+        if(args.length>1&&args[1].equals("talent")){talentWire(seat);return;}
         if(args.length>1&&args[1].equals("divination")){divination(seat);return;}
         if(args.length>1&&args[1].equals("prismatic")){prismatic(seat);return;}
         if(args.length>1&&(args[1].equals("splash-self")||args[1].equals("splash-mate"))){emergencySplashWire(seat,args[1].equals("splash-self"));return;}

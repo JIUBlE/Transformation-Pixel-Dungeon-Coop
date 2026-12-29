@@ -21,6 +21,8 @@ import java.util.ArrayList;
 import com.watabou.utils.Bundle;
 import java.util.Map;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -935,6 +937,35 @@ public final class CoopParty implements AutoCloseable {
         }
     }
 
+    // Enable only native talents whose effects have a personal-owner path.
+    // Generation rewards, unported spells, subclass selection and armor powers
+    // cannot be obtained through this endpoint.
+    public static boolean portedTalent(Talent talent){
+        switch(talent){
+            case HEARTY_MEAL: case VETERANS_INTUITION: case IRON_STOMACH: case LIQUID_WILLPOWER:
+            case EMPOWERING_MEAL: case BACKUP_BARRIER: case ENERGIZING_MEAL: case INSCRIBED_POWER:
+            case PROTECTIVE_SHADOWS: case MYSTICAL_MEAL: case INSCRIBED_STEALTH: case WIDE_SEARCH:
+            case FOLLOWUP_STRIKE: case INVIGORATING_MEAL: case HEIGHTENED_SENSES:
+            case STRENGTHENING_MEAL: case AGGRESSIVE_BARRIER: case FOCUSED_MEAL: case LIQUID_AGILITY:
+            case WEAPON_RECHARGING: case SATIATED_SPELLS: case ENLIGHTENING_MEAL:
+            case SOUL_EATER: case SOUL_SIPHON: case NECROMANCERS_MINIONS:
+                return true;
+            default: return false;
+        }
+    }
+    private static final Talent[] NATIVE_TALENTS=Talent.values();
+    public boolean canUpgradeCoopTalent(Hero h,int id,int expectedRank){
+        if(!canTrade(h)||pendingRead(h)!=null||Dungeon.branch!=0||WarCommander.protects(h)
+                ||h.paralysed>0||id<=0||id>NATIVE_TALENTS.length)return false;
+        Talent talent=NATIVE_TALENTS[id-1];
+        if(!portedTalent(talent)||expectedRank<0||expectedRank>=talent.maxPoints())return false;
+        for(int tier=1;tier<=Math.min(4,h.talents.size());tier++){
+            Integer rank=h.talents.get(tier-1).get(talent);
+            if(rank!=null)return rank==expectedRank&&h.talentPointsAvailable(tier)>0;
+        }
+        return false;
+    }
+
     public boolean canUtility(Hero h, Kind kind, int cell) {
         return canUtility(h,kind,cell,0);
     }
@@ -943,6 +974,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind.pendingScrollAction())return Dungeon.branch==0&&contains(h)&&!incapacitated(h)
                 &&CoopConsumables.canUse(this,h,kind,cell,quantity);
         if (!canTrade(h)||pendingRead(h)!=null) return false;
+        if(kind==Kind.UPGRADE_TALENT)return canUpgradeCoopTalent(h,cell,quantity);
         if(kind==Kind.SEARCH)return cell==-1&&quantity==0;
         if(kind==Kind.OPEN_CHEST){
             if(Dungeon.branch!=0||quantity!=0||cell<0||cell>=floor.length()||h.fieldOfView==null||!h.fieldOfView[cell]
@@ -984,6 +1016,11 @@ public final class CoopParty implements AutoCloseable {
 
     public boolean executeUtility(Hero h, Kind kind, int cell, int quantity) {
         if (!Actor.isCurrentActor(h) || !canUtility(h, kind, cell, quantity)) return false;
+        if(kind==Kind.UPGRADE_TALENT){
+            h.upgradeTalent(NATIVE_TALENTS[cell-1]);
+            h.spendFixedActionTime(0);
+            return true;
+        }
         if (kind==Kind.OPEN_CHEST)return h.finishCoopOpenChest(cell);
         if (kind==Kind.SEARCH){
             long before=h.actionSpendCount();

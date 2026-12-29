@@ -648,6 +648,10 @@ public final class CoopGraphicalJourneySmoke {
                         attempt(s,f,"heal",i.getInt("handle"));check(s.send(Kind.DRINK_POTION,i.getInt("handle"),0),"owned identified healing input");return;
                     }
                 }
+                // Spend only points that the real authority projects for this seat.
+                for(JsonValue talent:f.get("talents"))if(talent.getBoolean("upgradeAllowed")){
+                    check(s.send(Kind.UPGRADE_TALENT,talent.getInt("id"),talent.getInt("rank")),"native personal talent input");return;
+                }
                 // Burning and ooze are native disclosed status effects. Plan
                 // toward the closest reachable safe water, not repeatedly into
                 // blocked or burning terrain. Native damage is unchanged.

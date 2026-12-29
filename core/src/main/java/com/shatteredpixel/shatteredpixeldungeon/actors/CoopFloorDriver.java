@@ -214,10 +214,10 @@ public final class CoopFloorDriver {
                 hero.queueCoopRescue(target, journal.nextRevision());
                 firstOfPair = null;
             } else if (intent.kind == Kind.OPEN_CHEST || intent.kind == Kind.SEARCH || intent.kind == Kind.PICKUP_GOLD || intent.kind == Kind.PICKUP_KEY || intent.kind == Kind.UNLOCK
-                    || intent.kind == Kind.PICKUP_ITEM || intent.kind == Kind.DROP_ITEM || intent.kind == Kind.BUY_OFFER || intent.kind == Kind.SELL_OFFER || intent.kind == Kind.EQUIP_ITEM || intent.kind == Kind.UNEQUIP_ITEM || intent.kind == Kind.DRINK_POTION || intent.kind == Kind.READ_SCROLL || intent.kind == Kind.READ_TARGET_SCROLL || intent.kind.pendingScrollAction() || intent.kind == Kind.ZAP_WAND || intent.kind == Kind.SHOOT_BOW || intent.kind == Kind.TOGGLE_CLOAK || intent.kind == Kind.THROW_MISSILE || intent.kind == Kind.THROW_POTION || intent.kind == Kind.WEAPON_ABILITY || intent.kind == Kind.INTERACT_BOSS || intent.kind.clericSpell()) {
+                    || intent.kind == Kind.PICKUP_ITEM || intent.kind == Kind.DROP_ITEM || intent.kind == Kind.BUY_OFFER || intent.kind == Kind.SELL_OFFER || intent.kind == Kind.EQUIP_ITEM || intent.kind == Kind.UNEQUIP_ITEM || intent.kind == Kind.DRINK_POTION || intent.kind == Kind.READ_SCROLL || intent.kind == Kind.READ_TARGET_SCROLL || intent.kind.pendingScrollAction() || intent.kind == Kind.ZAP_WAND || intent.kind == Kind.SHOOT_BOW || intent.kind == Kind.TOGGLE_CLOAK || intent.kind == Kind.UPGRADE_TALENT || intent.kind == Kind.THROW_MISSILE || intent.kind == Kind.THROW_POTION || intent.kind == Kind.WEAPON_ABILITY || intent.kind == Kind.INTERACT_BOSS || intent.kind.clericSpell()) {
                 if (!party.canUtility(hero, intent.kind, intent.cell,intent.quantity)) return Result.INVALID_ACTION;
                 hero.queueCoopUtility(intent.kind, intent.cell,intent.quantity);
-                firstOfPair = null;
+                if(intent.kind!=Kind.UPGRADE_TALENT)firstOfPair = null;
             } else if (intent.kind == Kind.PICKUP_ASH) {
                 if (!party.canPickupAsh(hero)) return Result.INVALID_ACTION;
                 hero.queueCoopCommerce(true, null);
@@ -280,7 +280,7 @@ public final class CoopFloorDriver {
             if (effective == Kind.RESCUE && !hero.coopRescueStarted()) effective = null;
             if ((effective == Kind.OPEN_CHEST || effective == Kind.SEARCH || effective == Kind.PICKUP_ASH || effective == Kind.RECALL || effective == Kind.PICKUP_GOLD
                     || effective == Kind.PICKUP_KEY || effective == Kind.UNLOCK || effective == Kind.PICKUP_ITEM
-                    || effective == Kind.DROP_ITEM || effective == Kind.BUY_OFFER || effective == Kind.SELL_OFFER || effective == Kind.EQUIP_ITEM || effective == Kind.UNEQUIP_ITEM || effective == Kind.DRINK_POTION || effective == Kind.READ_SCROLL || effective == Kind.READ_TARGET_SCROLL || (effective!=null&&effective.pendingScrollAction()) || effective == Kind.ZAP_WAND || effective == Kind.SHOOT_BOW || effective == Kind.TOGGLE_CLOAK || effective == Kind.THROW_MISSILE || effective == Kind.THROW_POTION || effective == Kind.WEAPON_ABILITY || effective == Kind.INTERACT_BOSS || (effective!=null&&effective.clericSpell())) && !hero.coopCommerceSucceeded()) effective = null;
+                    || effective == Kind.DROP_ITEM || effective == Kind.BUY_OFFER || effective == Kind.SELL_OFFER || effective == Kind.EQUIP_ITEM || effective == Kind.UNEQUIP_ITEM || effective == Kind.DRINK_POTION || effective == Kind.READ_SCROLL || effective == Kind.READ_TARGET_SCROLL || (effective!=null&&effective.pendingScrollAction()) || effective == Kind.ZAP_WAND || effective == Kind.SHOOT_BOW || effective == Kind.TOGGLE_CLOAK || effective == Kind.UPGRADE_TALENT || effective == Kind.THROW_MISSILE || effective == Kind.THROW_POTION || effective == Kind.WEAPON_ABILITY || effective == Kind.INTERACT_BOSS || (effective!=null&&effective.clericSpell())) && !hero.coopCommerceSucceeded()) effective = null;
             if ((effective == Kind.OPEN_CHEST || effective == Kind.SEARCH || effective == Kind.EAT_RATION || effective == Kind.EQUIP_ITEM || effective == Kind.UNEQUIP_ITEM || effective == Kind.DRINK_POTION || effective == Kind.READ_SCROLL || effective == Kind.READ_TARGET_SCROLL || (effective!=null&&effective.pendingScrollAction()) || effective == Kind.ZAP_WAND || effective == Kind.SHOOT_BOW || effective == Kind.TOGGLE_CLOAK || effective == Kind.THROW_MISSILE || effective == Kind.THROW_POTION || effective == Kind.WEAPON_ABILITY || (effective!=null&&effective.clericSpell())) && hero.cooldown() > 0) {
                 recoveries[slot] = new Recovery(actionId, effective, scheduledTime);
             }
@@ -319,7 +319,7 @@ public final class CoopFloorDriver {
                     pairTime = scheduledTime;
                     pairEpoch = epoch;
                 }
-            } else if (recovering() || hero != null && !ordinary
+            } else if (recovering() || hero != null && !ordinary && effective!=Kind.UPGRADE_TALENT
                     || mode != party.inputs().mode() || epoch != party.inputs().epoch()) firstOfPair = null;
             CoopWorldJournal.EventType event = hero == null ? CoopWorldJournal.EventType.WORLD : CoopWorldJournal.EventType.HERO;
             int target = (effective == Kind.ZAP_WAND || effective == Kind.SHOOT_BOW || effective == Kind.THROW_MISSILE || effective == Kind.THROW_POTION || effective == Kind.WEAPON_ABILITY || (effective!=null&&effective.clericSpell())) ? intent.quantity : effective == Kind.ATTACK || effective == Kind.RESCUE || effective == Kind.RECALL || effective == Kind.UNLOCK || effective == Kind.OPEN_CHEST || effective == Kind.INTERACT_BOSS ? intent.cell : -1;

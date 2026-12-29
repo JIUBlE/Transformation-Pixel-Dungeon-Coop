@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
@@ -2126,7 +2127,7 @@ public enum Talent {
 		if(hero.heroClass==HeroClass.FREEMAN){
 			max_item+=13;
 		}
-		if (talent != null) {
+		if (talent != null && (CoopParty.active()==null||!CoopParty.portedTalent(talent))) {
 			onTalentUpgradedItem(hero, talent);
 		}
 
@@ -2175,8 +2176,8 @@ public enum Talent {
 		}
 
 		if (talent == VETERANS_INTUITION && hero.pointsInTalent(VETERANS_INTUITION) == 2){
-			if (hero.belongings.armor() != null && !ShardOfOblivion.passiveIDDisabled())  {
-				hero.belongings.armor.identify();
+			if (hero.belongings.armor() != null && !ShardOfOblivion.passiveIDDisabled(hero))  {
+				identifyTalentItem(hero,hero.belongings.armor());
 			}
 		}
 		if (talent == THIEFS_INTUITION && hero.pointsInTalent(THIEFS_INTUITION) == 2){
@@ -2242,12 +2243,14 @@ public enum Talent {
 		}
 		if ((talent == HEIGHTENED_SENSES || talent == FARSIGHT || talent==SHORTSIGHTED
 				|| talent == DIVINE_SENSE || talent == HELLO_WORLD || talent == null)
-				&& hero == Dungeon.hero && Dungeon.level != null
-				&& hero.pos >= 0 && hero.pos < Dungeon.level.length()){
-			Dungeon.observe();
-			hero.fieldOfView = Dungeon.level.heroFOV;
-			hero.checkVisibleMobs();
-			GameScene.updateFog();
+				&& Dungeon.level != null && hero.pos >= 0 && hero.pos < Dungeon.level.length()){
+			if(CoopParty.active()!=null)CoopParty.active().refreshVision();
+			else if(hero==Dungeon.hero){
+				Dungeon.observe();
+				hero.fieldOfView = Dungeon.level.heroFOV;
+				hero.checkVisibleMobs();
+				GameScene.updateFog();
+			}
 		}
 
 
@@ -2927,6 +2930,14 @@ public enum Talent {
 		 */
 	}
 
+    private static void identifyTalentItem(Hero hero,Item item){
+        if(CoopParty.active()==null){item.identify();return;}
+        com.shatteredpixel.shatteredpixeldungeon.journal.Catalog.setSeen(item.getClass());
+        com.shatteredpixel.shatteredpixeldungeon.Statistics.itemTypesDiscovered.add(item.getClass());
+        if(!item.isIdentified())onItemIdentified(hero,item);
+        item.identify(false);
+    }
+
 	public static void onItemEquipped( Hero hero, Item item ){
         hero.updateHT(false);
 		boolean identify = false;
@@ -2951,8 +2962,8 @@ public enum Talent {
 			identify = true;
 		}
 
-		if (identify && !ShardOfOblivion.passiveIDDisabled()){
-			item.identify();
+		if (identify && !ShardOfOblivion.passiveIDDisabled(hero)){
+			identifyTalentItem(hero,item);
 		}
 	}
 

@@ -23,6 +23,8 @@ import com.watabou.input.PointerEvent;
 import com.watabou.noosa.*;
 import com.watabou.utils.PointF;
 import java.util.Arrays;
+import java.util.ArrayList;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -785,6 +787,52 @@ public final class CoopNativeScene extends PixelScene {
     }
     /** The report belongs only to this seat, can be reopened after a
      * disconnect, and never sends an action or spends a turn. */
+    public void showTalents(){
+        if(shown==null)return;
+        JsonValue points=shown.get("talentPoints");
+        String[] labels=new String[5];
+        for(int tier=1;tier<=4;tier++)labels[tier-1]="第 "+tier+" 阶 · "+points.getInt(tier-1)+" 可用点";
+        labels[4]="返回";
+        addToFront(new WndOptions("个人天赋","仅使用自己的原版天赋点数，加点不消耗世界回合。",labels){
+            @Override protected void onSelect(int index){if(index<4)showTalentTier(index+1);}
+        });
+    }
+    private void showTalentTier(int tier){
+        if(shown==null)return;
+        ArrayList<JsonValue> rows=new ArrayList<>();
+        ArrayList<String> labels=new ArrayList<>();
+        Talent[] nativeTalents=Talent.values();
+        for(JsonValue row:shown.get("talents"))if(row.getInt("tier")==tier){
+            rows.add(row);
+            labels.add(nativeTalents[row.getInt("id")-1].title()+" "+row.getInt("rank")+"/"+row.getInt("max")
+                    +(!row.getBoolean("ported")?" · 待适配":row.getBoolean("upgradeAllowed")?" · 可加点":""));
+        }
+        labels.add("返回");
+        addToFront(new WndOptions("第 "+tier+" 阶天赋","可用点数："+shown.get("talentPoints").getInt(tier-1),labels.toArray(new String[0])){
+            @Override protected void onSelect(int index){if(index<rows.size())showTalentDetail(rows.get(index));else showTalents();}
+        });
+    }
+    private void showTalentDetail(JsonValue row){
+        if(shown==null)return;
+        int id=row.getInt("id"),rank=row.getInt("rank"),tier=row.getInt("tier");
+        String stream=shown.getString("stream");long generation=shown.getLong("floorGeneration");
+        Talent talent=Talent.values()[id-1];
+        boolean allowed=row.getBoolean("upgradeAllowed");
+        String description=talent.desc()+"\n\n当前 "+rank+"/"+row.getInt("max")
+                +(!row.getBoolean("ported")?" · 该天赋尚未适配联机。":allowed?"":" · 当前不可加点。");
+        String[] choices=allowed?new String[]{"投入 1 点","返回"}:new String[]{"返回"};
+        addToFront(new WndOptions(talent.title(),description,choices){
+            @Override protected void onSelect(int index){
+                if(index!=0||!allowed){showTalentTier(tier);return;}
+                if(shown==null||!stream.equals(shown.getString("stream"))||generation!=shown.getLong("floorGeneration"))return;
+                for(JsonValue live:shown.get("talents"))if(live.getInt("id")==id&&live.getInt("rank")==rank&&live.getBoolean("upgradeAllowed")){
+                    send(Kind.UPGRADE_TALENT,id,rank);return;
+                }
+                showTalentTier(tier);
+            }
+        });
+    }
+
     public void showDivination(){
         if(shown==null||shown.getInt("divinationSerial",0)<=0)return;
         addToFront(new DivinationWindow(this,shown.get("divinationNames"),shown.get("divinationImages"),0));

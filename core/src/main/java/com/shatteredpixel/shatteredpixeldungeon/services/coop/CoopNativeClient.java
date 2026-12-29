@@ -193,6 +193,26 @@ public final class CoopNativeClient implements AutoCloseable {
         if(!p.get("entities").isArray()||!p.get("inventory").isArray()||!p.get("heaps").isArray()
                 ||!p.get("shopOffers").isArray()||!p.get("shopSales").isArray()||!p.get("event").isObject())
             throw new IllegalArgumentException("frame collections");
+        JsonValue points=p.get("talentPoints"),talents=p.get("talents");
+        if(points==null||!points.isArray()||points.size!=4||talents==null||!talents.isArray()||talents.size>96)
+            throw new IllegalArgumentException("talent projection");
+        for(JsonValue point:points)if(!point.isLong()||point.asLong()<0||point.asLong()>64)
+            throw new IllegalArgumentException("talent points");
+        com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] nativeTalents=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.values();
+        java.util.HashSet<Integer> talentIds=new java.util.HashSet<>();
+        for(JsonValue row:talents){
+            for(String key:new String[]{"id","tier","rank","max"})
+                if(row.get(key)==null||!row.get(key).isLong()||row.getLong(key)<0||row.getLong(key)>Integer.MAX_VALUE)
+                    throw new IllegalArgumentException("talent rank projection");
+            for(String key:new String[]{"ported","upgradeAllowed"})
+                if(row.get(key)==null||!row.get(key).isBoolean())throw new IllegalArgumentException("talent permission");
+            int id=row.getInt("id"),tier=row.getInt("tier"),rank=row.getInt("rank"),max=row.getInt("max");
+            if(id<=0||id>nativeTalents.length||!talentIds.add(id)||tier<1||tier>4||rank>max
+                    ||max!=nativeTalents[id-1].maxPoints()
+                    ||row.getBoolean("ported")!=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedTalent(nativeTalents[id-1])
+                    ||row.getBoolean("upgradeAllowed")&&(!row.getBoolean("ported")||rank>=max||points.getInt(tier-1)==0))
+                throw new IllegalArgumentException("invalid talent projection");
+        }
         for(JsonValue entity:p.get("entities")){
             JsonValue markMask=entity.get("soulMarkOwners");
             if(markMask==null||!markMask.isLong()||markMask.asLong()<0||markMask.asLong()>3)

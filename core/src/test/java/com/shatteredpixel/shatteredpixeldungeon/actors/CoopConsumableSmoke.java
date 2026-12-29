@@ -557,18 +557,127 @@ public final class CoopConsumableSmoke {
         }
     }
 
+    private static void talent(CoopGeneratedRun r,Hero a,Hero b)throws Exception{
+        Talent t=a.heroClass==HeroClass.WARRIOR?Talent.HEARTY_MEAL:Talent.EMPOWERING_MEAL;
+        Talent foreign=a.heroClass==HeroClass.WARRIOR?Talent.EMPOWERING_MEAL:Talent.HEARTY_MEAL;
+        int id=t.ordinal()+1,slot=r.party.slotOf(a);
+        check(a.lvl==1&&a.talentPointsAvailable(1)==0,"native initial points");
+        act(r,a,Kind.UPGRADE_TALENT,id,0,false);
+        a.earnExp(a.maxExp(),null);
+        check(a.lvl==2&&a.talentPointsAvailable(1)==1&&b.lvl==1,"independent native level points");
+        act(r,a,Kind.UPGRADE_TALENT,foreign.ordinal()+1,0,false);
+        act(r,a,Kind.UPGRADE_TALENT,Talent.BOSS_TALENT_SLOT_1.ordinal()+1,0,false);
+        act(r,a,Kind.UPGRADE_TALENT,id,1,false);
+        waitDue(r,a);
+        float before=Actor.absoluteTime()+a.cooldown(),partner=Actor.absoluteTime()+b.cooldown();
+        long partnerSpend=b.actionSpendCount();
+        CoopWorldJournal.Frame immutable=r.driver.journal().snapshot(slot);
+        act(r,a,Kind.UPGRADE_TALENT,id,0,true);
+        check(a.rawTalentPoints(t)==1&&a.talentPointsAvailable(1)==0&&b.rawTalentPoints(t)==0,"only owner rank and budget");
+        check(Math.abs(Actor.absoluteTime()+a.cooldown()-before)<.001f&&Math.abs(Actor.absoluteTime()+b.cooldown()-partner)<.001f
+                &&b.actionSpendCount()==partnerSpend&&r.driver.recovery(slot)==null,"zero native time, no partner turn");
+        check(immutable.talentPoints()[0]==1,"old checkpoint frame budget immutable");
+        for(CoopWorldJournal.TalentView row:immutable.talents)if(row.id==id)check(row.rank==0,"old frame rank immutable");
+        act(r,a,Kind.UPGRADE_TALENT,id,0,false);
+        act(r,a,Kind.UPGRADE_TALENT,id,1,false);
+        for(int seat=0;seat<2;seat++){
+            CoopWorldJournal.Frame frame=r.driver.journal().snapshot(seat);
+            boolean found=false;
+            for(CoopWorldJournal.TalentView row:frame.talents)if(row.id==id){found=true;check(row.rank==1&&!row.upgradeAllowed,"owner rank projected");}
+            check(found==(seat==slot),"no foreign talent projection");
+            com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(
+                new com.badlogic.gdx.utils.JsonReader().parse(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(frame,true,-1)),seat);
+        }
+        a.HP=Math.max(1,a.HT/4);b.HP=Math.max(1,b.HT/4);
+        int hp=a.HP,mateHP=b.HP;
+        com.shatteredpixel.shatteredpixeldungeon.items.food.Food ration=new com.shatteredpixel.shatteredpixeldungeon.items.food.Food();
+        check(ration.collect(a.belongings.backpack),"native food");
+        act(r,a,Kind.EAT_RATION,-1,0,true);
+        if(t==Talent.HEARTY_MEAL)check(a.HP==hp+4&&b.HP==mateHP,"hearty meal native healing only owner");
+        else check(a.buff(WandEmpower.class)!=null&&b.buff(WandEmpower.class)==null,"empowering meal native wand buff only owner");
+        a.earnExp(a.maxExp(),null);a.earnExp(a.maxExp(),null);
+        if(t==Talent.HEARTY_MEAL){
+            waitDue(r,a);
+            a.belongings.armor.levelKnown=false;a.belongings.armor.cursedKnown=false;
+            b.belongings.armor.levelKnown=false;b.belongings.armor.cursedKnown=false;
+            int armorTalent=Talent.VETERANS_INTUITION.ordinal()+1;
+            act(r,a,Kind.UPGRADE_TALENT,armorTalent,0,true);
+            act(r,a,Kind.UPGRADE_TALENT,armorTalent,1,true);
+            check(a.belongings.armor.isIdentified()&&!b.belongings.armor.isIdentified(),"armor intuition identifies only owner");
+            act(r,a,Kind.UPGRADE_TALENT,armorTalent,2,false);
+        }else{
+            act(r,a,Kind.UPGRADE_TALENT,id,1,true);
+            act(r,a,Kind.UPGRADE_TALENT,id,2,false);
+        }
+        System.out.println("Native talent level/rank/time/ownership and food passed for seat "+slot);
+    }
+
+    private static void talentClass(CoopGeneratedRun r,Hero owner,Hero mate)throws Exception{
+        Talent t;
+        switch(owner.heroClass){
+            case ROGUE:t=Talent.PROTECTIVE_SHADOWS;break;
+            case HUNTRESS:t=Talent.FOLLOWUP_STRIKE;break;
+            case DUELIST:t=Talent.STRENGTHENING_MEAL;break;
+            case CLERIC:t=Talent.SATIATED_SPELLS;break;
+            default:throw new AssertionError("native class fixture");
+        }
+        owner.earnExp(owner.maxExp(),null);
+        waitDue(r,owner);
+        float ownTime=Actor.absoluteTime()+owner.cooldown(),mateTime=Actor.absoluteTime()+mate.cooldown();
+        act(r,owner,Kind.UPGRADE_TALENT,t.ordinal()+1,0,true);
+        check(owner.rawTalentPoints(t)==1&&mate.rawTalentPoints(t)==0&&owner.talentPointsAvailable(1)==0,
+                "actual class owner and points");
+        check(Math.abs(Actor.absoluteTime()+owner.cooldown()-ownTime)<.001f&&Math.abs(Actor.absoluteTime()+mate.cooldown()-mateTime)<.001f,
+                "zero native time for class upgrade");
+        check(!r.party.canUpgradeCoopTalent(owner,t.ordinal()+1,1),"no excess points");
+        if(owner.heroClass==HeroClass.HUNTRESS){
+            while(owner.lvl<7)owner.earnExp(owner.maxExp(),null);
+            act(r,owner,Kind.UPGRADE_TALENT,Talent.HEIGHTENED_SENSES.ordinal()+1,0,true);
+            check(owner.rawTalentPoints(Talent.HEIGHTENED_SENSES)==1&&mate.rawTalentPoints(Talent.HEIGHTENED_SENSES)==0
+                    &&owner.fieldOfView!=mate.fieldOfView&&owner.fieldOfView!=r.floor.heroFOV&&mate.fieldOfView!=r.floor.heroFOV,
+                    "actual independent vision after heightened senses");
+        }
+        System.out.println("PASS native class talent "+owner.heroClass+" seat="+r.party.slotOf(owner));
+    }
+    private static void talentReload(int slot,String file)throws Exception{
+        try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=
+                    new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(file));
+                CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+            Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+            Talent t=a.heroClass==HeroClass.WARRIOR?Talent.HEARTY_MEAL:Talent.EMPOWERING_MEAL;
+            check(a.rawTalentPoints(t)==1&&a.lvl==4&&b.lvl==1&&b.rawTalentPoints(t)==0
+                    ||t==Talent.EMPOWERING_MEAL&&a.rawTalentPoints(t)==2&&a.lvl==4&&b.lvl==1&&b.rawTalentPoints(t)==0,
+                    "fresh JVM native stored personal talent ranks");
+            if(t==Talent.HEARTY_MEAL)check(a.rawTalentPoints(Talent.VETERANS_INTUITION)==2&&a.talentPointsAvailable(1)==0,"all warrior points persisted");
+            else check(a.talentPointsAvailable(1)==1,"unspent mage point persisted");
+            act(r,a,Kind.UPGRADE_TALENT,t.ordinal()+1,0,false);
+            System.out.println("PASS fresh JVM native independent talent ranks and unspent point budget seat="+slot);
+        }
+    }
+
     public static void main(String[] args)throws Exception {
         int who=Integer.parseInt(args[0]);
         String op=args[1];
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-consume-"),"0.3.2fix1",1006);
+        if(op.equals("talent-read")){talentReload(who,args[2]);return;}
         if(op.equals("mirror-read")){MirrorCheckpoint.read(who,args[2]);return;}
-        try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+        HeroClass first=op.equals("talent-class")?HeroClass.valueOf(args[2]):HeroClass.WARRIOR;
+        HeroClass second=op.equals("talent-class")?HeroClass.valueOf(args[3]):HeroClass.MAGE;
+        try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,first,second)){
             Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
             CoopTransitionSmoke.clearThreats(r);
             if(op.equals("mirror-write"))MirrorCheckpoint.write(r,a,args[2]);
             else if(op.equals("splash-self")||op.equals("splash-mate"))friendlySplash(r,a,b,op.equals("splash-self"));
             else if(op.equals("throw"))throwPotion(r,a,b,Integer.parseInt(args[2]));
             else if(op.equals("transmutation"))transmutation(r,a,b);
+            else if(op.equals("talent-class"))talentClass(r,a,b);
+            else if(op.equals("talent")||op.equals("talent-write")){
+                talent(r,a,b);
+                if(op.equals("talent-write"))try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=
+                        new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+            }
             else if(op.equals("scroll"))scroll(r,a,b);
             else if(op.equals("direct"))direct(r,a,b,args[2]);
             else pot(r,a,b,Integer.parseInt(op),args.length>2);

@@ -5,6 +5,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import java.util.Map;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfChallenge.ChallengeArena;
@@ -256,6 +258,16 @@ public final class CoopWorldJournal {
         }
     }
 
+    public static final class TalentView {
+        public final int id,tier,rank,max;
+        public final boolean ported,upgradeAllowed;
+        private TalentView(CoopParty party,Hero owner,Talent talent,int tier,int rank){
+            id=talent.ordinal()+1;this.tier=tier;this.rank=rank;max=talent.maxPoints();
+            ported=CoopParty.portedTalent(talent);
+            upgradeAllowed=party.canUpgradeCoopTalent(owner,id,rank);
+        }
+    }
+
     public static final class Frame {
         public final String stream, tilesTexture, waterTexture;
         public final CoopParty.RescueEligibility rescueEligibility;
@@ -281,6 +293,9 @@ public final class CoopWorldJournal {
         public final BossView boss;
         public final List<Entity> entities;
         public final List<InventoryItem> inventory;
+        public final List<TalentView> talents;
+        private final int[] talentPoints;
+        public int[] talentPoints(){return talentPoints.clone();}
         public final List<CoopShopBook.OfferView> shopOffers;
         public final List<CoopShopBook.SaleView> shopSales;
         public final List<HeapView> visibleHeaps;
@@ -335,6 +350,15 @@ public final class CoopWorldJournal {
             ArrayList<InventoryItem> inv = new ArrayList<>();
             for (Item item : owner.belongings) inv.add(new InventoryItem(item, owner,party,slot));
             inventory = Collections.unmodifiableList(inv);
+            talentPoints=new int[4];
+            ArrayList<TalentView> ownTalents=new ArrayList<>();
+            for(int tier=1;tier<=Math.min(4,owner.talents.size());tier++){
+                talentPoints[tier-1]=Math.max(0,owner.talentPointsAvailable(tier));
+                for(Map.Entry<Talent,Integer> row:owner.talents.get(tier-1).entrySet()){
+                    ownTalents.add(new TalentView(party,owner,row.getKey(),tier,row.getValue()));
+                }
+            }
+            talents=Collections.unmodifiableList(ownTalents);
             shopOffers=party.shopBook().views(level,slot);
             shopSales=party.shopBook().sales(level,slot);
         }
@@ -551,7 +575,7 @@ public final class CoopWorldJournal {
         int publicId = before == null && after == null ? 0 : sourceId;
         int publicFrom = publicId == 0 ? -1 : from >= 0 ? from : before == null ? -1 : before.cell;
         int publicTo = publicId == 0 ? -1 : to >= 0 ? to : after == null ? -1 : after.cell;
-        int publicTarget = kind != Kind.UNLOCK && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.THROW_MISSILE && kind != Kind.THROW_POTION && kind != Kind.WEAPON_ABILITY && (kind==null||!kind.clericSpell()) && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
+        int publicTarget = kind != Kind.UNLOCK && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.UPGRADE_TALENT && kind != Kind.THROW_MISSILE && kind != Kind.THROW_POTION && kind != Kind.WEAPON_ABILITY && (kind==null||!kind.clericSpell()) && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
         int targetCell = kind == Kind.UNLOCK ? target
                 : (kind == Kind.ZAP_WAND || kind == Kind.SHOOT_BOW || kind == Kind.THROW_MISSILE || kind == Kind.THROW_POTION || kind == Kind.WEAPON_ABILITY || (kind!=null&&kind.clericSpell())) && target>=0 && target<floor.length() && floor.heroFOV[target] ? target
                 : kind == Kind.PICKUP_ITEM || kind == Kind.DROP_ITEM ? publicTo : -1;
