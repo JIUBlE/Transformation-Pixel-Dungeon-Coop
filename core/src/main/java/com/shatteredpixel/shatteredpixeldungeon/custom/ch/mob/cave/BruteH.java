@@ -198,7 +198,7 @@ public class BruteH extends MobHard implements PhysicalRangedAttack {
 
     @Override
     public void rollToDropLoot(){
-        if (Dungeon.hero.lvl <= maxLvl + 2){
+        if (withinLootLevel(false)){
             float chance = 0.02f;
             chance *= RingOfWealth.dropChanceMultiplier( Dungeon.hero );
             chance = Math.min(0.03f, chance);

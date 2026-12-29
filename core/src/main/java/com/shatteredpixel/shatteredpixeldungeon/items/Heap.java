@@ -89,6 +89,7 @@ public class Heap implements Bundlable {
 	
 	public void open( Hero hero ) {
         boolean coop=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null;
+        if(coop && type==Type.HEAP)return; // a shared container is awarded only once
 		switch (type) {
 		case TOMB:
 			Wraith.spawnAround( hero.pos );

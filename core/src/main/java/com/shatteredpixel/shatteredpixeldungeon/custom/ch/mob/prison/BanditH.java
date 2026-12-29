@@ -39,7 +39,7 @@ public class BanditH extends ThiefH{
 
     @Override
     public void rollToDropLoot(){
-        if (Dungeon.hero.lvl <= maxLvl + 2){
+        if (withinLootLevel(false)){
             float chance = 0.5f;
             chance *= RingOfWealth.dropChanceMultiplier( Dungeon.hero );
             if(Random.Float()<chance){

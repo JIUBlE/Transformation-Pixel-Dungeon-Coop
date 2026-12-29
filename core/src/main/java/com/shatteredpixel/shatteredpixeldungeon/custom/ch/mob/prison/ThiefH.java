@@ -107,7 +107,7 @@ public class ThiefH extends MobHard {
 
     @Override
     public void rollToDropLoot(){
-        if (Dungeon.hero.lvl <= maxLvl + 2){
+        if (withinLootLevel(false)){
             float chance = 0.15f;
             chance *= RingOfWealth.dropChanceMultiplier( Dungeon.hero );
             if(Random.Float()<chance){

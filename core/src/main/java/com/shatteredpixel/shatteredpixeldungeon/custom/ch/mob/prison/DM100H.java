@@ -128,7 +128,7 @@ public class DM100H extends MobHard implements Callback, MagicalRangedAttack {
 
     @Override
     public void rollToDropLoot(){
-        if (Dungeon.hero.lvl <= maxLvl + 2){
+        if (withinLootLevel(false)){
             float chance = 0.02f;
             chance *= RingOfWealth.dropChanceMultiplier( Dungeon.hero );
             chance = Math.max(chance, 0.03f);

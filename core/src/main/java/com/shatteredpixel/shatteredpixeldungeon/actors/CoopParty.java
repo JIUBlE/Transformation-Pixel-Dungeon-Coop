@@ -239,6 +239,9 @@ public final class CoopParty implements AutoCloseable {
     public CoopCombatStats combatStats() { return combatStats; }
 
     // New-room economy only; old saved rooms retain their original budgets.
+    private final com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth.TeamLedger wealthLedger=
+            new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth.TeamLedger();
+    public com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth.TeamLedger wealthLedger(){return wealthLedger;}
     private int resourceBudgetVersion;
     private int sharedStrengthSources;
     public int resourceBudgetVersion(){return resourceBudgetVersion;}
@@ -464,6 +467,7 @@ public final class CoopParty implements AutoCloseable {
         b.put("mastery_unlocked",masteryUnlocked);
         b.put("crown_unlocked",crownUnlocked);
         b.put("resource_budget",resourceBudgetVersion);b.put("strength_sources",sharedStrengthSources);
+        b.put("wealth_ledger",wealthLedger.checkpoint());
         b.put("amulet_holder",amuletHolder);b.put("won",won);b.put("victory_depth",victoryDepth);b.put("victory_time",victoryTime);
         if(ascending())b.put("ascent",ascent.checkpoint());
         b.put("life",new String[]{life[0].name(),life[1].name()});b.put("guard",guardUntil);
@@ -526,6 +530,7 @@ public final class CoopParty implements AutoCloseable {
             p.heroes()[i].fieldOfView=new boolean[floor.length()];
             down[i]=p.life[i]!=Life.ACTIVE;lost[i]=p.life[i]==Life.LOST;
         }
+        if(b.contains("wealth_ledger"))p.wealthLedger.restore(b.getBundle("wealth_ledger"));
         p.resourceBudgetVersion=b.contains("resource_budget")?b.getInt("resource_budget"):0;
         p.sharedStrengthSources=b.contains("strength_sources")?b.getInt("strength_sources"):0;
         if(!com.shatteredpixel.shatteredpixeldungeon.items.CoopResourceBudget.supported(p.resourceBudgetVersion)

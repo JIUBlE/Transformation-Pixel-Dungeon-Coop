@@ -114,7 +114,7 @@ public class ScorpioH extends MobHard implements PhysicalRangedAttack {
 
     @Override
     public void rollToDropLoot(){
-        if (Dungeon.hero.lvl <= maxLvl + 2){
+        if (withinLootLevel(false)){
             float chance = 0.04f;
             chance *= RingOfWealth.dropChanceMultiplier( Dungeon.hero );
             chance = Math.min(0.1f, chance);

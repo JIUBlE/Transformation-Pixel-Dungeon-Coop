@@ -179,6 +179,103 @@ public final class CoopEquipmentSmoke {
             System.out.println("PASS known private ring stance, foreign/nonself/unequipped rejection, zero time, actual unarmed mode and nonfarmable barrier seat="+who);
         }
     }
+    private static int wealthCount(CoopGeneratedRun r,String key) {
+        return r.party.wealthLedger().checkpoint().getInt(key);
+    }
+    private static void wealthProgress(CoopGeneratedRun r,int drop,int equipment) {
+        com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();
+        b.put("drop",drop);b.put("equipment",equipment);
+        r.party.wealthLedger().restore(b);
+    }
+    private static void wealthMultiplier(Hero a,Hero b,int bonus) {
+        double expected=Math.pow(1.20,bonus);
+        check(Math.abs(RingOfWealth.dropChanceMultiplier(a)-expected)<0.00001
+                &&Math.abs(RingOfWealth.dropChanceMultiplier(b)-expected)<0.00001,
+                "both native loot callers use one best active wealth bonus: "+bonus);
+    }
+    private static void wealthMode(int who,String[] args)throws Exception {
+        if(args[1].equals("wealth-read")){
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+                check(a.belongings.ring instanceof RingOfWealth && b.belongings.ring instanceof RingOfWealth,
+                        "both actual native rings restored");
+                wealthMultiplier(a,b,5);
+                check(wealthCount(r,"drop")==8&&wealthCount(r,"equipment")==4,"exact room wealth progress on fresh JVM");
+                check(RingOfWealth.tryForBonusDrop(b,1).isEmpty()&&wealthCount(r,"drop")==7,
+                        "no reward or reset when other seat resumes");
+                r.party.defeat(a);
+                wealthMultiplier(a,b,2);
+                check(RingOfWealth.tryForBonusDrop(a,1).isEmpty()&&wealthCount(r,"drop")==6,
+                        "downed stronger ring excluded without resetting team ledger");
+                System.out.println("PASS fresh JVM wealth checkpoint, inactive ring excluded seat="+who);
+            }
+            return;
+        }
+        try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+            wealthMultiplier(a,b,0);
+            check(RingOfWealth.tryForBonusDrop(a,1)==null&&wealthCount(r,"drop")==-1,"no wealth progress without ring");
+            RingOfWealth strong=new RingOfWealth(),weak=new RingOfWealth();
+            strong.level(4);weak.level(1);strong.identify();weak.identify();
+            check(strong.collect(a.belongings.backpack)&&weak.collect(b.belongings.backpack),"wealth fixture");
+            act(r,b,Kind.EQUIP_ITEM,handle(r,a,strong),CoopEquipment.RING,false);
+            equip(r,a,strong,CoopEquipment.RING);
+            wealthMultiplier(a,b,5);
+            equip(r,b,weak,CoopEquipment.RING);
+            wealthMultiplier(a,b,5);
+            wealthProgress(r,10,4); // deterministic fixture; actual drops use original RNG
+            Heap chest=CoopContainerSmoke.fixture(r,b,Heap.Type.CHEST,false,19);
+            CoopDartSearchSmoke.send(r,b,Kind.OPEN_CHEST,chest.pos);
+            check(chest.type==Heap.Type.HEAP&&wealthCount(r,"drop")==9&&wealthCount(r,"equipment")==4,
+                    "native opener uses strongest ally and counts once");
+            chest.open(a);
+            check(wealthCount(r,"drop")==9,"already opened common chest cannot reroll");
+            remove(r,a,strong);
+            wealthMultiplier(a,b,2);
+            remove(r,b,weak);
+            wealthMultiplier(a,b,0);
+            check(RingOfWealth.tryForBonusDrop(a,15)==null&&wealthCount(r,"drop")==9,
+                    "unequipped ring neither advances nor resets progress");
+            weak.cursed=true;
+            equip(r,b,weak,CoopEquipment.RING);
+            wealthMultiplier(a,b,Ring.getBuffedBonus(b,RingOfWealth.Wealth.class));
+            check(RingOfWealth.dropChanceMultiplier(a)<1,"lone curse not canceled by bare teammate");
+            weak.cursed=false;remove(r,b,weak);
+            equip(r,b,weak,CoopEquipment.RING);
+            equip(r,a,strong,CoopEquipment.RING);
+            wealthMultiplier(a,b,5);
+            check(wealthCount(r,"drop")==9,"re-equipping both preserves one ledger");
+            // Real death path, no artificial calls to both seats.
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat();
+            rat.pos=CoopContainerSmoke.emptyAdjacent(r,b);
+            r.floor.mobs.add(rat);Actor.addDelayed(rat,0);
+            rat.die(b);
+            check(!r.floor.mobs.contains(rat)&&wealthCount(r,"drop")==8,"one real eligible native death counts once");
+            // A low-level host cannot farm an over-levelled companion's early enemies (or vice versa).
+            int oldLevel=b.lvl;b.lvl=20;
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat stale=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat();
+            stale.pos=CoopContainerSmoke.emptyAdjacent(r,b);
+            r.floor.mobs.add(stale);Actor.addDelayed(stale,0);
+            stale.die(a);
+            check(wealthCount(r,"drop")==8 && r.floor.heaps.get(stale.pos)==null,"overlevelled party cannot generate ordinary or wealth rat drops");
+            b.lvl=oldLevel;
+            // Equipment reward is produced by the real opener and placed into the same heap.
+            wealthProgress(r,1,0);
+            Heap rare=CoopContainerSmoke.fixture(r,b,Heap.Type.CHEST,false,37);
+            CoopDartSearchSmoke.send(r,b,Kind.OPEN_CHEST,rare.pos);
+            check(rare.type==Heap.Type.HEAP&&rare.items.size()>1&&wealthCount(r,"equipment")>=0,"shared native equipment reward");
+            for(Item item:rare.items)check(!(item instanceof RingOfWealth)
+                    &&!(item instanceof ScrollOfUpgrade)
+                    &&!(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength),
+                    "wealth cannot mint guaranteed progression or another wealth ring");
+            check(a.buff(RingOfWealth.TriesToDropTracker.class)==null&&b.buff(RingOfWealth.TriesToDropTracker.class)==null,
+                    "no separate per-seat counters");
+            wealthProgress(r,8,4);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+            System.out.println("PASS native team wealth multiplier, curse, one chest/death reward, ownership and checkpoint seat="+who);
+        }
+    }
     private static void verifyRingCheckpoint(CoopGeneratedRun r,int who) {
         Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
         check(a.belongings.ring instanceof RingOfForce&&a.belongings.ring.level()==5
@@ -314,7 +411,7 @@ public final class CoopEquipmentSmoke {
     public static void main(String[] args)throws Exception {
         int who=Integer.parseInt(args[0]);
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-equip-"),"0.3.2fix1",1006);
-        if(args.length>1){if(args[1].startsWith("rings-"))ringMode(who,args);else if(args[1].startsWith("brawl-"))brawlMode(who,args);else sealMode(who,args);return;}
+        if(args.length>1){if(args[1].startsWith("wealth-"))wealthMode(who,args);else if(args[1].startsWith("rings-"))ringMode(who,args);else if(args[1].startsWith("brawl-"))brawlMode(who,args);else sealMode(who,args);return;}
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
             Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
             CoopTransitionSmoke.clearThreats(r);

@@ -26,6 +26,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CounterBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -113,68 +114,125 @@ public class RingOfWealth extends Ring {
 		return new Wealth();
 	}
 
-	public static float dropChanceMultiplier( Char target ){
-		return (float)Math.pow(1.20, getBuffedBonus(target, Wealth.class));
-	}
+    /** One shared loot source, never the sum of two players' ring bonuses.
+     * A lone cursed ring still reduces the team multiplier. Magic immunity and
+     * copied ring effects use the native effective bonus, not raw item level. */
+    private static int teamBonus(CoopParty party, Hero[] selected) {
+        int best = Integer.MIN_VALUE;
+        Hero[] heroes = party.heroes();
+        for (int slot=0;slot<heroes.length;slot++) {
+            Hero h=heroes[slot];
+            if (party.life(slot)!=CoopParty.Life.ACTIVE || !h.isAlive()) continue;
+            int bonus=getBuffedBonus(h,Wealth.class);
+            if (bonus==0) continue;
+            if (bonus>best) {
+                best=bonus;
+                selected[0]=h;
+            }
+        }
+        return selected[0]==null?0:best;
+    }
 
-	public static ArrayList<Item> tryForBonusDrop(Char target, int tries ){
-		int bonus = getBuffedBonus(target, Wealth.class);
+    /** Room-owned, non-Actor state. Wearing/unequipping a ring, floor
+     * transfers, and reconnecting must not reset a team's reward cadence. */
+    public static final class TeamLedger {
+        private int untilDrop=-1, untilEquipment=-1;
 
-		if (bonus <= 0) return null;
+        public Bundle checkpoint() {
+            Bundle b=new Bundle();
+            b.put("drop",untilDrop);
+            b.put("equipment",untilEquipment);
+            return b;
+        }
 
-		CounterBuff triesToDrop = target.buff(TriesToDropTracker.class);
-		if (triesToDrop == null){
-			triesToDrop = Buff.affect(target, TriesToDropTracker.class);
-			triesToDrop.countUp( Random.NormalIntRange(0, 20) );
-		}
+        public void restore(Bundle b) {
+            int d=b.getInt("drop"), e=b.getInt("equipment");
+            if (!b.contains("drop") || !b.contains("equipment")
+                    || !((d==-1 && e==-1) || (d>=1 && d<=20 && e>=0 && e<=10)))
+                throw new IllegalArgumentException("Invalid team wealth ledger");
+            untilDrop=d; untilEquipment=e;
+        }
 
-		CounterBuff dropsToEquip = target.buff(DropsToEquipTracker.class);
-		if (dropsToEquip == null){
-			dropsToEquip = Buff.affect(target, DropsToEquipTracker.class);
-			dropsToEquip.countUp( Random.NormalIntRange(5, 10) );
-		}
+        private ArrayList<Item> collect(Hero owner,int bonus,int tries) {
+            if (owner==null || bonus<=0 || tries<=0) return null;
+            if (untilDrop==-1) {
+                untilDrop=Random.NormalIntRange(0,20);
+                untilEquipment=Random.NormalIntRange(5,10);
+            }
+            ArrayList<Item> drops=new ArrayList<>();
+            untilDrop-=tries;
+            while (untilDrop<=0) {
+                boolean equipment=untilEquipment<=0;
+                drops.add(reward(owner,bonus,equipment));
+                if (equipment) untilEquipment+=Random.NormalIntRange(5,10);
+                else untilEquipment--;
+                untilDrop+=Random.NormalIntRange(0,20);
+            }
+            return drops;
+        }
+    }
 
-		//now handle reward logic
-		ArrayList<Item> drops = new ArrayList<>();
+    public static float dropChanceMultiplier(Char target) {
+        CoopParty party=CoopParty.active();
+        if (party!=null && party.contains(target))
+            return (float)Math.pow(1.20,teamBonus(party,new Hero[1]));
+        return (float)Math.pow(1.20,getBuffedBonus(target,Wealth.class));
+    }
 
-		triesToDrop.countDown(tries);
-		while ( triesToDrop.count() <= 0 ){
-			if (dropsToEquip.count() <= 0){
-				int equipBonus = 0;
+    public static ArrayList<Item> tryForBonusDrop(Char target,int tries) {
+        CoopParty party=CoopParty.active();
+        if (party!=null && party.contains(target)) {
+            Hero[] owner=new Hero[1];
+            int bonus=teamBonus(party,owner);
+            return party.wealthLedger().collect(owner[0],bonus,tries);
+        }
 
-				//A second ring of wealth can be at most +1 when calculating wealth bonus for equips
-				//This is to prevent using an upgraded wealth to farm another upgraded wealth and
-				//using the two to get substantially more upgrade value than intended
-				for (Wealth w : target.buffs(Wealth.class)){
-					if (w.buffedLvl() > equipBonus){
-						equipBonus = w.buffedLvl() + Math.min(equipBonus, 2);
-					} else {
-						equipBonus += Math.min(w.buffedLvl(), 2);
-					}
-				}
-                Hero owner=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null&&target instanceof Hero?(Hero)target:hero;
-                if(target.buffs(Wealth.class).size()>1 && owner.hasTalent(Talent.RING_BOND) && owner.heroClass != HeroClass.PRINCESS){
-                    equipBonus += owner.pointsInTalent(Talent.RING_BOND);
-                }
-				Item i;
-				do {
-					i = genEquipmentDrop(equipBonus - 1);
-				} while (Challenges.isItemBlocked(i));
-				drops.add(i);
-				dropsToEquip.countUp(Random.NormalIntRange(5, 10));
-			} else {
-				Item i;
-				do {
-					i = genConsumableDrop(bonus - 1);
-				} while (Challenges.isItemBlocked(i));
-				drops.add(i);
-				dropsToEquip.countDown(1);
-			}
-			triesToDrop.countUp( Random.NormalIntRange(0, 20) );
-		}
+        int bonus=getBuffedBonus(target,Wealth.class);
+        if (bonus<=0) return null;
+        CounterBuff triesToDrop=target.buff(TriesToDropTracker.class);
+        if (triesToDrop==null) {
+            triesToDrop=Buff.affect(target,TriesToDropTracker.class);
+            triesToDrop.countUp(Random.NormalIntRange(0,20));
+        }
+        CounterBuff dropsToEquip=target.buff(DropsToEquipTracker.class);
+        if (dropsToEquip==null) {
+            dropsToEquip=Buff.affect(target,DropsToEquipTracker.class);
+            dropsToEquip.countUp(Random.NormalIntRange(5,10));
+        }
 
-		return drops;
-	}
+        // Solo retains its original buff-backed counters and RNG order.
+        ArrayList<Item> drops=new ArrayList<>();
+        triesToDrop.countDown(tries);
+        while (triesToDrop.count()<=0) {
+            boolean equipment=dropsToEquip.count()<=0;
+            drops.add(reward(target,bonus,equipment));
+            if (equipment) dropsToEquip.countUp(Random.NormalIntRange(5,10));
+            else dropsToEquip.countDown(1);
+            triesToDrop.countUp(Random.NormalIntRange(0,20));
+        }
+        return drops;
+    }
+
+    private static Item reward(Char target,int bonus,boolean equipment) {
+        Item item;
+        if (equipment) {
+            int equipBonus=0;
+            // Native second-ring cap: avoid manufacturing a stronger
+            // wealth ring by repeatedly compounding equipment rewards.
+            for (Wealth w:target.buffs(Wealth.class)) {
+                if (w.buffedLvl()>equipBonus)
+                    equipBonus=w.buffedLvl()+Math.min(equipBonus,2);
+                else equipBonus+=Math.min(w.buffedLvl(),2);
+            }
+            Hero owner=CoopParty.active()!=null && target instanceof Hero?(Hero)target:hero;
+            if (target.buffs(Wealth.class).size()>1 && owner.hasTalent(Talent.RING_BOND)
+                    && owner.heroClass!=HeroClass.PRINCESS) equipBonus+=owner.pointsInTalent(Talent.RING_BOND);
+            do { item=genEquipmentDrop(equipBonus-1); } while (Challenges.isItemBlocked(item));
+        } else {
+            do { item=genConsumableDrop(bonus-1); } while (Challenges.isItemBlocked(item));
+        }
+        return item;
+    }
 
 	//used for visuals
 	// 1/2/3 used for low/mid/high tier consumables

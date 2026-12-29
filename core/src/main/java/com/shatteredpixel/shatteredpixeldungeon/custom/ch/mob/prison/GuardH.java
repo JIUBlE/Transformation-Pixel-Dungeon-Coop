@@ -137,7 +137,7 @@ public class GuardH extends MobHard {
 
     @Override
     public void rollToDropLoot() {
-        if (Dungeon.hero.lvl <= maxLvl + 2){
+        if (withinLootLevel(false)){
             float chance = 0.01f;
             chance *= RingOfWealth.dropChanceMultiplier( Dungeon.hero );
             chance = Math.min(0.04f, chance);

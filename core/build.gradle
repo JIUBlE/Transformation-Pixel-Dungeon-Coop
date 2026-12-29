@@ -303,6 +303,11 @@ tasks.register('runCoopCoreSmoke') {
                 run('CoopEquipmentSmoke',[slot,'brawl-write',brawlDir.absolutePath])
                 run('CoopEquipmentSmoke',[slot,'brawl-read',brawlDir.absolutePath])
             } finally {delete brawlDir}
+            def wealthDir=java.nio.file.Files.createTempDirectory('tpd-coop-wealth-').toFile()
+            try {
+                run('CoopEquipmentSmoke',[slot,'wealth-write',wealthDir.absolutePath])
+                run('CoopEquipmentSmoke',[slot,'wealth-read',wealthDir.absolutePath])
+            } finally {delete wealthDir}
             run('CoopRecoverySyncSmoke',[slot])
             run('CoopRecoverySyncSmoke',[slot,'haste'])
             ['success','cancel','damage','expire','wipe','ankh'].each { run('CoopRescueSmoke',[it,slot]) }

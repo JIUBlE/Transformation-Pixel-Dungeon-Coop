@@ -1607,14 +1607,25 @@ public abstract class Mob extends Char {
 	/** Returns an actual stolen item rather than generating loot. */
 	protected void dropCarriedItem() { }
 
+    /** Shared drops use the most progressed seat, not whichever player
+     * owns Dungeon.hero or last hit the monster. Keep the original per-hero
+     * FAST_BREAK allowance where the original source had it. */
+    protected final boolean withinLootLevel(boolean fastBreak) {
+        CoopParty party=CoopParty.active();
+        Hero[] owners=party==null?new Hero[]{hero}:party.heroes();
+        for (Hero owner:owners) {
+            int cap=maxLvl+2;
+            if (fastBreak && owner.hasTalent(Talent.FAST_BREAK))
+                cap+=owner.pointsInTalent(Talent.FAST_BREAK)+1;
+            if (owner.lvl>cap) return false;
+        }
+        return true;
+    }
+
 	public void rollToDropLoot(){
 		if (isWarBattleMinion() || MyriadEcho.isMarked(this)) return;
 		if (com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.BlacksmithOwned.encounterId(this) != 0) return;
-		int mlvl=maxLvl;
-		if(hero!=null && hero.hasTalent(Talent.FAST_BREAK)){
-			mlvl+=hero.pointsInTalent(Talent.FAST_BREAK)+1;
-		}
-		if (hero.lvl > mlvl+2 && !Dungeon.isChallenged(Challenges.RED_ENVELOPE)) {
+		if (!withinLootLevel(true) && !Dungeon.isChallenged(Challenges.RED_ENVELOPE)) {
 			if (RingOfWealth.usesSideAreaLootRules()) rollWealthBonus();
 			return;
 		}

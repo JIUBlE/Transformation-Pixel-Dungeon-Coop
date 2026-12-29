@@ -375,7 +375,7 @@ public abstract class ShamanH extends MobHard implements MagicalRangedAttack {
 
         @Override
         public void rollToDropLoot(){
-            if (Dungeon.hero.lvl <= maxLvl + 2){
+            if (withinLootLevel(false)){
                 float chance = 0.02f;
                 chance *= RingOfWealth.dropChanceMultiplier( Dungeon.hero );
                 chance = Math.min(0.05f, chance);
@@ -410,7 +410,7 @@ public abstract class ShamanH extends MobHard implements MagicalRangedAttack {
 
         @Override
         public void rollToDropLoot(){
-            if (Dungeon.hero.lvl <= maxLvl + 2){
+            if (withinLootLevel(false)){
                 float chance = 0.02f;
                 chance *= RingOfWealth.dropChanceMultiplier( Dungeon.hero );
                 chance = Math.min(0.05f, chance);
@@ -442,7 +442,7 @@ public abstract class ShamanH extends MobHard implements MagicalRangedAttack {
 
         @Override
         public void rollToDropLoot(){
-            if (Dungeon.hero.lvl <= maxLvl + 2){
+            if (withinLootLevel(false)){
                 float chance = 0.02f;
                 chance *= RingOfWealth.dropChanceMultiplier( Dungeon.hero );
                 chance = Math.min(0.05f, chance);

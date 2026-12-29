@@ -144,7 +144,7 @@ public class WarlockH extends MobHard implements Callback, MagicalRangedAttack {
 
     @Override
     public void rollToDropLoot(){
-        if (Dungeon.hero.lvl <= maxLvl + 2){
+        if (withinLootLevel(false)){
             float chance = 0.2f;
             chance *= RingOfWealth.dropChanceMultiplier( Dungeon.hero );
             chance = Math.min(0.4f, chance);
