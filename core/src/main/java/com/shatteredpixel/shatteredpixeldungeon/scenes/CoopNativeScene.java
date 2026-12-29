@@ -79,6 +79,7 @@ public final class CoopNativeScene extends PixelScene {
         }
     }
     private final CoopTool[] quickTools=new CoopTool[6];
+    private ChampionSwapTag championTag;
     private final Map<Integer,HeadHealth> headHealth=new HashMap<>();
     private static final class HeadHealth {
         final HealthBar bar; final Image sprite;
@@ -280,7 +281,117 @@ public final class CoopNativeScene extends PixelScene {
         CoopTool more=new CoopTool("更多",44,20,-1){@Override protected void onClick(){moreMenu();}};
         more.setIcon(Icons.PREFS.get());
         placeTool(more,right+24,mainY,20,26);
+        int[] swapBounds=championSwapBounds(w,h,mapTop,toolbarHeight,
+                com.shatteredpixel.shatteredpixeldungeon.SPDSettings.flipTags());
+        if(swapBounds!=null){
+            championTag=new ChampionSwapTag();
+            championTag.camera=uiCamera;
+            championTag.setRect(swapBounds[0],swapBounds[1],swapBounds[2],swapBounds[3]);
+            championTag.flip(com.shatteredpixel.shatteredpixeldungeon.SPDSettings.flipTags());
+            add(championTag);championTag.givePointerPriority();
+        }
         refreshHeader();
+    }
+    /** Exact private equipment selection for the original one-touch action.
+     * A key or pointer held across a changed slot, epoch, stream or floor
+     * never silently swaps a replacement weapon. */
+    public static final class ChampionSwapPlan{
+        public final int primary,secondary;
+        final int primaryImage,secondaryImage,slot;
+        final String stream;
+        final long generation,epoch;
+        private ChampionSwapPlan(JsonValue frame,int slot,int primary,int secondary,int pi,int si){
+            this.slot=slot;this.primary=primary;this.secondary=secondary;primaryImage=pi;secondaryImage=si;
+            stream=frame.getString("stream");generation=frame.getLong("floorGeneration");epoch=frame.getLong("inputEpoch");
+        }
+        public static ChampionSwapPlan select(JsonValue f,int slot){
+            if(f==null||slot<0||slot>1||f.getInt("slot",-1)!=slot||!"CHAMPION".equals(f.getString("subclass",""))
+                    ||f.getBoolean("spectator",false)||f.getBoolean("partyWon",false)||f.getBoolean("partyFailed",false))return null;
+            JsonValue self=player(f,slot);
+            if(self==null||!"ACTIVE".equals(self.getString("life","")))return null;
+            if(self.has("buffs"))for(JsonValue buff:self.get("buffs"))
+                if("timeStasis".equals(buff.asString()))return null;
+            int main=0,off=0,mainImage=-1,offImage=-1;
+            for(JsonValue row:f.get("inventory")){
+                int equipped=row.getInt("equippedSlot",0);
+                if(equipped!=1&&equipped!=2)continue;
+                int handle=row.getInt("handle",-1),image=row.getInt("image",-1);
+                if(handle<=0||image<0||!row.getBoolean("equipped",false)||!row.getBoolean("championSwapAllowed",false))return null;
+                if(equipped==1){if(main!=0)return null;main=handle;mainImage=image;}
+                else{if(off!=0)return null;off=handle;offImage=image;}
+            }
+            if(main==off)return null; // empty pair or repeated private identity
+            return new ChampionSwapPlan(f,slot,main,off,mainImage,offImage);
+        }
+        public boolean matches(JsonValue f,int slot){
+            ChampionSwapPlan next=select(f,slot);
+            return next!=null&&this.slot==slot&&stream.equals(next.stream)&&generation==next.generation&&epoch==next.epoch
+                    &&primary==next.primary&&secondary==next.secondary;
+        }
+        public boolean canSubmit(JsonValue f,int slot){
+            return matches(f,slot)&&!f.getBoolean("paused",false)&&f.getInt("dueSlot",-1)==slot
+                    &&f.getInt("pendingScrollToken",0)==0;
+        }
+    }
+    static int[] championSwapBounds(int width,int height,int mapTop,int toolbarHeight,boolean left){
+        int size=com.shatteredpixel.shatteredpixeldungeon.ui.Tag.SIZE,bottom=height-toolbarHeight;
+        return width<size||bottom-mapTop<size?null:new int[]{left?0:width-size,bottom-size,size,size};
+    }
+    /** Native ActionIndicator appearance and key binding without its
+     * single-player global Action, hero state or local equipment mutation. */
+    private final class ChampionSwapTag extends com.shatteredpixel.shatteredpixeldungeon.ui.Tag{
+        private Image main,off;
+        private ChampionSwapPlan plan,pressed;
+        private int mainImage=Integer.MIN_VALUE,offImage=Integer.MIN_VALUE;
+        private boolean usable;
+        ChampionSwapTag(){
+            super(0x5500BB);setColor(0x5500BB);visible=active=false;hotArea.active=false;
+        }
+        @Override public com.watabou.input.GameAction keyAction(){
+            return usable?com.shatteredpixel.shatteredpixeldungeon.SPDAction.TAG_ACTION:null;
+        }
+        @Override protected String hoverText(){
+            return Messages.titleCase(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon.class,"swap"));
+        }
+        private Image weaponIcon(int image){
+            return image<0?new com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon(
+                    com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon.WEAPON_SWAP):new ItemSprite(image,null);
+        }
+        void refresh(JsonValue frame){
+            plan=ChampionSwapPlan.select(frame,session.slot);
+            visible=active=plan!=null&&!disconnected;hotArea.active=visible;
+            usable=visible&&pending<0&&client!=null&&client.ready()&&plan.canSubmit(frame,session.slot);
+            if(!usable&&pressedButton==this){pressedButton=null;pressed=null;clickReady=false;hotArea.reset();}
+            if(!visible){
+                pressed=null;hotArea.reset();killTooltip();return;
+            }
+            if(mainImage!=plan.primaryImage||offImage!=plan.secondaryImage){
+                if(main!=null){erase(main);main.destroy();}
+                if(off!=null){erase(off);off.destroy();}
+                mainImage=plan.primaryImage;offImage=plan.secondaryImage;
+                main=weaponIcon(mainImage);main.width+=4;add(main);
+                off=weaponIcon(offImage);off.scale.set(PixelScene.align(.51f));off.brightness(.6f);add(off);
+                layout();
+            }
+            main.alpha(usable?1f:.5f);off.alpha(usable?1f:.5f);
+        }
+        @Override protected void layout(){
+            super.layout();
+            if(main!=null){
+                main.x=flipped?x+width-(SIZE+main.width())/2f-1:x+(SIZE-main.width())/2f+1;
+                main.y=y+(height-main.height())/2f;PixelScene.align(main);
+                if(off!=null){
+                    off.x=main.center().x+8-off.width();off.y=main.center().y+8-off.height();
+                    PixelScene.align(off);
+                }
+            }
+        }
+        @Override protected void onPointerDown(){pressed=usable?plan:null;}
+        @Override protected void onClick(){
+            ChampionSwapPlan request=pressed;pressed=null;
+            if(request!=null&&usable&&pending<0&&request.canSubmit(shown,session.slot))
+                send(Kind.CHAMPION_SWAP,request.primary,request.secondary);
+        }
     }
     private RenderedTextBlock label(float x,float y,int width,int size,int color){
         RenderedTextBlock t=renderTextBlock("",size);t.maxWidth(width);t.hardlight(color);t.setPos(x,y);t.camera=uiCamera;add(t);return t;
@@ -764,6 +875,7 @@ public final class CoopNativeScene extends PixelScene {
         long rtt=client==null?-1:client.rttMillis();
         String line=shown==null?"等待地牢":uiCamera.width<190?"第"+shown.getInt("depth")+"层\n"+shown.getInt("gold")+"金 · "+shown.getInt("ashCredits")+"灰":"第 "+shown.getInt("depth")+" 层 · "+shown.getInt("gold")+" 金 · 灰烬 "+shown.getInt("ashCredits");
         hudText(header,line);refreshSelfStatus();refreshQuickSlots();
+        if(championTag!=null)championTag.refresh(shown);
         hudText(latency,rtt<0?"—":rtt+"ms");
         if(shown==null){hudText(heroes,"");hudText(mateHint,"");hudText(status,notice.isEmpty()?"正在连接…":notice);hudText(bossStatus,"");return;}
         JsonValue boss=shown.get("boss");

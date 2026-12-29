@@ -41,6 +41,7 @@ public final class CoopNativeProjectionSmoke {
         followHud();
         pickupPlans();
         contextPlans();
+        championSwap();
         System.out.println("PASS safe contextual approach: nearest reachable neighbour, exact chest/lock identity, stale state and explicit stair vote boundary");
         System.out.println("PASS exact contextual pickup: identity, seat, visibility, stream, floor, epoch, container and shared priority");
         System.out.println("PASS native map projection: known path, unknown/trap/wall rejection, door, current cell");
@@ -144,6 +145,56 @@ public final class CoopNativeProjectionSmoke {
         t[7]=Terrain.SECRET_TRAP;require(CoopNativeScene.nextStepAdjacent(t,5,5,6,9)==-1,"disclosed secret trap cannot be auto stepped");
         t[11]=t[12]=t[13]=Terrain.EMPTY;require(CoopNativeScene.nextStepAdjacent(t,5,5,6,9)==12,"safe alternative path");
         require(CoopNativeScene.nextStepAdjacent(t,5,5,8,9)==-1,"already at interaction boundary");
+    }
+    static JsonValue championFrame(int slot,int main,int off,boolean allowed,boolean paused,boolean stasis){
+        java.util.ArrayList<JsonValue> inv=new java.util.ArrayList<>();
+        if(main>0)inv.add(object("equippedSlot",1,"equipped",true,"handle",main,"image",61,"championSwapAllowed",allowed));
+        if(off>0)inv.add(object("equippedSlot",2,"equipped",true,"handle",off,"image",63,"championSwapAllowed",allowed));
+        inv.add(object("equippedSlot",0,"equipped",false,"handle",900,"image",66,"championSwapAllowed",false));
+        return object("slot",slot,"subclass","CHAMPION","spectator",false,"partyWon",false,"partyFailed",false,
+                "paused",paused,"pendingScrollToken",0,"dueSlot",slot,"stream","swap-room","floorGeneration",1,"inputEpoch",2,
+                "inventory",inv,"entities",Arrays.asList(
+                    object("slot",0,"life","ACTIVE","buffs",slot==0&&stasis?Arrays.asList("timeStasis"):java.util.Collections.emptyList()),
+                    object("slot",1,"life","ACTIVE","buffs",slot==1&&stasis?Arrays.asList("timeStasis"):java.util.Collections.emptyList())));
+    }
+    static void championSwap(){
+        for(int seat=0;seat<2;seat++){
+            JsonValue f=championFrame(seat,41,52,true,false,false);
+            CoopNativeScene.ChampionSwapPlan plan=CoopNativeScene.ChampionSwapPlan.select(f,seat);
+            require(plan!=null&&plan.primary==41&&plan.secondary==52&&plan.primaryImage==61&&plan.secondaryImage==63
+                    &&plan.canSubmit(f,seat),"original two physical weapon icons and exact action handles");
+            require(CoopNativeScene.ChampionSwapPlan.select(f,1-seat)==null,"private seat bound");
+            f.get("dueSlot").set(1-seat);
+            require(plan.matches(f,seat)&&!plan.canSubmit(f,seat),"visible projection while waiting, button not actionable");
+            f.get("dueSlot").set(seat);f.get("paused").set(true);
+            require(!plan.canSubmit(f,seat),"disconnection pause disables shortcut");
+            f.get("paused").set(false);f.get("pendingScrollToken").set(7);
+            require(!plan.canSubmit(f,seat),"private pending selection disables shortcut");
+            f.get("pendingScrollToken").set(0);f.get("stream").set("new");
+            require(!plan.matches(f,seat),"held pointer cannot act on a new stream");
+            f.get("stream").set("swap-room");f.get("floorGeneration").set(2);
+            require(!plan.matches(f,seat),"held pointer cannot act on a new floor");
+            f.get("floorGeneration").set(1);f.get("inputEpoch").set(3);
+            require(!plan.matches(f,seat),"held pointer cannot act on changed input epoch");
+            require(!plan.matches(championFrame(seat,52,41,true,false,false),seat)
+                    &&!plan.matches(championFrame(seat,55,52,true,false,false),seat),"held pointer cannot change the depicted physical pair");
+            require(CoopNativeScene.ChampionSwapPlan.select(championFrame(seat,41,52,false,false,false),seat)==null
+                    &&CoopNativeScene.ChampionSwapPlan.select(championFrame(seat,41,52,true,false,true),seat)==null
+                    &&CoopNativeScene.ChampionSwapPlan.select(championFrame(seat,0,0,true,false,false),seat)==null
+                    &&CoopNativeScene.ChampionSwapPlan.select(championFrame(seat,41,41,true,false,false),seat)==null,"no blocked, stasis, empty or forged duplicate pair");
+            f=championFrame(seat,41,0,true,false,false);plan=CoopNativeScene.ChampionSwapPlan.select(f,seat);
+            require(plan.primary==41&&plan.secondary==0&&plan.secondaryImage==-1,"empty offhand projected as original swap icon, not item");
+            f=championFrame(seat,0,52,true,false,false);plan=CoopNativeScene.ChampionSwapPlan.select(f,seat);
+            require(plan.primary==0&&plan.primaryImage==-1&&plan.secondary==52,"empty primary and actual offhand retain zero sentinel");
+            f.get("subclass").set("NONE");
+            require(CoopNativeScene.ChampionSwapPlan.select(f,seat)==null,"no shortcut outside Champion");
+        }
+        int size=com.shatteredpixel.shatteredpixeldungeon.ui.Tag.SIZE;
+        require(Arrays.equals(CoopNativeScene.championSwapBounds(300,220,52,28,false),new int[]{300-size,192-size,size,size})
+                &&Arrays.equals(CoopNativeScene.championSwapBounds(144,208,70,52,true),new int[]{0,156-size,size,size})
+                &&CoopNativeScene.championSwapBounds(144,120,70,52,false)==null,
+                "original side tag lies above toolbar, respects flip and does not overlap HUD in small viewport");
+        System.out.println("PASS Champion original action tag projection: private icons and handles, stale hold, timing, empty slots and compact layout");
     }
     private static void require(boolean ok,String label){if(!ok)throw new AssertionError(label);}
 }
