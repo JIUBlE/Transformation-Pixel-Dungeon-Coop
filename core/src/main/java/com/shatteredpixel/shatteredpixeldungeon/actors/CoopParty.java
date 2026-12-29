@@ -43,6 +43,16 @@ public final class CoopParty implements AutoCloseable {
     private final Hero primary, companion;
     private Level floor;
     private transient boolean mappingRevealed;
+    private final java.util.BitSet mappingCells=new java.util.BitSet();
+    /** A native Foresight scan reveals exactly its scanned cells to the team,
+     * not unrelated terrain previously discovered elsewhere. */
+    public void noteCoopMappedCell(Hero reader,int cell){
+        if(contains(reader)&&floor==Dungeon.level&&cell>=0&&cell<floor.length())mappingCells.set(cell);
+    }
+    java.util.BitSet takeCoopMappedCells(){
+        java.util.BitSet result=(java.util.BitSet)mappingCells.clone();
+        mappingCells.clear();return result;
+    }
     void noteCoopMapping(){mappingRevealed=true;}
     boolean takeCoopMapping(){boolean value=mappingRevealed;mappingRevealed=false;return value;}
     private long floorGeneration;
@@ -522,6 +532,7 @@ public final class CoopParty implements AutoCloseable {
         if (installed != null || destination != Dungeon.level || Dungeon.hero != primary
                 || Actor.findById(primary.id()) != primary || Actor.chars().contains(companion))
             throw new IllegalStateException("Invalid cooperative arrival");
+        mappingCells.clear();mappingRevealed=false;
         floor = destination;
         if (life[1] == Life.ACTIVE && (!legalCell(companionCell)
                 || Actor.findChar(companionCell) != null && !(life[0] == Life.LOST && Actor.findChar(companionCell) == primary)))

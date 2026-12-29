@@ -306,6 +306,7 @@ tasks.register('runCoopCoreSmoke') {
                 run('CoopUnknownScrollSmoke',[slot,it])
             }
             ['cancel','down'].each { run('CoopUnknownScrollSmoke',[slot,'Upgrade',it]) }
+            ['AntiMagic','MysticalEnergy','Foresight'].each { run('CoopExoticScrollSmoke',[slot,it]) }
             def readDir = new File(buildDir,"coop-pending-scroll-${slot}")
             readDir.deleteDir()
             readDir.mkdirs()

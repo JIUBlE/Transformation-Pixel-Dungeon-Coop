@@ -252,7 +252,10 @@ public abstract class Scroll extends Item {
                 (getClass()==ScrollOfMagicMapping.class || getClass()==ScrollOfRecharging.class
                 || getClass()==ScrollOfLullaby.class || getClass()==ScrollOfRage.class
                 || getClass()==ScrollOfTerror.class || getClass()==ScrollOfTeleportation.class
-                || getClass()==ScrollOfRetribution.class || getClass()==ScrollOfMirrorImage.class);
+                || getClass()==ScrollOfRetribution.class || getClass()==ScrollOfMirrorImage.class
+                || getClass()==com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfAntiMagic.class
+                || getClass()==com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMysticalEnergy.class
+                || getClass()==com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfForesight.class);
     }
 
     public final boolean knownTargetScrollForCoop() {

@@ -23,6 +23,8 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 
 public class Foresight extends FlavourBuff {
@@ -44,10 +46,14 @@ public class Foresight extends FlavourBuff {
 	public boolean attachTo(Char target) {
 		if (super.attachTo(target)){
 			//this way we get a nice VFX sweep on initial activation
-			if (target == Dungeon.hero){
-				Dungeon.level.mapped[target.pos] = false;
-				Dungeon.hero.search(false);
-			}
+            CoopParty party=CoopParty.active();
+            if(party!=null&&target instanceof Hero&&party.contains(target)&&Dungeon.level!=null){
+                Dungeon.level.mapped[target.pos]=false;
+                ((Hero)target).search(false);
+            }else if(party==null&&target==Dungeon.hero){
+                Dungeon.level.mapped[target.pos]=false;
+                Dungeon.hero.search(false);
+            }
 			return true;
 		} else {
 			return false;

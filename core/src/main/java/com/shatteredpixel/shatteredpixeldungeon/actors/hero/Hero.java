@@ -4396,6 +4396,7 @@ public class Hero extends Char {
 
 		if (foresightScan){
 			Dungeon.level.mapped[pos] = true;
+            if(coop)CoopParty.active().noteCoopMappedCell(this,pos);
 		}
 
 		if (foresight) {
@@ -4438,6 +4439,7 @@ public class Hero extends Char {
 
 					if (foresight){
 						Dungeon.level.mapped[curr] = true;
+                        if(coop)CoopParty.active().noteCoopMappedCell(this,curr);
 					}
 					
 					boolean hiddenTrap = Dungeon.level.hiddenTrapAt(curr);

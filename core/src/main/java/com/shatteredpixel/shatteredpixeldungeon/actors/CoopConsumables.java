@@ -2,6 +2,11 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArtifactRecharge;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Foresight;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfAntiMagic;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMysticalEnergy;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfForesight;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Drowsy;
@@ -212,6 +217,12 @@ final class CoopConsumables {
                     Dungeon.level.discover(cell);
             }
             party.noteCoopMapping();
+        }else if(scroll instanceof ScrollOfAntiMagic){
+            Buff.affect(reader,MagicImmune.class,MagicImmune.DURATION);
+        }else if(scroll instanceof ScrollOfMysticalEnergy){
+            Buff.affect(reader,ArtifactRecharge.class).set(30).ignoreHornOfPlenty=false;
+        }else if(scroll instanceof ScrollOfForesight){
+            Buff.affect(reader,Foresight.class,Foresight.DURATION);
         }else if(scroll instanceof ScrollOfRecharging){
             Buff.affect(reader,Recharging.class,Recharging.DURATION);
         }else if(scroll instanceof ScrollOfLullaby){

@@ -491,7 +491,7 @@ public final class CoopWorldJournal {
                          int from, int to, int target) {
         if (party != CoopParty.active() || floor != Dungeon.level || generation != party.floorGeneration())
             throw new IllegalStateException("Stale journal");
-        updateKnown(party.takeCoopMapping());
+        updateKnown(party.takeCoopMapping(),party.takeCoopMappedCells());
         party.shopBook().refresh(floor);
         party.itemAccess().refresh(party,floor);
         party.shopBook().refreshSales(floor);
@@ -530,7 +530,7 @@ public final class CoopWorldJournal {
         validateSlot(slot);
         if (party != CoopParty.active() || floor != Dungeon.level || generation != party.floorGeneration()) throw new IllegalStateException("Stale journal");
         Event recent = history.peekLast()[slot].event;
-        updateKnown(party.takeCoopMapping());
+        updateKnown(party.takeCoopMapping(),party.takeCoopMappedCells());
         party.shopBook().refresh(floor);
         party.itemAccess().refresh(party,floor);
         party.shopBook().refreshSales(floor);
@@ -549,13 +549,13 @@ public final class CoopWorldJournal {
     private void validateSlot(int slot) {
         if (slot < 0 || slot > 1) throw new IllegalArgumentException("slot");
     }
-    private void updateKnown(boolean mappedNow) {
+    private void updateKnown(boolean mappedNow,java.util.BitSet mappingCells) {
         for (int cell = 0; cell < known.length; cell++) {
             if (!floor.heroFOV[cell] && !floor.visited[cell] && !floor.mapped[cell]) {
                 known[cell] = -1;
                 continue;
             }
-            if (!floor.heroFOV[cell] && known[cell] >= 0 && !(mappedNow&&floor.mapped[cell])) continue;
+            if (!floor.heroFOV[cell] && known[cell] >= 0 && !((mappedNow||mappingCells.get(cell))&&floor.mapped[cell])) continue;
             int tile = floor.map[cell];
             // Original hidden door/trap geometry must remain concealed.
             known[cell] = tile == Terrain.SECRET_DOOR ? Terrain.WALL : tile == Terrain.SECRET_TRAP ? Terrain.EMPTY : tile;
