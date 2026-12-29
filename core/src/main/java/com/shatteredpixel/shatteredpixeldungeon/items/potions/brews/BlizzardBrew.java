@@ -48,14 +48,19 @@ public class BlizzardBrew extends Brew {
 		int centerVolume = 120;
 		for (int i : PathFinder.NEIGHBOURS8){
 			if (!Dungeon.level.solid[cell+i]){
-				GameScene.add( Blob.seed( cell+i, 120, Blizzard.class ) );
+				seedCloud(cell+i,120);
 			} else {
 				centerVolume += 120;
 			}
 		}
 
-		GameScene.add( Blob.seed( cell, centerVolume, Blizzard.class ) );
+		seedCloud(cell,centerVolume);
 	}
+
+    private void seedCloud(int cell,int amount){
+        GameScene.add(coopEffectOwner==null?Blob.seed(cell,amount,Blizzard.class)
+                :Blizzard.seedFromCast(cell,amount,coopEffectOwner));
+    }
 
 	public static class Recipe extends com.shatteredpixel.shatteredpixeldungeon.items.Recipe.SimpleRecipe {
 		

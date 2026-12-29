@@ -131,13 +131,23 @@ public final class CoopArmbandNetworkSmoke {
                     &&i.getInt("stealChancePermille")<450&&(best==null||i.getInt("stealChancePermille")<best.getInt("stealChancePermille")))best=i;
             check(best!=null,"native risky quote");return best;
         }
+        private static boolean decisionStable(Remote a,Remote b){
+            if(!stable(a,b)||!a.client.ready()||!b.client.ready())return false;
+            int due=a.f().getInt("dueSlot");
+            return due==b.f().getInt("dueSlot")
+                    &&player(a.f(),due).get("recoveryKind").isNull()
+                    &&player(b.f(),due).get("recoveryKind").isNull();
+        }
         private static void due(Remote a,Remote b,int slot)throws Exception{
-            await(()->stable(a,b),a,b);
+            await(()->decisionStable(a,b),a,b);
             for(int i=0;a.f().getInt("dueSlot")!=slot&&i<20;i++){
                 Remote d=a.f().getInt("dueSlot")==0?a:b;
                 int id=player(d.f(),d.client.slot()).getInt("id");long rev=d.f().getLong("revision");
-                d.client.submit(Kind.WAIT,-1,0);
-                await(()->d.event(id,"WAIT",rev)!=null,a,b);await(()->stable(a,b),a,b);
+                long seq=d.client.submit(Kind.WAIT,-1,0);
+                check(seq>=0,"ready decision accepts WAIT");
+                await(()->d.event(id,"WAIT",rev)!=null||d.rejected(seq)||d.ack(seq,false),a,b);
+                check(d.event(id,"WAIT",rev)!=null,"WAIT executed, not rejected");
+                await(()->decisionStable(a,b),a,b);
             }
             check(a.f().getInt("dueSlot")==slot,"requested owner due");
         }
@@ -176,7 +186,7 @@ public final class CoopArmbandNetworkSmoke {
                     // Reconnect invalidates shop quotes via pause and fresh projection.
                     d.close();await(()->o.f().getBoolean("paused"),o);
                     try(Remote rejoin=new Remote(server.port(),actor,actor==0?t0:t1)){
-                        await(()->stable(o,rejoin),o,rejoin);
+                        await(()->decisionStable(o,rejoin),o,rejoin);
                         JsonValue next=offer(rejoin,id);
                         check(next.getInt("stealQuote")>0&&next.getInt("stealQuote")!=quote,"fresh quote after authenticated reconnect");
                         long stale=rejoin.client.submit(Kind.STEAL_OFFER,id,quote);await(()->rejoin.rejected(stale),o,rejoin);
@@ -194,7 +204,11 @@ public final class CoopArmbandNetworkSmoke {
                     }
                 }else{
                     long rev=d.f().getLong("revision"),seq=d.client.submit(Kind.STEAL_OFFER,id,quote);
-                    await(()->d.event(myId,"STEAL_OFFER",rev)!=null&&o.event(myId,"STEAL_OFFER",rev)!=null,a,b);
+                    check(seq>=0,"ready decision accepts theft");
+                    await(()->(d.event(myId,"STEAL_OFFER",rev)!=null&&o.event(myId,"STEAL_OFFER",rev)!=null)
+                            ||d.rejected(seq)||d.ack(seq,false),a,b);
+                    check(d.event(myId,"STEAL_OFFER",rev)!=null&&o.event(myId,"STEAL_OFFER",rev)!=null,
+                            "failure attempt executed, not rejected");
                     JsonValue e=d.event(myId,"STEAL_OFFER",rev),other=o.event(myId,"STEAL_OFFER",rev);
                     check(e.getInt("shopTheftResult")==2&&other.getInt("shopTheftResult")==2&&e.getLong("actionId")==other.getLong("actionId")
                             &&e.getLong("inputSequence")==seq&&other.getLong("inputSequence")==-1,"shared failure receipt");

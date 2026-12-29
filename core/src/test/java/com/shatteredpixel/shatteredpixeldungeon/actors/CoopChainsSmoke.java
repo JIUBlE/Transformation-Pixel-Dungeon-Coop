@@ -561,6 +561,90 @@ public final class CoopChainsSmoke {
         }
     }
 
+    public static final class BrewSmoke {
+        public static int fixture(CoopGeneratedRun r,int slot){
+            CoopTransitionSmoke.clearThreats(r);
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+            a.pos=c-2;b.pos=c+w;
+            for(Hero h:new Hero[]{a,b}){
+                AlchemySmoke.put(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.BlizzardBrew(),1);
+                AlchemySmoke.put(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.InfernalBrew(),1);
+            }
+            r.party.refreshVision();return c;
+        }
+        private static com.shatteredpixel.shatteredpixeldungeon.items.Item find(Hero h,Class<?> cls){
+            for(com.shatteredpixel.shatteredpixeldungeon.items.Item i:h.belongings.backpack)if(i.getClass()==cls)return i;
+            throw new AssertionError("missing brew");
+        }
+        private static void waitTurn(CoopGeneratedRun r,Hero h){
+            CoopEquipmentSmoke.act(r,h,Kind.WAIT,-1,0,true);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-brew-"),"0.3.2fix1",1006);
+            Class<? extends com.shatteredpixel.shatteredpixeldungeon.items.Item> frost=com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.BlizzardBrew.class,
+                    fire=com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.InfernalBrew.class;
+            if(args[1].equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard cold=
+                            (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard.class);
+                    check(cold!=null&&cold.provenOwnerAt(b.pos)==a&&!r.party.friendlyFire(),"restored exact cold cloud owner");
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    waitTurn(r,b);waitTurn(r,a);
+                    check(b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill.class)==null
+                            &&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class)==null,"restored friendly protection");
+                    System.out.println("PASS restored cloud ownership and default protection seat="+slot);
+                }return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                int c=fixture(r,slot);
+                Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                com.shatteredpixel.shatteredpixeldungeon.items.Item ice=find(a,frost),flame=find(a,fire);
+                Rat enemy=new Rat();enemy.pos=c-r.floor.width();enemy.HT=enemy.HP=100;enemy.state=enemy.PASSIVE;
+                r.floor.mobs.add(enemy);Actor.addDelayed(enemy,100f);r.party.refreshVision();
+                int iceHandle=handle(r,a,ice);
+                CoopEquipmentSmoke.act(r,a,Kind.DRINK_POTION,iceHandle,0,false);
+                CoopEquipmentSmoke.act(r,a,Kind.THROW_POTION,handle(r,b,find(b,frost)),c,false);
+                CoopEquipmentSmoke.act(r,a,Kind.THROW_POTION,iceHandle,b.pos,false);
+                CoopEquipmentSmoke.act(r,a,Kind.THROW_POTION,iceHandle,c,true);
+                check(!a.belongings.backpack.contains(ice)&&count(b,frost)==1,"one native owner bottle consumed");
+                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard cold=
+                        (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard.class);
+                check(cold!=null&&cold.volume>0&&cold.provenOwnerAt(b.pos)==a,"cold seeded around teammate with provenance");
+                waitTurn(r,b);waitTurn(r,a);
+                check(cold.provenOwnerAt(b.pos)==a&&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill.class)==null
+                        &&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class)==null,"default protection after diffusion");
+                check(enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill.class)!=null
+                        ||enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class)!=null,"actual hostile remains vulnerable");
+                enemy.destroyWithoutRewards();r.party.refreshVision();
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+                FriendlyFireSmoke.vote(r,slot,Kind.FRIENDLY_FIRE_ON);
+                FriendlyFireSmoke.vote(r,1-slot,Kind.FRIENDLY_FIRE_ON);
+                for(int i=0;i<3&&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill.class)==null&&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class)==null;i++)
+                    waitTurn(r,a);
+                check(b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill.class)!=null
+                        ||b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class)!=null,"native cold applies after consent");
+                cold.fullyClear(); // isolate the other native recipe (no cancellation)
+                Buff.detach(b,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill.class);
+                Buff.detach(b,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class);
+                CoopEquipmentSmoke.act(r,a,Kind.THROW_POTION,handle(r,a,flame),b.pos,true);
+                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno inferno=
+                        (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno.class);
+                check(inferno!=null&&inferno.provenOwnerAt(b.pos)==a&&!a.belongings.backpack.contains(flame)&&count(b,fire)==1,"native inferno and ally impact");
+                for(int i=0;i<3&&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning.class)==null;i++)waitTurn(r,a);
+                check(b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning.class)!=null,"native burn with consent");
+                FriendlyFireSmoke.vote(r,1-slot,Kind.FRIENDLY_FIRE_OFF);
+                Buff.detach(b,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning.class);
+                waitTurn(r,a);waitTurn(r,b);
+                check(inferno.provenOwnerAt(b.pos)==a&&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning.class)==null,"inferno protection restored");
+                System.out.println("PASS native cloud brews, provenance, default and opt-in friendly effects seat="+slot);
+            }
+        }
+    }
+
     public static final class ToolkitSmoke {
         public static void fixture(CoopGeneratedRun r,int slot){
             int station=AlchemySmoke.fixture(r,slot);

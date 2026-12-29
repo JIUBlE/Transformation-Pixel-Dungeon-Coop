@@ -439,7 +439,9 @@ public final class CoopNativeClient implements AutoCloseable {
             if(kitEnergy.asLong()>=0&&kc0.asLong()==kitEnergy.asLong()&&kw.asLong()==100&&item.getBoolean("equipped")
                     &&!item.getBoolean("cursed"))matchingToolkit=true;
             JsonValue throwPotion=item.get("throwPotionAllowed");
-            if(throwPotion==null||!throwPotion.isBoolean()||throwPotion.asBoolean()&&!item.getBoolean("drinkAllowed"))throw new IllegalArgumentException("potion throw permission");
+            String throwType=item.getString("knownType","");
+            if(throwPotion==null||!throwPotion.isBoolean()||throwPotion.asBoolean()&&!item.getBoolean("drinkAllowed")
+                    &&!"BlizzardBrew".equals(throwType)&&!"InfernalBrew".equals(throwType))throw new IllegalArgumentException("potion throw permission");
             JsonValue costs=item.get("alchemyCosts"),unit=item.get("energyPerUnit");
             if(costs==null||!costs.isArray()||costs.size!=7||unit==null||!unit.isLong()||unit.asLong()<0||unit.asLong()>Integer.MAX_VALUE||unit.asLong()>0&&!alchemy.asBoolean())throw new IllegalArgumentException("alchemy quote");
             for(JsonValue quote:costs)if(!quote.isLong()||quote.asLong()<-1||quote.asLong()>Integer.MAX_VALUE||quote.asLong()>=0&&!alchemy.asBoolean())throw new IllegalArgumentException("alchemy cost");

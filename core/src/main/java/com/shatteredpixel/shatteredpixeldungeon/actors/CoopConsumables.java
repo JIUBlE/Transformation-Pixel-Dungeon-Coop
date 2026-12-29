@@ -57,6 +57,10 @@ final class CoopConsumables {
         return portable(h,item)&&h.belongings.backpack.contains(item)
                 &&item instanceof Potion&&((Potion)item).drinkableCoopPotion()&&!WarCommander.protects(h);
     }
+    static boolean canThrow(Hero h,Item item) {
+        return portable(h,item)&&h.belongings.backpack.contains(item)
+                &&item instanceof Potion&&((Potion)item).throwableCoopPotion()&&!WarCommander.protects(h);
+    }
     static boolean canRead(Hero h,Item item) {
         if(!readable(h,item)||!((Scroll)item).knownTargetScrollForCoop())return false;
         if(item instanceof ScrollOfRemoveCurse)
@@ -127,7 +131,7 @@ final class CoopConsumables {
         if(pending!=null)return false;
         Item from=find(p,h,source);
         if(kind==Kind.DRINK_POTION)return target==0&&canDrink(h,from);
-        if(kind==Kind.THROW_POTION)return canDrink(h,from)&&((Potion)from).canThrowForCoop(h,target);
+        if(kind==Kind.THROW_POTION)return canThrow(h,from)&&((Potion)from).canThrowForCoop(h,target);
         if(kind==Kind.READ_SCROLL){
             if(target!=0)return false;
             if(canReadDirect(h,from))return true;

@@ -198,7 +198,7 @@ public final class CoopWorldJournal {
                     ?((com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor)item).checkSeal():null;
             sealLevel=seal==null?-1:seal.trueLevel();
             unequipAllowed=CoopEquipment.canUnequip(owner,item);
-            drinkAllowed=CoopConsumables.canDrink(owner,item);throwPotionAllowed=drinkAllowed&&((com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion)item).regularCoopPotion();
+            drinkAllowed=CoopConsumables.canDrink(owner,item);throwPotionAllowed=CoopConsumables.canThrow(owner,item);
             eatAllowed=com.shatteredpixel.shatteredpixeldungeon.items.food.Food.canCoopEat(owner,item);
             directScrollAllowed=CoopConsumables.canReadDirect(owner,item);
             unknownScrollAllowed=CoopConsumables.canReadUnknown(owner,item);
@@ -615,8 +615,8 @@ public final class CoopWorldJournal {
                 }
                 continue;
             }
-            int bit=blob instanceof CorrosiveGas?1:blob instanceof Fire?2:blob instanceof ToxicGas?4:
-                    blob instanceof ParalyticGas?8:blob instanceof Freezing?16:blob instanceof Web?32:
+            int bit=blob instanceof CorrosiveGas?1:blob instanceof Fire||blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno?2:blob instanceof ToxicGas?4:
+                    blob instanceof ParalyticGas?8:blob instanceof Freezing||blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard?16:blob instanceof Web?32:
                     blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame?64:
                     blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.FireAbility.FireBlob?256:
                     blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.ShockerAbility.ShockerBlob?512:

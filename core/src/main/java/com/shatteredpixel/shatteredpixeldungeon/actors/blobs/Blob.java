@@ -150,7 +150,11 @@ public class Blob extends Actor {
 		this.emitter = emitter;
 	}
 	
-	protected void evolve() {
+	/** Diffusion provenance hook; mask identifies exactly the positive native
+     * contributors (center, west, east, north, south). No solo effect. */
+    protected void onDiffuse(int cell,int value,int sourceMask) {}
+
+    protected void evolve() {
 		
 		boolean[] blocking = Dungeon.level.solid;
 		int cell;
@@ -162,26 +166,32 @@ public class Blob extends Actor {
 
 						int count = 1;
 						int sum = cur[cell];
+                        int sources=cur[cell]>0?1:0;
 
 						if (j > area.left && !blocking[cell-1]) {
 							sum += cur[cell-1];
+                            if(cur[cell-1]>0)sources|=2;
 							count++;
 						}
 						if (j < area.right && !blocking[cell+1]) {
 							sum += cur[cell+1];
+                            if(cur[cell+1]>0)sources|=4;
 							count++;
 						}
 						if (i > area.top && !blocking[cell-Dungeon.level.width()]) {
 							sum += cur[cell-Dungeon.level.width()];
+                            if(cur[cell-Dungeon.level.width()]>0)sources|=8;
 							count++;
 						}
 						if (i < area.bottom && !blocking[cell+Dungeon.level.width()]) {
 							sum += cur[cell+Dungeon.level.width()];
+                            if(cur[cell+Dungeon.level.width()]>0)sources|=16;
 							count++;
 						}
 
 						int value = sum >= count ? (sum / count) - 1 : 0;
 						off[cell] = value;
+                        onDiffuse(cell,value,sources);
 
 						if (value > 0){
 							if (i < area.top)

@@ -352,6 +352,10 @@ public class Potion extends Item {
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfIcyTouch.class
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfToxicEssence.class);
     }
+    public final boolean throwableCoopPotion(){
+        return regularCoopPotion()||!anonymous&&(getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.BlizzardBrew.class
+                ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.InfernalBrew.class);
+    }
     // Only explicitly committed cooperative actions can supply blob provenance.
     protected static Hero coopEffectOwner;
 
@@ -374,7 +378,7 @@ public class Potion extends Item {
                 com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
         com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=Dungeon.level;
         if(party==null||owner==null||!party.contains(owner)||party.incapacitated(owner)
-                ||!owner.isAlive()||party.ownerOf(this)!=owner||!regularCoopPotion()
+                ||!owner.isAlive()||party.ownerOf(this)!=owner||!throwableCoopPotion()
                 ||quantity()<=0||whaleOwner()!=0||isExtractionRaidLoot()||owner.belongings.lostInventory()
                 ||!owner.belongings.backpack.contains(this)||Dungeon.branch!=0
                 ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
@@ -392,8 +396,10 @@ public class Potion extends Item {
         if(victim!=null){
             if(!victim.isAlive()||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(victim))return false;
             if(victim instanceof Hero&&party.contains((Hero)victim)){
-                if(party.incapacitated((Hero)victim)||!safeCoopSplash()
-                        ||victim.buff(Burning.class)==null&&victim.buff(Ooze.class)==null)return false;
+                if(party.incapacitated((Hero)victim))return false;
+                boolean safe=safeCoopSplash()&&(victim.buff(Burning.class)!=null||victim.buff(Ooze.class)!=null);
+                boolean advanced=!regularCoopPotion()&&(victim==owner||party.friendlyTarget(owner,victim));
+                if(!safe&&!advanced)return false;
             }else if(!Actor.isHostile(owner,victim)||victim.invisible!=0)return false;
         }
         return victim!=null||floor.passable[impact];

@@ -127,7 +127,7 @@ public class Fire extends OwnedFlame {
 	
 	public static void burn( int pos ) { burn(pos,null); }
 
-    private static void burn(int pos,Hero caster) {
+    public static void burn(int pos,Hero caster) {
 		BlacksmithWebAnchor.clearAt(pos);
 		Char ch = Actor.findChar( pos );
 		if(ch!=null&&ch.isAlive()&&!ch.isImmune(Fire.class)

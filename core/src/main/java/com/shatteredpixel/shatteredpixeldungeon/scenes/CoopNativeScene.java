@@ -769,7 +769,12 @@ public final class CoopNativeScene extends PixelScene {
         else if(self()!=null)for(JsonValue b:self().get("buffs"))if("timeStasis".equals(b.asString())){mode="时间停滞 · 等待结束";break;}
         if(!shown.getBoolean("paused")&&!shown.getBoolean("spectator")&&!shown.getBoolean("partyWon",false)&&!shown.getBoolean("partyFailed")){
             int due=shown.getInt("dueSlot");
-            if(due>=0)mode+=due==session.slot?" · 轮到你":" · 轮到队友";
+            if(due>=0){
+                JsonValue next=player(shown,due);
+                boolean recovering=next!=null&&!next.get("recoveryKind").isNull();
+                mode+=recovering?(due==session.slot?" · 你恢复中":" · 队友恢复中")
+                        :(due==session.slot?" · 轮到你":" · 轮到队友");
+            }
         }
         if(shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false))mode+=" · 诅咒 "+shown.getFloat("ascentPressure")+" · 返程 "+shown.getInt("ascentDepth")+" 层";
         else if(shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("partyWon",false))mode+=" · 护符已取得 "+(shown.getBoolean("firstFinishVote",false)?"1已":"1未")+"/"+(shown.getBoolean("secondFinishVote",false)?"2已":"2未");

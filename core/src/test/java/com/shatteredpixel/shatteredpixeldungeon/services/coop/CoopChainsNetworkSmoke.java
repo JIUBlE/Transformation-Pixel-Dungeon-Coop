@@ -469,6 +469,56 @@ public final class CoopChainsNetworkSmoke {
         }
     }
 
+    public static final class BrewNetworkSmoke {
+        private static JsonValue item(Remote r,String type){return AlchemyNetworkSmoke.find(r,type);}
+        private static boolean hazard(Remote r,int cell,int bit){
+            JsonValue h=r.f().get("hazards");
+            for(int i=0;i+1<h.size;i+=2)if(h.getInt(i)==cell&&(h.getInt(i+1)&bit)!=0)return true;
+            return false;
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-brew-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        CoopChainsSmoke.BrewSmoke.fixture(run,slot);server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"brew-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;
+                due(a,b,slot);
+                int c=player(d.f(),slot).getInt("cell")+2,mate=player(d.f(),1-slot).getInt("cell");
+                JsonValue ice=item(d,"BlizzardBrew"),fire=item(d,"InfernalBrew");
+                check(ice.getBoolean("throwPotionAllowed")&&!ice.getBoolean("drinkAllowed")
+                        &&fire.getBoolean("throwPotionAllowed")&&!fire.getBoolean("drinkAllowed"),"known throw-only inventory");
+                int handle=ice.getInt("handle");
+                long drink=d.client.submit(Kind.DRINK_POTION,handle,0);await(()->d.rejected(drink),a,b);
+                long alien=d.client.submit(Kind.THROW_POTION,item(o,"BlizzardBrew").getInt("handle"),c);await(()->d.rejected(alien),a,b);
+                long friendly=d.client.submit(Kind.THROW_POTION,handle,mate);await(()->d.rejected(friendly),a,b);
+                BeaconNetworkSmoke.action(a,b,slot,Kind.THROW_POTION,handle,c);
+                check(item(d,"BlizzardBrew")==null&&item(o,"BlizzardBrew")!=null
+                        &&hazard(d,c,16)&&hazard(o,c,16),"shared native hazard and separate inventory");
+                o.close();await(()->d.f().getBoolean("paused"),d);
+                try(Remote back=new Remote(server.port(),1-slot,slot==0?t1:t0)){
+                    await(()->stable(d,back),d,back);
+                    check(item(back,"BlizzardBrew")!=null&&item(d,"BlizzardBrew")==null
+                            &&hazard(back,c,16),"reconnect preserves cloud and private inventory");
+                }
+                System.out.println("PASS native TCP throw-only permissions, actual impact, foreign/drink/ally rejection, hazard and reconnect seat="+slot);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
     public static final class ToolkitNetworkSmoke {
         private static JsonValue item(Remote r,String type){return AlchemyNetworkSmoke.find(r,type);}
         private static JsonValue kit(Remote r){return item(r,"AlchemistsToolkit");}

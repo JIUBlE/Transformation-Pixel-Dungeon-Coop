@@ -22,11 +22,15 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.blobs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 
-public class Blizzard extends Blob {
+public class Blizzard extends OwnedCloud {
+    public static Blizzard seedFromCast(int cell,int amount,Hero caster){
+        return seedOwned(cell,amount,Blizzard.class,caster);
+    }
 	
 	@Override
 	protected void evolve() {
@@ -55,8 +59,8 @@ public class Blizzard extends Blob {
 						continue;
 					}
 					
-					Freezing.freeze(cell);
-					Freezing.freeze(cell);
+					Freezing.freeze(cell,owner(casterAt(cell)));
+					Freezing.freeze(cell,owner(casterAt(cell)));
 					
 				}
 			}

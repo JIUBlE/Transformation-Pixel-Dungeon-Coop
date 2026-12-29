@@ -24,6 +24,8 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.blobs;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
@@ -88,10 +90,14 @@ public class Freezing extends Blob {
 		}
 	}
 	
-	public static void freeze( int cell ){
+	public static void freeze(int cell){freeze(cell,null);}
+    public static void freeze(int cell,Hero caster){
 		BlacksmithWebAnchor.clearAt(cell);
 		Char ch = Actor.findChar( cell );
-		if (ch != null && !ch.isImmune(Freezing.class)) {
+		CoopParty party=CoopParty.active();
+        if (ch != null && !ch.isImmune(Freezing.class)
+                &&(party==null||!party.blocksFriendlyEffect(caster,ch))) {
+            if(party!=null)party.noteFriendlyAction(caster,ch);
 			if (ch.buff(Frost.class) != null){
 				Buff.affect(ch, Frost.class, 2f);
 			} else {

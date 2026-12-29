@@ -22,12 +22,16 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.blobs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 
-public class Inferno extends Blob {
+public class Inferno extends OwnedCloud {
+    public static Inferno seedFromCast(int cell,int amount,Hero caster){
+        return seedOwned(cell,amount,Inferno.class,caster);
+    }
 	
 	@Override
 	protected void evolve() {
@@ -45,6 +49,7 @@ public class Inferno extends Blob {
 		for (int i = area.left-1; i <= area.right; i++) {
 			for (int j = area.top-1; j <= area.bottom; j++) {
 				cell = i + j * Dungeon.level.width();
+                if(!Dungeon.level.insideMap(cell))continue;
 				if (cur[cell] > 0) {
 					
 					if (fire != null)   fire.clear(cell);
@@ -57,7 +62,7 @@ public class Inferno extends Blob {
 						continue;
 					}
 					
-					Fire.burn(cell);
+					Fire.burn(cell,owner(casterAt(cell)));
 
 					if (Dungeon.level.flamable[cell]){
 						Dungeon.level.destroy( cell );
@@ -73,7 +78,8 @@ public class Inferno extends Blob {
 						|| cur[cell+Dungeon.level.width()] > 0)) {
 
 					if (fire == null || fire.cur == null || fire.cur[cell] == 0) {
-						GameScene.add(Fire.seed(cell, 4, Fire.class));
+						Hero caster=owner(spreadCaster(cell));
+                        GameScene.add(caster==null?Blob.seed(cell,4,Fire.class):Fire.seedFromCast(cell,4,caster));
 					}
 
 				}
