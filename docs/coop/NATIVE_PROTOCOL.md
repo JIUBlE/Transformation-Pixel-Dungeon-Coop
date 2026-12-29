@@ -1,6 +1,6 @@
 # 原版 Java 联机协议 v6（本机开发验收）
 
-当前客户端与服务端必须使用同一握手版本 v10；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
+当前客户端与服务端必须使用同一握手版本 v11；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
 
 **不是正式发布或 VPS 部署说明。** v1 Python 试炼保持独立。v2 已从原版真实随机关卡及双角色 Actor 调度器输出真实 TCP 状态，已验证首层独立双桌面 GL 客户端及 Android debug APK 构建；仍需实际 Android、完整原版界面、职业行为、持久存档覆盖及全流程验收。已有本机 TLS 运输层测试；当前禁止正式公网部署。
 
@@ -207,3 +207,7 @@ UI 支持本地端口和槽位令牌、个人短按等待 / 长按待命（松�
 ### v10 recipient-private rescue eligibility
 
 Each frame has required `rescueEligibility`: NOT_ACTIVE, NOT_DOWNED, BUSY, TOO_FAR, TIME_FROZEN, NO_HEALING_CHALLENGE, NO_KNOWN_HEALING, TOO_LATE or READY. It is computed by the same predicate used for authority validation, from the recipient's own known healing potion availability and actual native timing. Unknown potion types are never revealed. The graphical client only opens the rescue commitment dialog when READY, and otherwise explains the blocking condition. The action still revalidates against authority state, so a stale positive projection cannot bypass any rule. This is a wire schema change (v10); update both client and server together. A real two-TCP-seat no-potion scenario now requires private eligibility and rejection of a forged rescue command, then ordinary survivor time and eventual spectating. Pending newly added CI.
+
+### v11 known native Transmutation (first supported target families)
+
+`READ_TARGET_SCROLL` now also accepts identified regular Transmutation and a privately projected `transmutationTargetAllowed` item. The authority revalidates owned backpack inventory and invokes original transformation logic, including level/curse state, upgrade-use counts, standard/exotic conversion and whole-stack missile conservation. Targeted sources and targets are invalidated after commit. The same source stack may be selected only for Transmutation when it contains at least two units (one scroll spent reading, one scroll transformed). Native one-turn time and original no-result refund are retained; the recipient's quickslots and result collection/drop are explicitly owner-bound. To avoid unaudited native global/modal paths, equipped gear, MagesStaff, artifact, trinket and tipped-dart transformation remain withheld; standard/known exotic scrolls and potions, eligible ordinary melee/missile weapons, rings, wands, seeds and stones are supported. Unknown exotic types are not differentiated by this selector. Both client and authority require v11. Pending regression.

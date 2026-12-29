@@ -250,6 +250,111 @@ public final class CoopConsumableSmoke {
         check(scroll.quantity()==1,"stale source rejected");
         System.out.printf("PASS slot=%d direct %s one native turn, actual personal effect, private and stale handles%n",r.party.slotOf(reader),type);
     }
+    /** Real normal/rune/exotic/weapon transmutation using native action queue.
+     * Fixture items are collected into generated hero inventories, never placed
+     * directly into a replacement slot or manufactured by the client. */
+    static void transmutation(CoopGeneratedRun r,Hero reader,Hero partner)throws Exception{
+        ScrollOfTransmutation scroll=new ScrollOfTransmutation();
+        scroll.identify(false);
+        check(scroll.quantity(9).collect(reader.belongings.backpack),"physical transmutation scroll stack");
+        scroll=reader.belongings.getItem(ScrollOfTransmutation.class);
+        PotionOfHealing heal=new PotionOfHealing(),other=new PotionOfHealing();
+        check(heal.quantity(2).collect(reader.belongings.backpack)&&other.quantity(2).collect(partner.belongings.backpack),"two actual owned potion stacks");
+        heal=reader.belongings.getItem(PotionOfHealing.class);other=partner.belongings.getItem(PotionOfHealing.class);
+        int before=heal.quantity(),otherBefore=other.quantity(),sourceBefore=scroll.quantity();
+        int target=handle(r,reader,heal),source=handle(r,reader,scroll),foreign=handle(r,partner,other);
+        boolean eligible=false;
+        for(CoopWorldJournal.InventoryItem i:r.driver.journal().snapshot(r.party.slotOf(reader)).inventory)
+            if(i.handle==target)eligible=i.transmutationTargetAllowed;
+        check(eligible,"owned potion is eligible even if ordinary rune is not identified");
+        act(r,reader,Kind.READ_TARGET_SCROLL,source,foreign,false);
+        act(r,partner,Kind.READ_TARGET_SCROLL,source,target,false);
+        check(scroll.quantity()==sourceBefore&&heal.quantity()==before&&other.quantity()==otherBefore,"foreign requests do not consume anything");
+        transmute(r,reader,scroll,heal);
+        check(scroll.quantity()==sourceBefore-1&&heal.quantity()==before-1&&other.quantity()==otherBefore,
+                "one original potion converted, other seat unaffected");
+        check(reader.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfShielding.class)!=null
+                &&partner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfShielding.class)==null,"native exotic potion result");
+        act(r,reader,Kind.READ_TARGET_SCROLL,source,target,false);
+        check(scroll.quantity()==sourceBefore-1,"stale source and target rejected");
+
+        ScrollOfUpgrade upgrade=new ScrollOfUpgrade();
+        check(upgrade.quantity(2).collect(reader.belongings.backpack),"limited native scroll stack");
+        upgrade=reader.belongings.getItem(ScrollOfUpgrade.class);int quantity=upgrade.quantity();
+        transmute(r,reader,scroll,upgrade);
+        check(upgrade.quantity()==quantity-1&&reader.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfEnchantment.class)!=null,
+                "one limited upgrade scroll converted, not duplicated");
+
+        com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste ring=new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste();
+        ring.level(3);ring.cursed=true;ring.cursedKnown=false;ring.levelKnown=false;
+        check(ring.collect(reader.belongings.backpack),"native backpack ring");
+        Set<Item> old=inventoryIdentity(reader);
+        transmute(r,reader,scroll,ring);
+        Item replacement=newItem(reader,old,com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring.class);
+        check(replacement!=null&&replacement.getClass()!=ring.getClass()&&replacement.level()==ring.level()
+                &&replacement.cursed==ring.cursed&&replacement.cursedKnown==ring.cursedKnown&&replacement.levelKnown==ring.levelKnown
+                &&!reader.belongings.contains(ring),"native random ring preserves concealed level/curse");
+
+        Shortsword sword=new Shortsword();
+        sword.level(2);sword.cursed=true;sword.upgradeScrollUses=2;
+        check(sword.collect(reader.belongings.backpack),"native backpack blade");
+        old=inventoryIdentity(reader);
+        transmute(r,reader,scroll,sword);
+        replacement=newItem(reader,old,com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon.class);
+        check(replacement instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon
+                &&replacement.getClass()!=sword.getClass()
+                &&((com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon)replacement).tier==sword.tier
+                &&replacement.level()==sword.level()&&replacement.upgradeScrollUses==2
+                &&replacement.cursed&&!reader.belongings.contains(sword),"native blade tier/level/upgrade-use/curse preservation");
+
+        com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingSpike missiles=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingSpike();
+        missiles.level(1);missiles.quantity(3);
+        check(missiles.collect(reader.belongings.backpack),"whole native missile set");
+        old=inventoryIdentity(reader);int missileCount=missiles.quantity();
+        transmute(r,reader,scroll,missiles);
+        replacement=newItem(reader,old,com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon.class);
+        check(replacement instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon
+                &&replacement.getClass()!=missiles.getClass()&&replacement.quantity()>0&&replacement.quantity()<=missileCount
+                &&!reader.belongings.contains(missiles),"native whole missile stack is conserved");
+
+        com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost wand=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost();
+        wand.level(2);wand.curCharges=1;wand.cursed=true;
+        check(wand.collect(reader.belongings.backpack),"native charged backpack wand");
+        old=inventoryIdentity(reader);
+        transmute(r,reader,scroll,wand);
+        replacement=newItem(reader,old,com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand.class);
+        check(replacement instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand
+                &&replacement.getClass()!=wand.getClass()&&replacement.level()==wand.level()
+                &&((com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand)replacement).curCharges==1&&replacement.cursed
+                &&!reader.belongings.contains(wand),"native wand charge/level/curse state and new owner collection");
+
+        int left=scroll.quantity();
+        check(left>=2,"same-stack fixture");
+        transmute(r,reader,scroll,scroll);
+        check(scroll.quantity()==left-2&&reader.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis.class)!=null,
+                "same stack: exactly one read unit and one transformed unit");
+        check(other.quantity()==otherBefore,"partner's original potion untouched throughout");
+        for(int slot=0;slot<2;slot++)com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(
+                new com.badlogic.gdx.utils.JsonReader().parse(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(
+                        r.driver.journal().snapshot(slot),true,r.party.inputs().lastSequence(slot))),slot);
+        System.out.println("PASS native transmutation seat="+r.party.slotOf(reader)+" exact units, ownership, native random state, no missile duplication, same-stack and stale handles");
+    }
+    static Set<Item> inventoryIdentity(Hero reader){
+        Set<Item> all=java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for(Item item:reader.belongings)all.add(item);return all;
+    }
+    static Item newItem(Hero reader,Set<Item> before,Class<?> type){
+        for(Item item:reader.belongings)if(type.isInstance(item)&&!before.contains(item))return item;
+        return null;
+    }
+    static void transmute(CoopGeneratedRun r,Hero reader,ScrollOfTransmutation scroll,Item target){
+        waitDue(r,reader);
+        float start=Actor.absoluteTime()+reader.cooldown();
+        act(r,reader,Kind.READ_TARGET_SCROLL,handle(r,reader,scroll),handle(r,reader,target),true);
+        CoopWorldJournal.Entity hero=r.driver.journal().snapshot(r.party.slotOf(reader)).player(r.party.slotOf(reader));
+        check(hero.recoveryKind==Kind.READ_TARGET_SCROLL&&Math.abs(hero.recoveryEnd-start-1)<.001f,"one native transmutation read turn");
+    }
+
     static final class MirrorCheckpoint {
         static java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage> images(CoopGeneratedRun r,Hero owner){
             java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage> all=new java.util.ArrayList<>();
@@ -338,6 +443,7 @@ public final class CoopConsumableSmoke {
             Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
             CoopTransitionSmoke.clearThreats(r);
             if(op.equals("mirror-write"))MirrorCheckpoint.write(r,a,args[2]);
+            else if(op.equals("transmutation"))transmutation(r,a,b);
             else if(op.equals("scroll"))scroll(r,a,b);
             else if(op.equals("direct"))direct(r,a,b,args[2]);
             else pot(r,a,b,Integer.parseInt(op),args.length>2);

@@ -30,6 +30,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTransmutation;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.TormentedSpirit;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Degrade;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason;
@@ -88,6 +89,9 @@ final class CoopConsumables {
     static boolean removeCurseTarget(Hero h,Item item) {
         return portable(h,item)&&ScrollOfRemoveCurse.uncursable(h,item);
     }
+    static boolean transmutationTarget(Hero h,Item item){
+        return portable(h,item)&&ScrollOfTransmutation.canTransmuteForCoop(h,item);
+    }
     private static Item find(CoopParty p,Hero h,int handle) {
         if(handle<=0)return null;
         for(Item item:h.belongings)if(p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle)return item;
@@ -97,8 +101,10 @@ final class CoopConsumables {
         Item from=find(p,h,source);
         if(kind==Kind.DRINK_POTION)return target==0&&canDrink(h,from);
         if(kind==Kind.READ_SCROLL)return target==0&&canReadDirect(h,from);
-        if(kind!=Kind.READ_TARGET_SCROLL||!canRead(h,from)||source==target)return false;
+        if(kind!=Kind.READ_TARGET_SCROLL||!canRead(h,from))return false;
         Item to=find(p,h,target);
+        if(source==target&&(!(from instanceof ScrollOfTransmutation)||from.quantity()<2))return false;
+        if(from instanceof ScrollOfTransmutation)return transmutationTarget(h,to);
         if(from instanceof ScrollOfUpgrade)return upgradeTarget(h,to);
         if(from instanceof ScrollOfRemoveCurse)return removeCurseTarget(h,to);
         return from instanceof ScrollOfIdentify&&identifyTarget(h,to);
@@ -139,6 +145,10 @@ final class CoopConsumables {
                     throw new IllegalStateException("Missing verified second curse scroll");
                 if(!ScrollOfRemoveCurse.cleanseOwnedItemForCoop(h,to))
                     throw new IllegalStateException("Verified curse target changed in single authority event");
+                used.readAnimation(h);
+            } else if(used instanceof ScrollOfTransmutation){
+                if(!ScrollOfTransmutation.transmuteForCoop(h,to)&&!used.collect(h.belongings.backpack))
+                    Dungeon.level.drop(used,h.pos);
                 used.readAnimation(h);
             } else {
                 ScrollOfIdentify.IDItem(h,to);

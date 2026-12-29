@@ -294,6 +294,7 @@ tasks.register('runCoopCoreSmoke') {
             (0..11).each { run('CoopConsumableSmoke',[slot,it.toString()]) }
             run('CoopConsumableSmoke',[slot,'1','challenge'])
             run('CoopConsumableSmoke',[slot,'scroll'])
+            run('CoopConsumableSmoke',[slot,'transmutation'])
             ['MagicMapping','Recharging','Lullaby','Rage','Terror','Teleportation','Retribution','MirrorImage'].each { run('CoopConsumableSmoke',[slot,'direct',it]) }
             def mirrorDir = new File(buildDir,"coop-mirror-checkpoint-${slot}")
             mirrorDir.deleteDir()

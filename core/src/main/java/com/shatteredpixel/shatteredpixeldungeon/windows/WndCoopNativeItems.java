@@ -133,8 +133,9 @@ public final class WndCoopNativeItems extends Window {
         JsonValue f=scene.frame();if(f==null)return;
         ArrayList<String> names=new ArrayList<>();ArrayList<Integer> handles=new ArrayList<>();
         String allowed="ScrollOfUpgrade".equals(kind)?"upgradeTargetAllowed":
-                "ScrollOfRemoveCurse".equals(kind)?"removeCurseTargetAllowed":"identifyTargetAllowed";
-        for(JsonValue i:f.get("inventory"))if(i.getInt("handle")!=source&&i.getBoolean(allowed)){
+                "ScrollOfRemoveCurse".equals(kind)?"removeCurseTargetAllowed":
+                "ScrollOfTransmutation".equals(kind)?"transmutationTargetAllowed":"identifyTargetAllowed";
+        for(JsonValue i:f.get("inventory"))if((i.getInt("handle")!=source||"ScrollOfTransmutation".equals(kind)&&i.getInt("quantity")>=2)&&i.getBoolean(allowed)){
             names.add(i.getString("displayName"));handles.add(i.getInt("handle"));
         }
         if(handles.isEmpty()){scene.addToFront(new WndMessage("没有适用的目标"));return;}

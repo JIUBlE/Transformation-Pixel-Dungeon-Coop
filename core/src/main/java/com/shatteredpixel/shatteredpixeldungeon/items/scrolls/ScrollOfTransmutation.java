@@ -28,6 +28,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Transmuting;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
@@ -179,6 +182,79 @@ public class ScrollOfTransmutation extends InventoryScroll {
 		}
 		
 	}
+
+    /** No candidate probing constructs objects or consumes the native RNG.
+     * An unaudited equipped/unique/artifact/staff lifecycle is intentionally
+     * not exposed as a valid target, instead of running its solo modal.
+     */
+    public static boolean canTransmuteForCoop(Hero reader,Item item){
+        if(reader==null||item==null||item.quantity()<=0||item.isEquipped(reader)
+                ||!reader.belongings.backpack.contains(item)||item.whaleOwner()!=0||item.isExtractionRaidLoot()
+                ||item instanceof Treasures||Challenges.isItemBlocked(item))return false;
+        if(item instanceof MagesStaff||item instanceof Artifact||item instanceof Trinket||item instanceof TippedDart)return false;
+        if(item instanceof MeleeWeapon){
+            int tier=((MeleeWeapon)item).tier;
+            return tier>0&&!(item instanceof Pickaxe&&Dungeon.level instanceof MiningLevel)
+                    &&!(item instanceof RitualDagger)&&hasAlternative(weaponCategoryForTransmutation((Weapon)item),item);
+        }
+        if(item instanceof MissileWeapon)
+            return item.getClass()!=Dart.class&&((MissileWeapon)item).tier>0
+                    &&hasAlternative(weaponCategoryForTransmutation((Weapon)item),item);
+        if(item instanceof Scroll){
+            if(item instanceof ExoticScroll)return ((Scroll)item).isKnown()&&item.getClass()!=ScrollOfMetamorphosis.class
+                    &&ExoticScroll.exoToReg.containsKey(item.getClass());
+            return ExoticScroll.regToExo.containsKey(item.getClass());
+        }
+        if(item instanceof Potion){
+            if(item instanceof ExoticPotion)return ((Potion)item).isKnown()&&ExoticPotion.exoToReg.containsKey(item.getClass());
+            return !(item instanceof Elixir||item instanceof Brew)&&ExoticPotion.regToExo.containsKey(item.getClass());
+        }
+        if(item instanceof Ring)return !(item instanceof RingOfKing)&&hasAlternative(Generator.Category.RING,item);
+        if(item instanceof Wand)return hasAlternative(Generator.Category.WAND,item);
+        if(item instanceof Plant.Seed)return hasAlternative(Generator.Category.SEED,item);
+        if(item instanceof Runestone)return hasAlternative(Generator.Category.STONE,item);
+        return false;
+    }
+
+    private static boolean hasAlternative(Generator.Category category,Item item){
+        float[] probs=category.defaultProbsTotal!=null?category.defaultProbsTotal:category.defaultProbs;
+        if(probs==null||category.classes==null||probs.length!=category.classes.length)return false;
+        for(int i=0;i<probs.length;i++){
+            Class<?> candidate=category.classes[i];
+            if(probs[i]>0&&candidate!=item.getClass()&&Item.class.isAssignableFrom(candidate)
+                    &&!Challenges.isItemBlocked(candidate.asSubclass(Item.class),Dungeon.challenges))return true;
+        }
+        return false;
+    }
+
+    /** Execute the original transformation for the actual reader's physical
+     * inventory. No global quickslot, static selector, sprite callback, or
+     * extra equip turn. The native whole-set missile rule is preserved.
+     * False is the original no-result path; caller may return the read unit.
+     */
+    public static boolean transmuteForCoop(Hero reader,Item item){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(reader)||party.incapacitated(reader)||!Actor.isCurrentActor(reader)
+                ||!canTransmuteForCoop(reader,item))return false;
+        Item result=changeItem(item);
+        if(result==null)return false;
+        result.upgradeScrollUses=item.upgradeScrollUses;
+        if(result!=item){
+            int slot=reader.quickSlots().getSlot(item);
+            if(TransmutationStackPolicy.removesEntireStack(item))item.detachAll(reader.belongings.backpack);
+            else if(item.detach(reader.belongings.backpack)==null)throw new IllegalStateException("Missing verified transmutation target");
+            if(!result.collect(reader.belongings.backpack))Dungeon.level.drop(result,reader.pos);
+            else if(result.stackable&&reader.belongings.getSimilar(result)!=null)result=reader.belongings.getSimilar(result);
+            if(slot!=-1&&result.defaultAction()!=null&&!reader.quickSlots().isNonePlaceholder(slot)
+                    &&reader.belongings.contains(result))
+                reader.quickSlots().setSlot(slot,result);
+        }
+        if(result.isIdentified()){
+            Catalog.setSeen(result.getClass());
+            Statistics.itemTypesDiscovered.add(result.getClass());
+        }
+        return true;
+    }
 
 	public static Item changeItem( Item item ){
 		if (item instanceof MagesStaff) {
