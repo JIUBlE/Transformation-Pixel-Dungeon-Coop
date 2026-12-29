@@ -2,7 +2,7 @@ name: Isolated native class ability diagnostic (not release)
 on:
   push:
     branches:
-      - coop/v80-class-special-ci
+      - coop/v80-corrosion-protection-ci
   workflow_dispatch:
 
 permissions:

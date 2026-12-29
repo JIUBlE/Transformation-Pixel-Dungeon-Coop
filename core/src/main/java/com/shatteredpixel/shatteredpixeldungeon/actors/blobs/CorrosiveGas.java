@@ -116,7 +116,9 @@ public class CorrosiveGas extends OwnedCloud {
                         int cellSource=party==null?provenCasterId:casterAt(cell);
                         Actor sourceActor=cellSource>0?Actor.findById(cellSource):null;
                         Char actualCaster=sourceActor instanceof Char?(Char)sourceActor:null;
-                        if (!ch.isImmune(this.getClass())&&(party==null||!party.blocksFriendlyEffect(actualCaster,ch))){
+                        if (!ch.isImmune(this.getClass())&&(party==null||ch.isAlive()&&!party.incapacitated(ch)
+                                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)
+                                &&!party.blocksFriendlyEffect(actualCaster,ch))){
                             if(party!=null)party.noteFriendlyAction(actualCaster,ch);
 							Buff.affect(ch, Corrosion.class).set(2f, strength, source,
 									casterId, nonHeroSource, cellSource);

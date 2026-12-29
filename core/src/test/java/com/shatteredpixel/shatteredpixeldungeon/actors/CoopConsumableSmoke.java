@@ -1018,4 +1018,228 @@ public final class CoopConsumableSmoke {
         }
     }
 
+    /** Real native known corrosive potion and scheduled gas, including a body
+     * that remains in Actor.findChar after native lethal damage. */
+    public static final class CorrosionProtectionSmoke {
+        private static CorrosiveGas gas(CoopGeneratedRun r){return (CorrosiveGas)r.floor.blobs.get(CorrosiveGas.class);}
+        private static void tick(CoopGeneratedRun r){
+            CorrosiveGas gas=gas(r);
+            for(int i=0;i<300;i++){
+                if(r.driver.due()==gas){CoopWandAreaSmoke.next(r);return;}
+                CoopWandAreaSmoke.next(r);
+            }
+            throw new AssertionError("native corrosion gas never due");
+        }
+        private static int total(CorrosiveGas gas){int sum=0;for(int n:gas.cur)sum+=n;return sum;}
+        private static void downed(CoopGeneratedRun r,int seat){
+            Hero p=r.party.heroes()[1-seat];
+            check(r.party.life(1-seat)==CoopParty.Life.DOWNED&&!p.isAlive()&&Actor.findChar(p.pos)==p,
+                    "actual native lethal body remains registered");
+            check(p.buff(Corrosion.class)==null,"corrosive gas never inserts a new effect in paused downed body");
+        }
+        private static void write(CoopGeneratedRun r,int seat,java.nio.file.Path path)throws Exception{
+            int c=FrozenBottleSmoke.fixture(r,seat,"owned");
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob enemy=
+                    (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)Actor.findChar(c);
+            Potion acidic=new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCorrosiveGas();
+            acidic.identify(false);check(acidic.collect(h.belongings.backpack),"actual known corrosive potion");
+            int before=p.HP;
+            act(r,h,Kind.THROW_POTION,handle(r,h,acidic),c,true);
+            check(h.belongings.getItem(acidic.getClass())==null&&gas(r)!=null&&gas(r).volume==total(gas(r)),
+                    "one actual native bottle consumed, original gas budget");
+            tick(r);
+            check(enemy.buff(Corrosion.class)!=null&&enemy.buff(Corrosion.class).responsibleChar(enemy)==h,
+                    "actual hostile corrosion with correct causal owner");
+            check(gas(r).cur[p.pos]>0&&gas(r).provenOwnerAt(p.pos)==h&&p.buff(Corrosion.class)==null&&p.HP==before,
+                    "default FF protects peer in actual native gas");
+            CoopWandAreaSmoke.allowFriendlyFire(r);tick(r);
+            Corrosion consented=p.buff(Corrosion.class);
+            check(consented!=null&&consented.responsibleChar(p)==h&&consented.nextTurnDamage().length>0,
+                    "mutually consented actual corrosion effect and preview");
+            CoopWandAreaSmoke.disableFriendlyFire(r,p);
+            check(consented.nextTurnDamage().length==0,"revoked FF immediately hides harmful preview");
+            int hp=p.HP;
+            tick(r);check(p.HP==hp,"revoked consent protects from actual delayed native damage");
+            // Remove the previous legitimate status as a controlled fixture,
+            // so the new body protection can only pass if no fresh status is
+            // applied after lethal damage (not if an old effect was hidden).
+            Buff.detach(p,Corrosion.class);
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            Actor.addDelayed(new Actor(){
+                {actPriority=VFX_PRIO;}
+                @Override protected boolean act(){p.damage(10000,enemy,DamageTag.PHYSICAL);Actor.remove(this);return true;}
+            },0);
+            for(int n=0;n<80&&r.party.life(1-seat)!=CoopParty.Life.DOWNED;n++)CoopWandAreaSmoke.next(r);
+            downed(r,seat);int volume=gas(r).volume;tick(r);downed(r,seat);
+            check(gas(r).volume>0&&gas(r).volume!=volume&&gas(r).volume==total(gas(r))&&gas(r).cur[p.pos]>0,
+                    "actual cloud evolves over downed body without applying corrosion");
+            com.watabou.utils.Bundle state=r.checkpoint();state.put("corrosionCheckCell",p.pos);
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(state);}
+            System.out.println("PASS actual dual-seat native corrosive potion, FF consent/revoke, lethal downed and continuing gas seat="+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String phase=args[1];java.nio.file.Path path=Paths.get(args[2]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-corrosion-body-"),"0.3.2fix1",1006);
+            if(phase.equals("write")){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){write(r,seat,path);}
+            }else{
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                    com.watabou.utils.Bundle state=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        Hero p=r.party.heroes()[1-seat];
+                        downed(r,seat);
+                        check(p.pos==state.getInt("corrosionCheckCell")&&gas(r).cur[p.pos]>0
+                                &&r.party.friendlyFire()&&gas(r).provenOwnerAt(p.pos)==r.party.heroes()[seat]
+                                &&gas(r).volume==total(gas(r)),"real restored environmental gas and downed body");
+                        tick(r);downed(r,seat);
+                        check(gas(r).volume==total(gas(r))&&gas(r).cur[p.pos]>0,"native gas still evolves after fresh JVM restore");
+                        System.out.println("PASS fresh JVM restored native corrosive gas does not attach to downed body seat="+seat);
+                    }
+                }
+            }
+        }
+    }
+
+    /** This is a controlled test on the native unsupported Tower branch, not
+     * a cooperative transition or admission path. The original boss and its
+     * own phase token must activate original WarCommander protection. The
+     * headless-unsafe GUI/deployment Host is isolated in this fixture. */
+    public static final class ColdWarProtectionSmoke {
+        public static void main(String[] args)throws Exception{
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-war-cold-"),"0.3.2fix1",1006);
+            com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=HeroClass.WARRIOR;
+            Dungeon.seed=123456789L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
+            Dungeon.init();com.watabou.utils.Random.initCoopBase();
+            Dungeon.challenges|=Challenges.TEST_MODE;
+            Dungeon.branch=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH;
+            Dungeon.depth=1;
+            int target=Dungeon.scheduleTowerBossOverride(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator.WAR_KNIGHT_ID);
+            check(target>0,"native test mode can select actual War Knight floor");
+            Dungeon.depth=target;
+            Hero companion=new Hero();companion.enableIndependentQuickSlots();companion.live();
+            HeroRandomizer.setupNewRun(companion,HeroClass.WARRIOR);HeroClass.WARRIOR.initHero(companion);
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=Dungeon.newLevel();
+            check(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel,"actual generated Tower boss floor");
+            com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower=
+                    (com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)floor;
+            Dungeon.installCoopInitialLevel(tower);
+            Hero primary=Dungeon.hero;int spawn=-1;
+            for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int cell=primary.pos+offset;
+                if(tower.insideMap(cell)&&tower.passable[cell]&&!tower.pit[cell]
+                        &&tower.traps.get(cell)==null&&Actor.findChar(cell)==null){spawn=cell;break;}
+            }
+            check(spawn>=0,"real entrance companion fixture cell");
+            companion.viewDistance=tower.viewDistance;
+            try(CoopParty party=CoopParty.attach(tower,primary,companion,spawn)){
+                int arena=-1;
+                for(int cell=0;cell<tower.length();cell++)
+                    if(tower.isBossArenaCell(cell)&&tower.insideMap(cell)&&tower.passable[cell]
+                            &&tower.traps.get(cell)==null&&Actor.findChar(cell)==null){arena=cell;break;}
+                check(arena>=0,"actual open War arena cell");
+                // The full native Tower entry is deliberately NOT admitted:
+                // its real seal path dispatches GUI callbacks on Gdx.app,
+                // which is absent in a headless authority. Isolate its actual
+                // controller/lease/marker semantics with a fixture Host,
+                // using the generated floor, native boss and safe cells.
+                // No production phase, marker or token is forged.
+                int bossCell=-1;
+                for(int cell=arena+1;cell<tower.length();cell++)
+                    if(tower.isBossArenaCell(cell)&&tower.insideMap(cell)&&tower.passable[cell]
+                            &&tower.traps.get(cell)==null&&Actor.findChar(cell)==null){bossCell=cell;break;}
+                check(bossCell>=0,"actual native boss fixture cell");
+                final int heroSeat=arena,bossSeat=bossCell;
+                final com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight boss=
+                        new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight();
+                boss.pos=bossSeat;tower.mobs.add(boss);Actor.add(boss);
+                final com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController battle=
+                        new com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController();
+                check(battle.bind(new com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController.Host(){
+                    @Override public int ownerId(){return boss.id();}
+                    @Override public com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight owner(){return boss;}
+                    @Override public String encounterToken(){return battle.encounterToken();}
+                    @Override public com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel level(){return tower;}
+                    @Override public com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController.Preparation preflight(
+                            com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel f,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight owner){
+                        check(f==tower&&owner==boss,"native controller preflight identities");
+                        return new com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController.Preparation(heroSeat,bossSeat);
+                    }
+                    @Override public void enterPreparation(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){
+                        check(b==battle&&b.liveOwner()==boss,"live original owner in native phase transition");
+                        check(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.install(primary,b)!=null
+                                &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.placeAtSavedSeats(primary,b),
+                                "native commander marker and magic lease installed through actual transition");
+                    }
+                    @Override public void enterCommand(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){throw new AssertionError("fixture outside phase");}
+                    @Override public int survivorClassMask(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){throw new AssertionError("fixture outside phase");}
+                    @Override public void returnLoans(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){throw new AssertionError("fixture outside phase");}
+                    @Override public void removeCommandUnits(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){throw new AssertionError("fixture outside phase");}
+                    @Override public void releaseHeroRestrictions(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){throw new AssertionError("fixture outside phase");}
+                    @Override public void enterDuel(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){throw new AssertionError("fixture outside phase");}
+                    @Override public void clearOwnedState(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b,
+                            com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController.ExitReason why){throw new AssertionError("fixture outside phase");}
+                    @Override public void cancelCallbacks(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){throw new AssertionError("fixture outside phase");}
+                    @Override public void removeOwnedUnits(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController b){throw new AssertionError("fixture outside phase");}
+                }),"actual controller bound to live native boss");
+                CorrosiveGas beforeGas=Blob.seed(primary.pos,50,CorrosiveGas.class).setStrength(2);
+                com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(beforeGas);
+                beforeGas.act();
+                Corrosion beforeLease=primary.buff(Corrosion.class);
+                check(beforeLease!=null&&beforeLease.nextTurnDamage().length>0,"real unowned preexisting corrosion before native War protection");
+                check(battle.prepare(tower,boss)&&battle.begin()
+                        &&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.PREPARATION
+                        &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(primary)==battle,
+                        "actual War controller starts preparation and resolves original protection");
+                check(battle.liveOwner()==boss&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(boss)
+                        &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(companion),
+                        "actual phase-specific commander and boss protection, not a global or peer lock");
+                check(beforeLease.nextTurnDamage().length==0,"existing corrosion preview respects live native War protection");
+                int beforeProtectedDamage=primary.HP;beforeLease.act();
+                check(primary.HP==beforeProtectedDamage,"existing native corrosion damage respects live protection");
+                Buff.detach(primary,Corrosion.class);
+                beforeGas.fullyClear();
+                int hp=primary.HP,cell=primary.pos,paralysis=primary.paralysed;
+                primary.damage(100,boss,DamageTag.PHYSICAL);
+                check(primary.HP==hp,"original commander native damage gate");
+                int adjacent=-1;
+                for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                    int near=cell+offset;
+                    if(tower.insideMap(near)&&tower.passable[near]&&Actor.findChar(near)==null){adjacent=near;break;}
+                }
+                check(adjacent>=0,"original seat has legal neighboring cell");
+                primary.move(adjacent,false);check(primary.pos==cell,"original commander native movement gate");
+                for(Item item:new java.util.ArrayList<Item>(primary.belongings.backpack.items))
+                    if(item instanceof Potion)item.detachAll(primary.belongings.backpack);
+                Potion bottle=new PotionOfLevitation();bottle.identify(false);check(bottle.collect(primary.belongings.backpack),"actual protected bottle");
+                tower.drop(new com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat(),cell);
+                Freezing.affect(cell,null);Freezing.freeze(cell,null);Buff.affect(primary,Frost.class,Frost.DURATION);
+                check(primary.buff(Frost.class)==null&&primary.buff(Chill.class)==null
+                        &&primary.paralysed==paralysis&&primary.belongings.getItem(PotionOfLevitation.class)==bottle,
+                        "unowned native instant/periodic/legacy cold respects actual War protection and inventory");
+                check(tower.heaps.get(cell)!=null&&tower.heaps.get(cell).peek() instanceof
+                        com.shatteredpixel.shatteredpixeldungeon.items.food.FrozenCarpaccio,"native ground effect proceeds despite protected body");
+                Freezing.affect(boss.pos,null);Freezing.freeze(boss.pos,null);
+                check(boss.buff(Frost.class)==null&&boss.buff(Chill.class)==null,"actual War Knight native cold immunity");
+                CorrosiveGas acid=Blob.seed(primary.pos,50,CorrosiveGas.class).setStrength(2);
+                Blob.seed(companion.pos,50,CorrosiveGas.class).setStrength(2);
+                int acidBudget=acid.volume;
+                acid.act();
+                check(acid.volume>0&&acid.volume!=acidBudget&&acid.cur[primary.pos]>0
+                        &&acid.cur[companion.pos]>0,"actual unowned original corrosion diffusion across both bodies");
+                check(primary.buff(Corrosion.class)==null&&primary.HP==hp
+                        &&companion.buff(Corrosion.class)!=null,
+                        "native live War gate blocks new corrosion but not unprotected peer");
+                Freezing.affect(companion.pos,null);
+                check(companion.buff(Frost.class)!=null,"actual unprotected companion still receives original cold");
+                check(Dungeon.hero==party.heroes()[0],"primary remains original identity");
+                check(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.release(primary,battle),"native marker lease releases");
+                System.out.println("PASS actual original War controller preparation damage/move/cold/corrosion guards, preexisting preview, unprotected companion and terrain (generated Tower floor, controlled Host only)");
+            }finally{Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
+        }
+    }
+
 }
