@@ -764,7 +764,7 @@ public final class CoopConsumableSmoke {
             int seat=Integer.parseInt(args[0]);String kind=args[1],phase=args[2];
             java.nio.file.Path path=Paths.get(args[3]);
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-owned-potion-"),"0.3.2fix1",1006);
-            if(phase.equals("read")){
+            if(phase.equals("read")||phase.equals("downed-read")){
                 try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
                     com.watabou.utils.Bundle state=store.read();
                     try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
@@ -935,16 +935,74 @@ public final class CoopConsumableSmoke {
             }
             System.out.println("PASS native frozen bottle environmental boundary seat="+seat+" phase="+phase);
         }
+        private static void assertProtectedBody(CoopGeneratedRun r,int seat,int paralysis){
+            Hero p=r.party.heroes()[1-seat];
+            check(r.party.life(1-seat)==CoopParty.Life.DOWNED&&!p.isAlive()&&Actor.findChar(p.pos)==p,
+                    "native downed hero remains occupying original cell");
+            check(p.belongings.getItem(PotionOfLevitation.class)!=null&&p.buff(Frost.class)==null
+                    &&p.buff(Chill.class)==null&&p.buff(Roots.class)==null&&p.paralysed==paralysis,
+                    "cold cannot control paused downed hero or shatter carried bottle");
+        }
+        private static void downedWrite(CoopGeneratedRun r,int seat,java.nio.file.Path path)throws Exception{
+            int c=fixture(r,seat,"owned");
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob enemy=
+                    (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)Actor.findChar(c);
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            Actor.addDelayed(new Actor(){
+                {actPriority=VFX_PRIO;}
+                @Override protected boolean act(){
+                    p.damage(10000,enemy,DamageTag.PHYSICAL);Actor.remove(this);return true;
+                }
+            },0);
+            for(int n=0;n<80&&r.party.life(1-seat)!=CoopParty.Life.DOWNED;n++)CoopWandAreaSmoke.next(r);
+            check(r.party.life(1-seat)==CoopParty.Life.DOWNED,"native scheduled lethal damage enters downed state");
+            int paralysis=p.paralysed;
+            Potion retained=p.belongings.getItem(PotionOfLevitation.class);
+            r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat(),p.pos);
+            throwCold(r,h,c);coldTick(r);
+            assertProtectedBody(r,seat,paralysis);
+            check(r.floor.heaps.get(p.pos)!=null&&r.floor.heaps.get(p.pos).peek()
+                    instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.FrozenCarpaccio,
+                    "real cold actor still freezes ground meat next to protected body");
+            // Explicit native instant cold and secondary Roots path; the
+            // real physical item must be consumed even if a victim is downed.
+            Potion snap=new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfSnapFreeze();
+            snap.identify(false);check(snap.collect(h.belongings.backpack),"actual native snap freeze bottle");
+            act(r,h,Kind.THROW_POTION,handle(r,h,snap),c,true);
+            check(h.belongings.getItem(snap.getClass())==null,"native SnapFreeze consumed");
+            assertProtectedBody(r,seat,paralysis);
+            check(p.belongings.getItem(PotionOfLevitation.class)==retained,"same physical protected carried bottle");
+            // An unowned cold tick (rather than FF masking) must also
+            // protect this body after actor graph restoration.
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(Blob.seed(p.pos,10,Freezing.class));
+            check(cold(r).provenOwnerAt(p.pos)==null,"real unknown cold not attributed to survivor");
+            com.watabou.utils.Bundle state=r.checkpoint();state.put("coldProtectedParalysis",paralysis);
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(state);}
+            System.out.println("PASS actual lethal downed body native owned cold, SnapFreeze and unaffected ground seat="+seat);
+        }
+        private static void downedRead(CoopGeneratedRun r,int seat,int paralysis){
+            Hero p=r.party.heroes()[1-seat];
+            assertProtectedBody(r,seat,paralysis);
+            check(cold(r).provenOwnerAt(p.pos)==null&&cold(r).cur[p.pos]>0,"restored native unowned cold");
+            coldTick(r);
+            assertProtectedBody(r,seat,paralysis);
+            Buff.affect(p,Frost.class,Frost.DURATION);
+            check(p.buff(Frost.class)==null,"legacy native direct Frost attachment rejected on downed body");
+            assertProtectedBody(r,seat,paralysis);
+            System.out.println("PASS fresh JVM actual unowned cold actor and legacy Frost protect downed body seat="+seat);
+        }
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]);String phase=args[1];java.nio.file.Path path=Paths.get(args[2]);
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-frozen-bottles-"),"0.3.2fix1",1006);
-            if(phase.equals("read")){
+            if(phase.equals("read")||phase.equals("downed-read")){
                 try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
                     com.watabou.utils.Bundle state=store.read();
                     try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
                         for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
                         CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
-                        firstOwned(r,seat,state.getInt("frozenBottleCenter"));
+                        if(phase.equals("downed-read"))downedRead(r,seat,state.getInt("coldProtectedParalysis"));
+                        else firstOwned(r,seat,state.getInt("frozenBottleCenter"));
                     }
                 }
             }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){
@@ -954,7 +1012,8 @@ public final class CoopConsumableSmoke {
                     com.watabou.utils.Bundle state=r.checkpoint();state.put("frozenBottleCenter",c);
                     try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(state);}
                     System.out.println("PASS actual regular frost attack checkpoint seat="+seat);
-                }else boundary(r,seat,phase);
+                }else if(phase.equals("downed-write"))downedWrite(r,seat,path);
+                else boundary(r,seat,phase);
             }
         }
     }

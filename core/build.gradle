@@ -3030,7 +3030,7 @@ tasks.register('runCoopFrozenBottleSmoke') {
         ['0','1'].each { seat ->
             def room = java.nio.file.Files.createTempDirectory('tpd-frozen-bottle-room-').toFile()
             try {
-                ['write','read','nested','purity','unknown'].each { phase ->
+                ['write','read','nested','purity','unknown','downed-write','downed-read'].each { phase ->
                     javaexec {
                         classpath = sourceSets.test.runtimeClasspath
                         mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$FrozenBottleSmoke'

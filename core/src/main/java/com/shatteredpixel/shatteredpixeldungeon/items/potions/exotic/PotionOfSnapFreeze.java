@@ -54,8 +54,11 @@ public class PotionOfSnapFreeze extends ExoticPotion {
 				Freezing.affect(cell+offset,coopEffectOwner);
 				
 				Char ch = Actor.findChar( cell + offset);
-				if (ch != null&&(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null
-                        ||!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().blocksFriendlyEffect(coopEffectOwner,ch))){
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+				if(ch!=null&&(party==null||ch.isAlive()&&!party.incapacitated(ch)
+                        &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)
+                        &&!party.blocksFriendlyEffect(coopEffectOwner,ch))){
 					Buff.affect(ch, Roots.class, Roots.DURATION*2f);
 				}
 				
