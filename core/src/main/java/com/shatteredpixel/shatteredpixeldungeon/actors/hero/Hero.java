@@ -1439,14 +1439,14 @@ public class Hero extends Char {
 			float mult = 0.5f+0.25f*pointsInTalent(Talent.SHADOW_KILLER);
 			//deals 75% toward max to max on surprise, instead of min to max.
 			int diff = wep.max() - wep.min();
-			int damage = ((Weapon)belongings.attackingWeapon()).augment.damageFactor(Hero.heroDamageIntRange(
+			int damage = ((Weapon)belongings.attackingWeapon()).augment.damageFactor(Hero.heroDamageIntRange(this,
 					wep.min() + Math.round(diff*mult),
 					wep.max()));
 			int exStr = hero.STR() - ((Weapon)belongings.attackingWeapon()).STRReq();
 			if (exStr > 0) {
 				damage += wep instanceof MeleeWeapon
 						? ((MeleeWeapon) wep).excessStrengthDamage(this)
-						: heroDamageIntRange(0, exStr);
+						: heroDamageIntRange(this, 0, exStr);
 			}
 			int ringdmg=0;
 			if (hero.buff(RingOfForce.BrawlersStance.class) != null

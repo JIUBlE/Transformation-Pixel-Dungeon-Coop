@@ -104,7 +104,7 @@ public class SpearShield extends Trinket{
     public int changeDmgMin(int min, int max){
         if (mode == 1){
             min = (int) Math.ceil(max * (0.4f + 0.2f*buffedLvl()));
-            if (hero.buff(SpearShieldCooldown.class)!=null){
+            if (effectOwner()!=null && effectOwner().buff(SpearShieldCooldown.class)!=null){
                 min = 0;
             }
         }
@@ -122,7 +122,7 @@ public class SpearShield extends Trinket{
     public int changeDrMin(int min, int max){
         if (mode == 2){
             min = (int) Math.ceil(max * (0.4f + 0.2f*buffedLvl()));
-            if (hero.buff(SpearShieldCooldown.class)!=null){
+            if (effectOwner()!=null && effectOwner().buff(SpearShieldCooldown.class)!=null){
                 min = 0;
             }
         }

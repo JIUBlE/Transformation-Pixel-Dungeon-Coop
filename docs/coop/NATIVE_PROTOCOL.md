@@ -393,3 +393,7 @@ Local isolated generated-floor regressions passed for both seats: exact source c
 - 未知格、已披露陷阱、危险预警、坑、锁和占用格排除。临近实际步仍经原版安全检查；未披露障碍不能用于选择替代路径或泄漏其身份。无已知安全路线时停止该席 FOLLOW，以同一协议的 REJECTED_BOUNDARY/FOLLOW 回执提示手动行动，不消耗原版时间；相邻时仍只做本人待命，等带路者下一次实际行动。
 - 权威边界拒绝另一席已经跟随、另一席失落/倒地的 FOLLOW，不允许无人带路的循环跟随。两人独立明确待命规则不变；战斗、受伤、断线和状态边界仍中断自动行为。三个原有跟随入口共享提示，不增加操作按钮。
 - 联机 HUD 的空动作、方向、Boss 提示等明确隐藏；非空值改变才重建文字。修复底层文字组件空字符串仍渲染旧字形导致的错误状态残留，不修改单机文字组件。
+
+### v35 passive Ring of Force / Ring of Arcana
+
+Existing protocol 30 equipment masks now include these two original ring classes for legal explicit ring/misc (and talent-authorized third ring) slots. Authority executes native equip/unequip, owner-specific buff attachment, native upgrade scroll eligibility and recovery. The attacker owns Force's damage and trinket-adjusted RNG/cooldown; the actual attacker/defender owns Arcana's enchantment/glyph multiplier. Private inventory handles cannot be used by the other seat. No new command or payload fields; no Brawler's Stance activation action in this change. Ring of Wealth and Ring of King remain unsupported; individual special proc paths are not all audited.

@@ -1224,7 +1224,8 @@ public abstract class Char extends Actor {
 		int dr = 0;
 
 		//Spsh5
-		SpearShield spsh = Dungeon.hero.belongings.getItem(SpearShield.class);
+		Hero armorOwner = CoopParty.active() == null ? Dungeon.hero : this instanceof Hero ? (Hero) this : null;
+		SpearShield spsh = armorOwner == null ? null : armorOwner.belongings.getItem(SpearShield.class);
 		if (spsh != null) {
 			//GLog.i("树肤护甲("+0+"-"+Barkskin.currentLevel(this)+")-->("+spsh.changeDrMin(0, Barkskin.currentLevel(this))+"-"+spsh.changeDrMax(0, Barkskin.currentLevel(this))+")");
 			dr += Random.NormalIntRange(spsh.changeDrMin(0, Barkskin.currentLevel(this)),spsh.changeDrMax(0, Barkskin.currentLevel(this)));

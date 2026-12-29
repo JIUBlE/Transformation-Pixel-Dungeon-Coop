@@ -57,6 +57,99 @@ public final class CoopEquipmentSmoke {
         check(CoopEquipment.slot(h,item)==0,"native slot freed");
         check(h.belongings.backpack.contains(item),"same unequipped item collected");
     }
+    private static int[] forceRolls(Hero h) {
+        int[] rolls=new int[64];
+        com.watabou.utils.Random.pushGenerator(56789L);
+        try { for(int i=0;i<rolls.length;i++)rolls[i]=h.damageRoll(); }
+        finally { com.watabou.utils.Random.popGenerator(); }
+        return rolls;
+    }
+    static void forceArcana(CoopGeneratedRun r,Hero a,Hero b) {
+        RingOfForce force=new RingOfForce();force.level(4);force.identify();
+        RingOfArcana arcana=new RingOfArcana();arcana.level(2);arcana.identify();
+        check(force.collect(a.belongings.backpack)&&arcana.collect(b.belongings.backpack),"two native ring fixtures");
+        act(r,b,Kind.EQUIP_ITEM,handle(r,a,force),CoopEquipment.MISC,false);
+        equip(r,a,force,CoopEquipment.MISC);
+        equip(r,b,arcana,CoopEquipment.MISC);
+        check(RingOfForce.armedDamageBonus(a)==5&&RingOfForce.armedDamageBonus(b)==0,"only force owner has native armed bonus");
+        float multiplier=RingOfArcana.enchantPowerMultiplier(b);
+        check(multiplier>1&&RingOfArcana.enchantPowerMultiplier(a)==1
+                &&Weapon.Enchantment.genericProcChanceMultiplier(b)==multiplier
+                &&Armor.Glyph.genericProcChanceMultiplier(b)==multiplier
+                &&Weapon.Enchantment.genericProcChanceMultiplier(a)==1
+                &&Armor.Glyph.genericProcChanceMultiplier(a)==1,"native attack and glyph multipliers belong to Arcana owner");
+        java.util.LinkedHashMap<Talent,Integer> rune=new java.util.LinkedHashMap<>();
+        rune.put(Talent.RUNE_SURGE,1);b.talents.add(rune);
+        Buff surge=Buff.affect(b,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.RuneSurge.class,10);
+        check(Math.abs(Weapon.Enchantment.genericProcChanceMultiplier(b)-multiplier*(4f/3f))<0.0001
+                &&Weapon.Enchantment.genericProcChanceMultiplier(a)==1,"actual Rune Surge owner's enchantment factor");
+        surge.detach();b.talents.remove(rune);
+        Item equipped=a.belongings.weapon;
+        remove(r,a,equipped);
+        int[] baseline=forceRolls(a);
+        com.shatteredpixel.shatteredpixeldungeon.items.trinkets.SpearShield spear=
+            new com.shatteredpixel.shatteredpixeldungeon.items.trinkets.SpearShield();
+        // Explicit fixture mode, not a player action: the native +3 spear mode
+        // raises the minimum all the way to the maximum.
+        com.watabou.utils.Bundle state=new com.watabou.utils.Bundle();
+        spear.level(3);spear.storeInBundle(state);state.put("mode",1);spear=new com.shatteredpixel.shatteredpixeldungeon.items.trinkets.SpearShield();spear.restoreFromBundle(state);
+        check(spear.collect(b.belongings.backpack),"partner trinket fixture");
+        check(java.util.Arrays.equals(baseline,forceRolls(a)),"partner SpearShield never changes actual unarmed damage");
+        check(spear.detachAll(b.belongings.backpack)==spear&&spear.collect(a.belongings.backpack),"move fixture to actual force owner");
+        int[] own=forceRolls(a);
+        check(spear.changeDmgMin(1,20)==20,"fixture has +3 spear mode: level="+spear.buffedLvl()+" min="+spear.changeDmgMin(1,20));
+        for(int roll:own)check(roll==own[0],"native +3 spear minimum equals maximum: "+java.util.Arrays.toString(own)+" unarmed="+RingOfForce.fightingUnarmed(a)+" owned="+(a.belongings.getItem(spear.getClass())==spear));
+        check(!java.util.Arrays.equals(baseline,own),"actual owner's trinket changes damage");
+        Buff cooldown=Buff.affect(b,com.shatteredpixel.shatteredpixeldungeon.items.trinkets.SpearShield.SpearShieldCooldown.class);
+        check(java.util.Arrays.equals(own,forceRolls(a)),"partner trinket cooldown must not affect owner");
+        cooldown.detach();
+        cooldown=Buff.affect(a,com.shatteredpixel.shatteredpixeldungeon.items.trinkets.SpearShield.SpearShieldCooldown.class);
+        check(!java.util.Arrays.equals(own,forceRolls(a)),"actual owner's cooldown affects damage");
+        cooldown.detach();spear.detachAll(a.belongings.backpack);
+        equip(r,a,equipped,CoopEquipment.PRIMARY);
+        remove(r,a,force);remove(r,b,arcana);
+        check(RingOfForce.armedDamageBonus(a)==0&&RingOfArcana.enchantPowerMultiplier(b)==1,"native removal clears only those bonuses");
+        force.detachAll(a.belongings.backpack);arcana.detachAll(b.belongings.backpack);
+        System.out.println("PASS actual Force and Arcana owner-specific damage/enchantment/glyph, trinket cooldown and equipment removal seat="+r.party.slotOf(a));
+    }
+    private static void verifyRingCheckpoint(CoopGeneratedRun r,int who) {
+        Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+        check(a.belongings.ring instanceof RingOfForce&&a.belongings.ring.level()==5
+                &&RingOfForce.armedDamageBonus(a)==6&&RingOfForce.armedDamageBonus(b)==0,"exact upgraded force owned buff");
+        check(b.belongings.ring instanceof RingOfArcana&&b.belongings.ring.level()==2
+                &&RingOfArcana.enchantPowerMultiplier(a)==1
+                &&Math.abs(RingOfArcana.enchantPowerMultiplier(b)-Math.pow(1.175f,3))<0.0001,"exact arcana owned buff");
+        int af=handle(r,a,a.belongings.ring),ba=handle(r,b,b.belongings.ring);
+        for(CoopWorldJournal.InventoryItem i:r.driver.journal().snapshot(who).inventory)check(i.handle!=ba,"no mate arcana handle");
+        for(CoopWorldJournal.InventoryItem i:r.driver.journal().snapshot(1-who).inventory)check(i.handle!=af,"no mate force handle");
+    }
+    private static void ringMode(int who,String[] args)throws Exception{
+        if(args[1].equals("rings-read")){
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                verifyRingCheckpoint(r,who);
+                System.out.println("PASS fresh JVM ring equipment and exact owner bonuses seat="+who);
+            }
+        }else{
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                CoopTransitionSmoke.clearThreats(r);
+                Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+                RingOfForce force=new RingOfForce();force.level(4);force.identify();
+                RingOfArcana arcana=new RingOfArcana();arcana.level(2);arcana.identify();
+                check(force.collect(a.belongings.backpack)&&arcana.collect(b.belongings.backpack),"checkpoint ring fixtures");
+                equip(r,a,force,CoopEquipment.RING);equip(r,b,arcana,CoopEquipment.RING);
+                ScrollOfUpgrade scroll=new ScrollOfUpgrade();scroll.identify();
+                check(scroll.collect(a.belongings.backpack),"native upgrade fixture");
+                scroll=a.belongings.getItem(ScrollOfUpgrade.class);
+                int before=count(a,ScrollOfUpgrade.class);
+                act(r,b,Kind.READ_TARGET_SCROLL,handle(r,a,scroll),handle(r,a,force),false);
+                act(r,a,Kind.READ_TARGET_SCROLL,handle(r,a,scroll),handle(r,a,force),true);
+                check(count(a,ScrollOfUpgrade.class)==before-1,"one real owned upgrade scroll consumed");
+                verifyRingCheckpoint(r,who);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+                System.out.println("PASS native ring upgrade, private handles and checkpoint seat="+who);
+            }
+        }
+    }
     static void sealState(CoopGeneratedRun r,Hero owner,Hero mate){
         Armor current=owner.belongings.armor;
         check(current instanceof ScaleArmor&&current.trueLevel()==3&&current.checkSeal()!=null
@@ -154,7 +247,7 @@ public final class CoopEquipmentSmoke {
     public static void main(String[] args)throws Exception {
         int who=Integer.parseInt(args[0]);
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-equip-"),"0.3.2fix1",1006);
-        if(args.length>1){sealMode(who,args);return;}
+        if(args.length>1){if(args[1].startsWith("rings-"))ringMode(who,args);else sealMode(who,args);return;}
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
             Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
             CoopTransitionSmoke.clearThreats(r);
@@ -186,6 +279,7 @@ public final class CoopEquipmentSmoke {
             act(r,a,Kind.EQUIP_ITEM,handle(r,a,might),CoopEquipment.MISC,false);
             check(a.belongings.misc==curse,"cursed slot protected");
             curse.cursed=false;remove(r,a,curse);
+            forceArcana(r,a,b);
 
             Item originalA=a.belongings.weapon,originalB=b.belongings.weapon;
             Shortsword blade=new Shortsword();blade.level(6);

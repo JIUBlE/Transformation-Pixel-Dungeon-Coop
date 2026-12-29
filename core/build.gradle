@@ -293,6 +293,11 @@ tasks.register('runCoopCoreSmoke') {
                 run('CoopEquipmentSmoke',[slot,'seal-write',sealDir.absolutePath])
                 run('CoopEquipmentSmoke',[slot,'seal-read',sealDir.absolutePath])
             } finally {delete sealDir}
+            def ringDir=java.nio.file.Files.createTempDirectory('tpd-coop-rings-').toFile()
+            try {
+                run('CoopEquipmentSmoke',[slot,'rings-write',ringDir.absolutePath])
+                run('CoopEquipmentSmoke',[slot,'rings-read',ringDir.absolutePath])
+            } finally {delete ringDir}
             run('CoopRecoverySyncSmoke',[slot])
             run('CoopRecoverySyncSmoke',[slot,'haste'])
             ['success','cancel','damage','expire','wipe','ankh'].each { run('CoopRescueSmoke',[it,slot]) }

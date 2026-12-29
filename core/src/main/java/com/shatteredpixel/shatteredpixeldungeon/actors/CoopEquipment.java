@@ -57,7 +57,8 @@ final class CoopEquipment {
         if(item==null)return false;
         Class<?> c=item.getClass();
         return c==RingOfHaste.class||c==RingOfFuror.class||c==RingOfMight.class||c==RingOfAccuracy.class
-                ||c==RingOfEvasion.class||c==RingOfTenacity.class||c==RingOfElements.class||c==RingOfEnergy.class||c==RingOfSharpshooting.class;
+                ||c==RingOfEvasion.class||c==RingOfTenacity.class||c==RingOfElements.class||c==RingOfEnergy.class||c==RingOfSharpshooting.class
+                ||c==RingOfArcana.class||c==RingOfForce.class;
     }
     static boolean classArmorTransferTarget(Hero h,Item item){
         if(h.belongings.lostInventory()||!ordinary(item)||!armor(item)||slot(h,item)!=0

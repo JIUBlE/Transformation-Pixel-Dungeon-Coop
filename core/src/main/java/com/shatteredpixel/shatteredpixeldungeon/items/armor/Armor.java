@@ -1183,10 +1183,11 @@ public class Armor extends EquipableItem {
 					&& (Dungeon.level.distance(defender.pos, Dungeon.hero.pos) <= 2 || defender.buff(LifeLinkSpell.LifeLinkSpellBuff.class) != null)){
 				multi += 0.25f + 0.25f*Dungeon.hero.pointsInTalent(Talent.AURA_OF_PROTECTION);
 			}
-            if(defender==hero && hero.subClass.is(HeroSubClass.COMBATMASTER) && hero.hasTalent(Talent.INELEMENT)){
+            Hero stanceOwner = CoopParty.active() == null ? hero : defender instanceof Hero ? (Hero) defender : null;
+            if(stanceOwner != null && defender==stanceOwner && stanceOwner.subClass.is(HeroSubClass.COMBATMASTER) && stanceOwner.hasTalent(Talent.INELEMENT)){
                 FightStance fightStance = defender.buff(FightStance.class);
-                if(fightStance!=null && fightStance.duration>=25-5*hero.pointsInTalent(Talent.INELEMENT)){
-                    multi += 0.33f*hero.pointsInTalent(Talent.INELEMENT);
+                if(fightStance!=null && fightStance.duration>=25-5*stanceOwner.pointsInTalent(Talent.INELEMENT)){
+                    multi += 0.33f*stanceOwner.pointsInTalent(Talent.INELEMENT);
                 }
             }
 

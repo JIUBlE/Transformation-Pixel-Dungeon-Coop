@@ -1074,8 +1074,10 @@ protected int enchantmentValueBonus(long value) {
                     attacker.buff(Talent.EnchantMeal.class).detach();
                 }
             }
-            if(attacker.buff(RuneMark.RuneSurge.class) != null && hero.pointsInTalent(Talent.RUNE_SURGE)>0){
-                multi *= 1.0f+ 1.0f/3*hero.pointsInTalent(Talent.RUNE_SURGE);
+            Hero runeOwner = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() == null
+                    ? hero : attacker instanceof Hero ? (Hero) attacker : null;
+            if(runeOwner != null && attacker.buff(RuneMark.RuneSurge.class) != null && runeOwner.pointsInTalent(Talent.RUNE_SURGE)>0){
+                multi *= 1.0f+ 1.0f/3*runeOwner.pointsInTalent(Talent.RUNE_SURGE);
             }
 
 			if (attacker.buff(RunicBlade.RunicSlashTracker.class) != null){

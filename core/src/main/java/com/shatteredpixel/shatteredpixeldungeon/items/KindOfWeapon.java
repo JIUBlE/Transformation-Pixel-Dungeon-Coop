@@ -274,9 +274,9 @@ abstract public class KindOfWeapon extends EquipableItem {
 		if (spearShield != null) {
 			int adjustedMin = spearShield.changeDmgMin(min, max);
 			int adjustedMax = spearShield.changeDmgMax(min, max);
-			return Hero.heroDamageIntRange(adjustedMin, adjustedMax);
+			return Hero.heroDamageIntRange(hero, adjustedMin, adjustedMax);
 		}
-		return Hero.heroDamageIntRange(min, max);
+		return Hero.heroDamageIntRange(hero, min, max);
 	}
 
 	public int damageRoll( Char owner ) {

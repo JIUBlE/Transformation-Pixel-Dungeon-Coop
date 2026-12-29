@@ -160,14 +160,14 @@ public class RingOfForce extends Ring {
 				// lvl*((4+2*tier)/8) scaling, +50% dmg
 				boost = Math.round(3+tier+(level*((4+2*tier)/8f)));
 			}
-			int dmg = Hero.heroDamageIntRange(min(level, tier) + boost, max(level, tier) + boost);
+			int dmg = Hero.heroDamageIntRange(hero, min(level, tier) + boost, max(level, tier) + boost);
 
 			//GLog.i("(" + (min(level, tier)+boost) + "-" + (max(level, tier)+boost) + ")");
-			SpearShield spsh = Dungeon.hero.belongings.getItem(SpearShield.class);
+			SpearShield spsh = hero.belongings.getItem(SpearShield.class);
 
 			if (spsh != null) {
 				//GLog.i("->("+spsh.changeDmgMin(min(level, tier) + boost, max(level, tier) + boost)+"-"+spsh.changeDmgMax(min(level, tier) + boost, max(level, tier) + boost)+")");
-				dmg = Hero.heroDamageIntRange(
+				dmg = Hero.heroDamageIntRange(hero,
 						spsh.changeDmgMin(
 								min(level, tier) + boost,
 								max(level, tier) + boost),
@@ -178,14 +178,14 @@ public class RingOfForce extends Ring {
 			return dmg;
 		} else {
 			if(hero.hasTalent(Talent.BIG_FIST)){
-				return Hero.heroDamageIntRange(2+hero.pointsInTalent(Talent.BIG_FIST), 15+5*hero.pointsInTalent(Talent.BIG_FIST));
+				return Hero.heroDamageIntRange(hero, 2+hero.pointsInTalent(Talent.BIG_FIST), 15+5*hero.pointsInTalent(Talent.BIG_FIST));
 			}
 			//attack without any ring of force influence
 			if(hero.heroClass == HeroClass.DM400){
-				return Hero.heroDamageIntRange(1, 8);
+				return Hero.heroDamageIntRange(hero, 1, 8);
 
 			}else{
-				return Hero.heroDamageIntRange(1, Math.max(hero.STR()-8, 1));
+				return Hero.heroDamageIntRange(hero, 1, Math.max(hero.STR()-8, 1));
 			}
 
 		}
