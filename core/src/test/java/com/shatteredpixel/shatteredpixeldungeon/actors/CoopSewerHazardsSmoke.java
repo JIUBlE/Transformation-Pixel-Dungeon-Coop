@@ -364,12 +364,41 @@ public final class CoopSewerHazardsSmoke {
                 Heap heap=l.heaps.get(drop);check(heap!=null&&heap.items.stream().anyMatch(i->i==carried),"stolen original object in physical heap exactly once");
                 if(kind.equals("thief-pot"))check(l.mobs.stream().anyMatch(m->m instanceof Bee&&((Bee)m).potPos()==drop&&((Bee)m).potHolderID()==-1),"bee linked to dropped pot");
                 else{
-                    moveFixture(r,b,drop);int handle=-1;
-                    for(CoopWorldJournal.HeapView hv:r.driver.journal().snapshot(1).visibleHeaps)if(hv.cell==drop)handle=hv.itemHandle;
-                    if(handle<=0){CoopDartSearchSmoke.send(r,b,Kind.PICKUP_GOLD,-1);for(CoopWorldJournal.HeapView hv:r.driver.journal().snapshot(1).visibleHeaps)if(hv.cell==drop)handle=hv.itemHandle;}
-                    check(handle>0,"published actual stolen item pickup handle");
-                    CoopItemTransferSmoke.act(r,b,Kind.PICKUP_ITEM,handle,0,true);
-                    check(CoopItemTransferSmoke.count(b,Food.class)==3,"one stolen food unit recovered with no inflation");
+                    moveFixture(r,b,drop);
+                    check(CoopItemTransferSmoke.count(b,Food.class)==2,"two retained original food units before ground pickup");
+                    // A real thief death may also generate ordinary loot or
+                    // land on an existing pile. The wire handle represents
+                    // its CURRENT top, not necessarily the stolen object.
+                    // Collect the disclosed top through actual authority
+                    // actions until the carried instance is exposed.
+                    boolean recovered=false;
+                    for(int attempt=0;attempt<12&&!recovered;attempt++){
+                        Heap pile=l.heaps.get(drop);
+                        check(pile!=null&&pile.items.contains(carried),"carried original unit remains until actual pickup");
+                        Item top=pile.peek();
+                        int countBefore=CoopItemTransferSmoke.count(b,Food.class);
+                        if(top.getClass()==Gold.class){
+                            CoopDartSearchSmoke.send(r,b,Kind.PICKUP_GOLD,-1);
+                        }else if(CoopParty.supportedKey(top)){
+                            CoopDartSearchSmoke.send(r,b,Kind.PICKUP_KEY,-1);
+                        }else{
+                            int handle=-1;
+                            for(CoopWorldJournal.HeapView hv:r.driver.journal().snapshot(1).visibleHeaps)
+                                if(hv.cell==drop&&(hv.pickupSlotMask&2)!=0)handle=hv.itemHandle;
+                            check(handle>0,"actual projected top item is collectible: "+top.getClass().getSimpleName());
+                            int units=top.getClass()==Food.class?top.quantity():0;
+                            CoopItemTransferSmoke.act(r,b,Kind.PICKUP_ITEM,handle,0,true);
+                            check(CoopItemTransferSmoke.count(b,Food.class)==countBefore+units,
+                                    "only actual picked food units added: "+top.getClass().getSimpleName());
+                            if(top==carried){
+                                check(units==1,"exact stolen physical unit, not a different pile item");
+                                Heap remaining=l.heaps.get(drop);
+                                check(remaining==null||!remaining.items.contains(carried),"picked original carried instance removed from ground");
+                                recovered=true;
+                            }
+                        }
+                    }
+                    check(recovered,"recover original stolen food through real top-item actions");
                 }
             } else if(kind.equals("skeleton")){
                 damageBoss(r,enemy,b,10000);

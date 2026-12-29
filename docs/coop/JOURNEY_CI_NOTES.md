@@ -62,3 +62,16 @@ pit draw for each seat and follows with a real scheduled move.
 Independent co-op pitfall travel and the original special fall-room
 transition remain unsupported; do not advertise this guard as full pit
 adaptation. D6 still not verified.
+
+## v9 curse actions and thief pile check
+Run 52430588110 passed encoding and both seat-specific real Remove Curse
+actions (including actual 2-unit cost, one read time, real spirit reward) and
+the real dual TCP network smoke. The broader regression then failed inside
+the existing D7 stolen-food recovery assertion. The previous fixture
+selected the first published heap handle without proving that it actually
+referenced the carried instance; native thief drops may include other loot.
+The revised test explicitly inspects the controlled fixture's heap top
+and uses real projected pickup actions, verifies observed food deltas, and
+requires the original carried instance to disappear only via its own
+pickup. It doesn't clear random loot or exempt legitimate failures.
+This is a plausible fixture diagnosis, not yet a confirmed regression pass.
