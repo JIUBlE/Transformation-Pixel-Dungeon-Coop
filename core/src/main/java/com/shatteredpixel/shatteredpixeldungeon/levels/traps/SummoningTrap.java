@@ -42,6 +42,18 @@ public class SummoningTrap extends Trap {
 		shape = WAVES;
 	}
 
+    /** Cursed casting admits the whole native spawn geometry only if
+     * every possible free destination has an audited hard pressure path. */
+    public static boolean coopCastAllowed(int center){
+        if(!coopOrdinarySummonFloor()||center<0||center>=Dungeon.level.length()||!Dungeon.level.insideMap(center))return false;
+        for(int offset:PathFinder.NEIGHBOURS8){
+            int p=center+offset;
+            if(Actor.findChar(p)==null&&(Dungeon.level.passable[p]||Dungeon.level.avoid[p])
+                    &&!coopOrdinarySummonPressure(p))return false;
+        }
+        return true;
+    }
+
 	@Override
 	public void activate() {
 

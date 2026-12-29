@@ -1102,7 +1102,7 @@ public abstract class Char extends Actor {
 		if (defender instanceof Hero && ((Hero) defender).damageInterrupt){
 			((Hero) defender).interrupt();
 		}
-		if(attacker instanceof Hero && ((Hero)attacker).hasTalent(Talent.SPECIAL_MARK) && defender.buff(InstructionTool.InstructionMark.class)!=null){
+		if(attacker instanceof Hero && ((Hero)attacker).hasTalent(Talent.SPECIAL_MARK) && InstructionTool.InstructionMark.markedFor(defender,attacker)){
 			acuStat*=1.25f+0.25f*((Hero)attacker).pointsInTalent(Talent.SPECIAL_MARK);
 		}
 
@@ -1274,7 +1274,7 @@ public abstract class Char extends Actor {
 					|| h.buff(MonkEnergy.MonkAbility.UnarmedAbilityTracker.class) != null;
 		}
 		return this instanceof InstructionTool.Drone
-				&& enemy.buff(InstructionTool.InstructionMark.class) != null;
+				&& InstructionTool.InstructionMark.markedFor(enemy,((InstructionTool.Drone)this).summonOwner());
 	}
 	
 	//TODO it would be nice to have a pre-armor and post-armor proc.

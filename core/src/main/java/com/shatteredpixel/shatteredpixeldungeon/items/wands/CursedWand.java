@@ -180,6 +180,8 @@ public class CursedWand {
                     ||effect instanceof SpawnRegrowth&&target!=null
                     ||effect instanceof SummonSheep&&FlockTrap.coopCastAllowed(bolt.collisionPos)
                     ||effect instanceof ConeOfColors&&ConeOfColors.coopAllowed(owner,bolt)
+                    ||effect instanceof SheepPolymorph&&SheepPolymorph.coopAllowed(target)
+                    ||effect instanceof SummonMonsters&&SummoningTrap.coopCastAllowed(bolt.collisionPos)
                     ||effect instanceof Explosion&&Bomb.coopBlastAllowed(bolt.collisionPos)
                     ||effect instanceof BurnAndFreeze&&coopFreezeSafe(owner)&&coopFreezeSafe(target);
                 if(safe&&effect.valid(origin,owner,bolt,false))valid.add(effect);
@@ -915,6 +917,32 @@ public class CursedWand {
 
 	public static class SheepPolymorph extends CursedEffect {
 
+        static boolean coopAllowed(Char ch){
+            // Only exact ordinary actor types whose native destroy and
+            // carried treasure handling have been audited. No encounter
+            // controller/quest/boss/minion or owned summon substitutions.
+            if(!(ch instanceof Mob)||!ch.isAlive()||ch.alignment!=Char.Alignment.ENEMY
+                    ||!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonFloor()
+                    ||!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonPressure(ch.pos)
+                    ||ch.properties().contains(Char.Property.BOSS)||ch.properties().contains(Char.Property.MINIBOSS)
+                    ||ch.properties().contains(Char.Property.BOSS_MINION)
+                    ||ch.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned.class)!=null
+                    ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.BlacksmithOwned.encounterId((Mob)ch)!=0
+                    ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MyriadEcho.isMarked((Mob)ch))return false;
+            Class<?> type=ch.getClass();
+            return type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat.class
+                    ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Albino.class
+                    ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Snake.class
+                    ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll.class
+                    ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Crab.class
+                    ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Slime.class
+                    ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Swarm.class
+                    ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Skeleton.class
+                    ||type==Mimic.class||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldenMimic.class
+                    ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalMimic.class
+                    ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.EbonyMimic.class;
+        }
+
 		@Override
 		public boolean valid(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
 			Char ch = Actor.findChar( bolt.collisionPos );
@@ -940,6 +968,12 @@ public class CursedWand {
 					((Mimic) ch).resolveLootDrops();
 				}
 				ch.destroy();
+                if(cooperativePhysical(origin,user)){
+                    Dungeon.level.mobs.add(sheep);
+                    Actor.add(sheep);
+                    Dungeon.level.occupyCell(sheep);
+                    return true;
+                }
 				ch.sprite.killAndErase();
 				Dungeon.level.mobs.remove(ch);
 				TargetHealthIndicator.instance.target(null);

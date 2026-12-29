@@ -2066,6 +2066,176 @@ public final class CoopWandAreaSmoke {
         }
     }
 
+    public static final class CursedSummonSmoke{
+        public static final class Fixture{
+            public final CoopGeneratedRun r;public final Hero h,p;
+            public final com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob enemy;
+            public final Wand w;public final int c,seat,charge,expected,exp0,exp1,kills;
+            public final boolean summon,mimic;public final long seed,spent;
+            public final java.util.Set<Integer> before=new java.util.HashSet<>();
+            public final com.shatteredpixel.shatteredpixeldungeon.items.Item prize;
+            @SuppressWarnings("unchecked")
+            public Fixture(CoopGeneratedRun r,int seat,String scenario)throws Exception{
+                this.r=r;this.seat=seat;summon=scenario.startsWith("Summon");
+                c=CursedCastSmoke.fixture(r,seat);h=r.party.heroes()[seat];p=r.party.heroes()[1-seat];h.HP=h.HT=p.HP=p.HT=1000;
+                Class<? extends com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob> type=
+                    (Class<? extends com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob>)Class.forName(
+                        "com.shatteredpixel.shatteredpixeldungeon.actors.mobs."+(summon?"Rat":scenario));
+                mimic=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic.class.isAssignableFrom(type);
+                if(type==Rat.class){enemy=(Rat)Actor.findChar(c);prize=null;}
+                else{
+                    ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)Actor.findChar(c)).destroyWithoutRewards();
+                    if(mimic){
+                        prize=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing();
+                        enemy=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic.fromContent(c,
+                            (Class<? extends com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic>)type,Dungeon.depth,
+                            java.util.Arrays.asList(prize,new com.shatteredpixel.shatteredpixeldungeon.items.Gold(31)));
+                    }else{
+                        prize=null;enemy=type.getDeclaredConstructor().newInstance();enemy.pos=c;
+                    }
+                    enemy.alignment=Char.Alignment.ENEMY;enemy.state=enemy.PASSIVE;r.floor.mobs.add(enemy);Actor.add(enemy);
+                }
+                enemy.HP=enemy.HT=1000;r.party.refreshVision();
+                w=collect(h,new WandOfFireblast(),5);w.cursed=w.cursedKnown=true;
+                CursedAreaSmoke.align(r,h);w.curCharges=3;w.partialCharge=0;charge=w.curCharges;spent=h.actionSpendCount();
+                exp0=h.exp;exp1=p.exp;kills=com.shatteredpixel.shatteredpixeldungeon.Statistics.enemiesSlain;
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)before.add(m.id());
+                expected=summon?Integer.parseInt(scenario.substring("Summon".length())):1;
+                if(summon){
+                    check(com.shatteredpixel.shatteredpixeldungeon.levels.traps.SummoningTrap.coopCastAllowed(c),"audited ordinary pressure on all native destinations");
+                    long chosen=0;
+                    java.lang.reflect.Method select=CursedWand.class.getDeclaredMethod("randomCoopEffect",com.shatteredpixel.shatteredpixeldungeon.items.Item.class,Hero.class,Ballistica.class);
+                    select.setAccessible(true);
+                    Ballistica bolt=new Ballistica(h.pos,c,Ballistica.MAGIC_BOLT);
+                    for(long i=0;i<50000;i++){
+                        long roll=i*918151L+731;com.watabou.utils.Random.pushGenerator(roll);
+                        try{
+                            Object e=select.invoke(null,w,h,bolt);
+                            if(!"SummonMonsters".equals(e.getClass().getSimpleName()))continue;
+                            int n=1;
+                            if(com.watabou.utils.Random.Int(2)==0){n++;if(com.watabou.utils.Random.Int(2)==0)n++;}
+                            if(n==expected){chosen=roll;break;}
+                        }finally{com.watabou.utils.Random.popGenerator();}
+                    }
+                    check(chosen!=0,"native selection and native count rolls");seed=chosen;
+                }else seed=CursedCastSmoke.seed(w,h,c,"SheepPolymorph",-1);
+            }
+            public java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob> spawned(){
+                java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob> out=new java.util.ArrayList<>();
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)if(!before.contains(m.id()))out.add(m);
+                return out;
+            }
+            public void effects(){
+                check(h.HP==1000&&p.HP==1000&&w.curCharges==charge-1&&h.actionSpendCount()==spent+1,"one actual physical wand cast, not extra actions");
+                java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob> all=spawned();
+                check(all.size()==expected,"exact native spawn/replacement count");
+                if(summon){
+                    check(Actor.findById(enemy.id())==enemy&&enemy.HP==1000&&h.exp==exp0&&p.exp==exp1
+                        &&com.shatteredpixel.shatteredpixeldungeon.Statistics.enemiesSlain==kills,"summon creates threat, no immediate kill/reward");
+                    for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:all)
+                        check(m.isAlive()&&m.alignment==Char.Alignment.ENEMY&&r.floor.adjacent(c,m.pos)
+                            &&Actor.findById(m.id())==m&&Math.abs(m.cooldown()-2f)<0.001f,
+                            "native actual enemy from mob rotation, actual original delayed actor");
+                }else{
+                    check(Actor.findById(enemy.id())==null&&!r.floor.mobs.contains(enemy)&&enemy.HP==0,
+                        "native destroy lifecycle, not damage simulation or ordinary loot-generating death");
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob sh=all.get(0);
+                    check(sh.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep.class
+                        &&sh.pos==c&&sh.alignment==Char.Alignment.NEUTRAL&&sh.cooldown()>=8f&&sh.cooldown()<12f,
+                        "native exact replacement sheep, original 10±2 time");
+                    check(com.shatteredpixel.shatteredpixeldungeon.Statistics.enemiesSlain==kills+1&&h.exp==exp0+enemy.EXP&&p.exp==exp1+enemy.EXP,
+                        "native kill progression shared once, not doubled global kill");
+                    Heap heap=r.floor.heaps.get(c);
+                    if(mimic)check(heap!=null&&heap.items.contains(prize)
+                        &&heap.items.stream().anyMatch(i->i instanceof com.shatteredpixel.shatteredpixeldungeon.items.Gold&&i.quantity()==31),
+                        "original physical mimic chest contents survive replacement exactly once");
+                    else check(heap==null,"ordinary polymorph does not fabricate or drop kill loot");
+                }
+                check(r.party.combatStats().run(seat).dealt==0&&r.party.combatStats().run(1-seat).dealt==0,
+                    "no synthetic HP damage or PvE damage output for native no-damage curse");
+            }
+        }
+        static Bundle write(CoopGeneratedRun r,int seat,String scenario)throws Exception{
+            Fixture f=new Fixture(r,seat,scenario);int handle=handle(r,f.h,f.w);
+            act(r,f.h,Kind.ZAP_WAND,handle,f.p.pos,false);
+            check(f.w.curCharges==f.charge,"unauthorized peer target rejected");
+            int unsafe=f.summon?f.c+1:f.c;
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.PoisonDartTrap trap=
+                new com.shatteredpixel.shatteredpixeldungeon.levels.traps.PoisonDartTrap();
+            Level.set(unsafe,Terrain.TRAP);r.floor.traps.put(unsafe,trap.set(unsafe));
+            java.lang.reflect.Method selector=CursedWand.class.getDeclaredMethod("randomCoopEffect",
+                com.shatteredpixel.shatteredpixeldungeon.items.Item.class,Hero.class,Ballistica.class);
+            selector.setAccessible(true);com.watabou.utils.Random.pushGenerator(f.seed);
+            try{Object effect=selector.invoke(null,f.w,f.h,new Ballistica(f.h.pos,f.c,Ballistica.MAGIC_BOLT));
+                check(!effect.getClass().getSimpleName().equals(f.summon?"SummonMonsters":"SheepPolymorph")
+                    &&trap.active&&f.w.curCharges==f.charge,"unsafe native pressure candidate omitted without firing trap or consuming charge");
+            }finally{com.watabou.utils.Random.popGenerator();}
+            r.floor.traps.remove(unsafe);Level.set(unsafe,Terrain.EMPTY);
+            // A locked arena is ineligible even with otherwise ordinary terrain.
+            r.floor.locked=true;
+            com.watabou.utils.Random.pushGenerator(f.seed);
+            try{Object effect=selector.invoke(null,f.w,f.h,new Ballistica(f.h.pos,f.c,Ballistica.MAGIC_BOLT));
+                check(!effect.getClass().getSimpleName().equals(f.summon?"SummonMonsters":"SheepPolymorph"),"locked encounter excludes native spawn/replacement");
+            }finally{com.watabou.utils.Random.popGenerator();r.floor.locked=false;}
+            com.watabou.utils.Random.pushGenerator(f.seed);
+            try{act(r,f.h,Kind.ZAP_WAND,handle,f.c,true);}
+            finally{com.watabou.utils.Random.popGenerator();}
+            f.effects();
+            Bundle proof=new Bundle();proof.put("c",f.c);proof.put("charge",f.w.curCharges);proof.put("enemy",f.enemy.id());
+            proof.put("exp0",f.h.exp);proof.put("exp1",f.p.exp);proof.put("kills",com.shatteredpixel.shatteredpixeldungeon.Statistics.enemiesSlain);
+            java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob> all=f.spawned();
+            int[] ids=new int[all.size()],cells=new int[all.size()];float[] times=new float[all.size()];String[] types=new String[all.size()];
+            for(int i=0;i<all.size();i++){ids[i]=all.get(i).id();cells[i]=all.get(i).pos;times[i]=all.get(i).cooldown();types[i]=all.get(i).getClass().getName();}
+            proof.put("ids",ids);proof.put("cells",cells);proof.put("times",times);proof.put("types",types);
+            Bundle root=r.checkpoint();root.put("cursedSummonProof",proof);return root;
+        }
+        static void read(CoopGeneratedRun r,int seat,String scenario,Bundle proof){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];boolean summon=scenario.startsWith("Summon");
+            check(h.belongings.getItem(WandOfFireblast.class).curCharges==proof.getInt("charge")
+                &&h.exp==proof.getInt("exp0")&&p.exp==proof.getInt("exp1")&&com.shatteredpixel.shatteredpixeldungeon.Statistics.enemiesSlain==proof.getInt("kills"),
+                "exact same restored charge and shared native progression");
+            check((Actor.findById(proof.getInt("enemy"))!=null)==summon,"actual original enemy existence restored");
+            int[] ids=proof.getIntArray("ids"),cells=proof.getIntArray("cells");float[] times=proof.getFloatArray("times");String[] types=proof.getStringArray("types");
+            for(int i=0;i<ids.length;i++){
+                Char m=Actor.findCharById(ids[i]);
+                check(m!=null&&m.pos==cells[i]&&m.getClass().getName().equals(types[i])&&Math.abs(m.cooldown()-times[i])<0.001f,
+                    "identical actual native spawn identity/cell/deadline in separate JVM");
+            }
+            if(summon){
+                java.util.Set<Integer> acted=new java.util.HashSet<>();
+                for(int i=0;i<1000&&acted.size()<ids.length;i++){
+                    Actor due=r.driver.due();
+                    for(int id:ids)if(due==Actor.findById(id)&&due!=null)acted.add(id);
+                    next(r);
+                }
+                check(acted.size()==ids.length,"all native summoned enemies execute real scheduled turns");
+            }else{
+                for(int i=0;i<1500&&Actor.findById(ids[0])!=null;i++)next(r);
+                check(Actor.findById(ids[0])==null,"restored native replacement expires normally");
+                if(scenario.endsWith("Mimic")){
+                    Heap heap=r.floor.heaps.get(proof.getInt("c"));
+                    check(heap!=null&&heap.items.stream().anyMatch(i->i instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing)
+                        &&heap.items.stream().anyMatch(i->i instanceof com.shatteredpixel.shatteredpixeldungeon.items.Gold&&i.quantity()==31),
+                        "exact physical mimic content persists after JVM and sheep expiration");
+                }
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String scenario=args[1],phase=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-cursed-summon-"),"0.3.2fix1",1006);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                if("write".equals(phase)){
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){store.write(write(r,seat,scenario));}
+                }else{
+                    Bundle root=store.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){read(r,seat,scenario,root.getBundle("cursedSummonProof"));}
+                }
+            }
+            System.out.println("PASS native curse "+scenario+" "+phase+" seat "+seat);
+        }
+    }
+
     public static final class CursedConeSmoke{
         public static final String[] STATUS={"Burning","Frost","Poison","Ooze","Paralysis"};
         static Class<? extends Buff> status(int n){

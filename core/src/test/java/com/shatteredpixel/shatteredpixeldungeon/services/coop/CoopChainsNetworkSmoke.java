@@ -1107,4 +1107,93 @@ public final class CoopChainsNetworkSmoke {
             }
         }
     }
+
+    /** Wire regression for actual Spider Jar armor input, native two-stage heap,
+     * disclosed warnings, private command permissions and reconnect. */
+    public static final class SpiderJarSmoke {
+        static final int BIG=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.SPIDER;
+        static final int SMALL=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.SMALLSPIDER;
+        static JsonValue spider(Remote a,int cell,int image){
+            for(JsonValue h:a.f().get("heaps"))if(h.getInt("cell")==cell&&h.getInt("image")==image)return h;
+            return null;
+        }
+        static JsonValue mob(Remote a,int cell){
+            for(JsonValue e:a.f().get("entities"))if(e.getInt("cell")==cell&&e.getBoolean("hostile"))return e;
+            throw new AssertionError("lost hostile test target");
+        }
+        static boolean danger(Remote r,int cell){
+            JsonValue hazards=r.f().get("hazards");
+            for(int i=0;i<hazards.size;i+=2)if(hazards.getInt(i)==cell)return (hazards.getInt(i+1)&1024)!=0;
+            return false;
+        }
+        static void phase(Remote a,Remote b,int cell,int image,boolean wide){
+            check(spider(a,cell,image)!=null&&spider(b,cell,image)!=null,"same physical native spider");
+            for(Remote r:new Remote[]{a,b}){
+                JsonValue h=spider(r,cell,image);
+                check(!h.getBoolean("bombLit")&&h.getInt("pickupSlotMask")==0,"lit native conjuration not pickup");
+                check(danger(r,cell),"actual visible danger");
+                check(danger(r,cell+2)==wide,"native phase danger radius");
+            }
+        }
+        static void waitStep(Remote a,Remote b)throws Exception{
+            await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+            Remote next=a.f().getInt("dueSlot")==0?a:b;long rev=next.f().getLong("revision");
+            long q=next.client.submit(Kind.WAIT,-1,0);
+            await(()->next.ack(q,true)&&stable(a,b)&&next.f().getLong("revision")>rev,a,b);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);boolean actual=args.length>1&&"actual".equals(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();int[] location={-1};
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-spider-wire-"),"0.3.2fix1",1006);
+                    HeroClass ninja=actual?HeroClass.NINJA:HeroClass.ROGUE;
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.CoopNinjaSmoke.seed(),slot==0?ninja:HeroClass.WARRIOR,slot==1?ninja:HeroClass.WARRIOR)){
+                        location[0]=CoopChainsSmoke.SpiderJarSmoke.fixture(run,slot,actual);server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"spider-jar-authority");
+            authority.start();
+            try(Remote x=new Remote(server.port(),0,t0);Remote y=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?x:y,o=slot==0?y:x;
+                due(x,y,1-slot);int c=location[0];
+                check(d.f().getInt("armorAbility")==2&&d.f().getBoolean("armorActionAllowed")&&d.f().getBoolean("armorTargeting")
+                        &&o.f().getInt("armorAbility")==0&&!o.f().getBoolean("armorActionAllowed"),"private original crown selection/target mode");
+                long bad=o.client.submit(Kind.TARGET_ARMOR_ABILITY,c,0);await(()->o.rejected(bad),x,y);
+                due(x,y,slot);
+                float expected=d.f().getFloat("armorCharge")-d.f().getFloat("armorChargeUse");int peer=player(o.f(),1-slot).getInt("hp");
+                JsonValue cast=BeaconNetworkSmoke.action(x,y,slot,Kind.TARGET_ARMOR_ABILITY,c,0);
+                phase(d,o,c,BIG,true);
+                boolean paid=false;for(JsonValue frame:d.packets)if("frame".equals(frame.getString("type"))
+                        &&frame.get("event").getLong("actionId")==cast.getLong("actionId")
+                        &&"TARGET_ARMOR_ABILITY".equals(frame.get("event").getString("kind","")))
+                    paid|=Math.abs(frame.getFloat("armorCharge")-expected)<.01f;
+                check(paid&&mob(d,c).getInt("hp")==1200,"native exact committed charge, actual delayed damage");
+                float pausedCharge=d.f().getFloat("armorCharge");
+                d.close();await(()->o.f().getBoolean("paused"),o);
+                try(Remote again=new Remote(server.port(),slot,slot==0?t0:t1)){
+                    await(()->stable(o,again),o,again);
+                    phase(again,o,c,BIG,true);
+                    check(Math.abs(again.f().getFloat("armorCharge")-pausedCharge)<.01f,"reconnected owner charge unchanged");
+                    Remote a=slot==0?again:o,b=slot==0?o:again;
+                    for(int n=0;spider(again,c,SMALL)==null;n++){check(n<80,"main fuse actual detonation");waitStep(a,b);}
+                    phase(again,o,c,SMALL,false);
+                    int hp=mob(again,c).getInt("hp");
+                    check(hp<1200&&mob(o,c).getInt("hp")==hp&&mob(again,c+2).getInt("hp")<1200
+                            &&player(o.f(),1-slot).getInt("hp")==peer,"same native blast and default friendly protection");
+                    for(int n=0;spider(again,c,SMALL)!=null;n++){check(n<100,"actual small fuse detonation");waitStep(a,b);}
+                    check(spider(o,c,SMALL)==null&&mob(again,c).getInt("hp")<hp
+                            &&mob(o,c).getInt("hp")==mob(again,c).getInt("hp")
+                            &&player(o.f(),1-slot).getInt("hp")==peer,"same delayed firework blast and no peer damage");
+                }
+                System.out.println("PASS actual dual TCP Spider Jar input, private charge, two physical fuse phases, same damage/warnings, reconnect seat="+slot+" actual="+actual);
+            } finally {
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
 }

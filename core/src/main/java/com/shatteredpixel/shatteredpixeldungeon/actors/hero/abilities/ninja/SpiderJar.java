@@ -52,6 +52,25 @@ public class SpiderJar extends ArmorAbility {
     {
         baseChargeUse = 25f;
     }
+    public static boolean canAimForCoop(Hero owner,int cell){
+        if(owner==null||Dungeon.level==null||!Dungeon.level.insideMap(cell)||owner.fieldOfView==null
+                ||!owner.fieldOfView[cell]||owner.heroClass!=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.NINJA)return false;
+        Ballistica route=new Ballistica(owner.pos,cell,Ballistica.STOP_TARGET|Ballistica.STOP_SOLID);
+        return Bomb.coopSpiderLandingAllowed(owner,route.collisionPos);
+    }
+    public boolean useForCoop(ClassArmor armor,Hero owner,int target){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!Actor.isCurrentActor(owner)||owner.sprite!=null||owner.armorAbility!=this
+                ||owner.belongings.armor!=armor||!party.canActivateArmorAbility(owner)||!canAimForCoop(owner,target))return false;
+        Ballistica route=new Ballistica(owner.pos,target,Ballistica.STOP_TARGET|Ballistica.STOP_SOLID);
+        if(!Bomb.armSpiderForCoop(owner,route.collisionPos))return false;
+        float cost=chargeUse(owner);armor.charge-=cost;Talent.onArmorAbility(owner,cost);
+        armor.updateQuickslot();Invisibility.dispel(owner);
+        party.recordWandTrace(owner,new int[]{owner.pos,route.collisionPos},0xFFFFB7C5);
+        owner.spendAndNext(Actor.TICK);
+        return true;
+    }
+
     @Override
     public String targetingPrompt() {
         return Messages.get(this, "prompt");

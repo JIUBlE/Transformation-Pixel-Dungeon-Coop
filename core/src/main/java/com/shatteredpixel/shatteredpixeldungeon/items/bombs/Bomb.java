@@ -216,12 +216,13 @@ public class Bomb extends Item {
     }
 
     private static ArrayList<Integer> auditedBlastCells(int center){return auditedBlastCells(center,null);}
-    private static ArrayList<Integer> auditedBlastCells(int center,Bomb ignore){
+    private static ArrayList<Integer> auditedBlastCells(int center,Bomb ignore){return auditedBlastCells(center,ignore,1);}
+    private static ArrayList<Integer> auditedBlastCells(int center,Bomb ignore,int range){
         Level l=Dungeon.level;
         if(l==null||!l.insideMap(center))return null;
         boolean[] explodable=BArray.not(l.solid,null);
         BArray.or(l.flamable,explodable,explodable);
-        PathFinder.buildDistanceMap(center,explodable,1);
+        PathFinder.buildDistanceMap(center,explodable,range);
         ArrayList<Integer> cells=new ArrayList<>();
         for(int c=0;c<l.length();c++)if(PathFinder.distance[c]!=Integer.MAX_VALUE){
             if(!l.insideMap(c)||BlacksmithWebAnchor.existsAt(c))return null;
@@ -250,6 +251,35 @@ public class Bomb extends Item {
         return CoopParty.active()!=null&&auditedBlastCells(center)!=null;
     }
 
+    private boolean coopSpider(){return getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.Spider.class
+            ||getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.SmallSpider.class;}
+    private boolean coopSmallSpider(){return getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.SmallSpider.class;}
+    private int coopRange(Hero h){return coopSpider()&&!coopSmallSpider()?1+h.pointsInTalent(Talent.POWER_GUNPOWDER)/2:1;}
+    public static boolean coopSpiderLandingAllowed(Hero owner,int cell){
+        Level l=Dungeon.level;
+        if(CoopParty.active()==null||owner==null||l==null||!l.insideMap(cell)||l.pit[cell]
+                ||l.solid[cell]||!l.passable[cell]||l.map[cell]==Terrain.WELL||l.getTransition(cell)!=null
+                ||l.traps.get(cell)!=null||l.plants.get(cell)!=null)return false;
+        Heap heap=l.heaps.get(cell);
+        return (heap==null||heap.type==Heap.Type.HEAP)&&auditedBlastCells(cell,null,1+owner.pointsInTalent(Talent.POWER_GUNPOWDER)/2)!=null;
+    }
+    /** Conjured original Spider Jar item, never a portable/loot source.
+     * Main and small spiders use their original tick counters and owner. */
+    public static boolean armSpiderForCoop(Hero owner,int cell){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||!Actor.isCurrentActor(owner)||!coopSpiderLandingAllowed(owner,cell))return false;
+        return armOwnedSpider(owner,new com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.Spider(),cell);
+    }
+    private static boolean armOwnedSpider(Hero owner,Bomb spider,int cell){
+        if(spider==null||!spider.coopSpider()||spider.fuse!=null
+                ||auditedBlastCells(cell,null,spider.coopRange(owner))==null)return false;
+        spider.fuse=new CoopFuse(owner.id()).ignite(spider);
+        Actor.add(spider.fuse); // native Spider.armAt immediately registers
+        Heap heap=Dungeon.level.drop(spider,cell);
+        if(heap==null||!heap.items.contains(spider))throw new IllegalStateException("native Spider Jar did not land");
+        return true;
+    }
+
     /** Resolve one real native blast synchronously. No implicit item,
      * charge, ammunition or time consumption: the due owner's native
      * physical action validates and commits those exactly once itself.
@@ -258,7 +288,7 @@ public class Bomb extends Item {
     public final boolean explodeForCoop(Hero owner,int center){
         CoopParty party=CoopParty.active();
         if(party==null||owner==null||!party.contains(owner)||!owner.isAlive()
-                ||party.incapacitated(owner)||!Actor.isCurrentActor(owner))return false;
+                ||party.incapacitated(owner)||!Actor.isCurrentActor(owner)||!coopExplosionTypeAllowed())return false;
         return resolveCoopBlast(party,owner,center);
     }
 
@@ -266,11 +296,11 @@ public class Bomb extends Item {
      * as well as a due active owner. The original fuse persists even when
      * its thrower is subsequently downed or lost. */
     private boolean resolveCoopBlast(CoopParty party,Hero owner,int center){
-        if(CoopParty.active()!=party||!party.contains(owner)||!coopExplosionTypeAllowed()
+        if(CoopParty.active()!=party||!party.contains(owner)||(!coopExplosionTypeAllowed()&&!coopSpider())||coopBlastResolved||fuse!=null
                 ||quantity()!=1||party.ownerOf(this)!=null)return false;
         Level l=Dungeon.level;
         for(Heap heap:l.heaps.valueList())if(heap.items.contains(this))return false;
-        ArrayList<Integer> cells=auditedBlastCells(center);
+        ArrayList<Integer> cells=auditedBlastCells(center,null,coopRange(owner));
         if(cells==null)return false;
         coopBlastResolved=true;
         ArrayList<Char> victims=new ArrayList<>();
@@ -283,15 +313,40 @@ public class Bomb extends Item {
         // applied after the actual caster's native talent multiplier.
         for(Char ch:victims){
             if(!ch.isAlive()||party.incapacitated(ch)||party.blocksFriendlyEffect(owner,ch)||WarCommander.protects(ch))continue;
-            int dmg=damageWithBombTalents(this,owner,Random.NormalIntRange(4+Dungeon.scalingDepth(),12+3*Dungeon.scalingDepth()))-ch.drRoll();
+            int dmg;
+            if(coopSpider()){
+                int min=20,max=40;
+                if(coopSmallSpider()){
+                    int rank=owner.pointsInTalent(Talent.FIREWORK);
+                    min=rank>0?5+rank/2*5:0;max=(rank>1?10:0)+rank/2*10;
+                }else{
+                    int rank=owner.pointsInTalent(Talent.POWER_GUNPOWDER);
+                    min+=((1+rank)/2)*5;max+=((1+rank)/2)*15;
+                }
+                dmg=damageWithBombTalents(owner,Random.NormalIntRange(min,max));
+                if(ch instanceof Hero)dmg*=1.5f;
+                dmg-=ch.drRoll();
+            }else dmg=damageWithBombTalents(this,owner,Random.NormalIntRange(4+Dungeon.scalingDepth(),12+3*Dungeon.scalingDepth()))-ch.drRoll();
             final int hit=dmg;
             if(hit>0)party.combatStats().withActorEffect(owner,ch,this,()->ch.damage(hit,this,DamageTag.PHYSICAL));
-            if(ch.isAlive()&&!party.incapacitated(ch))applyShockBomb(this,owner,ch);
+            if(ch.isAlive()&&!party.incapacitated(ch)){
+                if(coopSpider()&&!coopSmallSpider()&&owner.hasTalent(Talent.TEA_STAINS)){
+                    int rank=owner.pointsInTalent(Talent.TEA_STAINS),duration=rank>3?8:5;
+                    if(Random.Int(Math.min(rank,2))==0)Buff.affect(ch,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning.class).extendFromCast(duration,owner);
+                    else Buff.affect(ch,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill.class,duration);
+                    if(rank>2)Buff.affect(ch,Paralysis.class,5);
+                }
+                applyShockBomb(this,owner,ch);
+            }
         }
         // All three exact admitted classes have an empty completion hook.
         onExplosionComplete(victims);
         for(int k:PathFinder.NEIGHBOURS9)l.destroyRegionDeco(center+k);
         party.refreshVision();
+        if(coopSpider()&&!coopSmallSpider()&&owner.hasTalent(Talent.FIREWORK)){
+            if(!armOwnedSpider(owner,new com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.SmallSpider(),center))
+                throw new IllegalStateException("verified native small spider landing changed");
+        }
         return true;
     }
 
@@ -394,7 +449,9 @@ public class Bomb extends Item {
             if(heap==null)continue;
             boolean[] explodable=BArray.not(level.solid,null);
             BArray.or(level.flamable,explodable,explodable);
-            PathFinder.buildDistanceMap(heap.pos,explodable,1);
+            Actor origin=Actor.findById(((CoopFuse)a).ownerId);
+            int range=origin instanceof Hero?((CoopFuse)a).bomb.coopRange((Hero)origin):1;
+            PathFinder.buildDistanceMap(heap.pos,explodable,range);
             for(int c=0;c<level.length();c++)if(level.insideMap(c)&&PathFinder.distance[c]!=Integer.MAX_VALUE)warning.set(c);
         }
         return warning.stream().toArray();
@@ -413,11 +470,13 @@ public class Bomb extends Item {
     public static void registerCoopRestoredFuses(Level level,Hero first,Hero second){
         for(Heap heap:level.heaps.valueList())for(Item item:heap.items)if(item instanceof Bomb&&((Bomb)item).fuse!=null){
             Bomb physical=(Bomb)item;
-            if(physical.getClass()!=Bomb.class||physical.quantity()!=1||heap.type!=Heap.Type.HEAP
+            if(physical.getClass()!=Bomb.class&&!physical.coopSpider()||physical.quantity()!=1||heap.type!=Heap.Type.HEAP
                     ||!(physical.fuse instanceof CoopFuse))throw new IllegalStateException("Invalid native cooperative fuse item");
             CoopFuse fuse=(CoopFuse)physical.fuse;
             if(fuse.bomb!=physical||fuse.ownerId!=first.id()&&fuse.ownerId!=second.id()
-                    ||Actor.findById(fuse.id())!=null||!Float.isFinite(fuse.cooldown())||fuse.cooldown()<0)
+                    ||Actor.findById(fuse.id())!=null||!Float.isFinite(fuse.cooldown())||fuse.cooldown()<0
+                    ||fuse.ticks<0||fuse.ticks>14||!physical.coopSpider()&&fuse.ticks!=0
+                    ||physical.coopSpider()&&!physical.coopSmallSpider()&&fuse.ticks>2)
                 throw new IllegalStateException("Invalid native cooperative fuse actor");
             Actor.add(fuse);
         }
@@ -641,12 +700,16 @@ public class Bomb extends Item {
     /** Same native 2-turn Fuse priority, exact ground-unit identity and
      * explicit persisted owner; never runs the global Dungeon.hero blast. */
     public static final class CoopFuse extends Fuse{
-        private int ownerId;
+        private int ownerId,ticks;
+        public int ticks(){return ticks;}
         public CoopFuse(){}
         private CoopFuse(int ownerId){this.ownerId=ownerId;}
         public int ownerId(){return ownerId;}
         private void cancel(){
-            if(bomb!=null&&bomb.fuse==this)bomb.fuse=null;
+            if(bomb!=null&&bomb.fuse==this){
+                Heap heap=coopHeap(this,Dungeon.level);bomb.fuse=null;
+                if(bomb.coopSpider()&&heap!=null)heap.remove(bomb);
+            }
             snuff();
         }
         @Override protected boolean act(){
@@ -657,18 +720,25 @@ public class Bomb extends Item {
             // Unsafe late chain or lost source: extinguish, preserve the
             // physical normal bomb if it is still an actual ground item.
             if(party==null||!(actor instanceof Hero)||!party.contains((Hero)actor)||heap==null
-                    ||bomb.getClass()!=Bomb.class||bomb.quantity()!=1
-                    ||auditedBlastCells(heap.pos,bomb)==null){cancel();return true;}
+                    ||bomb.getClass()!=Bomb.class&&!bomb.coopSpider()||bomb.quantity()!=1
+                    ||auditedBlastCells(heap.pos,bomb,bomb.coopRange((Hero)actor))==null ){cancel();return true;}
             if(!Actor.isCurrentActor(this))throw new IllegalStateException("Out-of-turn cooperative fuse");
+            Hero owner=(Hero)actor;
+            if(bomb.coopSpider()){
+                if(ticks%2==1)for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:Dungeon.level.mobs.toArray(new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob[0]))
+                    if(mob.state!=mob.SLEEPING&&mob.alignment==Char.Alignment.ENEMY)mob.beckon(heap.pos);
+                int max=bomb.coopSmallSpider()?(owner.pointsInTalent(Talent.FIREWORK)>2?15:10):3;
+                if(++ticks<max){spend(TICK);return true;}
+            }
             int center=heap.pos;
             bomb.fuse=null;heap.remove(bomb);
             Catalog.countUse(bomb.getClass());
             if(!bomb.resolveCoopBlast(party,(Hero)actor,center))throw new IllegalStateException("Verified bomb blast could not resolve");
             snuff();return true;
         }
-        @Override public boolean freeze(){cancel();return true;}
-        @Override public void storeInBundle(Bundle b){super.storeInBundle(b);b.put("coop_owner",ownerId);}
-        @Override public void restoreFromBundle(Bundle b){super.restoreFromBundle(b);ownerId=b.getInt("coop_owner");}
+        @Override public boolean freeze(){if(bomb!=null&&bomb.coopSpider())return false;cancel();return true;}
+        @Override public void storeInBundle(Bundle b){super.storeInBundle(b);b.put("coop_owner",ownerId);b.put("coop_ticks",ticks);}
+        @Override public void restoreFromBundle(Bundle b){super.restoreFromBundle(b);ownerId=b.getInt("coop_owner");ticks=b.getInt("coop_ticks");}
     }
 
 	public static class DoubleBomb extends Bomb{

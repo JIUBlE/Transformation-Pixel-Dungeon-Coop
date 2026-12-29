@@ -371,7 +371,7 @@ public final class CoopNativeScene extends PixelScene {
             });return;
         }
         if(icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.THROW_SKILL&&shown.getInt("ninjaTransportMode",-1)>=0){
-            showNinjaTransport();return;
+            showNinjaSkills();return;
         }
         int stance=shown.getInt("fightStance");
         if(stance>=0&&icon==fightStanceIcon(stance))showFightStance();
@@ -937,6 +937,7 @@ public final class CoopNativeScene extends PixelScene {
             case "PREPARED_ATTACK":return "刺杀";
             case "CHOOSE_FIGHT_STANCE":return "切换姿态";
             case "NINJA_TRANSPORT":return "忍术";
+            case "NINJA_TAIJUTSU":return "体术";
             case "NINJA_DISMISS":return "解除召唤";
             case "TRANSFER_CLASS_ARMOR":return "迁移护甲";
             case "CHOOSE_ARMOR_ABILITY":return "护甲觉醒";
@@ -1422,6 +1423,16 @@ public final class CoopNativeScene extends PixelScene {
                 }
                 notice="请选择本人视野内安全落点";return;
             }
+            if(aimedKind==Kind.NINJA_TAIJUTSU){
+                if(shown.getInt("ninjaTransportMode")!=zapHandle||!shown.getBoolean("ninjaTaijutsuAllowed")){
+                    zapHandle=-1;notice="当前地形或体术状态已变化";return;
+                }
+                if(cell!=my&&visibleToSelf(shown,cell))for(JsonValue e:shown.get("entities"))
+                    if(e.getInt("cell")==cell&&(e.getBoolean("hostile")||friendlyAim(e))){
+                        send(aimedKind,e.getInt("id"),zapHandle);return;
+                    }
+                notice="请选择本人视野内有效体术目标";return;
+            }
             if(aimedKind==Kind.PREPARED_ATTACK){
                 if(!hasPreparation()){zapHandle=-1;notice="隐身蓄力已结束";return;}
                 if(cell!=my&&visibleToSelf(shown,cell))for(JsonValue e:shown.get("entities"))
@@ -1824,7 +1835,7 @@ public final class CoopNativeScene extends PixelScene {
                 else if(index==5&&berserker)showBerserkAction();
                 else if(index==5&&freerunner)showFreerunAction();
                 else if(index==5&&stanceUser)showFightStance();
-                else if(index==5&&ninjaUser)showNinjaTransport();
+                else if(index==5&&ninjaUser)showNinjaSkills();
                 else if(index==(berserker||freerunner||stanceUser||ninjaUser?6:5))showArmorChoices();
             }
         });
@@ -1938,6 +1949,38 @@ public final class CoopNativeScene extends PixelScene {
                 if(index==0&&allowed&&shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")
                         &&availableSubclass(id)){send(Kind.CHOOSE_SUBCLASS,id,0);return;}
                 showSubclassChoices();
+            }
+        });
+    }
+    private void showNinjaSkills(){
+        if(shown==null||disconnected||shown.getInt("ninjaTransportMode",-1)<0)return;
+        final int mode=shown.getInt("ninjaTransportMode");
+        String suffix=mode==1?"grass":mode==2?"water":"normal";
+        Class<?> transport=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Transported.class;
+        Class<?> taijutsu=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Taijutsu.class;
+        addToFront(new WndOptions("忍术","能量 "+(int)shown.getFloat("ninjaEnergy")+"/10",
+                Messages.get(transport,"name_"+suffix),Messages.get(taijutsu,"name_"+suffix),"返回"){
+            @Override protected void onSelect(int index){
+                if(index==0)showNinjaTransport();
+                if(index==1)showNinjaTaijutsu();
+            }
+        });
+    }
+    private void showNinjaTaijutsu(){
+        if(shown==null||disconnected||shown.getInt("ninjaTransportMode",-1)<0)return;
+        clearPath();
+        final int mode=shown.getInt("ninjaTransportMode");
+        final long generation=shown.getLong("floorGeneration");
+        final boolean allowed=shown.getBoolean("ninjaTaijutsuAllowed");
+        String suffix=mode==1?"grass":mode==2?"water":"normal";
+        Class<?> ability=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Taijutsu.class;
+        String name=Messages.get(ability,"name_"+suffix),desc=Messages.get(ability,"desc_"+suffix);
+        desc+="\n\n能量 "+(int)shown.getFloat("ninjaEnergy")+"/10，消耗 "+shown.getInt("ninjaTaijutsuCost")+"。";
+        addToFront(new WndOptions(name,desc,allowed?"施展":"无法施展","返回"){
+            @Override protected void onSelect(int index){
+                if(index!=0||!allowed||shown==null||generation!=shown.getLong("floorGeneration")
+                        ||shown.getInt("ninjaTransportMode")!=mode||!shown.getBoolean("ninjaTaijutsuAllowed"))return;
+                beginZap(mode,"ENEMY");aimedKind=Kind.NINJA_TAIJUTSU;
             }
         });
     }

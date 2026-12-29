@@ -543,8 +543,8 @@ public final class CoopWorldJournal {
         public final int fightStance;
         public final boolean fightStanceAllowed;
         public final float ninjaEnergy;
-        public final int ninjaTransportMode,ninjaTransportCost;
-        public final boolean ninjaTransportAllowed;
+        public final int ninjaTransportMode,ninjaTransportCost,ninjaTaijutsuCost;
+        public final boolean ninjaTransportAllowed,ninjaTaijutsuAllowed;
         private final int[] subclassChoices;
         public int[] subclassChoices(){return subclassChoices.clone();}
         private final int[] availableSubclasses;
@@ -663,6 +663,9 @@ public final class CoopWorldJournal {
             ninjaTransportCost=ninjaTransportMode<0||ninja==null?0:
                     new com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Transported().energyCost(ninja);
             ninjaTransportAllowed=ninjaTransportMode>=0&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Transported.coopAvailable(owner);
+            ninjaTaijutsuCost=ninjaTransportMode<0||ninja==null?0:
+                    new com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Taijutsu().energyCost(ninja);
+            ninjaTaijutsuAllowed=ninjaTransportMode>=0&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Taijutsu.coopAvailable(owner);
             talentPoints=new int[4];
             ArrayList<TalentView> ownTalents=new ArrayList<>();
             for(int tier=1;tier<=Math.min(4,owner.talents.size());tier++){
@@ -926,7 +929,7 @@ public final class CoopWorldJournal {
         int targetCell = kind == Kind.UNLOCK || kind == Kind.OPEN_CHEST ? target
                 : (kind == Kind.NINJA_TRANSPORT || kind == Kind.TARGET_ARMOR_ABILITY || kind == Kind.ZAP_WAND || kind == Kind.CAST_CHAINS || kind == Kind.KEY_INSERT || kind == Kind.CAST_BEACON || kind == Kind.SCRY_TALISMAN || kind == Kind.STEAL_ENEMY || kind == Kind.SHOOT_BOW || kind == Kind.SHOOT_TATTEKI || kind == Kind.THROW_SHURIKEN || kind == Kind.SPRAY_GUN || (kind!=null&&kind.ritualAction()) || kind == Kind.THROW_MISSILE || kind == Kind.THROW_ITEM || kind == Kind.THROW_POTION || kind == Kind.THROW_BOMB || kind == Kind.DRAGON_BREATH || kind == Kind.HONEY_THROW || kind == Kind.DRONE_GUIDE || kind == Kind.WEAPON_ABILITY || (kind!=null&&kind.clericSpell())) && target>=0 && target<floor.length() && floor.heroFOV[target] ? target
                 : kind == Kind.PICKUP_ITEM || kind == Kind.DROP_ITEM ? publicTo : -1;
-        CoopParty.WandTrace trace=party.takeWandTrace(source,type==EventType.HERO&&(kind==Kind.TARGET_ARMOR_ABILITY||kind==Kind.ACTIVATE_ARMOR_ABILITY||kind==Kind.ZAP_WAND || kind==Kind.CAST_BEACON || kind==Kind.BEACON_RETURN || kind==Kind.CAST_CHAINS || kind==Kind.KEY_INSERT || kind==Kind.SCRY_TALISMAN || kind==Kind.STEAL_ENEMY||kind==Kind.SHOOT_BOW || kind==Kind.SHOOT_TATTEKI || kind==Kind.THROW_SHURIKEN||kind==Kind.SPRAY_GUN||(kind!=null&&kind.ritualAction())||kind==Kind.THROW_MISSILE || kind == Kind.THROW_ITEM || kind==Kind.THROW_POTION || kind == Kind.THROW_BOMB||kind==Kind.DRAGON_BREATH||(kind!=null&&kind.honeyAction())||kind==Kind.GUIDING_LIGHT||kind==Kind.BLESS_SPELL) || type==EventType.WORLD&&(source instanceof CoopParty.OwnedSummon||source instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.Sentry));
+        CoopParty.WandTrace trace=party.takeWandTrace(source,type==EventType.HERO&&(kind==Kind.NINJA_TAIJUTSU||kind==Kind.TARGET_ARMOR_ABILITY||kind==Kind.ACTIVATE_ARMOR_ABILITY||kind==Kind.ZAP_WAND || kind==Kind.CAST_BEACON || kind==Kind.BEACON_RETURN || kind==Kind.CAST_CHAINS || kind==Kind.KEY_INSERT || kind==Kind.SCRY_TALISMAN || kind==Kind.STEAL_ENEMY||kind==Kind.SHOOT_BOW || kind==Kind.SHOOT_TATTEKI || kind==Kind.THROW_SHURIKEN||kind==Kind.SPRAY_GUN||(kind!=null&&kind.ritualAction())||kind==Kind.THROW_MISSILE || kind == Kind.THROW_ITEM || kind==Kind.THROW_POTION || kind == Kind.THROW_BOMB||kind==Kind.DRAGON_BREATH||(kind!=null&&kind.honeyAction())||kind==Kind.GUIDING_LIGHT||kind==Kind.BLESS_SPELL) || type==EventType.WORLD&&(source instanceof CoopParty.OwnedSummon||source instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.Sentry));
         int theft=party.shopBook().takeTheftReceipt();
         if(theft!=0&&(type!=EventType.HERO||kind!=Kind.STEAL_OFFER))
             throw new IllegalStateException("Orphaned committed theft receipt");

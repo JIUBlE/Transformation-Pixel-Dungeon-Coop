@@ -376,6 +376,59 @@ public final class CoopRogueNetworkSmoke {
         }
     }
 
+    public static final class CoopNinjaTaijutsuNetworkSmoke {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),mode=Integer.parseInt(args[1]);boolean actual=args.length>2&&args[2].equals("actual");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            int[] target={-1,-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-taijutsu-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopNinjaSmoke.seed(),actual&&seat==0?HeroClass.NINJA:HeroClass.ROGUE,
+                            actual&&seat==1?HeroClass.NINJA:HeroClass.ROGUE)){
+                        Mob enemy=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.CoopNinjaTaijutsuSmoke.fixture(r,seat,mode,actual,true);
+                        target[0]=enemy.id();target[1]=enemy.pos;
+                        com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.affect(r.party.heroes()[seat],
+                                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility.class,20);
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();ready.countDown();}
+            },"taijutsu-native-authority");authority.start();
+            if(!ready.await(60,java.util.concurrent.TimeUnit.SECONDS)||failure.get()!=null){server.close();authority.join(5000);throw new AssertionError("taijutsu fixture",failure.get());}
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                await(()->stable(a,b),a,b);Remote h=seat==0?a:b,p=seat==0?b:a;
+                check(h.f().getInt("ninjaTransportMode")==mode&&h.f().getFloat("ninjaEnergy")==5f&&h.f().getInt("ninjaTaijutsuCost")==1
+                        &&h.f().getBoolean("ninjaTaijutsuAllowed")&&p.f().getInt("ninjaTransportMode")==-1
+                        &&p.f().getFloat("ninjaEnergy")==0&&p.f().getInt("ninjaTaijutsuCost")==0&&!p.f().getBoolean("ninjaTaijutsuAllowed"),
+                        "only legitimate native Ninja receives own Taijutsu resource authorization");
+                CoopMissileNetworkSmoke.due(a,b,1-seat);
+                long forged=p.client.submit(Kind.NINJA_TAIJUTSU,target[0],mode);
+                await(()->p.rejected(forged),a,b);
+                CoopMissileNetworkSmoke.due(a,b,seat);
+                long stale=h.client.submit(Kind.NINJA_TAIJUTSU,target[0],(mode+1)%3);
+                await(()->h.rejected(stale),a,b);
+                int hp=CoopMissileNetworkSmoke.enemy(h,target[1]).getInt("hp"),peerHp=player(p.f(),1-seat).getInt("hp");
+                JsonValue receipt=CoopNinjaTransportNetworkSmoke.perform(a,b,seat,Kind.NINJA_TAIJUTSU,target[0],mode);
+                check(receipt.get("castTrace").size==(mode==0?4:2)&&receipt.getInt("castColor")!=0&&receipt.getInt("targetCell")==-1,
+                        "real committed attack geometry only, not raw target ID/position leakage");
+                JsonValue own=CoopMissileNetworkSmoke.enemy(h,target[1]),other=CoopMissileNetworkSmoke.enemy(p,target[1]);
+                String status=mode==0?"Vertigo":mode==1?"Roots":"Chill";
+                check(own.getInt("hp")<hp&&other.getInt("hp")==own.getInt("hp")&&own.get("buffs").toString().contains(status)
+                        &&other.get("buffs").toString().contains(status),"real native shared target health and status");
+                check(h.f().getFloat("ninjaEnergy")==4f&&p.f().getFloat("ninjaEnergy")==0&&player(p.f(),1-seat).getInt("hp")==peerHp,
+                        "real native hit cost and teammate safely unaffected");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(seat==0?back:p,seat==0?p:back),back,p);
+                    check(back.f().getFloat("ninjaEnergy")==4f&&p.f().getFloat("ninjaEnergy")==0
+                            &&CoopMissileNetworkSmoke.enemy(back,target[1]).getInt("hp")==own.getInt("hp"),"actual energy and native target HP after reconnect");
+                }
+                System.out.println("PASS native Ninja Taijutsu dual TCP mode="+mode+" seat="+seat+" actual="+actual);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
     public static final class CoopNinjaNetworkSmoke {
         static JsonValue gun(Remote r){
             for(JsonValue item:r.f().get("inventory"))if("Tatteki".equals(item.getString("knownType","")))return item;

@@ -841,10 +841,44 @@ public class InstructionTool extends Artifact {
 
     public static class InstructionMark extends Buff {
         private float left;
+        private int coopOwnerId;
+        /** A mark belongs to the actual attacker, never the currently selected view. */
+        public static InstructionMark forOwner(Char target,Char owner){
+            if(target==null)return null;
+            CoopParty party=CoopParty.active();
+            if(party==null)return target.buff(InstructionMark.class);
+            if(!(owner instanceof Hero)||!party.contains(owner))return null;
+            for(InstructionMark mark:target.buffs(InstructionMark.class))
+                if(mark.coopOwnerId==owner.id())return mark;
+            return null;
+        }
+        public static boolean markedFor(Char target,Char owner){return forOwner(target,owner)!=null;}
+        public static void markFor(Hero owner,Char target,int turns){
+            CoopParty party=CoopParty.active();
+            if(party==null){Buff.affect(target,InstructionMark.class).reset(turns);return;}
+            if(owner==null||target==null||!party.contains(owner)||party.incapacitated(owner)
+                    ||!target.isAlive()||party.incapacitated(target)||target.alignment==Char.Alignment.ALLY
+                    ||target.isImmune(InstructionMark.class)||!CoopParty.attackTarget(owner,target)
+                    ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target))return;
+            InstructionMark mark=forOwner(target,owner);
+            if(mark==null){
+                mark=new InstructionMark();
+                mark.coopOwnerId=owner.id();
+                if(!mark.attachTo(target))return;
+            }
+            mark.reset(turns);
+        }
+        private Hero markOwner(){
+            CoopParty party=CoopParty.active();
+            if(party==null)return hero;
+            Actor actor=coopOwnerId<=0?null:Actor.findById(coopOwnerId);
+            return actor instanceof Hero&&party.contains((Hero)actor)?(Hero)actor:null;
+        }
         public int icon() {
-            if(hero.subClass.is(HeroSubClass.AT400)){
+            Hero owner=markOwner();
+            if(owner!=null&&owner.subClass.is(HeroSubClass.AT400)){
                 return BuffIndicator.AT400MARK;
-            }else if(hero.subClass.is(HeroSubClass.AU400)){
+            }else if(owner!=null&&owner.subClass.is(HeroSubClass.AU400)){
                 return BuffIndicator.AU400MARK;
             }else{
                 return BuffIndicator.DM400MARK;
@@ -863,8 +897,9 @@ public class InstructionTool extends Artifact {
             left = 3f;
         }
         public void reset(int turns){
-            if(hero!=null && hero.hasTalent(Talent.SUSTAIN_MARK)){
-                turns+=2*hero.pointsInTalent(Talent.SUSTAIN_MARK);
+            Hero owner=markOwner();
+            if(owner!=null && owner.hasTalent(Talent.SUSTAIN_MARK)){
+                turns+=2*owner.pointsInTalent(Talent.SUSTAIN_MARK);
             }
             left = turns + 1; //add 1 as we're spending it on our action
         }
@@ -881,9 +916,10 @@ public class InstructionTool extends Artifact {
         }
         @Override
         public String desc() {
-            if(hero.subClass.is(HeroSubClass.AT400)){
+            Hero owner=markOwner();
+            if(owner!=null&&owner.subClass.is(HeroSubClass.AT400)){
                 return Messages.get(this, "desc_at", left);
-            }else if(hero.subClass.is(HeroSubClass.AU400)){
+            }else if(owner!=null&&owner.subClass.is(HeroSubClass.AU400)){
                 return Messages.get(this, "desc_au", left);
             }else{
                 return Messages.get(this, "desc", left);
@@ -897,12 +933,14 @@ public class InstructionTool extends Artifact {
         public void storeInBundle(Bundle bundle) {
             super.storeInBundle(bundle);
             bundle.put( LEFT, left);
+            if(coopOwnerId>0)bundle.put("coop_owner",coopOwnerId);
         }
 
         @Override
         public void restoreFromBundle(Bundle bundle) {
             super.restoreFromBundle(bundle);
             left = bundle.getFloat(LEFT);
+            coopOwnerId=bundle.getInt("coop_owner");
         }
     }
 

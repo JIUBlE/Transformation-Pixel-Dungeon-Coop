@@ -167,7 +167,7 @@ public class AttackDrone  extends InstructionTool.Drone {
         public int attackProc( Char enemy, int damage , DamageTag... damageTags) {
             //enemy.damage(damageRoll(),new WandOfMagicMissile());
             damage = super.attackProc(enemy, damage, damageTags);
-            if(enemy.buff(InstructionTool.InstructionMark.class)!=null){
+            if(InstructionTool.InstructionMark.markedFor(enemy,directorHero())){
                 Buff.affect(enemy, Blindness.class,3);
                 if (Char.hasProp(enemy, Char.Property.UNDEAD) || Char.hasProp(enemy, Char.Property.DEMONIC)){
                     enemy.damage(5, this, DamageTag.MAGICAL);
@@ -258,7 +258,7 @@ public class AttackDrone  extends InstructionTool.Drone {
         }
 
         private void applyLaserEffect(Char enemy) {
-            if(enemy.buff(InstructionTool.InstructionMark.class)!=null && Random.Int(2)==0){
+            if(InstructionTool.InstructionMark.markedFor(enemy,directorHero()) && Random.Int(2)==0){
                 Buff.affect(enemy, Burning.class).extend(3);
             }
         }
@@ -297,7 +297,7 @@ public class AttackDrone  extends InstructionTool.Drone {
         @Override
         public int attackProc( Char enemy, int damage , DamageTag... damageTags) {
             damage = super.attackProc(enemy, damage, damageTags);
-            if(enemy.buff(InstructionTool.InstructionMark.class)!=null && Random.Int(3)==0){
+            if(InstructionTool.InstructionMark.markedFor(enemy,directorHero()) && Random.Int(3)==0){
                 Buff.affect(enemy, Vertigo.class,3);
                 if(Random.Int(2)==1){
                     Ballistica trajectory = new Ballistica(this.pos, enemy.pos, Ballistica.STOP_TARGET);
@@ -363,10 +363,10 @@ public class AttackDrone  extends InstructionTool.Drone {
         @Override
         public int attackProc( Char enemy, int damage , DamageTag... damageTags) {
             damage = super.attackProc(enemy, damage, damageTags);
-            if(enemy.buff(InstructionTool.InstructionMark.class)!=null && Random.Int(6)==0){
+            if(InstructionTool.InstructionMark.markedFor(enemy,directorHero()) && Random.Int(6)==0){
                 Buff.affect(enemy, Amok.class,3);
             }else if(Random.Int(3)==0){
-                Buff.affect(enemy, InstructionTool.InstructionMark.class).reset(3);
+                InstructionTool.InstructionMark.markFor(directorHero(),enemy,3);
             }
             return damage;
         }
@@ -406,10 +406,10 @@ public class AttackDrone  extends InstructionTool.Drone {
         @Override
         public int attackProc( Char enemy, int damage , DamageTag... damageTags) {
             damage = super.attackProc(enemy, damage, damageTags);
-            if(enemy.buff(InstructionTool.InstructionMark.class)!=null && Random.Int(3)==0){
+            if(InstructionTool.InstructionMark.markedFor(enemy,directorHero()) && Random.Int(3)==0){
                 Buff.affect(enemy, Terror.class,8).object = id();;
             }else if(Random.Int(6)==0){
-                Buff.affect(enemy, InstructionTool.InstructionMark.class).reset(3);
+                InstructionTool.InstructionMark.markFor(directorHero(),enemy,3);
             }
             return damage;
         }

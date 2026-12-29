@@ -5,6 +5,10 @@ plugins {
 [compileJava, compileTestJava]*.options*.encoding = 'UTF-8'
 sourceCompatibility = targetCompatibility = appJavaCompatibility
 
+tasks.named('compileTestJava') {
+    dependsOn ':core:testClasses'
+}
+
 tasks.named('test') {
     // Each graphics fixture owns a context; Noosa's static GL caches cannot cross contexts.
     forkEvery = 1
@@ -167,6 +171,8 @@ runtime {
 
 dependencies {
     implementation project(':core')
+    // Graphical authority fixtures reuse the native core test fixtures. Never include them in release jars.
+    testImplementation project(':core').sourceSets.test.output
     testImplementation 'junit:junit:4.13.2'
     implementation 'net.java.dev.jna:jna-platform:5.6.0'
 

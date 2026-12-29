@@ -328,6 +328,15 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
         if(duration>0)provenCasterId=0;
 	}
 	
+    /** Native additive burning with the cast owner retained only while all
+     * contributing durations have provably the same source. */
+    public void extendFromCast(float duration,Char caster){
+        int next=CoopParty.active()!=null&&CoopParty.active().contains(caster)?caster.id():0;
+        if(left<=0)provenCasterId=next;
+        else if(provenCasterId!=next)provenCasterId=0;
+        left+=BronzeWatch.adjustDuration(target,duration);
+    }
+
     @Override public Char responsibleChar(Char victim){
         Actor caster=provenCasterId>0?Actor.findById(provenCasterId):null;
         return caster instanceof Char?(Char)caster:null;

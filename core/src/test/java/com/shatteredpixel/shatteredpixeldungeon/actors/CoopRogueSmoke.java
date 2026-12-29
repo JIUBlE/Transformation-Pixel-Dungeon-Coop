@@ -1025,6 +1025,196 @@ public final class CoopRogueSmoke {
         }
     }
 
+    public static final class CoopNinjaTaijutsuSmoke {
+        public static class AuditRat extends Rat {
+            public final java.util.ArrayList<Integer> packets=new java.util.ArrayList<>();
+            boolean forceEvasion;
+            @Override public int defenseSkill(Char attacker){return forceEvasion?Char.INFINITE_EVASION:10000;}
+            @Override public int defenseProc(Char attacker,int damage,DamageTag... tags){
+                packets.add(damage);
+                return super.defenseProc(attacker,damage,tags);
+            }
+        }
+        static Class<? extends Buff> status(int mode){
+            return mode==0?Vertigo.class:mode==1?Roots.class:Chill.class;
+        }
+        public static AuditRat rat(CoopGeneratedRun r,int cell,int hp){
+            AuditRat m=new AuditRat();m.pos=cell;m.HP=hp;m.HT=1000;m.defenseSkill=1000000;m.state=m.PASSIVE;
+            r.floor.mobs.add(m);Actor.add(m);Actor.rebaseCoopActor(m,200f);r.party.refreshVision();
+            return m;
+        }
+        public static void deterministicWeapon(Hero h){
+            h.belongings.weapon.level(4);
+            h.STR=((com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon)h.belongings.weapon).STRReq();
+            com.shatteredpixel.shatteredpixeldungeon.items.trinkets.SpearShield spear=new com.shatteredpixel.shatteredpixeldungeon.items.trinkets.SpearShield();
+            Bundle state=new Bundle();spear.level(3);spear.storeInBundle(state);state.put("mode",1);
+            spear=new com.shatteredpixel.shatteredpixeldungeon.items.trinkets.SpearShield();spear.restoreFromBundle(state);
+            check(spear.collect(h.belongings.backpack),"native fixed-damage trinket fixture");
+        }
+        public static AuditRat fixture(CoopGeneratedRun r,int seat,int mode,boolean actual,boolean ranked){
+            int[] line=CoopNinjaTransportSmoke.fixture(r,seat,mode,actual,ranked);
+            Hero h=r.party.heroes()[seat];
+            deterministicWeapon(h);
+            AuditRat target=rat(r,line[mode==2?2:1],1000);
+            check(r.driver.journal().snapshot(seat).ninjaTaijutsuCost==(ranked?1:2)
+                    &&r.driver.journal().snapshot(seat).ninjaTaijutsuAllowed
+                    &&r.driver.journal().snapshot(1-seat).ninjaTaijutsuCost==0
+                    &&!r.driver.journal().snapshot(1-seat).ninjaTaijutsuAllowed,"own native Taijutsu authorization only");
+            return target;
+        }
+        static void verifyAttack(CoopGeneratedRun r,int seat,int mode,AuditRat target,boolean ranked,boolean killing){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopConsumableSmoke.waitDue(r,h);r.party.refreshVision();
+            int base=h.damageRoll();for(int i=0;i<16;i++)check(h.damageRoll()==base,"native weapon damage fixed by original trinket");
+            Buff.affect(h,Invisibility.class,5);Buff.affect(p,Invisibility.class,20);
+            float energy=h.buff(Ninja_Energy.class).energy;
+            int hp=target.HP,peerHp=p.HP;
+            long own=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            long actions=h.actionSpendCount();float time=Actor.absoluteTime()+h.cooldown();
+            float previousStatus=target.buff(status(mode))==null?0:target.buff(status(mode)).cooldown();
+            target.packets.clear();
+            act(r,h,Kind.NINJA_TAIJUTSU,target.id(),mode,true);
+            int expected=Math.round(base*(mode==0?.8f:mode==1?1.25f:1f));
+            int hits=mode==0&&!killing?2:1;
+            check(target.packets.size()==hits,"actual native hit count "+target.packets+" expected "+hits);
+            for(int amount:target.packets)check(amount==expected,"original terrain multiplier "+amount+" vs "+expected);
+            check(killing?!target.isAlive():target.isAlive()&&target.buff(status(mode))!=null&&Math.abs(target.buff(status(mode)).cooldown()-previousStatus-5f)<.005f,
+                    "native adds five turns to existing status exactly as solo and lethal first-hit completion");
+            int actualDamage=hp-Math.max(0,target.HP);
+            check(actualDamage>0&&r.party.combatStats().run(seat).dealt-own==actualDamage&&r.party.combatStats().run(1-seat).dealt==other,
+                    "actual damage attributed only to original actor");
+            check(h.buff(Ninja_Energy.class).energy==energy-(ranked?1:2)&&h.actionSpendCount()>actions
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-time-1f)<.005f
+                    &&h.buff(Invisibility.class)==null&&p.buff(Invisibility.class)!=null&&p.HP==peerHp&&p.buff(status(mode))==null,
+                    "original energy/turn/stealth and independent other seat");
+            check(h.buff(FireImbue.class)==null&&h.buff(Ninja_Energy.Gas_Storage.class)==null,"Taijutsu does not invoke unrelated USE_ENVIRONMENT effect");
+            for(int i=0;i<2;i++){
+                CoopWorldJournal.Frame frame=r.driver.journal().snapshot(i);
+                int[] trace=frame.event.castTrace();
+                check(frame.event.kind==Kind.NINJA_TAIJUTSU&&frame.event.targetId==-1&&frame.ninjaTaijutsuCost==(i==seat?(ranked?1:2):0),
+                        "authenticated private combat receipt");
+                if(i==seat)check(trace.length==hits*2&&frame.event.castColor!=0,"native strike visual receipt per hit");
+                for(int cell:trace)check(frame.renderFov()[cell],"never reveal unseen cells in strike trace");
+            }
+        }
+        static void reject(CoopGeneratedRun r,int seat,int mode,AuditRat target){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            act(r,p,Kind.NINJA_TAIJUTSU,target.id(),mode,false);
+            CoopConsumableSmoke.waitDue(r,h);
+            float energy=h.buff(Ninja_Energy.class).energy,clock=Actor.absoluteTime()+h.cooldown();
+            int hp=target.HP;
+            act(r,h,Kind.NINJA_TAIJUTSU,target.id(),(mode+1)%3,false);
+            act(r,h,Kind.NINJA_TAIJUTSU,h.id(),mode,false);
+            check(h.buff(Ninja_Energy.class).energy==energy&&target.HP==hp&&target.packets.isEmpty()
+                    &&Actor.absoluteTime()+h.cooldown()==clock,"mode spoof and self cannot consume anything");
+        }
+        static void friendly(CoopGeneratedRun r,int seat,int mode,AuditRat target,boolean ranked){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int cell=target.pos;target.destroy();
+            CoopFirstShopSmoke.moveFixture(r,p,cell);r.party.refreshVision();CoopConsumableSmoke.waitDue(r,h);
+            p.HP=p.HT=1000;
+            int hp=p.HP;float energy=h.buff(Ninja_Energy.class).energy,clock=Actor.absoluteTime()+h.cooldown();
+            act(r,h,Kind.NINJA_TAIJUTSU,p.id(),mode,false);
+            check(p.HP==hp&&p.buff(status(mode))==null&&h.buff(Ninja_Energy.class).energy==energy
+                    &&Actor.absoluteTime()+h.cooldown()==clock,"default peer protection including debuff/energy");
+            CoopWandAreaSmoke.allowFriendlyFire(r);CoopConsumableSmoke.waitDue(r,h);
+            act(r,h,Kind.NINJA_TAIJUTSU,p.id(),mode,true);
+            check(p.HP<hp&&p.buff(status(mode))!=null&&h.buff(Ninja_Energy.class).energy==energy-(ranked?1:2),
+                    "explicit bilateral consent allows actual physical attack and terrain control");
+            CoopWandAreaSmoke.disableFriendlyFire(r,p);
+            CoopConsumableSmoke.waitDue(r,h);
+            hp=p.HP;energy=h.buff(Ninja_Energy.class).energy;
+            act(r,h,Kind.NINJA_TAIJUTSU,p.id(),mode,false);
+            check(p.HP==hp&&h.buff(Ninja_Energy.class).energy==energy,"revocation stops new delivery");
+        }
+        static void range(CoopGeneratedRun r,int seat,boolean reach){
+            int[] line=CoopNinjaTransportSmoke.fixture(r,seat,2,false,true);
+            Hero h=r.party.heroes()[seat];
+            CoopEquipmentSmoke.remove(r,h,h.belongings.weapon);
+            if(reach){
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Spear spear=
+                        new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Spear();
+                spear.level(4);spear.identify();check(spear.collect(h.belongings.backpack),"native reach weapon");
+                CoopEquipmentSmoke.equip(r,h,spear,CoopEquipment.PRIMARY);
+                h.STR=spear.STRReq();
+                check(h.weaponReachForAbility()==2,"real equipped spear reach");
+            }else{
+                com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce force=new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce();
+                force.level(4);force.identify();check(force.collect(h.belongings.backpack),"native unarmed damage ring");
+                CoopEquipmentSmoke.equip(r,h,force,CoopEquipment.MISC);
+            }
+            if(reach){
+                int replacement=-1;
+                for(int i=0;i<r.floor.length();i++)if(r.floor.insideMap(i)&&r.floor.passable[i]&&!r.floor.pit[i]&&r.floor.traps.get(i)==null
+                        &&r.floor.getTransition(i)==null&&Actor.findChar(i)==null&&i!=line[1]&&i!=line[2]&&i!=line[3]){replacement=i;break;}
+                check(replacement>=0,"peer outside weapon range fixture");
+                CoopFirstShopSmoke.moveFixture(r,r.party.heroes()[1-seat],replacement);
+            }
+            AuditRat tooFar=rat(r,line[reach?4:3],1000);
+            act(r,h,Kind.NINJA_TAIJUTSU,tooFar.id(),2,false);
+            tooFar.destroy();
+            AuditRat valid=rat(r,line[reach?3:2],1000);
+            int hp=valid.HP;
+            Buff.affect(h,Invisibility.class,10);
+            act(r,h,Kind.NINJA_TAIJUTSU,valid.id(),2,true);
+            check(valid.HP<hp&&valid.buff(Chill.class)!=null&&valid.packets.size()==1,"native water range for "+(reach?"reach+1":"bare hands two tiles"));
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),mode=Integer.parseInt(args[1]);String stage=args[2];
+            boolean actual=args.length>4&&args[4].equals("actual"),ranked=args.length<=5||Boolean.parseBoolean(args[5]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ninja-taijutsu-"),"0.3.2fix1",1006);
+            if(stage.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                    Bundle root=store.read(),proof=root.getBundle("taijutsu_proof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        Hero h=r.party.heroes()[seat];AuditRat target=(AuditRat)Actor.findCharById(proof.getInt("id"));
+                        check(actual&&h.heroClass==HeroClass.NINJA&&h.subClass==HeroSubClass.NINJA_MASTER
+                                &&h.buff(Ninja_Energy.class).energy==(ranked?4:3)&&target!=null&&target.HP==proof.getInt("hp")
+                                &&target.buff(status(mode))!=null&&target.buff(status(mode)).cooldown()==proof.getFloat("duration")
+                                &&r.party.heroes()[1-seat].buff(Ninja_Energy.class)==null,"fresh JVM original class, exact energy, actor identity and native debuff");
+                        verifyAttack(r,seat,mode,target,ranked,false);
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopNinjaSmoke.seed(),actual&&seat==0?HeroClass.NINJA:HeroClass.ROGUE,
+                    actual&&seat==1?HeroClass.NINJA:HeroClass.ROGUE)){
+                if(stage.equals("unarmed")||stage.equals("reach"))range(r,seat,stage.equals("reach"));
+                else{
+                    AuditRat target=fixture(r,seat,mode,actual,ranked&&!stage.equals("rank1"));
+                    if(stage.equals("rank1")){
+                        Hero h=r.party.heroes()[seat];
+                        CoopNinjaSmoke.rank(r,h,Talent.MIND_WATER,1);
+                        check(r.driver.journal().snapshot(seat).ninjaTaijutsuCost==1
+                                &&r.driver.journal().snapshot(seat).ninjaTransportCost==2,"native Taijutsu discount starts at rank 1, not Transported's rank 3");
+                        ranked=true;
+                    }
+                    if(stage.equals("evasion")){
+                        Hero h=r.party.heroes()[seat];target.forceEvasion=true;
+                        int hp=target.HP;float energy=h.buff(Ninja_Energy.class).energy;
+                        act(r,h,Kind.NINJA_TAIJUTSU,target.id(),mode,true);
+                        check(target.HP==hp&&target.packets.isEmpty()&&target.buff(status(mode))!=null
+                                &&h.buff(Ninja_Energy.class).energy==energy-(ranked?1:2),
+                                "native guaranteed evasion wins over original high accuracy without canceling the status/cost");
+                    }else if(stage.equals("friendly"))friendly(r,seat,mode,target,ranked);
+                    else{
+                        reject(r,seat,mode,target);
+                        boolean killing=stage.equals("kill");if(killing)target.HP=1;
+                        verifyAttack(r,seat,mode,target,ranked,killing);
+                        if(stage.equals("write")){
+                            check(actual,"actual class admission only on diagnostic overlay");
+                            Bundle root=r.checkpoint(),proof=new Bundle();
+                            proof.put("id",target.id());proof.put("hp",target.HP);proof.put("duration",target.buff(status(mode)).cooldown());
+                            root.put("taijutsu_proof",proof);
+                            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(root);}
+                        }
+                    }
+                }
+            }
+            System.out.println("PASS native Ninja Taijutsu mode="+mode+" seat="+seat+" "+stage+" actual="+actual+" ranked="+ranked);
+        }
+    }
+
     public static final class CoopNinjaSmoke {
         public static long seed(){return CoopDwarfKingRecoverySmoke.seed();}
         static void near(float a,float b,String label){check(Math.abs(a-b)<.005f,label+" "+a+" vs "+b);}
@@ -1330,6 +1520,89 @@ public final class CoopRogueSmoke {
                         if(mode.equals("write")&&actual){try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}}
                     }
                 }
+            }
+        }
+    }
+    /** Future DM400 class fixture, using real combat, food, scheduler and checkpoint. */
+    public static final class DM400MarkSmoke {
+        private static float left(InstructionTool.InstructionMark mark){
+            Bundle proof=new Bundle();mark.storeInBundle(proof);return proof.getFloat("left");
+        }
+        private static InstructionTool.InstructionMark mark(Char victim,Hero owner){
+            return InstructionTool.InstructionMark.forOwner(victim,owner);
+        }
+        private static void rank(CoopGeneratedRun r,Hero h,Talent t,int count){
+            for(int n=0;n<count;n++)act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,n,true);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-dm-mark-"),"0.3.2fix1",1006);
+            if("read".equals(args[1])){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    Bundle root=store.read(),proof=root.getBundle("dmMarkProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        Rat enemy=(Rat)Actor.findById(proof.getInt("enemy"));
+                        for(int i=0;i<2;i++){
+                            Hero owner=r.party.heroes()[i];r.party.inputs().setConnected(i,true);
+                            InstructionTool.InstructionMark m=mark(enemy,owner);
+                            check(m!=null&&m.id()==proof.getInt("id"+i)&&left(m)==proof.getFloat("left"+i)
+                                    &&Math.abs(m.cooldown()-proof.getFloat("cool"+i))<.001f,"exact owner mark restored");
+                        }
+                        check(enemy.buffs(InstructionTool.InstructionMark.class).size()==2,"two native marks survive fresh JVM");
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        boolean independent=false;
+                        for(int i=0;i<1000&&!enemy.buffs(InstructionTool.InstructionMark.class).isEmpty();i++){
+                            CoopWandAreaSmoke.next(r);
+                            independent|=mark(enemy,r.party.heroes()[seat])!=null&&mark(enemy,r.party.heroes()[1-seat])==null;
+                        }
+                        check(independent&&enemy.buffs(InstructionTool.InstructionMark.class).isEmpty(),"normal buff actors expire independently");
+                        System.out.println("PASS DM400 actual independent mark expiry and persisted actor clocks seat="+seat);
+                    }
+                }
+                return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                QuickToolSmoke.fixture(r,seat);
+                Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                peer.subClass=HeroSubClass.AU400;
+                rank(r,owner,Talent.MARK_MEAL,2);
+                rank(r,owner,Talent.TARGET_TARGETING,2);
+                rank(r,peer,Talent.TARGET_TARGETING,1);
+                Food food=owner.belongings.getItem(Food.class);
+                if(food==null){food=new Food();check(food.collect(owner.belongings.backpack),"native food test fixture");}
+                act(r,owner,Kind.EAT_RATION,handle(r,owner,food),0,true);
+                check(owner.buff(Talent.MarkMeal.class)!=null&&owner.buff(Talent.MarkMeal.class).left==3
+                        &&peer.buff(Talent.MarkMeal.class)==null,"meal charges are private");
+                Rat enemy=new Rat();enemy.HP=enemy.HT=500;enemy.defenseSkill=0;enemy.pos=owner.pos+1;enemy.state=enemy.SLEEPING;
+                com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(enemy,90f);r.party.refreshVision();
+                for(int n=0;n<4&&mark(enemy,owner)==null;n++)act(r,owner,Kind.ATTACK,enemy.id(),0,true);
+                InstructionTool.InstructionMark own=mark(enemy,owner);
+                check(own!=null&&mark(enemy,peer)==null&&own.icon()==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.AT400MARK
+                        &&owner.buff(Talent.MarkMeal.class).left==2&&left(own)>=6,"real own attack, meal duration, no partner mark");
+                for(int n=0;n<4&&mark(enemy,peer)==null;n++)act(r,peer,Kind.ATTACK,enemy.id(),0,true);
+                InstructionTool.InstructionMark other=mark(enemy,peer);
+                check(other!=null&&other!=own&&own==mark(enemy,owner)&&enemy.buffs(InstructionTool.InstructionMark.class).size()==2
+                        &&other.icon()==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.AU400MARK,"second native attack has separate owner icon and actor");
+                // Refresh first mark through a normal attack; only its own meal charge changes.
+                float before=left(other);
+                act(r,owner,Kind.ATTACK,enemy.id(),0,true);
+                check(mark(enemy,owner)==own&&mark(enemy,peer)==other&&left(other)<=before
+                        &&owner.buff(Talent.MarkMeal.class).left==1&&peer.buff(Talent.MarkMeal.class)==null,"refresh does not extend or consume partner mark");
+                // Restore supported admission class pair for this diagnostic only.
+                for(int i=0;i<2;i++){
+                    Hero h=r.party.heroes()[i];h.heroClass=i==0?HeroClass.WARRIOR:HeroClass.MAGE;h.subClass=HeroSubClass.NONE;
+                    h.talents.clear();Talent.initClassTalents(h);
+                }
+                CoopTransitionSmoke.untilHero(r);
+                Bundle proof=new Bundle();proof.put("enemy",enemy.id());
+                for(int i=0;i<2;i++){
+                    InstructionTool.InstructionMark m=mark(enemy,r.party.heroes()[i]);
+                    check(m!=null,"both marks present at checkpoint");
+                    proof.put("id"+i,m.id());proof.put("left"+i,left(m));proof.put("cool"+i,m.cooldown());
+                }
+                Bundle state=r.checkpoint();state.put("dmMarkProof",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(state);}
+                System.out.println("PASS DM400 real attacks, private meal, separate mark refresh and checkpoint seat="+seat);
             }
         }
     }

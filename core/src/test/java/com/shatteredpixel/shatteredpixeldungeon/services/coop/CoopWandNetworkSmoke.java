@@ -796,6 +796,108 @@ public final class CoopWandNetworkSmoke {
         }
     }
 
+    public static final class CursedSummonNetworkSmoke{
+        static java.util.Map<Integer,JsonValue> novel(JsonValue f,java.util.Set<Integer> before){
+            java.util.Map<Integer,JsonValue> result=new java.util.HashMap<>();
+            for(JsonValue e:f.get("entities"))if(!before.contains(e.getInt("id")))result.put(e.getInt("id"),e);
+            return result;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String scenario=args[1];
+            boolean summon=scenario.startsWith("Summon"),mimic=scenario.endsWith("Mimic");
+            int count=summon?Integer.parseInt(scenario.substring("Summon".length())):1;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-cursed-summons-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedSummonSmoke.Fixture f=
+                            new com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedSummonSmoke.Fixture(r,seat,scenario);
+                        com.watabou.utils.Random.pushGenerator(f.seed);
+                        try{ready.countDown();server.serve(r);}finally{com.watabou.utils.Random.popGenerator();}
+                        if(!summon)check(Actor.findById(f.enemy.id())==null,"actual transformed enemy no longer exists at authority");
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"cursed-summons-authority");
+            authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"authority fixture ready");
+                if(failure.get()!=null)throw new AssertionError("authority fixture failed",failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                    JsonValue row=StaffImbueNetworkSmoke.item(h,"WandOfFireblast");
+                    int id=row.getInt("handle"),charge=row.getInt("wandCharges"),c=player(h.f(),seat).getInt("cell")+1,enemy=-1;
+                    java.util.Set<Integer> before=new java.util.HashSet<>();
+                    for(Remote r:new Remote[]{a,b})for(JsonValue e:r.f().get("entities")){
+                        before.add(e.getInt("id"));
+                        if(e.getBoolean("hostile")&&e.getInt("cell")==c)enemy=e.getInt("id");
+                    }
+                    check(charge==3&&row.getBoolean("cursed")&&enemy>0&&StaffImbueNetworkSmoke.item(p,"WandOfFireblast")==null,
+                        "actual private cursed wand and original hostile actor");
+                    long denied=h.client.submit(Kind.ZAP_WAND,id,player(h.f(),1-seat).getInt("cell"));
+                    await(()->h.rejected(denied),a,b);
+                    int expH=h.f().getInt("selfExp"),expP=p.f().getInt("selfExp");
+                    long rev=h.f().getLong("revision");int actor=player(h.f(),seat).getInt("id");
+                    long seq=h.client.submit(Kind.ZAP_WAND,id,c);
+                    await(()->CursedAreaNetworkSmoke.actionFrame(h,actor,rev)!=null&&CursedAreaNetworkSmoke.actionFrame(p,actor,rev)!=null,a,b);
+                    JsonValue hf=CursedAreaNetworkSmoke.actionFrame(h,actor,rev),pf=CursedAreaNetworkSmoke.actionFrame(p,actor,rev);
+                    JsonValue he=hf.get("event"),pe=pf.get("event");
+                    check(he.getLong("actionId")==pe.getLong("actionId")&&he.getLong("inputSequence")==seq&&pe.getLong("inputSequence")==-1
+                        &&he.getInt("targetId")==-1&&pe.getInt("targetId")==-1,"same native cast; private handle and input hidden");
+                    check(CursedAreaNetworkSmoke.item(hf,"WandOfFireblast").getInt("wandCharges")==charge-1,
+                        "native physical exactly one charge");
+                    java.util.Map<Integer,JsonValue> hNew=novel(hf,before),pNew=novel(pf,before);
+                    check(hNew.size()==count&&hNew.keySet().equals(pNew.keySet()),"same actual native actors on both views");
+                    for(int newId:hNew.keySet()){
+                        JsonValue x=hNew.get(newId),y=pNew.get(newId);CursedAreaNetworkSmoke.same(x,y);
+                        check(x.getString("type").equals(y.getString("type"))&&Math.abs(x.getFloat("nextTime")-y.getFloat("nextTime"))<0.001f,
+                            "actual same spawned actor type and scheduler deadline");
+                        float delay=x.getFloat("nextTime")-hf.getFloat("time");
+                        if(summon)check(x.getBoolean("hostile")&&x.getInt("summonOwnerSlot")==-1&&Math.abs(delay-2f)<0.001f,
+                            "original hostile from actual rotation, native two-turn delay");
+                        else check(!x.getBoolean("hostile")&&"SheepSprite".equals(x.getString("spriteType"))&&x.getInt("cell")==c
+                                &&delay>=8f&&delay<12f,"native neutral replacement and original randomized lifetime");
+                    }
+                    check((CursedAreaNetworkSmoke.entity(hf,enemy)!=null)==summon&&(CursedAreaNetworkSmoke.entity(pf,enemy)!=null)==summon,
+                        "actual original enemy presence or native removal synchronized");
+                    if(summon||mimic)check(hf.getInt("selfExp")==expH&&pf.getInt("selfExp")==expP,"no synthetic XP");
+                    else check(hf.getInt("selfExp")-expH>0&&hf.getInt("selfExp")-expH==pf.getInt("selfExp")-expP,
+                        "ordinary native destroy grants equal live progression once");
+                    if(mimic){
+                        JsonValue x=CursedExplosionNetworkSmoke.heap(hf,c),y=CursedExplosionNetworkSmoke.heap(pf,c);
+                        // Native heap UI exposes only the top physical object
+                        // plus the shared gold entry, not buried item types.
+                        check(x!=null&&y!=null&&x.getInt("goldQuantity")==31&&y.getInt("goldQuantity")==31
+                            &&x.getInt("goldHandle")>0&&x.getInt("goldHandle")==y.getInt("goldHandle")
+                            &&x.getInt("itemQuantity")==y.getInt("itemQuantity")
+                            &&(x.getInt("itemQuantity")==1||x.getInt("itemQuantity")==31),"same exact native shared gold and top heap without hidden treasure disclosure");
+                    }
+                    await(()->stable(a,b),a,b);
+                    int hpSelf=player(h.f(),seat).getInt("hp"),hpPeer=player(h.f(),1-seat).getInt("hp");
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        Remote x=seat==0?back:p,y=seat==0?p:back;
+                        await(()->stable(x,y),x,y);
+                        check(player(back.f(),seat).getInt("hp")==hpSelf&&player(back.f(),1-seat).getInt("hp")==hpPeer
+                            &&StaffImbueNetworkSmoke.item(back,"WandOfFireblast").getBoolean("cursed"),
+                            "actual native outcomes and owner retained on reconnect");
+                    }
+                }
+            }catch(Throwable t){t.printStackTrace(System.err);throw t;}
+            finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+            System.out.println("PASS actual native cursed summons TCP "+scenario+" seat "+seat);
+        }
+    }
+
     public static final class CursedConeNetworkSmoke{
         static void trace(JsonValue f){
             JsonValue t=f.get("event").get("castTrace");String fov=f.getString("renderFov");

@@ -27,6 +27,11 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.BlacksmithWebAnchor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Web;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
@@ -60,6 +65,22 @@ public abstract class Trap implements Bundlable {
 			throw new IllegalStateException("Cannot read trap generation flag " + name, error);
 		}
 	}
+
+    /** Preflight for player-caused native summoning, not natural traps.
+     * Spawn and replacement still perform their real pressure event. */
+    public static boolean coopOrdinarySummonFloor(){
+        return Dungeon.level!=null&&Dungeon.branch==0&&!Dungeon.bossLevel()&&!Dungeon.level.locked;
+    }
+    public static boolean coopOrdinarySummonPressure(int cell){
+        Level floor=Dungeon.level;
+        if(floor==null||cell<0||cell>=floor.length()||!floor.insideMap(cell)||floor.pit[cell]
+                ||floor.traps.get(cell)!=null||floor.plants.get(cell)!=null||floor.getTransition(cell)!=null
+                ||Blob.volumeAt(cell,Web.class)>0||BlacksmithWebAnchor.existsAt(cell)
+                ||Blob.volumeAt(cell,SacrificialFire.class)>0)return false;
+        int terrain=floor.map[cell];
+        return terrain==Terrain.EMPTY||terrain==Terrain.EMPTY_DECO||terrain==Terrain.EMBERS
+                ||terrain==Terrain.GRASS||terrain==Terrain.WATER;
+    }
 
 	//trap colors
 	public static final int RED     = 0;

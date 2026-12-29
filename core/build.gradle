@@ -641,6 +641,29 @@ tasks.register('runCoopWandAreaSmoke') {
                 args slot, 'Multi', 'run'
                 systemProperty 'file.encoding','UTF-8'
             }
+            ['Rat','Albino','Snake','Gnoll','Crab','Slime','Swarm','Skeleton','Mimic','GoldenMimic','CrystalMimic','EbonyMimic','Summon1','Summon2','Summon3'].each { scenario ->
+                def summonRoom = java.nio.file.Files.createTempDirectory('tpd-cursed-summon-').toFile()
+                try {
+                    ['write','read'].each { phase ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke$CursedSummonSmoke'
+                            workingDir = rootProject.projectDir
+                            args slot, scenario, phase, summonRoom.absolutePath
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { delete summonRoom }
+            }
+            ['Rat','Mimic','GoldenMimic','CrystalMimic','EbonyMimic','Summon1','Summon2','Summon3'].each { scenario ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopWandNetworkSmoke$CursedSummonNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, scenario
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
             ['SummonSheep','SpawnRegrowth','SpawnRegrowthFF'].each { scenario ->
                 def growthRoom = java.nio.file.Files.createTempDirectory('tpd-cursed-growth-').toFile()
                 try {
@@ -861,6 +884,7 @@ tasks.register('runCoopHuntressSmoke') {
 tasks.register('runCoopRogueSmoke') {
     group = 'verification'
     dependsOn testClasses
+    dependsOn configurations.testRuntimeClasspath
     doLast {
         ['0','1'].each { slot ->
             javaexec {
@@ -912,6 +936,18 @@ tasks.register('runCoopRogueSmoke') {
                     }
                 }
             } finally { delete toolRoom }
+            def markRoom = java.nio.file.Files.createTempDirectory('tpd-dm-mark-').toFile()
+            try {
+                ['write','read'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$DM400MarkSmoke'
+                        workingDir = rootProject.projectDir
+                        args slot, phase, markRoom.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            } finally { delete markRoom }
             javaexec {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$QuickToolNetworkSmoke'
@@ -1032,6 +1068,27 @@ tasks.register('runCoopRogueSmoke') {
                         args slot, terrain, 'live', '_', 'fixture', ranked.toString()
                         systemProperty 'file.encoding','UTF-8'
                     }
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$CoopNinjaTaijutsuSmoke'
+                        workingDir = rootProject.projectDir
+                        args slot, terrain, 'live', '_', 'fixture', ranked.toString()
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$CoopNinjaTaijutsuSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, terrain, 'friendly'
+                    systemProperty 'file.encoding','UTF-8'
+                }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$CoopNinjaTaijutsuNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, terrain
+                    systemProperty 'file.encoding','UTF-8'
                 }
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
@@ -1040,6 +1097,31 @@ tasks.register('runCoopRogueSmoke') {
                     args slot, terrain
                     systemProperty 'file.encoding','UTF-8'
                 }
+            }
+            ['kill','rank1','evasion','unarmed','reach'].each { scenario ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$CoopNinjaTaijutsuSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, (scenario=='unarmed'||scenario=='reach'?'2':'0'), scenario
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+            ['actor','friendly'].each { scenario ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopChainsSmoke$SpiderJarSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, scenario
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopChainsNetworkSmoke$SpiderJarSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding','UTF-8'
             }
             ['armor','feint','tatteki','payload'].each { scenario ->
                 javaexec {

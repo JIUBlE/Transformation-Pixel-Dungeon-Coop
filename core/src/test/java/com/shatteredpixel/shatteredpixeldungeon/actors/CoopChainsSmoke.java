@@ -1401,4 +1401,126 @@ public final class CoopChainsSmoke {
             }
         }
     }
+
+    /** Original physical D20 crown, owner-only Spider Jar, physical fuse
+     * phases. Controlled test geometry/HP; no production class bypass. */
+    public static final class SpiderJarSmoke {
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.Spider> BIG=com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.Spider.class;
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.SmallSpider> SMALL=com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.SmallSpider.class;
+        public static int fixture(CoopGeneratedRun r,int seat,boolean actual){
+            CoopDwarfKingRecoverySmoke.prepare(r,0);CoopDwarfKingRecoverySmoke.enter(r);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing b=CoopDwarfKingRecoverySmoke.boss(r);
+            CoopDwarfKingRecoverySmoke.phase2(r,b,false);CoopDwarfKingRecoverySmoke.clearBoss(r,b);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopRogueSmoke.CoopNinjaSmoke.initializeFixture(r,seat,actual);
+            int cell=CoopFirstShopSmoke.findDrop(r,KingsCrown.class);
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,2,0,false);CoopFirstShopSmoke.moveFixture(r,h,cell);
+            int handle=-1;for(CoopWorldJournal.HeapView v:r.driver.journal().snapshot(seat).visibleHeaps)if(v.cell==cell)handle=v.itemHandle;
+            check(handle>0,"physical actual D20 crown");CoopEquipmentSmoke.act(r,h,Kind.PICKUP_ITEM,handle,0,true);
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,2,0,true);
+            check(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar&&p.armorAbility==null,"actual native Ninja Spider Jar crown");
+            h.lvl=30;h.HP=h.HT=1000;p.HP=p.HT=1000;
+            PotionOfDivineInspiration inspiration=new PotionOfDivineInspiration();inspiration.identify(false);
+            check(inspiration.collect(h.belongings.backpack),"native T4 inspiration fixture");
+            CoopEquipmentSmoke.act(r,h,Kind.USE_INSPIRATION,handle(r,h,inspiration),4,true);
+            CoopRogueSmoke.CoopNinjaSmoke.rank(r,h,Talent.POWER_GUNPOWDER,4);
+            CoopRogueSmoke.CoopNinjaSmoke.rank(r,h,Talent.TEA_STAINS,4);
+            CoopRogueSmoke.CoopNinjaSmoke.rank(r,h,Talent.FIREWORK,4);
+            CoopTransitionSmoke.clearThreats(r);
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-3);CoopFirstShopSmoke.moveFixture(r,p,c-w);
+            Rat m=CoopWandAreaSmoke.rat(r,c,1200,1200),edge=CoopWandAreaSmoke.rat(r,c+2,1200,1200);
+            m.spend(100f);edge.spend(100f);
+            ((com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor)h.belongings.armor).charge=100;
+            r.party.refreshVision();CoopConsumableSmoke.waitDue(r,h);
+            return c;
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb bomb(CoopGeneratedRun r,int c,Class<?> type){
+            Heap heap=r.floor.heaps.get(c);if(heap!=null)for(Item i:heap.items)if(i.getClass()==type)return (com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb)i;
+            return null;
+        }
+        static int count(CoopGeneratedRun r,int c,Class<?> type,Hero owner){
+            com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb bomb=bomb(r,c,type);
+            check(bomb!=null&&bomb.fuse instanceof com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.CoopFuse
+                    &&!bomb.coopLitPickupAllowed(),"actual non-pickup native Spider Jar item");
+            com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.CoopFuse fuse=(com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.CoopFuse)bomb.fuse;
+            check(fuse.ownerId()==owner.id(),"persistent actual selecting owner fuse");return fuse.ticks();
+        }
+        static void cast(CoopGeneratedRun r,int seat,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor armor=(com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor)h.belongings.armor;
+            Buff.affect(h,Invisibility.class,20);Buff.affect(p,Invisibility.class,20);
+            float cost=h.armorAbility.chargeUse(h);
+            CoopEquipmentSmoke.act(r,p,Kind.TARGET_ARMOR_ABILITY,c,0,false);
+            CoopConsumableSmoke.waitDue(r,h);float time=Actor.absoluteTime()+h.cooldown();
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c,0,true);
+            check(Math.abs(armor.charge-(100-cost))<.001f&&Math.abs(Actor.absoluteTime()+h.cooldown()-time-1f)<.001f
+                    &&h.invisible==0&&p.invisible>0,"one original charge/time and owner invisibility break");
+            check(count(r,c,BIG,h)==0&&Actor.findChar(c).HP==1200,"native fuse before delayed damage");
+            check(java.util.Arrays.stream(com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.coopWarningCells(r.floor)).anyMatch(x->x==c+2),"actual rank four native three-cell blast warning");
+            System.out.println("PASS native original Spider Jar cast and delayed physical fuse seat="+seat);
+        }
+        static void finishMain(CoopGeneratedRun r,int seat,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Char a=Actor.findChar(c),b=Actor.findChar(c+2);int peer=p.HP;
+            check(a!=null&&b!=null,"actual enemy fixtures");
+            int pre=count(r,c,BIG,h),last=pre;
+            for(int n=0;bomb(r,c,SMALL)==null;n++){
+                check(n<600,"original main fuse detonates");CoopWandAreaSmoke.next(r);
+                if(bomb(r,c,BIG)!=null){int now=count(r,c,BIG,h);check(now==last||now==last+1,"exact main fuse counter");last=now;}
+            }
+            check(last==2&&bomb(r,c,BIG)==null&&a.HP<1200&&b.HP<1200
+                    &&(r.party.friendlyFire()?p.HP<peer:p.HP==peer)
+                    &&(p.buff(Paralysis.class)!=null)==r.party.friendlyFire()
+                    &&a.buff(Paralysis.class)!=null&&b.buff(Paralysis.class)!=null,"native large blast rank, hostile effects and ally damage policy");
+            check(count(r,c,SMALL,h)==0,"native FIREWORK follow-on actual physical small spider");
+            Buff.detach(a,Burning.class);Buff.detach(b,Burning.class);Buff.detach(p,Burning.class);
+            System.out.println("PASS native three-tick main fuse, owner and three-cell range seat="+seat+" initialTicks="+pre+" friendly="+r.party.friendlyFire());
+        }
+        static void finishSmall(CoopGeneratedRun r,int seat,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Char a=Actor.findChar(c),b=Actor.findChar(c+2);
+            int after=a.HP,edge=b.HP,peer=p.HP,pre=count(r,c,SMALL,h),last=pre;
+            for(int n=0;bomb(r,c,SMALL)!=null;n++){
+                check(n<3000,"original small fuse expires");CoopWandAreaSmoke.next(r);
+                if(bomb(r,c,SMALL)!=null){int now=count(r,c,SMALL,h);check(now==last||now==last+1,"exact child fuse counter");last=now;}
+            }
+            check(last==14&&a.HP<after&&b.HP==edge&&(r.party.friendlyFire()?p.HP<peer:p.HP==peer),
+                    "native small range-one firework damage and ally policy "+after+"/"+a.HP+" "+edge+"/"+b.HP+" "+peer+"/"+p.HP);
+            check(!com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.hasCoopFuse(r.floor),"native owner fuse actor removed");
+            System.out.println("PASS native fifteen-tick FIREWORK small fuse phase, owner and single-cell range seat="+seat+" initialTicks="+pre+" friendly="+r.party.friendlyFire());
+        }
+        static void finish(CoopGeneratedRun r,int seat,int c){finishMain(r,seat,c);finishSmall(r,seat,c);}
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];boolean actual=args.length>3&&"actual".equals(args[3]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-spider-jar-"),"0.3.2fix1",1006);
+            if("read".equals(mode)||"small-read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    Bundle proof=store.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(proof)){
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                        int c=proof.getInt("spider_cell"),count=proof.getInt("spider_ticks");
+                        Class<?> type="small-read".equals(mode)?SMALL:BIG;
+                        check(count(r,c,type,r.party.heroes()[seat])==count,"fresh JVM persistent exact original fuse counter");
+                        if(type==BIG)finish(r,seat,c);else finishSmall(r,seat,c);
+                    }
+                }
+            }else{
+                HeroClass h=actual?HeroClass.NINJA:HeroClass.ROGUE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopRogueSmoke.CoopNinjaSmoke.seed(),seat==0?h:HeroClass.WARRIOR,seat==1?h:HeroClass.WARRIOR)){
+                    int c=fixture(r,seat,actual);
+                    if("friendly".equals(mode))CoopWandAreaSmoke.allowFriendlyFire(r);
+                    cast(r,seat,c);
+                    if("write".equals(mode)||"small-write".equals(mode)){
+                        check(actual,"actual Ninja class diagnostic startup required");
+                        Class<?> type="small-write".equals(mode)?SMALL:BIG;
+                        if(type==SMALL)finishMain(r,seat,c);
+                        for(int n=0;count(r,c,type,r.party.heroes()[seat])<(type==SMALL?6:1);n++){check(n<600,"first native fuse tick");CoopWandAreaSmoke.next(r);}
+                        Bundle b=r.checkpoint();b.put("spider_cell",c);b.put("spider_ticks",count(r,c,type,r.party.heroes()[seat]));
+                        try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(b);}
+                    }else finish(r,seat,c);
+                }
+            }
+        }
+    }
 }

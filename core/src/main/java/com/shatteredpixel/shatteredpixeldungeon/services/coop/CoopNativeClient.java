@@ -351,6 +351,13 @@ public final class CoopNativeClient implements AutoCloseable {
                 ||transportMode.asInt()>=0&&(!"NINJA_MASTER".equals(chosen.name())||transportCost.asInt()<1)
                 ||transportAllowed.asBoolean()&&ninja.asFloat()<transportCost.asInt())
             throw new IllegalArgumentException("ninja transport authorization");
+        JsonValue taijutsuCost=p.get("ninjaTaijutsuCost"),taijutsuAllowed=p.get("ninjaTaijutsuAllowed");
+        if(taijutsuCost==null||!taijutsuCost.isLong()||taijutsuCost.asLong()<0||taijutsuCost.asLong()>2
+                ||taijutsuAllowed==null||!taijutsuAllowed.isBoolean()
+                ||transportMode.asInt()==-1&&(taijutsuCost.asInt()!=0||taijutsuAllowed.asBoolean())
+                ||transportMode.asInt()>=0&&taijutsuCost.asInt()<1
+                ||taijutsuAllowed.asBoolean()&&ninja.asFloat()<taijutsuCost.asInt())
+            throw new IllegalArgumentException("ninja taijutsu authorization");
         JsonValue crown=p.get("crownUnlocked"),ability=p.get("armorAbility"),charge=p.get("armorCharge"),
                 cost=p.get("armorChargeUse"),armorAllowed=p.get("armorActionAllowed"),armorChoices=p.get("availableArmorChoices"),armorTarget=p.get("armorTargeting");
         if(crown==null||!crown.isBoolean()||ability==null||!ability.isLong()||ability.asLong()<0||ability.asLong()>3

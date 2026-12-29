@@ -988,7 +988,8 @@ public enum Talent {
 		}
 		@Override
 		public int icon() {
-			if(hero!=null && hero.heroClass==HeroClass.DM400){
+			Hero owner=CoopParty.active()==null?hero:target instanceof Hero?(Hero)target:null;
+			if(owner!=null && owner.heroClass==HeroClass.DM400){
 				return BuffIndicator.DM400MARK;
 			}else{
 				return BuffIndicator.INVERT_MARK;
@@ -997,7 +998,8 @@ public enum Talent {
 		}
 		@Override
 		public void tintIcon(Image icon) {
-			if(hero!=null && hero.heroClass==HeroClass.DM400){
+			Hero owner=CoopParty.active()==null?hero:target instanceof Hero?(Hero)target:null;
+			if(owner!=null && owner.heroClass==HeroClass.DM400){
 				super.tintIcon(icon);
 			}else{
 				icon.hardlight(0, 1, 0);
@@ -3390,7 +3392,7 @@ public enum Talent {
 		if(enemy.buff(Decoy.ShadowMark.class)!=null && hero.hasTalent(Talent.ALLHUNTING)){
 			dmg*=1+0.15f*hero.pointsInTalent(Talent.ALLHUNTING);
 		}
-		if(hero.subClass.is(HeroSubClass.AT400) && enemy.buff(InstructionTool.InstructionMark.class)!=null){
+		if(hero.subClass.is(HeroSubClass.AT400) && InstructionTool.InstructionMark.markedFor(enemy,hero)){
 			dmg *=1.3f;
 		}
 		if(hero.hasTalent(SWEET_SLEEP) && enemy instanceof Mob
@@ -3505,7 +3507,7 @@ public enum Talent {
 			dmg+=1+2*hero.pointsInTalent(AGILE_ATTACK);
 		}
 		if(hero.hasTalent(TARGET_TARGETING)){
-			if(enemy.buff(InstructionTool.InstructionMark.class)!=null){
+			if(InstructionTool.InstructionMark.markedFor(enemy,hero)){
 				dmg+=hero.pointsInTalent(TARGET_TARGETING);
 			}else if(hero.heroClass!=HeroClass.DM400 && enemy.buff(Vertigo.class)!=null){
 				dmg+=hero.pointsInTalent(TARGET_TARGETING);
@@ -3756,7 +3758,7 @@ public enum Talent {
 				}
 			}
 			if(enemy.alignment != Char.Alignment.ALLY){
-				Buff.affect(enemy, InstructionTool.InstructionMark.class).reset(turn);
+				InstructionTool.InstructionMark.markFor(hero,enemy,turn);
 			}
 
 		}else{
@@ -3768,7 +3770,7 @@ public enum Talent {
 				}
 			}
 		}
-		if(enemy.buff(InstructionTool.InstructionMark.class)!=null && hero.pointsInTalent(SPECIAL_MARK)>Random.Int(6)){
+		if(InstructionTool.InstructionMark.markedFor(enemy,hero) && hero.pointsInTalent(SPECIAL_MARK)>Random.Int(6)){
 			Buff.affect(enemy, StoneOfAggression.Aggression.class,3);
 		}
 		if(hero.hasTalent(ROCKET_FIST)){
@@ -4126,7 +4128,7 @@ public enum Talent {
 		if(hero.hasTalent(SPIDER_SENSE) && !Dungeon.level.heroFOV[enemy.pos]){
 			Buff.affect(hero,Swiftthistle.TimeBubble.class).reset1(hero.pointsInTalent(SPIDER_SENSE));
 		}
-		if(hero.subClass.is(HeroSubClass.AU400) && enemy.buff(InstructionTool.InstructionMark.class)!=null){
+		if(hero.subClass.is(HeroSubClass.AU400) && InstructionTool.InstructionMark.markedFor(enemy,hero)){
 			damage*=0.8f;
 		}
 		if(hero.hasTalent(BULWARK_GREATSHIELD) && hasBlockingWeapon(hero)){

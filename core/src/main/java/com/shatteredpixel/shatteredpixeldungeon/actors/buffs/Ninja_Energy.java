@@ -487,6 +487,60 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
         }
 
         public static class Taijutsu extends NinjaAbility {
+            public static boolean coopAvailable(Hero owner){
+                CoopParty party=CoopParty.active();
+                return owner!=null&&party!=null&&party.contains(owner)&&party.mayGroundThrow(owner)
+                        &&Transported.coopMode(owner)>=0&&Dungeon.branch==0&&owner.paralysed==0
+                        &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
+                        &&new Taijutsu().usable(owner.buff(Ninja_Energy.class));
+            }
+            private static boolean coopTarget(Hero owner,Char enemy){
+                CoopParty party=CoopParty.active();
+                return party!=null&&enemy!=null&&enemy!=owner&&enemy.isAlive()&&Actor.chars().contains(enemy)
+                        &&enemy.invisible==0&&!party.incapacitated(enemy)&&!owner.isCharmedBy(enemy)
+                        &&!enemy.rejectsAttackDelivery(owner)
+                        &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(enemy)
+                        &&CoopParty.attackTarget(owner,enemy)
+                        &&(!(owner.belongings.attackingWeapon() instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff)
+                        ||((com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff)owner.belongings.attackingWeapon()).coopMeleeAllowed(owner,enemy));
+            }
+            public static boolean coopCanUse(Hero owner,int actorId,int expectedMode){
+                if(!coopAvailable(owner)||Transported.coopMode(owner)!=expectedMode)return false;
+                Char enemy=Actor.findCharById(actorId);
+                if(!coopTarget(owner,enemy)||enemy.pos<0||enemy.pos>=Dungeon.level.length()
+                        ||owner.fieldOfView==null||!owner.fieldOfView[enemy.pos])return false;
+                if(expectedMode==Transported.WATER)
+                    return Dungeon.level.distance(owner.pos,enemy.pos)<=(owner.belongings.weapon==null?2:owner.weaponReachForAbility()+1);
+                return owner.canAttackWithAbility(enemy);
+            }
+            /** Resolve the original terrain-specific attack callback while this seat owns the actor clock. */
+            public static boolean coopUse(Hero owner,int actorId,int expectedMode){
+                if(!Actor.isCurrentActor(owner)||!coopCanUse(owner,actorId,expectedMode))return false;
+                Char enemy=Actor.findCharById(actorId);
+                owner.chooseEnemy(enemy);
+                // Solo applies the status and energy charge before the animated strike callback.
+                if(expectedMode==Transported.GRASS)Buff.affect(enemy,Roots.class,5);
+                else if(expectedMode==Transported.WATER)Buff.affect(enemy,Chill.class,5);
+                else Buff.affect(enemy,Vertigo.class,5);
+                owner.buff(Ninja_Energy.class).abilityUsed(new Taijutsu());
+                int from=owner.pos,to=enemy.pos;
+                float multiplier=expectedMode==Transported.GRASS?1.25f:expectedMode==Transported.WATER?1f:.8f;
+                owner.attack(enemy,multiplier,0,Char.INFINITE_ACCURACY);
+                int[] edges={from,to};
+                // Do not deliver the second native blow to a downed teammate or
+                // to a creature converted to an ally by the first weapon proc.
+                if(expectedMode==Transported.NORMAL&&owner.isAlive()&&!CoopParty.active().incapacitated(owner)&&coopTarget(owner,enemy)){
+                    int secondFrom=owner.pos,secondTo=enemy.pos;
+                    owner.attack(enemy,.8f,0,Char.INFINITE_ACCURACY);
+                    edges=new int[]{from,to,secondFrom,secondTo};
+                }
+                CoopParty.active().recordWandTrace(owner,edges,expectedMode==Transported.GRASS?0xFF74C46B:
+                        expectedMode==Transported.WATER?0xFF69C6EA:0xFFF2DEBD);
+                Invisibility.dispelForActor(owner);
+                owner.spend(Actor.TICK);
+                return true;
+            }
+
             @Override
             public String targetingPrompt() {
                 return Messages.get(MeleeWeapon.class, "prompt");
