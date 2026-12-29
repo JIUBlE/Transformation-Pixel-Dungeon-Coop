@@ -89,4 +89,90 @@ public final class CoopHuntressNetworkSmoke {
             check(!authority.isAlive(),"authority stopped");
         }
     }
+    /** Actual dual TCP for the equipped Nature's Power diagnostic. */
+    public static final class NaturesPowerNetworkSmoke {
+        private static boolean active(Remote r){
+            for(JsonValue row:r.f().get("selfBuffDetails"))
+                if(row.getInt("icon")==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.NATURE_POWER)return true;
+            return false;
+        }
+        private static JsonValue commit(Remote a,Remote b,int seat,Kind kind,int target,int value)throws Exception{
+            reachTurn(a,b,seat);
+            Remote owner=seat==0?a:b,peer=seat==0?b:a;
+            int id=player(owner.f(),seat).getInt("id");
+            long rev=owner.f().getLong("revision"),seq=owner.client.submit(kind,target,value);
+            await(()->FractionalClockNetworkSmoke.receipt(owner,id,kind,rev)!=null
+                    &&FractionalClockNetworkSmoke.receipt(peer,id,kind,rev)!=null,a,b);
+            JsonValue f=FractionalClockNetworkSmoke.receipt(owner,id,kind,rev);
+            JsonValue g=FractionalClockNetworkSmoke.receipt(peer,id,kind,rev);
+            FractionalClockNetworkSmoke.checkViews(f,g);
+            JsonValue x=f.get("event"),y=g.get("event");
+            check(x.getLong("actionId")==y.getLong("actionId")&&x.getLong("inputSequence")==seq
+                    &&y.getLong("inputSequence")==-1,"same real action, private sequence");
+            if(kind==Kind.SHOOT_BOW)check(x.getInt("targetCell")==value&&y.getInt("targetCell")==value
+                    &&x.get("castTrace").size>=2,"real shared empowered bow trace");
+            else check(x.getInt("targetId")==-1&&x.getInt("targetCell")==-1,"self activation carries no object/cell");
+            await(()->stable(a,b),a,b);
+            return f;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch boot=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicInteger cell=new java.util.concurrent.atomic.AtomicInteger();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-nature-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
+                        cell.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.NaturesPowerSmoke.fixture(r,seat,true));
+                        boot.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();boot.countDown();}
+            },"nature-authority");
+            authority.start();
+            check(boot.await(60,java.util.concurrent.TimeUnit.SECONDS),"native room generation");
+            if(failure.get()!=null)throw new AssertionError("fixture failed",failure.get());
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote owner=seat==0?a:b,peer=seat==0?b:a;
+                reachTurn(a,b,1-seat);
+                long wrong=peer.client.submit(Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
+                await(()->peer.rejected(wrong),a,b);
+                reachTurn(a,b,seat);
+                check(owner.f().getInt("armorAbility")==2&&owner.f().getBoolean("armorActionAllowed")
+                        &&!owner.f().getBoolean("armorTargeting")&&peer.f().getInt("armorAbility")==0
+                        &&peer.f().get("availableArmorChoices").size==0,
+                        "actual diagnostic owner, non-targeted self ability, closed peer choice");
+                float charge=owner.f().getFloat("armorCharge"),cost=owner.f().getFloat("armorChargeUse");
+                float now=player(owner.f(),seat).getFloat("nextTime"),other=player(owner.f(),1-seat).getFloat("nextTime");
+                JsonValue activated=commit(a,b,seat,Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
+                check(Math.abs(activated.getFloat("armorCharge")-(charge-cost))<.001f
+                        &&Math.abs(player(activated,seat).getFloat("nextTime")-now-1f)<.001f
+                        &&player(activated,1-seat).getFloat("nextTime")==other,"real self charge and one-turn clock");
+                check(active(owner)&&!active(peer),"private original owner buff");
+                reachTurn(a,b,seat);
+                int ha=bow(owner.f()).getInt("handle"),hb=bow(peer.f()).getInt("handle");
+                long forged=owner.client.submit(Kind.SHOOT_BOW,hb,cell.get());
+                await(()->owner.rejected(forged),a,b);
+                check(bow(owner.f()).getInt("quantity")==1&&bow(peer.f()).getInt("quantity")==1,"foreign bow denied");
+                reachTurn(a,b,seat);
+                now=player(owner.f(),seat).getFloat("nextTime");other=player(owner.f(),1-seat).getFloat("nextTime");
+                JsonValue got=commit(a,b,seat,Kind.SHOOT_BOW,ha,cell.get());
+                check(Math.abs(player(got,seat).getFloat("nextTime")-now-(1f/(1f+10f/24f)))<.001f
+                        &&player(got,1-seat).getFloat("nextTime")==other,"native fractional bow recovery, peer unchanged");
+                check(active(owner)&&!active(peer)&&bow(owner.f()).getInt("quantity")==1,"original bow still physical and owner buff");
+                charge=owner.f().getFloat("armorCharge");
+                owner.close();await(()->peer.f().getBoolean("paused"),peer);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(peer,back),peer,back);
+                    check(active(back)&&!active(peer)&&bow(back.f()).getInt("quantity")==1
+                            &&Math.abs(back.f().getFloat("armorCharge")-charge)<.001f,
+                            "reconnect keeps actual empowered timer and private charge");
+                }
+                System.out.println("PASS actual dual TCP Nature's Power owner, fractional bow, rejection, reconnect seat="+seat);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
 }

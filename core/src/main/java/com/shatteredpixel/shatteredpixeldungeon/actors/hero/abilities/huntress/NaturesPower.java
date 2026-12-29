@@ -52,19 +52,30 @@ public class NaturesPower extends ArmorAbility {
 		baseChargeUse = 35f;
 	}
 
+    /** The original self ability, synchronized for the due authenticated owner. */
+    public boolean useForCoop(ClassArmor armor,Hero hero){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!Actor.isCurrentActor(hero)||hero.sprite!=null||hero.armorAbility!=this
+                ||hero.belongings.armor!=armor||!party.canActivateArmorAbility(hero))return false;
+        activate(armor,hero,null);
+        return true;
+    }
+
 	@Override
 	protected void activate(ClassArmor armor, Hero hero, Integer target) {
 
 		Buff.prolong(hero, naturesPowerTracker.class, naturesPowerTracker.DURATION);
 		hero.buff(naturesPowerTracker.class).extensionsLeft = 2;
-		hero.sprite.operate(hero.pos);
-		Sample.INSTANCE.play(Assets.Sounds.CHARGEUP);
-		hero.sprite.emitter().burst(LeafParticle.GENERAL, 10);
+        if(hero.sprite!=null){
+            hero.sprite.operate(hero.pos);
+            Sample.INSTANCE.play(Assets.Sounds.CHARGEUP);
+            hero.sprite.emitter().burst(LeafParticle.GENERAL,10);
+        }
 
 		armor.charge -= chargeUse(hero);
 		Talent.onArmorAbility(hero, chargeUse(hero));
 		armor.updateQuickslot();
-		Invisibility.dispel();
+		Invisibility.dispel(hero);
 		hero.spendAndNext(Actor.TICK);
 
 	}
@@ -95,6 +106,20 @@ public class NaturesPower extends ArmorAbility {
 				extensionsLeft--;
 			}
 		}
+
+
+        @Override
+        public void storeInBundle(com.watabou.utils.Bundle bundle){
+            super.storeInBundle(bundle);
+            if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null)
+                bundle.put("extensions_left",extensionsLeft);
+        }
+
+        @Override
+        public void restoreFromBundle(com.watabou.utils.Bundle bundle){
+            super.restoreFromBundle(bundle);
+            extensionsLeft=bundle.contains("extensions_left")?Math.max(0,Math.min(2,bundle.getInt("extensions_left"))):2;
+        }
 
 		@Override
 		public int icon() {

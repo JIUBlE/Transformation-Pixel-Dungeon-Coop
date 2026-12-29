@@ -2912,7 +2912,7 @@ tasks.register('runCoopCrownSmoke') {
 /** Isolated two-seat native repair diagnostic; never changes DM400 admission. */
 tasks.register('runCoopDamageGearSmoke') {
     group = 'verification'
-    dependsOn testClasses
+    dependsOn testClasses, configurations.testRuntimeClasspath
     doLast {
         ['0','1'].each { slot ->
             ['actors.CoopDamageGearSmoke','services.coop.CoopDamageGearNetworkSmoke'].each { smoke ->
@@ -2956,3 +2956,102 @@ tasks.register('runCoopBattlemageAttributionSmoke') {
         }
     }
 }
+
+/** Isolated native Ninja SmokeScreen/StenchGas diagnostics, with production gate closed. */
+tasks.register('runCoopNinjaCloudSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { slot ->
+            ['gas','gas-empty','clouds','clouds-ff','unsupported'].each { scenario ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$CoopNinjaThrowSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, (scenario.startsWith('clouds')?'0':'2'), scenario, 'knife'
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$CoopNinjaCloudNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopNinjaCloudSmoke') }
+
+/** Isolated real Nature's Power diagnostic. Unreviewed crown choice stays closed. */
+tasks.register('runCoopNaturesPowerSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room = java.nio.file.Files.createTempDirectory('tpd-nature-room-').toFile()
+            try {
+                ['base','write','read'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke$NaturesPowerSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat, phase, room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHuntressNetworkSmoke$NaturesPowerNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            } finally { delete room }
+        }
+    }
+}
+
+/** Two authenticated seats, actual native untargeted DM400 gas actor and crown talent integration. */
+tasks.register('runCoopDM400GasSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { slot ->
+            ['actors.CoopDamageGearSmoke$GasCrownSmoke','services.coop.CoopDamageGearNetworkSmoke$GasCrownNetworkSmoke'].each { smoke ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                    workingDir = rootProject.projectDir
+                    args slot
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        }
+    }
+}
+
+/** Diagnostic-only actual DM400 gate must be temporarily enabled in the
+ * disposable CI checkout to run this native room write/read verification. */
+tasks.register('runCoopDM400GasPersistenceSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { slot ->
+            def room=java.nio.file.Files.createTempDirectory('tpd-dm400-gas-restart-').toFile()
+            try {
+                ['write','read'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopDamageGearSmoke$GasCrownSmoke'
+                        workingDir = rootProject.projectDir
+                        args slot, phase, room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            } finally { delete room }
+        }
+    }
+}
+tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopDM400GasSmoke') }

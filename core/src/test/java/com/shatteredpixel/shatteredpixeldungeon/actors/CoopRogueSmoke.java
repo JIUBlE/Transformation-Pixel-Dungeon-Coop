@@ -3,6 +3,9 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 import com.badlogic.gdx.utils.JsonReader;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SmokeScreen;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StenchGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AuxiliaryDrone;
@@ -1231,6 +1234,7 @@ public final class CoopRogueSmoke {
                     com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno.class,
                     com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas.class,
                     com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Regrowth.class,
+                    SmokeScreen.class,StenchGas.class,
                     com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud.class,TOXIC};
         }
         public static Item projectile(Hero owner,String source){
@@ -1413,6 +1417,78 @@ public final class CoopRogueSmoke {
                         &&gasOwner(blob,c)==h,"exact original gas "+type.getSimpleName()+" amount and owner");
             }
         }
+        /** Diagnostic original source cells, fixed at a real input boundary. */
+        public static int seedNewClouds(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            terrain(h,2);CoopConsumableSmoke.waitDue(r,h);
+            int cell=h.pos+1;
+            SmokeScreen smoke=SmokeScreen.seedFromCast(cell,8,peer);
+            StenchGas stench=StenchGas.seedFromCast(cell,8,peer);
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(smoke);
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(stench);
+            // Do not let fixture clouds diffuse before the native capture input.
+            Actor.rebaseCoopActor(smoke,1f);Actor.rebaseCoopActor(stench,1f);
+            r.party.refreshVision();
+            check(smoke.provenOwnerAt(cell)==peer&&stench.provenOwnerAt(cell)==peer,
+                    "initial true source attribution before conversion");
+            return cell;
+        }
+        static void cloudPair(CoopGeneratedRun r,int seat,String source,int c,boolean friendly)throws Exception{
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int where=seedNewClouds(r,seat);
+            check(r.driver.journal().snapshot(seat).ninjaGasCaptureAllowed,"two reviewed native cloud types");
+            act(r,h,Kind.NINJA_TRANSPORT,-1,2,true);
+            Ninja_Energy.Gas_Storage storage=h.buff(STORAGE);
+            check(storage!=null&&storage.blobs.size()==2&&storage.blobs.containsKey(SmokeScreen.class)
+                    &&storage.blobs.containsKey(StenchGas.class)&&peer.buff(STORAGE)==null
+                    &&Blob.volumeAt(where,SmokeScreen.class)==0&&Blob.volumeAt(where,StenchGas.class)==0,
+                    "exact native cloud types captured once by actual owner");
+            Bundle stored=new Bundle();storage.storeInBundle(stored);
+            Ninja_Energy.Gas_Storage restored=new Ninja_Energy.Gas_Storage();restored.restoreFromBundle(stored);
+            check(restored.blobs.size()==2&&restored.blobs.containsKey(SmokeScreen.class)
+                    &&restored.blobs.containsKey(StenchGas.class),"native storage bundle retains exact types");
+            terrain(h,0);r.party.refreshVision();
+            if(friendly)CoopWandAreaSmoke.allowFriendlyFire(r);
+            prepare(r,seat,0,3);
+            Rat target=CoopWandAreaSmoke.rat(r,c,1000,1000);Actor.rebaseCoopActor(target,180f);
+            Rat witness=CoopWandAreaSmoke.rat(r,c+2,1000,1000);Actor.rebaseCoopActor(witness,180f);
+            witness.viewDistance=8;
+            boolean[] sight=new boolean[r.floor.length()];r.floor.updateFieldOfView(witness,sight);
+            check(sight[h.pos],"clear native enemy sight before smoke release");
+            CoopConsumableSmoke.waitDue(r,h);Buff.affect(h,LuckyCoin.LuckyStrikeTracker.class,10);
+            int hp=target.HP;
+            shoot(r,h,source,c,true);
+            SmokeScreen smoke=(SmokeScreen)r.floor.blobs.get(SmokeScreen.class);
+            StenchGas stench=(StenchGas)r.floor.blobs.get(StenchGas.class);
+            check(target.HP<hp&&h.buff(PENDING)==null&&h.buff(STORAGE)==null&&peer.buff(STORAGE)==null
+                    &&Blob.volumeAt(c,SmokeScreen.class)==30&&Blob.volumeAt(c,StenchGas.class)==30
+                    &&smoke.provenOwnerAt(c)==h&&stench.provenOwnerAt(c)==h,
+                    "original occupied hit emits 30 of each cloud with releasing owner's source");
+            r.floor.updateFieldOfView(witness,sight);
+            check(!sight[h.pos]&&h.fieldOfView[witness.pos],"native smoke obstructs enemy sight, not allied hero sight");
+            Bundle sb=new Bundle(),tb=new Bundle();smoke.storeInBundle(sb);stench.storeInBundle(tb);
+            SmokeScreen smokeCopy=new SmokeScreen();smokeCopy.restoreFromBundle(sb);
+            StenchGas stenchCopy=new StenchGas();stenchCopy.restoreFromBundle(tb);
+            check(smokeCopy.provenOwnerAt(c)==h&&stenchCopy.provenOwnerAt(c)==h
+                    &&smokeCopy.cur[c]==30&&stenchCopy.cur[c]==30,"cloud bundles retain actual density and owner");
+            boolean reached=false,enemyParalyzed=false,peerParalyzed=false;
+            for(int i=0;i<1000&&stench.volume>0;i++){
+                boolean gasDue=r.driver.due()==stench;
+                boolean peerExposed=stench.provenOwnerAt(peer.pos)==h;
+                CoopWandAreaSmoke.next(r);
+                enemyParalyzed|=target.buff(Paralysis.class)!=null;
+                peerParalyzed|=peer.buff(Paralysis.class)!=null;
+                reached|=gasDue&&peerExposed;
+                if(reached&&enemyParalyzed&&(!friendly||peerParalyzed))break;
+            }
+            check(reached&&enemyParalyzed&&peerParalyzed==friendly,
+                    "actual native Stench paralysis on enemy and peer only with mutual consent");
+            // A mixture is environmental, not falsely attributed to either seat.
+            int mixed=c+2*r.floor.width();
+            SmokeScreen.seedFromCast(mixed,8,h);SmokeScreen.seedFromCast(mixed,8,peer);
+            check(smoke.provenOwnerAt(mixed)==null,"mixed smoke cannot claim a false source");
+            if(friendly)CoopWandAreaSmoke.disableFriendlyFire(r,peer);
+        }
         static void gasFriendly(CoopGeneratedRun r,int seat,String source,int c){
             Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];collectGas(r,seat,0,false);
             p.HP=p.HT=1000;
@@ -1495,6 +1571,7 @@ public final class CoopRogueSmoke {
                 else if(stage.equals("unsupported"))unsupported(r,seat);
                 else if(stage.equals("friendly"))friendly(r,seat,source,c);
                 else if(stage.equals("gas-friendly"))gasFriendly(r,seat,source,c);
+                else if(stage.equals("clouds")||stage.equals("clouds-ff"))cloudPair(r,seat,source,c,stage.equals("clouds-ff"));
                 else{
                     if(stage.equals("write"))collectGas(r,seat,mode,false);
                     prepare(r,seat,mode,rank);

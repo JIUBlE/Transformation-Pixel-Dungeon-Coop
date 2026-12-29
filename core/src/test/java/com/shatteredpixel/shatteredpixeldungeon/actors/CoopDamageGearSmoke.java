@@ -1,6 +1,19 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
 import com.badlogic.gdx.utils.JsonReader;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.dm400.Discharge_Gas;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.dm400.Discharge_Gas.DM400Gas;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll;
+import com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -82,6 +95,216 @@ public final class CoopDamageGearSmoke {
             check(unlimited.durabilityPerUse()==0f,"native infinite uses, zero durability cost");
             fix(r,h,peer,unlimited,50); // cap, not an artificial divide-by-zero gate
             System.out.println("PASS native DamageGear repair, owner, original time and physical stack, seat="+seat);
+        }
+    }
+
+    /** True DM400 Gas crown selection, original rays, delayed cloud actor and per-owner state. */
+    public static final class GasCrownSmoke {
+        public static final class Fixture {
+            public int center, first, second, hidden, invisible, drone, baseDamage;
+        }
+        private static Gnoll enemy(CoopGeneratedRun r,int cell) {
+            Gnoll g=new Gnoll();g.pos=cell;g.HP=g.HT=100;g.state=g.PASSIVE;
+            GameScene.add(g,90f);
+            return g;
+        }
+        public static Fixture fixture(CoopGeneratedRun r,int seat,boolean actual) {
+            if(actual){
+                CoopTransitionSmoke.clearThreats(r);
+                for(Hero h:r.party.heroes())
+                    check(h.heroClass==HeroClass.DM400&&h.belongings.artifact instanceof InstructionTool,
+                            "real native DM400 class and artifact in diagnostic restore branch");
+            }else CoopRogueSmoke.QuickToolSmoke.fixture(r,seat);
+            for(Hero h:r.party.heroes())h.upLevel(30-h.lvl);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-3);CoopFirstShopSmoke.moveFixture(r,p,c-2);
+            int depth=Dungeon.depth;Dungeon.depth=20;
+            check(r.party.ledger().registerBoss(20,0,62145),"native boss receipt for one physical crown fixture");
+            r.floor.drop(new KingsCrown(),h.pos);
+            int crown=-1;
+            for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(seat).visibleHeaps)
+                if(heap.cell==h.pos)crown=heap.itemHandle;
+            act(r,h,Kind.PICKUP_ITEM,crown,0,true);Dungeon.depth=depth;
+            check(r.party.crownUnlocked(),"actual crown pickup");
+            h.viewDistance=2;p.viewDistance=8;
+            Fixture f=new Fixture();f.center=c;f.baseDamage=1+Dungeon.scalingDepth()/5;f.first=c-1;f.second=c-3+2*w;f.hidden=c+3;f.invisible=c-3-w;f.drone=c-3+w;
+            enemy(r,f.first);enemy(r,f.second);enemy(r,f.hidden);
+            Gnoll unseen=enemy(r,f.invisible);Buff.affect(unseen,Invisibility.class,80f);
+            InstructionTool.Drone drone=new InstructionTool.Drone();
+            drone.initializeCoopOwner(p);drone.pos=f.drone;drone.followHero();GameScene.add(drone,90f);
+            Buff.affect(h,Weakness.class,70f);Buff.affect(p,Weakness.class,70f);
+            Buff.affect(h,Invisibility.class,70f);Buff.affect(p,Invisibility.class,70f);
+            r.party.refreshVision();
+            check(h.fieldOfView[f.first]&&h.fieldOfView[f.second]&&!h.fieldOfView[f.hidden]&&p.fieldOfView[f.hidden],
+                    "own and peer-only native FOV are genuinely distinct");
+            check(h.fieldOfView[f.invisible]&&unseen.invisible>0,"invisible native enemy in personal geometric FOV");
+            return f;
+        }
+        private static void rank(CoopGeneratedRun r,Hero h,Talent talent,int points){
+            for(int n=0;n<points;n++){
+                act(r,h,Kind.UPGRADE_TALENT,talent.ordinal()+1,n,true);
+                check(h.pointsInTalent(talent)==n+1,"actual crown talent rank");
+            }
+        }
+        private static void choose(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,2,0,true);
+            check(h.armorAbility instanceof Discharge_Gas&&h.belongings.armor instanceof ClassArmor
+                    &&r.party.armorAbilityIndex(h)==2&&!r.party.armorTargeting(h)
+                    &&p.armorAbility==null,"actual untargeted native crown choice");
+            check(!r.party.canUpgradeCoopTalent(p,Talent.DEADLY_GAS.ordinal()+1,0),"cannot upgrade unchosen peer gas talent");
+            rank(r,h,Talent.OVER_TIME,2);rank(r,h,Talent.DEADLY_GAS,3);
+            rank(r,h,Talent.DISCHARGE_HAPPY,2);rank(r,h,Talent.HEROIC_ENERGY,1);
+        }
+        private static DM400Gas gas(CoopGeneratedRun r){return (DM400Gas)r.floor.blobs.get(DM400Gas.class);}
+        private static void tick(CoopGeneratedRun r,DM400Gas gas){
+            for(int i=0;i<2000;i++){
+                Actor due=r.driver.due();
+                if(due==gas){CoopTransitionSmoke.advance(r);return;}
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                    CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                CoopTransitionSmoke.advance(r);
+            }
+            throw new AssertionError("native scheduled gas actor never due");
+        }
+        private static boolean hazard(CoopWorldJournal.Frame frame,int cell){
+            int[] hz=frame.hazards();
+            for(int i=0;i<hz.length;i+=2)if(hz[i]==cell&&(hz[i+1]&4)!=0)return true;
+            return false;
+        }
+        private static void launch(CoopGeneratedRun r,int seat,Fixture f){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            act(r,p,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,false);
+            if(seat==1){
+                for(int slot=0;slot<2;slot++)
+                    check(r.party.inputs().submit(slot,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1,0),
+                            "two actual friendly-fire consents");
+                check(r.party.friendlyFire(),"native gas immunity also exercised with friendly fire enabled");
+            }
+            CoopFirstShopSmoke.untilDue(r,h);
+            ClassArmor armor=(ClassArmor)h.belongings.armor;armor.charge=100f;
+            float start=time(h),other=time(p),cost=h.armorAbility.chargeUse(h);long n=h.actionSpendCount();
+            check(h.buff(Weakness.class)!=null&&p.buff(Weakness.class)!=null&&h.invisible>0&&p.invisible>0,
+                    "actual personal negative and concealment effects before cast");
+            act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            DM400Gas gas=gas(r);
+            int end=5+(int)(50f*(1+1.15f*2));
+            check(gas!=null&&gas.cur[h.pos]==10&&gas.cur[p.pos]==5&&gas.cur[f.drone]==5
+                    &&gas.cur[f.first]==end&&gas.cur[f.second]==end&&gas.cur[f.hidden]==0&&gas.cur[f.invisible]==0
+                    &&gas.volume==20+2*end&&gas.provenOwnerAt(f.first)==h&&gas.provenOwnerAt(f.second)==h,
+                    "original STOP_TARGET rays, exact volume, endpoint and owner-only target eligibility");
+            near(cost,35f*.88f,"actual heroic energy discount");
+            near(armor.charge,100f-cost,"private native class armor charge");near(time(h)-start,1f,"native one turn");
+            near(time(p),other,"peer actor clock untouched");
+            check(h.actionSpendCount()==n+1&&h.buff(Weakness.class)==null&&h.invisible==0
+                    &&p.buff(Weakness.class)!=null&&p.invisible>0&&p.buff(Haste.class)==null&&h.buff(Haste.class)!=null,
+                    "original private purge, concealment and haste");
+            near(h.buff(Haste.class).cooldown(),4f,"rank-two native haste duration");
+            for(int slot=0;slot<2;slot++){
+                CoopWorldJournal.Frame view=r.driver.journal().snapshot(slot);
+                check(view.event.kind==Kind.ACTIVATE_ARMOR_ABILITY&&view.event.targetId==-1&&view.event.targetCell==-1
+                        &&hazard(view,f.first)&&!hazard(view,f.hidden),"native cast and no peer-only gas projection");
+                int[] edges=view.event.castTrace();
+                check(edges.length>0,"native gas visual receipt");
+                for(int cell:edges)check(r.party.heroes()[slot].fieldOfView[cell]&&cell!=f.hidden&&cell!=f.invisible,
+                        "cosmetic gas trace clips to actual viewer and eligible rays");
+                CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(view,true,-1)),slot);
+            }
+        }
+        private static void damage(CoopGeneratedRun r,int seat,Fixture f){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Char first=Actor.findChar(f.first),second=Actor.findChar(f.second),drone=Actor.findChar(f.drone);
+            check(first instanceof Gnoll&&second instanceof Gnoll&&drone instanceof InstructionTool.Drone,"native targets and drone on actual rays");
+            int ownHP=h.HP,peerHP=p.HP,droneHP=drone.HP,firstHP=first.HP,secondHP=second.HP;
+            long before=r.party.combatStats().run(seat).dealt,peerBefore=r.party.combatStats().run(1-seat).dealt;
+            int damage=1+Dungeon.scalingDepth()/5+3;
+            tick(r,gas(r));
+            check(first.HP==firstHP-damage&&second.HP==secondHP-damage
+                    &&r.party.combatStats().run(seat).dealt-before==2*damage&&r.party.combatStats().run(1-seat).dealt==peerBefore,
+                    "two native delayed physical hits and actual owning output");
+            check(h.HP==ownHP&&p.HP==peerHP&&drone.HP==droneHP,"native hero and owned drone intrinsic immunity");
+        }
+        private static void mixed(CoopGeneratedRun r,int seat,Fixture f){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            act(r,p,Kind.CHOOSE_ARMOR_ABILITY,2,0,true);
+            rank(r,p,Talent.DEADLY_GAS,1);
+            DM400Gas gas=gas(r);gas.fullyClear();
+            // Explicit controlled real native cloud seeds, used only to isolate
+            // the independent/mixed-source damage rule at a scheduler boundary.
+            GameScene.add(DM400Gas.seedFromDM400Cast(f.first,250,h));
+            GameScene.add(DM400Gas.seedFromDM400Cast(f.first,250,p));
+            GameScene.add(DM400Gas.seedFromDM400Cast(f.second,500,p));
+            check(gas.provenOwnerAt(f.first)==null&&gas.provenOwnerAt(f.second)==p,"mixed versus separate native cell ownership");
+            Char first=Actor.findChar(f.first),second=Actor.findChar(f.second);
+            int firstHP=first.HP,secondHP=second.HP,base=1+Dungeon.scalingDepth()/5;
+            long oldH=r.party.combatStats().run(seat).dealt,oldP=r.party.combatStats().run(1-seat).dealt;
+            tick(r,gas);
+            check(first.HP==firstHP-base&&second.HP==secondHP-base-1
+                    &&r.party.combatStats().run(seat).dealt==oldH&&r.party.combatStats().run(1-seat).dealt-oldP==base+1,
+                    "mixed cell ordinary base damage, separate peer native rank and no false credit");
+            Bundle b=new Bundle();gas.storeInBundle(b);
+            DM400Gas restored=new DM400Gas();restored.restoreFromBundle(b);
+            check(java.util.Arrays.equals(gas.cur,restored.cur)&&restored.provenOwnerAt(f.second)==p
+                    &&restored.provenOwnerAt(f.first)==null,"native per-cell bundle stores mixed ownership and volumes");
+        }
+        private static void empty(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            gas(r).fullyClear();CoopTransitionSmoke.clearThreats(r);
+            CoopFirstShopSmoke.untilDue(r,h);
+            ClassArmor armor=(ClassArmor)h.belongings.armor;armor.charge=100;
+            Buff.affect(h,Weakness.class,10f);Buff.affect(p,Weakness.class,10f);
+            float q=time(h),peerTime=time(p),cost=h.armorAbility.chargeUse(h);
+            act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            check(gas(r).volume==0&&h.buff(Weakness.class)==null&&p.buff(Weakness.class)!=null
+                    &&h.buff(Haste.class)!=null,"original empty-room activation still provides own treatment");
+            near(time(h)-q,1f,"empty activation original turn");near(time(p),peerTime,"empty activation peer untouched");
+            near(armor.charge,100f-cost,"empty original charge");
+        }
+        private static Bundle proof(CoopGeneratedRun r,int seat,Fixture f){
+            Hero h=r.party.heroes()[seat];DM400Gas gas=gas(r);
+            Bundle b=r.checkpoint();Bundle proof=new Bundle();
+            proof.put("first",f.first);proof.put("second",f.second);proof.put("hidden",f.hidden);
+            proof.put("invisible",f.invisible);proof.put("drone",f.drone);proof.put("center",f.center);
+            proof.put("cloudId",gas.id());proof.put("volume",gas.volume);proof.put("cur",gas.cur);
+            proof.put("cloudClock",gas.cooldown());proof.put("hasteId",h.buff(Haste.class).id());
+            proof.put("hasteClock",h.buff(Haste.class).cooldown());proof.put("charge",((ClassArmor)h.belongings.armor).charge);
+            b.put("gasCrownProof",proof);return b;
+        }
+        private static void read(CoopGeneratedRun r,int seat,Bundle proof){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];DM400Gas gas=gas(r);
+            Fixture f=new Fixture();f.first=proof.getInt("first");f.second=proof.getInt("second");
+            f.hidden=proof.getInt("hidden");f.invisible=proof.getInt("invisible");f.drone=proof.getInt("drone");f.center=proof.getInt("center");
+            check(h.heroClass==HeroClass.DM400&&h.armorAbility instanceof Discharge_Gas&&h.pointsInTalent(Talent.DEADLY_GAS)==3
+                    &&gas.id()==proof.getInt("cloudId")&&gas.volume==proof.getInt("volume")
+                    &&java.util.Arrays.equals(gas.cur,proof.getIntArray("cur"))&&gas.provenOwnerAt(f.first)==h
+                    &&gas.provenOwnerAt(f.second)==h&&h.buff(Haste.class).id()==proof.getInt("hasteId")
+                    &&h.buff(Weakness.class)==null&&p.buff(Weakness.class)!=null,
+                    "fresh JVM native class ability, per-cell provenance and private purge/haste state");
+            near(gas.cooldown(),proof.getFloat("cloudClock"),"fresh gas actor clock");
+            near(h.buff(Haste.class).cooldown(),proof.getFloat("hasteClock"),"fresh haste actor clock");
+            near(((ClassArmor)h.belongings.armor).charge,proof.getFloat("charge"),"fresh own class armor charge");
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+            r.party.refreshVision();damage(r,seat,f);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String phase=args.length>1?args[1]:"live";
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-gas-crown-"),"0.3.2fix1",1006);
+            if("read".equals(phase)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    Bundle root=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){read(r,seat,root.getBundle("gasCrownProof"));}
+                }
+            }else{
+                boolean actual="write".equals(phase);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual?HeroClass.DM400:HeroClass.WARRIOR,actual?HeroClass.DM400:HeroClass.MAGE)){
+                    Fixture f=fixture(r,seat,actual);choose(r,seat);launch(r,seat,f);
+                    if(actual){try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(proof(r,seat,f));}}
+                    else{damage(r,seat,f);mixed(r,seat,f);empty(r,seat);}
+                }
+            }
+            System.out.println("PASS actual DM400 Discharge_Gas "+phase+" seat="+seat);
         }
     }
 }

@@ -680,6 +680,8 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
                         ||type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno.class
                         ||type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas.class
                         ||type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Regrowth.class
+                        ||type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SmokeScreen.class
+                        ||type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StenchGas.class
                         ||type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud.class
                         ||type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.class;
             }
@@ -754,6 +756,10 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
                         seeded=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas.seedFromCast(cell,amount,owner);
                     else if(type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Regrowth.class)
                         seeded=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Regrowth.seedFromCast(cell,amount,owner);
+                    else if(type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SmokeScreen.class)
+                        seeded=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SmokeScreen.seedFromCast(cell,amount,owner);
+                    else if(type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StenchGas.class)
+                        seeded=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StenchGas.seedFromCast(cell,amount,owner);
                     else if(type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud.class)
                         seeded=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud.seedFromCast(cell,amount,owner);
                     else if(type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.class)

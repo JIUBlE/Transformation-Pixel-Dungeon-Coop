@@ -1,0 +1,71 @@
+name: v80 remote integration diagnostics (not release)
+on:
+  push:
+    branches:
+      - coop/v80-remote-integration-ci
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  combined-native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Statement of scope
+        run: echo "Integrated candidate only; no class gate bypass, production connection or deployment."
+      - name: Privacy scan
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Actual Java compilation, entire core JUnit suite and focused dual actor / socket checks
+        run: >
+          bash ./gradlew :core:verifyMessageEncoding :core:test
+          :core:runCoopDamageGearSmoke :core:runCoopDM400GasSmoke
+          :core:runCoopNinjaCloudSmoke :core:runCoopNaturesPowerSmoke
+          :core:runCoopBattlemageAttributionSmoke
+          --configure-on-demand --no-problems-report --console=plain --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integrated-core-unit-results-${{ github.sha }}
+          path: core/build/test-results/test/
+          if-no-files-found: warn
+          retention-days: 14
+
+  dm400-diagnostic-persistence:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy scan
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Controlled fresh-process native room test only (disposable class gate, no artifacts)
+        shell: bash
+        run: |
+          set -euo pipefail
+          path=core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopGeneratedRun.java
+          trap 'git restore -- "$path"' EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopGeneratedRun.java")
+          s=p.read_text(encoding="utf-8")
+          old="|| type==HeroClass.PRINCESS;"
+          assert s.count(old)==1
+          p.write_text(s.replace(old,"|| type==HeroClass.PRINCESS || type==HeroClass.DM400;"),encoding="utf-8")
+          PY
+          bash ./gradlew :core:runCoopDM400GasPersistenceSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+          git restore -- "$path"
+          git diff --exit-code

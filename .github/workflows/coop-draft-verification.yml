@@ -6,6 +6,7 @@ on:
       - coop/ci-economy
       - coop/ci-release-candidate
       - coop/development
+      - coop/v80-remote-integration-ci
   workflow_dispatch:
 
 permissions:

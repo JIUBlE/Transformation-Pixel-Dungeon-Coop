@@ -1,0 +1,24 @@
+name: Isolated native Ninja cloud diagnostic (not release)
+on:
+  push:
+    branches:
+      - coop/v80-ninja-cloud-ci
+
+permissions:
+  contents: read
+jobs:
+  cloud-smoke:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy check
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Compile, encoding, and two-seat native cloud / TCP diagnostics
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopNinjaCloudSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
