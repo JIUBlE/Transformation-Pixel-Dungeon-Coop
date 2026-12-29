@@ -239,8 +239,9 @@ public final class CoopWandFireNetworkSmoke {
     /** Actual two clients launch the ordinary frost throw; all secondary
      * hazards and private inventory changes come from the native cold actor. */
     public static final class FrozenBottleNetworkSmoke {
-        private static JsonValue item(Remote r,String name){
-            for(JsonValue i:r.f().get("inventory"))if(name.equals(i.getString("knownType","")))return i;
+        private static JsonValue item(Remote r,String name){return item(r.f(),name);}
+        private static JsonValue item(JsonValue frame,String name){
+            for(JsonValue i:frame.get("inventory"))if(name.equals(i.getString("knownType","")))return i;
             return null;
         }
         private static boolean mobFrost(JsonValue f){
@@ -248,7 +249,27 @@ public final class CoopWandFireNetworkSmoke {
                 for(JsonValue b:entity.get("buffs"))if(b.asString().equals("Frost"))return true;
             return false;
         }
+        private static int thiefCell(JsonValue frame){
+            for(JsonValue e:frame.get("entities"))if(e.getString("type").equals("Thief"))return e.getInt("cell");
+            return -1;
+        }
         private static boolean hazard(Remote r,int cell,int bit){return OwnedPotionCloudNetworkSmoke.hazard(r.f(),cell,bit);}
+        private static boolean thiefCloud(JsonValue frame){
+            int at=thiefCell(frame);
+            return at>=0&&mobFrost(frame)&&OwnedPotionCloudNetworkSmoke.hazard(frame,at,8);
+        }
+        private static boolean bothSawThief(Remote owner,Remote peer,int seat){
+            for(JsonValue frame:owner.packets){
+                if(!"frame".equals(frame.getString("type"))||!thiefCloud(frame))continue;
+                JsonValue other=atRevision(peer,frame.getLong("revision"));
+                if(other!=null&&thiefCloud(other)&&thiefCell(frame)==thiefCell(other)
+                        &&!frame.getBoolean("friendlyFire")&&!other.getBoolean("friendlyFire")
+                        &&item(other,"PotionOfLevitation")!=null
+                        &&!OwnedPotionCloudNetworkSmoke.affected(player(frame,1-seat),"frost")
+                        &&!OwnedPotionCloudNetworkSmoke.affected(player(other,1-seat),"frost"))return true;
+            }
+            return false;
+        }
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);
@@ -285,12 +306,14 @@ public final class CoopWandFireNetworkSmoke {
                 check(hazard(owner,cell.get()+2,16)&&hazard(peer,cell.get()+2,16)
                         &&hazard(owner,cell.get()-1,4)&&hazard(peer,cell.get()-1,4),
                         "real frozen ground creates extra native frost and toxic hazards on both clients");
-                for(int n=0;n<40&&(!mobFrost(owner.f())||!hazard(owner,cell.get(),8));n++)
+                for(int n=0;n<40&&!bothSawThief(owner,peer,seat);n++)
                     OwnedPotionCloudNetworkSmoke.next(a,b);
-                check(mobFrost(owner.f())&&mobFrost(peer.f())&&hazard(owner,cell.get(),8)&&hazard(peer,cell.get(),8)
-                        &&item(peer,"PotionOfLevitation")!=null
-                        &&!OwnedPotionCloudNetworkSmoke.affected(player(peer.f(),1-seat),"frost"),
-                        "actual Thief's frozen bottle cloud, default FF protects peer and its inventory");
+                check(bothSawThief(owner,peer,seat),
+                        "same revision actual Thief frozen bottle cloud at its actual cell and default protected peer; now cell="
+                        +thiefCell(owner.f())+" initial="+cell.get()+" frost="+mobFrost(owner.f())+" cloud="
+                        +hazard(owner,thiefCell(owner.f()),8)+" other cell="+thiefCell(peer.f())
+                        +" other frost="+mobFrost(peer.f())+" peer potion="+(item(peer,"PotionOfLevitation")!=null)
+                        +" peer frost="+OwnedPotionCloudNetworkSmoke.affected(player(peer.f(),1-seat),"frost"));
                 long on=owner.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->owner.ack(on,true),a,b);
                 check(!owner.f().getBoolean("friendlyFire"),"one vote insufficient");
                 long second=peer.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
