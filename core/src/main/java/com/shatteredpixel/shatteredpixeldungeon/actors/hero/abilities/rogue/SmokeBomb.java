@@ -26,6 +26,13 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopFloorDriver;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.MeditationEncounter;
+import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
@@ -90,6 +97,88 @@ public class SmokeBomb extends ArmorAbility {
 			return (float)(super.chargeUse(hero) * Math.pow(0.84, hero.pointsInTalent(Talent.SHADOW_STEP)));
 		}
 	}
+
+    /** Receipt color identifies a native smoke teleport (not a leap or a beam). */
+    public static final int COOP_SMOKE_COLOR=0xFFB8B1A7;
+
+    private static boolean shadowStepping(Hero owner){
+        return owner.invisible>0&&owner.hasTalent(Talent.SHADOW_STEP);
+    }
+    private static boolean quietCell(Level floor,int cell){
+        Trap trap=floor.traps.get(cell);
+        return floor.passable[cell]&&!floor.pit[cell]&&(trap==null||!trap.active)
+                &&floor.plants.get(cell)==null;
+    }
+    public static boolean canAimForCoop(Hero owner,int target){
+        CoopParty party=CoopParty.active();Level floor=Dungeon.level;
+        if(party==null||owner==null||!party.contains(owner)||owner.heroClass!=HeroClass.ROGUE
+                ||!(owner.armorAbility instanceof SmokeBomb)||floor==null
+                ||!floor.insideMap(target)||owner.fieldOfView==null||!owner.fieldOfView[target])return false;
+        boolean replacement=!shadowStepping(owner)&&owner.hasTalent(Talent.BODY_REPLACEMENT);
+        // The solo self-cast leaves overlapping actors; a shared-floor authority
+        // cannot install this state. A replacement also needs a non-redirecting
+        // landing so the source remains reserved for the native log.
+        if(replacement&&(target==owner.pos||!quietCell(floor,owner.pos)||!quietCell(floor,target)))return false;
+        if(target!=owner.pos&&(owner.rooted||MeditationEncounter.preventMovement(owner)
+                ||!CoopFloorDriver.safeAbilityLanding(owner,target)))return false;
+        PathFinder.buildDistanceMap(owner.pos,BArray.or(floor.passable,floor.avoid,null),6);
+        return PathFinder.distance[target]!=Integer.MAX_VALUE;
+    }
+
+    /** Authority-only adaptation of the original crown action; same charge,
+     * mob blindness/state, native talents and actor time, with personal vision. */
+    public boolean useForCoop(ClassArmor armor,Hero owner,int target){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||!party.contains(owner)||!Actor.isCurrentActor(owner)
+                ||owner.sprite!=null||owner.armorAbility!=this||owner.belongings.armor!=armor
+                ||!party.canActivateArmorAbility(owner)||!canAimForCoop(owner,target))return false;
+        Level floor=Dungeon.level;
+        int source=owner.pos;
+        boolean shadowStep=shadowStepping(owner);
+        float cost=chargeUse(owner);
+        armor.charge-=cost;Talent.onArmorAbility(owner,cost);armor.updateQuickslot();
+
+        if(!shadowStep){
+            for(Mob mob:floor.mobs.toArray(new Mob[0])){
+                if(floor.adjacent(mob.pos,source)&&mob.alignment!=Char.Alignment.ALLY){
+                    Buff.prolong(mob,Blindness.class,Blindness.DURATION/2f);
+                    if(mob.state==mob.HUNTING)mob.state=mob.WANDERING;
+                }
+            }
+            if(owner.hasTalent(Talent.BODY_REPLACEMENT)){
+                for(Mob mob:floor.mobs.toArray(new Mob[0]))
+                    if(mob instanceof NinjaLog&&((NinjaLog)mob).summonOwner()==owner)mob.die(null);
+                NinjaLog log=new NinjaLog();log.initializeCoopOwner(owner);log.pos=source;
+                floor.mobs.add(log);Actor.add(log);floor.occupyCell(log);
+            }
+            if(owner.hasTalent(Talent.HASTY_RETREAT)){
+                float duration=.67f+owner.pointsInTalent(Talent.HASTY_RETREAT);
+                Buff.affect(owner,Haste.class,duration);
+                Buff.affect(owner,Invisibility.class,duration);
+            }
+        }
+        // Char.move runs native terrain occupancy and party movement callbacks.
+        // Do not press the cell twice or call the graphical solo teleport.
+        owner.move(target,false);
+        party.refreshVision();
+        party.recordWandTrace(owner,new int[0],COOP_SMOKE_COLOR);
+        if(!shadowStep)owner.spendAndNext(Actor.TICK);
+        else {owner.commitCoopInstantAction();owner.next();}
+        return true;
+    }
+
+    public static void validateRestored(Level floor,Hero first,Hero second){
+        java.util.HashSet<Integer> owners=new java.util.HashSet<>();
+        for(Mob mob:floor.mobs)if(mob instanceof NinjaLog){
+            NinjaLog log=(NinjaLog)mob;
+            Hero owner=log.coopOwnerId()==first.id()?first:log.coopOwnerId()==second.id()?second:null;
+            if(log.getClass()!=NinjaLog.class||owner==null||owner.heroClass!=HeroClass.ROGUE
+                    ||!(owner.armorAbility instanceof SmokeBomb)||!log.isAlive()||log.alignment!=Char.Alignment.ALLY
+                    ||log.HT<20||log.HT>80||log.HT%20!=0||!floor.insideMap(log.pos)
+                    ||!owners.add(log.coopOwnerId()))
+                throw new IllegalArgumentException("Invalid saved native smoke log owner");
+        }
+    }
 
 	@Override
 	protected void activate(ClassArmor armor, Hero hero, Integer target) {
@@ -171,7 +260,7 @@ public class SmokeBomb extends ArmorAbility {
 		return new Talent[]{Talent.HASTY_RETREAT, Talent.BODY_REPLACEMENT, Talent.SHADOW_STEP, Talent.HEROIC_ENERGY};
 	}
 
-	public static class NinjaLog extends NPC {
+	public static class NinjaLog extends NPC implements CoopParty.OwnedSummon {
 
 		{
 			spriteClass = NinjaLogSprite.class;
@@ -182,24 +271,46 @@ public class SmokeBomb extends ArmorAbility {
 			alignment = Alignment.ALLY;
 
 			HT = 20;
-			if (Dungeon.hero != null) HT *= Dungeon.hero.pointsInTalent(Talent.BODY_REPLACEMENT);
+			if (CoopParty.active()==null && Dungeon.hero != null) HT *= Dungeon.hero.pointsInTalent(Talent.BODY_REPLACEMENT);
 			HP = HT;
 		}
 
-		@Override
-		public int drRoll() {
-			int dr = super.drRoll();
+        private int coopOwnerId=-1;
+        public void initializeCoopOwner(Hero owner){
+            CoopParty party=CoopParty.active();
+            if(party==null||!party.contains(owner)||coopOwnerId!=-1||owner.heroClass!=HeroClass.ROGUE
+                    ||!(owner.armorAbility instanceof SmokeBomb)||!owner.hasTalent(Talent.BODY_REPLACEMENT))
+                throw new IllegalStateException("Invalid native smoke log owner");
+            coopOwnerId=owner.id();HP=HT=20*owner.pointsInTalent(Talent.BODY_REPLACEMENT);
+        }
+        public int coopOwnerId(){return coopOwnerId;}
+        @Override public Char summonOwner(){
+            Actor actor=coopOwnerId<0?null:Actor.findById(coopOwnerId);
+            CoopParty party=CoopParty.active();
+            return actor instanceof Hero&&party!=null&&party.contains((Hero)actor)?(Hero)actor:null;
+        }
+        @Override protected Hero directorHero(){return CoopParty.active()==null?hero:(Hero)summonOwner();}
+        @Override protected boolean hasPrivateDirectorVision(){return true;}
+        @Override public void storeInBundle(Bundle bundle){
+            super.storeInBundle(bundle);if(coopOwnerId>0)bundle.put("coop_owner",coopOwnerId);
+        }
+        @Override public void restoreFromBundle(Bundle bundle){
+            super.restoreFromBundle(bundle);coopOwnerId=bundle.contains("coop_owner")?bundle.getInt("coop_owner"):-1;
+        }
 
-			dr += Random.NormalIntRange(Dungeon.hero.pointsInTalent(Talent.BODY_REPLACEMENT),
-					3*Dungeon.hero.pointsInTalent(Talent.BODY_REPLACEMENT));
-
-			return dr;
-		}
-        @Override
-        public void die( Object cause ) {
-            if(hero.pointsInTalent(Talent.BEHEST)>=1){
-                Buff.affect(hero, Adrenaline.class,hero.pointsInTalent(Talent.BEHEST)*5);}
-            super.die(cause);
+        @Override public int drRoll(){
+            Hero owner=CoopParty.active()==null?Dungeon.hero:(Hero)summonOwner();
+            int rank=owner==null?0:owner.pointsInTalent(Talent.BODY_REPLACEMENT);
+            return super.drRoll()+Random.NormalIntRange(rank,3*rank);
+        }
+        @Override public void die(Object cause){
+            Hero owner=CoopParty.active()==null?hero:(Hero)summonOwner();
+            if(owner!=null&&owner.pointsInTalent(Talent.BEHEST)>=1)
+                Buff.affect(owner,Adrenaline.class,owner.pointsInTalent(Talent.BEHEST)*5);
+            // An owned log has no native enemy loot or EXP. Avoid global hero
+            // kill/loot hooks; retain the real actor and floor death lifecycle.
+            if(CoopParty.active()!=null)super.dieWithoutRewards(cause);
+            else super.die(cause);
         }
 
 		{

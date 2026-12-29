@@ -389,8 +389,9 @@ public final class CoopNativeClient implements AutoCloseable {
             if(ability.asInt()>0){
                 com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility nativeAbility=armorNative[ability.asInt()-1];
                 boolean decoy=nativeAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy;
+                boolean smoke=nativeAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb;
                 if(decoy?(armorTarget.asBoolean()!=(cost.asFloat()==0))
-                        :(cost.asFloat()<=0||armorTarget.asBoolean()!=nativeAbility.useTargeting()))
+                        :(cost.asFloat()<=0||armorTarget.asBoolean()!=(smoke||nativeAbility.useTargeting())))
                     throw new IllegalArgumentException("armor targeting permission");
             }
             java.util.HashSet<Integer> armorIds=new java.util.HashSet<>();
@@ -517,7 +518,7 @@ public final class CoopNativeClient implements AutoCloseable {
             if(fade==null||!fade.isLong())throw new IllegalArgumentException("summon fade projection");
             long ticks=fade.asLong();
             boolean prism="PrismaticSprite".equals(entity.getString("spriteType",null));
-            if("DecoymanSprite".equals(entity.getString("spriteType",null))
+            if(("DecoymanSprite".equals(entity.getString("spriteType",null))||"NinjaLogSprite".equals(entity.getString("spriteType",null)))
                     &&(entity.getInt("summonOwnerSlot",-1)<0||entity.getInt("summonOwnerSlot",-1)>1||entity.getInt("slot")!=-1
                         ||entity.getInt("hp")<=0||entity.getBoolean("hostile")))throw new IllegalArgumentException("invalid native decoy projection");
             if(ticks< -1||ticks==0||ticks>5||ticks>0&&(!prism||entity.getInt("hp")!=0)

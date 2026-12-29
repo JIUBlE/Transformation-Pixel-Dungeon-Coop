@@ -617,14 +617,23 @@ public final class CoopNativeScene extends PixelScene {
                         String vis=p.getString("renderFov");
                         // The aimed armor event may contain a native leap.
                         // Never interpolate hidden endpoints or an uncommitted client target.
-                        boolean leap=("TARGET_ARMOR_ABILITY".equals(move.getString("kind",""))||"NINJA_TRANSPORT".equals(move.getString("kind","")))&&from!=to;
+                        boolean smoke="TARGET_ARMOR_ABILITY".equals(move.getString("kind",""))&&move.getInt("castColor",0)==com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb.COOP_SMOKE_COLOR;
+                        boolean leap=!smoke&&("TARGET_ARMOR_ABILITY".equals(move.getString("kind",""))||"NINJA_TRANSPORT".equals(move.getString("kind","")))&&from!=to;
+                        if(smoke&&actor>0){
+                            motions.remove(actor);
+                            for(int cell:new int[]{from,to})if(cell>=0&&cell<vis.length()&&vis.charAt(cell)=='1'){
+                                if(zapFlashes.size()>=256)zapFlashes.remove(0);
+                                zapFlashes.add(new ZapFlash(cell,cell,p.getLong("floorGeneration"),move.getInt("castColor")));
+                                if(from==to)break;
+                            }
+                        }
                         boolean blink="PREPARED_ATTACK".equals(move.getString("kind",""))&&from!=to;
                         if(blink&&actor>0&&from>=0&&to>=0&&from<vis.length()&&to<vis.length()&&vis.charAt(from)=='1'&&vis.charAt(to)=='1'){
                             if(zapFlashes.size()>=256)zapFlashes.remove(0);
                             zapFlashes.add(new ZapFlash(from,to,p.getLong("floorGeneration"),0xFFC1A3E7));
                         }
                         if(actor>0&&from>=0&&to>=0&&from<vis.length()&&to<vis.length()&&from!=to
-                                &&vis.charAt(from)=='1'&&vis.charAt(to)=='1'&&!blink&&(leap||near(from,to,p.getInt("width"))))
+                                &&vis.charAt(from)=='1'&&vis.charAt(to)=='1'&&!blink&&!smoke&&(leap||near(from,to,p.getInt("width"))))
                             motions.put(actor,leap?new Motion(from,to,.28f,true):new Motion(from,to));
                         // Weapon skills use the real authoritative landing/strike cells.
                         // Display a short cosmetic strike only if both endpoints were disclosed.
@@ -1206,6 +1215,10 @@ public final class CoopNativeScene extends PixelScene {
             if(flash.generation!=shown.getLong("floorGeneration")||flash.elapsed>=.24f
                     ||!visible(flash.from,w,seen)||!visible(flash.target,w,seen))continue;
             float x=originX+(flash.from%w-left)*TILE+TILE/2f,y=originY+(flash.from/w-top)*TILE+TILE/2f;
+            if(flash.from==flash.target&&flash.color==com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb.COOP_SMOKE_COLOR){
+                flash.visual=new ColorBlock(8,5,flash.color);flash.visual.x=x-4;flash.visual.y=y-3;
+                flash.visual.alpha(1-flash.elapsed/.24f);map.add(flash.visual);continue;
+            }
             float dx=(flash.target%w-flash.from%w)*TILE,dy=(flash.target/w-flash.from/w)*TILE;
             flash.visual=new ColorBlock((float)Math.hypot(dx,dy),2,flash.color);
             flash.visual.origin.set(0,1);flash.visual.x=x;flash.visual.y=y-1;
@@ -1405,6 +1418,8 @@ public final class CoopNativeScene extends PixelScene {
         if(id>=1&&id<=choices.length){
             if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy)
                 notice=Messages.get(choices[id-1],"prompt")+"，点击自己召回影武者，取消键退出";
+            else if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb)
+                notice=choices[id-1].targetingPrompt()+"，替身术需选择不同的安全落点，取消键退出";
             else if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.TabooMagic
                     ||choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.KingBlade)
                 notice=choices[id-1].targetingPrompt()+"，取消键退出";
@@ -1451,6 +1466,14 @@ public final class CoopNativeScene extends PixelScene {
                         send(aimedKind,e.getInt("id"),zapHandle);return;
                     }
                 notice="请选择本人视野内有效体术目标";return;
+            }
+            if(aimedKind==Kind.TARGET_ARMOR_ABILITY){
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility[] choices=ownArmorAbilities();
+                int id=shown.getInt("armorAbility");
+                if(id>=1&&id<=choices.length&&choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb){
+                    if(!visibleToSelf(shown,cell)){notice="请选择本人视野内的落点";return;}
+                    send(aimedKind,cell,0);return;
+                }
             }
             if(aimedKind==Kind.PREPARED_ATTACK){
                 if(!hasPreparation()){zapHandle=-1;notice="隐身蓄力已结束";return;}

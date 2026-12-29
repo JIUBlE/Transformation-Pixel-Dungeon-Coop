@@ -2497,4 +2497,185 @@ public final class CoopRogueSmoke {
         }
     }
 
+    /** Actual admitted Rogues, physical crown receipt, independent original
+     * smoke talents and actor deadlines. Geometry/charge are explicit fixtures. */
+    public static final class SmokeBombSmoke {
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb.NinjaLog> LOG=
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb.NinjaLog.class;
+        private static final Talent[] SKILLS={Talent.HASTY_RETREAT,Talent.BODY_REPLACEMENT,Talent.SHADOW_STEP,Talent.HEROIC_ENERGY};
+
+        public static int fixture(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            check(h.heroClass==HeroClass.ROGUE&&p.heroClass==HeroClass.ROGUE,"both actual admitted rogues");
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);
+            CoopFirstShopSmoke.moveFixture(r,p,c+w);
+            h.upLevel(29);p.upLevel(29);
+            int depth=Dungeon.depth;Dungeon.depth=20;
+            check(r.party.ledger().registerBoss(20,0,54321),"fixture native crown boss receipt");
+            r.floor.drop(new KingsCrown(),h.pos);
+            int id=-1;
+            r.party.refreshVision();
+            for(CoopWorldJournal.HeapView item:r.driver.journal().snapshot(seat).visibleHeaps)
+                if(item.cell==h.pos)id=item.itemHandle;
+            act(r,h,Kind.PICKUP_ITEM,id,0,true);
+            Dungeon.depth=depth;
+            check(r.party.crownUnlocked(),"actual physical crown claimed");
+            r.party.refreshVision();
+            return c;
+        }
+        private static void select(CoopGeneratedRun r,Hero h){
+            check(r.party.canChooseArmorAbility(h,1),"actual original smoke bomb crown choice");
+            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);
+            check(h.armorAbility.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb.class
+                    &&h.belongings.armor instanceof ClassArmor&&r.party.armorTargeting(h),"real original class armor and aim");
+        }
+        private static void rank(CoopGeneratedRun r,Hero h,int[] ranks){
+            for(int i=0;i<SKILLS.length;i++)
+                for(int n=0;n<ranks[i];n++)act(r,h,Kind.UPGRADE_TALENT,SKILLS[i].ordinal()+1,n,true);
+            for(int i=0;i<SKILLS.length;i++)check(h.pointsInTalent(SKILLS[i])==ranks[i],"native skill rank "+SKILLS[i]);
+        }
+        private static com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb.NinjaLog log(CoopGeneratedRun r,Hero h){
+            for(Mob m:r.floor.mobs)if(LOG.isInstance(m)&&CoopParty.summonOwner(m)==h)return LOG.cast(m);
+            return null;
+        }
+        private static Rat mob(CoopGeneratedRun r,int pos,Char.Alignment a){
+            Rat m=CoopWandAreaSmoke.rat(r,pos,500,500);m.alignment=a;m.state=m.HUNTING;
+            Actor.rebaseCoopActor(m,200f);r.party.refreshVision();return m;
+        }
+        private static float time(Hero h){return Actor.absoluteTime()+h.cooldown();}
+        private static void near(float a,float b,String m){check(Math.abs(a-b)<.001f,m+" actual="+a+" expected="+b);}
+        private static void frames(CoopGeneratedRun r){
+            for(int i=0;i<2;i++)
+                CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(i),true,-1)),i);
+        }
+        private static void cast(CoopGeneratedRun r,Hero h,int target,boolean instant){
+            Hero p=r.party.heroes()[1-r.party.slotOf(h)];
+            CoopFirstShopSmoke.untilDue(r,h);
+            ClassArmor armor=(ClassArmor)h.belongings.armor;
+            float before=armor.charge,cost=h.armorAbility.chargeUse(h),when=time(h),other=time(p);
+            int peerPos=p.pos,peerHP=p.HP;long count=h.actionSpendCount(),peerCount=p.actionSpendCount();
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,target,0,true);
+            near(armor.charge,before-cost,"native exact armor charge");
+            near(time(h),when+(instant?0:1),"native original instant or one tick");
+            near(time(p),other,"peer actor deadline unchanged");
+            check(h.pos==target&&p.pos==peerPos&&p.HP==peerHP&&h.actionSpendCount()==count+1
+                    &&p.actionSpendCount()==peerCount,"actual target and action count, peer unaffected");
+            for(int i=0;i<2;i++){
+                CoopWorldJournal.Event event=r.driver.journal().snapshot(i).event;
+                check(event.kind==Kind.TARGET_ARMOR_ABILITY
+                        &&event.castColor==com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb.COOP_SMOKE_COLOR
+                        &&event.castTrace().length==0,"original teleport receipt, not leap/beam");
+            }
+            frames(r);
+        }
+        private static void verifyLog(CoopGeneratedRun r,Hero h,int pos,int rank){
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb.NinjaLog l=log(r,h);
+            check(l!=null&&l.pos==pos&&l.HT==20*rank&&l.HP==l.HT
+                    &&l.coopOwnerId()==h.id()&&l.alignment==Char.Alignment.ALLY&&Actor.findChar(pos)==l,"real native personal log");
+            for(int i=0;i<24;i++){
+                int dr=l.drRoll();check(dr>=rank&&dr<=3*rank,"original log DR actual owner rank "+rank+" got "+dr);
+            }
+            for(CoopWorldJournal.Entity e:r.driver.journal().snapshot(r.party.slotOf(h)).entities)
+                if(e.id==l.id())check(e.summonOwnerSlot==r.party.slotOf(h)&&"NinjaLogSprite".equals(e.spriteType),"native log art and owner projection");
+        }
+        private static void reject(CoopGeneratedRun r,Hero h,int target){
+            CoopFirstShopSmoke.untilDue(r,h);
+            float charge=((ClassArmor)h.belongings.armor).charge,when=time(h);
+            int pos=h.pos;long count=h.actionSpendCount();
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,target,0,false);
+            check(h.pos==pos&&((ClassArmor)h.belongings.armor).charge==charge&&time(h)==when
+                    &&h.actionSpendCount()==count,"illegal smoke target no native mutation");
+        }
+        private static void live(CoopGeneratedRun r,int seat,int c,boolean save,String path)throws Exception{
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int w=r.floor.width();
+            select(r,h);select(r,p);
+            Rat hostile=mob(r,c-3,Char.Alignment.ENEMY),ally=mob(r,c-2-w,Char.Alignment.ALLY);
+            Rat neutral=mob(r,c-3+w,Char.Alignment.NEUTRAL);
+            int source=h.pos;
+            // Native self smoke is legal even while rooted if no log spawns.
+            Buff.affect(h,Roots.class,20);reject(r,h,c-1);
+            cast(r,h,source,false);h.buff(Roots.class).detach();
+            check(hostile.buff(Blindness.class)!=null&&neutral.buff(Blindness.class)!=null
+                    &&hostile.state==hostile.WANDERING&&neutral.state==neutral.WANDERING
+                    &&ally.buff(Blindness.class)==null&&log(r,h)==null&&h.invisible==0&&p.invisible==0,
+                    "original adjacent ordinary smoke blinds non-allied mobs and loses hunt, not partner/allies");
+            ((ClassArmor)h.belongings.armor).charge=100;((ClassArmor)p.belongings.armor).charge=100;
+            rank(r,h,new int[]{2,2,2,3});rank(r,p,new int[]{1,1,3,4});
+            CoopFirstShopSmoke.untilDue(r,h);r.party.refreshVision();
+            reject(r,h,h.pos);reject(r,h,p.pos);reject(r,h,hostile.pos);reject(r,h,-1);
+            int vis=h.viewDistance;h.viewDistance=1;r.party.refreshVision();
+            check(!h.fieldOfView[c+2]&&p.fieldOfView[c+2],"peer-only target fixture");
+            reject(r,h,c+2);h.viewDistance=vis;r.party.refreshVision();
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(c-1,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.CHASM);
+            r.party.refreshVision();reject(r,h,c-1);
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(c-1,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY);
+            r.party.refreshVision();
+            float normal=50f*.68f;near(h.armorAbility.chargeUse(h),normal,"native Heroic Energy rank 3");
+            cast(r,h,c-1,false);verifyLog(r,h,source,2);
+            check(h.buff(Haste.class)!=null&&h.buff(Invisibility.class)!=null&&h.invisible>0
+                    &&p.buff(Haste.class)==null&&p.invisible==0,"personal Hasty Retreat native buffs");
+            CoopFirstShopSmoke.untilDue(r,h);
+            check(h.invisible>0,"original retreat still invisible on next owner turn");
+            near(h.armorAbility.chargeUse(h),(float)(normal*Math.pow(.84,2)),"native Shadow Step rank 2");
+            int priorLog=log(r,h).id(),priorCell=h.pos;
+            Rat shadowNeighbor=mob(r,c-1+w,Char.Alignment.ENEMY);
+            cast(r,h,c,true);
+            check(log(r,h).id()==priorLog&&shadowNeighbor.buff(Blindness.class)==null&&shadowNeighbor.state==shadowNeighbor.HUNTING
+                    &&h.invisible>0&&Actor.findChar(priorCell)==null,"zero-time shadow step has no replacement or ordinary blindness");
+            int pSource=p.pos;cast(r,p,c+w+1,false);verifyLog(r,p,pSource,1);
+            check(log(r,h).id()==priorLog,"second seat's original log never destroys first's");
+            // Save native active actor state after both independent casts.
+            if(save){
+                Bundle root=r.checkpoint(),proof=new Bundle();
+                for(int i=0;i<2;i++){
+                    Hero owner=r.party.heroes()[i];Buff haste=owner.buff(Haste.class),invis=owner.buff(Invisibility.class);
+                    proof.put("log"+i,log(r,owner).id());proof.put("hp"+i,log(r,owner).HP);proof.put("pos"+i,log(r,owner).pos);
+                    proof.put("charge"+i,((ClassArmor)owner.belongings.armor).charge);
+                    proof.put("haste"+i,haste==null?-1f:haste.cooldown());proof.put("invis"+i,invis==null?-1f:invis.cooldown());
+                }
+                root.put("smoke_verify",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+            }else{
+                // A later ordinary cast removes only its owner's existing log.
+                Invisibility.dispel(h);((ClassArmor)h.belongings.armor).charge=100;
+                int otherLog=log(r,p).id(),old=log(r,h).id();
+                cast(r,h,c+1,false);
+                check(Actor.findById(old)==null&&log(r,h).id()!=old&&log(r,p).id()==otherLog,"only actual owner's old log replaced");
+                log(r,h).damage(200,hostile,DamageTag.PHYSICAL);
+                check(log(r,h)==null&&log(r,p).id()==otherLog,"native log dies without deleting partner log");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1],path=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-smoke-bomb-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                    Bundle root=store.read(),v=root.getBundle("smoke_verify");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++){
+                            r.party.inputs().setConnected(i,true);
+                            Hero owner=r.party.heroes()[i];Buff haste=owner.buff(Haste.class),invis=owner.buff(Invisibility.class);
+                            check(log(r,owner)!=null&&log(r,owner).id()==v.getInt("log"+i)&&log(r,owner).HP==v.getInt("hp"+i)
+                                    &&log(r,owner).pos==v.getInt("pos"+i)&&log(r,owner).coopOwnerId()==owner.id(),"fresh JVM exact native owned log");
+                            near(((ClassArmor)owner.belongings.armor).charge,v.getFloat("charge"+i),"fresh JVM native armor charge");
+                            near(haste==null?-1f:haste.cooldown(),v.getFloat("haste"+i),"restored native haste actor");
+                            near(invis==null?-1f:invis.cooldown(),v.getFloat("invis"+i),"restored native invisibility actor");
+                        }
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                        int peerLog=log(r,p).id(),own=log(r,h).id();
+                        Invisibility.dispel(h);((ClassArmor)h.belongings.armor).charge=100;
+                        cast(r,h,h.pos+1,false);
+                        check(Actor.findById(own)==null&&log(r,p).id()==peerLog,"restored owner-specific replacement remains live");
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                int c=fixture(r,seat);live(r,seat,c,"write".equals(mode),path);
+            }
+            System.out.println("PASS real Rogue Smoke Bomb, original native talents and private logs seat="+seat+" "+mode);
+        }
+    }
+
 }

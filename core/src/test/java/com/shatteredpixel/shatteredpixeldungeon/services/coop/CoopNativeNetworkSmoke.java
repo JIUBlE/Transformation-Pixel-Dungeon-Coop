@@ -2325,4 +2325,113 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+    public static final class RogueSmokeBombNetworkSmoke {
+        private static final com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] RANKS={
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.HASTY_RETREAT,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.BODY_REPLACEMENT,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.SHADOW_STEP,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.HEROIC_ENERGY};
+        private static JsonValue log(JsonValue f,int owner){
+            for(JsonValue e:f.get("entities"))if("NinjaLog".equals(e.getString("type",""))&&e.getInt("summonOwnerSlot")==owner)return e;
+            return null;
+        }
+        private static boolean buff(JsonValue entity,String name){
+            for(JsonValue b:entity.get("buffs"))if(name.equals(b.asString()))return true;
+            return false;
+        }
+        private static void near(float a,float b,String m){check(Math.abs(a-b)<.001f,m+" actual="+a+" expected="+b);}
+        private static JsonValue cast(Remote a,Remote b,int seat,int target,boolean instant)throws Exception{
+            Remote owner=seat==0?a:b,peer=seat==0?b:a;
+            FreemanStarterNetworkSmoke.due(a,b,seat);
+            JsonValue initial=owner.f();int actor=player(initial,seat).getInt("id");
+            float due=player(initial,seat).getFloat("nextTime"),other=player(initial,1-seat).getFloat("nextTime");
+            float charge=initial.getFloat("armorCharge"),cost=initial.getFloat("armorChargeUse");
+            long rev=initial.getLong("revision"),seq=owner.client.submit(Kind.TARGET_ARMOR_ABILITY,target,0);
+            check(seq>=0,"actual owner smoke action queued");
+            await(()->FractionalClockNetworkSmoke.receipt(owner,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null
+                    &&FractionalClockNetworkSmoke.receipt(peer,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null,a,b);
+            JsonValue receipt=FractionalClockNetworkSmoke.receipt(owner,actor,Kind.TARGET_ARMOR_ABILITY,rev);
+            JsonValue seen=FractionalClockNetworkSmoke.receipt(peer,actor,Kind.TARGET_ARMOR_ABILITY,rev);
+            FractionalClockNetworkSmoke.checkViews(receipt,seen);
+            check(receipt.get("event").getLong("inputSequence")==seq&&seen.get("event").getLong("inputSequence")==-1
+                    &&receipt.get("event").getLong("actionId")==seen.get("event").getLong("actionId")
+                    &&receipt.get("event").getInt("castColor")==com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb.COOP_SMOKE_COLOR
+                    &&receipt.get("event").get("castTrace").size==0,"shared native teleport event with private input sequence, no beam");
+            near(player(receipt,seat).getFloat("nextTime"),due+(instant?0:1),"authentic smoke actor time");
+            near(player(receipt,1-seat).getFloat("nextTime"),other,"peer time unchanged");
+            near(receipt.getFloat("armorCharge"),charge-cost,"exact private native class armor resource");
+            check(player(receipt,seat).getInt("cell")==target
+                    &&player(receipt,1-seat).getInt("cell")==player(initial,1-seat).getInt("cell"),"real teleport and unchanged peer");
+            await(()->stable(a,b),a,b);return receipt;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] c={-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-rogue-smoke-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        c[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.SmokeBombSmoke.fixture(r,seat);
+                        formed.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
+            },"rogue-smoke-authority");authority.start();
+            try{
+                check(formed.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native fixture formed before socket clients");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote owner=seat==0?a:b,peer=seat==0?b:a;
+                    FreemanStarterNetworkSmoke.due(a,b,seat);
+                    check(owner.f().getBoolean("crownUnlocked")&&peer.f().getBoolean("crownUnlocked")
+                            &&owner.f().get("availableArmorChoices").size==1
+                            &&owner.f().get("availableArmorChoices").getInt(0)==1,"actual D20 crown candidate only audited original choice");
+                    FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.CHOOSE_ARMOR_ABILITY,1,0);
+                    check(owner.f().getInt("armorAbility")==1&&owner.f().getBoolean("armorTargeting")
+                            &&peer.f().getInt("armorAbility")==0&&peer.f().getFloat("armorCharge")==0,"private native class armor choice");
+                    int[] ranks={1,1,3,4};
+                    for(int i=0;i<RANKS.length;i++){
+                        int id=RANKS[i].ordinal()+1;
+                        check(FreemanStarterNetworkSmoke.talent(peer,id)==null,"peer not granted crown talent");
+                        for(int n=0;n<ranks[i];n++)FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.UPGRADE_TALENT,id,n);
+                    }
+                    float normal=30f;
+                    near(owner.f().getFloat("armorChargeUse"),normal,"original native heroic energy rank 4");
+                    FreemanStarterNetworkSmoke.due(a,b,seat);
+                    int source=player(owner.f(),seat).getInt("cell"),foreign=player(owner.f(),1-seat).getInt("cell");
+                    float before=owner.f().getFloat("armorCharge");
+                    long invalid=owner.client.submit(Kind.TARGET_ARMOR_ABILITY,foreign,0);
+                    await(()->owner.rejected(invalid)||owner.ack(invalid,false),a,b);
+                    FreemanStarterNetworkSmoke.due(a,b,seat);
+                    near(owner.f().getFloat("armorCharge"),before,"occupied peer target rejected without charge");
+                    JsonValue normalReceipt=cast(a,b,seat,c[0]-1,false);
+                    JsonValue l=log(normalReceipt,seat);
+                    check(l!=null&&l.getInt("cell")==source&&l.getInt("hp")==20&&l.getString("spriteType").equals("NinjaLogSprite")
+                            &&buff(player(normalReceipt,seat),"Haste")&&buff(player(normalReceipt,seat),"Invisibility")
+                            &&!buff(player(normalReceipt,1-seat),"Haste")&&!buff(player(normalReceipt,1-seat),"Invisibility"),
+                            "native real log sprite and personal Hasty Retreat buffs");
+                    int logId=l.getInt("id");
+                    FreemanStarterNetworkSmoke.due(a,b,seat);
+                    if(!buff(player(owner.f(),seat),"Invisibility")){
+                        JsonValue cloak=FreemanStarterNetworkSmoke.item(owner,"CloakOfShadows");
+                        check(cloak!=null,"native cloak available for actual Shadow Step");
+                        FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.TOGGLE_CLOAK,cloak.getInt("handle"),0);
+                        FreemanStarterNetworkSmoke.due(a,b,seat);
+                    }
+                    near(owner.f().getFloat("armorChargeUse"),(float)(normal*Math.pow(.84,3)),"native owner shadow-step charge discount");
+                    JsonValue shadow=cast(a,b,seat,c[0],true);
+                    check(log(shadow,seat).getInt("id")==logId&&log(shadow,1-seat)==null,"instant shadow step preserves only original owner's log");
+                    owner.close();await(()->peer.f().getBoolean("paused"),peer);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        await(()->stable(peer,back),peer,back);
+                        check(log(back.f(),seat).getInt("id")==logId&&back.f().getInt("armorAbility")==1
+                                &&back.f().getBoolean("armorTargeting")&&peer.f().getInt("armorAbility")==0,
+                                "reconnect true native owner/log and exact private class armor");
+                    }
+                    System.out.println("PASS two real clients native Rogue Smoke Bomb, actual crown and all talents, normal/instant/reconnect seat="+seat);
+                }
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
 }
