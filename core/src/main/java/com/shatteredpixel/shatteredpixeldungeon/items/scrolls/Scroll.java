@@ -226,7 +226,8 @@ public abstract class Scroll extends Item {
 
     public final boolean knownTargetScrollForCoop() {
         return !anonymous && isKnown()
-                && (getClass() == ScrollOfUpgrade.class || getClass() == ScrollOfIdentify.class);
+                && (getClass() == ScrollOfUpgrade.class || getClass() == ScrollOfIdentify.class
+                    || getClass() == ScrollOfRemoveCurse.class);
     }
 
 	public void readAnimation() {

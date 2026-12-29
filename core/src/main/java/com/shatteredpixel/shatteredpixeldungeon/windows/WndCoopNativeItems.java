@@ -132,8 +132,9 @@ public final class WndCoopNativeItems extends Window {
     private void scrollTargets(int source,String kind){
         JsonValue f=scene.frame();if(f==null)return;
         ArrayList<String> names=new ArrayList<>();ArrayList<Integer> handles=new ArrayList<>();
-        boolean upgrade=kind.endsWith("ScrollOfUpgrade");
-        for(JsonValue i:f.get("inventory"))if(i.getInt("handle")!=source&&i.getBoolean(upgrade?"upgradeTargetAllowed":"identifyTargetAllowed")){
+        String allowed="ScrollOfUpgrade".equals(kind)?"upgradeTargetAllowed":
+                "ScrollOfRemoveCurse".equals(kind)?"removeCurseTargetAllowed":"identifyTargetAllowed";
+        for(JsonValue i:f.get("inventory"))if(i.getInt("handle")!=source&&i.getBoolean(allowed)){
             names.add(i.getString("displayName"));handles.add(i.getInt("handle"));
         }
         if(handles.isEmpty()){scene.addToFront(new WndMessage("没有适用的目标"));return;}

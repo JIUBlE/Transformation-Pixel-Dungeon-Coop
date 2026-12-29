@@ -26,6 +26,10 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.TormentedSpirit;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Degrade;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 
 /** A committed use of one physical source and, for targeted scrolls, one
@@ -40,11 +44,31 @@ final class CoopConsumables {
                 &&item instanceof Potion&&((Potion)item).regularCoopPotion()&&!WarCommander.protects(h);
     }
     static boolean canRead(Hero h,Item item) {
-        return readable(h,item)&&((Scroll)item).knownTargetScrollForCoop();
+        if(!readable(h,item)||!((Scroll)item).knownTargetScrollForCoop())return false;
+        if(item instanceof ScrollOfRemoveCurse)
+            return adjacentSpirit(h)==null&&item.quantity()>=curseUnits(h);
+        return true;
     }
     static boolean canReadDirect(Hero h,Item item) {
-        return readable(h,item)&&((Scroll)item).knownDirectScrollForCoop();
+        if(!readable(h,item))return false;
+        if(item instanceof ScrollOfRemoveCurse)
+            return ((Scroll)item).knownTargetScrollForCoop()&&adjacentSpirit(h)!=null;
+        return ((Scroll)item).knownDirectScrollForCoop();
     }
+    // Match the original adjacent selection order, but only a living spirit
+    // seen by this reader may enable the private special-use button.
+    private static TormentedSpirit adjacentSpirit(Hero h) {
+        TormentedSpirit spirit=null;
+        for(int delta:com.watabou.utils.PathFinder.NEIGHBOURS8){
+            int cell=h.pos+delta;
+            if(!Dungeon.level.insideMap(cell)||!Dungeon.level.adjacent(h.pos,cell)
+                    ||!h.fieldOfView[cell])continue;
+            Char candidate=Actor.findChar(cell);
+            if(candidate instanceof TormentedSpirit&&candidate.isAlive())spirit=(TormentedSpirit)candidate;
+        }
+        return spirit;
+    }
+    private static int curseUnits(Hero h){return h.pointsNegative(Talent.ETERNAL_CURSE)==2?2:1;}
     private static boolean readable(Hero h,Item item) {
         if(!portable(h,item)||!h.belongings.backpack.contains(item)||!(item instanceof Scroll)
                 ||WarCommander.protects(h)
@@ -58,6 +82,9 @@ final class CoopConsumables {
     static boolean identifyTarget(Hero h,Item item) {
         return portable(h,item)&&!item.isIdentified();
     }
+    static boolean removeCurseTarget(Hero h,Item item) {
+        return portable(h,item)&&ScrollOfRemoveCurse.uncursable(h,item);
+    }
     private static Item find(CoopParty p,Hero h,int handle) {
         if(handle<=0)return null;
         for(Item item:h.belongings)if(p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle)return item;
@@ -69,7 +96,9 @@ final class CoopConsumables {
         if(kind==Kind.READ_SCROLL)return target==0&&canReadDirect(h,from);
         if(kind!=Kind.READ_TARGET_SCROLL||!canRead(h,from)||source==target)return false;
         Item to=find(p,h,target);
-        return from instanceof ScrollOfUpgrade?upgradeTarget(h,to):identifyTarget(h,to);
+        if(from instanceof ScrollOfUpgrade)return upgradeTarget(h,to);
+        if(from instanceof ScrollOfRemoveCurse)return removeCurseTarget(h,to);
+        return from instanceof ScrollOfIdentify&&identifyTarget(h,to);
     }
     static boolean execute(CoopParty p,Hero h,Kind kind,int source,int target) {
         if(!Actor.isCurrentActor(h)||!canUse(p,h,kind,source,target))return false;
@@ -79,19 +108,37 @@ final class CoopConsumables {
         } else if(kind==Kind.READ_SCROLL) {
             Scroll used=(Scroll)from.detach(h.belongings.backpack);
             if(used==null)return false;
-            applyDirect(p,h,used);
-            used.readAnimation(h);
+            if(used instanceof ScrollOfRemoveCurse){
+                TormentedSpirit spirit=adjacentSpirit(h);
+                if(spirit==null)throw new IllegalStateException("Missing verified adjacent spirit");
+                used.readAnimation(h);
+                Reason.gainReason(h,10);
+                Degrade.detach(h,Degrade.class);
+                if(!spirit.cleanseForCoop(h))throw new IllegalStateException("Verified spirit changed in single authority event");
+            } else {
+                applyDirect(p,h,used);
+                used.readAnimation(h);
+            }
         } else {
             Item to=find(p,h,target);
-            // Validation precedes consumption. Only one unit is removed, even if several stack.
+            // Validation precedes consumption. The normal cost is one unit; the native Eternal Curse exception is checked above.
             Scroll used=(Scroll)from.detach(h.belongings.backpack);
             if(used==null)return false;
             if(used instanceof ScrollOfUpgrade){
                 used.readAnimation(h);
                 if(((ScrollOfUpgrade)used).upgradeItem(h,to)!=to)
                     throw new IllegalStateException("Unsupported replacement upgrade");
+            } else if(used instanceof ScrollOfRemoveCurse){
+                // Eternal Curse rank 2 requires a second unit of the same
+                // stack for equipment cleansing, but the original time is
+                // still one read. Validate quantity before any detach.
+                if(curseUnits(h)==2&&from.detach(h.belongings.backpack)==null)
+                    throw new IllegalStateException("Missing verified second curse scroll");
+                if(!ScrollOfRemoveCurse.cleanseOwnedItemForCoop(h,to))
+                    throw new IllegalStateException("Verified curse target changed in single authority event");
+                used.readAnimation(h);
             } else {
-                ScrollOfIdentify.IDItem(to);
+                ScrollOfIdentify.IDItem(h,to);
                 used.readAnimation(h);
             }
             p.itemAccess().invalidate(to);

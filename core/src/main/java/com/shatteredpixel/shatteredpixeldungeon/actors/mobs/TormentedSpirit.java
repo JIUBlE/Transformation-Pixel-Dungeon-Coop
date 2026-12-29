@@ -24,6 +24,11 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShaftParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
@@ -54,17 +59,45 @@ public class TormentedSpirit extends Wraith {
 	}
 
 	public void cleanse(){
-		Sample.INSTANCE.play( Assets.Sounds.GHOST );
+		cleanse(Dungeon.hero,false);
+	}
+
+	/** Same native release reward and destruction, on the authority thread. */
+	public boolean cleanseForCoop(Hero reader){
+		CoopParty party=CoopParty.active();
+		if(party==null||reader==null||!party.contains(reader)||!isAlive()
+				||Actor.findChar(pos)!=this||!Dungeon.level.adjacent(reader.pos,pos)
+				||!reader.fieldOfView[pos])return false;
+		cleanse(reader,true);
+		return true;
+	}
+
+	private void cleanse(Hero reader,boolean authority){
+		if(!authority) Sample.INSTANCE.play( Assets.Sounds.GHOST );
 		yell(Messages.get(this, "thank_you"));
 
 		//50/50 between weapon or armor, always uncursed & enchanted, 50% chance to be +1 if level 0
 		Item prize;
 		if (Random.Int(2) == 0){
 			prize = Generator.randomWeapon(true);
-			((Weapon)prize).enchant();
+			Weapon w=(Weapon)prize;
+			if(!authority)w.enchant();
+			else {
+				Class<? extends Weapon.Enchantment> old=w.enchantment==null?null:w.enchantment.getClass();
+				Weapon.Enchantment ench=Weapon.Enchantment.random(old);
+				if(reader.pointsInTalent(Talent.KEBI)>1&&Random.Int(5)==1)ench=Weapon.Enchantment.randomRare(ench.getClass());
+				w.enchant(ench);
+			}
 		} else {
 			prize = Generator.randomArmor();
-			((Armor) prize).inscribe();
+			Armor a=(Armor)prize;
+			if(!authority)a.inscribe();
+			else {
+				Class<? extends Armor.Glyph> old=a.glyph==null?null:a.glyph.getClass();
+				Armor.Glyph glyph=Armor.Glyph.random(old);
+				if(reader.pointsInTalent(Talent.KEBI)>1&&Random.Int(5)==1)glyph=Armor.Glyph.randomRare(glyph.getClass());
+				a.inscribe(glyph);
+			}
 		}
 		prize.cursed = false;
 		prize.cursedKnown = true;
@@ -73,13 +106,16 @@ public class TormentedSpirit extends Wraith {
 			prize.upgrade();
 		}
 
-		Dungeon.level.drop(prize, pos).sprite.drop();
+		Heap heap=Dungeon.level.drop(prize, pos);
+		if(heap.sprite!=null)heap.sprite.drop();
 
 		destroy();
-		sprite.die();
-		sprite.tint(1, 1, 1, 1);
-		sprite.emitter().start( ShaftParticle.FACTORY, 0.3f, 4 );
-		sprite.emitter().start( Speck.factory( Speck.LIGHT ), 0.2f, 3 );
+		if(sprite!=null){
+			sprite.die();
+			sprite.tint(1, 1, 1, 1);
+			sprite.emitter().start( ShaftParticle.FACTORY, 0.3f, 4 );
+			sprite.emitter().start( Speck.factory( Speck.LIGHT ), 0.2f, 3 );
+		}
 
 	}
 

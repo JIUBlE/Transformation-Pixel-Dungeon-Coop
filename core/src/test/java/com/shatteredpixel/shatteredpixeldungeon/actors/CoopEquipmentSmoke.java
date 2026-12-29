@@ -12,6 +12,10 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Annoying;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.AntiEntropy;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.TormentedSpirit;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword;
@@ -139,9 +143,8 @@ public final class CoopEquipmentSmoke {
             check(CoopItemTransferSmoke.count(a,ScrollOfIdentify.class)==qtyA-1
                      &&CoopItemTransferSmoke.count(b,ScrollOfIdentify.class)==qtyB-1,"each consumed one actual scroll");
             System.out.printf("PASS slot=%d private shard owner identification rule via real scroll action%n",who);
-            // Controlled helper fixture: the real uncurse/Degrade logic,
-            // not yet a wire-level Remove Curse action. Test both seats
-            // with different actual negative talent strengths.
+            // Real scheduled Remove Curse actions with different actual
+            // negative talent strengths and original item targets.
             for(java.util.LinkedHashMap<Talent,Integer> tier:a.talents)tier.remove(Talent.ETERNAL_CURSE);
             for(java.util.LinkedHashMap<Talent,Integer> tier:b.talents)tier.remove(Talent.ETERNAL_CURSE);
             java.util.LinkedHashMap<Talent,Integer> curseA=new java.util.LinkedHashMap<>(),curseB=new java.util.LinkedHashMap<>();
@@ -152,14 +155,70 @@ public final class CoopEquipmentSmoke {
             ownUnID.cursed=mateUnID.cursed=true;
             leather.inscribe(new AntiEntropy());leather.cursed=true;
             Buff daCurse=Buff.affect(a,Degrade.class,20),dbCurse=Buff.affect(b,Degrade.class,20);
-            check(!ScrollOfRemoveCurse.cleanseOwnedItemForCoop(a,mateUnID)&&mateUnID.cursed,"reject foreign curse helper target");
-            check(ScrollOfRemoveCurse.cleanseOwnedItemForCoop(a,ownUnID),"owner curse helper weapon");
-            check(!ownUnID.cursed&&ownUnID.cursedKnown&&ownUnID.hasCurseEnchant()&&mateUnID.cursed
-                    &&!a.buffs().contains(daCurse)&&b.buffs().contains(dbCurse),"negative talent preserves own enchant and clears only own Degrade");
-            check(ScrollOfRemoveCurse.cleanseOwnedItemForCoop(a,leather)&&!leather.cursed&&leather.hasCurseGlyph(),"own negative talent preserves armor glyph");
-            check(ScrollOfRemoveCurse.cleanseOwnedItemForCoop(b,mateUnID)&&!mateUnID.cursed&&!mateUnID.hasCurseEnchant()
-                    &&!b.buffs().contains(dbCurse)&&ownUnID.hasCurseEnchant(),"partner with no negative talent removes enchant independently");
-            System.out.printf("PASS slot=%d owner-aware native remove curse effect helper (controlled fixture; no scroll command yet)%n",who);
+            ScrollOfRemoveCurse rcA=new ScrollOfRemoveCurse(),rcB=new ScrollOfRemoveCurse();
+            rcA.identify();rcB.identify();
+            check(rcA.quantity(4).collect(a.belongings.backpack)&&rcB.quantity(2).collect(b.belongings.backpack),"actual curse scroll stacks");
+            rcA=a.belongings.getItem(ScrollOfRemoveCurse.class);rcB=b.belongings.getItem(ScrollOfRemoveCurse.class);
+            int rcBefore=rcA.quantity(),rcPartner=rcB.quantity();
+            int stale=handle(r,a,rcA);
+            check(CoopConsumables.removeCurseTarget(a,ownUnID)&&CoopConsumables.removeCurseTarget(a,leather)
+                    &&!CoopConsumables.removeCurseTarget(a,mateUnID),"native target eligibility with actual owner");
+            act(r,a,Kind.READ_TARGET_SCROLL,stale,handle(r,b,mateUnID),false);
+            check(rcA.quantity()==rcBefore&&mateUnID.cursed,"foreign target cannot consume a scroll");
+            act(r,a,Kind.READ_TARGET_SCROLL,stale,handle(r,a,ownUnID),true);
+            check(rcA.quantity()==rcBefore-1&&!ownUnID.cursed&&ownUnID.cursedKnown&&ownUnID.hasCurseEnchant()&&mateUnID.cursed
+                    &&!a.buffs().contains(daCurse)&&b.buffs().contains(dbCurse),"one unit, owner negative talent preserves own enchant, own Degrade only");
+            check(r.driver.recovery(who)!=null&&r.driver.recovery(who).kind==Kind.READ_TARGET_SCROLL,"actual read recovery");
+            act(r,a,Kind.READ_TARGET_SCROLL,stale,handle(r,a,leather),false);
+            check(rcA.quantity()==rcBefore-1&&leather.cursed,"stale source rejected");
+            act(r,a,Kind.READ_TARGET_SCROLL,handle(r,a,rcA),handle(r,a,leather),true);
+            check(rcA.quantity()==rcBefore-2&&!leather.cursed&&leather.hasCurseGlyph(),"own negative talent preserves armor glyph");
+            act(r,b,Kind.READ_TARGET_SCROLL,handle(r,b,rcB),handle(r,b,mateUnID),true);
+            check(rcB.quantity()==rcPartner-1&&!mateUnID.cursed&&!mateUnID.hasCurseEnchant()
+                    &&!b.buffs().contains(dbCurse)&&ownUnID.hasCurseEnchant(),"partner without negative talent removes enchant independently");
+            // Rank 2 consumes two physical units at the same original read time.
+            curseA.put(Talent.ETERNAL_CURSE,0);
+            ownUnID.cursed=true;
+            check(a.pointsNegative(Talent.ETERNAL_CURSE)==2,"native rank 2 curse rule");
+            CoopConsumableSmoke.waitDue(r,a);
+            float began=Actor.absoluteTime()+a.cooldown();
+            int beforeDouble=CoopItemTransferSmoke.count(a,ScrollOfRemoveCurse.class);
+            act(r,a,Kind.READ_TARGET_SCROLL,handle(r,a,rcA),handle(r,a,ownUnID),true);
+            check(CoopItemTransferSmoke.count(a,ScrollOfRemoveCurse.class)==beforeDouble-2&&!ownUnID.cursed
+                    &&!ownUnID.hasCurseEnchant(),"rank 2 uses exactly two and removes original curse enchant");
+            CoopWorldJournal.Frame done=r.driver.journal().snapshot(who);
+            check(Math.abs(done.player(who).recoveryEnd-began-1)<.001f,"two units still one native read time");
+            ScrollOfRemoveCurse only=new ScrollOfRemoveCurse();only.identify();
+            check(only.collect(a.belongings.backpack),"one remaining native source");
+            only=a.belongings.getItem(ScrollOfRemoveCurse.class);
+            ownUnID.cursed=true;
+            check(only.quantity()==1&&!CoopConsumables.canRead(a,only),"rank 2 cannot target equipment with one unit");
+            act(r,a,Kind.READ_TARGET_SCROLL,handle(r,a,only),handle(r,a,ownUnID),false);
+            check(only.quantity()==1&&ownUnID.cursed,"insufficient count never consumes");
+            // One scroll still releases an adjacent real original spirit,
+            // regardless of rank 2, and produces one real reward heap.
+            CoopTransitionSmoke.clearThreats(r);
+            int spiritCell=-1;
+            for(int delta:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int at=a.pos+delta;
+                if(r.floor.insideMap(at)&&r.floor.adjacent(a.pos,at)&&r.floor.passable[at]&&!r.floor.pit[at]
+                        &&r.floor.heaps.get(at)==null&&r.floor.traps.get(at)==null&&Actor.findChar(at)==null
+                        &&a.fieldOfView[at]){spiritCell=at;break;}
+            }
+            check(spiritCell>=0,"empty visible adjacent spirit reward fixture cell");
+            TormentedSpirit spirit=new TormentedSpirit();spirit.pos=spiritCell;spirit.adjustStats(1);
+            spirit.state=spirit.SLEEPING;r.floor.mobs.add(spirit);Actor.addDelayed(spirit,15);
+            r.party.refreshVision();
+            CoopFloorDriver.Result modeBoundary=r.driver.advanceOne();
+            check(modeBoundary==CoopFloorDriver.Result.NEED_INPUT||modeBoundary==CoopFloorDriver.Result.ADVANCED,"spirit fixture settles mode");
+            act(r,a,Kind.READ_SCROLL,handle(r,a,only),0,true);
+            check(CoopItemTransferSmoke.count(a,ScrollOfRemoveCurse.class)==0&&ownUnID.cursed
+                    &&Actor.findById(spirit.id())==null&&!r.floor.mobs.contains(spirit),"one original scroll releases and deregisters spirit, does not cleanse equipment");
+            Heap reward=r.floor.heaps.get(spiritCell);
+            check(reward!=null&&reward.size()==1&&!reward.peek().cursed&&reward.peek().cursedKnown
+                    &&(reward.peek() instanceof Weapon&&((Weapon)reward.peek()).hasGoodEnchant()
+                    ||reward.peek() instanceof Armor&&((Armor)reward.peek()).hasGoodGlyph()),"one native enchanted uncursed reward");
+            System.out.printf("PASS slot=%d real remove curse: private equipment, talent-specific one/two units, stale/foreign rejection, native read time, original spirit reward%n",who);
             System.out.printf("PASS slot=%d real equip/unequip, private equipment handles and quickslots, +12 haste, ring buff isolation, might stats, curse lock, weapon/armor, shared recovery%n",who);
         }
     }

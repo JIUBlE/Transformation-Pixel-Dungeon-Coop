@@ -163,7 +163,8 @@ public final class CoopNativeClient implements AutoCloseable {
             throw new IllegalArgumentException("frame collections");
         for(JsonValue item:p.get("inventory")){
             JsonValue direct=item.get("directScrollAllowed"),targeted=item.get("targetScrollAllowed"),type=item.get("knownType");
-            if(direct==null||!direct.isBoolean()||targeted==null||!targeted.isBoolean()||type==null
+            JsonValue uncurse=item.get("removeCurseTargetAllowed");
+            if(uncurse==null||!uncurse.isBoolean()||direct==null||!direct.isBoolean()||targeted==null||!targeted.isBoolean()||type==null
                     ||direct.asBoolean()&&targeted.asBoolean()
                     ||(direct.asBoolean()||targeted.asBoolean())&&(!type.isString()||type.asString().isEmpty()))
                 throw new IllegalArgumentException("scroll action projection");

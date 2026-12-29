@@ -3,6 +3,9 @@ package com.shatteredpixel.shatteredpixeldungeon.services.coop;
 import com.badlogic.gdx.utils.JsonValue;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRecharging;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Annoying;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import java.io.OutputStream;
@@ -107,6 +110,10 @@ public final class CoopNativeNetworkSmoke {
                     PotionOfStrength potion=new PotionOfStrength();potion.identify();potion.quantity(2).collect(run.party.heroes()[0].belongings.backpack);
                     ScrollOfRecharging scroll=new ScrollOfRecharging();scroll.identify(false);
                     check(scroll.quantity(2).collect(run.party.heroes()[0].belongings.backpack),"known original scroll fixture");
+                    ScrollOfRemoveCurse uncurse=new ScrollOfRemoveCurse();uncurse.identify(false);
+                    Shortsword weapon=new Shortsword();weapon.level(3);weapon.enchant(new Annoying());weapon.cursed=true;weapon.identify(false);
+                    check(uncurse.quantity(2).collect(run.party.heroes()[0].belongings.backpack)
+                            &&weapon.collect(run.party.heroes()[0].belongings.backpack),"known curse scroll and actual owned cursed weapon fixture");
                     server.serve(run);
                 }
             }catch(Throwable t){failure.set(t);server.close();}
@@ -200,6 +207,37 @@ public final class CoopNativeNetworkSmoke {
             for(JsonValue item:a.f().get("inventory"))if("ScrollOfRecharging".equals(item.getString("knownType","")))left+=item.getInt("quantity");
             check(left==1&&player(a.f(),0).get("buffs").toString().contains("Recharging")&&!player(b.f(),1).get("buffs").toString().contains("Recharging"),"one original scroll, personal effect");
             check(aa.event(heroId,"READ_SCROLL",readRev).getInt("targetId")==-1&&bb.event(heroId,"READ_SCROLL",readRev).getInt("targetId")==-1,"read never exposes private handle");
+            for(int tries=0;tries<12;tries++){
+                await(()->stable(aa,bb),a,b);
+                if(a.f().getInt("dueSlot")==0)break;
+                long waitRev=b.f().getLong("revision");
+                int id=player(b.f(),1).getInt("id");
+                check(b.client.submit(Kind.WAIT,-1,0)>=0,"wait for targeted reader");
+                await(()->bb.event(id,"WAIT",waitRev)!=null,a,b);
+            }
+            await(()->stable(aa,bb)&&aa.f().getInt("dueSlot")==0,a,b);
+            JsonValue rc=null,target=null;
+            for(JsonValue item:a.f().get("inventory")){
+                if("ScrollOfRemoveCurse".equals(item.getString("knownType","")))rc=item;
+                if("Shortsword".equals(item.getString("knownType",""))&&item.getInt("displayedLevel")==3&&item.getBoolean("cursed"))target=item;
+            }
+            check(rc!=null&&rc.getBoolean("targetScrollAllowed")&&!rc.getBoolean("directScrollAllowed")
+                    &&target!=null&&target.getBoolean("removeCurseTargetAllowed"),"actual native targeted curse projection");
+            int rcId=rc.getInt("handle"),weaponId=target.getInt("handle");
+            for(JsonValue item:b.f().get("inventory"))check(item.getInt("handle")!=rcId&&item.getInt("handle")!=weaponId,"partner has no private curse handles");
+            long curseRev=a.f().getLong("revision"),cleanse=a.client.submit(Kind.READ_TARGET_SCROLL,rcId,weaponId);
+            check(cleanse>=0,"real target scroll command sent");
+            await(()->aa.ack(cleanse,true)&&aa.event(heroId,"READ_TARGET_SCROLL",curseRev)!=null
+                    &&bb.event(heroId,"READ_TARGET_SCROLL",curseRev)!=null,a,b);
+            int curseLeft=0;boolean cleaned=false;
+            for(JsonValue item:a.f().get("inventory")){
+                if("ScrollOfRemoveCurse".equals(item.getString("knownType","")))curseLeft+=item.getInt("quantity");
+                if("Shortsword".equals(item.getString("knownType",""))&&item.getInt("displayedLevel")==3&&!item.getBoolean("cursed")&&!item.getBoolean("removeCurseTargetAllowed")
+                        &&item.getInt("handle")!=weaponId)cleaned=true;
+            }
+            check(curseLeft==1&&cleaned,"actual owned curse cleared, one physical source spent and handles invalidated");
+            check(aa.event(heroId,"READ_TARGET_SCROLL",curseRev).getInt("targetId")==-1
+                    &&bb.event(heroId,"READ_TARGET_SCROLL",curseRev).getInt("targetId")==-1,"targeted event never exposes private item handles");
 
             await(()->stable(aa,bb),a,b);
             b.close();

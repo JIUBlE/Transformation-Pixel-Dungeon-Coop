@@ -104,7 +104,7 @@ public final class CoopWorldJournal {
         public final String knownType, displayName;
         public final int image, quantity, quickSlot, handle, displayedLevel, equipmentTier, strengthRequirement;
         public final boolean levelKnown, curseKnown, cursed;
-        public final boolean equipped, dropAllowed, unequipAllowed, drinkAllowed, eatAllowed, directScrollAllowed, targetScrollAllowed, upgradeTargetAllowed, identifyTargetAllowed;
+        public final boolean equipped, dropAllowed, unequipAllowed, drinkAllowed, eatAllowed, directScrollAllowed, targetScrollAllowed, upgradeTargetAllowed, identifyTargetAllowed, removeCurseTargetAllowed;
         public final int equippedSlot, equipSlotMask, wandCharges, wandMaxCharges;
         public final boolean zapAllowed, wandChargesKnown, bowAllowed, cloakAllowed, cloakActive, missileAllowed;
         public final float missileDurability,missileUseCost;
@@ -146,6 +146,7 @@ public final class CoopWorldJournal {
             targetScrollAllowed=CoopConsumables.canRead(owner,item);
             upgradeTargetAllowed=CoopConsumables.upgradeTarget(owner,item);
             identifyTargetAllowed=CoopConsumables.identifyTarget(owner,item);
+            removeCurseTargetAllowed=CoopConsumables.removeCurseTarget(owner,item);
             com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand wand=CoopWands.wand(item);
             zapAllowed=wand!=null&&wand.coopAimAllowed(owner);
             bowAllowed=item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow&&((com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow)item).coopAimAllowed(owner);
