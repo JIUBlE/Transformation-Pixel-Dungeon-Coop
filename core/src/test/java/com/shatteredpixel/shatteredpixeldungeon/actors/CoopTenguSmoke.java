@@ -503,7 +503,11 @@ public final class CoopTenguSmoke {
                         selected(r,seat);
                         for(int i=0;i<ORIGINAL.length;i++)check(h.rawTalentPoints(ORIGINAL[i])==RANKS[i],"original ranks restored");
                         int c=proof.getInt("cell");
-                        check(Actor.findChar(c)!=null&&Actor.findChar(c).id()==proof.getInt("target"),"original target actor restored");
+                        check(Actor.findChar(c) instanceof Rat&&Actor.findChar(c).id()==proof.getInt("target"),"original target actor restored");
+                        // The controlled defense-zero fixture is not a native
+                        // persistent Rat attribute. Reestablish it after reading
+                        // the genuine restored actor to guarantee an actual hit.
+                        ((Rat)Actor.findChar(c)).defenseSkill=0;
                         CoopWandAreaSmoke.StaffTalentSmoke.original(r,seat,c);
                         CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.BATTLEMAGE.ordinal()+1,0,false);
                         System.out.println("PASS fresh JVM lawful native Battlemage mastery, talents, staff cast/melee, seat "+seat);

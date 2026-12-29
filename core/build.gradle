@@ -2931,7 +2931,7 @@ tasks.register('runCoopDamageGearSmoke') {
 // Include the isolated native repair diagnostic when the full rogue-tool suite runs.
 tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopDamageGearSmoke') }
 
-/** Native Battlemage diagnostic: verify every staff family before admission. */
+/** Native Battlemage diagnostics plus actual fixed-pool mastery admission. */
 tasks.register('runCoopBattlemageAttributionSmoke') {
     group = 'verification'
     dependsOn testClasses, configurations.testRuntimeClasspath

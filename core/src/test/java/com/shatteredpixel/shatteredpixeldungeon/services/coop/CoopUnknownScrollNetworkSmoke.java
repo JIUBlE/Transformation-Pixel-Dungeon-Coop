@@ -464,18 +464,23 @@ public final class CoopUnknownScrollNetworkSmoke {
         String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};
         CoopNativeServer server=new CoopNativeServer(0,tokens[0],tokens[1]);
         AtomicReference<Throwable> failure=new AtomicReference<>();
+        java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
         Thread authority=new Thread(()->{
             try{
                 CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-mastery-wire-"),"0.3.2fix1",1006);
                 try(CoopGeneratedRun r=CoopGeneratedRun.start(com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.MasterySmoke.tenguSeed(),HeroClass.WARRIOR,HeroClass.MAGE)){
                     com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.MasterySmoke.prepareUnlocked(r);
-                    server.serve(r);
+                    ready.countDown();server.serve(r);
                 }
             }catch(Throwable e){e.printStackTrace();failure.set(e);server.close();}
+            finally{ready.countDown();}
         },"native-mastery-authority");
         authority.start();
         HeroSubClass own=seat==0?HeroSubClass.BERSERKER:HeroSubClass.WARLOCK;
         HeroSubClass foreign=seat==0?HeroSubClass.WARLOCK:HeroSubClass.BERSERKER;
+        if(!ready.await(60,java.util.concurrent.TimeUnit.SECONDS)||failure.get()!=null){
+            server.close();authority.join(10000);throw new AssertionError("native D10 authority fixture readiness",failure.get());
+        }
         try(Remote owner=new Remote(server.port(),seat,tokens[seat]);Remote mate=new Remote(server.port(),1-seat,tokens[1-seat])){
             readerDue(owner,mate);
             check(owner.f().getBoolean("masteryUnlocked")&&mate.f().getBoolean("masteryUnlocked")

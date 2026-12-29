@@ -758,7 +758,7 @@ public final class CoopWandAreaSmoke {
             System.out.printf("PASS slot=%d native %s authority and effects%n",slot,mode);
         }
     }
-    /** Closed-gate specialization diagnostics using the original authoritative staff attacks.
+    /** Specialization diagnostics using the original authoritative staff attacks with controlled subclass fixtures.
      * Explicit fixture specialization and talents are not proof of legal mastery access. */
     public static final class BattlemageSmoke {
         static Hero owner,peer;
@@ -902,7 +902,7 @@ public final class CoopWandAreaSmoke {
                 fixture(r,seat,type);staffEffect(r,type);
                 check(Dungeon.hero==r.party.heroes()[0],"authority never swaps global primary");
             }
-            System.out.println("PASS closed-gate native Battlemage staff proc "+type+" seat "+seat);
+            System.out.println("PASS native Battlemage staff proc diagnostic "+type+" seat "+seat);
         }
     }
 
@@ -963,7 +963,8 @@ public final class CoopWandAreaSmoke {
             check(Wand.procChanceMultiplier(h)==2.5f&&Wand.procChanceMultiplier(p)==1f,"owner multiplier only");
             act(r,h,Kind.ATTACK,enemy.id(),0,true);
             check(enemy.HP<hp&&w.partialCharge==.5f&&Math.abs(meter(my)-.375f)<.001f&&meter(other)==0
-                    &&h.buff(Talent.EmpoweredStrikeTracker.class)==null,"one real hit recharges only owner's artifact with rank3 (1.5 turns) and half wand charge");
+                    &&h.buff(Talent.EmpoweredStrikeTracker.class)==null,"one real hit recharges only owner's artifact with rank3 (1.5 turns) and half wand charge: hp="+hp+"->"+enemy.HP
+                    +", wand="+w.partialCharge+", own="+meter(my)+", peer="+meter(other)+", empowered="+(h.buff(Talent.EmpoweredStrikeTracker.class)!=null));
             // Deterministic isolated native damage-proc unit, in addition to the
             // full actual scheduled attack above. Identical input damage, both seats.
             Buff.prolong(h,Talent.EmpoweredStrikeTracker.class,10f);
@@ -1051,7 +1052,7 @@ public final class CoopWandAreaSmoke {
                     try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(root);}
                 }
             }
-            System.out.println("PASS closed-gate native Battlemage staff talents "+mode+" seat "+seat);
+            System.out.println("PASS native Battlemage staff talent diagnostic "+mode+" seat "+seat);
         }
     }
 
