@@ -557,7 +557,10 @@ public final class CoopWorldJournal {
         float now = Actor.absoluteTime();
         for (int slot = 0; slot < 2; slot++) all.add(new Entity(heroes[slot], slot, driver.recovery(slot), now, party));
         for (Char ch : Actor.chars()) {
-            if (party.contains(ch) || !ch.isAlive() || ch.invisible != 0 || ch.pos < 0
+            boolean friendlyMirror=ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage
+                    &&ch.alignment==Char.Alignment.ALLY
+                    &&party.contains(((CoopParty.OwnedSummon)ch).summonOwner());
+            if (party.contains(ch) || !ch.isAlive() || ch.invisible != 0&&!friendlyMirror || ch.pos < 0
                     || ch.pos >= floor.length() || !floor.heroFOV[ch.pos]
                     || ch instanceof Mob && !((Mob)ch).isVisibleEnemyForHero()) continue;
             all.add(new Entity(ch, -1, null, now, party));

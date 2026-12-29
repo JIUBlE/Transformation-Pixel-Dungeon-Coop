@@ -92,6 +92,38 @@ public class ScrollOfMirrorImage extends Scroll {
 		return spawned;
 	}
 
+    /** Headless native spawn, with no rendering callback or player-global owner. */
+    public static int spawnCoopImages(Hero reader){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!party.contains(reader)||party.incapacitated(reader)||!Actor.isCurrentActor(reader))return 0;
+        com.shatteredpixel.shatteredpixeldungeon.levels.Level level=Dungeon.level;
+        ArrayList<Integer> cells=new ArrayList<>();
+        for(int delta:PathFinder.NEIGHBOURS9){
+            int cell=reader.pos+delta;
+            if(!level.insideMap(cell)||!level.adjacent(reader.pos,cell)||!level.passable[cell]||level.pit[cell]
+                    ||Actor.findChar(cell)!=null||level.traps.get(cell)!=null||level.plants.get(cell)!=null)continue;
+            int terrain=level.map[cell];
+            if(terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY
+                    &&terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY_DECO
+                    &&terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS
+                    &&terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMBERS)continue;
+            if(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(cell,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire.class)>0)continue;
+            cells.add(cell);
+        }
+        int count=0;
+        while(count<NIMAGES&&!cells.isEmpty()){
+            MirrorImage mob=new MirrorImage();
+            mob.duplicate(reader);
+            mob.pos=cells.remove(Random.index(cells));
+            level.mobs.add(mob);
+            Actor.add(mob);
+            level.occupyCell(mob);
+            count++;
+        }
+        return count;
+    }
+
 	@Override
     public int value() {
         return Scroll.value(ScrollOfMirrorImage.class, quantity, isKnown());

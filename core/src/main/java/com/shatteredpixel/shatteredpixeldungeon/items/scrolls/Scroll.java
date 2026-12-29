@@ -221,7 +221,8 @@ public abstract class Scroll extends Item {
         return !anonymous && isKnown() &&
                 (getClass()==ScrollOfMagicMapping.class || getClass()==ScrollOfRecharging.class
                 || getClass()==ScrollOfLullaby.class || getClass()==ScrollOfRage.class
-                || getClass()==ScrollOfTerror.class);
+                || getClass()==ScrollOfTerror.class || getClass()==ScrollOfTeleportation.class
+                || getClass()==ScrollOfRetribution.class || getClass()==ScrollOfMirrorImage.class);
     }
 
     public final boolean knownTargetScrollForCoop() {

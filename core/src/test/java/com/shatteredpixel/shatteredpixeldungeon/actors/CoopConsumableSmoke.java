@@ -159,6 +159,15 @@ public final class CoopConsumableSmoke {
         r.party.refreshVision();
         waitDue(r,reader);
         if(type.equals("Lullaby"))reader.HP=reader.HT-5;
+        if(type.equals("Retribution")){
+            reader.HP=1;
+            seen.HP=seen.HT=100;
+            unseen.HP=unseen.HT=100;
+        }
+        if(type.equals("Teleportation"))Buff.affect(reader,Roots.class,20f);
+        int readerPos=reader.pos,partnerPos=partner.pos,seenHP=seen.HP,unseenHP=unseen.HP;
+        long readerDamage=r.party.combatStats().run(r.party.slotOf(reader)).dealt;
+        long partnerDamage=r.party.combatStats().run(r.party.slotOf(partner)).dealt;
         int partnerHP=partner.HP;
         float start=Actor.absoluteTime()+reader.cooldown();
         act(r,reader,Kind.READ_SCROLL,source,0,true);
@@ -200,10 +209,43 @@ public final class CoopConsumableSmoke {
                 break;
             case "Rage": check(seen.buff(Amok.class)!=null&&unseen.buff(Amok.class)==null&&seen.state==seen.HUNTING&&unseen.state==unseen.WANDERING,"native beckon and local amok");break;
             case "Terror": check(seen.buff(Terror.class)!=null&&seen.buff(Terror.class).object==reader.id()&&unseen.buff(Terror.class)==null,"actual reader fear source");break;
+            case "Teleportation":
+                check(reader.pos!=readerPos&&partner.pos==partnerPos&&reader.buff(Roots.class)==null
+                        &&!r.floor.pit[reader.pos]&&r.floor.traps.get(reader.pos)==null,"personal safe actual relocation and native roots removal");
+                com.watabou.utils.PathFinder.buildDistanceMap(readerPos,r.floor.passable);
+                check(com.watabou.utils.PathFinder.distance[reader.pos]<Integer.MAX_VALUE,"reader not stranded beyond locked path");
+                break;
+            case "Retribution":
+                check(seen.HP<seenHP&&unseen.HP==unseenHP&&partner.HP==partnerHP,"real personal visible damage");
+                check(reader.buff(Blindness.class)!=null&&reader.buff(Weakness.class)!=null
+                        &&partner.buff(Blindness.class)==null&&partner.buff(Weakness.class)==null,"personal self debuffs");
+                check(r.party.combatStats().run(r.party.slotOf(reader)).dealt>readerDamage
+                        &&r.party.combatStats().run(r.party.slotOf(partner)).dealt==partnerDamage,"actual caster damage attribution");
+                break;
+            case "MirrorImage":
+                int count=0;
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:r.floor.mobs.toArray(new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob[0])){
+                    if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage){
+                        count++;
+                        check(Actor.findById(mob.id())==mob&&((CoopParty.OwnedSummon)mob).summonOwner()==reader
+                                &&r.floor.adjacent(reader.pos,mob.pos)&&mob.invisible>0,"native mirror registered with actual owner");
+                        CoopWorldJournal.Frame readerFrame=r.driver.journal().snapshot(r.party.slotOf(reader));
+                        boolean projected=false;
+                        for(CoopWorldJournal.Entity entity:readerFrame.entities)
+                            if(entity.id==mob.id()){
+                                projected=true;
+                                check(entity.summonOwnerSlot==r.party.slotOf(reader)&&!entity.hostile,"owned friendly mirror projection");
+                            }
+                        check(projected,"friendly invisible mirror visible to its owner");
+                    }
+                }
+                check(count>0&&count<=2,"original mirror count");
+                break;
             default: throw new AssertionError(type);
         }
-        for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat:new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat[]{seen,unseen})rat.destroyWithoutRewards();
+        for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat:new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat[]{seen,unseen})if(rat.isAlive())rat.destroyWithoutRewards();
         Drowsy sleep=reader.buff(Drowsy.class);if(sleep!=null)sleep.detach();
+        if(type.equals("Retribution")){Buff.detach(reader,Blindness.class);Buff.detach(reader,Weakness.class);}
         act(r,reader,Kind.READ_SCROLL,source,0,false);
         check(scroll.quantity()==1,"stale source rejected");
         System.out.printf("PASS slot=%d direct %s one native turn, actual personal effect, private and stale handles%n",r.party.slotOf(reader),type);

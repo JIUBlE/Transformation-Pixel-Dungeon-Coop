@@ -400,6 +400,13 @@ public final class CoopNativeScene extends PixelScene {
             if(!visible(at,w,seen)||"LOST".equals(e.getString("life","")))continue;
             Image im=null;
             if(slot>=0)try{im=HeroSprite.avatar(HeroClass.valueOf(e.getString("type")),Math.max(0,Math.min(5,e.getInt("armorTier"))),0);}catch(RuntimeException ignored){}
+            else if("MirrorSprite".equals(e.getString("spriteType",null))){
+                JsonValue owner=player(shown,e.getInt("summonOwnerSlot",-1));
+                if(owner!=null)try{
+                    im=HeroSprite.avatar(HeroClass.valueOf(owner.getString("type")),Math.max(0,Math.min(5,owner.getInt("armorTier"))),0);
+                    im.alpha(.55f);
+                }catch(RuntimeException ignored){}
+            }
             else if("PylonSprite".equals(e.getString("spriteType",null)))im=new Image(Assets.Sprites.PYLON,e.getBoolean("hostile")?10:0,0,10,20);
             else if("DM300Sprite".equals(e.getString("spriteType",null)))im=CoopNativeSpriteCatalog.dm300(shown.get("boss")!=null&&!shown.get("boss").isNull()&&shown.get("boss").getBoolean("supercharged",false));
             else if("WardSprite".equals(e.getString("spriteType",null))) im=CoopNativeSpriteCatalog.ward(e.getInt("summonTier",1));

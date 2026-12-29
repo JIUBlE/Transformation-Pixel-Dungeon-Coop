@@ -197,3 +197,9 @@ UI 支持本地端口和槽位令牌、个人短按等待 / 长按待命（松�
 - 原版永恒诅咒负面天赋：一级只解除物品诅咒锁、保留诅咒附魔/刻印；二级对物品必须同堆两张物理卷轴，但原版读卷时间仍为一。普通情况一张。来源和目标所有权、库存数量与魔法禁用先验证，拒绝外来/过期 handle、数量不足和非合法目标，不允许先扣卷轴后拒绝。真实祛邪及降级驱散只作用本人，Reason 恢复按实际施法者处理。
 - 可见相邻怨灵出现时同一已知卷轴改为直接阅读，原版特殊规则只消耗一张，即使读者有二级负面天赋。原版怪物真实解除注册、生成一件原版无诅咒附魔武器/刻印护甲掉落；不在图形客户端复制奖励。共享装备来源沿用原版生成器，特殊 KEBI 天赋读取实际读者，单机原版路径保留。
 - 加两席真实原生调度、物理单位/时间/过期及外国目标、本人负面天赋和真实怨灵独立夹具，以及真实双 TCP（TLS 使用同一测试）读卷、私人 handle 与共同事件回归；CI 尚待验证，未知卷轴两阶段目标选择、嬗变及完整自然关卡仍未完成。
+
+### Additional identified direct scrolls (v9, validation pending)
+
+* Teleportation spends the physical unit, relocates only the reader, clears their Roots on success, and uses a reachable safe landing, preferring unexplored cells then personal unseen cells. No-landing failure spends no turn as in the original; connected landings intentionally prevent an isolated co-op hero. Ordinary trap/gateway teleport paths are unchanged.
+* Retribution uses the reader's missing HP and native damage formula, freezes the actual personal visible target list, attributes damage to the actual caster, and applies weakness/blindness to that reader only. The untouched partner remains independently schedulable.
+* Mirror Image creates up to two original native MirrorImage actors near the reader, rejecting occupied, hazardous and unsupported landing surfaces. Owner identity is the saved actor ID, never a substituted Dungeon.hero; lost/unresolved owners' copies are removed without rewards. Friendly invisible copies have an explicit owner-tagged map projection, still constrained by visibility, using the original hero avatar. Unknown readable scrolls, Transmutation, save/reload and full scheduled mirror-combat acceptance require further work.

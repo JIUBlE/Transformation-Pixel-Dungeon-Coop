@@ -17,6 +17,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMappi
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRage;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRecharging;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTerror;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRetribution;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMirrorImage;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -116,8 +119,8 @@ final class CoopConsumables {
                 Degrade.detach(h,Degrade.class);
                 if(!spirit.cleanseForCoop(h))throw new IllegalStateException("Verified spirit changed in single authority event");
             } else {
-                applyDirect(p,h,used);
-                used.readAnimation(h);
+                if(applyDirect(p,h,used))used.readAnimation(h);
+                else h.spendFixedActionTime(0); // Failed teleport consumes the scroll, not a native read turn.
             }
         } else {
             Item to=find(p,h,target);
@@ -150,7 +153,7 @@ final class CoopConsumables {
     /** Original effects, without graphics callbacks or the single-player global
      * curUser. Map discovery is team knowledge, not team line of sight.
      * Effect visibility and self buffs use the actual reader. */
-    private static void applyDirect(CoopParty party,Hero reader,Scroll scroll) {
+    private static boolean applyDirect(CoopParty party,Hero reader,Scroll scroll) {
         if(scroll instanceof ScrollOfMagicMapping){
             for(int cell=0;cell<Dungeon.level.length();cell++)if(Dungeon.level.discoverable[cell]){
                 Dungeon.level.mapped[cell]=true;
@@ -178,6 +181,23 @@ final class CoopConsumables {
             for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0]))
                 if(mob.alignment!=Char.Alignment.ALLY&&reader.fieldOfView[mob.pos])
                     Buff.affect(mob,Terror.class,Terror.DURATION).object=reader.id();
+        }else if(scroll instanceof ScrollOfTeleportation){
+            return ScrollOfTeleportation.teleportScrollForCoop(reader);
+        }else if(scroll instanceof ScrollOfRetribution){
+            float missing=(reader.HT-reader.HP)/(float)reader.HT;
+            float power=Math.min(4f,4.45f*missing);
+            java.util.ArrayList<Mob> targets=new java.util.ArrayList<>();
+            for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0]))
+                if(reader.fieldOfView[mob.pos])targets.add(mob);
+            for(Mob mob:targets){
+                mob.damageFromHeroCast(reader,Math.round(mob.HT/10f+mob.HP*power*.225f),scroll,DamageTag.MAGICAL);
+                if(mob.isAlive())Buff.prolong(mob,Blindness.class,Blindness.DURATION);
+            }
+            Buff.prolong(reader,Weakness.class,Weakness.DURATION);
+            Buff.prolong(reader,Blindness.class,Blindness.DURATION);
+        }else if(scroll instanceof ScrollOfMirrorImage){
+            ScrollOfMirrorImage.spawnCoopImages(reader);
         }else throw new IllegalStateException("Unsupported direct scroll");
+        return true;
     }
 }

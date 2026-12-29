@@ -294,7 +294,7 @@ tasks.register('runCoopCoreSmoke') {
             (0..11).each { run('CoopConsumableSmoke',[slot,it.toString()]) }
             run('CoopConsumableSmoke',[slot,'1','challenge'])
             run('CoopConsumableSmoke',[slot,'scroll'])
-            ['MagicMapping','Recharging','Lullaby','Rage','Terror'].each { run('CoopConsumableSmoke',[slot,'direct',it]) }
+            ['MagicMapping','Recharging','Lullaby','Rage','Terror','Teleportation','Retribution','MirrorImage'].each { run('CoopConsumableSmoke',[slot,'direct',it]) }
         }
     }
 }

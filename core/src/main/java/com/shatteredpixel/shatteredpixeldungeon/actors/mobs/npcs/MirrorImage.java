@@ -56,7 +56,7 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 
-public class MirrorImage extends NPC {
+public class MirrorImage extends NPC implements com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.OwnedSummon {
 
 	{
 		spriteClass = MirrorSprite.class;
@@ -75,21 +75,38 @@ public class MirrorImage extends NPC {
 	private int heroID;
 	public int armTier;
 
+    @Override
+    public Char summonOwner(){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        Actor actual=Actor.findById(heroID);
+        if(party!=null)return actual instanceof Hero&&party.contains((Hero)actual)?(Hero)actual:null;
+        return owner();
+    }
+
 	@Override
 	protected boolean act() {
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party!=null){
+            Char actual=summonOwner();
+            if(actual==null||party.lost(actual)){
+                destroyWithoutRewards();
+                return true;
+            }
+            hero=(Hero)actual;
+        }
 
 		if ( hero == null ){
 			hero = (Hero)Actor.findById(heroID);
 			if ( hero == null ){
 				die(null);
-				sprite.killAndErase();
+				if(sprite!=null)sprite.killAndErase();
 				return true;
 			}
 		}
 
 		if (hero.tier() != armTier){
 			armTier = hero.tier();
-			((MirrorSprite)sprite).updateArmor( armTier );
+			if(sprite instanceof MirrorSprite)((MirrorSprite)sprite).updateArmor( armTier );
 		}
 
 		return super.act();

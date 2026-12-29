@@ -244,28 +244,40 @@ public class ScrollOfTeleportation extends Scroll {
             return teleportChar(ch);
         return teleportForCoop(ch,ScrollOfTeleportation.class,gatewayCell);
     }
+    /** Player scrolls must not strand either hero behind a locked/secret door.
+     * Preserve native preference for unexplored landings, using personal FOV. */
+    public static boolean teleportScrollForCoop(Hero reader){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        return party!=null&&party.contains(reader)&&!party.incapacitated(reader)
+                &&Actor.isCurrentActor(reader)&&!WarCommander.protects(reader)
+                &&teleportForCoop(reader,ScrollOfTeleportation.class,-1,true);
+    }
     private static boolean teleportForCoop(Char ch, Class source,int gatewayCell) {
+        return teleportForCoop(ch,source,gatewayCell,false);
+    }
+    private static boolean teleportForCoop(Char ch, Class source,int gatewayCell,boolean playerScroll) {
         if(Char.hasProp(ch,Char.Property.IMMOVABLE)||ch.isImmune(source)||blocksBlacksmithTeleport(ch))return false;
         Level level=Dungeon.level;
         boolean[] passable=Char.hasProp(ch,Char.Property.LARGE)?BArray.and(level.passable,level.openSpace,null):level.passable;
         boolean regular=level instanceof RegularLevel;
         if(gatewayCell>=0)PathFinder.buildDistanceMap(ch.pos,BArray.or(level.passable,level.avoid,null));
-        else if(!regular)PathFinder.buildDistanceMap(ch.pos,passable);
-        ArrayList<Integer> candidates=new ArrayList<>(), unseen=new ArrayList<>();
+        else if(!regular||playerScroll)PathFinder.buildDistanceMap(ch.pos,passable);
+        ArrayList<Integer> candidates=new ArrayList<>(), unseen=new ArrayList<>(), unexplored=new ArrayList<>();
         for(int i=0;i<level.length();i++){
             if(!level.insideMap(i)||!passable[i]||level.pit[i]||level.secret[i]||Actor.findChar(i)!=null
                     ||level.traps.get(i)!=null||level.plants.get(i)!=null||i==level.entrance()||i==level.exit()
-                    ||((!regular||gatewayCell>=0)&&PathFinder.distance[i]==Integer.MAX_VALUE)
+                    ||((!regular||gatewayCell>=0||playerScroll)&&PathFinder.distance[i]==Integer.MAX_VALUE)
                     ||(gatewayCell>=0&&level.distance(gatewayCell,i)<=1))continue;
             int terrain=level.map[i];
             if(terrain!=Terrain.EMPTY&&terrain!=Terrain.EMPTY_DECO&&terrain!=Terrain.GRASS&&terrain!=Terrain.EMBERS)continue;
             if(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(i,
                     com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire.class)>0)continue;
             candidates.add(i);
+            if(playerScroll&&!level.visited[i])unexplored.add(i);
             if(ch.fieldOfView==null||!ch.fieldOfView[i])unseen.add(i);
         }
         if(candidates.isEmpty())return false;
-        int destination=Random.element(unseen.isEmpty()?candidates:unseen);
+        int destination=Random.element(!unexplored.isEmpty()?unexplored:unseen.isEmpty()?candidates:unseen);
         ch.move(destination,false);
         if(ch.pos!=destination)return false;
         Buff.detach(ch,Roots.class);
