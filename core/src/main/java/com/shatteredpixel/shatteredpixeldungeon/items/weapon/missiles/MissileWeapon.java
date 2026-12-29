@@ -884,7 +884,7 @@ abstract public class MissileWeapon extends Weapon {
         Char victim=Actor.findChar(cell);
         if(victim!=null&&(!(victim instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)&&!CoopParty.active().friendlyTarget(owner,victim)
                 ||!CoopParty.attackTarget(owner,victim)||!victim.isAlive()||victim.invisible!=0||victim.rejectsAttackDelivery(owner)
-                ||WarCommander.protects(victim)||victim.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.class)!=null))return false;
+                ||WarCommander.protects(victim)||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.hasUnportedMark(victim)))return false;
         if(victim==null&&(!Dungeon.level.passable[cell]||Dungeon.level.pit[cell]||Dungeon.level.traps.get(cell)!=null))return false;
         return throwPos(owner,cell)==cell;
     }

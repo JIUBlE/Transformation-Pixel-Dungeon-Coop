@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box;
 
 /** Only the actual owned physical bow can perform a native ranged action. */
@@ -23,6 +24,17 @@ final class CoopBows {
     static boolean shoot(CoopParty party,Hero owner,int handle,int cell){
         SpiritBow bow=find(party,owner,handle);
         return bow!=null&&bow.shootForCoop(owner,cell);
+    }
+    private static Tatteki findTatteki(CoopParty party,Hero owner,int handle){
+        if(handle<=0||!(owner.belongings.secondWep() instanceof Tatteki))return null;
+        Tatteki gun=(Tatteki)owner.belongings.secondWep();
+        return party.itemAccess().inventoryHandle(gun,owner,party.slotOf(owner))==handle?gun:null;
+    }
+    static boolean canShootTatteki(CoopParty p,Hero h,int handle,int cell){
+        Tatteki gun=findTatteki(p,h,handle);return gun!=null&&gun.coopCanShoot(h,cell);
+    }
+    static boolean shootTatteki(CoopParty p,Hero h,int handle,int cell){
+        Tatteki gun=findTatteki(p,h,handle);return gun!=null&&gun.shootForCoop(h,cell);
     }
     private static Shuriken_Box findBox(CoopParty party,Hero owner,int handle){
         if(handle<=0||owner.belongings.lostInventory())return null;

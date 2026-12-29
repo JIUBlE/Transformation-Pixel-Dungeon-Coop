@@ -2,6 +2,12 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.TabooMagic;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.KingBlade;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.EnhancedRings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Degrade;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
@@ -1689,7 +1695,7 @@ public final class CoopEquipmentSmoke {
         private static void march(CoopGeneratedRun r,int slot){
             Hero owner=r.party.heroes()[slot],peer=r.party.heroes()[1-slot];
             Armor peerArmor=peer.belongings.armor;
-            act(r,owner,Kind.CHOOSE_ARMOR_ABILITY,2,0,false);
+            act(r,owner,Kind.CHOOSE_ARMOR_ABILITY,4,0,false);
             act(r,owner,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);
             check(owner.belongings.armor instanceof PrincessArmor&&peer.belongings.armor==peerArmor,"actual native class armor evolution");
             rank(r,owner,Talent.SPEEDUP,2);rank(r,owner,Talent.RUN_ATTACK,4);rank(r,owner,Talent.DELAY_TACTIC,3);
@@ -1736,11 +1742,17 @@ public final class CoopEquipmentSmoke {
             act(r,peer,Kind.ATTACK,owner.id(),0,false);
             check(f.left==3&&owner.HP==hp&&peer.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow.class)==null,"blocked friendly strike leaves march charge intact");
             CoopWandAreaSmoke.allowFriendlyFire(r);
-            for(int n=0;n<20&&f.left==3;n++)act(r,peer,Kind.ATTACK,owner.id(),0,true);
+            // A level-7 peer can legitimately miss a level-30 Princess many times.
+            // Use the native Lucky Coin tracker to ensure the fixture actually delivers physical hits.
+            Buff.affect(peer,com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin.LuckyStrikeTracker.class,100f);
+            act(r,peer,Kind.ATTACK,owner.id(),0,true);
             check(f.left==2&&peer.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow.class)!=null,
                     "actual consensual attacker takes original delay-tactic Slow and only defender charge spent");
             float accelerated=owner.speed(),multiplier=1+f.speed;
-            for(int n=0;n<20&&owner.buff(FORWARD)!=null;n++)act(r,peer,Kind.ATTACK,owner.id(),0,true);
+            for(int n=0;n<2;n++){
+                Buff.affect(peer,com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin.LuckyStrikeTracker.class,100f);
+                act(r,peer,Kind.ATTACK,owner.id(),0,true);
+            }
             check(owner.buff(FORWARD)==null&&Math.abs(owner.speed()-accelerated/multiplier)<.001f,"native 3-hit march counter expires and original speed restored");
             CoopWandAreaSmoke.disableFriendlyFire(r,owner);
             StoneChoiceSmoke.frames(r);
@@ -1805,7 +1817,7 @@ public final class CoopEquipmentSmoke {
         }
         private static void prepare(CoopGeneratedRun r,int seat){
             Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
-            act(r,owner,Kind.CHOOSE_SUBCLASS,HeroSubClass.RUNEMAGE.ordinal()+1,0,false);
+            act(r,owner,Kind.CHOOSE_SUBCLASS,HeroSubClass.BERSERKER.ordinal()+1,0,false);
             act(r,owner,Kind.CHOOSE_SUBCLASS,HeroSubClass.COMBATMASTER.ordinal()+1,0,true);
             check(owner.subClass==HeroSubClass.COMBATMASTER&&owner.buff(FightStance.class)!=null&&peer.buff(FightStance.class)==null,"native subclass and owner-only buff");
             Item inspiration=owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration.class);
@@ -1897,6 +1909,384 @@ public final class CoopEquipmentSmoke {
             }
             System.out.println("PASS native Combatmaster stance talents and glyphs seat="+seat+" "+mode+" actual="+actual);
         }
+    }
+
+    public static final class RunemageSmoke {
+        public static final class RuneAuditGnoll extends com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll {
+            public int packets,lastRune,ownerId;
+            @Override public void damage(int amount,Object source,DamageTag... tags){
+                if(source==com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.HolyWeapon.INSTANCE){
+                    packets++;lastRune=amount;
+                    Char owner=CoopParty.active().combatStats().originFor(this,source);
+                    ownerId=owner==null?0:owner.id();
+                }
+                super.damage(amount,source,tags);
+            }
+        }
+        static void starter(CoopGeneratedRun r,Hero h){
+            if(h.heroClass!=HeroClass.PRINCESS){
+                h.heroClass=HeroClass.PRINCESS;h.talents.clear();Talent.initClassTalents(h);
+                Weapon bracer=(Weapon)new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Bracer().identify(false);
+                check(bracer.collect(h.belongings.backpack),"physical native bracer");equip(r,h,bracer,CoopEquipment.PRIMARY);
+                RingOfKing ring=(RingOfKing)new RingOfKing().identify(false);
+                check(ring.collect(h.belongings.backpack),"physical native royal ring");equip(r,h,ring,CoopEquipment.RING);
+            }
+            if(h.lvl<20)h.upLevel(20-h.lvl);
+            ((Weapon)h.belongings.weapon).enchant(new Blocking());
+            h.belongings.getItem(RingOfKing.class).applyEnchantment(new Chilling());
+            for(int lvl=0;lvl<2;lvl++){
+                Wand wand=(Wand)new WandOfMagicMissile().identify(false);wand.level(lvl);wand.curCharges=wand.maxCharges;
+                check(wand.collect(h.belongings.backpack),"distinct physical native wands");
+            }
+            check(new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration().identify(false).collect(h.belongings.backpack),"actual talent inspiration");
+        }
+        public static int fixture(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int cell=CoopWandAreaSmoke.blastCenter(r),width=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,owner,cell-1);
+            CoopFirstShopSmoke.moveFixture(r,peer,cell-width-1);
+            starter(r,owner);starter(r,peer);
+            int depth=com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth;
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=10;
+            check(r.party.ledger().registerBoss(10,0,83412),"fixture native Tengu receipt");
+            r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.TengusMask(),owner.pos);
+            int id=-1;for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(seat).visibleHeaps)if(heap.cell==owner.pos)id=heap.itemHandle;
+            act(r,owner,Kind.PICKUP_ITEM,id,0,true);
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=depth;
+            check(r.party.masteryUnlocked(),"native mastery unlocked");
+            RuneAuditGnoll mob=new RuneAuditGnoll();mob.HP=mob.HT=500;mob.defenseSkill=0;mob.pos=cell;mob.state=mob.SLEEPING;
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(mob,90f);
+            // Additional genuine mob exactly two cells away, beyond rank 0/1 blast.
+            com.watabou.utils.PathFinder.buildDistanceMap(cell,r.floor.passable,2);
+            int outer=-1;
+            for(int i=0;i<r.floor.length();i++)if(com.watabou.utils.PathFinder.distance[i]==2&&r.floor.passable[i]
+                    &&!r.floor.pit[i]&&r.floor.traps.get(i)==null&&r.floor.getTransition(i)==null&&Actor.findChar(i)==null){outer=i;break;}
+            check(outer>=0,"rank3 radius2 native target");
+            RuneAuditGnoll edge=new RuneAuditGnoll();edge.HP=edge.HT=500;edge.defenseSkill=0;edge.pos=outer;edge.state=edge.SLEEPING;
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(edge,90f);
+            r.party.refreshVision();return cell;
+        }
+        public static Wand wand(Hero h,int level){
+            for(Item item:h.belongings)if(item.getClass()==WandOfMagicMissile.class&&item.level()==level)return (Wand)item;
+            throw new AssertionError("physical wand missing "+level);
+        }
+        static RuneAuditGnoll edge(CoopGeneratedRun r,int center){
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:r.floor.mobs)if(mob instanceof RuneAuditGnoll&&mob.pos!=center)return (RuneAuditGnoll)mob;
+            throw new AssertionError("outer target missing");
+        }
+        private static void prepare(CoopGeneratedRun r,Hero h){
+            act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.RUNEMAGE.ordinal()+1,0,true);
+            Item inspiration=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration.class);
+            act(r,h,Kind.USE_INSPIRATION,handle(r,h,inspiration),3,true);
+            for(Talent t:new Talent[]{Talent.DARKMARK,Talent.RUNE_BLAST,Talent.RUNE_SURGE})PrincessStarterSmoke.rank(r,h,t,3);
+            check(h.subClass==HeroSubClass.RUNEMAGE,"native subclass selected");
+        }
+        private static void mark(CoopGeneratedRun r,Hero h,RuneAuditGnoll mob){
+            for(int n=0;n<4&&RuneMark.forHero(mob,h)==null;n++)act(r,h,Kind.ATTACK,mob.id(),0,true);
+            RuneMark mark=RuneMark.forHero(mob,h);
+            check(mark!=null&&mark.times==2&&mark.enchantments.size()==2&&mark.enchantments.containsKey(Blocking.class)&&mark.enchantments.containsKey(Chilling.class)
+                    &&mob.buff(Hex.class)!=null&&mob.buff(Vulnerable.class)!=null&&mob.buff(Weakness.class)!=null,
+                    "actual normal native hit accumulates two physical runes and three DARKMARK debuffs");
+        }
+        private static void zap(CoopGeneratedRun r,Hero h,int level,int cell){
+            act(r,h,Kind.ZAP_WAND,handle(r,h,wand(h,level)),cell,true);
+        }
+        private static void beforeSave(CoopGeneratedRun r,int seat,int cell){
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];RuneAuditGnoll mob=(RuneAuditGnoll)Actor.findChar(cell),edge=edge(r,cell);
+            prepare(r,owner);prepare(r,peer);
+            // Turn/skill legitimacy, same mob separate marks, owner-based charge/rewards.
+            act(r,owner,Kind.ATTACK,peer.id(),0,false);
+            mark(r,owner,mob);
+            int before=mob.packets;
+            zap(r,peer,0,cell);
+            check(mob.packets==before&&RuneMark.forHero(mob,owner).times==2&&peer.buff(RuneMark.RuneSurge.class)==null,
+                    "peer's ordinary wand hits marked mob without stealing or consuming another player's mark");
+            mark(r,peer,mob);
+            check(RuneMark.forHero(mob,owner)!=RuneMark.forHero(mob,peer),"two owner marks on the same native mob");
+            float base=Weapon.Enchantment.genericProcChanceMultiplier(owner),peerBase=Weapon.Enchantment.genericProcChanceMultiplier(peer);
+            int peerHP=peer.HP,peerShield=peer.shielding(),peerPackets=edge.packets;
+            long other=r.party.combatStats().run(1-seat).dealt;
+            Wand charge=wand(owner,1);charge.curCharges=1;charge.partialCharge=0;
+            Wand peerCharge=wand(peer,1);peerCharge.curCharges=1;peerCharge.partialCharge=0;
+            zap(r,owner,0,cell);
+            int expected=com.shatteredpixel.shatteredpixeldungeon.Dungeon.scalingDepth()/2*2;
+            check(mob.packets==before+1&&mob.lastRune==expected&&mob.ownerId==owner.id()&&edge.packets==peerPackets+1&&edge.ownerId==owner.id()&&edge.lastRune==expected,
+                    "actual native rank3 radius2 and exact rune damage packet attributed to owner");
+            check(RuneMark.forHero(mob,owner).times==1&&RuneMark.forHero(mob,peer).times==2
+                    &&mob.buff(Chill.class)!=null&&edge.buff(Chill.class)!=null&&owner.shielding()>=12
+                    &&peer.HP==peerHP&&peer.shielding()<=peerShield&&peer.buff(Chill.class)==null,
+                    "native independent two-hit counters, 6 shield per victim, chilled enemies only");
+            check(charge.curCharges+charge.partialCharge>=1.5f&&peerCharge.curCharges+peerCharge.partialCharge<1.5f,
+                    "actual Rune Blast half charge goes to own physical wand only");
+            check(owner.buff(RuneMark.RuneSurge.class)!=null&&peer.buff(RuneMark.RuneSurge.class)==null
+                    &&Math.abs(Weapon.Enchantment.genericProcChanceMultiplier(owner)-base*2)<.001f
+                    &&Math.abs(Weapon.Enchantment.genericProcChanceMultiplier(peer)-peerBase)<.001f
+                    &&r.party.combatStats().run(1-seat).dealt==other,
+                    "native 100 percent own RuneSurge multiplier, no partner reward");
+            StoneChoiceSmoke.frames(r);
+            check(r.driver.journal().snapshot(seat).entity(mob.id()).runeMarkOwners==3,
+                    "same mob public dual mark bitmask on visible entities");
+        }
+        private static void afterSave(CoopGeneratedRun r,int seat,int cell,boolean different){
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];RuneAuditGnoll mob=(RuneAuditGnoll)Actor.findChar(cell);
+            check(owner.subClass==HeroSubClass.RUNEMAGE&&peer.subClass==HeroSubClass.RUNEMAGE&&owner.pointsInTalent(Talent.RUNE_BLAST)==3
+                    &&RuneMark.forHero(mob,owner).times==1&&RuneMark.forHero(mob,peer).times==2&&owner.buff(RuneMark.RuneSurge.class)!=null,
+                    "native state prior to final blast");
+            int packets=mob.packets,expected=com.shatteredpixel.shatteredpixeldungeon.Dungeon.scalingDepth()/2*2;
+            check(wand(owner,different?1:0).curCharges>0,"legitimate remaining charge for second physical wand cast");
+            zap(r,owner,different?1:0,cell);
+            check(mob.packets==packets+1&&mob.lastRune==expected+(different?10:0)&&mob.ownerId==owner.id()
+                    &&RuneMark.forHero(mob,owner)==null&&RuneMark.forHero(mob,peer).times==2,
+                    "exact native second blast same/different physical wand and separate owner mark");
+            zap(r,peer,0,cell);
+            check(mob.packets==packets+2&&mob.lastRune==expected&&mob.ownerId==peer.id()&&RuneMark.forHero(mob,peer).times==1
+                    &&peer.buff(RuneMark.RuneSurge.class)!=null,"partner may independently activate own mark");
+            StoneChoiceSmoke.frames(r);
+            check(r.driver.journal().snapshot(seat).entity(mob.id()).runeMarkOwners==(1<<(1-seat)),"owner mask after independent consumption");
+        }
+        private static void hazards(CoopGeneratedRun r,int seat,int cell){
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            RuneAuditGnoll mob=(RuneAuditGnoll)Actor.findChar(cell),edge=edge(r,cell);
+            prepare(r,owner);
+            ((Weapon)owner.belongings.weapon).enchant(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing());
+            owner.belongings.getItem(RingOfKing.class).applyEnchantment(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Venomous());
+            for(int n=0;n<4&&RuneMark.forHero(mob,owner)==null;n++)act(r,owner,Kind.ATTACK,mob.id(),0,true);
+            check(RuneMark.forHero(mob,owner)!=null&&RuneMark.forHero(mob,owner).enchantments.size()==2,"native harmful runes");
+            int hp=peer.HP;
+            zap(r,owner,0,cell);
+            Burning burning=edge.buff(Burning.class);Poison poison=edge.buff(Poison.class);
+            check(burning!=null&&poison!=null&&burning.responsibleChar(edge)==owner&&poison.responsibleChar(edge)==owner
+                    &&peer.HP==hp&&peer.buff(Burning.class)==null&&peer.buff(Poison.class)==null,
+                    "radius2 native burning and delayed venom take exact owner source, safe by default");
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            zap(r,owner,1,cell);
+            check(peer.buff(Burning.class)!=null&&peer.buff(Poison.class)!=null
+                    &&peer.buff(Burning.class).responsibleChar(peer)==owner&&peer.buff(Poison.class).responsibleChar(peer)==owner,
+                    "consensual native radius2 effects actually reach partner");
+            CoopWandAreaSmoke.disableFriendlyFire(r,peer);
+            hp=peer.HP;
+            long dealt=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            for(int n=0;n<12&&(peer.buff(Burning.class)!=null||peer.buff(Poison.class)!=null);n++)act(r,peer,Kind.WAIT,-1,0,true);
+            check(peer.HP==hp&&peer.buff(Burning.class)==null&&peer.buff(Poison.class)==null,
+                    "revoked consent cancels future attributed rune DoTs");
+            check(r.party.combatStats().run(seat).dealt>dealt&&r.party.combatStats().run(1-seat).dealt==other,
+                    "genuine continuing enemy damage credited to actual runemage only");
+            StoneChoiceSmoke.frames(r);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean different=Boolean.parseBoolean(args[1]);
+            String mode=args[2];boolean actual=args.length>4&&args[4].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-runemage-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                    com.watabou.utils.Bundle b=store.read();int cell=b.getInt("runeProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(b)){
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                        check(actual&&r.party.heroes()[0].heroClass==HeroClass.PRINCESS&&r.party.heroes()[1].heroClass==HeroClass.PRINCESS,
+                                "fresh JVM genuine native Princess classes");
+                        afterSave(r,seat,cell,different);
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual?HeroClass.PRINCESS:HeroClass.WARRIOR,actual?HeroClass.PRINCESS:HeroClass.MAGE)){
+                int cell=fixture(r,seat);
+                if(mode.equals("hazards")){hazards(r,seat,cell);System.out.println("PASS native Runemage DoTs and FF revocation seat="+seat);return;}
+                beforeSave(r,seat,cell);
+                if(mode.equals("write")){
+                    check(actual,"diagnostic-only class gate");
+                    com.watabou.utils.Bundle b=r.checkpoint();b.put("runeProof",cell);
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(b);}
+                }else afterSave(r,seat,cell,different);
+            }
+            System.out.println("PASS native Runemage dual owner and physical wand identity seat="+seat+" different="+different+" "+mode+" actual="+actual);
+        }
+    }
+
+    public static final class PrincessArmorSmoke {
+        public static int fixture(CoopGeneratedRun r,int seat,boolean taboo,boolean killOnly){
+            int cell=PrincessStarterSmoke.fixture(r,seat,true,false,false);
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            CoopTransitionSmoke.clearThreats(r);
+            int depth=com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth;
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=10;
+            check(r.party.ledger().registerBoss(10,0,97311),"physical native Tengu receipt");
+            r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.TengusMask(),owner.pos);
+            int id=-1;for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(seat).visibleHeaps)if(heap.cell==owner.pos)id=heap.itemHandle;
+            act(r,owner,Kind.PICKUP_ITEM,id,0,true);
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=depth;
+            check(r.party.masteryUnlocked()&&r.party.crownUnlocked(),"actual native Crown and Tengu receipts");
+            check(new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration().identify(false).collect(owner.belongings.backpack),"actual T4 inspiration");
+            RingOfHaste haste=(RingOfHaste)new RingOfHaste().identify(false),peerHaste=(RingOfHaste)new RingOfHaste().identify(false);
+            check(haste.collect(owner.belongings.backpack)&&peerHaste.collect(peer.belongings.backpack),"physical two private haste rings");
+            equip(r,owner,haste,CoopEquipment.MISC);equip(r,peer,peerHaste,CoopEquipment.MISC);
+            RunemageSmoke.RuneAuditGnoll mob=new RunemageSmoke.RuneAuditGnoll();mob.HT=500;mob.HP=killOnly?1:500;mob.defenseSkill=0;
+            mob.pos=cell;mob.state=mob.SLEEPING;
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(mob,90f);
+            r.party.refreshVision();
+            int radius=taboo?4:2;
+            boolean[] explodable=new boolean[r.floor.length()];
+            com.watabou.utils.BArray.not(r.floor.solid,explodable);
+            com.watabou.utils.BArray.or(r.floor.flamable,explodable,explodable);
+            com.watabou.utils.PathFinder.buildDistanceMap(cell,explodable,radius);
+            int outer=-1;
+            for(int i=0;i<r.floor.length();i++)if(com.watabou.utils.PathFinder.distance[i]==radius&&r.floor.passable[i]&&owner.fieldOfView[i]
+                    &&!r.floor.pit[i]&&r.floor.traps.get(i)==null&&r.floor.getTransition(i)==null&&Actor.findChar(i)==null
+                    &&!r.floor.adjacent(owner.pos,i)){outer=i;break;}
+            check(outer>=0,"visible non-adjacent native mob");
+            RunemageSmoke.RuneAuditGnoll edge=new RunemageSmoke.RuneAuditGnoll();edge.HT=edge.HP=500;edge.defenseSkill=0;edge.pos=outer;edge.state=edge.SLEEPING;
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(edge,90f);
+            r.party.refreshVision();return cell;
+        }
+        /** The actual Crown selection happens through the native authority.
+         * Only the initial charge is a fixture for the exact 100% branch. */
+        public static void prechargeTaboo(CoopGeneratedRun r,int seat){
+            Hero owner=r.party.heroes()[seat];
+            act(r,owner,Kind.CHOOSE_ARMOR_ABILITY,2,0,true);
+            ((ClassArmor)owner.belongings.armor).charge=100f;
+        }
+        private static void prepare(CoopGeneratedRun r,int seat,boolean taboo){
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            act(r,owner,Kind.CHOOSE_SUBCLASS,(taboo?HeroSubClass.RUNEMAGE:HeroSubClass.COMBATMASTER).ordinal()+1,0,true);
+            RingOfHaste haste=owner.belongings.getItem(RingOfHaste.class),peerHaste=peer.belongings.getItem(RingOfHaste.class);
+            int initial=haste.buffedLvl(),peerLevel=peerHaste.buffedLvl();
+            float base=RingOfHaste.speedMultiplier(owner),peerBase=RingOfHaste.speedMultiplier(peer);
+            PrincessStarterSmoke.rank(r,owner,Talent.RING_BOND,3);
+            check(haste.buffedLvl()==initial+3&&peerHaste.buffedLvl()==peerLevel
+                    &&Math.abs(RingOfHaste.speedMultiplier(owner)-base*(float)Math.pow(1.175,3))<.001f
+                    &&Math.abs(RingOfHaste.speedMultiplier(peer)-peerBase)<.001f,"actual native RING_BOND only owner's lower ring and speed");
+            RingOfKing royal=owner.belongings.getItem(RingOfKing.class);
+            remove(r,owner,royal);
+            check(haste.buffedLvl()==initial,"native royal ring must be worn");
+            equip(r,owner,royal,CoopEquipment.RING);
+            check(haste.buffedLvl()==initial+3,"native royal ring re-equip restores bonus");
+            act(r,owner,Kind.CHOOSE_ARMOR_ABILITY,4,0,false);
+            act(r,owner,Kind.CHOOSE_ARMOR_ABILITY,taboo?2:3,0,true);
+            check(owner.belongings.armor instanceof PrincessArmor,
+                    "native physical crown evolves the owner's princess armor");
+            check(taboo?owner.armorAbility instanceof TabooMagic:owner.armorAbility instanceof KingBlade,"actual requested native ability");
+            Item inspiration=owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration.class);
+            act(r,owner,Kind.USE_INSPIRATION,handle(r,owner,inspiration),4,true);
+            for(Talent t:taboo?new Talent[]{Talent.ELEMENT_CURSE,Talent.AFFLICTED_ILLNESS,Talent.SPREAD_PAIN}
+                    :new Talent[]{Talent.KING_GAZE,Talent.KING_POWER,Talent.KING_MIGHT})PrincessStarterSmoke.rank(r,owner,t,4);
+            act(r,peer,Kind.TARGET_ARMOR_ABILITY,owner.pos,0,false);
+        }
+        private static void taboo(CoopGeneratedRun r,int seat,int cell){
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            ClassArmor armor=(ClassArmor)owner.belongings.armor;RunemageSmoke.RuneAuditGnoll mob=(RunemageSmoke.RuneAuditGnoll)Actor.findChar(cell),
+                    edge=RunemageSmoke.edge(r,cell);
+            // Physically strike the target to create an actual native rune mark.
+            for(int n=0;n<4&&RuneMark.forHero(mob,owner)==null;n++)act(r,owner,Kind.ATTACK,mob.id(),0,true);
+            check(RuneMark.forHero(mob,owner)!=null,"real mark on target");
+            armor.charge=100f;
+            float cost=owner.armorAbility.chargeUse(owner);
+            int hp=peer.HP,packets=mob.packets;
+            act(r,owner,Kind.TARGET_ARMOR_ABILITY,owner.pos,0,false);
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            act(r,owner,Kind.TARGET_ARMOR_ABILITY,peer.pos,0,false);
+            check(armor.charge==100f,"native ally excluded even with room consent");
+            act(r,owner,Kind.TARGET_ARMOR_ABILITY,cell,0,true);
+            check(Math.abs(armor.charge-(100f-cost))<.001f&&owner.cooldown()==1f
+                    &&RuneMark.forHero(mob,owner)==null&&mob.packets==packets+1&&mob.ownerId==owner.id(),
+                    "exact native charge/time and own rune detonation");
+            for(Char enemy:new Char[]{mob,edge}){
+                check(enemy.buff(Weakness.class)!=null&&enemy.buff(Vulnerable.class)!=null&&enemy.buff(Hex.class)!=null&&enemy.buff(Roots.class)!=null&&enemy.buff(Cripple.class)!=null
+                        &&(enemy.buff(Burning.class)!=null||enemy.buff(Chill.class)!=null)&&enemy.buff(Poison.class)!=null&&enemy.buff(Bleeding.class)!=null
+                        &&enemy.buff(Poison.class).responsibleChar(enemy)==owner&&enemy.buff(Bleeding.class).responsibleChar(enemy)==owner,
+                        "actual native full-charge spread and all rank4 debuffs, poison and bleed proven source");
+            }
+            check(peer.HP==hp&&peer.buff(Poison.class)==null&&peer.buff(Bleeding.class)==null&&peer.buff(Weakness.class)==null,
+                    "native spell excludes allied players");
+            CoopWandAreaSmoke.disableFriendlyFire(r,peer);
+            float outer=edge.buff(Weakness.class).cooldown(),left=armor.charge;
+            act(r,owner,Kind.TARGET_ARMOR_ABILITY,cell,0,true);
+            check(armor.charge<left&&edge.buff(Weakness.class).cooldown()<=outer&&mob.buff(Weakness.class).cooldown()>outer,
+                    "partial-charge native second cast cannot spread or refresh neighboring mob");
+            StoneChoiceSmoke.frames(r);
+        }
+        private static void king(CoopGeneratedRun r,int seat,int cell){
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            ClassArmor armor=(ClassArmor)owner.belongings.armor;RunemageSmoke.RuneAuditGnoll mob=(RunemageSmoke.RuneAuditGnoll)Actor.findChar(cell),edge=RunemageSmoke.edge(r,cell);
+            armor.charge=100f;
+            act(r,owner,Kind.TARGET_ARMOR_ABILITY,edge.pos,0,false);
+            act(r,owner,Kind.TARGET_ARMOR_ABILITY,peer.pos,0,false);
+            check(armor.charge==100f,"nonadjacent or allied target rejected");
+            int hp=mob.HP;long dealt=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            mob.defenseSkill=Integer.MAX_VALUE;
+            float cost=owner.armorAbility.chargeUse(owner);
+            act(r,owner,Kind.TARGET_ARMOR_ABILITY,cell,0,true);
+            check(mob.HP<hp&&mob.HP>0&&Math.abs(armor.charge-(100f-cost))<.001f&&owner.cooldown()==1f
+                    &&owner.buff(MindVision.class)!=null&&peer.buff(MindVision.class)==null
+                    &&mob.buff(KingBlade.Disarm.class)!=null&&edge.buff(KingBlade.Disarm.class)!=null&&peer.buff(KingBlade.Disarm.class)==null,
+                    "native guaranteed hit even extreme defense, fixed action, living target disarm and owner gaze");
+            check(r.party.combatStats().run(seat).dealt-dealt==hp-mob.HP&&r.party.combatStats().run(1-seat).dealt==other,
+                    "actual King's Blade damage credited to owner");
+            check(edge.attackProc(peer,10,DamageTag.PHYSICAL)==0,"native disarm suppresses actual ordinary mob physical attack against allies");
+            mob.HP=1; // controlled kill-path fixture, not a player grant.
+            // A real remaining charge budget (native first strike cost=50).
+            CoopFirstShopSmoke.untilDue(r,owner);
+            float charge=armor.charge;
+            act(r,owner,Kind.TARGET_ARMOR_ABILITY,cell,0,true);
+            check(!mob.isAlive()&&Math.abs(armor.charge-(charge-cost+20f))<.001f
+                    &&edge.buff(KingBlade.Disarm.class)!=null,"native guaranteed kill refunds exact rank4 twenty charge and refreshes other visible disarm: alive="+mob.isAlive()+" charge="+armor.charge+" before="+charge+" cost="+cost+" disarm="+edge.buff(KingBlade.Disarm.class));
+            StoneChoiceSmoke.frames(r);
+        }
+        private static void restored(CoopGeneratedRun r,int seat,boolean taboo,com.watabou.utils.Bundle proof){
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            check(owner.heroClass==HeroClass.PRINCESS&&owner.belongings.armor instanceof PrincessArmor&&owner.pointsInTalent(Talent.RING_BOND)==3
+                    &&owner.belongings.getItem(RingOfHaste.class).buffedLvl()==3&&peer.belongings.getItem(RingOfHaste.class).buffedLvl()==0
+                    &&Math.abs(((ClassArmor)owner.belongings.armor).charge-proof.getFloat("charge"))<.001f,
+                    "fresh JVM exact actual class armor charge and native owner ring bonus");
+            Char edge=Actor.findChar(proof.getInt("edge"));
+            check(edge instanceof RunemageSmoke.RuneAuditGnoll,"restored native outer enemy");
+            if(taboo){
+                check(owner.armorAbility instanceof TabooMagic&&owner.pointsInTalent(Talent.ELEMENT_CURSE)==4&&owner.pointsInTalent(Talent.AFFLICTED_ILLNESS)==4
+                        &&owner.pointsInTalent(Talent.SPREAD_PAIN)==4&&edge.buff(Bleeding.class)!=null&&edge.buff(Poison.class)!=null
+                        &&edge.buff(Bleeding.class).responsibleChar(edge)==owner&&edge.buff(Poison.class).responsibleChar(edge)==owner,
+                        "fresh JVM actual spell and persistent native DoTs source");
+                long dealt=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+                for(int n=0;n<5;n++)act(r,owner,Kind.WAIT,-1,0,true);
+                check(r.party.combatStats().run(seat).dealt>dealt&&r.party.combatStats().run(1-seat).dealt==other,
+                        "restored native enemy damage attributed to actual owner");
+            }else{
+                check(owner.armorAbility instanceof KingBlade&&owner.pointsInTalent(Talent.KING_GAZE)==4&&owner.pointsInTalent(Talent.KING_POWER)==4
+                        &&owner.pointsInTalent(Talent.KING_MIGHT)==4&&owner.buff(MindVision.class)!=null&&edge.buff(KingBlade.Disarm.class)!=null,
+                        "fresh JVM native King's Blade ranks, gaze and disarm");
+                check(((RunemageSmoke.RuneAuditGnoll)edge).attackProc(peer,10,DamageTag.PHYSICAL)==0,
+                        "restored native disarm still prevents ordinary physical damage to allies");
+            }
+            StoneChoiceSmoke.frames(r);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean taboo=Boolean.parseBoolean(args[1]);
+            String mode=args.length>2?args[2]:"live";boolean actual=args.length>4&&args[4].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-princess-armor-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                    com.watabou.utils.Bundle b=store.read(),proof=b.getBundle("princessArmorProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(b)){
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                        restored(r,seat,taboo,proof);
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual&&seat==0?HeroClass.PRINCESS:HeroClass.WARRIOR,
+                    actual&&seat==1?HeroClass.PRINCESS:HeroClass.MAGE)){
+                int cell=fixture(r,seat,taboo,false);prepare(r,seat,taboo);
+                if(taboo)taboo(r,seat,cell);else king(r,seat,cell);
+                if(mode.equals("write")){
+                    check(actual,"genuine diagnostic class startup required");
+                    Hero owner=r.party.heroes()[seat];
+                    com.watabou.utils.Bundle b=r.checkpoint(),proof=new com.watabou.utils.Bundle();
+                    proof.put("charge",((ClassArmor)owner.belongings.armor).charge);
+                    proof.put("edge",RunemageSmoke.edge(r,cell).pos);
+                    b.put("princessArmorProof",proof);
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(b);}
+                }
+            }
+            System.out.println("PASS native Princess armor + ring bond seat="+seat+" taboo="+taboo+" actual="+actual+" "+mode);
+        }
+
     }
 
     public static final class RoyalStoneChoiceSmoke {

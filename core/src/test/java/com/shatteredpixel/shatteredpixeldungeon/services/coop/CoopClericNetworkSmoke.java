@@ -886,4 +886,123 @@ public final class CoopClericNetworkSmoke {
         }
     }
 
+    public static final class FriarGlory {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-glory-tcp-"),"0.3.2fix1",1006);
+                    HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarGlory.fixture(r,seat,actual);
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            });auth.start();
+            check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"authority fixture ready");
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                for(int i=0;i<3;i++){
+                    check(FriarTalents.talent(h,Talent.HUMAN_GLORY).getBoolean("upgradeAllowed")&&FriarTalents.talent(h,Talent.HUMAN_GLORY).getInt("rank")==i
+                            &&FriarTalents.talent(p,Talent.HUMAN_GLORY).getInt("rank")==0,"private native rank before upgrade");
+                    FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,Talent.HUMAN_GLORY.ordinal()+1,i);
+                }
+                CoopMissileNetworkSmoke.due(a,b,seat);
+                JsonValue meat=FriarSpray.item(h,"PhantomMeat"),peerMeat=FriarSpray.item(p,"PhantomMeat");
+                check(meat.getBoolean("eatAllowed")&&peerMeat.getBoolean("eatAllowed")&&meat.getInt("quantity")==2
+                        &&peerMeat.getInt("quantity")==1,"owner native food action projected");
+                long invalid=h.client.submit(Kind.EAT_RATION,peerMeat.getInt("handle"),0);await(()->h.rejected(invalid),a,b);
+                int ownReason=FriarWell.reason(h),peerReason=FriarWell.reason(p),hp=player(h.f(),seat).getInt("hp"),peerHp=player(p.f(),1-seat).getInt("hp");
+                FriarSpray.perform(a,b,seat,Kind.EAT_RATION,meat.getInt("handle"),0);
+                check(FriarWell.reason(h)==ownReason+9&&FriarWell.reason(p)==peerReason
+                        &&FriarSpray.item(h,"PhantomMeat").getInt("quantity")==1&&FriarSpray.item(p,"PhantomMeat").getInt("quantity")==1
+                        &&player(h.f(),seat).getInt("hp")>hp&&player(p.f(),1-seat).getInt("hp")==peerHp
+                        &&FriarWell.has(h,seat,"Barkskin")&&FriarWell.has(p,seat,"Barkskin")
+                        &&FriarWell.has(h,seat,"Invisibility")&&!FriarWell.has(p,1-seat,"Invisibility")
+                        &&!FriarWell.has(h,seat,"Poison")&&FriarWell.has(p,1-seat,"Poison"),"shared actual native food effects and private balances");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote restored=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(restored,p),restored,p);
+                    check(FriarTalents.talent(restored,Talent.HUMAN_GLORY).getInt("rank")==3&&FriarTalents.talent(p,Talent.HUMAN_GLORY).getInt("rank")==0
+                            &&FriarWell.reason(restored)==ownReason+9&&FriarWell.has(restored,seat,"Barkskin")
+                            &&FriarSpray.item(restored,"PhantomMeat").getInt("quantity")==1,"personal reconnect rank, physical inventory and buffs");
+                }
+                System.out.println("PASS dual TCP native Phantom Meat and Human Glory seat="+seat+" actual="+actual);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
+    /** Fresh authority JVM restored from a natural boss drop before entitlement.
+     * The two real TCP seats claim one physical reward and choose independently.
+     * Run only against an actual-FRIAR candidate, not the production closed gate. */
+    public static final class FriarAdmission {
+        static String subclass(int slot,int reverse){return slot==reverse?"ALCHEMIST":"PIOUS";}
+        static int choice(int slot,int reverse){return reverse==0?(slot==0?1:2):(slot==0?3:2);}
+        static boolean hasItem(Remote r,String name){
+            for(JsonValue i:r.f().get("inventory"))if(name.equals(i.getString("knownType","")))return true;return false;
+        }
+        public static void main(String[] args)throws Exception{
+            int reverse=Integer.parseInt(args[0]);boolean crown=args[1].equals("crown");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-actual-friar-admission-tcp-"),"0.3.2fix1",1006);
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]+(crown?"-before-crown":"-before-mask")));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            });authority.start();
+            try{
+                check(ready.await(90,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"fresh native boss checkpoint ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote picker=reverse==0?a:b,other=reverse==0?b:a;
+                    CoopMissileNetworkSmoke.due(a,b,reverse);
+                    String flag=crown?"crownUnlocked":"masteryUnlocked",options=crown?"availableArmorChoices":"availableSubclasses";
+                    Kind kind=crown?Kind.CHOOSE_ARMOR_ABILITY:Kind.CHOOSE_SUBCLASS;
+                    check(picker.f().getInt("depth")== (crown?20:10)&&!picker.f().getBoolean(flag)&&!other.f().getBoolean(flag)
+                            &&picker.f().get(options).size==0&&other.f().get(options).size==0,"actual native drop not yet entitled");
+                    int cell=player(picker.f(),reverse).getInt("cell");
+                    int image=crown?new com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown().image():new com.shatteredpixel.shatteredpixeldungeon.items.TengusMask().image();
+                    int handle=-1;
+                    for(JsonValue i:picker.f().get("heaps"))if(i.getInt("cell")==cell&&i.getInt("image")==image){
+                        check(i.getInt("itemQuantity")==1&&i.getInt("pickupSlotMask")==3,"one actual eligible shared reward");handle=i.getInt("itemHandle");
+                    }
+                    check(handle>0,"authentic physical reward projected");
+                    FriarWell.perform(a,b,reverse,Kind.PICKUP_ITEM,handle);
+                    check(picker.f().getBoolean(flag)&&other.f().getBoolean(flag)&&picker.f().get(options).size==(crown?3:2)
+                            &&other.f().get(options).size==(crown?3:2),"both unlock native selection after real claim");
+                    CoopMissileNetworkSmoke.due(a,b,reverse);long repeat=picker.client.submit(Kind.PICKUP_ITEM,handle,0);
+                    await(()->picker.rejected(repeat),a,b);
+                    for(int s=0;s<2;s++){
+                        Remote owner=s==0?a:b,mate=s==0?b:a;
+                        int option=crown?choice(s,reverse):com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.valueOf(subclass(s,reverse)).ordinal()+1;
+                        CoopMissileNetworkSmoke.due(a,b,s);
+                        long bogus=owner.client.submit(kind,crown?99:com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.WARLOCK.ordinal()+1,0);
+                        await(()->owner.rejected(bogus),a,b);
+                        String before=mate.f().getString("subclass");int armorBefore=mate.f().getInt("armorAbility");
+                        FriarSpray.perform(a,b,s,kind,option,0);
+                        check(owner.f().get(options).size==0&&mate.f().getString("subclass").equals(before)
+                                &&mate.f().getInt("armorAbility")==armorBefore&&hasItem(owner,"SprayGun"),"actual native independent choice and private starter tool");
+                        if(crown)check(owner.f().getInt("armorAbility")==option&&hasItem(owner,"FriarArmor"),"actual personal class armor");
+                        else check(owner.f().getString("subclass").equals(subclass(s,reverse))
+                                &&hasItem(owner,"RitualDagger")==subclass(s,reverse).equals("PIOUS"),"actual one physical subclass kit");
+                        CoopMissileNetworkSmoke.due(a,b,s);long again=owner.client.submit(kind,option,0);await(()->owner.rejected(again),a,b);
+                    }
+                    picker.close();await(()->other.f().getBoolean("paused"),other);
+                    try(Remote back=new Remote(server.port(),reverse,reverse==0?t0:t1)){
+                        await(()->stable(back,other),back,other);
+                        check(back.f().getBoolean(flag)&&back.f().get(options).size==0&&other.f().get(options).size==0
+                                &&back.f().getString("subclass").equals(subclass(reverse,reverse))&&other.f().getString("subclass").equals(subclass(1-reverse,reverse))
+                                &&(!crown||back.f().getInt("armorAbility")==choice(reverse,reverse)&&other.f().getInt("armorAbility")==choice(1-reverse,reverse)),
+                                "reconnect retains both genuine owner choices");
+                    }
+                    System.out.println("PASS true dual TCP native "+(crown?"D20 crown":"D10 mask")+" actual Friar both seats reverse="+reverse);
+                }
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
 }

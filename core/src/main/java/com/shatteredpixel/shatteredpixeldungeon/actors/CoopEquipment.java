@@ -99,7 +99,7 @@ final class CoopEquipment {
     }
     static boolean canUnequip(Hero h,Item item) {
         return !h.belongings.lostInventory()&&ordinary(item)&&slot(h,item)!=0
-                &&(weapon(item)||armor(item)&&!((Armor)item).isPermanentlyBound()||ring(item)||Artifact.coopEquipmentSupported(item))
+                &&(weapon(item)||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki||armor(item)&&!((Armor)item).isPermanentlyBound()||ring(item)||Artifact.coopEquipmentSupported(item))
                 &&(!item.cursed||h.buff(MagicImmune.class)!=null);
     }
     private static boolean chalice(Item item){return item!=null&&item.getClass()==ChaliceOfBlood.class;}
@@ -117,7 +117,10 @@ final class CoopEquipment {
         if(h.belongings.lostInventory()||!ordinary(item)||slot(h,item)!=0||!h.belongings.backpack.contains(item)
                 ||item instanceof RingOfKing&&h.heroClass!=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.PRINCESS)return 0;
         int m=0;
-        if(weapon(item)) {
+        if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.class){
+            if(h.subClass==HeroSubClass.TATTEKI_NINJA&&canReplace(h,item,SECONDARY)
+                    &&(at(h,SECONDARY)!=null||h.belongings.backpack.canReserveSecondaryWeaponSlot(item)))m|=1<<(SECONDARY-1);
+        }else if(weapon(item)) {
             if(canReplace(h,item,PRIMARY))m|=1<<(PRIMARY-1);
             if(h.subClass.is(HeroSubClass.CHAMPION)&&canReplace(h,item,SECONDARY)
                     &&(at(h,SECONDARY)!=null||h.belongings.backpack.canReserveSecondaryWeaponSlot(item)))m|=1<<(SECONDARY-1);

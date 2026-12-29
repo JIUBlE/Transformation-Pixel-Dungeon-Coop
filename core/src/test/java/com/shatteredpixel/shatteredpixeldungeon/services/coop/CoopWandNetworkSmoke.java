@@ -245,12 +245,17 @@ public final class CoopWandNetworkSmoke {
                 try{
                     CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-cursed-tcp-"),"0.3.2fix1",1006);
                     try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
-                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedCastSmoke.fixture(r,seat);
+                        int c=com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedCastSmoke.fixture(r,seat);
                         Hero h=r.party.heroes()[seat];
                         Wand w=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast();
                         w.level(5);w.identify(false);w.cursed=w.cursedKnown=true;w.curCharges=w.maxCharges;
                         check(w.collect(h.belongings.backpack),"physical known cursed TCP fixture");
-                        server.serve(r);
+                        // A stationary harmless native random candidate makes the
+                        // original wire/trace contract independent of teleport/FOV.
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedAreaSmoke.align(r,h);
+                        long seed=com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedCastSmoke.seed(w,h,c,"Bubbles",-1);
+                        com.watabou.utils.Random.pushGenerator(seed);
+                        try{server.serve(r);}finally{com.watabou.utils.Random.popGenerator();}
                     }
                 }catch(Throwable t){failure.set(t);server.close();}
             },"cursed-wand-authority");
@@ -531,6 +536,130 @@ public final class CoopWandNetworkSmoke {
             }
             check(actual.get(),"real authority proves native directional displacement and owner-attributed fiery damage");
             System.out.println("PASS actual TCP pressurized melee seat "+seat+" consent "+ff);
+        }
+    }
+
+    public static final class CursedAreaNetworkSmoke{
+        static JsonValue actionFrame(Remote r,int actor,long after){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")>after){
+                JsonValue e=f.get("event");
+                if(e.getInt("actorId")==actor&&"ZAP_WAND".equals(e.getString("kind",""))&&"HERO".equals(e.getString("type")))return f;
+            }
+            return null;
+        }
+        static JsonValue entity(JsonValue f,int id){
+            for(JsonValue e:f.get("entities"))if(e.getInt("id")==id)return e;return null;
+        }
+        static JsonValue item(JsonValue f,String klass){
+            for(JsonValue i:f.get("inventory"))if(klass.equals(i.getString("knownType","")))return i;
+            return null;
+        }
+        static boolean buff(JsonValue e,String type){
+            for(JsonValue v:e.get("buffs"))if(type.equals(v.asString()))return true;return false;
+        }
+        static void same(JsonValue a,JsonValue b){
+            check(a.getInt("cell")==b.getInt("cell")&&a.getInt("hp")==b.getInt("hp")
+                    &&a.getInt("shield")==b.getInt("shield"),"same actual actor state on both TCP perspectives");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String scenario=args[1];boolean ff=scenario.endsWith("FF")||"TeleportPeer".equals(scenario);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-cursed-area-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedAreaSmoke.Fixture f=
+                                new com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedAreaSmoke.Fixture(r,seat,scenario);
+                        com.watabou.utils.Random.pushGenerator(f.seed);
+                        try{server.serve(r);}finally{com.watabou.utils.Random.popGenerator();}
+                        // Lightning can autonomously advance blocked actor turns
+                        // and charger ticks; the committed frame proves exact
+                        // original timing even when later turns follow the cast.
+                        if(!scenario.startsWith("Lightning"))f.verify(false);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"cursed-area-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;
+                CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                JsonValue row=StaffImbueNetworkSmoke.item(h,"WandOfFireblast");
+                check(row.getBoolean("cursed")&&row.getBoolean("zapAllowed"),"real known cursed physical wand");
+                int handle=row.getInt("handle"),charge=row.getInt("wandCharges"),hOld=player(h.f(),seat).getInt("cell"),
+                    pOld=player(h.f(),1-seat).getInt("cell"),c=hOld+1,enemyId=-1;
+                for(JsonValue e:h.f().get("entities"))if(e.getInt("cell")==c&&e.getBoolean("hostile"))enemyId=e.getInt("id");
+                check(enemyId>0&&charge==3&&StaffImbueNetworkSmoke.item(p,"WandOfFireblast")==null,"actual visible target and exact private item");
+                long denied=h.client.submit(Kind.ZAP_WAND,handle,pOld);await(()->h.rejected(denied),a,b);
+                if(ff){
+                    long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(first,true),a,b);
+                    check(!h.f().getBoolean("friendlyFire"),"one vote insufficient");
+                    long second=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                    await(()->p.ack(second,true)&&a.f().getBoolean("friendlyFire")&&b.f().getBoolean("friendlyFire"),a,b);
+                }
+                int actor=player(h.f(),seat).getInt("id");
+                long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.ZAP_WAND,handle,"TeleportPeer".equals(scenario)?pOld:c);
+                await(()->actionFrame(h,actor,rev)!=null&&actionFrame(p,actor,rev)!=null,a,b);
+                JsonValue hf=actionFrame(h,actor,rev),pf=actionFrame(p,actor,rev),he=hf.get("event"),pe=pf.get("event");
+                check(he.getLong("actionId")==pe.getLong("actionId")&&he.getLong("inputSequence")==seq
+                        &&pe.getLong("inputSequence")==-1&&he.getInt("targetId")==-1&&pe.getInt("targetId")==-1,
+                        "same committed native action; private sequence and no handle disclosure");
+                JsonValue own=player(hf,seat),peer=player(pf,1-seat);
+                same(own,player(pf,seat));same(peer,player(hf,1-seat));
+                check(item(hf,"WandOfFireblast").getInt("wandCharges")==charge-1,"exact one physical charge in committed frame");
+                JsonValue e1=entity(hf,enemyId),e2=entity(pf,enemyId);
+                if(e1!=null&&e2!=null)same(e1,e2);
+                if(scenario.startsWith("Teleport")){
+                    check((own.getInt("cell")!=hOld)=="TeleportSelf".equals(scenario)
+                        &&(peer.getInt("cell")!=pOld)=="TeleportPeer".equals(scenario),"actual selected hero displacement synchronized");
+                    // Teleported enemy may legitimately leave either or both
+                    // personal FOVs; never require or disclose its hidden cell.
+                    if("TeleportTarget".equals(scenario)){
+                        if(e1!=null)check(e1.getInt("cell")!=c,"owner observed actual native teleport");
+                        if(e2!=null)check(e2.getInt("cell")!=c,"peer observed actual native teleport");
+                    }
+                }else if(scenario.startsWith("Geyser")){
+                    check(own.getInt("cell")!=hOld&&(peer.getInt("cell")!=pOld)==ff
+                        &&hf.get("terrain").getInt(c)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WATER
+                        &&pf.get("terrain").getInt(c)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WATER,
+                        "authentic geyser movement and flooded terrain on both views");
+                }else{
+                    String stun="Paralysis",recharge="Recharging";
+                    check(own.getInt("hp")<100&&(peer.getInt("hp")<100)==ff
+                        &&e1!=null&&e2!=null&&e1.getInt("hp")<1000&&buff(own,stun)&&buff(peer,stun)==ff
+                        &&buff(own,recharge)&&buff(peer,recharge),"native lightning harms actual targets, grants both recharge and gates friendly stun");
+                    check(buff(player(pf,seat),stun)&&buff(player(hf,1-seat),stun)==ff
+                        &&buff(player(pf,seat),recharge)&&buff(player(hf,1-seat),recharge),"lightning effects synchronized");
+                }
+                // Reconnect once autonomous effects have reached another
+                // ordinary decision, then compare actual latest dynamic state.
+                await(()->stable(a,b),a,b);
+                for(Remote remote:new Remote[]{a,b}){
+                    int casts=0;
+                    for(JsonValue frame:remote.packets)if("frame".equals(frame.getString("type"))&&frame.getLong("revision")>rev){
+                        JsonValue e=frame.get("event");
+                        if(e.getInt("actorId")==actor&&"ZAP_WAND".equals(e.getString("kind",""))&&"HERO".equals(e.getString("type")))casts++;
+                    }
+                    check(casts==1,"one actual committed cast per recipient, subsequent native control turns are separate events");
+                }
+                int hp=player(h.f(),seat).getInt("hp"),hPos=player(h.f(),seat).getInt("cell"),pPos=player(h.f(),1-seat).getInt("cell");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    Remote x=seat==0?back:p,y=seat==0?p:back;
+                    await(()->stable(x,y),x,y);
+                    check(player(back.f(),seat).getInt("hp")==hp&&player(back.f(),seat).getInt("cell")==hPos
+                        &&player(back.f(),1-seat).getInt("cell")==pPos&&StaffImbueNetworkSmoke.item(back,"WandOfFireblast").getBoolean("cursed"),
+                        "actual native results and physical ownership survive TCP reconnect");
+                }
+            }catch(Throwable t){
+                t.printStackTrace(System.err);throw t;
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+            System.out.println("PASS actual native TCP curse "+scenario+" both perspectives/reconnect seat "+seat);
         }
     }
 

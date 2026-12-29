@@ -84,7 +84,7 @@ public class WandOfLivingEarth extends DamageWand {
         Ballistica shot=new Ballistica(owner.pos,target,collisionProperties(target));
         if(shot.collisionPos!=target)return false;
         if(victim instanceof EarthGuardian) return victim.isAlive()
-                && ((EarthGuardian)victim).ownedBy(owner) && !victim.rejectsAttackDelivery(owner) && victim.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.class)==null;
+                && ((EarthGuardian)victim).ownedBy(owner) && !victim.rejectsAttackDelivery(owner) && !com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.hasUnportedMark(victim);
         RockArmor armor=owner.buff(RockArmor.class);
         if(armor==null||armor.armor<armor.armorToGuardian()||!coopSafeSummonCell(target))return false;
         for(Mob mob:Dungeon.level.mobs)if(mob instanceof EarthGuardian&&((EarthGuardian)mob).ownedBy(owner))return false;

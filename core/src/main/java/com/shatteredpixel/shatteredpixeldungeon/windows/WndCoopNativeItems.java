@@ -364,6 +364,7 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("sprayEnergyAllowed",false)){labels.add("装填能量或理智");actions.add(()->submit(Kind.SPRAY_LOAD_ENERGY,id,0));}
         if(item.getBoolean("sprayPotionAllowed",false)){labels.add("装填已辨识药剂");actions.add(()->sprayPotions(id));}
         if(item.getBoolean("shurikenThrowAllowed",false)){labels.add("瞄准投掷手里剑 · 1枚");actions.add(()->{scene.beginShuriken(id);hide();});}
+        if(item.getBoolean("tattekiAllowed",false)){labels.add("铁炮瞄准");actions.add(()->{scene.beginTatteki(id);hide();});}
         if(item.getBoolean("bowAllowed",false)){labels.add("拉弓瞄准");actions.add(()->{scene.beginBow(id);hide();});}
         if(item.get("staffImbueOffers")!=null&&item.get("staffImbueOffers").size>0){
             labels.add("注入魔杖");actions.add(()->staffImbueTargets(id));

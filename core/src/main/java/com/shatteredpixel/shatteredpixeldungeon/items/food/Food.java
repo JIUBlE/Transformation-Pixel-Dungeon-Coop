@@ -88,7 +88,7 @@ public class Food extends Item {
 		if (item == null) return false;
 		Class<?> c=item.getClass();
 		return c==Food.class||c==SmallRation.class||c==Pasty.class||c==Pasty.FishLeftover.class
-				||c==Tincture.class||c==MeatPie.class||c==MysteryMeat.class||c==StewedMeat.class||c==ChargrilledMeat.class||c==FrozenCarpaccio.class;
+				||c==Tincture.class||c==MeatPie.class||c==PhantomMeat.class||c==MysteryMeat.class||c==StewedMeat.class||c==ChargrilledMeat.class||c==FrozenCarpaccio.class;
 	}
 	public static boolean canCoopEat(Hero hero,Item item) {
 		return supportedCoopFood(item)&&item.quantity()>0&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()

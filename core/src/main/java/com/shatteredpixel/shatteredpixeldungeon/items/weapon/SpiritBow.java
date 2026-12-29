@@ -341,7 +341,7 @@ public class SpiritBow extends Weapon {
         Char victim=Actor.findChar(cell);
         if(victim!=null && (!(victim instanceof Mob)&&!CoopParty.active().friendlyTarget(owner,victim)||!CoopParty.attackTarget(owner,victim)||!victim.isAlive()
                 ||victim.invisible!=0||victim.rejectsAttackDelivery(owner)
-                ||WarCommander.protects(victim)||victim.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.class)!=null))return false;
+                ||WarCommander.protects(victim)||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.hasUnportedMark(victim)))return false;
         // The native projectile's collision or explicitly supported penetration decides reach.
         SpiritArrow arrow=knockArrow();
         return arrow.throwPos(owner,cell)==cell;

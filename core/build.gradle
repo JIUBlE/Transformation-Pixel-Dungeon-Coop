@@ -527,7 +527,7 @@ tasks.register('runCoopWandAreaSmoke') {
             }
             [['Bubbles','-1'],['BurnAndFreeze','0'],['BurnAndFreeze','1'],['HealthTransfer','0'],['HealthTransfer','1'],['SelfDown','1'],
                 ['SelfOoze','-1'],['FriendlyOoze','-1'],['FriendlyHealth','0'],['Levitate','-1'],['Alarm','-1'],
-                ['MassInvuln','-1']].each { scenario ->
+                ['MassInvuln','-1'],['LightningDown','-1']].each { scenario ->
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke$CursedCastSmoke'
@@ -549,6 +549,27 @@ tasks.register('runCoopWandAreaSmoke') {
                 workingDir = rootProject.projectDir
                 args slot
                 systemProperty 'file.encoding','UTF-8'
+            }
+            ['TeleportTarget','TeleportSelf','TeleportPeer','Geyser','GeyserFF','Lightning','LightningFF'].each { scenario ->
+                def areaRoom = java.nio.file.Files.createTempDirectory('tpd-cursed-area-').toFile()
+                try {
+                    ['write','read'].each { phase ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke$CursedAreaSmoke'
+                            workingDir = rootProject.projectDir
+                            args slot, scenario, phase, areaRoom.absolutePath
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { delete areaRoom }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopWandNetworkSmoke$CursedAreaNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, scenario
+                    systemProperty 'file.encoding','UTF-8'
+                }
             }
             ['Annoying','Friendly','Dazzling'].each { scenario ->
                 def curseRoom = java.nio.file.Files.createTempDirectory('tpd-staff-curse-').toFile()
@@ -867,7 +888,7 @@ tasks.register('runCoopRogueSmoke') {
         // Ninja entry gate stays closed; explicit diagnostics exercise original items,
         // legal upgrades, true D20 crown and native TCP owner state.
         ['0','1'].each { slot ->
-            ['starter','armor','feint'].each { phase ->
+            ['starter','armor','feint','tatteki'].each { phase ->
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$CoopNinjaSmoke'
@@ -876,7 +897,7 @@ tasks.register('runCoopRogueSmoke') {
                     systemProperty 'file.encoding','UTF-8'
                 }
             }
-            ['armor','feint'].each { scenario ->
+            ['armor','feint','tatteki'].each { scenario ->
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$CoopNinjaNetworkSmoke'
@@ -1142,6 +1163,34 @@ tasks.register('runCoopCoreSmoke') {
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$CombatmasterNetworkSmoke'
                 workingDir = rootProject.projectDir
                 args([slot])
+                systemProperty 'file.encoding','UTF-8'
+            }
+            [false,true].each { different ->
+                run('CoopEquipmentSmoke$RunemageSmoke',[slot,different.toString(),'live'])
+            }
+            run('CoopEquipmentSmoke$RunemageSmoke',[slot,'true','hazards'])
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$RunemageNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args([slot])
+                systemProperty 'file.encoding','UTF-8'
+            }
+            [false,true].each { taboo ->
+                run('CoopEquipmentSmoke$PrincessArmorSmoke',[slot,taboo.toString(),'live'])
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$PrincessArmorNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args([slot,taboo.toString()])
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$PrincessArmorNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args([slot,'true','fixture','charged'])
                 systemProperty 'file.encoding','UTF-8'
             }
             // Native diagnostic royal class plus physical rune-string and stone
@@ -1635,12 +1684,45 @@ tasks.register('runCoopClericSmoke') {
             }
             friarRun(friarWellActor,[slot,'write','_','fixture','awareness'])
             friarRun(friarWellTcp,[slot,'fixture','awareness'])
+            def glory = java.nio.file.Files.createTempDirectory('tpd-friar-glory-').toFile()
+            try {
+                ['write','read'].each { phase -> friarRun('com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke$FriarGlory',[slot,phase,glory.absolutePath,'fixture']) }
+            } finally { delete glory }
+            friarRun('com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopClericNetworkSmoke$FriarGlory',[slot,'fixture'])
+
         }
         def room = java.nio.file.Files.createTempDirectory('tpd-cleric-persistence-').toFile()
         try {
             ['write','read'].each { phase -> run([phase,room.absolutePath]) }
         } finally {
             delete room
+        }
+    }
+}
+
+// Opt-in genuine specialist admission test. Until the FRIAR and both
+// subclass production gates are approved, this intentionally fails at admission.
+tasks.register('runCoopFriarAdmissionSmoke') {
+    group = 'verification'
+    description = 'Actual two-Friar D1 to D21 native boss rewards, both subclass/armor choices, fresh JVM and TCP claims'
+    dependsOn testClasses
+    doLast {
+        def actor = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke$FriarAdmission'
+        def tcp = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopClericNetworkSmoke$FriarAdmission'
+        def run = { String entry, List arguments -> javaexec {
+            classpath = sourceSets.test.runtimeClasspath
+            mainClass = entry
+            workingDir = rootProject.projectDir
+            args arguments
+            systemProperty 'file.encoding', 'UTF-8'
+        } }
+        [0,1].each { reverse ->
+            def dir = java.nio.file.Files.createTempDirectory('tpd-friar-admission-').toFile()
+            def path = new File(dir,'checkpoint').absolutePath
+            try {
+                ['write','read'].each { phase -> run(actor,[reverse.toString(),phase,path]) }
+                ['mask','crown'].each { phase -> run(tcp,[reverse.toString(),phase,path]) }
+            } finally { delete dir }
         }
     }
 }
@@ -1943,6 +2025,17 @@ tasks.register('runCoopDwarfKingRecoverySmoke') {
                 run(["read-${mode}".toString(),room.absolutePath])
             }
         } finally {delete rooms}
+        def spawnerRoom=java.nio.file.Files.createTempDirectory('tpd-d21-spawner-').toFile()
+        try {
+            ['write','read'].each { phase -> javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke$DemonSpawnerSmoke'
+                workingDir = rootProject.projectDir
+                args phase,spawnerRoom.absolutePath
+                systemProperty 'file.encoding', 'UTF-8'
+            } }
+        } finally { delete spawnerRoom }
+
     }
 }
 

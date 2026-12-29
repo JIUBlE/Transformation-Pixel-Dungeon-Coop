@@ -175,6 +175,7 @@ public class CursedWand {
                 boolean safe=effect instanceof Bubbles||effect instanceof SelfOoze
                     ||effect instanceof HealthTransfer||effect instanceof Levitate
                     ||effect instanceof Alarm||effect instanceof MassInvuln
+                    ||effect instanceof RandomTeleport||effect instanceof Geyser||effect instanceof LightningBolt
                     ||effect instanceof BurnAndFreeze&&coopFreezeSafe(owner)&&coopFreezeSafe(target);
                 if(safe&&effect.valid(origin,owner,bolt,false))valid.add(effect);
             }
@@ -369,14 +370,21 @@ public class CursedWand {
 			Char target = Actor.findChar( bolt.collisionPos );
 			//can only teleport target if positive only
 			if (target != null && !Char.hasProp(target, Char.Property.IMMOVABLE) && (positiveOnly || Random.Int(2) == 0)){
-				ScrollOfTeleportation.teleportChar(target);
-				tryForWandProc(target, origin);
+                if(cooperativePhysical(origin,user)){
+                    ScrollOfTeleportation.teleportDisplacedForCoop((Hero)user,target);
+                    tryCoopWandProc(target,origin,(Hero)user);
+                }else{
+                    ScrollOfTeleportation.teleportChar(target);
+                    tryForWandProc(target, origin);
+                }
 				return true;
 			} else {
 				if (positiveOnly || user == null || Char.hasProp(user, Char.Property.IMMOVABLE)){
 					return false;
 				} else {
-					ScrollOfTeleportation.teleportChar(user);
+                    if(cooperativePhysical(origin,user))
+                        ScrollOfTeleportation.teleportBeaconForCoop((Hero)user,(Hero)user);
+                    else ScrollOfTeleportation.teleportChar(user);
 					return true;
 				}
 			}
@@ -674,6 +682,8 @@ public class CursedWand {
 		@Override
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
 
+            if(cooperativePhysical(origin,user))return cooperativeEffect(origin,(Hero)user,bolt,positiveOnly);
+
 			ArrayList<Char> affected = new ArrayList<>();
 
 			user.sprite.parent.add(new Lightning(user.pos - 1, user.pos + 1, null));
@@ -726,15 +736,54 @@ public class CursedWand {
 
 			return true;
 		}
+        private boolean cooperativeEffect(Item origin,Hero owner,Ballistica bolt,boolean positiveOnly){
+            CoopParty party=CoopParty.active();
+            // Original order, one hit per occupant even when the two neighborhoods overlap.
+            ArrayList<Char> affected=new ArrayList<>();
+            for(int center:new int[]{owner.pos,bolt.collisionPos}){
+                for(int offset:PathFinder.NEIGHBOURS9){
+                    int cell=center+offset;
+                    if(!Dungeon.level.insideMap(cell))continue;
+                    Char ch=Actor.findChar(cell);
+                    if(ch!=null&&!affected.contains(ch))affected.add(ch);
+                }
+            }
+            tryCoopWandProc(Actor.findChar(bolt.collisionPos),origin,owner);
+            for(Char ch:affected){
+                if(!ch.isAlive()||party.incapacitated(ch))continue;
+                // Native positive recharge applies to both independent heroes,
+                // even when friendly damage/status delivery is disabled.
+                if(ch instanceof Hero){
+                    Buff.prolong(ch,Recharging.class,Recharging.DURATION/3f);
+                    ScrollOfRecharging.charge(ch);
+                }
+                if((ch.alignment==Char.Alignment.ALLY&&positiveOnly)
+                        ||party.blocksFriendlyEffect(owner,ch)
+                        ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch))continue;
+                int damage=Random.NormalIntRange(5+Dungeon.scalingDepth()/4,10+Dungeon.scalingDepth()/4);
+                Electricity source=new Electricity();
+                party.combatStats().withActorEffect(owner,ch,source,
+                        ()->ch.damage(damage,source,DamageTag.PHYSICAL,DamageTag.ELECTRIC));
+                if(ch.isAlive()&&!party.incapacitated(ch)){
+                    Buff.affect(ch,Paralysis.class,Paralysis.DURATION/2f);
+                    party.noteFriendlyAction(owner,ch);
+                }
+            }
+            return true;
+        }
+
 	}
 
 	public static class Geyser extends CursedEffect{
 		@Override
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
-			tryForWandProc(Actor.findChar(bolt.collisionPos), origin);
+            boolean cooperative=cooperativePhysical(origin,user);
+            if(cooperative)tryCoopWandProc(Actor.findChar(bolt.collisionPos),origin,(Hero)user);
+            else tryForWandProc(Actor.findChar(bolt.collisionPos), origin);
 			GeyserTrap geyser = new GeyserTrap();
 			geyser.pos = bolt.collisionPos;
 			geyser.source = origin == null ? user : origin;
+            if(cooperative)geyser.coopCaster=(Hero)user;
 			geyser.activate();
 			return true;
 		}

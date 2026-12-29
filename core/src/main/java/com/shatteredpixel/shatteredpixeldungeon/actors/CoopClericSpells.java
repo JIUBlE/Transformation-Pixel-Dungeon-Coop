@@ -43,7 +43,7 @@ final class CoopClericSpells {
         if(kind==Kind.BLESS_SPELL)return target instanceof Hero&&party.contains(target);
         return kind==Kind.GUIDING_LIGHT&&target instanceof Mob&&Actor.isHostile(hero,target)
                 &&target.invisible==0&&!hero.isCharmedBy(target)&&!target.rejectsAttackDelivery(hero)
-                &&target.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.class)==null
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.hasUnportedMark(target)
                 &&clearRay(hero,cell);
     }
     private static boolean clearRay(Hero hero,int cell){

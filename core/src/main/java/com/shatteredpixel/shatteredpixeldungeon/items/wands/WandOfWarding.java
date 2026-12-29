@@ -485,13 +485,14 @@ public class WandOfWarding extends Wand {
 						: Random.NormalIntRange(2 + wandLevel, 8 + 4*wandLevel);
 				if(coopOwner!=null){
                     // RuneMark and newly introduced high-tier talent callbacks are not yet owner-safe.
-                    if(enemy.buff(RuneMark.class)==null)dmg=Talent.onWandDamage(coopOwner,null,enemy,dmg);
+                    if(!RuneMark.hasUnportedMark(enemy))dmg=Talent.onWandDamage(coopOwner,null,enemy,dmg);
                 } else if (ownerCasterId == 0) dmg = Talent.onWandDamage(null,enemy, dmg);
 				enemy.damage( dmg, this , DamageTag.MAGICAL);
-                if(coopOwner!=null && enemy.isAlive() && enemy.buff(RuneMark.class)==null
+                if(coopOwner!=null && enemy.isAlive() && !RuneMark.hasUnportedMark(enemy)
                         && !coopOwner.hasTalent(Talent.YOG_RAY)){
                     Wand.wandProc(coopOwner,enemy,wandLevel,1);
                     Talent.onWandProc(coopOwner,enemy,wandLevel,1,dmg);
+                    RuneMark.exploreForCoop(coopOwner,enemy,null);
                 }
 				if (enemy.isAlive() && ownerCasterId == 0){
 					TwinDemonEyes.onSuccessfulRangedHit(Dungeon.hero, enemy);

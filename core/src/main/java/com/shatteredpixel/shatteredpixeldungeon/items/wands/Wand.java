@@ -580,7 +580,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
             return ((WandOfLivingEarth)this).coopGuardianTargetAllowed(owner,target,victim);
         }
         if (victim != null) {
-            if (!victim.isAlive() || party.incapacitated(victim) || victim.buff(RuneMark.class)!=null
+            if (!victim.isAlive() || party.incapacitated(victim) || RuneMark.hasUnportedMark(victim)
                     || WarCommander.protects(victim)) return false;
             boolean hostile = victim instanceof Mob && victim.alignment==Char.Alignment.ENEMY
                     || party.friendlyTarget(owner,victim)&&!(this instanceof WandOfCorruption||this instanceof WandOfLivingEarth||this instanceof WandOfRegrowth);
@@ -590,9 +590,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
                 if (!ally && (!hostile || victim.rejectsAttackDelivery(owner))) return false;
             } else if (!hostile || victim.rejectsAttackDelivery(owner)) return false;
         } else if (coopAim()!=CoopAim.GROUND) return false;
-        // Until the global RuneMark callbacks are independently ported, an area
-        // spell must not be allowed to trigger one indirectly.
-        if (coopAreaCast()) for (Char ch:Actor.chars()) if (ch.buff(RuneMark.class)!=null) return false;
+        // Legacy/unowned or unaudited marks must never trigger from a cooperative area cast.
+        if (coopAreaCast()) for (Char ch:Actor.chars()) if (RuneMark.hasUnportedMark(ch)) return false;
         // Frost on heaps can shatter potions; those area effects need their own audit.
         if (this instanceof WandOfFrost && Dungeon.level.heaps.get(target) != null) return false;
         // Cursed flame may ignite adjacent obstacles; the empty center itself
@@ -719,9 +718,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		if (zapHitTargets != null && target != null) {
 			zapHitTargets.add(target);
 		}
-        if(target.buff(RuneMark.class)!=null){
-            target.buff(RuneMark.class).explore(this);
-        }
+        if(CoopParty.active()!=null)RuneMark.exploreForCoop(heroCaster(),target,this);
+        else if(target.buff(RuneMark.class)!=null)target.buff(RuneMark.class).explore(this);
 		if(this instanceof DamageWand){
 			Talent.onWandProc( heroCaster(),target,buffedLvl(),chargesUsed,((DamageWand)this).damageRoll());
 		}else{
@@ -1476,6 +1474,13 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	private static final String AVAILABLE_USES      = "available_uses";
 	private static final String CUR_CHARGES         = "curCharges";
 	private static final String CUR_CHARGE_KNOWN    = "curChargeKnown";
+    // Lazily allocated independent physical identity, not a mutable inventory slot.
+    private String coopRuneIdentity;
+    public String coopRuneIdentity(){
+        if(coopRuneIdentity==null)coopRuneIdentity=java.util.UUID.randomUUID().toString();
+        return coopRuneIdentity;
+    }
+
 	private static final String PARTIALCHARGE       = "partialCharge";
 	private static final String CURSE_INFUSION_BONUS= "curse_infusion_bonus";
 	private static final String RESIN_BONUS         = "resin_bonus";
@@ -1489,6 +1494,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		bundle.put( CUR_CHARGES, curCharges );
 		bundle.put( CUR_CHARGE_KNOWN, curChargeKnown );
 		bundle.put( PARTIALCHARGE , partialCharge );
+        if(coopRuneIdentity!=null)bundle.put("coop_rune_identity",coopRuneIdentity);
 		bundle.put( CURSE_INFUSION_BONUS, curseInfusionBonus );
 		bundle.put( RESIN_BONUS, resinBonus );
 		bundle.put( RANDOM_MODE_NON_CURSED_ZAPPED, randomModeNonCursedZapped );
@@ -1515,6 +1521,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		curCharges = bundle.getInt( CUR_CHARGES );
 		curChargeKnown = bundle.getBoolean( CUR_CHARGE_KNOWN );
 		partialCharge = bundle.getFloat( PARTIALCHARGE );
+        coopRuneIdentity=bundle.contains("coop_rune_identity")?bundle.getString("coop_rune_identity"):null;
 		if (Dungeon.hero != null && Dungeon.hero.randomMode) {
 			applyRandomModeImage();
 			applyRandomModeIcon();

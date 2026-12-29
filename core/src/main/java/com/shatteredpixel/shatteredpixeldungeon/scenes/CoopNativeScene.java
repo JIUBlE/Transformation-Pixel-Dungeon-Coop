@@ -517,6 +517,7 @@ public final class CoopNativeScene extends PixelScene {
         else if(row.getBoolean("sprayAllowed",false))beginSpray(id);
         else if(row.getBoolean("sprayEnergyAllowed",false))send(Kind.SPRAY_LOAD_ENERGY,id,0);
         else if(row.getBoolean("shurikenThrowAllowed"))beginShuriken(id);
+        else if(row.getBoolean("tattekiAllowed"))beginTatteki(id);
         else if(row.getBoolean("bowAllowed"))beginBow(id);
         else if(row.getBoolean("zapAllowed"))beginZap(id,row.getString("zapAim","ENEMY"));
         else if(row.getBoolean("missileAllowed"))beginMissile(id);
@@ -1148,6 +1149,28 @@ public final class CoopNativeScene extends PixelScene {
                 }
             }
 
+            if(e.getInt("fixMarkOwners",0)!=0){
+                int marks=e.getInt("fixMarkOwners"),own=1<<session.slot;
+                float x=originX+(at%w-left)*TILE,y=originY+(at/w-top)*TILE;
+                for(int i=0;i<2;i++)if((marks&(i==0?own:3^own))!=0){
+                    ColorBlock pip=new ColorBlock(3,3,i==0?0xFFFFBD53:0xFF83B9F0);
+                    pip.x=x+1+i*11;pip.y=y+9;map.add(pip);
+                }
+            }
+            // Native rune mark orange flame colour with the two seat-readable pips.
+            // A separate edge avoids covering a simultaneous purple SoulMark.
+            if(e.getInt("runeMarkOwners",0)!=0){
+                int marks=e.getInt("runeMarkOwners"),own=1<<session.slot;
+                float x=originX+(at%w-left)*TILE,y=originY+(at/w-top)*TILE;
+                ColorBlock seal=new ColorBlock(12,3,0xFFDA8036);
+                seal.x=x+2;seal.y=y+5;map.add(seal);
+                for(int i=0;i<2;i++){
+                    int bit=i==0?own:3^own;
+                    if((marks&bit)==0)continue;
+                    ColorBlock pip=new ColorBlock(4,2,i==0?0xFF72D58A:0xFF83B9F0);
+                    pip.x=x+3+i*6;pip.y=y+5;map.add(pip);
+                }
+            }
         }
         for(HeadHealth marker:headHealth.values()){map.add(marker.bar);marker.position(mapTop,originY+rows*TILE);}
         // Retain a short, cosmetic cast trace across authoritative map rebuilds.
@@ -1311,6 +1334,9 @@ public final class CoopNativeScene extends PixelScene {
     public void beginShuriken(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_SHURIKEN;notice="选择本人视野内敌人或空地投掷手里剑，消耗1枚";
     }
+    public void beginTatteki(int handle){
+        beginZap(handle,"GROUND");aimedKind=Kind.SHOOT_TATTEKI;notice="选择本人视野内敌人或空地射击";
+    }
     public void beginBow(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.SHOOT_BOW;notice="点击可见敌人或空地射箭，取消键退出";
     }
@@ -1344,6 +1370,11 @@ public final class CoopNativeScene extends PixelScene {
         beginZap(0,"GROUND");
         aimedKind=Kind.TARGET_ARMOR_ABILITY;
         notice=shown.getBoolean("friendlyFire",false)?"选择视野内目标释放护甲能力，注意友伤":"选择视野内目标释放护甲能力";
+        com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility[] choices=ownArmorAbilities();
+        int id=shown.getInt("armorAbility");
+        if(id>=1&&id<=choices.length&&(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.TabooMagic
+                ||choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.KingBlade))
+            notice=choices[id-1].targetingPrompt()+"，取消键退出";
     }
     public void beginZap(int handle,String aim){
         aimedKind=Kind.ZAP_WAND;
@@ -1362,7 +1393,7 @@ public final class CoopNativeScene extends PixelScene {
         int my=me.getInt("cell"),w=shown.getInt("width"),t=shown.get("terrain").getInt(cell);
         if(zapHandle>=0){
             if(zapGeneration!=shown.getLong("floorGeneration")){zapHandle=-1;notice="楼层已变化";return;}
-            if((aimedKind==Kind.KEY_INSERT||aimedKind==Kind.DRAGON_BREATH||aimedKind==Kind.THROW_SHURIKEN||aimedKind==Kind.SPRAY_GUN||aimedKind.ritualAction())&&!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
+            if((aimedKind==Kind.KEY_INSERT||aimedKind==Kind.DRAGON_BREATH||aimedKind==Kind.THROW_SHURIKEN||aimedKind==Kind.SHOOT_TATTEKI||aimedKind==Kind.SPRAY_GUN||aimedKind.ritualAction())&&!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
             if(aimedKind==Kind.PREPARED_ATTACK){
                 if(!hasPreparation()){zapHandle=-1;notice="隐身蓄力已结束";return;}
                 if(cell!=my&&visibleToSelf(shown,cell))for(JsonValue e:shown.get("entities"))
@@ -1788,9 +1819,11 @@ public final class CoopNativeScene extends PixelScene {
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap
                             ?"\n选择可见落点；无法落入深渊或尚未适配的危险地形。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify
-                            ?"\n选择自己视野中的已适配怪物；外交天赋可收服变形鼠，援军天赋可选择自身召唤。":"\n忍耐使用原版三回合时钟，队友仍可行动。");
+                            ?"\n选择自己视野中的已适配怪物；外交天赋可收服变形鼠，援军天赋可选择自身召唤。":
+                    ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure
+                            ?"\n忍耐使用原版三回合时钟，队友仍可行动。":"");
             String stream=shown.getString("stream");long generation=shown.getLong("floorGeneration");
-            addToFront(new WndOptions(ability.name(),info,allowed?new String[]{shown.getBoolean("armorTargeting")?"选择方向":"释放能力","返回"}:new String[]{"返回"}){
+            addToFront(new WndOptions(ability.name(),info,allowed?new String[]{shown.getBoolean("armorTargeting")?(ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Shockwave?"选择方向":"选择目标"):"释放能力","返回"}:new String[]{"返回"}){
                 @Override protected void onSelect(int index){
                     if(index==0&&allowed&&shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")
                             &&shown.getInt("armorAbility")==chosen&&shown.getBoolean("armorActionAllowed")){

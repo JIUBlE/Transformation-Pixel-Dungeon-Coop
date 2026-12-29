@@ -625,7 +625,7 @@ public class MeleeWeapon extends Weapon {
         Char enemy=Actor.findChar(cell);
         if(enemy==null||!(enemy instanceof Mob)&&!CoopParty.active().friendlyTarget(owner,enemy)||!enemy.isAlive()||enemy.invisible!=0||!CoopParty.attackTarget(owner,enemy)
                 ||owner.isCharmedBy(enemy)||enemy.rejectsAttackDelivery(owner)||WarCommander.protects(enemy)
-                ||enemy.buff(RuneMark.class)!=null)return false;
+                ||RuneMark.hasUnportedMark(enemy))return false;
         return this instanceof Rapier?Rapier.coopLungeDestination(owner,cell,this)>=0:owner.canAttack(enemy);
     }
     public final boolean useAbilityForCoop(Hero owner,int cell){

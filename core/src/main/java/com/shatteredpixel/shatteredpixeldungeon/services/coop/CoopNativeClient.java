@@ -461,6 +461,19 @@ public final class CoopNativeClient implements AutoCloseable {
             }
             if(markMask.asLong()!=0&&(!marked||entity.getInt("slot",-1)>=0))
                 throw new IllegalArgumentException("invalid soul mark projection");
+            JsonValue runeMask=entity.get("runeMarkOwners");
+            if(runeMask==null||!runeMask.isLong()||runeMask.asLong()<0||runeMask.asLong()>3)
+                throw new IllegalArgumentException("rune mark owner mask");
+            boolean runeMarked=false;
+            for(JsonValue buff:buffs)if("RuneMark".equals(buff.asString())){
+                if(runeMarked)throw new IllegalArgumentException("duplicate rune mark projection");
+                runeMarked=true;
+            }
+            if(runeMask.asLong()!=0&&!runeMarked)throw new IllegalArgumentException("invalid rune mark projection");
+            JsonValue fixMask=entity.get("fixMarkOwners");
+            if(fixMask==null||!fixMask.isLong()||fixMask.asLong()<0||fixMask.asLong()>3)throw new IllegalArgumentException("tatteki mark owner mask");
+            boolean fix=false;for(JsonValue buff:buffs)if("Fix".equals(buff.asString()))fix=true;
+            if(fixMask.asLong()!=0&&!fix)throw new IllegalArgumentException("invalid tatteki mark projection");
             JsonValue fade=entity.get("summonFadeTicks");
             if(fade==null||!fade.isLong())throw new IllegalArgumentException("summon fade projection");
             long ticks=fade.asLong();
@@ -633,6 +646,9 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||lc.asLong()>=0&&(!"CloakOfShadows".equals(throwType)||lm.asLong()<3||lm.asLong()>10||lc.asLong()>lm.asLong())
                     ||lo.asBoolean()&&(!item.getBoolean("equipped")&&!lightCloak||item.getBoolean("cursed")||!la.asBoolean()&&lc.asLong()==0))
                 throw new IllegalArgumentException("native owner cloak projection");
+            JsonValue gun=item.get("tattekiAllowed");
+            if(gun==null||!gun.isBoolean()||gun.asBoolean()&&(!"Tatteki".equals(throwType)||item.getInt("equippedSlot")!=2||item.getInt("quantity")!=1))
+                throw new IllegalArgumentException("native tatteki permission");
             JsonValue sc=item.get("shurikenCharge"),ss=item.get("shurikenSoftCap"),sa=item.get("shurikenThrowAllowed");
             if(sc==null||!sc.isLong()||sc.asLong()<-1||sc.asLong()>Integer.MAX_VALUE
                     ||ss==null||!ss.isLong()||sa==null||!sa.isBoolean()

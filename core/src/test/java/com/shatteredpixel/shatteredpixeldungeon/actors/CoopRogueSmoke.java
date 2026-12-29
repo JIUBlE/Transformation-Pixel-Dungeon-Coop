@@ -912,6 +912,79 @@ public final class CoopRogueSmoke {
             CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,p,c-w);
             r.party.refreshVision();CoopConsumableSmoke.waitDue(r,h);return c;
         }
+        public static int prepareTatteki(CoopGeneratedRun r,int seat,boolean actual){
+            for(int n=0;n<2;n++){initializeFixture(r,n,actual);r.party.heroes()[n].upLevel(13);}
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int depth=Dungeon.depth;Dungeon.depth=10;
+            check(r.party.ledger().registerBoss(10,0,97122),"fixture original mask receipt");
+            r.floor.drop(new TengusMask(),h.pos);
+            int id=-1;for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(seat).visibleHeaps)if(heap.cell==h.pos)id=heap.itemHandle;
+            act(r,h,Kind.PICKUP_ITEM,id,0,true);Dungeon.depth=depth;
+            check(r.party.masteryUnlocked(),"one physical shared mask");
+            for(Hero owner:r.party.heroes()){
+                act(r,owner,Kind.CHOOSE_SUBCLASS,HeroSubClass.TATTEKI_NINJA.ordinal()+1,0,true);
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki gun=gun(owner);
+                check(gun!=null&&owner.belongings.secondWep()==null&&gun.isIdentified(),"native solo mastery kit granted exactly once");
+                act(r,owner,Kind.CHOOSE_SUBCLASS,HeroSubClass.TATTEKI_NINJA.ordinal()+1,0,false);
+                act(r,owner,Kind.EQUIP_ITEM,handle(r,owner,gun),1,false);
+                CoopEquipmentSmoke.equip(r,owner,gun,CoopEquipment.SECONDARY);
+                rank(r,owner,Talent.SOKO,owner==h?2:1);
+                rank(r,owner,Talent.KONO_FUKUSA,1);
+                check(owner.belongings.secondWep()==gun&&owner.belongings.weapon instanceof Wakizashi,"physical secondary native slot");
+            }
+            h.belongings.weapon.level(4);peer.belongings.weapon.level(1);
+            h.lvl=21;peer.lvl=17;
+            check(gun(h).buffedLvl()==4&&gun(peer).buffedLvl()==1&&gun(h).max(4)==145&&gun(peer).max(1)==95,"native wearer level scaling, not seat0 singleton");
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,peer,c-w);
+            Rat target=CoopWandAreaSmoke.rat(r,c,10000,10000);target.state=target.PASSIVE;
+            Buff.affect(target,Paralysis.class,100f);Actor.rebaseCoopActor(target,200f);
+            Rat bystander=CoopWandAreaSmoke.rat(r,c+w,10000,10000);
+            Buff.affect(bystander,Paralysis.class,100f);Actor.rebaseCoopActor(bystander,200f);
+            for(Hero owner:r.party.heroes()){
+                ThrowingKnife knife=new ThrowingKnife();knife.identify();check(knife.collect(owner.belongings.backpack),"physical native mark projectile");
+                knife=owner.belongings.getItem(ThrowingKnife.class);
+                Buff.affect(owner,LuckyCoin.LuckyStrikeTracker.class,100f);
+                r.party.refreshVision();act(r,owner,Kind.THROW_MISSILE,handle(r,owner,knife),c,true);
+                check(target.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.Fix.class)!=null
+                        &&target.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.Fix.class).markedBy(owner),"actual missile hits add independent original mark");
+            }
+            CoopConsumableSmoke.waitDue(r,h);r.party.refreshVision();
+            return c;
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki gun(Hero h){
+            return h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.class);
+        }
+        static void fireTatteki(CoopGeneratedRun r,int seat,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Rat target=(Rat)Actor.findChar(c);
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.Fix fix=target.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.Fix.class);
+            check(fix.markedBy(h)&&fix.markedBy(p),"two actual owner marks");
+            act(r,p,Kind.SHOOT_TATTEKI,handle(r,h,gun(h)),c,false);
+            act(r,h,Kind.SHOOT_TATTEKI,handle(r,h,gun(h)),p.pos,false);
+            CoopConsumableSmoke.waitDue(r,h);
+            int hp=target.HP;long dealt=r.party.combatStats().run(seat).dealt;
+            act(r,h,Kind.SHOOT_TATTEKI,handle(r,h,gun(h)),c,true);
+            check(!fix.markedBy(h)&&fix.markedBy(p)&&target.HP<hp
+                    &&r.party.combatStats().run(seat).dealt-dealt==hp-target.HP,"only one consuming marked native hit and correct attribution");
+            check(h.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.LoadCooldown.class)!=null
+                    &&p.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.LoadCooldown.class)==null
+                    &&Math.abs(h.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.LoadCooldown.class).cooldown()-23f)<.001f,
+                    "rank 2 original 23 turn personal load cooldown");
+            // The directly hit target can recover from Terror through original damage logic.
+            // Observe an independent visible mob that did not receive the hit.
+            Char bystander=Actor.findChar(c+r.floor.width());
+            check(bystander.buff(Terror.class)!=null&&bystander.buff(Terror.class).object==h.id(),"native terror is actual shooter");
+            for(int n=0;n<2;n++){
+                CoopWorldJournal.Frame f=r.driver.journal().snapshot(n);
+                check(f.event.kind==Kind.SHOOT_TATTEKI&&f.event.targetCell==c&&(n==seat||f.event.targetId==-1),"private physical gun handle, public cell");
+                CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(f,true,-1)),n);
+            }
+            act(r,h,Kind.SHOOT_TATTEKI,handle(r,h,gun(h)),c,false);
+            hp=target.HP;act(r,p,Kind.SHOOT_TATTEKI,handle(r,p,gun(p)),c,true);
+            check(target.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.Fix.class)==null&&target.HP<hp
+                    &&p.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.LoadCooldown.class)!=null,"second own marker consumed independently");
+            System.out.println("PASS original native Tatteki dual owned marks, fire, cooldown, terror seat "+seat);
+        }
         static void feint(CoopGeneratedRun r,int seat,boolean actual){
             initializeFixture(r,seat,actual);
             Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
@@ -1046,6 +1119,56 @@ public final class CoopRogueSmoke {
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]);String mode=args[1];boolean actual=args.length>3&&args[3].equals("actual");
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-ninja-"),"0.3.2fix1",1006);
+            if(mode.equals("tatteki-cooldown-write")||mode.equals("tatteki-cooldown-read")){
+                if(mode.endsWith("write")){
+                    check(actual,"isolated actual class diagnostic only");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(seed(),HeroClass.NINJA,HeroClass.NINJA)){
+                        fireTatteki(r,seat,prepareTatteki(r,seat,true));
+                        Bundle state=r.checkpoint(),proof=new Bundle();
+                        for(int n=0;n<2;n++){
+                            com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.LoadCooldown cd=r.party.heroes()[n].buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.LoadCooldown.class);
+                            proof.put("id"+n,cd.id());proof.put("deadline"+n,Actor.absoluteTime()+cd.cooldown());
+                        }
+                        state.put("tatteki_cooldown",proof);
+                        try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(state);}
+                    }
+                }else try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    Bundle state=store.read(),proof=state.getBundle("tatteki_cooldown");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                        for(int n=0;n<2;n++){
+                            Hero h=r.party.heroes()[n];
+                            com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.LoadCooldown cd=h.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.LoadCooldown.class);
+                            check(cd!=null&&cd.id()==proof.getInt("id"+n)&&!gun(h).coopAimAllowed(h),"fresh native reload actor ID");
+                            near(Actor.absoluteTime()+cd.cooldown(),proof.getFloat("deadline"+n),"exact cooldown absolute expiry");
+                            r.party.inputs().setConnected(n,true);
+                        }
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        for(int i=0;i<1000&&(!gun(r.party.heroes()[0]).coopAimAllowed(r.party.heroes()[0])||!gun(r.party.heroes()[1]).coopAimAllowed(r.party.heroes()[1]));i++)CoopWandAreaSmoke.next(r);
+                        for(Hero h:r.party.heroes())check(gun(h).coopAimAllowed(h),"native actor time expires reload and reopens aim");
+                        System.out.println("PASS fresh Tatteki independent cooldown actor expiry seat "+seat);
+                    }
+                }
+                return;
+            }
+            if(mode.equals("tatteki")||mode.equals("tatteki-write")||mode.equals("tatteki-read")){
+                if(mode.equals("tatteki-read")){
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                        for(int n=0;n<2;n++){r.party.inputs().setConnected(n,true);}
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        Hero h=r.party.heroes()[seat];int cell=h.pos+1;
+                        check(gun(h).buffedLvl()==4,"fresh process owner native primary level");
+                        fireTatteki(r,seat,cell);
+                    }
+                }else{
+                    HeroClass type=actual?HeroClass.NINJA:HeroClass.ROGUE;
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(seed(),type,type)){
+                        int cell=prepareTatteki(r,seat,actual);
+                        if(mode.equals("tatteki-write")){check(actual,"actual diagnostic class only");try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}}
+                        else fireTatteki(r,seat,cell);
+                    }
+                }
+                return;
+            }
             if(mode.equals("read")){
                 try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
                     Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];

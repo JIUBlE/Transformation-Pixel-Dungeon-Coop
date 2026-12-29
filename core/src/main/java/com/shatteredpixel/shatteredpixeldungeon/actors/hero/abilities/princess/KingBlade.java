@@ -5,6 +5,8 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
@@ -63,23 +65,7 @@ public class KingBlade extends ArmorAbility {
                 @Override
                 public void call() {
 
-                    hero.attack(ch1, 1.5f+0.125f*hero.pointsInTalent(Talent.KING_POWER), 0, Char.INFINITE_ACCURACY);
-                    for (Mob mob : Dungeon.level.mobs.toArray( new Mob[0] )) {
-                        if (mob.alignment == Char.Alignment.ENEMY && Dungeon.level.heroFOV[mob.pos]) {
-                            if(hero.hasTalent(Talent.KING_GAZE)){
-                                Buff.affect(mob, Disarm.class, 4f);
-                            }
-                            if(!ch1.isAlive()){
-                                Buff.affect(mob, Disarm.class, 4f);
-                            }
-                        }
-                    }
-                    if(!ch1.isAlive()){
-                        armor.charge+=5f*hero.pointsInTalent(Talent.KING_MIGHT);
-                    }else{
-                        Buff.affect(ch1, Disarm.class, Disarm.DURATION);
-
-                    }
+                    resolveStrike(armor,hero,ch1,false);
                     Invisibility.dispel();
                     hero.next();
                 }
@@ -90,6 +76,52 @@ public class KingBlade extends ArmorAbility {
             armor.updateQuickslot();
         }
     }
+    /** The native King's Blade is an enemy-only adjacent strike. This avoids
+     * inventing player disarm rules for a buff designed for native enemy mobs. */
+    public static boolean canAimForCoop(Hero owner,int cell){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||!Dungeon.level.insideMap(cell)||!Dungeon.level.adjacent(owner.pos,cell)
+                ||owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
+        Char enemy=Actor.findChar(cell);
+        return enemy instanceof Mob&&enemy.alignment==Char.Alignment.ENEMY&&enemy.isAlive()
+                &&!party.incapacitated(enemy)&&!WarCommander.protects(enemy)&&!enemy.rejectsAttackDelivery(owner);
+    }
+    public boolean useForCoop(ClassArmor armor,Hero owner,int cell){
+        CoopParty party=CoopParty.active();
+        if(party==null||!Actor.isCurrentActor(owner)||owner.sprite!=null||owner.armorAbility!=this
+                ||owner.belongings.armor!=armor||!party.canActivateArmorAbility(owner)||!canAimForCoop(owner,cell))return false;
+        Char target=Actor.findChar(cell);
+        if(owner.hasTalent(Talent.KING_GAZE)){
+            Buff.affect(owner,MindVision.class,2*owner.pointsInTalent(Talent.KING_GAZE));
+            party.refreshVision();
+        }
+        armor.charge-=chargeUse(owner);
+        owner.chooseEnemy(target);
+        owner.spend(Actor.TICK);
+        Talent.onArmorAbility(owner,chargeUse(owner));
+        armor.updateQuickslot();
+        party.recordWandTrace(owner,new int[]{owner.pos,cell},0xFFF3D58A);
+        resolveStrike(armor,owner,target,true);
+        armor.updateQuickslot();
+        Invisibility.dispelForActor(owner);
+        owner.next();
+        return true;
+    }
+    private void resolveStrike(ClassArmor armor,Hero hero,Char target,boolean coop){
+        hero.attack(target,1.5f+.125f*hero.pointsInTalent(Talent.KING_POWER),0,Char.INFINITE_ACCURACY);
+        boolean killed=!target.isAlive();
+        boolean[] visible=coop?hero.fieldOfView:Dungeon.level.heroFOV;
+        for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0])){
+            if(mob.alignment==Char.Alignment.ENEMY&&visible!=null&&visible[mob.pos]
+                    &&(!coop||mob.isAlive()&&!WarCommander.protects(mob)&&!mob.rejectsAttackDelivery(hero))){
+                if(hero.hasTalent(Talent.KING_GAZE))Buff.affect(mob,Disarm.class,4f);
+                if(killed)Buff.affect(mob,Disarm.class,4f);
+            }
+        }
+        if(killed)armor.charge+=5f*hero.pointsInTalent(Talent.KING_MIGHT);
+        else Buff.affect(target,Disarm.class,Disarm.DURATION);
+    }
+
     @Override
     public Talent[] talents() {
         return new Talent[]{Talent.KING_GAZE, Talent.KING_POWER, Talent.KING_MIGHT, Talent.HEROIC_ENERGY};
@@ -110,6 +142,7 @@ public class KingBlade extends ArmorAbility {
             return super.attachTo(target);
         }
 
+        @Override public String desc(){return Messages.get(this,"desc",dispTurns(visualcooldown()));}
         @Override
         public int icon() {
             return BuffIndicator.DISARM;

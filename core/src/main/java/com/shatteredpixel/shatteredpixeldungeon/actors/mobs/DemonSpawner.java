@@ -91,7 +91,9 @@ public class DemonSpawner extends Mob {
 			spawnRecorded = true;
 		}
 
-		if (Dungeon.hero.buff(AscensionChallenge.class) != null && spawnCooldown > 20){
+		if ((com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() == null
+                ? Dungeon.hero != null && Dungeon.hero.buff(AscensionChallenge.class) != null
+                : com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().ascending()) && spawnCooldown > 20){
 			spawnCooldown = 20;
 		}
 
@@ -137,7 +139,7 @@ public class DemonSpawner extends Mob {
 				GameScene.add( spawn, 1 );
 				Dungeon.level.occupyCell(spawn);
 
-				if (sprite.visible) {
+				if (sprite != null && sprite.visible) {
 					Actor.add(new Pushing(spawn, pos, spawn.pos));
 				}
 

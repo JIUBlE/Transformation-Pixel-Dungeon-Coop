@@ -14,6 +14,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMet
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.*;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.Random;
 import java.nio.file.*;
 import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopItemTransferSmoke.*;
 
@@ -99,19 +100,31 @@ public final class CoopFreemanContractSmoke {
         check(rat.buffs(ChampionEnemy.class).isEmpty()!=elite,"actual native elite condition");
         CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,rat.pos,0,false);
     }
+    static void paidHit(CoopGeneratedRun r,int seat,Rat rat,Rat enemy,long seed,boolean expectLoss){
+        int gold=Dungeon.gold,hp=enemy.HP;long collected=Statistics.goldCollected;
+        long old=r.party.combatStats().run(seat).dealt,peer=r.party.combatStats().run(1-seat).dealt;
+        // Use the real native random stream for an isolated damage/DR roll.
+        // The normal Rat hit is not guaranteed to penetrate another Rat's armor.
+        Random.pushGenerator(seed);
+        try{
+            Buff.affect(rat,com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin.LuckyStrikeTracker.class);
+            check(rat.attack(enemy),"actual contract native successful attack");
+        }finally{Random.popGenerator();}
+        int lost=hp-enemy.HP;
+        check(expectLoss?lost>0:lost==0,"native damage/armor fixture branch");
+        check(Dungeon.gold==gold+20&&Statistics.goldCollected==collected+20,"native income per successful hit, even if fully absorbed");
+        check(r.party.combatStats().run(seat).dealt==old+lost
+                &&r.party.combatStats().run(1-seat).dealt==peer,"actual owner damage only, including zero when absorbed");
+    }
     static void exercise(CoopGeneratedRun r,int seat,String path,boolean forceHoly)throws Exception{
         Hero h=r.party.heroes()[seat];
         Rat rat=target(r,h);recruit(r,seat,rat,false);
         Rat enemy=target(r,h);
-        long old=r.party.combatStats().run(seat).dealt,peer=r.party.combatStats().run(1-seat).dealt;
-        int gold=Dungeon.gold;long collected=Statistics.goldCollected;
         CoopDM300Smoke.event(r,()->{
-            Buff.affect(rat,com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin.LuckyStrikeTracker.class);
-            check(rat.attack(enemy),"actual contract native successful attack");
+            paidHit(r,seat,rat,enemy,0L,true);
+            paidHit(r,seat,rat,enemy,10L,false);
         });
-        check(Dungeon.gold==gold+20&&Statistics.goldCollected==collected+20
-                &&r.party.combatStats().run(seat).dealt>old&&r.party.combatStats().run(1-seat).dealt==peer,"native per-hit income and actual owner damage");
-        int hp=rat.HT;gold=Dungeon.gold;
+        int hp=rat.HT,gold=Dungeon.gold;
         CoopDM300Smoke.event(r,()->rat.damage(10000,enemy));
         SalesContract.WorkerWraith worker=null;
         for(Mob m:r.floor.mobs)if(m instanceof SalesContract.WorkerWraith)worker=(SalesContract.WorkerWraith)m;

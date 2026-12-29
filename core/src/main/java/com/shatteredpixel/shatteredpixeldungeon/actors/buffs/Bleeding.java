@@ -22,6 +22,9 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
@@ -37,7 +40,7 @@ import com.watabou.utils.Bundle;
 import com.watabou.utils.PointF;
 import com.watabou.utils.Random;
 
-public class Bleeding extends Buff implements Buff.TotalDamage {
+public class Bleeding extends Buff implements Buff.TotalDamage, Char.DeathAttribution {
 
 	{
 		type = buffType.NEGATIVE;
@@ -48,6 +51,7 @@ public class Bleeding extends Buff implements Buff.TotalDamage {
 
 	//used in specific cases where the source of the bleed is important for death logic
 	private Class source;
+    private int provenCasterId;
 
 	public float level(){
 		return level;
@@ -61,6 +65,7 @@ public class Bleeding extends Buff implements Buff.TotalDamage {
 		super.storeInBundle( bundle );
 		bundle.put( LEVEL, level );
 		bundle.put( SOURCE, source );
+        bundle.put("proven_caster_id",provenCasterId);
 	}
 	
 	@Override
@@ -68,6 +73,7 @@ public class Bleeding extends Buff implements Buff.TotalDamage {
 		super.restoreFromBundle( bundle );
 		level = bundle.getFloat( LEVEL );
 		source = bundle.getClass( SOURCE );
+        provenCasterId=bundle.getInt("proven_caster_id");
 	}
 	
 	public void set( float level ) {
@@ -75,16 +81,29 @@ public class Bleeding extends Buff implements Buff.TotalDamage {
 	}
 
 	public void set( float level, Class source ){
+        setFromCast(level,source,null);
+    }
+    /** A stronger native bleed replaces the previous source. Unknown additions
+     * never create a false player-attributed damage event. */
+    public void setFromCast(float level,Class source,Char caster){
 		if (this.level < level) {
 			this.level = Math.max(this.level, level);
 			this.source = source;
+            CoopParty party=CoopParty.active();
+            provenCasterId=party!=null&&party.contains(caster)?caster.id():0;
 		}
 	}
 
 	public void extend( float amount ) {
 		level += amount;
+        if(amount>0)provenCasterId=0;
 	}
 	
+    @Override public Char responsibleChar(Char victim){
+        Actor source=provenCasterId>0?Actor.findById(provenCasterId):null;
+        return source instanceof Char?(Char)source:null;
+    }
+
 	@Override
 	public int icon() {
 		return BuffIndicator.BLEEDING;
@@ -97,6 +116,8 @@ public class Bleeding extends Buff implements Buff.TotalDamage {
 	
 	@Override
 	public boolean act() {
+        CoopParty party=CoopParty.active();
+        if(party!=null&&party.blocksFriendlyEffect(responsibleChar(target),target)){detach();return true;}
 		if (target.isAlive()) {
 			
 			level = Random.NormalFloat(level / 2f, level);

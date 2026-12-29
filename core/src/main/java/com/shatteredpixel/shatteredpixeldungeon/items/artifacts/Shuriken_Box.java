@@ -232,7 +232,7 @@ public class Shuriken_Box extends Artifact {
         Char victim=Actor.findChar(cell);
         if(victim!=null&&(!(victim instanceof Mob)&&!CoopParty.active().friendlyTarget(owner,victim)
                 ||!CoopParty.attackTarget(owner,victim)||!victim.isAlive()||victim.invisible!=0
-                ||victim.rejectsAttackDelivery(owner)||WarCommander.protects(victim)||victim.buff(RuneMark.class)!=null))return false;
+                ||victim.rejectsAttackDelivery(owner)||WarCommander.protects(victim)||RuneMark.hasUnportedMark(victim)))return false;
         return knockArrow().throwPos(owner,cell)==cell;
     }
     public boolean throwForCoop(Hero owner,int cell){

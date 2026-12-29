@@ -564,4 +564,59 @@ public final class CoopDwarfKingRecoverySmoke {
             if("write-d24".equals(mode)){toD24(r);save(r,args[1]);System.out.println("PASS generated D24 after native D20 battle (no D20 bypass)");}
         }
     }
+    /** Actual generated D21 spawner, not a synthetic spawn imitation. Travel
+     * and damage fixtures accelerate the unchanged native D5/D10/D15/D20 path. */
+    public static final class DemonSpawnerSmoke {
+        public static void main(String[] args)throws Exception{
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-d21-spawner-"),"0.3.2fix1",1006);
+            if(args[0].equals("write")){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(seed(),HeroClass.WARRIOR,HeroClass.MAGE)){
+                    prepare(r,0);enter(r);
+                    DwarfKing king=boss(r);phase2(r,king,false);finish(r,king);
+                    check(Dungeon.depth==21,"actual D21");
+                    java.util.HashSet<Integer> initially=new java.util.HashSet<>();
+                    java.util.ArrayList<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner> spawners=new java.util.ArrayList<>();
+                    for(Mob m:r.floor.mobs){
+                        initially.add(m.id());
+                        if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner)
+                            spawners.add((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner)m);
+                    }
+                    check(!spawners.isEmpty(),"actual generated native DemonSpawner");
+                    // Isolate native spawner without deleting it; regular actors
+                    // still take their real scheduled turns and can threaten both seats.
+                    Mob spawned=null;
+                    for(int i=0;i<500&&spawned==null;i++){
+                        next(r);
+                        for(Mob m:r.floor.mobs)
+                            if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RipperDemon&&!initially.contains(m.id())){spawned=m;break;}
+                    }
+                    check(spawned!=null&&spawned.sprite==null&&Actor.findById(spawned.id())==spawned,"actual generated native RipperDemon headless registered once");
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner source=null;
+                    for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner s:spawners)
+                        if(s.spawnRecorded&&r.floor.adjacent(s.pos,spawned.pos)){source=s;break;}
+                    check(source!=null&&source.sprite==null&&Actor.findById(source.id())==source
+                            &&spawned.state==spawned.HUNTING,"actual spawner and original hunting newborn");
+                    com.watabou.utils.Bundle state=r.checkpoint();
+                    state.put("native_spawner_id",source.id());state.put("native_newborn_id",spawned.id());
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[1]))){store.write(state);}
+                    System.out.println("PASS actual D21 headless authority natural DemonSpawner and registered native RipperDemon");
+                }
+            }else try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[1]))){
+                com.watabou.utils.Bundle state=store.read();
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                    check(Dungeon.depth==21,"restored actual D21");
+                    Actor spawner=Actor.findById(state.getInt("native_spawner_id"));Actor newborn=Actor.findById(state.getInt("native_newborn_id"));
+                    check(spawner instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner
+                            &&((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner)spawner).spawnRecorded
+                            &&newborn instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RipperDemon
+                            &&r.floor.mobs.contains(spawner)&&r.floor.mobs.contains(newborn),"restored actual native source and registered spawned actor");
+                    for(int s=0;s<2;s++)r.party.inputs().setConnected(s,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    for(int i=0;i<20;i++)next(r);
+                    check(r.party.bothActive(),"restored actual actors continue on authority");
+                    System.out.println("PASS fresh JVM D21 native spawner and spawned actor continue");
+                }
+            }
+        }
+    }
 }

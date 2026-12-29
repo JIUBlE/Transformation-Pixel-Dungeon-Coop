@@ -941,8 +941,8 @@ public final class CoopNativeNetworkSmoke {
                 check(row(owner,mealIcon).getString("metric").equals("4")&&at(owner,center[0],"Gnoll").getInt("hp")<hp
                         &&at(owner,center[0],"Gnoll").getInt("hp")==at(peer,center[0],"Gnoll").getInt("hp"),"actual enchanted hit and native mob HP synchronized");
                 if(march){
-                    check(owner.f().getBoolean("crownUnlocked")&&owner.f().get("availableArmorChoices").size==1
-                            &&owner.f().get("availableArmorChoices").getInt(0)==1,"only audited native MarchForward offered");
+                    check(owner.f().getBoolean("crownUnlocked")&&owner.f().get("availableArmorChoices").size==3
+                            &&owner.f().get("availableArmorChoices").getInt(0)==1,"all three audited native Princess armor choices offered");
                     FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.CHOOSE_ARMOR_ABILITY,1,0);
                     rank(a,b,seat,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.SPEEDUP,2);
                     rank(a,b,seat,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RUN_ATTACK,4);
@@ -995,8 +995,8 @@ public final class CoopNativeNetworkSmoke {
                 Remote owner=seat==0?a:b,peer=seat==0?b:a;
                 FreemanStarterNetworkSmoke.due(a,b,seat);
                 int subclass=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.COMBATMASTER.ordinal()+1;
-                check(owner.f().getBoolean("masteryUnlocked")&&owner.f().get("availableSubclasses").size==1
-                        &&owner.f().get("availableSubclasses").getInt(0)==subclass,"actual native private option");
+                check(owner.f().getBoolean("masteryUnlocked")&&owner.f().get("availableSubclasses").size==2
+                        &&(owner.f().get("availableSubclasses").getInt(0)==subclass||owner.f().get("availableSubclasses").getInt(1)==subclass),"actual native private option");
                 FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.CHOOSE_SUBCLASS,subclass,0);
                 JsonValue inspiration=FreemanStarterNetworkSmoke.item(owner,"PotionOfDivineInspiration");
                 check(inspiration!=null&&(inspiration.getInt("inspirationTierMask")&4)!=0,"actual native inspiration tier3");
@@ -1027,6 +1027,169 @@ public final class CoopNativeNetworkSmoke {
                 check(PrincessStarterNetworkSmoke.row(owner,com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.PARRY)!=null,
                         "native parry owner projection");
                 System.out.println("PASS actual dual TCP native Combatmaster seat="+seat+" actual="+actual);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority failure",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
+    public static final class RunemageNetworkSmoke {
+        private static JsonValue mob(Remote r,int center){
+            for(JsonValue e:r.f().get("entities"))if(e.getInt("cell")==center&&"RuneAuditGnoll".equals(e.getString("type")))return e;
+            throw new AssertionError("visible native mob");
+        }
+        private static int wand(Remote r,int level){
+            for(JsonValue it:r.f().get("inventory"))if("WandOfMagicMissile".equals(it.getString("knownType",""))&&it.getInt("displayedLevel")==level)
+                return it.getInt("handle");
+            throw new AssertionError("native private physical wand");
+        }
+        private static void train(Remote a,Remote b,int seat)throws Exception{
+            Remote owner=seat==0?a:b;
+            FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.CHOOSE_SUBCLASS,com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.RUNEMAGE.ordinal()+1,0);
+            JsonValue inspiration=FreemanStarterNetworkSmoke.item(owner,"PotionOfDivineInspiration");
+            FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.USE_INSPIRATION,inspiration.getInt("handle"),3);
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent talent:new com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[]{
+                    com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.DARKMARK,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RUNE_BLAST,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RUNE_SURGE})PrincessStarterNetworkSmoke.rank(a,b,seat,talent,3);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            int[] center={-1};
+            java.util.concurrent.CountDownLatch fixtureReady=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-runemage-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual?HeroClass.PRINCESS:HeroClass.WARRIOR,actual?HeroClass.PRINCESS:HeroClass.MAGE)){
+                        center[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.RunemageSmoke.fixture(r,seat);
+                        fixtureReady.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();fixtureReady.countDown();}
+            },"native-runemage-authority");authority.start();
+            if(!fixtureReady.await(60,java.util.concurrent.TimeUnit.SECONDS)||failure.get()!=null){server.close();authority.join(10000);throw new AssertionError("native Princess fixture failed before wire",failure.get());}
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote owner=seat==0?a:b,peer=seat==0?b:a;
+                train(a,b,seat);train(a,b,1-seat);
+                int id=mob(owner,center[0]).getInt("id"),ownMask=1<<seat,peerMask=1<<(1-seat);
+                for(int n=0;n<4&&mob(owner,center[0]).getInt("runeMarkOwners")==0;n++)
+                    PrincessStarterNetworkSmoke.publicAction(a,b,seat,Kind.ATTACK,id);
+                check(mob(owner,center[0]).getInt("runeMarkOwners")==ownMask&&mob(peer,center[0]).getInt("runeMarkOwners")==ownMask,
+                        "actual native owner mark on both visible screens");
+                FreemanStarterNetworkSmoke.commit(a,b,1-seat,Kind.ZAP_WAND,wand(peer,0),center[0]);
+                check(mob(owner,center[0]).getInt("runeMarkOwners")==ownMask&&PrincessStarterNetworkSmoke.row(peer,com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.UPGRADE)==null,
+                        "peer ordinary wand did not trigger other's mark");
+                for(int n=0;n<4&&mob(peer,center[0]).getInt("runeMarkOwners")!=3;n++)
+                    PrincessStarterNetworkSmoke.publicAction(a,b,1-seat,Kind.ATTACK,id);
+                check(mob(owner,center[0]).getInt("runeMarkOwners")==3&&mob(peer,center[0]).getInt("runeMarkOwners")==3,
+                        "native two independent mark owners on same actor");
+                int peerHP=player(peer.f(),1-seat).getInt("hp"),surge=com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.UPGRADE;
+                FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.ZAP_WAND,wand(owner,0),center[0]);
+                check(mob(owner,center[0]).getInt("runeMarkOwners")==3&&mob(peer,center[0]).getInt("runeMarkOwners")==3
+                        &&PrincessStarterNetworkSmoke.row(owner,surge)!=null&&PrincessStarterNetworkSmoke.row(owner,surge).getString("mode").equals("NATIVE")
+                        &&PrincessStarterNetworkSmoke.row(peer,surge)==null&&player(peer.f(),1-seat).getInt("hp")==peerHP,
+                        "native first blast kept both marks, own surge and no partner damage");
+                FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.ZAP_WAND,wand(owner,1),center[0]);
+                check(mob(owner,center[0]).getInt("runeMarkOwners")==peerMask&&mob(peer,center[0]).getInt("runeMarkOwners")==peerMask,
+                        "second actual wand consumed only owner's native mark");
+                FreemanStarterNetworkSmoke.commit(a,b,1-seat,Kind.ZAP_WAND,wand(peer,1),center[0]);
+                check(PrincessStarterNetworkSmoke.row(peer,surge)!=null&&mob(owner,center[0]).getInt("runeMarkOwners")==peerMask,
+                        "partner actual wand detonates their own mark independently");
+                check(mob(owner,center[0]).getInt("hp")==mob(peer,center[0]).getInt("hp"),"native damage result synchronized");
+                System.out.println("PASS actual dual TCP native Runemage seat="+seat+" actual="+actual);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority failure",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
+    public static final class PrincessArmorNetworkSmoke {
+        private static JsonValue mob(Remote r,int cell){
+            for(JsonValue e:r.f().get("entities"))if(e.getInt("cell")==cell&&"RuneAuditGnoll".equals(e.getString("type")))return e;
+            return null;
+        }
+        private static JsonValue edge(Remote r,int center){
+            for(JsonValue e:r.f().get("entities"))if(e.getInt("cell")!=center&&"RuneAuditGnoll".equals(e.getString("type")))return e;
+            throw new AssertionError("visible other native enemy");
+        }
+        private static boolean buff(JsonValue entity,String name){
+            if(entity==null)return false;
+            for(JsonValue row:entity.get("buffs"))if(name.equals(row.asString()))return true;
+            return false;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean taboo=Boolean.parseBoolean(args[1]),actual=args.length>2&&args[2].equals("actual");
+            boolean charged=taboo&&args.length>3&&args[3].equals("charged");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            int[] center={-1};
+            java.util.concurrent.CountDownLatch fixtureReady=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-princess-armor-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual&&seat==0?HeroClass.PRINCESS:HeroClass.WARRIOR,
+                            actual&&seat==1?HeroClass.PRINCESS:HeroClass.MAGE)){
+                        center[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.PrincessArmorSmoke.fixture(r,seat,taboo,!taboo);
+                        if(charged)com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.PrincessArmorSmoke.prechargeTaboo(r,seat);
+                        fixtureReady.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();fixtureReady.countDown();}
+            },"native-princess-armor-authority");authority.start();
+            if(!fixtureReady.await(60,java.util.concurrent.TimeUnit.SECONDS)||failure.get()!=null){server.close();authority.join(10000);throw new AssertionError("native Princess fixture failed before wire",failure.get());}
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote owner=seat==0?a:b,peer=seat==0?b:a;
+                FreemanStarterNetworkSmoke.due(a,b,seat);
+                check(owner.f().getBoolean("crownUnlocked")&&owner.f().getBoolean("masteryUnlocked")&&owner.f().get("availableArmorChoices").size==(charged?0:3),
+                        "actual complete choice set from physical native Crown and mask");
+                int subclass=(taboo?com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.RUNEMAGE:
+                        com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.COMBATMASTER).ordinal()+1;
+                FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.CHOOSE_SUBCLASS,subclass,0);
+                PrincessStarterNetworkSmoke.rank(a,b,seat,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RING_BOND,3);
+                check(FreemanStarterNetworkSmoke.talent(peer,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RING_BOND.ordinal()+1)==null,
+                        "other native class has no private RingBond rank");
+                if(!charged)FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.CHOOSE_ARMOR_ABILITY,taboo?2:3,0);
+                JsonValue inspiration=FreemanStarterNetworkSmoke.item(owner,"PotionOfDivineInspiration");
+                check(inspiration!=null&&(inspiration.getInt("inspirationTierMask")&8)!=0,"actual legal native tier4 inspiration");
+                FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.USE_INSPIRATION,inspiration.getInt("handle"),4);
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] talents=taboo?
+                        new com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[]{
+                                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.ELEMENT_CURSE,
+                                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.AFFLICTED_ILLNESS,
+                                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.SPREAD_PAIN}:
+                        new com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[]{
+                                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.KING_GAZE,
+                                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.KING_POWER,
+                                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.KING_MIGHT};
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent talent:talents)PrincessStarterNetworkSmoke.rank(a,b,seat,talent,4);
+                FreemanStarterNetworkSmoke.due(a,b,seat);
+                check(owner.f().getInt("armorAbility")== (taboo?2:3)&&owner.f().getBoolean("armorActionAllowed")&&owner.f().getBoolean("armorTargeting")
+                        &&peer.f().getInt("armorAbility")==0,"native private targeted ability");
+                int id=mob(owner,center[0]).getInt("id"),peerHP=player(peer.f(),1-seat).getInt("hp");
+                StoneChoiceNetworkSmoke.rejected(owner,owner.client.submit(Kind.TARGET_ARMOR_ABILITY,player(peer.f(),1-seat).getInt("cell"),0),a,b);
+                if(taboo){
+                    for(int n=0;n<4&&mob(owner,center[0]).getInt("runeMarkOwners")==0;n++)PrincessStarterNetworkSmoke.publicAction(a,b,seat,Kind.ATTACK,id);
+                    check(mob(owner,center[0]).getInt("runeMarkOwners")==1<<seat,"real own rune mark before native curse");
+                }else{
+                    FreemanStarterNetworkSmoke.due(a,b,seat);
+                    StoneChoiceNetworkSmoke.rejected(owner,owner.client.submit(Kind.TARGET_ARMOR_ABILITY,edge(owner,center[0]).getInt("cell"),0),a,b);
+                }
+                FreemanStarterNetworkSmoke.due(a,b,seat);
+                float charge=owner.f().getFloat("armorCharge"),cost=owner.f().getFloat("armorChargeUse");
+                PrincessStarterNetworkSmoke.publicAction(a,b,seat,Kind.TARGET_ARMOR_ABILITY,center[0]);
+                if(taboo){
+                    JsonValue e=mob(owner,center[0]),ep=mob(peer,center[0]);
+                    check(e!=null&&ep!=null&&e.getInt("runeMarkOwners")==0&&ep.getInt("runeMarkOwners")==0
+                            &&buff(e,"Weakness")&&buff(e,"Vulnerable")&&buff(e,"Hex")&&buff(e,"Poison")&&buff(e,"Bleeding")&&buff(e,"Roots")&&buff(e,"Cripple")
+                            &&buff(ep,"Bleeding")&&buff(edge(owner,center[0]),"Weakness")==charged&&Math.abs(owner.f().getFloat("armorCharge")-(charge-cost))<.3f,
+                            "actual native targeted taboo on both frames, owner rune consumed, radius4 spread only at full charge");
+                }else{
+                    JsonValue killed=mob(owner,center[0]);
+                    check((killed==null||killed.getInt("hp")==0)&&buff(edge(owner,center[0]),"Disarm")&&buff(edge(peer,center[0]),"Disarm")
+                            &&PrincessStarterNetworkSmoke.row(owner,com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.MIND_VISION)!=null
+                            &&PrincessStarterNetworkSmoke.row(peer,com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.MIND_VISION)==null
+                            &&Math.abs(owner.f().getFloat("armorCharge")-(charge-cost+20f))<.3f,
+                            "actual native King Blade kill and exactly twenty charge refund, visible enemy disarm on both screens");
+                }
+                check(player(peer.f(),1-seat).getInt("hp")==peerHP&&peer.f().getInt("armorAbility")==0,
+                        "native other player unharmed and retains own equipment");
+                System.out.println("PASS real TCP Princess armor + RingBond seat="+seat+" taboo="+taboo+" actual="+actual+" charged="+charged);
             }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority failure",failure.get());check(!authority.isAlive(),"authority stopped");}
         }
     }

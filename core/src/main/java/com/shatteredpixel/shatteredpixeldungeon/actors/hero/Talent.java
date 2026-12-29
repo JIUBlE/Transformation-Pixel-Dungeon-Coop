@@ -3715,7 +3715,7 @@ public enum Talent {
 		}
 		if(hero.subClass.is(HeroSubClass.TATTEKI_NINJA) && (context.weapon() instanceof MissileWeapon)
 				&& !(context.weapon() instanceof Tatteki) && !(context.weapon() instanceof Tatteki.Tamaru)){
-			Buff.affect(enemy, Tatteki.Fix.class);
+			Tatteki.Fix.mark(hero,enemy);
 		}
 		if(attacker==hero && hero.buff(Ninja_Energy.Throw_Skill.class)!=null && (context.weapon() instanceof MissileWeapon) && enemy.isAlive()){
 			Ninja_Energy.Throw_Skill b = hero.buff(Ninja_Energy.Throw_Skill.class);

@@ -1251,7 +1251,7 @@ public final class CoopWandAreaSmoke {
     }
 
     public static final class CursedCastSmoke {
-        static long seed(Wand w,Hero h,int target,String type,int direction)throws Exception{
+        public static long seed(Wand w,Hero h,int target,String type,int direction)throws Exception{
             java.lang.reflect.Method m=CursedWand.class.getDeclaredMethod("randomCoopEffect",com.shatteredpixel.shatteredpixeldungeon.items.Item.class,Hero.class,Ballistica.class);
             m.setAccessible(true);
             Ballistica bolt=new Ballistica(h.pos,target,Ballistica.MAGIC_BOLT);
@@ -1302,6 +1302,8 @@ public final class CoopWandAreaSmoke {
                     allowFriendlyFire(r);effect="HealthTransfer";c=p.pos;
                 }else if("SelfDown".equals(effect)){
                     effect="HealthTransfer";h.HP=1;
+                }else if("LightningDown".equals(effect)){
+                    effect="LightningBolt";h.HP=1;
                 }
                 // Physical item and owner were already resolved; pin only the RNG
                 // seed of the authentic selector inside the accepted native action.
@@ -1340,6 +1342,11 @@ public final class CoopWandAreaSmoke {
                         int before=target==p?peerBefore:enemyBefore;
                         check(direction==0?h.HP==ownerBefore+d/2&&target.HP==before-d:
                             h.HP==ownerBefore-d&&target.HP==Math.min(target.HT,before+d/2),"native depth-scaled exact exchange");
+                        break;
+                    case "LightningBolt":
+                        check(r.party.life(seat)==CoopParty.Life.DOWNED&&h.HP==0&&r.party.life(1-seat)==CoopParty.Life.ACTIVE
+                                &&enemy.HP<enemyBefore&&p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging.class)!=null,
+                                "lethal native self electric damage downs only caster; committed effect continues and peer benefits");
                         break;
                     case "Levitate":
                         check(enemy.flying&&enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Levitation.class)!=null&&!p.flying,
@@ -1712,6 +1719,183 @@ public final class CoopWandAreaSmoke {
                 }
             }
             System.out.println("PASS native pressurized melee "+phase+" seat "+seat);
+        }
+    }
+
+    public static final class CursedAreaSmoke{
+        public static void align(CoopGeneratedRun r,Hero h){
+            // A newly installed native mob can reconcile exploration/combat
+            // before the first pending WAIT. Observe the decision boundary,
+            // then submit a WAIT only against the reconciled input epoch.
+            for(int i=0;i<1000;i++){
+                CoopFloorDriver.Result result=r.driver.advanceOne();
+                if(result==CoopFloorDriver.Result.NEED_INPUT){
+                    Actor due=r.driver.due();
+                    check(due instanceof Hero,"native decision actor");
+                    if(due==h)return;
+                    CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                }else check(result==CoopFloorDriver.Result.ADVANCED,"native decision alignment: "+result);
+            }
+            throw new AssertionError("native caster never reached decision boundary");
+        }
+        public static final class Fixture{
+            public final CoopGeneratedRun r;
+            public final int seat,c,hOld,pOld,target;
+            public final String scenario;
+            public final Hero h,p;
+            public final Char enemy,witness;
+            public final Wand wand;
+            public final long output,peerOutput,spent,seed;
+            public final int charge;
+            public Fixture(CoopGeneratedRun r,int seat,String scenario)throws Exception{
+                this.r=r;this.seat=seat;this.scenario=scenario;
+                c=CursedCastSmoke.fixture(r,seat);h=r.party.heroes()[seat];p=r.party.heroes()[1-seat];
+                enemy=Actor.findChar(c);enemy.HP=enemy.HT=1000;
+                Buff.prolong(enemy,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class,1000f);
+                // Roots are required only for teleport's native root clearing;
+                // they must not prevent the native geyser from moving its target.
+                if(scenario.startsWith("Geyser"))Buff.detach(enemy,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class);
+                h.HP=h.HT=100;p.HP=p.HT=100;
+                wand=collect(h,new WandOfFireblast(),5);wand.cursed=wand.cursedKnown=true;
+                if(scenario.startsWith("Lightning")){
+                    witness=rat(r,h.pos+r.floor.width(),1000,1000);
+                }else if(scenario.startsWith("Geyser")){
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FireElemental fire=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FireElemental();
+                    fire.pos=c+r.floor.width();fire.HP=fire.HT=1000;fire.state=fire.PASSIVE;
+                    r.floor.mobs.add(fire);Actor.add(fire);
+                    Buff.prolong(fire,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class,1000f);
+                    witness=fire;
+                }else witness=null;
+                align(r,h);
+                if("TeleportSelf".equals(scenario))Buff.prolong(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class,1000f);
+                if("TeleportPeer".equals(scenario))Buff.prolong(p,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class,1000f);
+                if(scenario.startsWith("Geyser")){
+                    Buff.affect(p,Burning.class).reignite(p);
+                    GameScene.add(Blob.seed(c,3,Fire.class));
+                }
+                hOld=h.pos;pOld=p.pos;target="TeleportPeer".equals(scenario)?pOld:c;
+                wand.curCharges=3;wand.partialCharge=0;charge=wand.curCharges;spent=h.actionSpendCount();
+                output=r.party.combatStats().run(seat).dealt;peerOutput=r.party.combatStats().run(1-seat).dealt;
+                String effect=scenario.startsWith("Teleport")?"RandomTeleport":scenario.startsWith("Geyser")?"Geyser":"LightningBolt";
+                int direction="TeleportSelf".equals(scenario)?1:scenario.startsWith("Teleport")?0:-1;
+                seed=CursedCastSmoke.seed(wand,h,target,effect,direction);
+                r.party.refreshVision();
+            }
+            boolean ff(){return scenario.endsWith("FF")||"TeleportPeer".equals(scenario);}
+            void landing(Char ch,int old){
+                check(ch.pos!=old&&r.floor.passable[ch.pos]&&!r.floor.pit[ch.pos]&&!r.floor.secret[ch.pos]
+                        &&r.floor.traps.get(ch.pos)==null&&r.floor.plants.get(ch.pos)==null
+                        &&r.floor.getTransition(ch.pos)==null&&Actor.findChar(ch.pos)==ch
+                        &&ch.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class)==null,
+                        "authentic safe teleport and native root removal");
+                if(ch instanceof Hero){
+                    com.watabou.utils.PathFinder.buildDistanceMap(old,r.floor.passable);
+                    check(com.watabou.utils.PathFinder.distance[ch.pos]!=Integer.MAX_VALUE,"hero teleport stays path connected");
+                }
+            }
+            public void verify(boolean immediate){
+                // The synchronous actor test requires an exact one-spend cast.
+                // TCP may subsequently run the native impact paralysis ticks.
+                check((immediate?h.actionSpendCount()==spent+1:h.actionSpendCount()>=spent+1)&&wand.curCharges==charge-1,
+                    "single physical charge and authentic native action: "+h.actionSpendCount()+"/"+(spent+1)+" charges "+wand.curCharges+"/"+(charge-1));
+                check(r.party.friendlyFire()==ff()&&Dungeon.hero==r.party.heroes()[0],"actual mutual consent and unchanged global hero");
+                if(scenario.startsWith("Teleport")){
+                    Char moved="TeleportSelf".equals(scenario)?h:"TeleportPeer".equals(scenario)?p:enemy;
+                    landing(moved,moved==h?hOld:moved==p?pOld:c);
+                    check((h.pos!=hOld)==(moved==h)&&(p.pos!=pOld)==(moved==p)&&(enemy.pos!=c)==(moved==enemy),
+                            "exact single displaced actor");
+                    check(h.HP==100&&p.HP==100&&enemy.HP==1000,"teleport alone does no damage");
+                }else if(scenario.startsWith("Geyser")){
+                    check(r.floor.water[c]&&Fire.volumeAt(c,Fire.class)==0&&p.buff(Burning.class)==null&&h.pos!=hOld
+                            &&(p.pos!=pOld)==ff(),"native flood, self movement, beneficial extinguishing and protected peer motion");
+                    check(witness.HP<1000&&witness.pos!=c+r.floor.width()&&r.party.combatStats().run(seat).dealt-output>=1000-witness.HP
+                            &&r.party.combatStats().run(1-seat).dealt==peerOutput,"native fiery water damage attributed only to owner");
+                    if(!ff())check(p.HP==100,"default peer damage blocked");
+                }else{
+                    int minimum=5+Dungeon.scalingDepth()/4,maximum=10+Dungeon.scalingDepth()/4;
+                    for(Char ch:new Char[]{h,enemy,witness}){
+                        int loss=(ch==h?100:1000)-ch.HP;
+                        check(loss>=minimum&&loss<=maximum,"each original overlapping victim struck exactly once");
+                        if(immediate)check(ch.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class)!=null,"native half-duration stun");
+                    }
+                    int loss=100-p.HP;
+                    check(ff()?loss>=minimum&&loss<=maximum:loss==0,"native PVP damage only by mutual consent");
+                    if(immediate){
+                        check((p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class)!=null)==ff(),
+                                "native PVP stun only with consent");
+                        for(Hero ch:new Hero[]{h,p})check(ch.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging.class)!=null,
+                                "both heroes retain native recharge benefit");
+                    }
+                    check(r.party.combatStats().run(seat).dealt-output==2000-enemy.HP-witness.HP
+                            &&r.party.combatStats().run(1-seat).dealt==peerOutput,"exact PvE lightning output credited only to actual owner");
+                }
+            }
+            Bundle proof(){
+                Bundle b=new Bundle();b.put("center",c);b.put("charge",wand.curCharges);b.put("ff",r.party.friendlyFire());
+                for(Char ch:all()){
+                    String id="ch"+ch.id();b.put(id+"pos",ch.pos);b.put(id+"HP",ch.HP);
+                    for(Class<? extends Buff> type:buffTypes()){
+                        Buff buff=ch.buff(type);String key=id+type.getSimpleName();
+                        b.put(key+"id",buff==null?-1:buff.id());
+                        if(buff!=null)b.put(key+"time",buff.cooldown());
+                    }
+                }
+                int[] ids=new int[all().length];int i=0;for(Char ch:all())ids[i++]=ch.id();
+                b.put("ids",ids);b.put("output",r.party.combatStats().run(seat).dealt);return b;
+            }
+            Char[] all(){return witness==null?new Char[]{h,p,enemy}:new Char[]{h,p,enemy,witness};}
+        }
+        static java.util.List<Class<? extends Buff>> buffTypes(){
+            return java.util.Arrays.asList(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging.class);
+        }
+        static Bundle write(CoopGeneratedRun r,int seat,String scenario)throws Exception{
+            Fixture f=new Fixture(r,seat,scenario);int id=handle(r,f.h,f.wand);
+            act(r,f.h,Kind.ZAP_WAND,id,f.pOld,false);
+            check(f.wand.curCharges==f.charge,"default peer targeting does not spend charge");
+            if(f.ff())allowFriendlyFire(r);
+            com.watabou.utils.Random.pushGenerator(f.seed);
+            try{act(r,f.h,Kind.ZAP_WAND,id,f.target,true);}
+            finally{com.watabou.utils.Random.popGenerator();}
+            f.verify(true);Bundle root=r.checkpoint();root.put("cursedAreaProof",f.proof());return root;
+        }
+        static void read(CoopGeneratedRun r,int seat,String scenario,Bundle proof){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+            Hero h=r.party.heroes()[seat];
+            Wand w=h.belongings.getItem(WandOfFireblast.class);
+            check(w!=null&&w.cursed&&w.cursedKnown&&w.curCharges==proof.getInt("charge")&&r.party.friendlyFire()==proof.getBoolean("ff")
+                    &&r.party.combatStats().run(seat).dealt==proof.getLong("output"),"exact physical charge, consent and attribution restored");
+            for(int id:proof.getIntArray("ids")){
+                Char ch=(Char)Actor.findById(id);String key="ch"+id;
+                check(ch!=null&&ch.pos==proof.getInt(key+"pos")&&ch.HP==proof.getInt(key+"HP")&&Actor.findChar(ch.pos)==ch,
+                        "exact native actor identity, position and HP restored");
+                for(Class<? extends Buff> type:buffTypes()){
+                    Buff buff=ch.buff(type);String b=key+type.getSimpleName();int expected=proof.getInt(b+"id");
+                    check(expected<0?buff==null:buff!=null&&buff.id()==expected&&Math.abs(buff.cooldown()-proof.getFloat(b+"time"))<0.001f,
+                            "exact native queued effect identity/time restored");
+                }
+            }
+            if(scenario.startsWith("Geyser"))check(r.floor.water[proof.getInt("center")],"native water persists");
+            if(scenario.startsWith("Lightning")){
+                for(int i=0;i<2000&&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging.class)!=null;i++)next(r);
+                check(h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging.class)==null
+                    &&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class)==null,
+                    "restored native stun/recharge actually expire on scheduler");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String scenario=args[1],phase=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-cursed-area-"),"0.3.2fix1",1006);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                if("write".equals(phase)){
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){store.write(write(r,seat,scenario));}
+                }else{
+                    Bundle root=store.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){read(r,seat,scenario,root.getBundle("cursedAreaProof"));}
+                }
+            }
+            System.out.println("PASS native curse "+scenario+" "+phase+" seat "+seat);
         }
     }
 

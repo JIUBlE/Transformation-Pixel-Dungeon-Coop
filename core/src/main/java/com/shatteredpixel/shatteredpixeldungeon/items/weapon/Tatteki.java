@@ -6,6 +6,11 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.TwoHandedGreatsword;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
@@ -139,6 +144,28 @@ public class Tatteki extends Weapon {
         public String desc() {
             return Messages.get(this, "desc");
         }
+        private final java.util.HashSet<Integer> coopOwners=new java.util.HashSet<>();
+        public static void mark(Hero owner,Char victim){
+            Fix fix=Buff.affect(victim,Fix.class);
+            if(CoopParty.active()!=null)fix.coopOwners.add(owner.id());
+        }
+        public boolean markedBy(Hero owner){return owner!=null&&coopOwners.contains(owner.id());}
+        boolean consume(Hero owner){
+            if(!markedBy(owner))return false;
+            coopOwners.remove(owner.id());
+            if(coopOwners.isEmpty())detach();
+            return true;
+        }
+        @Override public void storeInBundle(Bundle b){
+            super.storeInBundle(b);
+            int[] owners=new int[coopOwners.size()];int n=0;
+            for(Integer id:coopOwners)owners[n++]=id;
+            b.put("coop_owners",owners);
+        }
+        @Override public void restoreFromBundle(Bundle b){
+            super.restoreFromBundle(b);coopOwners.clear();
+            if(b.contains("coop_owners"))for(int id:b.getIntArray("coop_owners"))if(id>0)coopOwners.add(id);
+        }
         public int left;
         public void set(int shots){
             left = Math.max(left, shots);
@@ -215,6 +242,7 @@ public class Tatteki extends Weapon {
 
     @Override
     public String info() {
+        Hero hero=effectOwner();
         String info = super.info();
 
         String stats = Messages.get(this, "stats",
@@ -263,6 +291,7 @@ public class Tatteki extends Weapon {
 
     @Override
     public int STRReq(int lvl) {
+        Hero hero=effectOwner();
         if(hero!=null){
             return hero.STR;
         }else{
@@ -272,6 +301,7 @@ public class Tatteki extends Weapon {
 
     @Override
     public int min(int lvl) {
+        Hero hero=effectOwner();
         int dmg = lvl*2;
         if(hero!=null){
             dmg+=hero.lvl*2;
@@ -282,6 +312,7 @@ public class Tatteki extends Weapon {
 
     @Override
     public int max(int lvl) {
+        Hero hero=effectOwner();
         int dmg = lvl*10;
         if(hero!=null){
             dmg+=hero.lvl*5;
@@ -322,6 +353,7 @@ public class Tatteki extends Weapon {
 
     @Override
     public int buffedLvl() {
+        Hero hero=effectOwner();
         if (isCrystalExhausted()) return 0;
         if (hero != null && isEquipped(hero)){
             KindOfWeapon other = null;
@@ -342,6 +374,7 @@ public class Tatteki extends Weapon {
 
     @Override
     public int normalCrystalLevel() {
+        Hero hero=effectOwner();
         if (hero != null && isEquipped(hero)) {
             KindOfWeapon other = hero.belongings.weapon() == this
                     ? hero.belongings.secondWep() : hero.belongings.weapon();
@@ -350,11 +383,74 @@ public class Tatteki extends Weapon {
         return level();
     }
 
+    private static void startCooldown(Hero user){
+        int rank=user.pointsInTalent(Talent.SOKO);
+        Buff.affect(user,LoadCooldown.class,30-(rank>0?1+3*rank:0));
+    }
+    private static void terrify(Hero owner){
+        boolean[] fov=CoopParty.active()!=null?owner.fieldOfView:Dungeon.level.heroFOV;
+        if(fov==null)return;
+        for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0])){
+            if(mob.alignment==Char.Alignment.ENEMY&&fov[mob.pos])
+                Buff.affect(mob,Terror.class,3).object=owner.id();
+        }
+    }
+
+    public boolean coopAimAllowed(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&party.ownerOf(this)==owner
+                &&owner.subClass==HeroSubClass.TATTEKI_NINJA&&owner.belongings.secondWep()==this
+                &&!owner.belongings.lostInventory()&&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()
+                &&owner.buff(LoadCooldown.class)==null&&bomb==null&&bombnumber==0
+                &&enchantment==null&&augment!=Augment.MAGIC
+                &&owner.pointsInTalent(Talent.QIANFA_THROWING)==0&&owner.pointsInTalent(Talent.PHANTOM_SHOOTER)==0
+                &&owner.pointsInTalent(Talent.SHARED_ENCHANTMENT)==0
+                &&owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes.class)==null
+                &&owner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.Throw_Skill.class)==null;
+    }
+    public boolean coopCanShoot(Hero owner,int cell){
+        if(!coopAimAllowed(owner)||!owner.isAlive()||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
+                ||!Dungeon.level.insideMap(cell)||cell==owner.pos||owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
+        Char victim=Actor.findChar(cell);
+        if(victim!=null&&(!(victim instanceof Mob)&&!CoopParty.active().friendlyTarget(owner,victim)
+                ||!CoopParty.attackTarget(owner,victim)||!victim.isAlive()||victim.invisible!=0
+                ||victim.rejectsAttackDelivery(owner)||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(victim)
+                ||RuneMark.hasUnportedMark(victim)))return false;
+        return knockTamaru().throwPos(owner,cell)==cell;
+    }
+    public boolean shootForCoop(Hero owner,int cell){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopCanShoot(owner,cell))return false;
+        Tamaru shot=knockTamaru();targetPos=cell;
+        startCooldown(owner);
+        Char enemy=Actor.findChar(cell);owner.beginRangedAction();
+        float delay=shot.castDelay(owner,cell)+TwoHandedGreatsword.extraActionDelay(owner);
+        Ballistica path=new Ballistica(owner.pos,cell,Ballistica.WONT_STOP);
+        int dist=Math.min(256,path.path.indexOf(cell));int[] edges=new int[Math.max(0,dist)*2];
+        for(int i=0;i<dist;i++){edges[2*i]=path.path.get(i);edges[2*i+1]=path.path.get(i+1);}
+        terrify(owner);
+        if(enemy==null){
+            if(owner.hasTalent(Talent.SEER_SHOT)&&owner.buff(Talent.SeerShotCooldown.class)==null){
+                RevealedArea area=Buff.affect(owner,RevealedArea.class,5*owner.pointsInTalent(Talent.SEER_SHOT));
+                area.depth=Dungeon.depth;area.branch=Dungeon.branch;area.pos=cell;
+                Buff.affect(owner,Talent.SeerShotCooldown.class,20f);
+            }
+            owner.spend(delay);Talent.onRangedAttackLanded(owner,cell,shot);
+        }else{
+            owner.shoot(enemy,shot);
+            if(owner.buff(Talent.LethalMomentumTracker.class)!=null){owner.buff(Talent.LethalMomentumTracker.class).detach();delay=0f;}
+            owner.spend(delay);
+        }
+        CoopParty.active().recordWandTrace(owner,edges,0xFFF0D2A6);
+        owner.next();return true;
+    }
+
     public Tamaru knockTamaru(){
         return new Tamaru();
     }
 
     public class Tamaru extends MissileWeapon implements MissileWeapon.QianfaRepeatProjectile {
+
+        @Override protected Hero effectOwner(){return Tatteki.this.effectOwner();}
 
         @Override
         public Weapon crystalSourceWeapon() {
@@ -384,6 +480,7 @@ public class Tatteki extends Weapon {
 
         @Override
         public int min(int lvl) {
+            Hero hero=effectOwner();
             int dmg = lvl*2;
             if(hero!=null){
                 dmg+=hero.lvl*2;
@@ -394,6 +491,7 @@ public class Tatteki extends Weapon {
 
         @Override
         public int max(int lvl) {
+            Hero hero=effectOwner();
             int dmg = lvl*10;
             if(hero!=null){
                 dmg+=hero.lvl*5;
@@ -455,13 +553,12 @@ public class Tatteki extends Weapon {
 
         @Override
         public float accuracyFactor(Char owner, Char target) {
-            if (target.buff(Tatteki.Fix.class)!=null){
-                Tatteki.Fix f = target.buff(Tatteki.Fix.class);
-                f.detach();
-                return Float.POSITIVE_INFINITY;
-            } else {
-                return super.accuracyFactor(owner, target)*0.2f;
+            Tatteki.Fix f=target.buff(Tatteki.Fix.class);
+            if(f!=null){
+                if(CoopParty.active()==null){f.detach();return Float.POSITIVE_INFINITY;}
+                if(owner instanceof Hero&&f.consume((Hero)owner))return Float.POSITIVE_INFINITY;
             }
+            return super.accuracyFactor(owner,target)*0.2f;
         }
 
         @Override
@@ -473,11 +570,7 @@ public class Tatteki extends Weapon {
         protected void onThrow( int cell ) {
 			com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal.AttackWear crystalWear = prepareCrystalSourceUse();
 			if (!phantomProjectile) {
-				for (Mob mob : Dungeon.level.mobs.toArray( new Mob[0] )) {
-					if (mob.alignment == Char.Alignment.ENEMY && Dungeon.level.heroFOV[mob.pos]) {
-						Buff.affect( mob, Terror.class, 3 ).object = curUser.id();
-					}
-				}
+				terrify(curUser);
 			}
 			if(!phantomProjectile && Tatteki.this.bomb!=null){
                 Tatteki.this.bombnumber--;
@@ -520,11 +613,7 @@ public class Tatteki extends Weapon {
 
         @Override
         public void cast(final Hero user, final int dst) {
-            int cooldown =0;
-            if(((Hero)user).hasTalent(Talent.SOKO)){
-                cooldown += 1+ 3*((Hero)user).pointsInTalent(Talent.SOKO);
-            }
-            Buff.affect(user,Tatteki.LoadCooldown.class,30-cooldown);
+            startCooldown(user);
             final int cell = throwPos( user, dst );
             Tatteki.this.targetPos = cell;
 

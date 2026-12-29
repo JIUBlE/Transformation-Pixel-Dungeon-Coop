@@ -272,36 +272,9 @@ abstract public class Weapon extends KindOfWeapon {
             }
 			if (attacker instanceof Hero && isEquipped((Hero) attacker)
 					&& attacker.buff(HolyWeapon.HolyWepBuff.class) != null){
-                if (hero.subClass.is(HeroSubClass.RUNEMAGE) && attacker==hero && defender!=hero){
-					RuneMark runeMark = defender.buff(RuneMark.class);
-                    if(runeMark==null ){
-                        runeMark = Buff.affect(defender, RuneMark.class);
-                    }
-
-                    if(enchantment!=null){
-                        runeMark.addEnchantment(enchantment);
-                    }
-                    if(ringEnchant!=null){
-                        runeMark.addEnchantment(ringEnchant);
-                    }
-                    if(trinityEnchant!=null){
-                        runeMark.addEnchantment(trinityEnchant);
-                    }
-                    if(runeMark.enchantments.isEmpty()){
-                        runeMark.detach();
-                    }else{
-                        if (defender.sprite != null) defender.sprite.showStatusWithIcon(CharSprite.ORANGE, Messages.get(RuneMark.class,"name"),  FloatingText.NO_ICON);
-                        if(hero.pointsInTalent(Talent.DARKMARK)>2){
-                            Buff.affect(defender, Weakness.class,3);
-                        }
-                        if(hero.pointsInTalent(Talent.DARKMARK)>1){
-                            Buff.affect(defender, Vulnerable.class,3);
-                        }
-                        if(hero.pointsInTalent(Talent.DARKMARK)>0){
-                            Buff.affect(defender, Hex.class,3);
-                        }
-                    }
-				}
+                if(hero.subClass.is(HeroSubClass.RUNEMAGE)&&attacker==hero&&defender!=hero){
+                    RuneMark.markAttack(hero,defender,true,enchantment,ringEnchant,trinityEnchant);
+                }
                 if (enchantment!=null && attacker instanceof Hero &&
                         (((Hero) attacker).subClass.is(HeroSubClass.PALADIN) || hasCurseEnchant())){
                     damage = enchantment.proc(this, attacker, defender, damage);
@@ -326,34 +299,8 @@ abstract public class Weapon extends KindOfWeapon {
 				}
 
 			} else {
-                if (hero.subClass.is(HeroSubClass.RUNEMAGE)  && attacker==hero && defender!=hero){
-                    RuneMark runeMark = defender.buff(RuneMark.class);
-                    if(runeMark==null){
-                        runeMark = Buff.affect(defender, RuneMark.class);
-                    }
-                    if(enchantment!=null){
-                        runeMark.addEnchantment(enchantment);
-                    }
-                    if(ringEnchant!=null){
-                        runeMark.addEnchantment(ringEnchant);
-                    }
-                    if(trinityEnchant!=null){
-                        runeMark.addEnchantment(trinityEnchant);
-                    }
-                    if(runeMark.enchantments.isEmpty()){
-                        runeMark.detach();
-                    }else{
-                        if (defender.sprite != null) defender.sprite.showStatusWithIcon(CharSprite.ORANGE, Messages.get(RuneMark.class,"name"),  FloatingText.NO_ICON);
-                        if(hero.pointsInTalent(Talent.DARKMARK)>2){
-                            Buff.affect(defender, Weakness.class,3);
-                        }
-                        if(hero.pointsInTalent(Talent.DARKMARK)>1){
-                            Buff.affect(defender, Vulnerable.class,3);
-                        }
-                        if(hero.pointsInTalent(Talent.DARKMARK)>0){
-                            Buff.affect(defender, Hex.class,3);
-                        }
-                    }
+                if(hero.subClass.is(HeroSubClass.RUNEMAGE)&&attacker==hero&&defender!=hero){
+                    RuneMark.markAttack(hero,defender,true,enchantment,ringEnchant,trinityEnchant);
                 }
 				if (enchantment != null) {
 					damage = enchantment.proc(this, attacker, defender, damage);
