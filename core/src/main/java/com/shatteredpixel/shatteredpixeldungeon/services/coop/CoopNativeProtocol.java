@@ -13,6 +13,9 @@ public final class CoopNativeProtocol {
     public static final int VERSION=22;
     public static final int ETERNAL_FIRE_WALL=1<<26, ETERNAL_FIRE_HEAT=1<<27;
     public static final int HAZARD_MASK=(1<<28)-1;
+    // The selected Huntress plant is a tactical objective, not a damaging
+    // cell. All other disclosed hazard flags prevent unattended movement.
+    public static final int AUTO_PATH_CAUTION_MASK=HAZARD_MASK&~(1<<15);
     public static final int MAX_REQUEST=8192;
     public static final int MAX_FRAME=CoopWireClient.MAX_NATIVE_FRAME;
     private CoopNativeProtocol(){}

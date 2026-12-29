@@ -84,6 +84,7 @@ public final class CoopSewerBossSmoke {
             for(int i=0;i<1600;i++){
                 a.HP=a.HT;b.HP=b.HT;
                 if(warning(r,8388608)){
+                    if(!seen)check(boss.cooldown()>=1.999f,"ordinary native committed warning has two ticks");
                     seen=true;if(save!=null){saveWarning(r,save);return false;}
                 }
                 int[] marked=warrior.coopWarningCells();
@@ -106,6 +107,7 @@ public final class CoopSewerBossSmoke {
                     if(java.util.Arrays.binarySearch(marked,cellB)<0)check(b.HP==hpB,"outside warning seat 1 avoids leap damage");
                 }else if(marked.length>0&&warrior.coopWarningCells().length>0&&!java.util.Arrays.equals(marked,warrior.coopWarningCells())){
                     check(!retargeted,"at most one food retarget in a warning phase");
+                    check(boss.cooldown()>=1.999f,"food retarget gets independent two-tick warning");
                     retargeted=true;
                 }
             }
@@ -116,6 +118,57 @@ public final class CoopSewerBossSmoke {
         check(r.party.bothActive(),"native abilities leave fixture pair active");
         System.out.println("PASS generated "+boss.getClass().getSimpleName()+" native target, special warning/attack and independent clocks");
         return true;
+    }
+    /** Generated boss fixture: put an ordinary seat in a real announced
+     * radius-two footprint, then execute two actual scheduled movements.
+     * No scripted teleport after the warning-start placement. */
+    static void twoStepWarning(CoopGeneratedRun r,WarriorBoss boss,int slot){
+        Hero a=r.party.heroes()[0],b=r.party.heroes()[1],h=r.party.heroes()[slot];
+        a.HT=b.HT=a.HP=b.HP=500;
+        moveFixture(r,a,cellAt(r.floor,boss.pos,6,30,a));
+        moveFixture(r,b,cellAt(r.floor,boss.pos,1,1,b));
+        boss.HP=15;
+        for(int i=0;i<1600&&boss.coopWarningCells().length==0;i++)tick(r);
+        int[] mark=boss.coopWarningCells();
+        check(mark.length>0&&boss.cooldown()>=1.999f,"native two-tick warning dispatched");
+        float deadline=Actor.absoluteTime()+boss.cooldown();
+        Level l=r.floor;int from=-1,mid=-1,to=-1;
+        for(int pass=0;pass<2&&from<0;pass++){
+            // Prefer a center cell actually requiring two steps (no safe
+            // adjacent cell), but every selected pair exercises two spends.
+            for(int c:mark)if(from<0&&escapeCell(l,c,h)){
+                boolean immediate=false;
+                for(int n=0;n<l.length();n++)if(l.distance(c,n)==1&&escapeCell(l,n,h)
+                        &&java.util.Arrays.binarySearch(mark,n)<0){immediate=true;break;}
+                if(pass==0&&immediate)continue;
+                for(int m:mark)if(from<0&&l.distance(c,m)==1&&escapeCell(l,m,h)){
+                    for(int n=0;n<l.length();n++)if(l.distance(m,n)==1&&l.distance(c,n)==2&&escapeCell(l,n,h)
+                            &&java.util.Arrays.binarySearch(mark,n)<0){from=c;mid=m;to=n;break;}
+                }
+            }
+        }
+        check(from>=0,"generated warning has traversable two-step escape");
+        moveFixture(r,h,from);
+        check(java.util.Arrays.equals(mark,boss.coopWarningCells()),"committed warning unchanged by controlled initial placement");
+        long spends=h.actionSpendCount(),other=r.party.heroes()[1-slot].actionSpendCount();
+        CoopDartSearchSmoke.send(r,h,Kind.CELL,mid);
+        check(h.pos==mid&&java.util.Arrays.equals(mark,boss.coopWarningCells()),"first native move crosses warning before leap");
+        CoopDartSearchSmoke.send(r,h,Kind.CELL,to);
+        check(h.pos==to&&h.actionSpendCount()>=spends+2&&Actor.absoluteTime()<=deadline+.001f
+                &&java.util.Arrays.equals(mark,boss.coopWarningCells()),"second native move leaves warning before impact pos="+h.pos+" expected="+to+" spends="+(h.actionSpendCount()-spends)+" time="+Actor.absoluteTime()+" deadline="+deadline+" warning="+java.util.Arrays.equals(mark,boss.coopWarningCells()));
+        check(r.party.heroes()[1-slot].actionSpendCount()>other,"partner independently acts during escape");
+        int hp=h.HP;boolean completed=false;
+        for(int i=0;i<600;i++){
+            if(boss.buff(Paralysis.class)!=null&&boss.coopWarningCells().length==0){completed=true;break;}
+            tick(r);
+        }
+        check(completed&&h.HP==hp,"outside original warning avoids actual native leap damage");
+        System.out.println("PASS generated WarriorBoss ordinary seat "+slot+" two native movements before announced leap "+from+"->"+mid+"->"+to);
+    }
+    private static boolean escapeCell(Level l,int c,Hero owner){
+        if(!l.insideMap(c)||!l.passable[c]||l.pit[c]||l.traps.get(c)!=null||l.heaps.get(c)!=null
+                ||c==l.entrance()||c==l.exit()||l.map[c]==Terrain.DOOR)return false;
+        return Actor.findChar(c)==null||Actor.findChar(c)==owner;
     }
     static int safeOutside(CoopGeneratedRun r,WarriorBoss boss,Hero h,int[] marked){
         int best=-1,distance=Integer.MAX_VALUE;
@@ -183,6 +236,7 @@ public final class CoopSewerBossSmoke {
             System.out.println("D5 seed "+seed+" generated "+boss.getClass().getSimpleName());
             if(args.length>1&&args[1].equals("probe"))return;
             if(args.length>1)check(boss.getClass().getSimpleName().equals(args[1]),"expected actual generated boss");
+            if(args.length==4&&args[2].equals("two-step")){twoStepWarning(r,(WarriorBoss)boss,Integer.parseInt(args[3]));return;}
             boolean lure=args.length>2&&args[2].equals("food");
             if(ability(r,boss,args.length>2&&!lure?Paths.get(args[2]):null,lure))finish(r,boss);
         }

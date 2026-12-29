@@ -257,20 +257,23 @@ public class WarriorBoss extends Mob {
             coopFoodRetargeted=false;
             yell(Messages.get(this,"wantjump"));
             markLeapTarget(lastEnemyPos);
-            spend(TICK);
+            spend(coopParty()!=null?2*TICK:TICK);
             return true;
         }
         if(leapCooldown > 9 && lastEnemyPos !=-1 && enemy!=null && state!= SLEEPING){
             if(coopParty()!=null){
                 // Never follow a moving hero after displaying the warning. The
-                // native food lure still works once, but gets its own full tick.
+                // native food lure still works once, but gets its own full
+                // two native ticks. The co-op warning includes a radius-two
+                // potential splash, so an ordinary hero needs two steps.
+                // Keep damage, status/speed scaling, and solo timing native.
                 int food=visibleLeapFood();
                 if(!coopFoodRetargeted&&food>=0&&food!=lastEnemyPos){
                     coopFoodRetargeted=true;
                     lastEnemyPos=food;
                     yell(Messages.get(this,"wantfood"));
                     markLeapTarget(lastEnemyPos);
-                    spend(TICK);
+                    spend(2*TICK);
                     return true;
                 }
                 yell(Messages.get(this,"leap"));

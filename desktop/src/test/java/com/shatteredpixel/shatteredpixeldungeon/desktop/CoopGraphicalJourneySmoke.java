@@ -138,6 +138,24 @@ public final class CoopGraphicalJourneySmoke {
             }
             return best;
         }
+        // When health is critical, leaving melee takes precedence over
+        // holding formation. Never kite into another personally visible
+        // hostile or an active hazard; regroup after survival is secured.
+        int emergencyRetreat(JsonValue frame,int foe,int mate){
+            int best=-1,score=Integer.MIN_VALUE;
+            for(int c=0;c<terrain.length;c++)if(distance[c]==1&&!stair(terrain[c])
+                    &&!blockedByHeap(frame,c)&&dist(c,foe,w)>1){
+                int nearest=Integer.MAX_VALUE;
+                for(JsonValue e:frame.get("entities"))if(e.getBoolean("hostile",false)
+                        &&e.getInt("hp",0)>0&&visible(frame,e.getInt("cell"))){
+                    nearest=Math.min(nearest,dist(c,e.getInt("cell"),w));
+                }
+                if(nearest<=1)continue;
+                int value=Math.min(6,nearest)*40+dist(c,foe,w)*8-dist(c,mate,w);
+                if(value>score){score=value;best=c;}
+            }
+            return best;
+        }
         int unknown(int at){
             int count=0;for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
                 int x=at%w+dx,y=at/w+dy;if(x>0&&x<w-1&&y>0&&y<h-1&&terrain[x+y*w]<0)count++;
@@ -373,6 +391,23 @@ public final class CoopGraphicalJourneySmoke {
         Routes flank=new Routes(corridorFrame,0,Collections.emptySet(),false);
         check(flank.supportStep(foe,front,true,corridorFrame)==5*w+5,"safe flank is preferred to stepping away");
         System.out.println("PASS disclosed corridor support: flank or open retreat space");
+        // A wounded hero on the far side of the boss must not be pinned
+        // by a formation rule. Make retreat increase separation from mate
+        // from two to three tiles, then disclose a second hostile there.
+        int[] retreatMap=new int[w*h];Arrays.fill(retreatMap,Terrain.WALL);
+        int retreatSrc=4*w+4,retreatFoe=5*w+4,retreatMate=6*w+4,retreatSafe=3*w+4;
+        for(int y=3;y<=6;y++)retreatMap[y*w+4]=Terrain.EMPTY;
+        JsonValue retreatFrame=new com.badlogic.gdx.utils.JsonReader().parse("{width:"+w+",height:"+h+",terrain:"+Arrays.toString(retreatMap)
+                +",hazards:[],heaps:[],entities:[{slot:0,cell:"+retreatSrc+",life:ACTIVE},{slot:1,cell:"+retreatMate
+                +",life:ACTIVE},{slot:-1,cell:"+retreatFoe+",life:ACTIVE,hp:35,hostile:true,type:WarriorBoss}],personalFov:"
+                +(char)34+new String(fov)+(char)34+"}");
+        Routes retreat=new Routes(retreatFrame,0,Collections.emptySet(),false);
+        check(retreat.emergencyRetreat(retreatFrame,retreatFoe,retreatMate)==retreatSafe,"emergency retreat may temporarily break formation");
+        JsonValue second=new com.badlogic.gdx.utils.JsonReader().parse("{slot:-1,cell:"+(2*w+4)+",life:ACTIVE,hp:5,hostile:true,type:Rat}");
+        retreatFrame.get("entities").addChild(second);
+        check(new Routes(retreatFrame,0,Collections.emptySet(),false).emergencyRetreat(retreatFrame,retreatFoe,retreatMate)<0,
+                "never retreat into a second personally visible hostile");
+        System.out.println("PASS critical-health retreat breaks formation without entering another enemy");
         // The only safe tile requires crossing one warning tile alongside a
         // hostile, rather than moving away from the hostile into a dead end.
         corridorFrame.get("terrain").get(5*w+5).set((long)Terrain.WALL,null);
@@ -743,6 +778,17 @@ public final class CoopGraphicalJourneySmoke {
                 check(!"LOST".equals(me.getString("life"))&&!"LOST".equals(mate.getString("life")),"journey lost hero");
                 if(!"ACTIVE".equals(me.getString("life")))return;
                 if(f.getInt("pendingScrollToken",0)>0){resolveUnknown(s,f);return;}
+                // React only to native disclosed boss warning cells. A pumped Goo
+                // may require more than one movement step to leave its radius.
+                if(floorDepth==5&&destination>=6){
+                    int warn=0;
+                    for(int i=0;i<f.get("hazards").size;i+=2)if(f.get("hazards").getInt(i)==pos)warn=f.get("hazards").getInt(i+1);
+                    if((warn&(4194304|8388608))!=0){
+                        JsonValue foe=enemy(f,slot,false);
+                        int chosen=route.escapeBoss(f,rejected,foe==null?-1:foe.getInt("cell"));
+                        if(chosen>=0){move(s,f,chosen);return;}
+                    }
+                }
                 // A permanent flame continuously renews Burning on cardinal
                 // neighbors. Leave its real heat footprint before healing,
                 // spending a talent point or waiting for regeneration.
@@ -825,17 +871,6 @@ public final class CoopGraphicalJourneySmoke {
                         move(s,f,next);return;
                     }
                 }
-                // React only to native disclosed boss warning cells. A pumped Goo
-                // may require more than one movement step to leave its radius.
-                if(floorDepth==5&&destination>=6){
-                    int warn=0;
-                    for(int i=0;i<f.get("hazards").size;i+=2)if(f.get("hazards").getInt(i)==pos)warn=f.get("hazards").getInt(i+1);
-                    if((warn&(4194304|8388608))!=0){
-                        JsonValue foe=enemy(f,slot,false);
-                        int chosen=route.escapeBoss(f,rejected,foe==null?-1:foe.getInt("cell"));
-                        if(chosen>=0){move(s,f,chosen);return;}
-                    }
-                }
                 // Never abandon a downed partner when a rescue can begin safely.
                 boolean canRescue="READY".equals(f.getString("rescueEligibility","NOT_ACTIVE"));
                 if(canRescue&&enemy(f,slot,true)==null&&dist(pos,other,w)==1){
@@ -849,12 +884,7 @@ public final class CoopGraphicalJourneySmoke {
                     // melee range too and can avoid trading many weak hits.
                     if(destination>=6&&me.getInt("hp")*3<me.getInt("maxHp")&&readKnown(s,f,"ScrollOfTerror"))return;
                     if(destination>=6&&me.getInt("hp")*2<me.getInt("maxHp")){
-                        int cell=adjacent.getInt("cell"),best=-1,score=Integer.MIN_VALUE;
-                        for(int c=0;c<route.terrain.length;c++)if(route.distance[c]==1&&!stair(route.terrain[c])
-                                &&!container(heapAt(f,c))&&dist(c,cell,w)>1&&(dist(c,other,w)<=2||dist(c,other,w)<dist(pos,other,w))){
-                            int value=dist(c,cell,w)*4-dist(c,other,w);
-                            if(value>score){score=value;best=c;}
-                        }
+                        int best=route.emergencyRetreat(f,adjacent.getInt("cell"),other);
                         if(best>=0){move(s,f,best);return;}
                     }
                     if(destination>=6&&tryStaff(s,f,adjacent.getInt("cell")))return;

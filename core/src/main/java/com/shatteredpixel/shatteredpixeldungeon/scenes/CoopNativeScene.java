@@ -8,6 +8,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.AUTO_PATH_CAUTION_MASK;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.ETERNAL_FIRE_HEAT;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTileSheet;
@@ -302,6 +304,14 @@ public final class CoopNativeScene extends PixelScene {
         else if(shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("partyWon",false))mode+=" · 护符已取得 "+(shown.getBoolean("firstFinishVote",false)?"1已":"1未")+"/"+(shown.getBoolean("secondFinishVote",false)?"2已":"2未");
         if(shown.getInt("pendingScrollToken",0)>0)mode+=" · 选择卷轴目标";
         if(pending>=0)mode+=" · 等待行动";
+        JsonValue own=self();
+        if(own!=null&&"ACTIVE".equals(own.getString("life"))&&!shown.getBoolean("spectator")){
+            int ownCell=own.getInt("cell"),hazard=0;
+            JsonValue data=shown.get("hazards");
+            for(int i=0;i+1<data.size;i+=2)if(data.getInt(i)==ownCell){hazard=data.getInt(i+1);break;}
+            if((hazard&8388608)!=0)mode+=" · 跃击危险，撤离";
+            else if((hazard&ETERNAL_FIRE_HEAT)!=0)mode+=" · 火墙热区，撤离";
+        }
         status.text(disconnected?"连接中断 · "+notice:mode+(notice.isEmpty()?"":" · "+notice));
     }
     private String remaining(float end){
@@ -683,15 +693,25 @@ public final class CoopNativeScene extends PixelScene {
     }
     private void advancePath(){
         JsonValue me=self();if(me==null){goal=-1;return;}
+        if(!"EXPLORATION".equals(shown.getString("mode"))){goal=-1;notice="进入战斗，停止自动寻路";return;}
         int src=me.getInt("cell"),w=shown.getInt("width"),h=shown.getInt("height");
         if(src==goal){goal=-1;return;}
         int[] terrain=shown.get("terrain").asIntArray();
         for(JsonValue e:shown.get("entities")){
             int at=e.getInt("cell");if(at!=src&&at>=0&&at<terrain.length&&!"LOST".equals(e.getString("life","")))terrain[at]=-1;
         }
+        applyPathHazards(terrain,shown.get("hazards").asIntArray(),src);
         int step=nextStep(terrain,w,h,src,goal);
         if(step<0){goal=-1;notice="无法安全寻路";return;}
         if(!sendInternal(Kind.CELL,step,0))goal=-1;
+    }
+    /** Declared hazards stay display-only for manual input, but unattended
+     * pathfinding must not enter them. Keep the source so a safe exit works. */
+    static void applyPathHazards(int[] terrain,int[] hazards,int src){
+        for(int i=0;i+1<hazards.length;i+=2){
+            int c=hazards[i];
+            if(c!=src&&c>=0&&c<terrain.length&&(hazards[i+1]&AUTO_PATH_CAUTION_MASK)!=0)terrain[c]=-1;
+        }
     }
     /** Only already-known passable terrain; no speculation into unrevealed cells. */
     static int nextStep(int[] t,int w,int h,int start,int end){

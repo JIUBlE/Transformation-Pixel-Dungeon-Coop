@@ -412,6 +412,33 @@ public final class CoopSewerHazardsSmoke {
         for(int i=0;i<2;i++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(i),true,r.party.inputs().lastSequence(i))),i);
         System.out.println("PASS native piranha family personal talent, surprise, actual caster and headless teleport slot "+slot);
     }
+    /** Real scheduled FOLLOW, with a visible fire wall between the pair.
+     * Before the shared caution mask, the greedy step entered cardinal heat. */
+    private static void eternalFollow(CoopGeneratedRun r,int slot){
+        for(int d=1;d<3;d++){CoopTransitionSmoke.clearThreats(r);descend(r);}
+        CoopTransitionSmoke.clearThreats(r);
+        Level l=r.floor;Hero follower=r.party.heroes()[slot],leader=r.party.heroes()[1-slot];
+        com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire flame=
+                (com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire)
+                        l.blobs.get(com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire.class);
+        final int from=1089,goal=1092;
+        check(flame!=null&&flame.flameAt(1091)&&l.passable[from]&&l.passable[goal],"actual generated fire barrier and near/far floor");
+        moveFixture(r,follower,from);moveFixture(r,leader,goal);
+        leader.HP=leader.HT=100;
+        int oldGreedy=-1,dist=l.distance(from,goal);
+        for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+            if(dx==0&&dy==0)continue;int c=from+dx+dy*l.width();
+            if(CoopFloorDriver.safeStep(follower,c)&&l.distance(c,goal)<dist){
+                oldGreedy=c;dist=l.distance(c,goal);
+            }
+        }
+        check(oldGreedy>=0&&flame.heatsCell(l,oldGreedy)&&mask(r,slot,oldGreedy,CoopNativeProtocol.ETERNAL_FIRE_HEAT),
+                "unmasked greedy follow would enter personally disclosed heat");
+        CoopDartSearchSmoke.send(r,follower,Kind.FOLLOW,-1);
+        check(!flame.heatsCell(l,follower.pos),"actual authority FOLLOW avoids visible native heat");
+        CoopTransitionSmoke.submit(r,slot,Kind.CANCEL,-1);
+        System.out.println("PASS generated D3 scheduled FOLLOW avoids permanent flame heat slot "+slot+" old="+oldGreedy+" actual="+follower.pos);
+    }
     /** Actual generated D3 puzzle; fixture travel/placement, native fire,
      * projectile, damage and clearing. No modification to fire damage. */
     private static void eternalFire(CoopGeneratedRun r,int slot,Path save)throws Exception{
@@ -513,6 +540,7 @@ public final class CoopSewerHazardsSmoke {
             }return;
         }
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+            if(args[0].equals("eternal-follow")){eternalFollow(r,Integer.parseInt(args[1]));return;}
             if(args[0].equals("eternal")){eternalFire(r,Integer.parseInt(args[1]),args.length==3?Paths.get(args[2]):null);return;}
             if(args[0].equals("fish")){fishOwnership(r,Integer.parseInt(args[1]));return;}
             if(args[0].equals("sentry-both")){sentryBoth(r);return;}

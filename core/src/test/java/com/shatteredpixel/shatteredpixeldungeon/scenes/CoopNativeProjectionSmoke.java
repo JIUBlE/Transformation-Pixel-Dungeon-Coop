@@ -17,6 +17,18 @@ public final class CoopNativeProjectionSmoke {
         terrain[7]=Terrain.DOOR;
         require(CoopNativeScene.nextStep(terrain,w,h,6,8)==7,"known openable door");
         require(CoopNativeScene.nextStep(terrain,w,h,6,6)==-1,"already there");
+        int[] danger=terrain.clone();
+        CoopNativeScene.applyPathHazards(danger,new int[]{7,1<<27},6);
+        require(CoopNativeScene.nextStep(danger,w,h,6,8)==-1,"avoid disclosed permanent fire heat");
+        danger=terrain.clone();
+        CoopNativeScene.applyPathHazards(danger,new int[]{7,1<<26},6);
+        require(CoopNativeScene.nextStep(danger,w,h,6,8)==-1,"avoid impassable fire wall");
+        danger=terrain.clone();
+        CoopNativeScene.applyPathHazards(danger,new int[]{6,1<<23,7,1<<15},6);
+        require(CoopNativeScene.nextStep(danger,w,h,6,8)==7,"source can escape; Huntress plant is not dangerous");
+        danger=terrain.clone();
+        CoopNativeScene.applyPathHazards(danger,new int[]{8,1<<23},6);
+        require(CoopNativeScene.nextStep(danger,w,h,6,8)==-1,"auto path will not target a disclosed boss warning");
         System.out.println("PASS native map projection: known path, unknown/trap/wall rejection, door, current cell");
     }
     private static void require(boolean ok,String label){if(!ok)throw new AssertionError(label);}

@@ -8,6 +8,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Intent;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.AUTO_PATH_CAUTION_MASK;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Mode;
 
@@ -398,7 +399,7 @@ public final class CoopFloorDriver {
         java.util.HashSet<Integer> cautions=new java.util.HashSet<>();
         int[] visible=CoopWorldJournal.visibleHazards(floor,hero.fieldOfView);
         for(int i=0;i<visible.length;i+=2)
-            if((visible[i+1]&(1|2|4|8|16|32|64|128|256|512|1024|2048|4096|8192|16384|65536|131072|262144|524288|1048576|2097152|4194304|8388608|16777216|33554432))!=0)
+            if((visible[i+1]&AUTO_PATH_CAUTION_MASK)!=0)
                 cautions.add(visible[i]);
         for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
             if (dx == 0 && dy == 0) continue;

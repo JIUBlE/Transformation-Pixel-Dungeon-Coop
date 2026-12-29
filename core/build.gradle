@@ -829,6 +829,7 @@ tasks.register('runCoopSewerHazardsSmoke') {
         try {
             ['0','1'].each { slot ->
                 def fireRoom=new File(rooms,'eternal-'+slot)
+                runSentry(['eternal-follow',slot])
                 runSentry(['eternal',slot,fireRoom.absolutePath])
                 runSentry(['eternal-read',slot,new File(fireRoom,'active').absolutePath,'true'])
                 runSentry(['eternal-read',slot,new File(fireRoom,'cleared').absolutePath,'false'])
@@ -862,6 +863,7 @@ tasks.register('runCoopSewerBossSmoke') {
         def rooms=java.nio.file.Files.createTempDirectory('tpd-coop-sewer-boss-').toFile()
         try {
             run(['123456789','WarriorBoss','food'])
+            ['0','1'].each { slot -> run(['123456789','WarriorBoss','two-step',slot]) }
             [['123456789','WarriorBoss'],['100','Goo']].each { fixture ->
                 run(fixture)
                 def room=new File(rooms,fixture[1]);room.mkdirs()
