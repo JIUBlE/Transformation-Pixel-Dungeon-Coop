@@ -266,4 +266,180 @@ public final class CoopRuntimeMobSmoke {
         }
     }
 
+
+    /** Native boss-talent followers with actual attack actors, old-floor custody, and fresh JVM return. */
+    public static final class RatFollowersSmoke {
+        private static final com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent FOLLOWER=
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.SUMMON_FOLLOWER;
+
+        public static int fixture(CoopGeneratedRun r,int slot){
+            int center=RatmogrifySmoke.fixture(r,slot);
+            Hero owner=r.party.heroes()[slot];
+            owner.talents.get(3).put(FOLLOWER,2); // explicit native boss-talent fixture; public acquisition remains gated
+            CoopTransitionSmoke.clearThreats(r);
+            return center;
+        }
+        private static boolean follower(Mob m){
+            return m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.MonkFollower
+                    ||m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.WarlockFollower;
+        }
+        private static boolean summoned(Mob m){
+            return follower(m)||m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.ReinforcementRat;
+        }
+        private static java.util.List<Mob> summons(CoopGeneratedRun r){
+            java.util.ArrayList<Mob> result=new java.util.ArrayList<>();
+            for(Mob m:r.floor.mobs)if(summoned(m))result.add(m);
+            result.sort(java.util.Comparator.comparingInt(Actor::id));return result;
+        }
+        private static void attackCredit(CoopGeneratedRun r,Hero owner,Mob actor,boolean ranged){
+            for(Mob m:summons(r))m.state=m.PASSIVE;
+            int[] line=CoopWandAreaSmoke.line(r);
+            actor.pos=line[0];
+            Gnoll prey=new Gnoll();prey.pos=line[ranged?3:1];prey.HP=prey.HT=300;prey.defenseSkill=0;prey.state=prey.HUNTING;
+            GameScene.add(prey,100f);
+            actor.state=actor.HUNTING;actor.aggro(prey);
+            int slot=r.party.slotOf(owner),hp=prey.HP;long own=r.party.combatStats().run(slot).dealt,peer=r.party.combatStats().run(1-slot).dealt;
+            for(int i=0;i<1000&&prey.HP==hp;i++){
+                Actor due=r.driver.due();
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                    CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                CoopFloorDriver.Result result=r.driver.advanceOne();
+                if(result==CoopFloorDriver.Result.NEED_INPUT)continue; // real combat epoch change invalidates old queued wait
+                check(result==CoopFloorDriver.Result.ADVANCED,"native follower scheduler: "+result);
+                if(prey.HP<hp)check(due==actor,"native scheduled follower delivered the hit");
+            }
+            check(prey.HP<hp&&r.party.combatStats().run(slot).dealt-own==hp-prey.HP
+                    &&r.party.combatStats().run(1-slot).dealt==peer,
+                    "native "+(ranged?"typed DarkBolt":"melee")+" output credited actual owner only");
+            if(ranged)check(!r.floor.adjacent(actor.pos,prey.pos),"real Warlock ranged attack, not adjacent melee");
+            prey.destroyWithoutRewards();actor.state=actor.PASSIVE;actor.clearEnemy();
+        }
+        private static void transition(CoopGeneratedRun r,com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type kind){
+            CoopTransitionSmoke.clearThreats(r);
+            com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition stair=CoopTransitionSmoke.stair(r.floor,kind);
+            CoopTransitionSmoke.place(r,stair);CoopTransitionSmoke.untilHero(r);CoopTransitionSmoke.vote(r,stair);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED,"real native two votes transition");
+        }
+        private static void verifyProjection(CoopGeneratedRun r,Hero owner,Mob mob){
+            int slot=r.party.slotOf(owner);
+            for(int viewer=0;viewer<2;viewer++){
+                boolean seen=false;
+                for(CoopWorldJournal.Entity e:r.driver.journal().snapshot(viewer).entities)if(e.id==mob.id()){
+                    check(e.summonOwnerSlot==slot&&e.hp==mob.HP&&!e.hostile,"shared native summon identity");seen=true;
+                }
+                check(seen,"both visible recipient projections include summon");
+            }
+        }
+
+        private static void retransform(CoopGeneratedRun r,int slot){
+            int center=RatmogrifySmoke.fixture(r,slot);
+            Hero owner=r.party.heroes()[slot],mate=r.party.heroes()[1-slot];
+            mate.heroClass=HeroClass.RATKING;
+            CoopEquipmentSmoke.act(r,mate,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);
+            mate.talents.get(3).put(RatmogrifySmoke.RESIST,1);
+            mate.talents.get(3).put(RatmogrifySmoke.DIPLOMACY,3);
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor a=(com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor)owner.belongings.armor;
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor b=(com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor)mate.belongings.armor;
+            Mob original=(Mob)Actor.findChar(center);
+            int id=original.id(),kills=com.shatteredpixel.shatteredpixeldungeon.Statistics.enemiesSlain;
+            RatmogrifySmoke.ready(r,owner);a.charge=100f;float debt=original.cooldown();
+            RatmogrifySmoke.target(r,owner,center,true);
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.TransmogRat first=RatmogrifySmoke.rat(r);
+            int firstId=first.id();first.state=first.PASSIVE;
+            first.damage(6,new Object(),DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
+            int hp=first.HP;
+            RatmogrifySmoke.expiry(r,owner,id,hp,debt,kills,Gnoll.class);
+            RatmogrifySmoke.ready(r,mate);b.charge=100f;
+            RatmogrifySmoke.target(r,mate,original.pos,true);
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.TransmogRat second=RatmogrifySmoke.rat(r);
+            check(second!=null&&second.id()!=firstId&&second.transformer()==mate&&second.getOriginal()==original
+                    &&second.HP==hp&&Actor.findById(id)==null,"same restored original re-transformed by independent seat");
+            Random.pushGenerator(9L);int base=original.damageRoll();Random.popGenerator();
+            Random.pushGenerator(9L);int reduction=second.damageRoll();Random.popGenerator();
+            check(reduction==(int)(base*0.9f),"new transformer resistance rather than stale original owner's rank");
+            second.state=second.PASSIVE;
+            RatmogrifySmoke.ready(r,owner);a.charge=100f;
+            RatmogrifySmoke.target(r,owner,second.pos,true);
+            check(second.transformer()==mate&&second.summonOwner()==owner&&second.alignment==Char.Alignment.ALLY
+                    &&Float.isInfinite(second.remainingTransformation())&&com.shatteredpixel.shatteredpixeldungeon.Statistics.enemiesSlain==kills,
+                    "the other seat can adopt, retaining independent transformer and adopter identity without kill reward");
+            RatmogrifySmoke.target(r,mate,second.pos,false);
+            System.out.println("PASS two native transformations of same actor followed by cross-owner adoption slot="+slot);
+        }
+
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-rat-follower-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    com.watabou.utils.Bundle state=store.read(),proof=state.getBundle("ratFollowerProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        int[] ids=proof.getIntArray("ids"),hp=proof.getIntArray("hp"),positions=proof.getIntArray("positions");
+                        check(com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth==2&&summons(r).isEmpty(),"native non-intelligent summons are not transported to fresh floor");
+                        for(int id:ids)check(Actor.findById(id)==null,"old floor mobs absent from active scheduler");
+                        transition(r,com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_ENTRANCE);
+                        check(com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth==1&&summons(r).size()==4,"exact four physical native summons return only upon revisiting their floor");
+                        Hero owner=r.party.heroes()[slot];
+                        for(int i=0;i<ids.length;i++){
+                            Mob m=(Mob)Actor.findById(ids[i]);
+                            check(m!=null&&m.isAlive()&&m.HP==hp[i]&&m.pos==positions[i]&&m.alignment==Char.Alignment.ALLY
+                                    &&((CoopParty.OwnedSummon)m).summonOwner()==owner&&r.floor.mobs.contains(m),"fresh JVM retained exact old-floor actor identity, position, HP and owner");
+                        }
+                        Mob actual=summons(r).get(0);boolean acted=false;
+                        for(int i=0;i<1000;i++){
+                            Actor due=r.driver.due();CoopWandAreaSmoke.next(r);
+                            if(due==actual){acted=true;break;}
+                        }
+                        check(acted&&Actor.findById(actual.id())==actual,"revisited real native actor scheduled normally");
+                        System.out.println("PASS fresh JVM cross-floor custody and exact summoned actor identity seat="+slot);
+                    }
+                }return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                if(mode.equals("retransform")){retransform(r,slot);return;}
+                int center=fixture(r,slot);
+                Hero owner=r.party.heroes()[slot],mate=r.party.heroes()[1-slot];
+                RatmogrifySmoke.ready(r,owner);
+                long mateActions=mate.actionSpendCount();
+                com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor armor=(com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor)owner.belongings.armor;
+                armor.charge=100f;float cost=owner.armorAbility.chargeUse(owner);
+                Random.pushGenerator(2L);
+                try{RatmogrifySmoke.target(r,owner,owner.pos,true);}finally{Random.popGenerator();}
+                java.util.List<Mob> list=summons(r);
+                check(list.size()==4&&owner.cooldown()==1f&&Math.abs(armor.charge-(100f-cost))<.002f&&mate.actionSpendCount()==mateActions,
+                        "native two reinforcement rats plus two talent followers, one actual action and cost");
+                Mob monk=null,warlock=null;int followers=0;
+                for(Mob m:list){
+                    check(((CoopParty.OwnedSummon)m).summonOwner()==owner&&m.alignment==Char.Alignment.ALLY
+                            &&Actor.findById(m.id())==m&&r.floor.passable[m.pos]&&!r.floor.pit[m.pos]
+                            &&r.floor.traps.get(m.pos)==null&&r.floor.plants.get(m.pos)==null&&r.floor.getTransition(m.pos)==null,
+                            "real native actor and safe cell");
+                    verifyProjection(r,owner,m);
+                    if(follower(m)){followers++;check(m.buff(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfSirensSong.Enthralled.class)!=null,"native conversion buff present");}
+                    if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.MonkFollower)monk=m;
+                    if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.WarlockFollower)warlock=m;
+                }
+                check(followers==2&&monk!=null&&warlock!=null,"deterministic test seed exercises both native follower templates");
+                attackCredit(r,owner,monk,false);attackCredit(r,owner,warlock,true);
+                for(Mob m:list)m.state=m.PASSIVE;
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level first=r.floor;
+                transition(r,com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT);
+                check(com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth==2&&summons(r).isEmpty(),"vanilla floor-local summons do not follow");
+                int[] ids=new int[list.size()],hp=new int[list.size()],positions=new int[list.size()];
+                for(int i=0;i<list.size();i++){
+                    Mob m=list.get(i);ids[i]=m.id();hp[i]=m.HP;positions[i]=m.pos;
+                    check(first.mobs.contains(m)&&Actor.findById(ids[i])==null,"source floor retains native summon, no duplicate active actor");
+                }
+                // The real public class exclusion remains enabled on save/restore.
+                owner.heroClass=slot==0?HeroClass.WARRIOR:HeroClass.MAGE;owner.armorAbility=null;owner.talents.get(3).clear();
+                CoopTransitionSmoke.clearThreats(r);CoopTransitionSmoke.untilHero(r);
+                com.watabou.utils.Bundle state=r.checkpoint(),proof=new com.watabou.utils.Bundle();
+                proof.put("ids",ids);proof.put("hp",hp);proof.put("positions",positions);state.put("ratFollowerProof",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(state);}
+                System.out.println("PASS native follower spawn, Monk melee, Warlock typed spell damage, exact old-floor custody seat="+slot);
+            }
+        }
+    }
 }

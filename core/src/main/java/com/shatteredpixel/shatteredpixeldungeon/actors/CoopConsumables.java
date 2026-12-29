@@ -81,6 +81,7 @@ final class CoopConsumables {
         return portable(h,item)&&item instanceof PotionOfDragonsBreath&&((PotionOfDragonsBreath)item).coopAimAllowed(h);
     }
     static boolean canRead(Hero h,Item item) {
+        if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis)return CoopMetamorph.readable(h,item);
         if(!readable(h,item)||!((Scroll)item).knownTargetScrollForCoop())return false;
         if(item instanceof ScrollOfRemoveCurse)
             return adjacentSpirit(h)==null&&item.quantity()>=curseUnits(h);
@@ -110,7 +111,7 @@ final class CoopConsumables {
         return spirit;
     }
     private static int curseUnits(Hero h){return h.pointsNegative(Talent.ETERNAL_CURSE)==2?2:1;}
-    private static boolean readable(Hero h,Item item) {
+    static boolean readable(Hero h,Item item) {
         if(!portable(h,item)||!h.belongings.backpack.contains(item)||!(item instanceof Scroll)
                 ||WarCommander.protects(h)
                 ||h.buff(MagicImmune.class)!=null||h.buff(Blindness.class)!=null)return false;
@@ -145,6 +146,7 @@ final class CoopConsumables {
         if(kind.pendingScrollAction()){
             if(pending==null||target!=p.pendingReadToken(h)||p.incapacitated(h))return false;
             if(kind==Kind.CANCEL_PENDING_SCROLL)return source==-1;
+            if(p.pendingMetamorph(h)!=null)return !WarCommander.protects(h)&&CoopMetamorph.canChoose(p,h,source);
             return !WarCommander.protects(h)&&targetAllowed(h,pending,find(p,h,source));
         }
         if(pending!=null)return false;
@@ -163,6 +165,7 @@ final class CoopConsumables {
                     ||adjacentSpirit(h)!=null||from.quantity()>=curseUnits(h));
         }
         if(kind!=Kind.READ_TARGET_SCROLL||!canRead(h,from))return false;
+        if(from instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis)return CoopMetamorph.canBegin(h,from,target);
         Item to=find(p,h,target);
         if(source==target&&(!(from instanceof ScrollOfTransmutation)||from.quantity()<2))return false;
         return targetAllowed(h,(Scroll)from,to);
@@ -171,6 +174,7 @@ final class CoopConsumables {
         if(!Actor.isCurrentActor(h)||!canUse(p,h,kind,source,target))return false;
         if(kind.pendingScrollAction()){
             Scroll used=p.pendingRead(h);
+            if(p.pendingMetamorph(h)!=null&&kind==Kind.RESOLVE_PENDING_SCROLL)return CoopMetamorph.choose(p,h,used,source);
             Item to=kind==Kind.RESOLVE_PENDING_SCROLL?find(p,h,source):null;
             p.clearPendingRead(p.slotOf(h));
             if(kind==Kind.CANCEL_PENDING_SCROLL)used.cancelReadForCoop(h);
@@ -181,6 +185,8 @@ final class CoopConsumables {
             return true;
         }
         Item from=find(p,h,source);
+        if(kind==Kind.READ_TARGET_SCROLL&&from instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis)
+            return CoopMetamorph.begin(p,h,from,target);
         if(kind==Kind.USE_MASTERY){
             Item to=find(p,h,target);
             if(!((PotionOfMastery)from).selectForCoop(h,to))return false;

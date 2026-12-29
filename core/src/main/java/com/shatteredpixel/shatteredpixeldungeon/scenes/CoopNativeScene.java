@@ -1889,6 +1889,34 @@ public final class CoopNativeScene extends PixelScene {
         if(token<=0)return;
         closePendingReadWindow();
         String kind=shown.getString("pendingScrollType","");
+        if("ScrollOfMetamorphosis".equals(kind)){
+            ArrayList<Integer> ids=new ArrayList<>();ArrayList<String> names=new ArrayList<>();
+            for(JsonValue value:shown.get("metamorphChoices")){int id=value.asInt();ids.add(id);names.add(Talent.values()[id-1].title());}
+            final int cancel=names.size();names.add("放弃阅读");names.add("稍后选择");
+            final Talent old=Talent.values()[shown.getInt("metamorphOld")-1];
+            final int rank=shown.getInt("metamorphRank");
+            readSelectionWindow=new WndOptions("蜕变：新天赋","替换 "+old.title()+"，保留 "+rank+" 点。候选项已锁定，重连后不变。",names){
+                @Override protected boolean optionCurrent(int index){return currentPendingRead(stream,gen,token);}
+                @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token))hide();}
+                @Override protected void onSelect(int index){
+                    if(!currentPendingRead(stream,gen,token))return;
+                    if(index<ids.size()){
+                        final int id=ids.get(index);Talent talent=Talent.values()[id-1];
+                        readSelectionWindow=new WndOptions(talent.title(),talent.desc(true)+"\n\n确认替换原天赋并消耗一次阅读时间。","确认","返回"){
+                            @Override protected boolean optionCurrent(int choice){return currentPendingRead(stream,gen,token);}
+                            @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token))hide();}
+                            @Override protected void onSelect(int choice){if(!currentPendingRead(stream,gen,token))return;if(choice==0){if(!send(Kind.RESOLVE_PENDING_SCROLL,id,token))pendingReadMenu();}else pendingReadMenu();}
+                        };CoopNativeScene.this.addToFront(readSelectionWindow);
+                    }else if(index==cancel){
+                        readSelectionWindow=new WndOptions("放弃阅读","放弃仍消耗原版阅读时间，不替换天赋。","确认放弃","返回"){
+                            @Override protected boolean optionCurrent(int choice){return currentPendingRead(stream,gen,token);}
+                            @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token))hide();}
+                            @Override protected void onSelect(int choice){if(!currentPendingRead(stream,gen,token))return;if(choice==0){if(!send(Kind.CANCEL_PENDING_SCROLL,-1,token))pendingReadMenu();}else pendingReadMenu();}
+                        };CoopNativeScene.this.addToFront(readSelectionWindow);
+                    }
+                }
+            };addToFront(readSelectionWindow);return;
+        }
         final String allowed="ScrollOfUpgrade".equals(kind)?"upgradeTargetAllowed":
                 "ScrollOfIdentify".equals(kind)?"identifyTargetAllowed":
                 "ScrollOfRemoveCurse".equals(kind)?"removeCurseTargetAllowed":"transmutationTargetAllowed";

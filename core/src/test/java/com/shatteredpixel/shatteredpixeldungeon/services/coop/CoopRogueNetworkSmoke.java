@@ -91,14 +91,15 @@ public final class CoopRogueNetworkSmoke {
             check(box(d).getBoolean("shurikenThrowAllowed")&&box(d).getBoolean("equipped"),"native personal equip");
         }
         public static void main(String[] args)throws Exception{
-            int slot=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            int slot=Integer.parseInt(args[0]);boolean pack=args.length>1&&"pack".equals(args[1]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);
             AtomicReference<Throwable> failure=new AtomicReference<>();
             Thread authority=new Thread(()->{
                 try{
                     CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shuriken-tcp-"),"0.3.2fix1",1006);
-                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
-                        CoopShurikenBoxSmoke.fixture(r,slot,true);server.serve(r);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,pack?HeroClass.WARRIOR:HeroClass.MAGE)){
+                        if(pack)com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.CoopLightBoxSmoke.networkFixture(r,slot);
+                        else CoopShurikenBoxSmoke.fixture(r,slot,true);server.serve(r);
                     }
                 }catch(Throwable t){failure.set(t);server.close();}
             },"shuriken-authority");
@@ -106,9 +107,14 @@ public final class CoopRogueNetworkSmoke {
             try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
                 Remote d=slot==0?a:b,o=slot==0?b:a;
                 await(()->stable(a,b),a,b);
-                check(row(d).getInt("shurikenCharge")==-1&&!row(d).getBoolean("shurikenThrowAllowed"),
-                        "unknown source hides charge and active permission");
-                equip(a,b,slot);equip(a,b,1-slot);
+                if(pack){
+                    check(box(d).getBoolean("shurikenThrowAllowed")&&!box(d).getBoolean("equipped")
+                            &&box(o).getBoolean("shurikenThrowAllowed")&&!box(o).getBoolean("equipped"),"private native backpack permission");
+                }else{
+                    check(row(d).getInt("shurikenCharge")==-1&&!row(d).getBoolean("shurikenThrowAllowed"),
+                            "unknown source hides charge and active permission");
+                    equip(a,b,slot);equip(a,b,1-slot);
+                }
                 reachTurn(a,b,slot);
                 int own=box(d).getInt("handle"),other=box(o).getInt("handle");
                 int charge=box(d).getInt("shurikenCharge"),peerCharge=box(o).getInt("shurikenCharge");

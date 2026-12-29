@@ -138,9 +138,95 @@ public final class CoopExoticScrollSmoke {
             }
         }
     }
+    private static Talent oldTalent(int seat){return seat==0?Talent.HEARTY_MEAL:Talent.EMPOWERING_MEAL;}
+    private static Bundle beginMetamorph(CoopGeneratedRun r,int seat,String mode){
+        CoopTransitionSmoke.clearThreats(r);
+        Hero h=r.party.heroes()[seat],mate=r.party.heroes()[1-seat];
+        Talent old=oldTalent(seat);
+        h.talents.get(0).put(old,1);
+        if(mode.equals("preserve")) h.talents.get(1).put(Talent.MORE_CHANCE,2);
+        ScrollOfMetamorphosis scroll=new ScrollOfMetamorphosis(),other=new ScrollOfMetamorphosis();
+        check(scroll.quantity(2).collect(h.belongings.backpack)&&other.collect(mate.belongings.backpack),"physical owned metamorph scrolls");
+        int id=handle(r,h,scroll);
+        check(scroll.isKnown()&&item(r,seat,id).targetScrollAllowed,"known native metamorph source");
+        int code=CoopMetamorph.encode(1,old.ordinal()+1,Talent.TalentType.ATTACK.ordinal());
+        act(r,h,Kind.READ_TARGET_SCROLL,id,CoopMetamorph.encode(1,old.ordinal()+1,Talent.TalentType.BOSS.ordinal()),false);
+        check(scroll.quantity()==2&&r.party.pendingRead(h)==null,"invalid preference cannot consume");
+        CoopConsumableSmoke.waitDue(r,h);
+        float time=Actor.absoluteTime()+h.cooldown(),mateTime=Actor.absoluteTime()+mate.cooldown();
+        long seed=1;
+        // Find a seed with the original MORE_CHANCE roll below 2; no change to production RNG.
+        for(;;seed++){
+            com.watabou.utils.Random.pushGenerator(seed);
+            int roll=com.watabou.utils.Random.Int(10);
+            com.watabou.utils.Random.popGenerator();
+            if(roll<2)break;
+        }
+        com.watabou.utils.Random.pushGenerator(seed);
+        try{act(r,h,Kind.READ_TARGET_SCROLL,id,code,true);}finally{com.watabou.utils.Random.popGenerator();}
+        CoopMetamorph.Selection s=r.party.pendingMetamorph(h);
+        check(s!=null&&s.old==old.ordinal()+1&&s.rank==1&&s.choices.length>0&&scroll.quantity()==1,"one reserved unit, original rank and choices");
+        check(s.preserve==mode.equals("preserve"),"native MORE_CHANCE roll");
+        CoopWorldJournal.Frame f=r.driver.journal().snapshot(seat),peer=r.driver.journal().snapshot(1-seat);
+        check(f.pendingScrollToken>0&&f.metamorphOld==s.old&&Arrays.equals(s.choices,f.metamorphChoices())
+                &&peer.pendingScrollToken==0&&peer.metamorphChoices().length==0&&other.quantity()==1,"private selector metadata");
+        check(Math.abs(f.player(seat).nextTime-time)<.001f&&Math.abs(Actor.absoluteTime()+mate.cooldown()-mateTime)<.001f,"zero-time chooser reader="+f.player(seat).nextTime+" vs "+time+" mate="+(Actor.absoluteTime()+mate.cooldown())+" vs "+mateTime);
+        check(!CoopConsumables.canUse(r.party,mate,Kind.RESOLVE_PENDING_SCROLL,s.choices[0],f.pendingScrollToken),"foreign token cannot resolve");
+        CoopUnknownScrollSmoke.validate(r);
+        Bundle b=new Bundle();b.put("old",s.old);b.put("choice",s.choices[0]);b.put("choices",s.choices);b.put("token",f.pendingScrollToken);return b;
+    }
+    private static void finishMetamorph(CoopGeneratedRun r,int seat,Bundle verify,String mode){
+        Hero h=r.party.heroes()[seat],mate=r.party.heroes()[1-seat];
+        int token=verify.getInt("token"),id=verify.getInt("choice");
+        CoopMetamorph.Selection s=r.party.pendingMetamorph(h);
+        check(s!=null&&Arrays.equals(s.choices,verify.getIntArray("choices"))&&r.party.pendingReadToken(h)==token,"exact stable pending candidates");
+        act(r,h,Kind.RESOLVE_PENDING_SCROLL,id,token+1,false);
+        act(r,h,Kind.RESOLVE_PENDING_SCROLL,oldTalent(seat).ordinal()+1,token,false);
+        CoopConsumableSmoke.waitDue(r,h);float before=Actor.absoluteTime()+h.cooldown();
+        boolean cancel=mode.equals("cancel");
+        act(r,h,cancel?Kind.CANCEL_PENDING_SCROLL:Kind.RESOLVE_PENDING_SCROLL,cancel?-1:id,token,true);
+        Talent old=oldTalent(seat),replacement=Talent.values()[id-1];
+        check(r.party.pendingReadToken(h)==0&&r.party.pendingMetamorph(h)==null,"pending selector cleared");
+        check(h.talents.get(0).containsKey(old)==cancel&&h.pointsInTalent(cancel?old:replacement)==1,"correct actual talent and rank");
+        check(cancel?!h.metamorphedTalents.containsKey(old):h.metamorphedTalents.get(old)==replacement,"native simplified metamorph mapping");
+        check(mate.pointsInTalent(oldTalent(1-seat))==0&&count(mate,ScrollOfMetamorphosis.class)==1,"peer state unchanged");
+        check(count(h,ScrollOfMetamorphosis.class)==(mode.equals("preserve")?2:1),"exact native scroll remainder");
+        check(Math.abs(r.driver.journal().snapshot(seat).player(seat).recoveryEnd-before-1)<.001f,"exact native read time");
+        CoopUnknownScrollSmoke.validate(r);
+        check(Dungeon.hero==r.party.heroes()[0],"no global actor swap");
+    }
+    private static void metamorph(int seat,String mode,String[] args)throws Exception{
+        if(mode.equals("read")||mode.equals("final")){
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                Bundle root=store.read(),verify=root.getBundle("morph_verify");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    if(mode.equals("read")){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        finishMetamorph(r,seat,verify,"select");
+                        Bundle next=r.checkpoint();next.put("morph_verify",verify);store.write(next);
+                    }else{
+                        Hero h=r.party.heroes()[seat];Talent replacement=Talent.values()[verify.getInt("choice")-1];
+                        check(h.pointsInTalent(replacement)==1&&h.metamorphedTalents.get(oldTalent(seat))==replacement
+                                &&r.party.pendingRead(h)==null&&count(h,ScrollOfMetamorphosis.class)==1,"completed native talent and exact count survive reboot");
+                        CoopUnknownScrollSmoke.validate(r);
+                    }
+                }
+            }
+        }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+            Bundle verify=beginMetamorph(r,seat,mode);
+            if(mode.equals("write")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    Bundle root=r.checkpoint();root.put("morph_verify",verify);store.write(root);
+                }
+            }else finishMetamorph(r,seat,verify,mode);
+        }
+        System.out.println("PASS native metamorph "+mode+" seat="+seat);
+    }
     public static void main(String[] args)throws Exception{
         int slot=Integer.parseInt(args[0]);String family=args[1];
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-exotic-scroll-"),"0.3.2fix1",1006);
+        if(family.startsWith("Metamorph-")){metamorph(slot,family.substring(10),args);return;}
         if(family.startsWith("Challenge-")){challengePersistence(slot,family,Paths.get(args[2]));return;}
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
             CoopTransitionSmoke.clearThreats(r);

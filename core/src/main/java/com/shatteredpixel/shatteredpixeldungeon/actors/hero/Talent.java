@@ -747,7 +747,7 @@ public enum Talent {
 			}
 
 			Char source = (Char)src;
-			if (source.alignment == hero.alignment){
+			if (CoopParty.active()==null?source.alignment == hero.alignment:!CoopParty.attackTarget(source,target)){
 				return damage;
 			}
 
@@ -2220,7 +2220,10 @@ public enum Talent {
 				}
 			}
 		}
-		if (talent == LIGHT_BOX && hero.heroClass == HeroClass.NINJA){
+		if (CoopParty.active()!=null){
+			for(Item item:hero.belongings.backpack)if(item instanceof Shuriken_Box)
+				((Shuriken_Box)item).coopSyncLightBox(hero);
+		} else if (talent == LIGHT_BOX && hero.heroClass == HeroClass.NINJA){
 			for (Item item : Dungeon.hero.belongings.backpack){
 				if (item instanceof Shuriken_Box){
 					if (!hero.belongings.lostInventory() || item.keptThroughLostInventory()) {
@@ -4540,6 +4543,10 @@ public enum Talent {
 
 	public static void onArmorAbility( Hero hero, float chargeUse ){
 		if(hero.pointsInTalent(Talent.SUMMON_FOLLOWER)>=1){
+            if(CoopParty.active()!=null){
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.summonFollowersForCoop(hero);
+                return;
+            }
 			ArrayList<Integer> respawnPoints = new ArrayList<>();
 
 			for (int i = 0; i < PathFinder.NEIGHBOURS9.length; i++) {

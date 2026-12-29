@@ -113,7 +113,7 @@ public final class CoopNativeClient implements AutoCloseable {
         JsonValue token=p.get("pendingScrollToken"),pendingType=p.get("pendingScrollType"),pendingName=p.get("pendingScrollName");
         if(token==null||!token.isLong()||token.asLong()<0||token.asLong()>Integer.MAX_VALUE||pendingType==null||pendingName==null
                 ||(token.asLong()==0?(!pendingType.isNull()||!pendingName.isNull()):
-                  (!pendingType.isString()||!pendingType.asString().matches("ScrollOf(Upgrade|Identify|RemoveCurse|Transmutation)")
+                  (!pendingType.isString()||!pendingType.asString().matches("ScrollOf(Upgrade|Identify|RemoveCurse|Transmutation|Metamorphosis)")
                     ||!pendingName.isString()||pendingName.asString().isEmpty()||pendingName.asString().length()>128)))
             throw new IllegalArgumentException("pending read projection");
         JsonValue report=p.get("divinationSerial"),names=p.get("divinationNames"),images=p.get("divinationImages");
@@ -331,18 +331,38 @@ public final class CoopNativeClient implements AutoCloseable {
             throw new IllegalArgumentException("talent points");
         com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] nativeTalents=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.values();
         java.util.HashSet<Integer> talentIds=new java.util.HashSet<>();
+        boolean lightBox=false;
         for(JsonValue row:talents){
-            for(String key:new String[]{"id","tier","rank","max"})
+            for(String key:new String[]{"id","tier","rank","max","metamorphTypeMask"})
                 if(row.get(key)==null||!row.get(key).isLong()||row.getLong(key)<0||row.getLong(key)>Integer.MAX_VALUE)
                     throw new IllegalArgumentException("talent rank projection");
             for(String key:new String[]{"ported","upgradeAllowed"})
                 if(row.get(key)==null||!row.get(key).isBoolean())throw new IllegalArgumentException("talent permission");
             int id=row.getInt("id"),tier=row.getInt("tier"),rank=row.getInt("rank"),max=row.getInt("max");
-            if(id<=0||id>nativeTalents.length||!talentIds.add(id)||tier<1||tier>4||rank>max
+            if(id==com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.LIGHT_BOX.ordinal()+1&&rank>0)lightBox=true;
+            if(id<=0||id>nativeTalents.length||!talentIds.add(id)||tier<1||tier>4||rank>max||row.getInt("metamorphTypeMask")>127
                     ||max!=nativeTalents[id-1].maxPoints()
                     ||row.getBoolean("ported")!=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedTalent(nativeTalents[id-1])
                     ||row.getBoolean("upgradeAllowed")&&(!row.getBoolean("ported")||rank>=max||points.getInt(tier-1)==0))
                 throw new IllegalArgumentException("invalid talent projection");
+        }
+        for(String key:new String[]{"metamorphOld","metamorphTier","metamorphRank"})
+            if(p.get(key)==null||!p.get(key).isLong()||p.getLong(key)<0||p.getLong(key)>Integer.MAX_VALUE)
+                throw new IllegalArgumentException("invalid metamorph metadata");
+        int old=p.getInt("metamorphOld",-1),mtier=p.getInt("metamorphTier",-1),mrank=p.getInt("metamorphRank",-1);
+        JsonValue morphChoices=p.get("metamorphChoices");
+        boolean morph=token.asLong()>0&&"ScrollOfMetamorphosis".equals(pendingType.asString());
+        if(morphChoices==null||!morphChoices.isArray()||(!morph&&(old!=0||mtier!=0||mrank!=0||morphChoices.size!=0)))
+            throw new IllegalArgumentException("metamorph projection");
+        if(morph){
+            boolean source=false;for(JsonValue row:talents)if(row.getInt("id")==old&&row.getInt("tier")==mtier&&row.getInt("rank")==mrank)source=true;
+            if(!source||morphChoices.size<1||morphChoices.size>5)throw new IllegalArgumentException("metamorph source");
+            java.util.HashSet<Integer> seenMorph=new java.util.HashSet<>();
+            for(JsonValue row:morphChoices){
+                if(!row.isLong()||row.asLong()<1||row.asLong()>nativeTalents.length||!seenMorph.add(row.asInt())||talentIds.contains(row.asInt())
+                        ||!com.shatteredpixel.shatteredpixeldungeon.actors.CoopMetamorph.safe(nativeTalents[row.asInt()-1])||nativeTalents[row.asInt()-1].tier()!=mtier||nativeTalents[row.asInt()-1].maxPoints()<mrank)
+                    throw new IllegalArgumentException("metamorph candidate");
+            }
         }
         JsonValue nativeIcons=p.get("selfBuffIcons");
         if(nativeIcons==null||!nativeIcons.isArray()||nativeIcons.size>255)throw new IllegalArgumentException("owner buff icons");
@@ -502,7 +522,7 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||sc.asLong()==-1&&(ss.asLong()!=-1||sa.asBoolean())
                     ||sc.asLong()>=0&&(!"Shuriken_Box".equals(item.getString("knownType",""))
                        ||ss.asLong()<5||ss.asLong()>25||ss.asLong()!=5+2*item.getInt("displayedLevel"))
-                    ||sa.asBoolean()&&(sc.asLong()<=0||!item.getBoolean("equipped")||item.getBoolean("cursed")))
+                    ||sa.asBoolean()&&(sc.asLong()<=0||!item.getBoolean("equipped")&&!lightBox||item.getBoolean("cursed")))
                 throw new IllegalArgumentException("owner shuriken box projection");
             JsonValue kc=item.get("keyCharge"),km=item.get("keyCap"),ki=item.get("keyInsertAllowed");
             if(kc==null||!kc.isLong()||km==null||!km.isLong()||ki==null||!ki.isBoolean()

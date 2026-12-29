@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=55;
+    public static final int VERSION=56;
     public static final int ETERNAL_FIRE_WALL=1<<26, ETERNAL_FIRE_HEAT=1<<27;
     public static final int KEY_WALL=1<<28;
     public static final int SMOKE_SCREEN=1<<29, STORM_CLOUD=1<<30;
@@ -63,7 +63,7 @@ public final class CoopNativeProtocol {
     public static String frame(CoopWorldJournal.Frame f, boolean snapshot, long lastSequence) {
         JsonValue es=array(),inv=array(),heaps=array(),offers=array(),sales=array(),talents=array(),alchemyPlans=array();
         for(CoopWorldJournal.AlchemyPlanView plan:f.alchemyPlans)alchemyPlans.addChild(object("id",plan.id,"cost",plan.cost,"name",plan.name,"materials",plan.materials()));
-        for(CoopWorldJournal.TalentView t:f.talents)talents.addChild(object("id",t.id,"tier",t.tier,"rank",t.rank,"max",t.max,"ported",t.ported,"upgradeAllowed",t.upgradeAllowed));
+        for(CoopWorldJournal.TalentView t:f.talents)talents.addChild(object("id",t.id,"tier",t.tier,"rank",t.rank,"max",t.max,"ported",t.ported,"upgradeAllowed",t.upgradeAllowed,"metamorphTypeMask",t.metamorphTypeMask));
         for(CoopWorldJournal.Entity e:f.entities)es.addChild(object(
                 "id",e.id,"slot",e.slot,"cell",e.cell,"hp",e.hp,"maxHp",e.maxHp,"shield",e.shield,"hunger",e.hunger,"type",e.type,
                 "heroLevel",e.heroLevel,"heroStrength",e.heroStrength,"armorTier",e.armorTier,"summonOwnerSlot",e.summonOwnerSlot,"summonTier",e.summonTier,"summonFadeTicks",e.summonFadeTicks,"spriteType",e.spriteType,"alignment",e.alignment,"hostile",e.hostile,
@@ -116,7 +116,7 @@ public final class CoopNativeProtocol {
                 "firstFinishVote",f.firstFinishVote,"secondFinishVote",f.secondFinishVote,
                 "ascending",f.ascending,"ascentPressure",f.ascentPressure,"ascentDepth",f.ascentDepth,
                 "firstAscentVote",f.firstAscentVote,"secondAscentVote",f.secondAscentVote,
-                "spectator",f.spectator,"cameraTargetId",f.cameraTargetId,"rescueEligibility",f.rescueEligibility.name(),"recallEligibility",f.recallEligibility.name(),"recallMerchantId",f.recallMerchantId,"pendingScrollToken",f.pendingScrollToken,"pendingScrollType",f.pendingScrollType,"pendingScrollName",f.pendingScrollName,
+                "spectator",f.spectator,"cameraTargetId",f.cameraTargetId,"rescueEligibility",f.rescueEligibility.name(),"recallEligibility",f.recallEligibility.name(),"recallMerchantId",f.recallMerchantId,"pendingScrollToken",f.pendingScrollToken,"pendingScrollType",f.pendingScrollType,"pendingScrollName",f.pendingScrollName,"metamorphOld",f.metamorphOld,"metamorphTier",f.metamorphTier,"metamorphRank",f.metamorphRank,"metamorphChoices",f.metamorphChoices(),
                 "divinationSerial",f.divinationSerial,"divinationNames",f.divinationNames,"divinationImages",f.divinationImages(),
                 "firstTransitionVote",f.firstTransitionVote,"secondTransitionVote",f.secondTransitionVote,
                 "gold",f.gold,"energy",f.energy,"alchemyAvailable",f.alchemyAvailable,"alchemyToolkitEnergy",f.alchemyToolkitEnergy,"alchemyPlans",alchemyPlans,"ashCredits",f.ashCredits,"recallPrice",f.recallPrice,

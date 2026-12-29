@@ -553,8 +553,63 @@ public final class CoopUnknownScrollNetworkSmoke {
         }finally{server.close();authority.join(10000);store.close();}
         check(!authority.isAlive()&&failure.get()==null,"authority stopped");
     }
+    private static void metamorphWire(int seat)throws Exception{
+        Talent old=seat==0?Talent.HEARTY_MEAL:Talent.EMPOWERING_MEAL;
+        String type="ScrollOfMetamorphosis";
+        String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};
+        Path room=Files.createTempDirectory("tpd-metamorph-wire-");
+        CoopRoomStore store=new CoopRoomStore(room);
+        CoopNativeServer server=new CoopNativeServer(0,tokens[0],tokens[1]);
+        AtomicReference<Throwable> failure=new AtomicReference<>();
+        Thread authority=new Thread(()->{
+            try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room.resolve("profile"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    for(Mob mob:r.floor.mobs.toArray(new Mob[0]))if(mob.alignment==Char.Alignment.ENEMY)mob.destroyWithoutRewards();
+                    Hero h=r.party.heroes()[seat],mate=r.party.heroes()[1-seat];
+                    h.talents.get(0).put(old,1);
+                    check(new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis().quantity(2).collect(h.belongings.backpack)
+                        &&new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis().collect(mate.belongings.backpack),"physical native scroll fixtures");
+                    r.party.refreshVision();server.serve(r,store);
+                }
+            }catch(Throwable e){e.printStackTrace();failure.set(e);server.close();}
+        },"native-metamorph-authority");
+        authority.start();
+        try(Remote owner=new Remote(server.port(),seat,tokens[seat]);Remote mate=new Remote(server.port(),1-seat,tokens[1-seat])){
+            readerDue(owner,mate);
+            JsonValue source=gear(owner,type);
+            int handle=source.getInt("handle"),actor=player(owner.f(),seat).getInt("id");
+            check(source.getBoolean("targetScrollAllowed")&&talentRow(owner,old).getInt("metamorphTypeMask")>0&&talentRow(mate,old)==null,"native source health");
+            int code=com.shatteredpixel.shatteredpixeldungeon.actors.CoopMetamorph.encode(1,old.ordinal()+1,Talent.TalentType.ATTACK.ordinal());
+            long rev=owner.f().getLong("revision"),seq=owner.client.submit(Kind.READ_TARGET_SCROLL,handle,code);
+            await(()->owner.ack(seq,true)&&owner.event(actor,"READ_TARGET_SCROLL",rev)!=null&&mate.event(actor,"READ_TARGET_SCROLL",rev)!=null
+                    &&owner.f().getInt("pendingScrollToken")>0,owner,mate);
+            int token=owner.f().getInt("pendingScrollToken"),candidate=owner.f().get("metamorphChoices").getInt(0);
+            String choices=owner.f().get("metamorphChoices").toJson(com.badlogic.gdx.utils.JsonWriter.OutputType.json);
+            check(owner.f().getInt("metamorphOld")==old.ordinal()+1&&owner.f().getInt("metamorphRank")==1&&knownCount(owner,type)==1
+                    &&mate.f().getInt("pendingScrollToken")==0&&mate.f().get("metamorphChoices").size==0&&knownCount(mate,type)==1,"private choices physical reservation");
+            long foreign=mate.client.submit(Kind.RESOLVE_PENDING_SCROLL,candidate,token);
+            await(()->mate.ack(foreign,false),owner,mate);
+            owner.close();await(()->mate.f().getBoolean("paused"),mate);
+            try(Remote resumed=new Remote(server.port(),seat,tokens[seat])){
+                readerDue(resumed,mate);
+                check(resumed.f().getInt("pendingScrollToken")==token&&choices.equals(resumed.f().get("metamorphChoices").toJson(com.badlogic.gdx.utils.JsonWriter.OutputType.json)),"reconnect keeps exact pending choices");
+                long bad=resumed.client.submit(Kind.RESOLVE_PENDING_SCROLL,candidate,token+1);
+                await(()->resumed.ack(bad,true)&&resumed.rejected(bad),resumed,mate);
+                long before=resumed.f().getLong("revision"),done=resumed.client.submit(Kind.RESOLVE_PENDING_SCROLL,candidate,token);
+                await(()->resumed.ack(done,true)&&resumed.event(actor,"RESOLVE_PENDING_SCROLL",before)!=null
+                    &&mate.event(actor,"RESOLVE_PENDING_SCROLL",before)!=null&&resumed.f().getInt("pendingScrollToken")==0,resumed,mate);
+                Talent result=Talent.values()[candidate-1];
+                check(talentRow(resumed,result).getInt("rank")==1&&talentRow(resumed,old)==null&&knownCount(resumed,type)==1
+                        &&knownCount(mate,type)==1&&mate.event(actor,"RESOLVE_PENDING_SCROLL",before).getInt("targetId")==-1,"native talent conversion, no peer inventory or identity leak");
+            }
+            System.out.println("PASS actual TCP metamorph seat="+seat+" private choices, token rejection, reconnect, real talent");
+        }finally{server.close();authority.join(10000);store.close();}
+        check(!authority.isAlive()&&failure.get()==null,"authority stopped: "+failure.get());
+    }
     public static void main(String[] args)throws Exception{
         int seat=Integer.parseInt(args[0]);
+        if(args.length>1&&args[1].equals("metamorph")){metamorphWire(seat);return;}
         if(args.length>1&&args[1].equals("seal")){sealWire(seat);return;}
         if(args.length>1&&args[1].equals("mastery")){masteryWire(seat);return;}
         if(args.length>1&&args[1].equals("talent")){talentWire(seat);return;}

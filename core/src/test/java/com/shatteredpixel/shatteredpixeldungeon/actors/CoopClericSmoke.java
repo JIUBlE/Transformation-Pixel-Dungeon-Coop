@@ -8,6 +8,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Cudgel;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopGeneratedRun;
@@ -196,16 +199,16 @@ public final class CoopClericSmoke {
             }
         }
         static void run(CoopGeneratedRun r,int seat,boolean actual,String path)throws Exception{
-            fixture(r,actual);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun a=gun(h);com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun b=gun(p);
+            fixture(r,actual);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];SprayGun a=gun(h),b=gun(p);
             h.lvl=10;p.lvl=1;h.HT=h.HP=100;p.HT=100;p.HP=40;
             reason(h).reason=80;reason(p).reason=65;Dungeon.energy=1;
             check(a.coopMaxCharges()==8&&b.coopMaxCharges()==6&&a.charges()==6&&b.charges()==6,"owner level cap");
             int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();CoopFirstShopSmoke.moveFixture(r,h,c);CoopFirstShopSmoke.moveFixture(r,p,c-w);
-            com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing heal=potion(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing());
-            com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing peerHeal=potion(p,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing());
-            com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste haste=potion(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste());
-            com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength strength=potion(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength());
-            com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfToxicGas toxic=potion(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfToxicGas());
+            PotionOfHealing heal=potion(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing());
+            PotionOfHealing peerHeal=potion(p,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing());
+            PotionOfHaste haste=potion(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste());
+            PotionOfStrength strength=potion(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength());
+            PotionOfToxicGas toxic=potion(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfToxicGas());
             int id=handle(r,h,a),peerId=handle(r,p,b);
             act(r,p,Kind.SPRAY_GUN,id,h.pos,false);
             act(r,h,Kind.SPRAY_LOAD_POTION,id,handle(r,p,peerHeal),false);
@@ -244,8 +247,8 @@ public final class CoopClericSmoke {
             for(int i=0;i<1000&&reason(h).reason==0;i++)CoopWandAreaSmoke.next(r);
             check(reason(h).reason==100&&reason(p).reason==peerReason&&h.buff(Virtue.Firm.class)==null,"virtue recovers exact owner");
             r.party.refreshVision();
-            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.Row mine=r.driver.journal().snapshot(seat).selfBuffDetails.stream().filter(row->row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.REASON).findFirst().orElseThrow(IllegalStateException::new);
-            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.Row other=r.driver.journal().snapshot(1-seat).selfBuffDetails.stream().filter(row->row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.REASON).findFirst().orElseThrow(IllegalStateException::new);
+            CoopBuffDetails.Row mine=r.driver.journal().snapshot(seat).selfBuffDetails.stream().filter(row->row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.REASON).findFirst().orElseThrow(()->new AssertionError("missing reason metric"));
+            CoopBuffDetails.Row other=r.driver.journal().snapshot(1-seat).selfBuffDetails.stream().filter(row->row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.REASON).findFirst().orElseThrow(()->new AssertionError("missing reason metric"));
             check(mine.metric.equals("100/100")&&other.metric.equals(peerReason+"/100"),"private actual reason metrics");
             check(Dungeon.hero==r.party.heroes()[0],"no hero swap");
             if(!actual){for(Hero hero:r.party.heroes()){hero.heroClass=HeroClass.MAGE;hero.talents.clear();Talent.initClassTalents(hero);}}
@@ -340,6 +343,149 @@ public final class CoopClericSmoke {
                         if(actual)check(h.heroClass==HeroClass.FRIAR,"actual class preserved");
                     }
                     System.out.println("PASS fresh JVM spray/Reason seat="+seat+" actual="+actual);
+                }
+            }
+        }
+    }
+
+    /** Native Alchemist cone on a real generated floor; only the fixture selects the gated subclass. */
+    public static final class AlchemistCone {
+        public static int fixture(CoopGeneratedRun r,int seat,boolean actual){
+            FriarSpray.fixture(r,actual);
+            for(Hero hero:r.party.heroes()){
+                hero.subClass=HeroSubClass.ALCHEMIST;
+                Talent.initSubclassTalents(hero);
+                hero.HT=hero.HP=100;
+            }
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            h.lvl=10;p.HP=80;
+            FriarSpray.reason(h).reason=80;FriarSpray.reason(p).reason=65;
+            CoopHuntressSmoke.talent(h,Talent.ALCHEMY_SHIELD,2);
+            CoopHuntressSmoke.talent(h,Talent.FAST_RELOAD,2);
+            CoopHuntressSmoke.talent(h,Talent.CLOSE_BLAST,2);
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c);CoopFirstShopSmoke.moveFixture(r,p,c+2+w);
+            CoopWandAreaSmoke.rat(r,c+1,1000,1000);
+            CoopWandAreaSmoke.rat(r,c+2-w,1000,1000);
+            FriarSpray.potion(h,new PotionOfHealing());FriarSpray.potion(p,new PotionOfHealing());
+            FriarSpray.potion(h,new PotionOfStrength());FriarSpray.potion(h,new PotionOfFrost());
+            FriarSpray.potion(h,new PotionOfHaste());
+            Dungeon.energy=1;r.party.refreshVision();
+            check(!r.party.friendlyFire(),"default friendly damage disabled");
+            return c+3;
+        }
+        static void load(CoopGeneratedRun r,Hero h,Class<? extends Potion> type){
+            FriarSpray.act(r,h,Kind.SPRAY_LOAD_POTION,handle(r,h,FriarSpray.gun(h)),handle(r,h,h.belongings.getItem(type)),true);
+        }
+        static void spray(CoopGeneratedRun r,Hero h,int aim){
+            FriarSpray.act(r,h,Kind.SPRAY_GUN,handle(r,h,FriarSpray.gun(h)),aim,true);
+            check(r.driver.journal().snapshot(r.party.slotOf(h)).event.castTrace().length>6,"native cone rays, not line");
+        }
+        static void write(CoopGeneratedRun r,int seat,boolean actual,String path)throws Exception{
+            int aim=fixture(r,seat,actual);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];SprayGun a=FriarSpray.gun(h),b=FriarSpray.gun(p);
+            Rat x=(Rat)Actor.findChar(h.pos+1),y=(Rat)Actor.findChar(h.pos+2-r.floor.width());
+            int peerPos=p.pos,xPos=x.pos,yPos=y.pos;
+            int gun=handle(r,h,a);
+            FriarSpray.act(r,p,Kind.SPRAY_GUN,gun,aim,false);
+            FriarSpray.act(r,h,Kind.SPRAY_LOAD_POTION,gun,handle(r,p,p.belongings.getItem(PotionOfHealing.class)),false);
+            load(r,h,PotionOfHealing.class);
+            check(a.charges()==8&&b.charges()==6&&h.belongings.getItem(PotionOfHealing.class)==null,"only one physical healing potion");
+            spray(r,h,aim);
+            check(a.charges()==7&&b.charges()==6&&p.HP==100&&p.shielding()==40&&p.pos==peerPos
+                    &&x.HP<1000&&y.HP<1000&&xPos!=x.pos&&yPos!=y.pos
+                    &&r.party.combatStats().run(seat).dealt==2000-x.HP-y.HP,"native area heal/overflow barrier, two real enemies, credited displacement");
+            load(r,h,PotionOfStrength.class);
+            spray(r,h,aim);
+            check(a.charges()==6&&p.HP==100&&p.pos==peerPos&&p.buff(Weakness.class)==null,"friendly-fire off cone");
+            CoopDuelistSmoke.ready(r,h);float time=Actor.absoluteTime()+h.cooldown();
+            FriarSpray.act(r,h,Kind.SPRAY_LOAD_ENERGY,gun,0,true);
+            check(a.charges()==8&&Dungeon.energy==0&&FriarSpray.reason(h).reason==75&&FriarSpray.reason(p).reason==65
+                    &&h.buff(Talent.AlchemyShield.class).iconTextDisplay().equals("2")&&p.buff(Talent.AlchemyShield.class)==null
+                    &&h.buff(GreaterHaste.class)!=null&&p.buff(GreaterHaste.class)==null
+                    &&Math.abs(time-Actor.absoluteTime()-h.cooldown())<.0001f,"native instant fast reload, personal shield and energy/sanity");
+            int hp=h.HP;
+            h.damage(10,new Rat(),DamageTag.PHYSICAL);
+            check(h.HP==hp-5&&h.buff(Talent.AlchemyShield.class).iconTextDisplay().equals("1"),"one native layer, five damage reduced");
+            check(r.party.inputs().submit(0,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1)
+                    &&r.party.inputs().submit(1,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1),"both explicit votes");
+            int pool=p.HP+p.shielding();
+            spray(r,h,aim);
+            check(p.HP+p.shielding()<pool&&p.buff(Weakness.class)!=null,"opt-in cone actually affects teammate");
+            check(r.party.inputs().submit(seat,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_OFF,-1),"disable friendly fire");
+            CoopFirstShopSmoke.moveFixture(r,p,peerPos);
+            p.buff(Weakness.class).detach();
+            load(r,h,PotionOfFrost.class);
+            spray(r,h,aim);
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing frost=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing.class);
+            check(frost!=null&&frost.provenOwnerAt(p.pos)==h&&p.buff(Frost.class)==null&&p.buff(Roots.class)==null,"attributed native frost area and protected teammate");
+            int amount=frost.cur[p.pos];
+            for(int i=0;i<100&&frost.cur[p.pos]==amount;i++){
+                CoopWandAreaSmoke.next(r);
+                check(p.buff(Chill.class)==null&&p.buff(Frost.class)==null,"actual lingering frost respects teammate");
+            }
+            check(frost.cur[p.pos]<amount&&frost.provenOwnerAt(p.pos)==h,"cold provenance survives actual actor pulse");
+            r.party.refreshVision();
+            check(r.driver.journal().snapshot(seat).selfBuffDetails.stream().anyMatch(row->row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.ENERGY_SHIELD&&row.metric.equals("1"))
+                    &&r.driver.journal().snapshot(1-seat).selfBuffDetails.stream().noneMatch(row->row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.ENERGY_SHIELD),"personal shield detail");
+            if(!actual)for(Hero owner:r.party.heroes()){
+                owner.heroClass=HeroClass.MAGE;owner.subClass=HeroSubClass.NONE;owner.talents.clear();Talent.initClassTalents(owner);
+            }
+            Bundle state=r.checkpoint(),proof=new Bundle();
+            proof.put("owner",h.id());proof.put("peerCell",p.pos);proof.put("shieldActor",h.buff(Talent.AlchemyShield.class).id());proof.put("charge",a.charges());
+            state.put("alchemist_proof",proof);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(state);}
+            check(Dungeon.hero==r.party.heroes()[0],"no primary hero swap");
+            System.out.println("PASS native Alchemist cone, reload/ward/attributed frost seat="+seat+" actual="+actual);
+        }
+
+        static void conservation(CoopGeneratedRun r,int seat,boolean actual){
+            int aim=fixture(r,seat,actual);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            SprayGun a=FriarSpray.gun(h),b=FriarSpray.gun(p);
+            // The fixture selects the talent and deterministic RNG branch only,
+            // while physical ammo/material consumption runs through real input.
+            CoopHuntressSmoke.talent(h,Talent.CONSERVATION,3);
+            PotionOfHaste pot=h.belongings.getItem(PotionOfHaste.class);
+            CoopDuelistSmoke.ready(r,h);
+            com.watabou.utils.Random.pushGenerator(new java.util.Random(1){@Override public float nextFloat(){return .20f;}});
+            try{load(r,h,PotionOfHaste.class);}finally{com.watabou.utils.Random.popGenerator();}
+            check(h.belongings.getItem(PotionOfHaste.class)==pot&&a.charges()==8&&b.charges()==6,"native preservation branch, no material removed");
+            CoopDuelistSmoke.ready(r,h);
+            com.watabou.utils.Random.pushGenerator(new java.util.Random(2){@Override public float nextFloat(){return .20f;}});
+            try{spray(r,h,aim);}finally{com.watabou.utils.Random.popGenerator();}
+            check(a.charges()==8&&b.charges()==6&&p.buff(Adrenaline.class)!=null&&h.buff(SprayGun.HasteSprayCooldown.class)!=null
+                    &&p.buff(SprayGun.HasteSprayCooldown.class)==null,"native conservation and haste benefit, charge retained");
+            CoopDuelistSmoke.ready(r,h);
+            com.watabou.utils.Random.pushGenerator(new java.util.Random(3){@Override public float nextFloat(){return .95f;}});
+            try{spray(r,h,aim);}finally{com.watabou.utils.Random.popGenerator();}
+            check(a.charges()==7&&b.charges()==6,"native failed preservation roll consumes one charge");
+            CoopDuelistSmoke.ready(r,h);
+            com.watabou.utils.Random.pushGenerator(new java.util.Random(4){@Override public float nextFloat(){return .95f;}});
+            try{load(r,h,PotionOfHaste.class);}finally{com.watabou.utils.Random.popGenerator();}
+            check(h.belongings.getItem(PotionOfHaste.class)==null&&a.charges()==8&&b.charges()==6,"native failed material preservation roll consumes one potion");
+            System.out.println("PASS native Alchemist conservation success/failure seat="+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>3&&args[3].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-alchemist-"),"0.3.2fix1",1006);
+            if(args[1].equals("conservation")){
+                HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){conservation(r,seat,actual);}
+            }else if(args[1].equals("write")){
+                HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){write(r,seat,actual,args[2]);}
+            }else try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                Bundle state=store.read(),proof=state.getBundle("alchemist_proof");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing frost=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing.class);
+                    check(h.id()==proof.getInt("owner")&&FriarSpray.gun(h).charges()==proof.getInt("charge")
+                            &&FriarSpray.gun(h).coopLoaded().equals("FROST")&&h.buff(Talent.AlchemyShield.class).id()==proof.getInt("shieldActor")
+                            &&h.buff(Talent.AlchemyShield.class).iconTextDisplay().equals("1")&&p.buff(Talent.AlchemyShield.class)==null
+                            &&frost.provenOwnerAt(proof.getInt("peerCell"))==h,"fresh process exact charge, shield, attributed cold");
+                    if(actual)check(h.heroClass==HeroClass.FRIAR&&h.subClass==HeroSubClass.ALCHEMIST,"gated native class fixture persists");
+                    check(Dungeon.hero==r.party.heroes()[0],"no hero swap");
+                    System.out.println("PASS native Alchemist fresh process seat="+seat);
                 }
             }
         }

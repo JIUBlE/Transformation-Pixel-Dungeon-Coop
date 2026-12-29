@@ -95,17 +95,23 @@ public final class CoopCombatStats {
         else withActorEffect(originFor(original,source),linked,link,action);
     }
 
-    private Char responsible(Char target,Object source) {
-        if(source instanceof Char.NonCombatDamageSource)return null;
-        if(effectOwner!=null&&effectTarget==target&&effectSource==source)return effectOwner;
-        if(source instanceof CoopParty.OwnedSummon && source != target){
-            Char owner=((CoopParty.OwnedSummon)source).summonOwner();
+    /** Preserve actual native attack/effect classes, but attribute both
+     * melee and typed projectile deliveries from owned summons to their owner. */
+    private Char creditSummon(Char target,Char actor){
+        if(actor instanceof CoopParty.OwnedSummon&&actor!=target){
+            Char owner=((CoopParty.OwnedSummon)actor).summonOwner();
             if(party.contains(owner))return owner;
         }
-        if(source instanceof Char)return (Char)source;
+        return actor;
+    }
+
+    private Char responsible(Char target,Object source) {
+        if(source instanceof Char.NonCombatDamageSource)return null;
+        if(effectOwner!=null&&effectTarget==target&&effectSource==source)return creditSummon(target,effectOwner);
+        if(source instanceof Char)return creditSummon(target,(Char)source);
         if(source instanceof Char.DeathAttribution) {
             Char attributed=((Char.DeathAttribution)source).responsibleChar(target);
-            if(attributed!=null)return attributed;
+            if(attributed!=null)return creditSummon(target,attributed);
         }
         if(explicitCaster(target,source)!=null)return explicitCaster(target,source);
         return null;

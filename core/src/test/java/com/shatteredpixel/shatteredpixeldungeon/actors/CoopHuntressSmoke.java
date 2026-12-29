@@ -175,6 +175,7 @@ public final class CoopHuntressSmoke {
             turn(r,a);
             check(a.justMoved,"actual native preceding movement");
             Buff.affect(a,Bless.class,10);
+            Buff.affect(a,com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin.LuckyStrikeTracker.class,10);
             float when=Actor.absoluteTime()+a.cooldown();
             int own=handle(r,a,box),before=box.coopCharge();Rat rat=(Rat)Actor.findChar(target);
             long damage=r.party.combatStats().run(slot).dealt,partnerDamage=r.party.combatStats().run(1-slot).dealt;
@@ -196,11 +197,16 @@ public final class CoopHuntressSmoke {
                     &&r.party.inputs().submit(1-slot,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1,0)
                     &&r.party.friendlyFire(),"both players explicitly enable friendly target");
             b.HT=b.HP=100;int hp=b.HP;
+            // Controlled accuracy/defense fixture: preserve actual native attack and damage path,
+            // but remove random misses and pre-existing shields from this PvP ownership assertion.
             for(int i=0;i<6&&b.HP==hp;i++){
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShieldBuff shield:b.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShieldBuff.class))shield.decShield(shield.shielding());
                 Buff.affect(a,Bless.class,10);
+                Buff.affect(a,com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin.LuckyStrikeTracker.class,10);
                 act(r,a,Kind.THROW_SHURIKEN,handle(r,a,box),b.pos,true);
             }
-            check(b.HP<hp&&peer.coopCharge()==peerInitial,"opt-in PvP actual native shuriken damage and owner stock");
+            check(b.HP<hp,"consented PvP native damage hp="+b.HP);
+            check(peer.coopCharge()==peerInitial,"consented PvP does not consume receiver's box: "+peer.coopCharge()+" vs "+peerInitial);
             check(r.party.inputs().submit(1-slot,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_OFF,-1,0)
                     &&!r.party.friendlyFire(),"one player disables friendly targeting");
             act(r,a,Kind.THROW_SHURIKEN,handle(r,a,box),b.pos,false);
@@ -250,4 +256,117 @@ public final class CoopHuntressSmoke {
             }
         }
     }
+    /** Native Light Box via a persisted class-talent replacement; no change to the class gate. */
+    public static final class CoopLightBoxSmoke {
+        public static void prepare(Hero h){
+            h.upLevel(15);
+            h.subClass=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.BERSERKER;
+            h.metamorphedTalents.put(Talent.HOLD_FAST,Talent.LIGHT_BOX);
+            h.talents.clear();Talent.initClassTalents(h);Talent.initSubclassTalents(h);
+        }
+        public static void networkFixture(CoopGeneratedRun r,int seat){
+            CoopShurikenBoxSmoke.fixture(r,seat,true);
+            for(Hero h:r.party.heroes()){
+                prepare(h);
+                h.belongings.getItem(Shuriken_Box.class).identify(false);
+                h.upgradeTalent(Talent.LIGHT_BOX);
+            }
+            r.party.refreshVision();
+        }
+        private static void save(CoopGeneratedRun r,int seat,java.nio.file.Path path)throws Exception{
+            int cell=CoopShurikenBoxSmoke.fixture(r,seat,false);
+            Hero a=r.party.heroes()[seat],b=r.party.heroes()[1-seat];
+            Shuriken_Box box=CoopShurikenBoxSmoke.box(a),peer=CoopShurikenBoxSmoke.box(b);
+            prepare(b);
+            a.upLevel(15);
+            a.subClass=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.BERSERKER;
+            Talent.initSubclassTalents(a);
+            com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis scroll=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis();
+            check(scroll.collect(a.belongings.backpack),"physical native metamorph scroll for Light Box");
+            int talent=Talent.LIGHT_BOX.ordinal()+1;
+            act(r,a,Kind.READ_TARGET_SCROLL,handle(r,a,scroll),CoopMetamorph.encode(3,Talent.HOLD_FAST.ordinal()+1,Talent.TalentType.ASSIST.ordinal()),true);
+            check(r.party.pendingMetamorph(a)!=null&&r.party.pendingMetamorph(a).choices.length>0,"native third-tier choices");
+            act(r,a,Kind.RESOLVE_PENDING_SCROLL,talent,r.party.pendingReadToken(a),true);
+            check(a.metamorphedTalents.get(Talent.HOLD_FAST)==Talent.LIGHT_BOX&&a.pointsInTalent(Talent.LIGHT_BOX)==0,"actual native Light Box replacement");
+            act(r,a,Kind.UPGRADE_TALENT,talent,0,true);
+            check(box.coopThrowAllowed(a)&&!box.isEquipped(a)&&!peer.coopThrowAllowed(b)
+                    &&a.buff(Shuriken_Box.shurikenRecharge.class).target==a&&b.buff(Shuriken_Box.shurikenRecharge.class)==null,"actual owner-only Light Box rank and activation");
+            Buff recharge=a.buff(Shuriken_Box.shurikenRecharge.class);
+            act(r,a,Kind.UPGRADE_TALENT,talent,1,true);
+            check(a.buff(Shuriken_Box.shurikenRecharge.class)==recharge,"additional talent rank does not duplicate recharge actor");
+            act(r,b,Kind.UPGRADE_TALENT,talent,0,true);
+            check(peer.coopThrowAllowed(b)&&b.buff(Shuriken_Box.shurikenRecharge.class).target==b,"second independent Light Box");
+            // Simulate the native rank-removal callback directly; actual acquisition above is via the scroll.
+            a.talents.get(2).put(Talent.LIGHT_BOX,0);Talent.onTalentUpgraded(a,null);
+            check(a.buff(Shuriken_Box.shurikenRecharge.class)==null&&!box.coopThrowAllowed(a),"replaced talent immediately removes obsolete recharge actor");
+            act(r,a,Kind.UPGRADE_TALENT,talent,0,true);
+            act(r,a,Kind.UPGRADE_TALENT,talent,1,true);
+            int stock=box.coopCharge(),other=peer.coopCharge();
+            act(r,a,Kind.THROW_SHURIKEN,handle(r,b,peer),cell,false);
+            int empty=CoopShurikenBoxSmoke.emptyAim(r,a,box);
+            act(r,a,Kind.THROW_SHURIKEN,handle(r,a,box),empty,true);
+            check(box.coopCharge()==stock-1&&peer.coopCharge()==other,"backpack uses exact own native charge");
+            CoopEquipmentSmoke.equip(r,a,box,CoopEquipment.ARTIFACT);
+            check(a.buffs(Shuriken_Box.shurikenRecharge.class).size()==1&&box.isEquipped(a),"single actor equipped");
+            CoopEquipmentSmoke.remove(r,a,box);
+            check(a.buffs(Shuriken_Box.shurikenRecharge.class).size()==1&&box.coopThrowAllowed(a)&&!box.isEquipped(a),"still one active backpack actor");
+            int at=a.pos;
+            act(r,a,Kind.DROP_ITEM,handle(r,a,box),1,true);
+            check(a.buff(Shuriken_Box.shurikenRecharge.class)==null&&!a.belongings.contains(box),"drop detaches former recharge actor");
+            int peerAt=b.pos,park=CoopShurikenBoxSmoke.emptyAim(r,b,peer);
+            check(park!=at&&park!=peerAt,"free seat for transfer fixture");
+            CoopFirstShopSmoke.moveFixture(r,a,park);
+            CoopFirstShopSmoke.moveFixture(r,b,at);
+            act(r,b,Kind.PICKUP_ITEM,ground(r,at),0,false);
+            check(b.buffs(Shuriken_Box.shurikenRecharge.class).size()==1&&!b.belongings.contains(box),"duplicate unique native artifact cannot attach a second actor");
+            CoopFirstShopSmoke.moveFixture(r,b,peerAt);
+            act(r,b,Kind.DROP_ITEM,handle(r,b,peer),1,true);
+            check(b.buff(Shuriken_Box.shurikenRecharge.class)==null,"peer own artifact detached before transfer");
+            CoopFirstShopSmoke.moveFixture(r,b,at);
+            act(r,b,Kind.PICKUP_ITEM,ground(r,at),0,true);
+            check(b.belongings.contains(box)&&box.coopThrowAllowed(b)&&!box.coopThrowAllowed(a)
+                    &&b.buff(Shuriken_Box.shurikenRecharge.class).target==b&&a.buff(Shuriken_Box.shurikenRecharge.class)==null,"exact physical item activates new owner only");
+            act(r,b,Kind.DROP_ITEM,handle(r,b,box),1,true);
+            CoopFirstShopSmoke.moveFixture(r,b,peerAt);
+            act(r,b,Kind.PICKUP_ITEM,ground(r,peerAt),0,true);
+            CoopFirstShopSmoke.moveFixture(r,a,at);
+            act(r,a,Kind.PICKUP_ITEM,ground(r,at),0,true);
+            check(a.buffs(Shuriken_Box.shurikenRecharge.class).size()==1&&a.belongings.contains(box)&&box.coopThrowAllowed(a),"pickup reattaches exact item to current owner");
+            Bundle state=r.checkpoint(),proof=new Bundle();
+            for(int x=0;x<2;x++){
+                Hero h=r.party.heroes()[x];Shuriken_Box p=CoopShurikenBoxSmoke.box(h);
+                Buff buff=h.buff(Shuriken_Box.shurikenRecharge.class);
+                proof.put("id"+x,buff.id());proof.put("cool"+x,buff.cooldown());proof.put("charge"+x,p.coopCharge());
+            }
+            state.put("lightBoxProof",proof);try(CoopRoomStore store=new CoopRoomStore(path)){store.write(state);}
+            System.out.println("PASS Light Box native owner, rank, equip/unequip, drop/pickup and throw seat="+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);java.nio.file.Path path=Paths.get(args[2]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-light-box-"),"0.3.2fix1",1006);
+            if("write".equals(args[1])){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){save(r,seat,path);}
+            }else try(CoopRoomStore store=new CoopRoomStore(path)){
+                Bundle state=store.read(),proof=state.getBundle("lightBoxProof");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                    for(int i=0;i<2;i++){
+                        Hero h=r.party.heroes()[i];Shuriken_Box box=CoopShurikenBoxSmoke.box(h);
+                        Buff buff=h.buff(Shuriken_Box.shurikenRecharge.class);
+                        check(h.hasTalent(Talent.LIGHT_BOX)&&!box.isEquipped(h)&&box.coopThrowAllowed(h)&&buff!=null&&buff.target==h
+                                &&buff.id()==proof.getInt("id"+i)&&Math.abs(buff.cooldown()-proof.getFloat("cool"+i))<.001f
+                                &&box.coopCharge()==proof.getInt("charge"+i),"native persisted backpack actor and charge");
+                        r.party.inputs().setConnected(i,true);
+                    }
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero h=r.party.heroes()[seat];Shuriken_Box box=CoopShurikenBoxSmoke.box(h);
+                    int stock=box.coopCharge();
+                    act(r,h,Kind.THROW_SHURIKEN,handle(r,h,box),CoopShurikenBoxSmoke.emptyAim(r,h,box),true);
+                    check(box.coopCharge()==stock-1,"actual post-restart backpack action");
+                    System.out.println("PASS fresh JVM exact native Light Box seat="+seat);
+                }
+            }
+        }
+    }
+
 }

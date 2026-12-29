@@ -93,7 +93,7 @@ public class Ratmogrify extends ArmorAbility {
     public static boolean canAimForCoop(Hero owner,int target){
         CoopParty party=CoopParty.active();
         if(party==null||!party.contains(owner)||Dungeon.level==null||!Dungeon.level.insideMap(target)
-                ||owner.fieldOfView==null||target>=owner.fieldOfView.length||!owner.fieldOfView[target]||owner.hasTalent(Talent.SUMMON_FOLLOWER))return false;
+                ||owner.fieldOfView==null||target>=owner.fieldOfView.length||!owner.fieldOfView[target])return false;
         Char ch=Actor.findChar(target);
         if(ch==owner)return owner.hasTalent(Talent.RATFORCEMENTS)&&!spawnPoints(owner,true).isEmpty();
         if(!(ch instanceof Mob)||ch.alignment!=Char.Alignment.ENEMY||!ch.isAlive()||ch.rejectsAttackDelivery(owner)
@@ -247,6 +247,49 @@ public class Ratmogrify extends ArmorAbility {
         CoopParty party=CoopParty.active();
         if(party!=null&&ownerId>0)for(Hero h:party.heroes())if(h.id()==ownerId)return h;
         return null;
+    }
+
+    /**
+     * Original SUMMON_FOLLOWER chooses a random Monk/Warlock for each free
+     * square. In co-op each actual actor retains the caster's identity and
+     * uses the native class's AI, stats and attack timings. Like the vanilla
+     * non-intelligent allies, both stay on the floor where they were summoned.
+     */
+    public static void summonFollowersForCoop(Hero owner){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||!Actor.isCurrentActor(owner))return;
+        ArrayList<Integer> cells=spawnPoints(owner,true);
+        int remaining=owner.pointsInTalent(Talent.SUMMON_FOLLOWER);
+        while(remaining>0&&!cells.isEmpty()){
+            int index=Random.index(cells),cell=cells.remove(index);
+            Mob follower=Random.Int(2)==0?new MonkFollower(owner):new WarlockFollower(owner);
+            // No conversion reward: this is a newly summoned native ally.
+            Buff.affect(follower,ScrollOfSirensSong.Enthralled.class);
+            if(follower.alignment!=Char.Alignment.ALLY)throw new IllegalStateException("Follower conversion failed");
+            follower.state=follower.HUNTING;
+            follower.pos=cell;
+            GameScene.add(follower);
+            Dungeon.level.occupyCell(follower);
+            remaining--;
+        }
+    }
+
+    public static class MonkFollower extends Monk implements CoopParty.OwnedSummon,AllyBuff.NoConversionRewards {
+        private int ownerId;
+        public MonkFollower(){}
+        public MonkFollower(Hero owner){ownerId=owner.id();}
+        @Override public Char summonOwner(){return heroById(ownerId);}
+        @Override public void storeInBundle(Bundle b){super.storeInBundle(b);b.put("coop_follower_owner",ownerId);}
+        @Override public void restoreFromBundle(Bundle b){super.restoreFromBundle(b);ownerId=b.getInt("coop_follower_owner");}
+    }
+
+    public static class WarlockFollower extends Warlock implements CoopParty.OwnedSummon,AllyBuff.NoConversionRewards {
+        private int ownerId;
+        public WarlockFollower(){}
+        public WarlockFollower(Hero owner){ownerId=owner.id();}
+        @Override public Char summonOwner(){return heroById(ownerId);}
+        @Override public void storeInBundle(Bundle b){super.storeInBundle(b);b.put("coop_follower_owner",ownerId);}
+        @Override public void restoreFromBundle(Bundle b){super.restoreFromBundle(b);ownerId=b.getInt("coop_follower_owner");}
     }
 
     /** Native Rat behavior; only the caster attribution is additional. */

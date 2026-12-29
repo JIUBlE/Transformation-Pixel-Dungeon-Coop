@@ -497,6 +497,7 @@ public final class WndCoopNativeItems extends Window {
         });
     }
     private void scrollTargets(int source,String kind){
+        if("ScrollOfMetamorphosis".equals(kind)){metamorphSource(source,0);return;}
         JsonValue f=scene.frame();if(f==null)return;
         ArrayList<String> names=new ArrayList<>();ArrayList<Integer> handles=new ArrayList<>();
         String allowed="ScrollOfUpgrade".equals(kind)?"upgradeTargetAllowed":
@@ -509,6 +510,32 @@ public final class WndCoopNativeItems extends Window {
         names.add("取消");
         scene.addToFront(new WndOptions("选择目标","卷轴只作用于自己的物品。",names){
             @Override protected void onSelect(int i){if(i<handles.size())submit(Kind.READ_TARGET_SCROLL,source,handles.get(i));}
+        });
+    }
+    private void metamorphSource(int source,int requested){
+        JsonValue f=scene.frame(),scroll=live("inventory",source);
+        if(f==null||scroll==null||!scroll.getBoolean("targetScrollAllowed",false))return;
+        com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] talents=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.values();
+        ArrayList<JsonValue> rows=new ArrayList<>();for(JsonValue row:f.get("talents"))if(row.getInt("metamorphTypeMask",0)>0)rows.add(row);
+        if(rows.isEmpty()){scene.addToFront(new WndMessage("没有可安全蜕变的天赋"));return;}
+        final int size=4,pages=(rows.size()+size-1)/size,page=Math.max(0,Math.min(requested,pages-1));
+        ArrayList<String> names=new ArrayList<>();ArrayList<JsonValue> pageRows=new ArrayList<>();
+        for(int n=page*size;n<Math.min(rows.size(),(page+1)*size);n++){JsonValue row=rows.get(n);pageRows.add(row);names.add(talents[row.getInt("id")-1].title()+" · "+row.getInt("rank")+"级");}
+        final int prev=page>0?names.size():-1;if(prev>=0)names.add("上一页");
+        final int next=page+1<pages?names.size():-1;if(next>=0)names.add("下一页");names.add("取消");
+        scene.addToFront(new WndOptions("蜕变：原天赋","选择要替换的天赋，保留已投入点数。此步骤尚未消耗卷轴。 "+(page+1)+"/"+pages,names){
+            @Override protected void onSelect(int i){if(i<pageRows.size())metamorphType(source,pageRows.get(i));else if(i==prev)metamorphSource(source,page-1);else if(i==next)metamorphSource(source,page+1);}
+        });
+    }
+    private void metamorphType(int source,JsonValue row){
+        ArrayList<String> labels=new ArrayList<>();ArrayList<Integer> types=new ArrayList<>();
+        for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.TalentType type:com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.COMMON_TYPES)
+            if((row.getInt("metamorphTypeMask")&(1<<type.ordinal()))!=0){types.add(type.ordinal());labels.add(com.shatteredpixel.shatteredpixeldungeon.messages.Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis.class,type.messageKey()));}
+        labels.add("返回");
+        scene.addToFront(new WndOptions("蜕变：偏好类型","确认类型后按原版权重抽取已适配的天赋，即开始正式阅读。",labels){
+            @Override protected void onSelect(int i){if(i<types.size()&&live("inventory",source)!=null)
+                submit(Kind.READ_TARGET_SCROLL,source,com.shatteredpixel.shatteredpixeldungeon.actors.CoopMetamorph.encode(row.getInt("tier"),row.getInt("id"),types.get(i)));
+                else if(i==types.size())metamorphSource(source,0);}
         });
     }
     private void confirmToolkit(int id,int levels){

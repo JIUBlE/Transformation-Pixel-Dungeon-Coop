@@ -160,6 +160,9 @@ final class CoopItemAccess {
             return item.quantity()==1&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()&&!Challenges.isItemBlocked(item)
                     &&com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass.coopSandTarget(owner)!=null;
         if(!ordinary(item))return false;
+        // No second persistent recharge actor of the same native unique artifact on one hero.
+        if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box.class
+                &&owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box.class)!=null)return false;
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot.class)return true;
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon)return true;
         // Forced auto-equipping invokes the legacy selector/equipment path.

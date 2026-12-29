@@ -465,7 +465,7 @@ public final class CoopNativeNetworkSmoke {
                 check(seed(own).getInt("quantity")==1&&seed(peer).getInt("quantity")==1
                         &&buff(player(own.f(),slot),"Bless")&&!buff(player(peer.f(),1-slot),"Bless")
                         &&player(own.f(),slot).getFloat("nextTime")==nextTime,"native instant activation and private inventories both clients");
-                check(own.f().getInt("protocol")==54&&peer.f().getInt("protocol")==54,"new protocol accepted");
+                check(own.f().getInt("protocol")==CoopNativeProtocol.VERSION&&peer.f().getInt("protocol")==CoopNativeProtocol.VERSION,"new protocol accepted");
                 System.out.println("PASS two TCP seats native personal seed body activation and class denial seat="+slot);
             }finally{
                 server.close();authority.join(10000);
@@ -637,6 +637,77 @@ public final class CoopNativeNetworkSmoke {
                         &&a.getInt("summonOwnerSlot")==-1&&a.getBoolean("hostile")&&Math.abs(own.f().getFloat("armorCharge")-(charge-cost))<.002f,
                         "both TCP seats observe same hostile transformed native actor and private charge");
                 System.out.println("PASS two TCP seats native Ratmogrify target/charge seat="+slot);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority error",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
+    /** New native boss-talent followers, both real TCP views and reconnect. */
+    public static final class RatFollowersNetworkSmoke {
+        private static Map<Integer,JsonValue> followers(Remote r,int slot){
+            Map<Integer,JsonValue> result=new HashMap<>();
+            int rats=0;
+            for(JsonValue entity:r.f().get("entities")){
+                String type=entity.getString("type");
+                if(!type.equals("ReinforcementRat")&&!type.equals("MonkFollower")&&!type.equals("WarlockFollower"))continue;
+                check(entity.getInt("summonOwnerSlot")==slot&&!entity.getBoolean("hostile")&&entity.getInt("hp")>0,
+                        "allied native follower owner projected");
+                if(type.equals("ReinforcementRat"))rats++;
+                check(result.put(entity.getInt("id"),entity)==null,"no duplicate wire actor");
+            }
+            if(result.size()==4)check(rats==2,"two native reinforcement rats and two native talent followers");
+            return result;
+        }
+        private static void same(Map<Integer,JsonValue> a,Map<Integer,JsonValue> b){
+            check(a.size()==4&&a.keySet().equals(b.keySet()),"same four native summons on both seats");
+            for(int id:a.keySet())check(a.get(id).getString("type").equals(b.get(id).getString("type"))
+                    &&a.get(id).getInt("hp")==b.get(id).getInt("hp"),"same physical follower type and HP");
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-rat-follower-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopRuntimeMobSmoke.RatFollowersSmoke.fixture(run,slot);
+                        server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"rat-follower-authority");authority.start();
+            try(Remote x=new Remote(server.port(),0,t0);Remote y=new Remote(server.port(),1,t1)){
+                Remote own=slot==0?x:y,peer=slot==0?y:x;
+                FreemanStarterNetworkSmoke.due(x,y,1-slot);
+                check(own.f().getBoolean("armorActionAllowed")&&own.f().getBoolean("armorTargeting")&&!peer.f().getBoolean("armorActionAllowed"),"actual owner-only ability");
+                long denied=peer.client.submit(Kind.TARGET_ARMOR_ABILITY,player(peer.f(),1-slot).getInt("cell"),0);
+                await(()->peer.rejected(denied),x,y);
+                check(followers(own,slot).isEmpty()&&followers(peer,slot).isEmpty(),"unauthorized attempt spawns no actors");
+                FreemanStarterNetworkSmoke.due(x,y,slot);
+                int actor=player(own.f(),slot).getInt("id"),cell=player(own.f(),slot).getInt("cell");
+                long rev=own.f().getLong("revision");
+                float charge=own.f().getFloat("armorCharge"),cost=own.f().getFloat("armorChargeUse");
+                long seq=own.client.submit(Kind.TARGET_ARMOR_ABILITY,cell,0);
+                await(()->own.event(actor,"TARGET_ARMOR_ABILITY",rev)!=null&&peer.event(actor,"TARGET_ARMOR_ABILITY",rev)!=null&&stable(x,y),x,y);
+                JsonValue a=own.event(actor,"TARGET_ARMOR_ABILITY",rev),b=peer.event(actor,"TARGET_ARMOR_ABILITY",rev);
+                check(a.getLong("actionId")==b.getLong("actionId")&&a.getLong("inputSequence")==seq&&b.getLong("inputSequence")==-1,
+                        "same authoritative cast, owner-only sequence");
+                Map<Integer,JsonValue> ownEntities=followers(own,slot),peerEntities=followers(peer,slot);
+                same(ownEntities,peerEntities);
+                // The native charge buff can act before the next stable decision.
+                // Check the actual cast frame, not the later recharged snapshot.
+                JsonValue cast=null;
+                for(JsonValue packet:own.packets)if("frame".equals(packet.getString("type"))
+                        &&packet.getLong("revision")>rev&&packet.get("event").getLong("actionId")==a.getLong("actionId")){
+                    cast=packet;break;
+                }
+                check(cast!=null&&Math.abs(cast.getFloat("armorCharge")-(charge-cost))<.002f,"one original native charge cost");
+                float remaining=own.f().getFloat("armorCharge");
+                own.close();await(()->peer.f().getBoolean("paused"),peer);
+                try(Remote back=new Remote(server.port(),slot,slot==0?t0:t1)){
+                    await(()->stable(peer,back),peer,back);
+                    same(ownEntities,followers(back,slot));same(ownEntities,followers(peer,slot));
+                    check(Math.abs(back.f().getFloat("armorCharge")-remaining)<.002f,"no duplicate cast or charge following reconnect");
+                }
+                System.out.println("PASS real TCP native reinforcement/follower identities, ownership, one cast and reconnect seat="+slot);
             }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority error",failure.get());check(!authority.isAlive(),"authority stopped");}
         }
     }

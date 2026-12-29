@@ -115,12 +115,12 @@ public class Shuriken_Box extends Artifact {
     @Override
     public boolean doUnequip(Hero hero, boolean collect, boolean single) {
         if (super.doUnequip(hero, collect, single)){
-            if (CoopParty.active()!=null || !collect || !hero.hasTalent(Talent.LIGHT_BOX)){
+            if (!collect || !hero.hasTalent(Talent.LIGHT_BOX)){
                 if (activeBuff != null){
                     activeBuff.detach();
                     activeBuff = null;
                 }
-            } else {
+            } else if(CoopParty.active()==null || hero.belongings.backpack.contains(this)) {
                 activate(hero);
             }
 
@@ -130,11 +130,16 @@ public class Shuriken_Box extends Artifact {
     }
     @Override
     public boolean collect( Bag container ) {
+        if(CoopParty.active()!=null&&container.owner instanceof Hero){
+            Shuriken_Box owned=((Hero)container.owner).belongings.getItem(Shuriken_Box.class);
+            if(owned!=null&&owned!=this)return false;
+        }
         if (super.collect(container)){
-            if (CoopParty.active()==null && container.owner instanceof Hero
-                    && passiveBuff == null
-                    && ((Hero) container.owner).hasTalent(Talent.LIGHT_BOX)){
-                activate((Hero) container.owner);
+            if (container.owner instanceof Hero && passiveBuff == null
+                    && ((Hero)container.owner).hasTalent(Talent.LIGHT_BOX)){
+                Hero owner=(Hero)container.owner;
+                if(CoopParty.active()==null || owner.belongings.backpack.contains(this))
+                    activate(owner);
             }
             return true;
         } else{
@@ -193,8 +198,17 @@ public class Shuriken_Box extends Artifact {
         }
     };
 
-    /** Audited equipped box action. Backpack Light Box and chained/special
-     * projectiles require their own persistence/authority adapters. */
+    /** Synchronize the real backpack recharge actor when a talent is acquired or replaced. */
+    public void coopSyncLightBox(Hero owner){
+        if(CoopParty.active()==null||owner==null||isEquipped(owner))return;
+        if(owner.hasTalent(Talent.LIGHT_BOX)&&owner.belongings.backpack.contains(this)
+                &&(!owner.belongings.lostInventory()||keptThroughLostInventory()))activate(owner);
+        else if(passiveBuff!=null&&passiveBuff.target==owner){
+            passiveBuff.detach();passiveBuff=null;
+        }
+    }
+
+    /** Original equipped or Light Box backpack action; chained projectiles remain gated. */
     public int coopCharge(){return charge;}
     public int coopSoftCap(){return 5+2*level();}
     public boolean coopThrowAllowed(Hero owner){
@@ -202,7 +216,8 @@ public class Shuriken_Box extends Artifact {
         return p!=null&&owner!=null&&p.contains(owner)&&!p.incapacitated(owner)&&owner.isAlive()
                 &&!WarCommander.protects(owner)&&p.ownerOf(this)==owner
                 &&owner.belongings.contains(this)&&!owner.belongings.lostInventory()
-                &&isEquipped(owner)&&passiveBuff!=null&&passiveBuff.target==owner
+                &&(isEquipped(owner)||owner.hasTalent(Talent.LIGHT_BOX)&&owner.belongings.backpack.contains(this))
+                &&passiveBuff!=null&&passiveBuff.target==owner
                 &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()&&isIdentified()
                 &&!cursed&&charge>0&&owner.buff(MagicImmune.class)==null
                 &&owner.pointsInTalent(Talent.QIANFA_THROWING)==0
@@ -389,6 +404,7 @@ public class Shuriken_Box extends Artifact {
 
     @Override
     public void activate(Char ch){
+        if(CoopParty.active()!=null && passiveBuff!=null && passiveBuff.target==ch)return;
         if(coopRechargeState!=null){
             if(passiveBuff!=null)throw new IllegalStateException("Duplicate native recharge actor");
             passiveBuff=passiveBuff();
@@ -476,6 +492,11 @@ public class Shuriken_Box extends Artifact {
         @Override
         public boolean act() {
             Hero owner=CoopParty.active()==null?hero:target instanceof Hero?(Hero)target:null;
+            if(CoopParty.active()!=null && (owner==null || !owner.belongings.contains(Shuriken_Box.this)
+                    || !isEquipped(owner)&&!owner.hasTalent(Talent.LIGHT_BOX))){
+                if(passiveBuff==this)passiveBuff=null;
+                detach();return true;
+            }
             int chargeTarget = 5+(level()*2);
             if (charge < chargeTarget
                     && !cursed
@@ -507,7 +528,8 @@ public class Shuriken_Box extends Artifact {
 
         public void gainExp( float levelPortion ) {
             Hero owner=CoopParty.active()==null?hero:target instanceof Hero?(Hero)target:null;
-            if (owner==null || cursed || target.buff(MagicImmune.class) != null || levelPortion == 0) return;
+            if (owner==null || cursed || target.buff(MagicImmune.class) != null || levelPortion == 0
+                    || CoopParty.active()!=null&&(!owner.belongings.contains(Shuriken_Box.this)||!isEquipped(owner)&&!owner.hasTalent(Talent.LIGHT_BOX))) return;
 
             exp += Math.round(levelPortion*100);
 

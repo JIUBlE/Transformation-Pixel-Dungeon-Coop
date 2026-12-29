@@ -92,6 +92,13 @@ tasks.named('runCoopRogueNetworkSmoke') {
                 args slot
                 systemProperty 'file.encoding','UTF-8'
             }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$CoopShurikenBoxNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot,'pack'
+                systemProperty 'file.encoding','UTF-8'
+            }
         }
     }
 }
@@ -545,6 +552,18 @@ tasks.register('runCoopHuntressSmoke') {
                     }
                 }
             } finally {delete boxRoom}
+            def lightBoxRoom=java.nio.file.Files.createTempDirectory('tpd-light-box-').toFile()
+            try {
+                ['write','read'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke$CoopLightBoxSmoke'
+                        workingDir = rootProject.projectDir
+                        args slot,phase,lightBoxRoom.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            } finally {delete lightBoxRoom}
         }
     }
 }
@@ -792,6 +811,19 @@ tasks.register('runCoopCoreSmoke') {
                 args slot
                 systemProperty 'file.encoding','UTF-8'
             }
+            run('CoopRuntimeMobSmoke$RatFollowersSmoke',[slot,'retransform'])
+            def followerRoom=java.nio.file.Files.createTempDirectory('tpd-coop-follower-').toFile()
+            try {
+                run('CoopRuntimeMobSmoke$RatFollowersSmoke',[slot,'write',followerRoom.absolutePath])
+                run('CoopRuntimeMobSmoke$RatFollowersSmoke',[slot,'read',followerRoom.absolutePath])
+            } finally { delete followerRoom }
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$RatFollowersNetworkSmoke'
+                workingDir=rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding','UTF-8'
+            }
             def armbandDir=java.nio.file.Files.createTempDirectory('tpd-coop-armband-').toFile()
             try {
                 run('CoopArmbandSmoke',[slot,'write',armbandDir.absolutePath])
@@ -940,6 +972,14 @@ tasks.register('runCoopCoreSmoke') {
             }
             ['cancel','down'].each { run('CoopUnknownScrollSmoke',[slot,'Upgrade',it]) }
             ['AntiMagic','MysticalEnergy','Foresight','Challenge','PsionicLethal'].each { run('CoopExoticScrollSmoke',[slot,it]) }
+            ['select','cancel','preserve'].each { run('CoopExoticScrollSmoke',[slot,'Metamorph-'+it]) }
+            def morphDir=new File(buildDir,"coop-metamorph-${slot}")
+            morphDir.deleteDir()
+            morphDir.mkdirs()
+            try {
+                def room=new File(morphDir,'room').absolutePath
+                ['write','read','final'].each { run('CoopExoticScrollSmoke',[slot,'Metamorph-'+it,room]) }
+            } finally { morphDir.deleteDir() }
             ['base','talent','random','empty'].each { run('CoopDivinationSmoke',[slot,it]) }
             ['normal','lost','stairs'].each { run('CoopPrismaticSmoke',[slot,it]) }
             ['normal','down','minion'].each { run('CoopSoulMarkSmoke',[slot,it]) }
@@ -1112,6 +1152,13 @@ tasks.register('runCoopClericSmoke') {
                 ['write','read'].each { phase -> friarRun(friarActor,[slot,phase,friarRoom.absolutePath]) }
             } finally { delete friarRoom }
             friarRun('com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopClericNetworkSmoke$FriarSpray',[slot])
+            def alchemistActor = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke$AlchemistCone'
+            friarRun(alchemistActor,[slot,'conservation','_'])
+            def alchemyRoom = java.nio.file.Files.createTempDirectory('tpd-coop-alchemist-').toFile()
+            try {
+                ['write','read'].each { phase -> friarRun(alchemistActor,[slot,phase,alchemyRoom.absolutePath]) }
+            } finally { delete alchemyRoom }
+            friarRun('com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopClericNetworkSmoke$AlchemistCone',[slot])
         }
         def room = java.nio.file.Files.createTempDirectory('tpd-cleric-persistence-').toFile()
         try {
@@ -1646,7 +1693,7 @@ tasks.register('runCoopUnknownScrollNetworkSmoke') {
     dependsOn testClasses
     doLast {
         ['0','1'].each { slot ->
-            ['selector','divination','prismatic','soulmark','potionthrow','durableburst','talent','mastery','seal','splash-self','splash-mate'].each { mode -> javaexec {
+            ['selector','divination','prismatic','soulmark','potionthrow','durableburst','talent','mastery','seal','splash-self','splash-mate','metamorph'].each { mode -> javaexec {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopUnknownScrollNetworkSmoke'
                 workingDir = rootProject.projectDir

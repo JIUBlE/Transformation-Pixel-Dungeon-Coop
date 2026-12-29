@@ -38,7 +38,10 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFire
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 
-public class Freezing extends Blob {
+public class Freezing extends OwnedFlame {
+    public static Freezing seedFromCast(int cell,int amount,Char caster){
+        return seedOwned(cell,amount,Freezing.class,caster);
+    }
 
 	/** Releases one frost potion's worth of cold around a cell on the active level. */
 	public static void seedBurst(Level level, int center) {
@@ -67,6 +70,7 @@ public class Freezing extends Blob {
 		for (int i = area.left-1; i <= area.right; i++) {
 			for (int j = area.top-1; j <= area.bottom; j++) {
 				cell = i + j*Dungeon.level.width();
+				if (CoopParty.active()!=null&&!Dungeon.level.insideMap(cell))continue;
 				if (cur[cell] > 0) {
 					boolean hasFire = fire != null && fire.volume > 0 && fire.cur[cell] > 0;
 					boolean hasCursedFlame = cursedFlame != null && cursedFlame.volume > 0
@@ -76,13 +80,15 @@ public class Freezing extends Blob {
 						if (hasFire) fire.clear(cell);
 						if (hasCursedFlame) cursedFlame.clear(cell);
 						off[cell] = cur[cell] = 0;
+                        if(casters!=null)casters[cell]=0;
 						continue;
 					}
 					
-					Freezing.freeze(cell);
+					Freezing.freeze(cell,owner(casterAt(cell)));
 					
 					off[cell] = cur[cell] - 1;
 					volume += off[cell];
+                        if(off[cell]<=0&&casters!=null)casters[cell]=0;
 				} else {
 					off[cell] = 0;
 				}

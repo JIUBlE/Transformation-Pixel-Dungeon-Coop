@@ -78,22 +78,36 @@ public final class CoopParty implements AutoCloseable {
     private final CoopActorInputs inputs;
     private final com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll[] pendingReads=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll[2];
     private final int[] pendingReadTokens=new int[2];
+    private final CoopMetamorph.Selection[] pendingMetamorphs=new CoopMetamorph.Selection[2];
     private int nextPendingReadToken=1;
 
     com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll pendingRead(Hero h){
         int slot=slotOf(h);return slot<0?null:pendingReads[slot];
     }
     int pendingReadToken(Hero h){int slot=slotOf(h);return slot<0?0:pendingReadTokens[slot];}
+    CoopMetamorph.Selection pendingMetamorph(Hero h){int slot=slotOf(h);return slot<0?null:pendingMetamorphs[slot];}
+    void setPendingMetamorph(Hero h,CoopMetamorph.Selection selection){
+        int slot=slotOf(h);
+        if(slot<0||pendingMetamorphs[slot]!=null||!(pendingReads[slot] instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis)||!selection.valid(h))throw new IllegalStateException("Invalid metamorph selection");
+        pendingMetamorphs[slot]=selection;
+    }
     void beginPendingRead(Hero h,com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll unit){
         int slot=slotOf(h);
         if(slot<0||active()!=this||!Actor.isCurrentActor(h)||incapacitated(h)||pendingReads[slot]!=null
-                ||unit==null||unit.quantity()!=1||!unit.knownTargetScrollForCoop()||h.belongings.contains(unit)
+                ||unit==null||unit.quantity()!=1||(!unit.knownTargetScrollForCoop()&&unit.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis.class)||h.belongings.contains(unit)
                 ||nextPendingReadToken<=0||nextPendingReadToken==Integer.MAX_VALUE)
             throw new IllegalStateException("Invalid committed scroll selection");
         pendingReads[slot]=unit;pendingReadTokens[slot]=nextPendingReadToken++;
         inputs.setPendingRead(slot,true);
     }
     void clearPendingRead(int slot){
+        if(pendingMetamorphs[slot]!=null&&pendingMetamorphs[slot].preserve){
+            // MORE_CHANCE preserves exactly the reserved physical unit, even
+            // when the owner's selector is interrupted by incapacitation.
+            Hero h=heroes()[slot];Item unit=pendingReads[slot];
+            if(!unit.collect(h.belongings.backpack))floor.drop(unit,h.pos);
+        }
+        pendingMetamorphs[slot]=null;
         pendingReads[slot]=null;pendingReadTokens[slot]=0;inputs.setPendingRead(slot,false);
     }
     /** Last personal, read-only discovery receipt. Type knowledge itself is
@@ -507,6 +521,10 @@ public final class CoopParty implements AutoCloseable {
             if(life[i]!=Life.ACTIVE||pendingReadTokens[i]<=0||heroes()[i].belongings.contains(pendingReads[i]))
                 throw new IllegalStateException("Invalid pending scroll checkpoint");
             b.put("pending_read_"+i,pendingReads[i]);b.put("pending_read_token_"+i,pendingReadTokens[i]);
+            if(pendingMetamorphs[i]!=null){
+                if(!pendingMetamorphs[i].valid(heroes()[i]))throw new IllegalStateException("Invalid pending talent selection");
+                b.put("pending_metamorph_"+i,pendingMetamorphs[i].bundle());
+            }
         }
         for(int i=0;i<2;i++)if(divination[i].serial>0){
             Bundle report=new Bundle();report.put("serial",divination[i].serial);
@@ -555,16 +573,21 @@ public final class CoopParty implements AutoCloseable {
         try{
             p.nextPendingReadToken=b.contains("next_pending_read")?b.getInt("next_pending_read"):1;
             if(p.nextPendingReadToken<=0)throw new IllegalArgumentException("Invalid read sequence");
-            for(int i=0;i<2;i++)if(b.contains("pending_read_"+i)){
+            for(int i=0;i<2;i++){
+                if(b.contains("pending_metamorph_"+i)&&!b.contains("pending_read_"+i))throw new IllegalArgumentException("Unowned saved metamorph selection");
+                if(!b.contains("pending_read_"+i))continue;
                 com.watabou.utils.Bundlable item=b.get("pending_read_"+i);
                 int token=b.getInt("pending_read_token_"+i);
                 if(!(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll)||p.life[i]!=Life.ACTIVE
                         ||token<=0||token>=p.nextPendingReadToken||token==p.pendingReadTokens[1-i])
                     throw new IllegalArgumentException("Invalid saved pending scroll");
                 com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll unit=(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll)item;
-                if(unit.quantity()!=1||!unit.knownTargetScrollForCoop()||p.heroes()[i].belongings.contains(unit)
+                boolean metamorph=unit.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis.class;
+                if(unit.quantity()!=1||(!unit.knownTargetScrollForCoop()&&!metamorph)||p.heroes()[i].belongings.contains(unit)
+                        ||metamorph!=b.contains("pending_metamorph_"+i)
                         ||unit.whaleOwner()!=0||unit.isExtractionRaidLoot())throw new IllegalArgumentException("Invalid detached scroll");
                 p.pendingReads[i]=unit;p.pendingReadTokens[i]=token;p.inputs.setPendingRead(i,true);
+                if(metamorph)p.pendingMetamorphs[i]=CoopMetamorph.Selection.load(b.getBundle("pending_metamorph_"+i),p.heroes()[i]);
             }
             for(int i=0;i<2;i++)if(b.contains("divination_"+i)){
                 Bundle report=b.getBundle("divination_"+i);
@@ -1245,7 +1268,7 @@ public final class CoopParty implements AutoCloseable {
     public static boolean portedTalent(Talent talent){
         if(freemanPotential(talent))return true;
         switch(talent){
-            case ROYAL_MEAL: case MORE_RING:
+            case ROYAL_MEAL: case MORE_RING: case LIGHT_BOX:
             case SLIME_GREENHOUSE: case LIQUID_ARMOR: case ENERGY_ABSORPTION:
             case HEARTY_MEAL: case VETERANS_INTUITION: case IRON_STOMACH: case LIQUID_WILLPOWER:
             case IRON_WILL: case RUNIC_TRANSFERENCE:

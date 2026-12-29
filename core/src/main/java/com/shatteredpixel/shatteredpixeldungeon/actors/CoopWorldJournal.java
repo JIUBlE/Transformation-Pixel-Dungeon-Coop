@@ -418,12 +418,13 @@ public final class CoopWorldJournal {
     }
 
     public static final class TalentView {
-        public final int id,tier,rank,max;
+        public final int id,tier,rank,max,metamorphTypeMask;
         public final boolean ported,upgradeAllowed;
         private TalentView(CoopParty party,Hero owner,Talent talent,int tier,int rank){
             id=talent.ordinal()+1;this.tier=tier;this.rank=rank;max=talent.maxPoints();
             ported=CoopParty.portedTalent(talent);
             upgradeAllowed=party.canUpgradeCoopTalent(owner,id,rank);
+            metamorphTypeMask=CoopMetamorph.typeMask(owner,tier,talent);
         }
     }
 
@@ -438,6 +439,9 @@ public final class CoopWorldJournal {
         public int[] divinationImages(){return divinationImages.clone();}
         public final int pendingScrollToken;
         public final String pendingScrollType,pendingScrollName;
+        public final int metamorphOld,metamorphTier,metamorphRank;
+        private final int[] metamorphChoices;
+        public int[] metamorphChoices(){return metamorphChoices.clone();}
         public final int selfStrength,selfExp,selfMaxExp;
         public final List<Integer> selfBuffIcons;
         public final List<com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.Row> selfBuffDetails;
@@ -531,6 +535,9 @@ public final class CoopWorldJournal {
             pendingScrollToken=party.pendingReadToken(owner);
             pendingScrollType=pendingRead==null?null:pendingRead.getClass().getSimpleName();
             pendingScrollName=pendingRead==null?null:pendingRead.name();
+            CoopMetamorph.Selection morph=party.pendingMetamorph(owner);
+            metamorphOld=morph==null?0:morph.old;metamorphTier=morph==null?0:morph.tier;metamorphRank=morph==null?0:morph.rank;
+            metamorphChoices=morph==null?new int[0]:morph.choices.clone();
             selfStrength=owner.STR();selfExp=owner.exp;selfMaxExp=owner.maxExp();
             // Snapshot only the authenticated owner's actual visible Buffs.
             com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails detail=
