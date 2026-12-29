@@ -412,6 +412,52 @@ public final class CoopSewerHazardsSmoke {
         for(int i=0;i<2;i++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(i),true,r.party.inputs().lastSequence(i))),i);
         System.out.println("PASS native piranha family personal talent, surprise, actual caster and headless teleport slot "+slot);
     }
+    /** Actual generated D3 puzzle; fixture travel/placement, native fire,
+     * projectile, damage and clearing. No modification to fire damage. */
+    private static void eternalFire(CoopGeneratedRun r,int slot){
+        for(int d=1;d<3;d++){CoopTransitionSmoke.clearThreats(r);descend(r);}
+        CoopTransitionSmoke.clearThreats(r);
+        Level l=r.floor;
+        Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+        com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire flame=
+                (com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire)
+                        l.blobs.get(com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire.class);
+        final int WALL=CoopNativeProtocol.ETERNAL_FIRE_WALL,HEAT=CoopNativeProtocol.ETERNAL_FIRE_HEAT;
+        check(Dungeon.depth==3&&flame!=null&&flame.volume>0,"actual generated permanent fire");
+        int wall=-1,heat=-1,safe=-1;
+        // Find a straight, visible and traversable retreat adjacent to native wall.
+        for(int p=0;p<l.length()&&wall<0;p++)if(flame.flameAt(p)){
+            for(int delta:new int[]{-1,1,-l.width(),l.width()}){
+                int q=p+delta,t=q+delta;
+                if(!l.insideMap(q)||!l.insideMap(t)||!l.passable[q]||!l.passable[t]
+                        ||l.water[q]||l.water[t]||l.traps.get(q)!=null||l.traps.get(t)!=null
+                        ||l.distance(p,q)!=1||l.distance(q,t)!=1||flame.heatsCell(l,t)
+                        ||Actor.findChar(q)!=null||Actor.findChar(t)!=null)continue;
+                wall=p;heat=q;safe=t;break;
+            }
+        }
+        check(wall>=0&&!l.passable[wall]&&flame.heatsCell(l,heat),"real impassable wall and cardinal heat");
+        moveFixture(r,a,heat);
+        check(mask(r,slot,wall,WALL)&&mask(r,slot,heat,HEAT)&&!mask(r,slot,safe,HEAT),"per-seat source and heat projection");
+        check(!b.fieldOfView[wall]&&!mask(r,1-slot,wall,WALL),"no offscreen wall disclosure");
+        a.HT=a.HP=150; int hp=a.HP;
+        for(int i=0;i<200&&(a.buff(Burning.class)==null||a.HP==hp);i++)tick(r);
+        check(a.buff(Burning.class)!=null&&a.HP<hp,"native adjacent flame actually ignites and damages owner");
+        CoopDartSearchSmoke.send(r,a,Kind.CELL,safe);
+        check(a.pos==safe,"actual retreat outside heat footprint");
+        com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost frost=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost();
+        com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfToxicGas toxic=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfToxicGas();
+        check(frost.collect(a.belongings.backpack)&&toxic.collect(a.belongings.backpack),"owned original potion fixtures");
+        check(frost.canThrowForCoop(a,wall)&&toxic.canThrowForCoop(a,wall),"same target eligibility for regular potion identities");
+        int count=CoopItemTransferSmoke.count(a,frost.getClass());
+        CoopEquipmentSmoke.act(r,a,Kind.THROW_POTION,CoopItemTransferSmoke.handle(r,a,frost),wall,true);
+        check(CoopItemTransferSmoke.count(a,frost.getClass())==count-1,"real frost potion consumed");
+        for(int i=0;i<300&&flame.volume>0;i++)tick(r);
+        check(flame.volume==0&&l.passable[wall],"native frost clears wall and opens path");
+        check(!mask(r,slot,wall,WALL)&&!mask(r,slot,heat,HEAT),"cleared projection");
+        for(int i=0;i<2;i++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(i),true,r.party.inputs().lastSequence(i))),i);
+        System.out.println("PASS generated D3 permanent flame damage, retreat, actual Frost, visibility and clearance slot "+slot+" wall="+wall+" heat="+heat+" safe="+safe);
+    }
     public static void main(String[] args)throws Exception{
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-coop-sewer-hazard-"),"0.3.2fix1",1006);
         if(args[0].equals("sentry-read")){
@@ -438,6 +484,7 @@ public final class CoopSewerHazardsSmoke {
             }return;
         }
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+            if(args[0].equals("eternal")){eternalFire(r,Integer.parseInt(args[1]));return;}
             if(args[0].equals("fish")){fishOwnership(r,Integer.parseInt(args[1]));return;}
             if(args[0].equals("sentry-both")){sentryBoth(r);return;}
             if(args[0].equals("sentry-down")){sentryDowned(r,Integer.parseInt(args[1]));return;}

@@ -407,7 +407,7 @@ public final class CoopNativeScene extends PixelScene {
         // they are purely cosmetic and never run a second blob simulation.
         JsonValue hazardData=shown.get("hazards");
         if(hazardData!=null){
-            int[] colors={0xFFAC7DD5,0xFFFF905B,0xFF77AF5C,0xFFE0BD5C,0xFF8BD6F2,0xFFDBD1BA,0xFF61E94B,0xFFD9F29A,0xFFFF5738,0xFF68D8FF,0xFFFFD36B,0xFF3ADFFF,0xFFFF3A3A,0xFFE2F4FF,0xFFFF2222,0xFF99FF33,0xFFBA98FF,0xFFFF3030,0xFFD648FF,0xFFFF9860,0xFFF9ED80,0xFFBD9DDB,0xFF44E96F,0xFFFF5353,0xFFC698FF,0xFFFF4355};
+            int[] colors={0xFFAC7DD5,0xFFFF905B,0xFF77AF5C,0xFFE0BD5C,0xFF8BD6F2,0xFFDBD1BA,0xFF61E94B,0xFFD9F29A,0xFFFF5738,0xFF68D8FF,0xFFFFD36B,0xFF3ADFFF,0xFFFF3A3A,0xFFE2F4FF,0xFFFF2222,0xFF99FF33,0xFFBA98FF,0xFFFF3030,0xFFD648FF,0xFFFF9860,0xFFF9ED80,0xFFBD9DDB,0xFF44E96F,0xFFFF5353,0xFFC698FF,0xFFFF4355,0xFFFFA33D,0xFFCD6246};
             for(int i=0;i+1<hazardData.size;i+=2){
                 int at=hazardData.getInt(i),mask=hazardData.getInt(i+1);
                 if(!visible(at,w,seen))continue;
@@ -605,7 +605,7 @@ public final class CoopNativeScene extends PixelScene {
         beginZap(handle,"ENEMY");aimedKind=Kind.WEAPON_ABILITY;notice="选择视野内敌人施展武器技，取消键退出";
     }
     public void beginPotion(int handle){
-        beginZap(handle,"GROUND");aimedKind=Kind.THROW_POTION;notice="选择敌人或空地；已辨识无害药水可灭火、洗去淤泥";
+        beginZap(handle,"GROUND");aimedKind=Kind.THROW_POTION;notice="选择敌人、空地或可见火墙；已辨识无害药水可灭火、洗去淤泥";
     }
     public void beginMissile(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_MISSILE;notice="点击可见敌人或空地投掷，取消键退出";

@@ -11,6 +11,8 @@ import com.watabou.utils.Bundle;
 /** Authority-owned combat contribution. No client-supplied counters and no wall-clock DPS.
  * Floors are keyed by the actual retained Level object, so returning to a floor retains its totals. */
 public final class CoopCombatStats {
+    // Opt-in generated-world diagnostics. Never carried on the game protocol.
+    private static final boolean TRACE_DAMAGE=Boolean.getBoolean("tpd.coop.traceDamage");
     public static final class Totals {
         public final long dealt, taken, shieldAbsorbed, otherLoss;
         public Totals(long dealt, long taken, long shieldAbsorbed, long otherLoss) {
@@ -127,6 +129,11 @@ public final class CoopCombatStats {
         if(CoopParty.active()!=party || level!=Dungeon.level || hpLost<0 || absorbed<0
                 || (hpLost==0 && absorbed==0))return;
         int to=party.slotOf(target);
+        if(TRACE_DAMAGE&&to>=0){
+            String cause=source==null?"null":source instanceof Enum?((Enum<?>)source).name():source.getClass().getSimpleName();
+            System.out.println("COOP_DAMAGE depth="+Dungeon.depth+" time="+Actor.absoluteTime()+" seat="+to
+                    +" cell="+target.pos+" source="+cause+" hpLost="+hpLost+" shield="+absorbed+" hp="+target.HP);
+        }
         if(to<0&&target instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob
                 &&splitTarget==target&&splitSource==source&&splitWeights!=null){
             long effective=(long)hpLost+absorbed;

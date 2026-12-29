@@ -63,7 +63,7 @@ def main():
                 log=root/(name+".log")
                 handle=log.open("wb");handles.append(handle);logs.append(log)
                 return subprocess.Popen(command,cwd=cwd,env=child_env,stdout=handle,stderr=subprocess.STDOUT)
-            authority=launch([java,"-cp","lib/*","com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer",
+            authority=launch([java]+(["-Dtpd.coop.traceDamage=true"] if args.journey else [])+["-cp","lib/*","com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer",
                 "assets","room","0","123456789","WARRIOR","MAGE"],runtime,
                 dict(env,TPD_NATIVE_SLOT0_TOKEN=tokens[0],TPD_NATIVE_SLOT1_TOKEN=tokens[1]),"authority")
             deadline=time.monotonic()+45

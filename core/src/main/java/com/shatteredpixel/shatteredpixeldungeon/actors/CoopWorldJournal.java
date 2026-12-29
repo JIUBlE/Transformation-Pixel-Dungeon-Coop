@@ -15,6 +15,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfCha
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.ETERNAL_FIRE_WALL;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.ETERNAL_FIRE_HEAT;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 
@@ -470,6 +473,14 @@ public final class CoopWorldJournal {
     static int[] visibleHazards(Level level,boolean[] fov) {
         int[] masks=new int[level.length()];
         for(Blob blob:level.blobs.values()){
+            if(blob instanceof EternalFire){
+                EternalFire fire=(EternalFire)blob;
+                if(fire.volume>0)for(int cell=0;cell<masks.length;cell++)if(fov[cell]){
+                    if(fire.flameAt(cell))masks[cell]|=ETERNAL_FIRE_WALL;
+                    else if(!level.solid[cell]&&!level.pit[cell]&&fire.heatsCell(level,cell))masks[cell]|=ETERNAL_FIRE_HEAT;
+                }
+                continue;
+            }
             int bit=blob instanceof CorrosiveGas?1:blob instanceof Fire?2:blob instanceof ToxicGas?4:
                     blob instanceof ParalyticGas?8:blob instanceof Freezing?16:blob instanceof Web?32:
                     blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame?64:

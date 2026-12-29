@@ -8,6 +8,8 @@ import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.ETERNAL_FIRE_WALL;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.ETERNAL_FIRE_HEAT;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeItems;
@@ -206,7 +208,12 @@ public final class CoopGraphicalJourneySmoke {
         // the currently announced boss mask on the way to a known safe cell;
         // prefer the shortest escape even if it initially approaches the boss.
         int escapeBoss(JsonValue frame,Set<Long> rejected,int boss){
-            final int bossMask=4194304|8388608;
+            return escapeHazard(frame,rejected,boss,4194304|8388608);
+        }
+        int escapeEternalHeat(JsonValue frame,Set<Long> rejected){
+            return escapeHazard(frame,rejected,-1,ETERNAL_FIRE_HEAT);
+        }
+        private int escapeHazard(JsonValue frame,Set<Long> rejected,int boss,int allowedMask){
             int[] steps=new int[terrain.length],next=new int[terrain.length];
             Arrays.fill(steps,-1);Arrays.fill(next,-1);
             ArrayDeque<Integer> open=new ArrayDeque<>();open.add(src);steps[src]=0;
@@ -224,7 +231,7 @@ public final class CoopGraphicalJourneySmoke {
                     int nx=c%w+x,ny=c/w+y;
                     if(nx<=0||nx>=w-1||ny<=0||ny>=h-1)continue;
                     int d=ny*w+nx;
-                    if(steps[d]>=0||occupied[d]||aquaticRisk[d]||(hazardMask[d]&~bossMask)!=0
+                    if(steps[d]>=0||occupied[d]||aquaticRisk[d]||(hazardMask[d]&~allowedMask)!=0
                             ||!passable(terrain[d])||stair(terrain[d])||terrain[d]==Terrain.TRAP
                             ||blockedByHeap(frame,d)||rejected.contains(edge(c,d)))continue;
                     steps[d]=steps[c]+1;next[d]=c==src?d:next[c];open.add(d);
@@ -380,6 +387,16 @@ public final class CoopGraphicalJourneySmoke {
         Routes leap=new Routes(corridorFrame,0,Collections.emptySet(),false);
         check(leap.escapeBoss(corridorFrame,Collections.emptySet(),foe)==6*w+5,"escape committed splash through warned tile, never fire");
         System.out.println("PASS disclosed two-step boss warning escape");
+        corridorFrame.get("hazards").get(1).set((long)ETERNAL_FIRE_HEAT,null);
+        corridorFrame.get("hazards").get(5).set((long)ETERNAL_FIRE_WALL,null);
+        Routes fireWall=new Routes(corridorFrame,0,Collections.emptySet(),false);
+        check(fireWall.distance[6*w+5]<0&&fireWall.escapeEternalHeat(corridorFrame,Collections.emptySet())<0,
+                "never cross impassable eternal flame or unrelated fire");
+        corridorFrame.get("hazards").get(5).set((long)ETERNAL_FIRE_HEAT,null);
+        Routes hotEdge=new Routes(corridorFrame,0,Collections.emptySet(),false);
+        check(hotEdge.distance[6*w+5]<0&&hotEdge.escapeEternalHeat(corridorFrame,Collections.emptySet())==6*w+5,
+                "only escape through disclosed heat toward safe ground, never normal path");
+        System.out.println("PASS permanent fire wall distinct from cardinal heat, safe retreat");
 
     }
     public static void main(String[] args)throws Exception{
@@ -600,6 +617,20 @@ public final class CoopGraphicalJourneySmoke {
                 for(JsonValue buff:entity.get("buffs"))if(name.equals(buff.asString()))return true;
                 return false;
             }
+            boolean douseEternalFire(CoopNativeScene s,JsonValue f,Routes route)throws Exception{
+                for(JsonValue item:f.get("inventory"))if("PotionOfFrost".equals(item.getString("knownType",""))&&item.getBoolean("drinkAllowed")){
+                    int handle=item.getInt("handle"),best=-1;
+                    for(int c=0;c<route.terrain.length;c++)if((route.hazardMask[c]&ETERNAL_FIRE_WALL)!=0
+                            &&visible(f,c)&&!route.occupied[c]&&!refusedSplashes.contains(edge(handle,c))&&clearShot(f,route.src,c)
+                            &&(best<0||dist(route.src,c,route.w)<dist(route.src,best,route.w)))best=c;
+                    if(best>=0){
+                        refusedSplashes.add(edge(handle,best));
+                        attempt(s,f,"douse-eternal-fire",best);s.beginPotion(handle);tap.invoke(s,best);
+                        return pending.getLong(s)>=0;
+                    }
+                }
+                return false;
+            }
             boolean emergencySplash(CoopNativeScene s,JsonValue f,JsonValue target)throws Exception{
                 if(!"ACTIVE".equals(target.getString("life"))||!hasBuff(target,"Burning")&&!hasBuff(target,"Ooze"))return false;
                 int cell=target.getInt("cell"),pos=hero(f,slot).getInt("cell");
@@ -712,6 +743,22 @@ public final class CoopGraphicalJourneySmoke {
                 check(!"LOST".equals(me.getString("life"))&&!"LOST".equals(mate.getString("life")),"journey lost hero");
                 if(!"ACTIVE".equals(me.getString("life")))return;
                 if(f.getInt("pendingScrollToken",0)>0){resolveUnknown(s,f);return;}
+                // A permanent flame continuously renews Burning on cardinal
+                // neighbors. Leave its real heat footprint before healing,
+                // spending a talent point or waiting for regeneration.
+                if(destination>=6&&(route.hazardMask[pos]&ETERNAL_FIRE_HEAT)!=0){
+                    int escape=route.escapeEternalHeat(f,rejected);
+                    if(escape>=0){move(s,f,escape);return;}
+                    if(douseEternalFire(s,f,route))return;
+                }
+                if(destination>=6&&!route.unsafe[pos]&&(route.hazardMask[other]&ETERNAL_FIRE_HEAT)!=0&&dist(pos,other,w)==1){
+                    Routes mateRoute=new Routes(f,1-slot,Collections.emptySet(),false);
+                    Routes freed=new Routes(f,1-slot,Collections.emptySet(),true);
+                    if(mateRoute.escapeEternalHeat(f,Collections.emptySet())<0&&freed.distance[pos]==1){
+                        int aside=route.sideStep(other,exit);
+                        if(aside>=0&&!route.blockedByHeap(f,aside)){move(s,f,aside);return;}
+                    }
+                }
                 boolean healing=false;for(JsonValue buff:me.get("buffs"))if("Healing".equals(buff.asString()))healing=true;
                 if(destination>=6){
                     // Prefer a nearby native water step when it can extinguish
@@ -908,6 +955,7 @@ public final class CoopGraphicalJourneySmoke {
                     }
                     if(dist(pos,other,w)>1){
                         int next=route.adjacent(other);if(next>=0&&next!=pos){move(s,f,next);return;}
+                        if(destination>=6&&!route.unsafe[pos]&&douseEternalFire(s,f,route))return;
                         if(destination>=6&&healthyForTrap(me,mate)){
                             next=new Routes(f,slot,rejected,false,true).adjacent(other);
                             if(next>=0&&next!=pos){move(s,f,next);return;}
@@ -924,11 +972,12 @@ public final class CoopGraphicalJourneySmoke {
                 }
                 if(destination>=6&&"EXPLORATION".equals(f.getString("mode"))
                         &&"ACTIVE".equals(mate.getString("life"))&&dist(pos,other,w)>2&&!route.unsafe[pos]){
+                    // Hold a fixed rendezvous while the follower can approach.
+                    // Reversing each time separation exceeds two cells can
+                    // make both test clients oscillate at a doorway.
+                    if(new Routes(f,1-slot,Collections.emptySet(),false).adjacent(pos)>=0){waitTurn(s,f);return;}
                     int regroup=route.adjacent(other);
                     if(regroup>=0&&regroup!=pos){move(s,f,regroup);return;}
-                    // Don't push into newly discovered rooms alone if the
-                    // companion can reach us through a safe disclosed path.
-                    if(new Routes(f,1-slot,Collections.emptySet(),false).adjacent(pos)>=0){waitTurn(s,f);return;}
                 }
                 // Longer journeys deliberately collect nearby disclosed real
                 // resources, rather than beelining through every floor.
@@ -975,6 +1024,9 @@ public final class CoopGraphicalJourneySmoke {
                 // Shared map can have an occupied bottleneck; only route
                 // computation ignores a teammate, never the submitted move.
                 if(new Routes(f,slot,rejected,true).frontier(visits)>=0){waitTurn(s,f);return;}
+                // The optional original room puzzle may be solved with a
+                // disclosed identified Frost potion, not blind experimentation.
+                if(destination>=6&&!route.unsafe[pos]&&douseEternalFire(s,f,route))return;
                 if(bossGate&&exit>=0&&route.distance[exit]>=0&&pos!=exit){move(s,f,route.first[exit]);return;}
                 int searchStep=route.searchPosition(searched);
                 if(searchStep>=0){

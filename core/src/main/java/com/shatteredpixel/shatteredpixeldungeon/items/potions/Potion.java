@@ -372,7 +372,14 @@ public class Potion extends Item {
                 ||!floor.insideMap(cell)||owner.fieldOfView==null||!owner.fieldOfView[cell]
                 ||floor.pit[cell]||floor.map[cell]==Terrain.WELL||floor.plants.get(cell)!=null
                 ||(floor.traps.get(cell)!=null&&floor.traps.get(cell).active))return false;
-        Char victim=Actor.findChar(cell);
+        // A visible EternalFire wall stops the original projectile on
+        // its near side. Accept that native impact only when it is visible,
+        // adjacent to the wall, and otherwise a normal legal target.
+        int impact=coopPotionImpact(owner,cell);
+        if(impact<0||!floor.insideMap(impact)||!owner.fieldOfView[impact]
+                ||floor.pit[impact]||floor.map[impact]==Terrain.WELL||floor.plants.get(impact)!=null
+                ||(floor.traps.get(impact)!=null&&floor.traps.get(impact).active))return false;
+        Char victim=Actor.findChar(impact);
         if(victim!=null){
             if(!victim.isAlive()||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(victim))return false;
             if(victim instanceof Hero&&party.contains((Hero)victim)){
@@ -380,12 +387,28 @@ public class Potion extends Item {
                         ||victim.buff(Burning.class)==null&&victim.buff(Ooze.class)==null)return false;
             }else if(!Actor.isHostile(owner,victim)||victim.invisible!=0)return false;
         }
-        return (victim!=null||floor.passable[cell])&&throwPos(owner,cell)==cell;
+        return victim!=null||floor.passable[impact];
+    }
+
+    private int coopPotionImpact(Hero owner,int target){
+        int impact=throwPos(owner,target);
+        if(impact==target)return impact;
+        com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=Dungeon.level;
+        com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob flame=
+                floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire.class);
+        // No identity check: unknown regular potions all have the same
+        // destination eligibility. Never retarget to an intervening actor.
+        if(flame instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire
+                &&!floor.solid[target]&&((com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire)flame).flameAt(target)
+                &&floor.insideMap(impact)&&floor.distance(impact,target)==1
+                &&floor.passable[impact]&&Actor.findChar(impact)==null)return impact;
+        return -1;
     }
 
     /** Execute the actual native impact at the authoritative actor boundary. */
     public final boolean throwForCoop(Hero owner,int cell){
         if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!canThrowForCoop(owner,cell))return false;
+        cell=coopPotionImpact(owner,cell);
         Hero previousUser=curUser;
         Item previousItem=curItem;
         Hero previousEffectOwner=coopEffectOwner;

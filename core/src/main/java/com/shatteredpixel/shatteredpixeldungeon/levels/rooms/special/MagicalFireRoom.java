@@ -197,6 +197,20 @@ public class MagicalFireRoom extends SpecialRoom {
 
 	public static class EternalFire extends Blob {
 
+        /** True native permanent flame, not the room's decorative EMPTY_SP. */
+        public boolean flameAt(int cell){
+            return volume>0&&cur!=null&&cell>=0&&cell<cur.length&&cur[cell]>0;
+        }
+
+        /** The native fire also ignites characters on cardinal neighbors.
+         * Expose the exact active footprint without simulating any damage. */
+        public boolean heatsCell(Level level,int cell){
+            if(cell<0||cell>=level.length())return false;
+            int w=level.width(),x=cell%w,y=cell/w;
+            return flameAt(cell)||(x>0&&flameAt(cell-1))||(x<w-1&&flameAt(cell+1))
+                    ||(y>0&&flameAt(cell-w))||(y<level.height()-1&&flameAt(cell+w));
+        }
+
 		@Override
 		protected void evolve() {
 
