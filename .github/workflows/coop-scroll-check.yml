@@ -56,6 +56,12 @@ jobs:
         env:
           TPD_GRAPHICAL_PORTRAIT: "1"
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --eye-fixture --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
+      - name: Native portrait friendly fire consent, actual map-tap damage and disable (controlled fixture)
+        env:
+          TPD_GRAPHICAL_PORTRAIT: '1'
+        run: |
+          xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --friendly-fire-fixture seat0 --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
+          xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --friendly-fire-fixture seat1 --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
       - name: Native portrait Brawler ring equipment and quickslot (controlled fixture)
         env:
           TPD_GRAPHICAL_PORTRAIT: '1'

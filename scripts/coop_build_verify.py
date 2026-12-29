@@ -282,6 +282,8 @@ def main() -> int:
             execute("graphical-runtime-classpath", wrapper + [":desktop:writeCoopGraphicsClasspath", "--no-problems-report", "--console=plain"])
             cp = ROOT / "desktop" / "build" / "coop-graphics" / "classpath.txt"
             execute("two-real-desktop-clients", [sys.executable, str(ROOT / "scripts" / "coop_graphical_smoke.py"), "--server", str(paths[-1][1]), "--classpath", str(cp)])
+            for initiator in ("seat0","seat1"):
+                execute("native-friendly-fire-"+initiator, [sys.executable, str(ROOT / "scripts" / "coop_graphical_smoke.py"), "--friendly-fire-fixture", initiator, "--server", str(paths[-1][1]), "--classpath", str(cp)])
             execute("native-solo-graphical-save", [sys.executable, str(ROOT / "scripts" / "coop_solo_graphical_smoke.py"), "--classpath", str(cp)])
             report["manualAcceptance"] = "Scripted D1 co-op GL, assisted generated D1-to-D26/return functional suite and original solo save/reload passed; physical Android and remaining functional compatibility still need acceptance. Natural unassisted journey is optional stress evidence."
             save()

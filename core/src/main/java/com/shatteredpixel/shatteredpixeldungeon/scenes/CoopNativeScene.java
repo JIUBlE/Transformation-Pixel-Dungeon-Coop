@@ -680,13 +680,24 @@ public final class CoopNativeScene extends PixelScene {
     }
     private void friendlyFireMenu(){
         if(shown==null||disconnected)return;
+        final String stream=shown.getString("stream");
+        final int slot=session.slot;
         boolean enabled=shown.getBoolean("friendlyFire",false);
-        boolean own=shown.getBoolean(session.slot==0?"firstFriendlyVote":"secondFriendlyVote",false);
-        boolean peer=shown.getBoolean(session.slot==0?"secondFriendlyVote":"firstFriendlyVote",false);
+        boolean own=shown.getBoolean(slot==0?"firstFriendlyVote":"secondFriendlyVote",false);
+        boolean peer=shown.getBoolean(slot==0?"secondFriendlyVote":"firstFriendlyVote",false);
         String state=enabled?"当前：已开启":own?"当前：等待队友同意":peer?"当前：队友请求开启":"当前：已关闭（默认）";
         addToFront(new WndOptions("队友伤害",state+"\n开启后可主动攻击、击退队友；仍按正常倒地和救援规则处理。双方同意才开启，任意一方可关闭。治疗与环境危险不受此设置改变。",
                 enabled?"关闭友伤":own?"撤回请求":peer?"同意开启":"请求开启", "返回"){
-            @Override protected void onSelect(int i){if(i==0)send(enabled||own?Kind.FRIENDLY_FIRE_OFF:Kind.FRIENDLY_FIRE_ON,-1,0);}
+            private boolean current(){
+                return !disconnected&&session!=null&&session.slot==slot&&shown!=null
+                        &&stream.equals(shown.getString("stream",""))
+                        &&shown.getBoolean("friendlyFire",false)==enabled
+                        &&shown.getBoolean(slot==0?"firstFriendlyVote":"secondFriendlyVote",false)==own
+                        &&shown.getBoolean(slot==0?"secondFriendlyVote":"firstFriendlyVote",false)==peer;
+            }
+            @Override protected boolean optionCurrent(int index){return index!=0||current();}
+            @Override public void update(){super.update();if(!current())hide();}
+            @Override protected void onSelect(int i){if(i==0&&current())send(enabled||own?Kind.FRIENDLY_FIRE_OFF:Kind.FRIENDLY_FIRE_ON,-1,0);}
         });
     }
     private boolean friendlyAim(JsonValue e){
@@ -1216,16 +1227,16 @@ public final class CoopNativeScene extends PixelScene {
         beginZap(handle,"GROUND");aimedKind=Kind.KEY_INSERT;notice="选择可见的门、箱子或障壁方向，取消键退出";
     }
     public void beginBeacon(int handle){
-        beginZap(handle,"ENEMY");aimedKind=Kind.CAST_BEACON;notice="选择自己或视野内敌人传送，取消键退出";
+        beginZap(handle,"ENEMY");aimedKind=Kind.CAST_BEACON;notice=shown!=null&&shown.getBoolean("friendlyFire",false)?"选择自己、可见队友或敌人传送，取消键退出":"选择自己或视野内敌人传送，取消键退出";
     }
     public void beginChains(int handle){
-        beginZap(handle,"GROUND");aimedKind=Kind.CAST_CHAINS;notice="选择已探索的锚点或视野内敌人，取消键退出";
+        beginZap(handle,"GROUND");aimedKind=Kind.CAST_CHAINS;notice=shown!=null&&shown.getBoolean("friendlyFire",false)?"选择已探索的锚点、可见队友或敌人，取消键退出":"选择已探索的锚点或视野内敌人，取消键退出";
     }
     public void beginArmorAim(){
         if(shown==null||shown.getBoolean("spectator")||!shown.getBoolean("armorTargeting")||!shown.getBoolean("armorActionAllowed"))return;
         beginZap(0,"GROUND");
         aimedKind=Kind.TARGET_ARMOR_ABILITY;
-        notice="选择视野内目标释放护甲能力，队友不受伤害";
+        notice=shown.getBoolean("friendlyFire",false)?"选择视野内目标释放护甲能力，注意友伤":"选择视野内目标释放护甲能力";
     }
     public void beginZap(int handle,String aim){
         aimedKind=Kind.ZAP_WAND;

@@ -356,8 +356,18 @@ public final class CoopChainsSmoke {
                 LloydsBeacon beacon=new LloydsBeacon();beacon.identify(false);check(beacon.collect(a.belongings.backpack),"beacon fixture");
                 CoopEquipmentSmoke.equip(r,a,beacon,CoopEquipment.MISC);beacon.fillBattleCharge();
                 b.pos=c;r.party.refreshVision();int beaconCharge=beacon.coopCharge();
+                CoopFirstShopSmoke.untilDue(r,a);
+                // Model the existing combat linger after a recent PvP action.
+                // No damage, movement, cooldown or actual spell is stubbed.
+                r.party.noteFriendlyAction(a,b);r.party.refreshVision();
+                check(in.mode()==CoopActorInputs.Mode.COMBAT,"already in combat before forced movement");
+                long prePushEpoch=in.epoch();
+                check(in.submit(1-slot,++CoopTransitionSmoke.seq,prePushEpoch,Kind.WAIT,-1,0),"victim queues old-position action");
+                int beforeTeleportHP=b.HP;
                 CoopEquipmentSmoke.act(r,a,Kind.CAST_BEACON,handle(r,a,beacon),c,true);
                 check(b.pos!=c&&a.pos==c-2&&beacon.coopCharge()==beaconCharge-1,"native teammate beacon displacement");
+                check(b.HP==beforeTeleportHP&&in.mode()==CoopActorInputs.Mode.COMBAT&&in.epoch()>prePushEpoch
+                        &&in.takeForScheduledHero(b)==null,"non-damaging forced move invalidates old queued input even in stable combat");
                 SkeletonKey key=new SkeletonKey();key.identify(false);check(key.collect(a.belongings.backpack),"key fixture");
                 CoopEquipmentSmoke.remove(r,a,chains);CoopEquipmentSmoke.equip(r,a,key,CoopEquipment.ARTIFACT);
                 int door=c-1;b.pos=door;Level.set(door,Terrain.OPEN_DOOR);r.party.refreshVision();

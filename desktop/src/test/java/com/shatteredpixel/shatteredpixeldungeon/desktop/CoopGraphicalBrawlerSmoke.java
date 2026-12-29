@@ -227,4 +227,163 @@ public final class CoopGraphicalBrawlerSmoke {
             },config);
         }
     }
+    /** Real two-window friendly-fire menu/tap acceptance. The authority fixture
+     * only places two heroes adjacent on a generated floor and removes monsters.
+     * All settings, native damage and recovery go through the shipping UI. */
+    public static final class FriendlyFireGraphicalSmoke {
+        static void authority(Path room)throws Exception{
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room,"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE);
+                CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                for(Mob m:r.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+                Hero[] heroes=r.party.heroes();int width=r.floor.width(),a=-1,b=-1;
+                for(int cell=0;cell<r.floor.length()&&a<0;cell++){
+                    if(!CoopGraphicalFollowSmoke.floorCell(r.floor,cell))continue;
+                    if(cell%width<width-2&&CoopGraphicalFollowSmoke.floorCell(r.floor,cell+1)){
+                        a=cell;b=cell+1;
+                    }
+                }
+                check(a>=0,"generated adjacent safe cells");
+                heroes[0].pos=a;heroes[1].pos=b;
+                for(Hero h:heroes)h.HT=h.HP=100;
+                r.party.refreshVision();
+                System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                server.serve(r);
+            }
+        }
+        static boolean vote(JsonValue frame,int seat){return frame.getBoolean(seat==0?"firstFriendlyVote":"secondFriendlyVote");}
+        static String hud(CoopNativeScene scene)throws Exception{
+            return ((com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock)field("status").get(scene)).text();
+        }
+        static boolean visibleWindow(CoopNativeScene scene,WndOptions w){return scene.members.contains(w);}
+        static void select(WndOptions menu,String label){
+            com.shatteredpixel.shatteredpixeldungeon.ui.Button[] options=menu.agentMinCliOptionButtons();
+            for(int i=0;i<options.length;i++)if(label.equals(options[i].agentMinControlText())){
+                check(menu.agentMinSelectOption(i),"actual friendly-fire choice "+label);return;
+            }
+            throw new AssertionError("missing friendly-fire choice "+label);
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){authority(Paths.get(args[1]));return;}
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),initiator=Integer.parseInt(args[3]);
+            Path root=Paths.get(args[2]),profile=root.resolve("profile-"+slot);
+            java.nio.file.Files.createDirectories(profile);
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral test token");
+            String base=profile.toAbsolutePath()+File.separator;
+            Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();
+            config.setTitle("Native friendly fire seat "+slot);
+            if("1".equals(System.getenv("TPD_GRAPHICAL_PORTRAIT")))config.setWindowedMode(360,720);else config.setWindowedMode(900,600);
+            config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Method tap=CoopNativeScene.class.getDeclaredMethod("tap",int.class);tap.setAccessible(true);
+            Field pending=field("pending");
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+70_000_000_000L;
+                int phase=0,settled=0,a,b,hp0,hp1;long initialRev,offRev;float initialTime,offTime;
+                WndOptions oldMenu;boolean offSent;
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"friendly fire GL timeout phase="+phase);
+                        if(phase==7){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();
+                        if(f==null||f.getBoolean("paused"))return;
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        boolean ready=client.ready()&&pending.getLong(scene)<0&&client.latest().getLong("revision")==f.getLong("revision")
+                            &&client.latest().getLong("inputEpoch")==f.getLong("inputEpoch");
+                        boolean enabled=f.getBoolean("friendlyFire");
+                        JsonValue first=hero(f,0),second=hero(f,1);
+                        if(phase==0){
+                            if(!ready||f.getInt("dueSlot")<0||++settled<3)return;
+                            check(!enabled&&!vote(f,0)&&!vote(f,1),"friendly fire default off both views");
+                            a=first.getInt("cell");b=second.getInt("cell");hp0=first.getInt("hp");hp1=second.getInt("hp");
+                            check(near(a,b,f.getInt("width")),"native fixture adjacent");
+                            initialRev=f.getLong("revision");initialTime=f.getFloat("decisionTime");
+                            menuAction(scene,"友伤设置");oldMenu=window(scene,WndOptions.class);
+                            check(oldMenu.agentMinCliOptionButtons()[0].agentMinControlText().equals("请求开启"),"real default-off option");
+                            marker(root,"ff-open-"+slot,"ok");phase=1;settled=0;return;
+                        }
+                        if(phase==1){
+                            if(!both(root,"ff-open"))return;
+                            if(slot==initiator){select(oldMenu,"请求开启");phase=2;return;}
+                            if(!vote(f,initiator))return;
+                            // A pending request invalidates the other seat's old
+                            // default-off dialog; they must see the new explicit consent.
+                            if(visibleWindow(scene,oldMenu))return;
+                            phase=2;return;
+                        }
+                        if(phase==2){
+                            if(!ready||!vote(f,initiator))return;
+                            check(!enabled&&!vote(f,1-initiator),"one proposal cannot switch on");
+                            check(f.getLong("revision")==initialRev&&f.getFloat("decisionTime")==initialTime,"proposal does not spend world time");
+                            check(hud(scene).contains("友伤待确认"),"visible proposal HUD");
+                            if(++settled<3)return;
+                            capture(root,"game-D1-friendly-proposed-"+initiator+"-seat-"+slot);
+                            marker(root,"ff-proposal-"+slot,"ok");phase=3;settled=0;return;
+                        }
+                        if(phase==3){
+                            if(!both(root,"ff-proposal"))return;
+                            if(slot!=initiator&&!enabled){
+                                if(!ready)return;
+                                menuAction(scene,"友伤设置");select(window(scene,WndOptions.class),"同意开启");
+                                phase=4;return;
+                            }
+                            if(enabled){phase=4;return;}
+                        }
+                        if(phase==4){
+                            if(!ready||!enabled)return;
+                            check(!vote(f,0)&&!vote(f,1)&&f.getLong("revision")==initialRev
+                                    &&f.getFloat("decisionTime")==initialTime,"mutual consent commits without spending time");
+                            check(hud(scene).contains("友伤开"),"visible enabled HUD");
+                            if(++settled<3)return;
+                            capture(root,"game-D1-friendly-enabled-"+initiator+"-seat-"+slot);
+                            marker(root,"ff-enabled-"+slot,"ok");phase=5;settled=0;return;
+                        }
+                        if(phase==5){
+                            if(!both(root,"ff-enabled")||!ready)return;
+                            check(enabled,"friendly fire until first real damage");
+                            if(first.getInt("hp")<hp0||second.getInt("hp")<hp1){
+                                check("COMBAT".equals(f.getString("mode")),"PvP hit enters native combat cadence");
+                                if(++settled<4)return;
+                                check(hud(scene).contains("战斗"),"rendered combat HUD after actual hit");
+                                settled=0;capture(root,"game-D1-friendly-hit-"+initiator+"-seat-"+slot);
+                                marker(root,"ff-hit-"+slot,first.getInt("hp")+" "+second.getInt("hp"));
+                                phase=6;return;
+                            }
+                            if(f.getInt("dueSlot")==slot)tap.invoke(scene,hero(f,1-slot).getInt("cell"));
+                            return;
+                        }
+                        if(phase==6){
+                            if(!both(root,"ff-hit")||!ready)return;
+                            if(enabled){
+                                if(slot!=initiator&&!offSent){
+                                    menuAction(scene,"友伤设置");select(window(scene,WndOptions.class),"关闭友伤");offSent=true;
+                                    settled=0;
+                                }
+                                return;
+                            }
+                            check(!vote(f,0)&&!vote(f,1)&&!hud(scene).contains("友伤开"),"peer opt-out visible immediately");
+                            if(settled==0){
+                                offRev=f.getLong("revision");offTime=f.getFloat("decisionTime");
+                                // With PvP combat lingering, a tap on the teammate can
+                                // no longer attack nor start an automatic follow.
+                                tap.invoke(scene,hero(f,1-slot).getInt("cell"));
+                            }
+                            if(++settled<5)return;
+                            check(f.getLong("revision")==offRev&&f.getFloat("decisionTime")==offTime,"disabled map tap does not attack during combat");
+                            check(first.getInt("cell")==a&&second.getInt("cell")==b&&rendered(),"both actual native heroes rendered in place");
+                            capture(root,"game-D1-friendly-disabled-"+initiator+"-seat-"+slot);
+                            if(client.rttMillis()<0)return;
+                            marker(root,"seat-"+slot+".done",f.getString("stream")+" "+a+" "+b+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                            phase=7;System.out.println("PASS actual portrait friendly-fire menu, consent, stale popup, native map-tap damage, unilateral disable seat="+slot+" initiator="+initiator);
+                        }
+                    }catch(Throwable e){e.printStackTrace();System.exit(2);}
+                }
+            },config);
+        }
+    }
 }

@@ -154,6 +154,7 @@ public final class CoopFloorDriver {
         for (Hero member : members)
             if (!member.isAlive() && !party.incapacitated(member)) return Result.STOPPED;
         int hp0 = members[0].HP, hp1 = members[1].HP;
+        int pos0=members[0].pos,pos1=members[1].pos;
         float scheduledTime = Actor.absoluteTime() + scheduled.cooldown();
         long epoch = party.inputs().epoch();
         Mode mode = party.inputs().mode();
@@ -299,14 +300,18 @@ public final class CoopFloorDriver {
             syncSentryRooms();
             party.refreshVision();
             reconcileModeAtBoundary();
-            if (members[0].HP < hp0 || members[1].HP < hp1) {
-                // A curse tick must not repeatedly revoke a complete safe stair agreement.
-                // Death, threats, movement and connection changes still independently revoke it.
-                if(!CoopAscent.isPulse(scheduled)||party.votedTransition()==null)
-                    {
-                        if(members[0].HP < hp0) party.inputs().interruptPlayer(0);
-                        if(members[1].HP < hp1) party.inputs().interruptPlayer(1);
-                    }
+            // A forced movement may invalidate a queued cell/target even if
+            // HP is unchanged and combat mode was already active. Never run
+            // an intent submitted from the previous coordinate after a pull,
+            // knockback or teleport by another actor. Normal self movement
+            // remains eligible for exploration alignment and automatic paths.
+            boolean forcedMovement=hero!=members[0]&&members[0].pos!=pos0
+                    ||hero!=members[1]&&members[1].pos!=pos1;
+            boolean hit=members[0].HP<hp0||members[1].HP<hp1;
+            // A curse tick must not repeatedly revoke a complete safe stair agreement.
+            // Movement, death, threats and connection changes still independently revoke it.
+            if(forcedMovement||hit&&(!CoopAscent.isPulse(scheduled)||party.votedTransition()==null)){
+                if(party.inputs().epoch()==epoch)party.inputs().invalidateWorldInput();
             }
             if (hero != null && hero.pos == from && hero.actionSpendCount() == spendCount) {
                 journal.commit(CoopWorldJournal.EventType.REJECTED_BOUNDARY, scheduled, null,
