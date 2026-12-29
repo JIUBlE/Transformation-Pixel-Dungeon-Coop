@@ -20,6 +20,8 @@ public final class CoopRoomStore implements AutoCloseable {
     private final Path room,file;
     private final FileChannel lockChannel;
     private final FileLock lock;
+    private volatile long successfulWrites;
+    long successfulWrites(){return successfulWrites;}
     public CoopRoomStore(Path directory)throws IOException{
         room=Files.createDirectories(directory).toRealPath();
         file=room.resolve("coop-room-v1.dat");
@@ -67,6 +69,7 @@ public final class CoopRoomStore implements AutoCloseable {
             }
             // Refuse filesystems without atomic replacement. Never destroy the old checkpoint first.
             Files.move(temp,file,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+            successfulWrites++;
         }finally{Files.deleteIfExists(temp);}
     }
     public void save(CoopGeneratedRun run)throws IOException{

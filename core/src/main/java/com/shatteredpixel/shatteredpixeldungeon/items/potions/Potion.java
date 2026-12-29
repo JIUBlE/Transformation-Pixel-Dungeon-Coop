@@ -346,9 +346,20 @@ public class Potion extends Item {
     // Only explicitly committed cooperative actions can supply blob provenance.
     protected static Hero coopEffectOwner;
 
-    /** Identical target policy for every regular potion, even unidentified.
-     *  Do not route unsupported wells, falling items, plants or live traps
-     *  through the solo projectile callbacks. */
+    /** An unidentified bottle is never distinguished by an ally-target probe.
+     * Only already-known, non-hazardous native splashes can be used to
+     * extinguish fire or wash ooze from a member of the party. */
+    public final boolean safeCoopSplash(){
+        if(!regularCoopPotion()||!isKnown())return false;
+        Class<?> type=getClass();
+        return type==PotionOfStrength.class||type==PotionOfHealing.class||type==PotionOfExperience.class
+                ||type==PotionOfMindVision.class||type==PotionOfHaste.class||type==PotionOfInvisibility.class
+                ||type==PotionOfPurity.class;
+    }
+
+    /** All unidentified regular potions use the same target policy.
+     * Do not route unsupported wells, falling items, plants or live traps
+     * through the solo projectile callbacks. */
     public final boolean canThrowForCoop(Hero owner,int cell){
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
                 com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
@@ -358,12 +369,17 @@ public class Potion extends Item {
                 ||quantity()<=0||whaleOwner()!=0||isExtractionRaidLoot()||owner.belongings.lostInventory()
                 ||!owner.belongings.backpack.contains(this)||Dungeon.branch!=0
                 ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
-                ||!floor.insideMap(cell)||cell==owner.pos||owner.fieldOfView==null||!owner.fieldOfView[cell]
+                ||!floor.insideMap(cell)||owner.fieldOfView==null||!owner.fieldOfView[cell]
                 ||floor.pit[cell]||floor.map[cell]==Terrain.WELL||floor.plants.get(cell)!=null
                 ||(floor.traps.get(cell)!=null&&floor.traps.get(cell).active))return false;
         Char victim=Actor.findChar(cell);
-        if(victim!=null&&(!Actor.isHostile(owner,victim)||victim.invisible!=0||!victim.isAlive()
-                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(victim)))return false;
+        if(victim!=null){
+            if(!victim.isAlive()||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(victim))return false;
+            if(victim instanceof Hero&&party.contains((Hero)victim)){
+                if(party.incapacitated((Hero)victim)||!safeCoopSplash()
+                        ||victim.buff(Burning.class)==null&&victim.buff(Ooze.class)==null)return false;
+            }else if(!Actor.isHostile(owner,victim)||victim.invisible!=0)return false;
+        }
         return (victim!=null||floor.passable[cell])&&throwPos(owner,cell)==cell;
     }
 
@@ -389,7 +405,7 @@ public class Potion extends Item {
             if(victim==null)owner.spend(delay);
             ((Potion)detached).onThrow(cell);
             if(victim!=null){
-                if(victim.isAlive()&&owner.hasTalent(Talent.IMPROVISED_PROJECTILES)
+                if(victim.isAlive()&&Actor.isHostile(owner,victim)&&owner.hasTalent(Talent.IMPROVISED_PROJECTILES)
                         &&owner.buff(Talent.ImprovisedProjectileCooldown.class)==null){
                     Buff.affect(victim,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness.class,
                             1f+owner.pointsInTalent(Talent.IMPROVISED_PROJECTILES));

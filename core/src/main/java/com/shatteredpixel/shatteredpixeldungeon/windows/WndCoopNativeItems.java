@@ -109,7 +109,7 @@ public final class WndCoopNativeItems extends Window {
             }));
         }
         if(item.getBoolean("drinkAllowed")){
-            labels.add("投掷药水");actions.add(()->scene.addToFront(new WndOptions("投掷药水","药水可能被浪费，爆炸、火焰及气体也可能伤及队友。确认进入瞄准？","瞄准","取消"){
+            labels.add("投掷药水");actions.add(()->scene.addToFront(new WndOptions("投掷药水","药水可能被浪费，火焰及气体也可能伤及队友。已辨识的无害药水可用来给自己或队友灭火、洗去淤泥。确认瞄准？","瞄准","取消"){
                 @Override protected void onSelect(int i){if(i==0){scene.beginPotion(id);WndCoopNativeItems.this.hide();}}
             }));
         }

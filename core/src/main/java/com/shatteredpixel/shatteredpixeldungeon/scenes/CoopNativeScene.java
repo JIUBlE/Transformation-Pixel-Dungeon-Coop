@@ -601,7 +601,7 @@ public final class CoopNativeScene extends PixelScene {
         beginZap(handle,"ENEMY");aimedKind=Kind.WEAPON_ABILITY;notice="选择视野内敌人施展武器技，取消键退出";
     }
     public void beginPotion(int handle){
-        beginZap(handle,"GROUND");aimedKind=Kind.THROW_POTION;notice="点击可见敌人或空地投掷药水，取消键退出";
+        beginZap(handle,"GROUND");aimedKind=Kind.THROW_POTION;notice="选择敌人或空地；已辨识无害药水可灭火、洗去淤泥";
     }
     public void beginMissile(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_MISSILE;notice="点击可见敌人或空地投掷，取消键退出";
@@ -625,7 +625,7 @@ public final class CoopNativeScene extends PixelScene {
                 for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell&&e.getInt("slot",-1)>=0&&"ACTIVE".equals(e.getString("life",""))){
                     send(aimedKind,zapHandle,cell);return;
                 }
-            }else if(cell!=my&&shown.getString("renderFov").charAt(cell)=='1'){
+            }else if((cell!=my||aimedKind==Kind.THROW_POTION)&&shown.getString("renderFov").charAt(cell)=='1'){
                 if("GROUND".equals(zapAim)){send(aimedKind,zapHandle,cell);return;}
                 for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell
                         &&(e.getBoolean("hostile")||"CHARACTER".equals(zapAim)&&"ALLY".equals(e.getString("alignment",""))&&e.getInt("hp")>0)){

@@ -296,6 +296,7 @@ tasks.register('runCoopCoreSmoke') {
                 run('CoopConsumableSmoke',[slot,'throw',it.toString()])
             }
             run('CoopConsumableSmoke',[slot,'1','challenge'])
+            ['splash-self','splash-mate'].each { run('CoopConsumableSmoke',[slot,it]) }
             run('CoopConsumableSmoke',[slot,'scroll'])
             run('CoopConsumableSmoke',[slot,'transmutation'])
             ['MagicMapping','Recharging','Lullaby','Rage','Terror','Teleportation','Retribution','MirrorImage','Dread','PsionicBlast'].each { run('CoopConsumableSmoke',[slot,'direct',it]) }
@@ -883,7 +884,7 @@ tasks.register('runCoopUnknownScrollNetworkSmoke') {
     dependsOn testClasses
     doLast {
         ['0','1'].each { slot ->
-            ['selector','divination','prismatic','soulmark','potionthrow'].each { mode -> javaexec {
+            ['selector','divination','prismatic','soulmark','potionthrow','durableburst','splash-self','splash-mate'].each { mode -> javaexec {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopUnknownScrollNetworkSmoke'
                 workingDir = rootProject.projectDir

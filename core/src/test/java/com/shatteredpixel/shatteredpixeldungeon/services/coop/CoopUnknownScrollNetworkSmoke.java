@@ -288,10 +288,118 @@ public final class CoopUnknownScrollNetworkSmoke {
         JsonValue other=mate.event(id,"THROW_POTION",before);
         check(other.getInt("targetId")==-1&&(other.getInt("targetCell")==cell||other.getInt("targetCell")==-1),"partner target is visibility-clipped");
     }
+    private static boolean buff(JsonValue frame,int seat,String type){
+        for(JsonValue b:player(frame,seat).get("buffs"))if(type.equals(b.asString()))return true;
+        return false;
+    }
+    private static void emergencySplashWire(int seat,boolean self)throws Exception{
+        String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};
+        CoopNativeServer server=new CoopNativeServer(0,tokens[0],tokens[1]);
+        int target=self?seat:1-seat;
+        AtomicReference<Throwable> failure=new AtomicReference<>();
+        Thread authority=new Thread(()->{
+            try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-splash-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    for(Mob mob:r.floor.mobs.toArray(new Mob[0]))if(mob.alignment==Char.Alignment.ENEMY)mob.destroyWithoutRewards();
+                    Hero[] h=r.party.heroes();
+                    Potion p=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfMindVision();p.quantity(2);p.identify();
+                    check(p.collect(h[seat].belongings.backpack),"actual physical safety bottle");
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.affect(h[target],com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning.class).reignite(h[target],8);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.affect(h[target],com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze.class).set(8);
+                    r.party.refreshVision();server.serve(r);
+                }
+            }catch(Throwable ex){ex.printStackTrace();failure.set(ex);server.close();}
+        },"native-emergency-splash");
+        authority.start();
+        try(Remote owner=new Remote(server.port(),seat,tokens[seat]);Remote mate=new Remote(server.port(),1-seat,tokens[1-seat])){
+            readerDue(owner,mate);
+            check(buff(owner.f(),target,"Burning")&&buff(mate.f(),target,"Ooze"),"both seats actually see affected party member");
+            int handle=-1;
+            for(JsonValue i:owner.f().get("inventory"))if("PotionOfMindVision".equals(i.getString("knownType","")))handle=i.getInt("handle");
+            check(handle>0,"private physical bottle handle");
+            int actor=player(owner.f(),seat).getInt("id"),cell=player(owner.f(),target).getInt("cell");
+            long before=owner.f().getLong("revision"),seq=owner.client.submit(Kind.THROW_POTION,handle,cell);
+            await(()->owner.ack(seq,true)&&owner.event(actor,"THROW_POTION",before)!=null&&mate.event(actor,"THROW_POTION",before)!=null
+                    &&!buff(owner.f(),target,"Burning")&&!buff(mate.f(),target,"Ooze")&&knownCount(owner,"PotionOfMindVision")==1,owner,mate);
+            check(!buff(owner.f(),target,"MindVision")&&!buff(mate.f(),target,"Blindness")&&owner.event(actor,"THROW_POTION",before).getInt("targetCell")==cell,
+                    "native visible cleanse, not a drink or unintended friendly attack");
+            System.out.println("PASS actual TCP emergency splash seat="+seat+" self="+self);
+        }finally{server.close();authority.join(10000);}
+        check(!authority.isAlive()&&failure.get()==null,"authority stopped");
+    }
+    private static void durableBurst(int seat)throws Exception{
+        Path room=Files.createTempDirectory("tpd-durable-burst-");
+        CoopRoomStore store=new CoopRoomStore(room);
+        String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};
+        CoopNativeServer server=new CoopNativeServer(0,tokens[0],tokens[1]);
+        AtomicReference<Throwable> failure=new AtomicReference<>();
+        Thread authority=new Thread(()->{
+            try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room.resolve("profile"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    for(Mob mob:r.floor.mobs.toArray(new Mob[0]))if(mob.alignment==Char.Alignment.ENEMY)mob.destroyWithoutRewards();
+                    r.party.refreshVision();server.serve(r,store);
+                }
+            }catch(Throwable ex){ex.printStackTrace();failure.set(ex);server.close();}
+        },"native-durable-burst");
+        authority.start();
+        boolean storeClosed=false;
+        try(Remote a=new Remote(server.port(),seat,tokens[seat]);Remote b=new Remote(server.port(),1-seat,tokens[1-seat])){
+            await(()->stable(a,b),a,b);
+            long initialRevision=a.f().getLong("revision"),initialWrites=store.successfulWrites();
+            for(int i=0;i<16;i++){
+                await(()->stable(a,b),a,b);
+                Remote due=a.f().getInt("dueSlot")==seat?a:b;
+                long before=due.f().getLong("revision");
+                int actor=player(due.f(),due.client.slot()).getInt("id");
+                long seq=due.client.submit(Kind.WAIT,-1,0);
+                await(()->due.ack(seq,true)&&a.event(actor,"WAIT",before)!=null&&b.event(actor,"WAIT",before)!=null&&stable(a,b),a,b);
+                long disk=store.read().getBundle("driver").getBundle("journal").getLong("revision");
+                check(disk>=a.f().getLong("revision")&&disk>=b.f().getLong("revision"),"disk checkpoint precedes every settled frame");
+            }
+            await(()->stable(a,b),a,b);
+            long last=a.f().getLong("revision"),events=last-initialRevision,writes=store.successfulWrites()-initialWrites;
+            check(events>16&&writes>0&&writes<events,"real native burst reduces writes: events="+events+" writes="+writes);
+            for(Remote remote:new Remote[]{a,b}){
+                long previous=initialRevision;
+                for(JsonValue packet:remote.packets)if("frame".equals(packet.getString("type"))&&packet.getLong("revision")>initialRevision){
+                    check(packet.getLong("revision")==previous+1,"every original event delivered without reordering or gaps");
+                    previous=packet.getLong("revision");
+                }
+                check(previous==last,"all distinct revisions delivered");
+            }
+            a.close();await(()->b.f().getBoolean("paused"),b);
+            try(Remote resumed=new Remote(server.port(),seat,tokens[seat])){
+                await(()->stable(resumed,b),resumed,b);
+                check(resumed.f().getLong("revision")==last,"reconnect returns last committed revision");
+                byte[] checkpoint=Files.readAllBytes(room.resolve("coop-room-v1.dat"));
+                // Real loss of exclusive write lock. The old checkpoint must
+                // remain intact and no partially settled burst may be sent.
+                store.close();storeClosed=true;
+                Remote due=resumed.f().getInt("dueSlot")==seat?resumed:b;
+                long seq=due.client.submit(Kind.WAIT,-1,0);
+                await(()->due.ack(seq,true)&&saveFailed(resumed)&&saveFailed(b),resumed,b);
+                check(resumed.f().getLong("revision")==last&&b.f().getLong("revision")==last,"no uncommitted world frame published on save failure");
+                check(java.util.Arrays.equals(checkpoint,Files.readAllBytes(room.resolve("coop-room-v1.dat"))),"prior durable checkpoint remains byte exact");
+                try(CoopRoomStore reader=new CoopRoomStore(room)){
+                    check(reader.read().getBundle("driver").getBundle("journal").getLong("revision")==last,"prior verified checkpoint still readable");
+                }
+            }
+            System.out.println("PASS durable actual TCP burst seat="+seat+" events="+events+" checkpoint writes="+writes+" ordered publication, reconnect, real lock loss");
+        }finally{server.close();authority.join(10000);if(!storeClosed)store.close();}
+        check(!authority.isAlive()&&failure.get()==null,"authority stopped");
+    }
+    static boolean saveFailed(Remote remote){
+        for(JsonValue packet:remote.packets)if("status".equals(packet.getString("type"))&&"SAVE_FAILURE".equals(packet.getString("code")))return true;
+        return false;
+    }
     public static void main(String[] args)throws Exception{
         int seat=Integer.parseInt(args[0]);
         if(args.length>1&&args[1].equals("divination")){divination(seat);return;}
         if(args.length>1&&args[1].equals("prismatic")){prismatic(seat);return;}
+        if(args.length>1&&(args[1].equals("splash-self")||args[1].equals("splash-mate"))){emergencySplashWire(seat,args[1].equals("splash-self"));return;}
+        if(args.length>1&&args[1].equals("durableburst")){durableBurst(seat);return;}
         if(args.length>1&&args[1].equals("potionthrow")){potionThrow(seat);return;}
         if(args.length>1&&args[1].equals("soulmark")){soulMark(seat);return;}
         String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};

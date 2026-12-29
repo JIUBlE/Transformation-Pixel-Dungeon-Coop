@@ -123,15 +123,24 @@ public final class CoopGraphicalJourneySmoke {
             return count;
         }
         int frontier(int[] visits){
-            int best=-1,score=Integer.MAX_VALUE;
-            for(int c=0;c<distance.length;c++){
-                if(distance[c]<=0||visits[c]>0||stair(terrain[c])||terrain[c]==Terrain.TRAP)continue;
-                int priority=distance[c]*12-unknown(c)*5;
-                if(terrain[c]==Terrain.DOOR)priority-=18;
-                if(terrain[c]==Terrain.HIGH_GRASS)priority-=4;
-                if(priority<score){score=priority;best=c;}
+            // First seek real information. Walking around every already
+            // disclosed tile before a doorway wastes food, time and health.
+            // Fall back to visiting known floor only when no new-information
+            // frontier is reachable, preserving secret room/search coverage.
+            for(int pass=0;pass<2;pass++){
+                int best=-1,score=Integer.MAX_VALUE;
+                for(int c=0;c<distance.length;c++){
+                    if(distance[c]<=0||visits[c]>0||stair(terrain[c])||terrain[c]==Terrain.TRAP)continue;
+                    int unknown=unknown(c);
+                    if(pass==0&&unknown==0)continue;
+                    int priority=distance[c]*12-unknown*5;
+                    if(terrain[c]==Terrain.DOOR)priority-=18;
+                    if(terrain[c]==Terrain.HIGH_GRASS)priority-=4;
+                    if(priority<score){score=priority;best=c;}
+                }
+                if(best>=0)return first[best];
             }
-            return best<0?-1:first[best];
+            return -1;
         }
         boolean wallAdjacent(int c){
             for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
@@ -277,6 +286,22 @@ public final class CoopGraphicalJourneySmoke {
         Routes hidden=new Routes(new com.badlogic.gdx.utils.JsonReader().parse(base+(char)34+new String(fov)+(char)34+"}"),0,Collections.emptySet(),false);
         check(!hidden.aquaticRisk[src],"no prediction from personally hidden hostile");
         System.out.println("PASS disclosed aquatic danger/escape route: no hidden intelligence");
+        // Entire known room and a corridor to one real fog frontier. Nearer
+        // unused known squares must not distract the explorer from that door.
+        int[] room=new int[w*h];Arrays.fill(room,Terrain.WALL);
+        for(int y=3;y<=7;y++)for(int x=2;x<=6;x++)room[y*w+x]=Terrain.EMPTY;
+        room[5*w+7]=Terrain.DOOR;room[5*w+8]=-1;
+        int from=5*w+4;int[] visits=new int[room.length];visits[from]=1;
+        JsonValue fog=new com.badlogic.gdx.utils.JsonReader().parse("{width:"+w+",height:"+h+",terrain:"+Arrays.toString(room)
+                +",hazards:[],entities:[{slot:0,cell:"+from+",life:ACTIVE},{slot:1,cell:"+(7*w+2)+",life:ACTIVE}],personalFov:"
+                +(char)34+new String(fov)+(char)34+"}");
+        Routes route=new Routes(fog,0,Collections.emptySet(),false);
+        int next=route.frontier(visits);
+        check(next==route.first[5*w+7]&&next%w>from%w,"disclosed frontier takes priority over known-room filler");
+        room[5*w+8]=Terrain.WALL;
+        fog.get("terrain").get(5*w+8).set((long)Terrain.WALL,null);
+        check(new Routes(fog,0,Collections.emptySet(),false).frontier(visits)>=0,"fallback still surveys known floor");
+        System.out.println("PASS information-first route, fallback for native secret exploration");
     }
     public static void main(String[] args)throws Exception{
         if(args.length==1&&"aquatic-planner".equals(args[0])){aquaticPlannerSmoke();return;}
@@ -332,7 +357,7 @@ public final class CoopGraphicalJourneySmoke {
             }
             boolean complete=false,arrived=false,bossSeen=false,bossDefeated=false;
             Set<Integer> rejectedEquipment=new HashSet<>();
-            Set<Long> rejected=new HashSet<>();
+            Set<Long> rejected=new HashSet<>(),refusedSplashes=new HashSet<>();
             Set<Integer> refusedLoot=new HashSet<>(),refusedWand=new HashSet<>(),refusedReads=new HashSet<>();
             @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
             void mark(String name,String value)throws Exception{marker(root,name+"-"+slot,value);}
@@ -492,6 +517,30 @@ public final class CoopGraphicalJourneySmoke {
                 }
                 return false;
             }
+            boolean hasBuff(JsonValue entity,String name){
+                for(JsonValue buff:entity.get("buffs"))if(name.equals(buff.asString()))return true;
+                return false;
+            }
+            boolean emergencySplash(CoopNativeScene s,JsonValue f,JsonValue target)throws Exception{
+                if(!"ACTIVE".equals(target.getString("life"))||!hasBuff(target,"Burning")&&!hasBuff(target,"Ooze"))return false;
+                int cell=target.getInt("cell"),pos=hero(f,slot).getInt("cell");
+                if(!visible(f,cell)||cell!=pos&&!clearShot(f,pos,cell)||f.get("terrain").getInt(cell)==Terrain.WATER)return false;
+                String[] preference={"PotionOfMindVision","PotionOfInvisibility","PotionOfHaste","PotionOfPurity",
+                        "PotionOfStrength","PotionOfExperience","PotionOfHealing"};
+                for(String type:preference)for(JsonValue item:f.get("inventory")){
+                    int handle=item.getInt("handle");
+                    if(!type.equals(item.getString("knownType",""))||!item.getBoolean("drinkAllowed")
+                            ||refusedSplashes.contains(edge(handle,cell)))continue;
+                    // Keep permanent progression and healing unless the
+                    // recipient is actually in danger of dying.
+                    if(("PotionOfStrength".equals(type)||"PotionOfExperience".equals(type)||"PotionOfHealing".equals(type))
+                            &&target.getInt("hp")>5)continue;
+                    refusedSplashes.add(edge(handle,cell));
+                    attempt(s,f,"emergency-splash",cell);s.beginPotion(handle);tap.invoke(s,cell);
+                    return pending.getLong(s)>=0;
+                }
+                return false;
+            }
             void resolveUnknown(CoopNativeScene s,JsonValue f)throws Exception{
                 String kind=f.getString("pendingScrollType");
                 String allowed="ScrollOfUpgrade".equals(kind)?"upgradeTargetAllowed":
@@ -585,6 +634,15 @@ public final class CoopGraphicalJourneySmoke {
                 if(!"ACTIVE".equals(me.getString("life")))return;
                 if(f.getInt("pendingScrollToken",0)>0){resolveUnknown(s,f);return;}
                 boolean healing=false;for(JsonValue buff:me.get("buffs"))if("Healing".equals(buff.asString()))healing=true;
+                if(destination>=6){
+                    // Prefer a nearby native water step when it can extinguish
+                    // in time; otherwise use an explicitly identified safe
+                    // bottle on an endangered party member, never hidden data.
+                    int water=-1;
+                    for(int c=0;c<route.distance.length;c++)if(route.distance[c]==1&&route.terrain[c]==Terrain.WATER)water=c;
+                    if(water<0&&hasBuff(me,"Burning")&&me.getInt("hp")<=10&&emergencySplash(s,f,me))return;
+                    if(hasBuff(mate,"Burning")&&mate.getInt("hp")<=10&&emergencySplash(s,f,mate))return;
+                }
                 if(!healing&&me.getInt("hp")*4<me.getInt("maxHp")*3){
                     for(JsonValue i:f.get("inventory"))if(i.getBoolean("drinkAllowed")&&"PotionOfHealing".equals(i.getString("knownType",""))){
                         attempt(s,f,"heal",i.getInt("handle"));check(s.send(Kind.DRINK_POTION,i.getInt("handle"),0),"owned identified healing input");return;
@@ -885,7 +943,7 @@ public final class CoopGraphicalJourneySmoke {
                 current=target=attemptFrom=attemptTarget=leaderLast=arrivedMove=-1;leaderStill=0;
                 searches=searchDisclosures=hazardWaits=0;searchRecoveryObserved=false;
                 lastAttempt="";priorSequence=-1;priorInventory="";arrived=false;arrival=null;
-                rejected.clear();refusedLoot.clear();refusedWand.clear();refusedReads.clear();
+                rejected.clear();refusedLoot.clear();refusedWand.clear();refusedSplashes.clear();refusedReads.clear();
                 repeatedEdges.clear();loopRejected.clear();loopResets=noSubmitStreak=0;
                 disclosedCount=progressLoot=progressContainers=-1;progressDamage=-1;
             }

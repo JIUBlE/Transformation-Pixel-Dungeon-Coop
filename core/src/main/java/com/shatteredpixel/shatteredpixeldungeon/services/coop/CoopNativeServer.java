@@ -48,6 +48,15 @@ public final class CoopNativeServer implements AutoCloseable {
     private final Thread acceptor;
     private CoopGeneratedRun room;
     private CoopRoomStore roomStore;
+    // Authority-thread only. Capture each exact revision, but commit a bounded
+    // native burst in one checkpoint before any of its frames become observable.
+    private final ArrayList<Publication> unpublished=new ArrayList<>(4);
+    private static final class Publication {
+        final boolean snapshot;
+        final CoopWorldJournal.Frame[] frames=new CoopWorldJournal.Frame[2];
+        final long[] sequences=new long[2];
+        Publication(boolean snapshot){this.snapshot=snapshot;}
+    }
 
     public CoopNativeServer(int port,String firstToken,String secondToken)throws IOException {
         this(port, firstToken, secondToken, InetAddress.getByName("127.0.0.1"), null);
@@ -134,7 +143,7 @@ public final class CoopNativeServer implements AutoCloseable {
                 for(int i=0;i<4&&!closing.get();i++){
                     // A disconnect is handled before any subsequent native opportunity.
                     prune();
-                    if(room.party.inputs().paused())break;
+                    if(frozen||room.party.inputs().paused())break;
                     CoopFloorDriver driver=room.driver;
                     long epoch=room.party.inputs().epoch(), revision=driver.journal().nextRevision()-1;
                     Actor due=driver.due();
@@ -143,50 +152,91 @@ public final class CoopNativeServer implements AutoCloseable {
                     try {result=driver.advanceOne();}
                     catch(RuntimeException|Error nativeFailure){
                         // No retry of partially settled native state.
+                        unpublished.clear();
                         frozen=true;unsafeNativeState=true;terminalCode="NATIVE_FAILURE";
                         nativeFailure.printStackTrace(System.err);
                         status(terminalCode);
                         break;
                     }
                     if(result==CoopFloorDriver.Result.ADVANCED){
-                        if(!persist())break;
-                        publish(false);advanced++;
+                        if(!capturePublication(false))break;
+                        advanced++;
                     }else if(result==CoopFloorDriver.Result.VICTORY){
-                        if(!persist())break;
+                        if(!capturePublication(true)||!flushPublications(false))break;
                         frozen=true;terminalCode="PARTY_VICTORY";
-                        publish(true);status(terminalCode);break;
+                        status(terminalCode);break;
                     }else if(result==CoopFloorDriver.Result.TRANSITIONED){
-                        if(!persist())break;
-                        publish(true);advanced++;break;
+                        if(!capturePublication(true)||!flushPublications(false))break;
+                        advanced++;break;
                     }else if(result==CoopFloorDriver.Result.INVALID_ACTION){
-                        if(driver.journal().nextRevision()-1!=revision&&!persist())break;
+                        if(!flushPublications(driver.journal().nextRevision()-1!=revision))break;
                         if(dueSlot>=0&&slots[dueSlot]!=null){
                             send(slots[dueSlot],object("type","action_rejected","sequence",room.party.inputs().lastSequence(dueSlot)));
                         }
                         publish(driver.journal().nextRevision()-1==revision);
                         break;
                     }else{
-                        if(room.party.inputs().epoch()!=epoch)publish(true);
+                        // A failed native boundary must never expose the earlier
+                        // uncommitted burst by accidentally publishing a snapshot.
                         if(result==CoopFloorDriver.Result.STOPPED){
                             frozen=true;terminalCode=room.party.failed()?"PARTY_FAILED":"NATIVE_STOPPED";
                             System.err.println("Coop terminal "+terminalCode+" depth="+com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth
                                     +" revision="+revision+" due="+(due==null?"none":due.getClass().getSimpleName())
                                     +" life="+room.party.life(0)+":"+room.party.life(1));
                             if(room.party.failed()){
-                                if(!persist())break;
+                                if(!flushPublications(true))break;
                                 publish(true);
-                            }else unsafeNativeState=true;
+                            }else{
+                                unpublished.clear();unsafeNativeState=true;
+                            }
                             status(terminalCode);
+                        }else if(room.party.inputs().epoch()!=epoch){
+                            if(!flushPublications(false))break;
+                            publish(true);
                         }
                         break;
                     }
                     // Bound latency of queued network commands during automatic waiting.
                     if(!inbox.isEmpty())break;
                 }
+                // Flush before receiving new messages, resync, or sleeping at
+                // a decision boundary. Acknowledged input is not execution;
+                // only frames from a successful checkpoint are sent.
+                if(!unsafeNativeState)flushPublications(false);
                 if(advanced>0)Thread.sleep(8);
             }
         } finally {close();}
     }
+    private boolean capturePublication(boolean snapshot){
+        try{
+            Publication next=new Publication(snapshot);
+            for(int slot=0;slot<2;slot++){
+                next.frames[slot]=room.driver.journal().snapshot(slot);
+                next.sequences[slot]=room.party.inputs().lastSequence(slot);
+            }
+            unpublished.add(next);
+            return true;
+        }catch(RuntimeException|Error failure){
+            unpublished.clear();frozen=true;unsafeNativeState=true;terminalCode="NATIVE_FAILURE";
+            failure.printStackTrace(System.err);status(terminalCode);return false;
+        }
+    }
+
+    /** No world state from an uncommitted burst reaches either peer. The
+     * checkpoint includes its final native state; each earlier revision is
+     * still delivered individually and in original order. No event merging. */
+    private boolean flushPublications(boolean forceCheckpoint){
+        if(unsafeNativeState){unpublished.clear();return false;}
+        if(unpublished.isEmpty()&&!forceCheckpoint)return true;
+        if(!persist()){unpublished.clear();return false;}
+        for(Publication next:unpublished)for(Peer peer:slots){
+            if(peer!=null&&!peer.closed.get())
+                peer.send(CoopNativeProtocol.frame(next.frames[peer.slot],next.snapshot,next.sequences[peer.slot]));
+        }
+        unpublished.clear();
+        return true;
+    }
+
     /** A committed native frame is not published until its checkpoint is durable.
      * A disk error freezes the room and preserves the prior complete checkpoint. */
     private boolean persist(){
@@ -220,7 +270,9 @@ public final class CoopNativeServer implements AutoCloseable {
                 slots[i]=null;room.party.inputs().setConnected(i,false);changed=true;
             }
         }
-        if(changed&&!unsafeNativeState)publish(true);
+        // A disconnect may be detected inside the four-event burst. Persist
+        // and deliver its previously settled events first; then announce pause.
+        if(changed&&!unsafeNativeState&&flushPublications(false))publish(true);
     }
     private void message(Message m){
         Peer p=m.peer;JsonValue v=m.packet;

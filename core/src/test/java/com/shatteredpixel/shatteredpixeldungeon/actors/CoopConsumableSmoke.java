@@ -138,6 +138,27 @@ public final class CoopConsumableSmoke {
         }
         System.out.println("PASS native potion throw seat="+slot+" type="+p.getClass().getSimpleName());
     }
+    static void friendlySplash(CoopGeneratedRun r,Hero a,Hero b,boolean self){
+        waitDue(r,a);
+        Hero target=self?a:b;
+        Potion safe=new PotionOfMindVision();safe.quantity(2);
+        Potion hazard=new PotionOfLiquidFlame();
+        check(safe.collect(a.belongings.backpack)&&hazard.collect(a.belongings.backpack),"physical safe and dangerous bottles");
+        safe=a.belongings.getItem(PotionOfMindVision.class);hazard=a.belongings.getItem(PotionOfLiquidFlame.class);
+        Buff.affect(target,Burning.class).reignite(target,8);
+        Buff.affect(target,Ooze.class).set(8);
+        check(!safe.canThrowForCoop(a,target.pos)&&!hazard.canThrowForCoop(a,target.pos),"unknown bottle target policy never reveals subtype");
+        hazard.identify();safe.identify();
+        check(!hazard.canThrowForCoop(a,target.pos)&&safe.canThrowForCoop(a,target.pos),"only identified safe bottle may splash affected hero");
+        int hp=target.HP,slot=r.party.slotOf(a);
+        float start=Actor.absoluteTime()+a.cooldown();
+        act(r,a,Kind.THROW_POTION,handle(r,a,safe),target.pos,true);
+        check(target.buff(Burning.class)==null&&target.buff(Ooze.class)==null&&target.HP==hp
+                &&target.buff(MindVision.class)==null&&safe.quantity()==1,"native splash extinguishes without drinking it");
+        check(target.buff(Blindness.class)==null&&!safe.canThrowForCoop(a,target.pos),"cannot blind ally or waste safe potion on unaffected party");
+        check(Math.abs(r.driver.journal().snapshot(slot).player(slot).recoveryEnd-start-1)<.001f,"native splash uses thrower time");
+        System.out.println("PASS native emergency splash seat="+slot+" self="+self+" exact bottle, native cleanse, no hostility");
+    }
     static void scroll(CoopGeneratedRun r,Hero a,Hero b) {
         // Same source ranges from actual chapter generation plan, introduced as a fixture.
         for(int d=1;d<=4;d++)for(ContentPlan.Source src:Dungeon.contentProfile.floor(d).sources)
@@ -545,6 +566,7 @@ public final class CoopConsumableSmoke {
             Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
             CoopTransitionSmoke.clearThreats(r);
             if(op.equals("mirror-write"))MirrorCheckpoint.write(r,a,args[2]);
+            else if(op.equals("splash-self")||op.equals("splash-mate"))friendlySplash(r,a,b,op.equals("splash-self"));
             else if(op.equals("throw"))throwPotion(r,a,b,Integer.parseInt(args[2]));
             else if(op.equals("transmutation"))transmutation(r,a,b);
             else if(op.equals("scroll"))scroll(r,a,b);
