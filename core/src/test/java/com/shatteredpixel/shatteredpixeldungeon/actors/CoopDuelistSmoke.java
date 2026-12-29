@@ -814,6 +814,9 @@ public final class CoopDuelistSmoke {
             int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width(),old=c-3;
             CoopFirstShopSmoke.moveFixture(r,h,old);CoopFirstShopSmoke.moveFixture(r,p,c+1+w);
             Rat rival=rat(c+1),spectator=rat(c+2+w);
+            // A normal hunting-capable rival; native aggro never changes a
+            // PASSIVE mob into HUNTING, and would not uphold the stair gate.
+            rival.state=rival.WANDERING;
             armor(h).charge=100;
             h.HP=h.HT=100;p.HP=p.HT=100;
             r.party.refreshVision();
