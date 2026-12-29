@@ -48,6 +48,26 @@ public final class CoopParty implements AutoCloseable {
     private long floorGeneration;
     public long floorGeneration() { return floorGeneration; }
     private final CoopActorInputs inputs;
+    private final com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll[] pendingReads=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll[2];
+    private final int[] pendingReadTokens=new int[2];
+    private int nextPendingReadToken=1;
+
+    com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll pendingRead(Hero h){
+        int slot=slotOf(h);return slot<0?null:pendingReads[slot];
+    }
+    int pendingReadToken(Hero h){int slot=slotOf(h);return slot<0?0:pendingReadTokens[slot];}
+    void beginPendingRead(Hero h,com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll unit){
+        int slot=slotOf(h);
+        if(slot<0||active()!=this||!Actor.isCurrentActor(h)||incapacitated(h)||pendingReads[slot]!=null
+                ||unit==null||unit.quantity()!=1||!unit.knownTargetScrollForCoop()||h.belongings.contains(unit)
+                ||nextPendingReadToken<=0||nextPendingReadToken==Integer.MAX_VALUE)
+            throw new IllegalStateException("Invalid committed scroll selection");
+        pendingReads[slot]=unit;pendingReadTokens[slot]=nextPendingReadToken++;
+        inputs.setPendingRead(slot,true);
+    }
+    void clearPendingRead(int slot){
+        pendingReads[slot]=null;pendingReadTokens[slot]=0;inputs.setPendingRead(slot,false);
+    }
     private final CoopResurrectionLedger ledger = new CoopResurrectionLedger();
     public CoopResurrectionLedger ledger() { return ledger; }
     private final CoopCombatStats combatStats = new CoopCombatStats(this);
@@ -290,6 +310,12 @@ public final class CoopParty implements AutoCloseable {
             if(found<0)throw new IllegalStateException("Rescue potion no longer owned");
             timer.put("potion",found);b.put("rescue",timer);
         }
+        b.put("next_pending_read",nextPendingReadToken);
+        for(int i=0;i<2;i++)if(pendingReads[i]!=null){
+            if(life[i]!=Life.ACTIVE||pendingReadTokens[i]<=0||heroes()[i].belongings.contains(pendingReads[i]))
+                throw new IllegalStateException("Invalid pending scroll checkpoint");
+            b.put("pending_read_"+i,pendingReads[i]);b.put("pending_read_token_"+i,pendingReadTokens[i]);
+        }
         b.put("ledger",ledger.checkpoint());b.put("combat",combatStats.checkpoint(visited));b.put("shops",shopBook.checkpoint(visited));
         return b;
     }
@@ -329,6 +355,19 @@ public final class CoopParty implements AutoCloseable {
         p.inputs.restoreCheckpoint(b.getBundle("inputs"),down,lost);
         installed=p;
         try{
+            p.nextPendingReadToken=b.contains("next_pending_read")?b.getInt("next_pending_read"):1;
+            if(p.nextPendingReadToken<=0)throw new IllegalArgumentException("Invalid read sequence");
+            for(int i=0;i<2;i++)if(b.contains("pending_read_"+i)){
+                com.watabou.utils.Bundlable item=b.get("pending_read_"+i);
+                int token=b.getInt("pending_read_token_"+i);
+                if(!(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll)||p.life[i]!=Life.ACTIVE
+                        ||token<=0||token>=p.nextPendingReadToken||token==p.pendingReadTokens[1-i])
+                    throw new IllegalArgumentException("Invalid saved pending scroll");
+                com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll unit=(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll)item;
+                if(unit.quantity()!=1||!unit.knownTargetScrollForCoop()||p.heroes()[i].belongings.contains(unit)
+                        ||unit.whaleOwner()!=0||unit.isExtractionRaidLoot())throw new IllegalArgumentException("Invalid detached scroll");
+                p.pendingReads[i]=unit;p.pendingReadTokens[i]=token;p.inputs.setPendingRead(i,true);
+            }
             if(b.contains("ascent"))p.ascent.restore(b.getBundle("ascent"));
             else if(com.shatteredpixel.shatteredpixeldungeon.Statistics.highestAscent!=0)
                 throw new IllegalArgumentException("Missing native ascent state");
@@ -569,6 +608,7 @@ public final class CoopParty implements AutoCloseable {
         hero.HP = 0;
         hero.interrupt();
         life[slot] = Life.DOWNED;
+        if(pendingReads[slot]!=null)clearPendingRead(slot); // already consumed, never recreated
         guardUntil[slot] = -1;
         inputs.setDowned(slot, true);
         cancelRescue(slot);
@@ -615,7 +655,7 @@ public final class CoopParty implements AutoCloseable {
         int source=slotOf(h),dest=slotOf(target);
         if(source<0||dest<0||source==dest||active()!=this||life[source]!=Life.ACTIVE||!h.isAlive())return RescueEligibility.NOT_ACTIVE;
         if(life[dest]!=Life.DOWNED)return RescueEligibility.NOT_DOWNED;
-        if(rescue!=null)return RescueEligibility.BUSY;
+        if(rescue!=null||pendingRead(h)!=null)return RescueEligibility.BUSY;
         if(!floor.adjacent(h.pos,target.pos))return RescueEligibility.TOO_FAR;
         if(frozen(h))return RescueEligibility.TIME_FROZEN;
         if(Dungeon.isChallenged(Challenges.NO_HEALING))return RescueEligibility.NO_HEALING_CHALLENGE;
@@ -840,7 +880,9 @@ public final class CoopParty implements AutoCloseable {
     }
 
     public boolean canUtility(Hero h, Kind kind, int cell, int quantity) {
-        if (!canTrade(h)) return false;
+        if(kind.pendingScrollAction())return Dungeon.branch==0&&contains(h)&&!incapacitated(h)
+                &&CoopConsumables.canUse(this,h,kind,cell,quantity);
+        if (!canTrade(h)||pendingRead(h)!=null) return false;
         if(kind==Kind.SEARCH)return cell==-1&&quantity==0;
         if(kind==Kind.OPEN_CHEST){
             if(Dungeon.branch!=0||quantity!=0||cell<0||cell>=floor.length()||h.fieldOfView==null||!h.fieldOfView[cell]
@@ -899,7 +941,7 @@ public final class CoopParty implements AutoCloseable {
         if (kind==Kind.THROW_MISSILE)return CoopMissiles.throwItem(this,h,cell,quantity);
         if (kind.clericSpell())return CoopClericSpells.cast(this,h,kind,cell,quantity);
         if (kind==Kind.WEAPON_ABILITY)return CoopMeleeAbilities.use(this,h,cell,quantity);
-        if (kind==Kind.DRINK_POTION||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL)
+        if (kind==Kind.DRINK_POTION||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL||kind.pendingScrollAction())
             return CoopConsumables.execute(this,h,kind,cell,quantity);
         if (kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM)
             return CoopEquipment.execute(this,h,kind,cell,quantity);

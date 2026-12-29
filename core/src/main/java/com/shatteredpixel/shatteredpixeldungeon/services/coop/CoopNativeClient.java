@@ -96,6 +96,12 @@ public final class CoopNativeClient implements AutoCloseable {
         JsonValue eligibility=p.get("rescueEligibility");
         if(eligibility==null||!eligibility.isString())throw new IllegalArgumentException("rescue eligibility");
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.RescueEligibility.valueOf(eligibility.asString());
+        JsonValue token=p.get("pendingScrollToken"),pendingType=p.get("pendingScrollType"),pendingName=p.get("pendingScrollName");
+        if(token==null||!token.isLong()||token.asLong()<0||token.asLong()>Integer.MAX_VALUE||pendingType==null||pendingName==null
+                ||(token.asLong()==0?(!pendingType.isNull()||!pendingName.isNull()):
+                  (!pendingType.isString()||!pendingType.asString().matches("ScrollOf(Upgrade|Identify|RemoveCurse|Transmutation)")
+                    ||!pendingName.isString()||pendingName.asString().isEmpty()||pendingName.asString().length()>128)))
+            throw new IllegalArgumentException("pending read projection");
         int w=p.getInt("width"),h=p.getInt("height");
         if(w<=0||h<=0||(long)w*h>65536||p.get("terrain").size!=w*h)throw new IllegalArgumentException("map shape");
         for(String field:new String[]{"personalFov","teamFov","renderFov"}){
@@ -165,9 +171,10 @@ public final class CoopNativeClient implements AutoCloseable {
                 ||!p.get("shopOffers").isArray()||!p.get("shopSales").isArray()||!p.get("event").isObject())
             throw new IllegalArgumentException("frame collections");
         for(JsonValue item:p.get("inventory")){
-            JsonValue direct=item.get("directScrollAllowed"),targeted=item.get("targetScrollAllowed"),type=item.get("knownType");
+            JsonValue direct=item.get("directScrollAllowed"),unknown=item.get("unknownScrollAllowed"),targeted=item.get("targetScrollAllowed"),type=item.get("knownType");
             JsonValue uncurse=item.get("removeCurseTargetAllowed"),transmute=item.get("transmutationTargetAllowed");
-            if(transmute==null||!transmute.isBoolean()||uncurse==null||!uncurse.isBoolean()||direct==null||!direct.isBoolean()||targeted==null||!targeted.isBoolean()||type==null
+            if(unknown==null||!unknown.isBoolean()||transmute==null||!transmute.isBoolean()||uncurse==null||!uncurse.isBoolean()||direct==null||!direct.isBoolean()||targeted==null||!targeted.isBoolean()||type==null
+                    ||unknown.asBoolean()&&(!type.isNull()||direct.asBoolean()||targeted.asBoolean())
                     ||direct.asBoolean()&&targeted.asBoolean()
                     ||(direct.asBoolean()||targeted.asBoolean())&&(!type.isString()||type.asString().isEmpty()))
                 throw new IllegalArgumentException("scroll action projection");

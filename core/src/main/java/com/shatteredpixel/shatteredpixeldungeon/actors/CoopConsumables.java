@@ -59,6 +59,10 @@ final class CoopConsumables {
             return ((Scroll)item).knownTargetScrollForCoop()&&adjacentSpirit(h)!=null;
         return ((Scroll)item).knownDirectScrollForCoop();
     }
+    static boolean canReadUnknown(Hero h,Item item) {
+        // Never distinguish the target/direct families before reading.
+        return readable(h,item)&&((Scroll)item).regularScrollForCoop()&&!((Scroll)item).isKnown();
+    }
     // Match the original adjacent selection order, but only a living spirit
     // seen by this reader may enable the private special-use button.
     private static TormentedSpirit adjacentSpirit(Hero h) {
@@ -97,28 +101,65 @@ final class CoopConsumables {
         for(Item item:h.belongings)if(p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle)return item;
         return null;
     }
+    private static boolean targetAllowed(Hero h,Scroll scroll,Item to){
+        if(scroll instanceof ScrollOfTransmutation)return transmutationTarget(h,to);
+        if(scroll instanceof ScrollOfUpgrade)return upgradeTarget(h,to);
+        if(scroll instanceof ScrollOfRemoveCurse)return removeCurseTarget(h,to);
+        return scroll instanceof ScrollOfIdentify&&identifyTarget(h,to);
+    }
     static boolean canUse(CoopParty p,Hero h,Kind kind,int source,int target) {
+        Scroll pending=p.pendingRead(h);
+        if(kind.pendingScrollAction()){
+            if(pending==null||target!=p.pendingReadToken(h)||p.incapacitated(h))return false;
+            if(kind==Kind.CANCEL_PENDING_SCROLL)return source==-1;
+            return !WarCommander.protects(h)&&targetAllowed(h,pending,find(p,h,source));
+        }
+        if(pending!=null)return false;
         Item from=find(p,h,source);
         if(kind==Kind.DRINK_POTION)return target==0&&canDrink(h,from);
-        if(kind==Kind.READ_SCROLL)return target==0&&canReadDirect(h,from);
+        if(kind==Kind.READ_SCROLL){
+            if(target!=0)return false;
+            if(canReadDirect(h,from))return true;
+            // An actual attempt may fail the native Eternal Curse unit requirement;
+            // the pre-read inventory projection is still identical for all runes.
+            return canReadUnknown(h,from)&&(!(from instanceof ScrollOfRemoveCurse)
+                    ||adjacentSpirit(h)!=null||from.quantity()>=curseUnits(h));
+        }
         if(kind!=Kind.READ_TARGET_SCROLL||!canRead(h,from))return false;
         Item to=find(p,h,target);
         if(source==target&&(!(from instanceof ScrollOfTransmutation)||from.quantity()<2))return false;
-        if(from instanceof ScrollOfTransmutation)return transmutationTarget(h,to);
-        if(from instanceof ScrollOfUpgrade)return upgradeTarget(h,to);
-        if(from instanceof ScrollOfRemoveCurse)return removeCurseTarget(h,to);
-        return from instanceof ScrollOfIdentify&&identifyTarget(h,to);
+        return targetAllowed(h,(Scroll)from,to);
     }
     static boolean execute(CoopParty p,Hero h,Kind kind,int source,int target) {
         if(!Actor.isCurrentActor(h)||!canUse(p,h,kind,source,target))return false;
+        if(kind.pendingScrollAction()){
+            Scroll used=p.pendingRead(h);
+            Item to=kind==Kind.RESOLVE_PENDING_SCROLL?find(p,h,source):null;
+            p.clearPendingRead(p.slotOf(h));
+            if(kind==Kind.CANCEL_PENDING_SCROLL)used.cancelReadForCoop(h);
+            else{
+                applyTarget(h,used,to);
+                p.itemAccess().invalidate(to);
+            }
+            return true;
+        }
         Item from=find(p,h,source);
         if(kind==Kind.DRINK_POTION){
             if(!((Potion)from).drinkForCoop(h))return false;
         } else if(kind==Kind.READ_SCROLL) {
             Scroll used=(Scroll)from.detach(h.belongings.backpack);
             if(used==null)return false;
-            if(used instanceof ScrollOfRemoveCurse){
-                TormentedSpirit spirit=adjacentSpirit(h);
+            boolean unknown=!used.isKnown();
+            if(unknown)used.identifyForCoop(h);
+            TormentedSpirit spirit=used instanceof ScrollOfRemoveCurse?adjacentSpirit(h):null;
+            if(unknown&&used.knownTargetScrollForCoop()&&spirit==null){
+                // The native rank-2 curse rule commits both units when opening
+                // the selector. They cannot be stolen/reused while it is open.
+                if(used instanceof ScrollOfRemoveCurse&&curseUnits(h)==2&&from.detach(h.belongings.backpack)==null)
+                    throw new IllegalStateException("Missing verified second curse scroll");
+                p.beginPendingRead(h,used);
+                h.spendFixedActionTime(0); // native unknown inventory selector opens at zero time
+            } else if(used instanceof ScrollOfRemoveCurse){
                 if(spirit==null)throw new IllegalStateException("Missing verified adjacent spirit");
                 used.readAnimation(h);
                 Reason.gainReason(h,10);
@@ -130,34 +171,34 @@ final class CoopConsumables {
             }
         } else {
             Item to=find(p,h,target);
-            // Validation precedes consumption. The normal cost is one unit; the native Eternal Curse exception is checked above.
             Scroll used=(Scroll)from.detach(h.belongings.backpack);
             if(used==null)return false;
-            if(used instanceof ScrollOfUpgrade){
-                used.readAnimation(h);
-                if(((ScrollOfUpgrade)used).upgradeItem(h,to)!=to)
-                    throw new IllegalStateException("Unsupported replacement upgrade");
-            } else if(used instanceof ScrollOfRemoveCurse){
-                // Eternal Curse rank 2 requires a second unit of the same
-                // stack for equipment cleansing, but the original time is
-                // still one read. Validate quantity before any detach.
-                if(curseUnits(h)==2&&from.detach(h.belongings.backpack)==null)
-                    throw new IllegalStateException("Missing verified second curse scroll");
-                if(!ScrollOfRemoveCurse.cleanseOwnedItemForCoop(h,to))
-                    throw new IllegalStateException("Verified curse target changed in single authority event");
-                used.readAnimation(h);
-            } else if(used instanceof ScrollOfTransmutation){
-                if(!ScrollOfTransmutation.transmuteForCoop(h,to)&&!used.collect(h.belongings.backpack))
-                    Dungeon.level.drop(used,h.pos);
-                used.readAnimation(h);
-            } else {
-                ScrollOfIdentify.IDItem(h,to);
-                used.readAnimation(h);
-            }
+            if(used instanceof ScrollOfRemoveCurse&&curseUnits(h)==2&&from.detach(h.belongings.backpack)==null)
+                throw new IllegalStateException("Missing verified second curse scroll");
+            applyTarget(h,used,to);
             p.itemAccess().invalidate(to);
         }
         p.itemAccess().invalidate(from);
         return true;
+    }
+
+    private static void applyTarget(Hero h,Scroll used,Item to){
+        if(used instanceof ScrollOfUpgrade){
+            used.readAnimation(h);
+            if(((ScrollOfUpgrade)used).upgradeItem(h,to)!=to)
+                throw new IllegalStateException("Unsupported replacement upgrade");
+        } else if(used instanceof ScrollOfRemoveCurse){
+            if(!ScrollOfRemoveCurse.cleanseOwnedItemForCoop(h,to))
+                throw new IllegalStateException("Verified curse target changed in single authority event");
+            used.readAnimation(h);
+        } else if(used instanceof ScrollOfTransmutation){
+            if(!ScrollOfTransmutation.transmuteForCoop(h,to)&&!used.collect(h.belongings.backpack))
+                Dungeon.level.drop(used,h.pos);
+            used.readAnimation(h);
+        } else if(used instanceof ScrollOfIdentify){
+            ScrollOfIdentify.IDItem(h,to);
+            used.readAnimation(h);
+        } else throw new IllegalStateException("Unsupported targeted scroll");
     }
 
     /** Original effects, without graphics callbacks or the single-player global

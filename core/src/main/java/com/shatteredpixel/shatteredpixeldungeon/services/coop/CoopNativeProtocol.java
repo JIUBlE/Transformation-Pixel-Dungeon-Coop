@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=11;
+    public static final int VERSION=12;
     public static final int HAZARD_MASK=(1<<25)-1;
     public static final int MAX_REQUEST=8192;
     public static final int MAX_FRAME=CoopWireClient.MAX_NATIVE_FRAME;
@@ -65,7 +65,7 @@ public final class CoopNativeProtocol {
                 "handle",i.handle,"image",i.image,"quantity",i.quantity,"quickSlot",i.quickSlot,"knownType",i.knownType,
                 "displayName",i.displayName,"levelKnown",i.levelKnown,"displayedLevel",i.displayedLevel,"equipmentTier",i.equipmentTier,"strengthRequirement",i.strengthRequirement,"curseKnown",i.curseKnown,"cursed",i.cursed,
                 "equipped",i.equipped,"equippedSlot",i.equippedSlot,"equipSlotMask",i.equipSlotMask,"unequipAllowed",i.unequipAllowed,
-                "dropAllowed",i.dropAllowed,"drinkAllowed",i.drinkAllowed,"eatAllowed",i.eatAllowed,"directScrollAllowed",i.directScrollAllowed,"targetScrollAllowed",i.targetScrollAllowed,
+                "dropAllowed",i.dropAllowed,"drinkAllowed",i.drinkAllowed,"eatAllowed",i.eatAllowed,"directScrollAllowed",i.directScrollAllowed,"unknownScrollAllowed",i.unknownScrollAllowed,"targetScrollAllowed",i.targetScrollAllowed,
                 "upgradeTargetAllowed",i.upgradeTargetAllowed,"identifyTargetAllowed",i.identifyTargetAllowed,
                 "removeCurseTargetAllowed",i.removeCurseTargetAllowed,"transmutationTargetAllowed",i.transmutationTargetAllowed,
                 "bowAllowed",i.bowAllowed,"tomeCharge",i.tomeCharge,"tomeMaxCharge",i.tomeMaxCharge,"tomeSpellMask",i.tomeSpellMask,"abilityAllowed",i.abilityAllowed,"abilityCharges",i.abilityCharges,"abilityMaxCharges",i.abilityMaxCharges,"abilityPartialCharge",i.abilityPartialCharge,"abilityCost",i.abilityCost,"missileAllowed",i.missileAllowed,"missileDurability",i.missileDurability,"missileUseCost",i.missileUseCost,"cloakAllowed",i.cloakAllowed,"cloakActive",i.cloakActive,"cloakCharge",i.cloakCharge,"cloakMaxCharge",i.cloakMaxCharge,"zapAllowed",i.zapAllowed,"zapAim",i.zapAim,"wandChargesKnown",i.wandChargesKnown,"wandCharges",i.wandCharges,"wandMaxCharges",i.wandMaxCharges));
@@ -98,7 +98,7 @@ public final class CoopNativeProtocol {
                 "firstFinishVote",f.firstFinishVote,"secondFinishVote",f.secondFinishVote,
                 "ascending",f.ascending,"ascentPressure",f.ascentPressure,"ascentDepth",f.ascentDepth,
                 "firstAscentVote",f.firstAscentVote,"secondAscentVote",f.secondAscentVote,
-                "spectator",f.spectator,"cameraTargetId",f.cameraTargetId,"rescueEligibility",f.rescueEligibility.name(),
+                "spectator",f.spectator,"cameraTargetId",f.cameraTargetId,"rescueEligibility",f.rescueEligibility.name(),"pendingScrollToken",f.pendingScrollToken,"pendingScrollType",f.pendingScrollType,"pendingScrollName",f.pendingScrollName,
                 "firstTransitionVote",f.firstTransitionVote,"secondTransitionVote",f.secondTransitionVote,
                 "gold",f.gold,"ashCredits",f.ashCredits,"recallPrice",f.recallPrice,
                 "ironKeys",f.ironKeys,"goldenKeys",f.goldenKeys,"crystalKeys",f.crystalKeys,"wornKeys",f.wornKeys,

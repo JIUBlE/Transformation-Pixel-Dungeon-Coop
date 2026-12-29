@@ -46,6 +46,7 @@ public final class CoopNativeScene extends PixelScene {
     private RedButton commerceOrEnd;
     private int left,top,cols,rows,originX,originY,goal=-1;
     private long pending=-1;
+    private int lastReadToken;
     private Kind pendingKind;
     private boolean disconnected;
     private String notice="";
@@ -113,7 +114,7 @@ public final class CoopNativeScene extends PixelScene {
         wait.camera=uiCamera;wait.setRect(0,y,w/4-1,18);add(wait);
         button("待命",w/4,y,w/4,18,()->send(Kind.STANDBY_ON,-1,0));
         button("跟随",w/2,y,w/4,18,()->send(Kind.FOLLOW,-1,0));
-        button("取消",3*w/4,y,w-3*w/4,18,()->send(Kind.CANCEL,-1,0));
+        button("取消",3*w/4,y,w-3*w/4,18,()->{if(shown!=null&&shown.getInt("pendingScrollToken",0)>0)pendingReadMenu();else send(Kind.CANCEL,-1,0);});
         button("背包",0,y+19,w/4,18,()->itemMenu("inventory"));
         commerceOrEnd=button("商店",w/4,y+19,w/4,18,this::commerceOrEndMenu);
         button("拾取",w/2,y+19,w/4,18,this::pickup);
@@ -138,7 +139,7 @@ public final class CoopNativeScene extends PixelScene {
         while(budget-->0&&(p=client.poll())!=null){
             switch(p.getString("type")){
                 case "frame":case "snapshot":
-                    if(frame!=null&&(!frame.getString("stream").equals(p.getString("stream"))||frame.getLong("inputEpoch")!=p.getLong("inputEpoch"))){goal=-1;pending=-1;zapHandle=-1;zapFlashes.clear();}
+                    if(frame!=null&&(!frame.getString("stream").equals(p.getString("stream"))||frame.getLong("inputEpoch")!=p.getLong("inputEpoch"))){goal=-1;pending=-1;if(!frame.getString("stream").equals(p.getString("stream")))lastReadToken=0;zapHandle=-1;zapFlashes.clear();}
                     if("snapshot".equals(p.getString("type"))){motions.clear();zapFlashes.clear();}
                     else {
                         JsonValue move=p.get("event");
@@ -198,6 +199,13 @@ public final class CoopNativeScene extends PixelScene {
             }
         }
         if(frame!=shown){if(shown==null||frame==null||shown.getLong("floorGeneration")!=frame.getLong("floorGeneration")||frame.getBoolean("spectator"))zapHandle=-1;shown=frame;rebuildMap();}
+        if(shown!=null){
+            int readToken=shown.getInt("pendingScrollToken",0);
+            if(readToken!=lastReadToken){
+                lastReadToken=readToken;
+                if(readToken>0){goal=-1;zapHandle=-1;pendingReadMenu();}
+            }
+        }
         animateMotions();animateZaps();
         if(goal>=0&&pending<0&&shown!=null&&client.ready())advancePath();
         refreshHeader();
@@ -207,6 +215,9 @@ public final class CoopNativeScene extends PixelScene {
     public boolean send(Kind kind,int target,int amount){zapHandle=-1;goal=-1;return sendInternal(kind,target,amount);}
     private boolean sendInternal(Kind kind,int target,int amount){
         if(client==null||disconnected){notice="未连接";return false;}
+        if(shown!=null&&(shown.getInt("pendingScrollToken",0)>0)!=kind.pendingScrollAction()){
+            notice="请先完成当前卷轴选择";return false;
+        }
         if(pending>=0&&kind!=Kind.CANCEL&&kind!=Kind.STANDBY_OFF){notice="等待上个行动";return false;}
         long seq=client.submit(kind,target,amount);
         if(seq<0){notice="当前不能行动";return false;}
@@ -274,6 +285,7 @@ public final class CoopNativeScene extends PixelScene {
         }
         if(shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false))mode+=" · 诅咒 "+shown.getFloat("ascentPressure")+" · 返程 "+shown.getInt("ascentDepth")+" 层";
         else if(shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("partyWon",false))mode+=" · 护符已取得 "+(shown.getBoolean("firstFinishVote",false)?"1已":"1未")+"/"+(shown.getBoolean("secondFinishVote",false)?"2已":"2未");
+        if(shown.getInt("pendingScrollToken",0)>0)mode+=" · 选择卷轴目标";
         if(pending>=0)mode+=" · 等待行动";
         status.text(disconnected?"连接中断 · "+notice:mode+(notice.isEmpty()?"":" · "+notice));
     }
@@ -287,7 +299,7 @@ public final class CoopNativeScene extends PixelScene {
             case "OPEN_CHEST":return "开箱";
             case "EQUIP_ITEM":case "UNEQUIP_ITEM":return "换装";
             case "DRINK_POTION":return "饮药";
-            case "READ_SCROLL":case "READ_TARGET_SCROLL":return "读卷";
+            case "READ_SCROLL":case "READ_TARGET_SCROLL":case "RESOLVE_PENDING_SCROLL":case "CANCEL_PENDING_SCROLL":return "读卷";
             case "ZAP_WAND":return "施法";
             default:return "恢复";
         }
@@ -659,7 +671,39 @@ public final class CoopNativeScene extends PixelScene {
             @Override protected void onSelect(int i){if(i==0)send(Kind.FINISH_RUN,-1,0);else if(i==1)send(Kind.CANCEL,-1,0);}
         });
     }
-    private void itemMenu(String field){if(shown!=null)addToFront(new WndCoopNativeItems(this,field,0));}
+    private void pendingReadMenu(){
+        if(shown==null)return;
+        final int token=shown.getInt("pendingScrollToken",0);
+        final String stream=shown.getString("stream");final long gen=shown.getLong("floorGeneration");
+        if(token<=0)return;
+        String kind=shown.getString("pendingScrollType","");
+        String allowed="ScrollOfUpgrade".equals(kind)?"upgradeTargetAllowed":
+                "ScrollOfIdentify".equals(kind)?"identifyTargetAllowed":
+                "ScrollOfRemoveCurse".equals(kind)?"removeCurseTargetAllowed":"transmutationTargetAllowed";
+        java.util.ArrayList<String> names=new java.util.ArrayList<>();
+        java.util.ArrayList<Integer> handles=new java.util.ArrayList<>();
+        for(JsonValue item:shown.get("inventory"))if(item.getBoolean(allowed,false)){
+            names.add(item.getString("displayName"));handles.add(item.getInt("handle"));
+        }
+        names.add("放弃阅读");names.add("稍后选择");
+        addToFront(new WndOptions(shown.getString("pendingScrollName","卷轴"),"卷轴已消耗，请选择自己的目标物品。",names){
+            @Override protected void onSelect(int index){
+                if(shown==null||!stream.equals(shown.getString("stream"))||gen!=shown.getLong("floorGeneration")||shown.getInt("pendingScrollToken",0)!=token)return;
+                if(index<handles.size())send(Kind.RESOLVE_PENDING_SCROLL,handles.get(index),token);
+                else if(index==handles.size())CoopNativeScene.this.addToFront(new WndOptions("放弃阅读","卷轴已经被阅读，放弃仍消耗一次阅读时间。","确认放弃","返回选择"){
+                    @Override protected void onSelect(int choice){
+                        if(shown==null||!stream.equals(shown.getString("stream"))||gen!=shown.getLong("floorGeneration")||shown.getInt("pendingScrollToken",0)!=token)return;
+                        if(choice==0)send(Kind.CANCEL_PENDING_SCROLL,-1,token);else pendingReadMenu();
+                    }
+                });
+            }
+        });
+    }
+    private void itemMenu(String field){
+        if(shown==null)return;
+        if(shown.getInt("pendingScrollToken",0)>0)pendingReadMenu();
+        else addToFront(new WndCoopNativeItems(this,field,0));
+    }
     private static Totals totals(JsonValue v){return new Totals(v.getLong("dealt"),v.getLong("taken"),v.getLong("shieldAbsorbed"),v.getLong("otherLoss"));}
     private WndCoopCombatStats.Report report(){
         if(shown==null)return null;
@@ -670,7 +714,7 @@ public final class CoopNativeScene extends PixelScene {
     private void connectionMenu(){
         addToFront(new WndOptions("联机连接","重连使用本次席位令牌。离开会暂停队伍，服务端不会推进你的回合。","重新连接","退出联机","返回"){
             @Override protected void onSelect(int index){
-                if(index==0){if(client!=null)client.close();client=session.open();shown=null;pending=-1;goal=-1;motions.clear();zapFlashes.clear();zapHandle=-1;disconnected=false;notice="正在重连";rebuildMap();}
+                if(index==0){if(client!=null)client.close();client=session.open();shown=null;lastReadToken=0;pending=-1;goal=-1;motions.clear();zapFlashes.clear();zapHandle=-1;disconnected=false;notice="正在重连";rebuildMap();}
                 if(index==1)ShatteredPixelDungeon.switchNoFade(TitleScene.class);
             }
         });

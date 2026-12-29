@@ -469,8 +469,27 @@ public final class CoopGraphicalJourneySmoke {
                         attempt(s,f,"heal",i.getInt("handle"));check(s.send(Kind.DRINK_POTION,i.getInt("handle"),0),"owned identified healing input");return;
                     }
                 }
-                // Escape locally disclosed dangerous ground and wash off native ooze.
-                boolean ooze=false;for(JsonValue buff:me.get("buffs"))if("Ooze".equals(buff.asString()))ooze=true;
+                // Burning and ooze are native disclosed status effects. Plan
+                // toward the closest reachable safe water, not repeatedly into
+                // blocked or burning terrain. Native damage is unchanged.
+                boolean ooze=false,burning=false;
+                for(JsonValue buff:me.get("buffs")){
+                    if("Ooze".equals(buff.asString()))ooze=true;
+                    if("Burning".equals(buff.asString()))burning=true;
+                }
+                if(destination>=6&&(burning||ooze)&&route.terrain[pos]!=Terrain.WATER){
+                    int water=-1;
+                    for(int c=0;c<route.distance.length;c++)if(route.distance[c]>0&&route.terrain[c]==Terrain.WATER
+                            &&!container(heapAt(f,route.first[c]))&&(water<0||route.distance[c]<route.distance[water]))water=c;
+                    // Don't spend more turns running toward distant water than
+                    // the remaining status is likely to last.
+                    if(water>=0&&route.distance[water]<=4){
+                        move(s,f,route.first[water]);return;
+                    }
+                }
+                if(destination>=6&&burning&&route.terrain[pos]==Terrain.WATER&&!route.unsafe[pos]){
+                    waitTurn(s,f);return;
+                }
                 if(destination>=6&&(ooze||route.unsafe[pos])){
                     int best=-1,score=Integer.MIN_VALUE;
                     for(int c=0;c<route.terrain.length;c++)if(dist(pos,c,w)==1&&!route.occupied[c]&&!route.unsafe[c]&&passable(route.terrain[c])&&!stair(route.terrain[c])&&!container(heapAt(f,c))&&!rejected.contains(edge(pos,c))){

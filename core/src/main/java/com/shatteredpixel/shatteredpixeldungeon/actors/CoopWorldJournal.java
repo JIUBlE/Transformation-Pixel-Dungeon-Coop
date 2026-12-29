@@ -104,7 +104,7 @@ public final class CoopWorldJournal {
         public final String knownType, displayName;
         public final int image, quantity, quickSlot, handle, displayedLevel, equipmentTier, strengthRequirement;
         public final boolean levelKnown, curseKnown, cursed;
-        public final boolean equipped, dropAllowed, unequipAllowed, drinkAllowed, eatAllowed, directScrollAllowed, targetScrollAllowed, upgradeTargetAllowed, identifyTargetAllowed, removeCurseTargetAllowed, transmutationTargetAllowed;
+        public final boolean equipped, dropAllowed, unequipAllowed, drinkAllowed, eatAllowed, directScrollAllowed, unknownScrollAllowed, targetScrollAllowed, upgradeTargetAllowed, identifyTargetAllowed, removeCurseTargetAllowed, transmutationTargetAllowed;
         public final int equippedSlot, equipSlotMask, wandCharges, wandMaxCharges;
         public final boolean zapAllowed, wandChargesKnown, bowAllowed, cloakAllowed, cloakActive, missileAllowed;
         public final float missileDurability,missileUseCost;
@@ -143,6 +143,7 @@ public final class CoopWorldJournal {
             drinkAllowed=CoopConsumables.canDrink(owner,item);
             eatAllowed=com.shatteredpixel.shatteredpixeldungeon.items.food.Food.canCoopEat(owner,item);
             directScrollAllowed=CoopConsumables.canReadDirect(owner,item);
+            unknownScrollAllowed=CoopConsumables.canReadUnknown(owner,item);
             targetScrollAllowed=CoopConsumables.canRead(owner,item);
             upgradeTargetAllowed=CoopConsumables.upgradeTarget(owner,item);
             identifyTargetAllowed=CoopConsumables.identifyTarget(owner,item);
@@ -248,6 +249,8 @@ public final class CoopWorldJournal {
     public static final class Frame {
         public final String stream, tilesTexture, waterTexture;
         public final CoopParty.RescueEligibility rescueEligibility;
+        public final int pendingScrollToken;
+        public final String pendingScrollType,pendingScrollName;
         public final int selfStrength,selfExp,selfMaxExp;
         public final long revision, inputEpoch, floorGeneration;
         public final int firstTransitionVote, secondTransitionVote;
@@ -307,6 +310,10 @@ public final class CoopWorldJournal {
             visibleHeaps = Collections.unmodifiableList(new ArrayList<>(heaps));
             Hero owner = party.heroes()[slot];
             rescueEligibility=party.rescueEligibility(owner,party.heroes()[1-slot]);
+            com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll pendingRead=party.pendingRead(owner);
+            pendingScrollToken=party.pendingReadToken(owner);
+            pendingScrollType=pendingRead==null?null:pendingRead.getClass().getSimpleName();
+            pendingScrollName=pendingRead==null?null:pendingRead.name();
             selfStrength=owner.STR();selfExp=owner.exp;selfMaxExp=owner.maxExp();
             ArrayList<InventoryItem> inv = new ArrayList<>();
             for (Item item : owner.belongings) inv.add(new InventoryItem(item, owner,party,slot));

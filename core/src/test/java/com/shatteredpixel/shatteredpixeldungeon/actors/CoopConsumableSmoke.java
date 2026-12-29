@@ -131,8 +131,7 @@ public final class CoopConsumableSmoke {
         int source=handle(r,reader,scroll);
         if(!scroll.isKnown()){
             for(CoopWorldJournal.InventoryItem item:r.driver.journal().snapshot(r.party.slotOf(reader)).inventory)
-                if(item.handle==source)check(!item.directScrollAllowed&&!item.targetScrollAllowed&&item.knownType==null,"unknown rune remains unknown");
-            act(r,reader,Kind.READ_SCROLL,source,0,false);
+                if(item.handle==source)check(item.unknownScrollAllowed&&!item.directScrollAllowed&&!item.targetScrollAllowed&&item.knownType==null,"generic unknown rune action, no leaked type");
         }
         scroll.identify(false);
         source=handle(r,reader,scroll);

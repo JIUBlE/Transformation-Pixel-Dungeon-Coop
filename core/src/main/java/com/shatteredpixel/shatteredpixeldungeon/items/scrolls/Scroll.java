@@ -217,6 +217,36 @@ public abstract class Scroll extends Item {
 
     /** Only exact, already discovered regular scrolls with native authority effects.
      * Unknown runes must not disclose whether they need a target or what effect they have. */
+    // All regular rune identities expose exactly the same unknown read action.
+    public final boolean regularScrollForCoop() {
+        Class<?> type=getClass();
+        return !anonymous&&(type==ScrollOfMagicMapping.class||type==ScrollOfRecharging.class||type==ScrollOfLullaby.class
+                ||type==ScrollOfRage.class||type==ScrollOfTerror.class||type==ScrollOfTeleportation.class
+                ||type==ScrollOfRetribution.class||type==ScrollOfMirrorImage.class||type==ScrollOfUpgrade.class
+                ||type==ScrollOfIdentify.class||type==ScrollOfRemoveCurse.class||type==ScrollOfTransmutation.class);
+    }
+
+    /** Native type discovery, credited to the actual reader rather than the primary Hero. */
+    public final void identifyForCoop(Hero reader){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!party.contains(reader)||!regularScrollForCoop()||!com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isCurrentActor(reader))
+            throw new IllegalStateException("Invalid cooperative scroll discovery");
+        if(!isKnown()){
+            Talent.onItemIdentified(reader,this);
+            handler.know(this);
+            Catalog.setSeen(getClass());
+            Statistics.itemTypesDiscovered.add(getClass());
+            updateQuickslot();
+        }
+        super.identify(false);
+    }
+
+    /** Cancelling an already identified-by-reading selector spends only the original read delay. */
+    public final void cancelReadForCoop(Hero reader){
+        reader.spend(TIME_TO_READ);
+        reader.busy();
+    }
+
     public final boolean knownDirectScrollForCoop() {
         return !anonymous && isKnown() &&
                 (getClass()==ScrollOfMagicMapping.class || getClass()==ScrollOfRecharging.class

@@ -302,6 +302,19 @@ tasks.register('runCoopCoreSmoke') {
             def mirrorRoom = new File(mirrorDir,'room').absolutePath
             ['mirror-write','mirror-read'].each { run('CoopConsumableSmoke',[slot,it,mirrorRoom]) }
             mirrorDir.deleteDir()
+            ['MagicMapping','Recharging','Lullaby','Rage','Terror','Teleportation','Retribution','MirrorImage','Upgrade','Identify','RemoveCurse','Transmutation'].each {
+                run('CoopUnknownScrollSmoke',[slot,it])
+            }
+            ['cancel','down'].each { run('CoopUnknownScrollSmoke',[slot,'Upgrade',it]) }
+            def readDir = new File(buildDir,"coop-pending-scroll-${slot}")
+            readDir.deleteDir()
+            readDir.mkdirs()
+            try {
+                def readRoom = new File(readDir,'room').absolutePath
+                ['write','read'].each { run('CoopUnknownScrollSmoke',[slot,'Upgrade',it,readRoom]) }
+            } finally {
+                readDir.deleteDir()
+            }
         }
     }
 }
@@ -793,6 +806,22 @@ tasks.register('runCoopRescueNetworkSmoke') {
                     args slot, scenario
                     systemProperty 'file.encoding', 'UTF-8'
                 }
+            }
+        }
+    }
+}
+
+tasks.register('runCoopUnknownScrollNetworkSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopUnknownScrollNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding', 'UTF-8'
             }
         }
     }

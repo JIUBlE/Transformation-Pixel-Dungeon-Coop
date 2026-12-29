@@ -118,6 +118,9 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("zapAllowed",false)){
             labels.add("瞄准施法");actions.add(()->{scene.beginZap(id,item.getString("zapAim","ENEMY"));hide();});
         }
+        if(item.getBoolean("unknownScrollAllowed",false)){
+            labels.add("阅读未知卷轴");actions.add(()->submit(Kind.READ_SCROLL,id,0));
+        }
         if(item.getBoolean("directScrollAllowed",false)){
             labels.add("阅读卷轴");actions.add(()->submit(Kind.READ_SCROLL,id,0));
         }
