@@ -3101,8 +3101,28 @@ public final class CoopRogueSmoke {
             try{actual=ally(p).drRoll();}finally{com.watabou.utils.Random.popGenerator();}
             check(actual==expected,"native armor reduction draws from real personal gear");
         }
+        private static void auraBoundary(CoopGeneratedRun r){
+            Hero auraOwner=r.party.heroes()[0],other=r.party.heroes()[1];
+            // A native external Aura can supply another hero's armor proc;
+            // it is not the clone's copied item. Use an explicit fixture to
+            // exercise the original inherited defenseProc entry headlessly.
+            ally(other).pos=ShadowCloneSmoke.safeCell(r,auraOwner,1,1);r.party.refreshVision();
+            int cell=-1;
+            for(int d:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int at=ally(other).pos+d;
+                if(r.floor.adjacent(ally(other).pos,at)&&InstructionTool.safeDroneCell(r.floor,at)){cell=at;break;}
+            }
+            check(cell>=0,"native aura fixture attacker cell");
+            Rat attacker=CoopWandAreaSmoke.rat(r,cell,5000,5000);
+            Buff.affect(auraOwner,com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.AuraOfProtection.AuraBuff.class,5f);
+            boolean hit=false;
+            for(int i=0;i<20&&!hit;i++)hit=attacker.attack(ally(other),1f,0f,1000f,DamageTag.PHYSICAL);
+            check(hit&&ally(other).isAlive(),"original external aura proc does not masquerade as owned copied armor");
+            Buff.detach(auraOwner,com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.AuraOfProtection.AuraBuff.class);
+            attacker.destroyWithoutRewards();r.party.refreshVision();
+        }
         static void write(CoopGeneratedRun r,int seat,String path)throws Exception{
-            configure(r,seat,false);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];formula(h,p);
+            configure(r,seat,false);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];auraBoundary(r);formula(h,p);
             Rat first=target(r,h);
             strike(r,h,first,com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking.BlockBuff.class,true);
             check(h.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking.BlockBuff.class)==null

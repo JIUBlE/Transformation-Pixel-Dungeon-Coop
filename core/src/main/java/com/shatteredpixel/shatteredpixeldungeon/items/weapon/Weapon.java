@@ -248,10 +248,17 @@ abstract public class Weapon extends KindOfWeapon {
 	
 	@Override
 	public int proc( Char attacker, Char defender, int damage ) {
+        return procWithNativeOwner(attacker,defender,damage,null);
+    }
+    /** Only the already reviewed clone copy entry can provide a distinct item
+     * owner. The physical attacker remains the clone throughout native logic. */
+    public final int procForShadowCopy(ShadowClone.ShadowAlly clone,Char defender,int damage){
+        return procWithNativeOwner(clone,defender,damage,ShadowClone.coopCopiedWeaponOwner(clone,this));
+    }
+    private int procWithNativeOwner(Char attacker,Char defender,int damage,Hero copyOwner){
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty room=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
-        boolean nativeClone=room!=null&&attacker instanceof ShadowClone.ShadowAlly;
-        Hero hero=nativeClone?ShadowClone.coopCopiedWeaponOwner((ShadowClone.ShadowAlly)attacker,this)
-                :room!=null&&attacker instanceof Hero?(Hero)attacker:Dungeon.hero;
+        boolean nativeClone=copyOwner!=null;
+        Hero hero=nativeClone?copyOwner:room!=null&&attacker instanceof Hero?(Hero)attacker:Dungeon.hero;
 
 		boolean becameAlly = false;
 		boolean wasAlly = defender.alignment == Char.Alignment.ALLY;

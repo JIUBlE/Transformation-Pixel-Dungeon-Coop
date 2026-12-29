@@ -142,13 +142,13 @@ public class ShadowClone extends ArmorAbility {
      * current, physically equipped item owner's native talent/buff context. */
     public static Hero coopCopiedWeaponOwner(ShadowAlly clone,com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon weapon){
         Hero owner=clone.directorHero();
-        if(CoopParty.active()==null||owner==null||coopClone(owner)!=clone||owner.belongings.weapon()!=weapon||!copyWeaponAudited(owner))
+        if(CoopParty.active()==null||owner==null||coopClone(owner)!=clone||owner.belongings.weapon()!=weapon||owner.pointsInTalent(Talent.SHADOW_BLADE)<=0||!copyWeaponAudited(owner))
             throw new IllegalStateException("Unaudited or mismatched native copied weapon");
         return owner;
     }
     public static Hero coopCopiedArmorOwner(ShadowAlly clone,com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor armor){
         Hero owner=clone.directorHero();
-        if(CoopParty.active()==null||owner==null||coopClone(owner)!=clone||owner.belongings.armor()!=armor||!copyArmorAudited(owner))
+        if(CoopParty.active()==null||owner==null||coopClone(owner)!=clone||owner.belongings.armor()!=armor||owner.pointsInTalent(Talent.CLONED_ARMOR)<=0||!copyArmorAudited(owner))
             throw new IllegalStateException("Unaudited or mismatched native copied armor");
         return owner;
     }
@@ -448,7 +448,8 @@ public class ShadowClone extends ArmorAbility {
 			Hero owner=directorHero();checkCopiedGear(owner);
             if (owner!=null && Random.Int(4) < owner.pointsInTalent(Talent.SHADOW_BLADE)
 					&& owner.belongings.weapon() != null){
-				return owner.belongings.weapon().proc( this, enemy, damage );
+				return CoopParty.active()==null?owner.belongings.weapon().proc(this,enemy,damage)
+                        :((com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon)owner.belongings.weapon()).procForShadowCopy(this,enemy,damage);
 			} else {
 				return damage;
 			}
@@ -485,7 +486,8 @@ public class ShadowClone extends ArmorAbility {
 			Hero owner=directorHero();checkCopiedGear(owner);
             if (owner!=null && Random.Int(4) < owner.pointsInTalent(Talent.CLONED_ARMOR)
 					&& owner.belongings.armor() != null){
-				return owner.belongings.armor().proc( enemy, this, damage );
+				return CoopParty.active()==null?owner.belongings.armor().proc(enemy,this,damage)
+                        :owner.belongings.armor().procForShadowCopy(enemy,this,damage);
 			} else {
 				return damage;
 			}
