@@ -96,6 +96,7 @@ PUBLIC_COOP_PATHS = frozenset({
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopChaliceNetworkSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopCapeNetworkSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopHourglassNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopHornNetworkSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopWandBlastNetworkSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopWandFireNetworkSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopWandNetworkSmoke.java",

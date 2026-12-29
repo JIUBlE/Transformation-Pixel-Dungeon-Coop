@@ -126,6 +126,16 @@ final class CoopEquipment {
         }
         return m;
     }
+    static com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty hornCandidate(CoopParty p,Hero h,int handle,boolean feed){
+        if(handle<=0)return null;
+        for(Item item:h.belongings)if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty
+                &&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty.class
+                &&p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle){
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty horn=(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty)item;
+            return (feed?horn.coopFeedAllowed(h):horn.coopEatAllowed(h))?horn:null;
+        }
+        return null;
+    }
     static TimekeepersHourglass hourglassCandidate(CoopParty p,Hero h,int handle,boolean stop){
         if(handle<=0)return null;
         for(Item item:h.belongings)if(item.getClass()==TimekeepersHourglass.class&&p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle){

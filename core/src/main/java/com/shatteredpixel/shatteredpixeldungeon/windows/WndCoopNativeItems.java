@@ -51,6 +51,7 @@ public final class WndCoopNativeItems extends Window {
                 if(row.getFloat("missileDurability",-1)>=0&&row.getFloat("missileUseCost",-1)>0)name+=" · "+(int)Math.ceil(row.getFloat("missileDurability")/row.getFloat("missileUseCost"))+" 次";
                 if(row.getInt("abilityCharges",-1)>=0)name+=" · 技 "+row.getInt("abilityCharges")+"/"+row.getInt("abilityMaxCharges")+(row.getFloat("abilityCost")==0?" 免费":"");
                 if(row.getInt("tomeCharge",-1)>=0)name+=" · 圣典 "+row.getInt("tomeCharge")+"/"+row.getInt("tomeMaxCharge");
+                if(row.getInt("hornCharge",-1)>=0)name+=" · "+row.getInt("hornCharge")+"/"+row.getInt("hornMaxCharge");
                 if(row.getInt("hourglassCharge",-1)>=0)name+=" · "+row.getInt("hourglassCharge")+"/"+row.getInt("hourglassMaxCharge");
                 if(row.getInt("capeCharge",-1)>=0)name+=" · "+row.getInt("capeCharge")+"%";
                 if(row.getInt("cloakCharge",-1)>=0)name+=" "+row.getInt("cloakCharge")+"/"+row.getInt("cloakMaxCharge");
@@ -150,6 +151,13 @@ public final class WndCoopNativeItems extends Window {
         if((tomeMask&2)!=0){labels.add("神圣武器 · 2");actions.add(()->{if(scene.castPersonalSpell(id,Kind.HOLY_WEAPON))hide();});}
         if((tomeMask&4)!=0){labels.add("神圣护甲 · 1");actions.add(()->{if(scene.castPersonalSpell(id,Kind.HOLY_WARD))hide();});}
         if((tomeMask&8)!=0){labels.add("神圣祝福 · 1");actions.add(()->{scene.beginClericSpell(id,Kind.BLESS_SPELL);hide();});}
+        if(item.getInt("hornMealCharges",0)>0){
+            labels.add("小吃 · 1");actions.add(()->submit(Kind.HORN_SNACK,id,0));
+            labels.add("饱餐 · "+item.getInt("hornMealCharges"));actions.add(()->submit(Kind.HORN_EAT,id,0));
+        }
+        if(item.getBoolean("hornFeedAllowed",false)){
+            labels.add("献祭食物 · "+item.getInt("hornStoredEnergy")+"/300");actions.add(()->hornFoodTargets(id));
+        }
         if(item.getBoolean("hourglassStopAllowed",false)){
             labels.add("解除时间冻结");actions.add(()->submit(Kind.HOURGLASS_STOP,id,0));
         }else{
@@ -216,6 +224,18 @@ public final class WndCoopNativeItems extends Window {
                 "印记携带的升级只会移动一次。刻印能否随印记移动取决于你的天赋；若发生刻印冲突，另一刻印可能消失。若新护甲诅咒阻止迁移，仍会装备新甲，印记留在旧甲。",
                 "确认换甲","取消"){
             @Override protected void onSelect(int i){if(i==0)submit(Kind.EQUIP_ITEM,id,choice);}
+        });
+    }
+    private void hornFoodTargets(int source){
+        JsonValue f=scene.frame();if(f==null)return;
+        ArrayList<String> names=new ArrayList<>();ArrayList<Integer> handles=new ArrayList<>();
+        for(JsonValue i:f.get("inventory"))if(i.getBoolean("hornFoodEligible",false)){
+            names.add(i.getString("displayName")+" ×"+i.getInt("quantity"));handles.add(i.getInt("handle"));
+        }
+        if(handles.isEmpty()){scene.addToFront(new WndMessage("没有可献祭的食物"));return;}
+        names.add("取消");
+        scene.addToFront(new WndOptions("献祭食物","消耗一份自己的食物来升级丰饶之角，不恢复饥饿。",names){
+            @Override protected void onSelect(int i){if(i<handles.size()&&live("inventory",handles.get(i))!=null)submit(Kind.HORN_FEED,source,handles.get(i));}
         });
     }
     private void scrollTargets(int source,String kind){

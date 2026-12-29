@@ -316,12 +316,12 @@ public final class CoopNativeScene extends PixelScene {
             contents=img;if(img!=null)add(img);layout();
         }
         void item(JsonValue item){
-            String next=item==null?"":item.getInt("image")+":"+item.getInt("quantity")+":"+item.getInt("capeCharge",-1)+":"+item.getInt("hourglassCharge",-1)+":"+item.getInt("hourglassMaxCharge",-1);
+            String next=item==null?"":item.getInt("image")+":"+item.getInt("quantity")+":"+item.getInt("capeCharge",-1)+":"+item.getInt("hourglassCharge",-1)+":"+item.getInt("hourglassMaxCharge",-1)+":"+item.getInt("hornCharge",-1)+":"+item.getInt("hornMaxCharge",-1);
             if(signature.equals(next))return;
             signature=next;setIcon(item==null?null:new ItemSprite(item.getInt("image")));
             if(count!=null){erase(count);count.destroy();count=null;}
-            if(item!=null&&(item.getInt("quantity")>1||item.getInt("capeCharge",-1)>=0||item.getInt("hourglassCharge",-1)>=0)){
-                count=renderTextBlock(item.getInt("hourglassCharge",-1)>=0?item.getInt("hourglassCharge")+"/"+item.getInt("hourglassMaxCharge"):item.getInt("capeCharge",-1)>=0?item.getInt("capeCharge")+"%":Integer.toString(item.getInt("quantity")),6);
+            if(item!=null&&(item.getInt("quantity")>1||item.getInt("capeCharge",-1)>=0||item.getInt("hourglassCharge",-1)>=0||item.getInt("hornCharge",-1)>=0)){
+                count=renderTextBlock(item.getInt("hornCharge",-1)>=0?item.getInt("hornCharge")+"/"+item.getInt("hornMaxCharge"):item.getInt("hourglassCharge",-1)>=0?item.getInt("hourglassCharge")+"/"+item.getInt("hourglassMaxCharge"):item.getInt("capeCharge",-1)>=0?item.getInt("capeCharge")+"%":Integer.toString(item.getInt("quantity")),6);
                 count.hardlight(0xFFFFFF);add(count);layout();
             }
         }
@@ -501,6 +501,7 @@ public final class CoopNativeScene extends PixelScene {
         else if(row.getBoolean("zapAllowed"))beginZap(id,row.getString("zapAim","ENEMY"));
         else if(row.getBoolean("missileAllowed"))beginMissile(id);
         else if(row.getBoolean("cloakAllowed"))send(Kind.TOGGLE_CLOAK,id,0);
+        else if(row.getInt("hornMealCharges",0)>0)send(Kind.HORN_SNACK,id,0);
         else if(row.getBoolean("hourglassStopAllowed",false))send(Kind.HOURGLASS_STOP,id,0);
         else if(row.getBoolean("hourglassFreezeAllowed",false)||row.getBoolean("hourglassStasisAllowed",false)){
             WndCoopNativeItems bag=new WndCoopNativeItems(this,"inventory",0);addToFront(bag);bag.openHandle(id);
@@ -847,7 +848,8 @@ public final class CoopNativeScene extends PixelScene {
     }
     private static String recoveryLabel(String kind){
         switch(kind){
-            case "EAT_RATION":return "进食";
+            case "EAT_RATION":case "HORN_SNACK":case "HORN_EAT":return "进食";
+            case "HORN_FEED":return "献祭食物";
             case "CHOOSE_SUBCLASS":return "转职";
             case "TRANSFER_CLASS_ARMOR":return "迁移护甲";
             case "CHOOSE_ARMOR_ABILITY":return "护甲觉醒";

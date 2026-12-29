@@ -355,6 +355,18 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue quick=item.get("quickSlot");
             if(quick==null||!quick.isLong()||quick.asLong()< -1||quick.asLong()>=6||quick.asInt()>=0&&!quickSlots.add(quick.asInt()))
                 throw new IllegalArgumentException("owner quickslot projection");
+            JsonValue hc=item.get("hornCharge"),hm=item.get("hornMaxCharge"),hs=item.get("hornStoredEnergy"),
+                    he=item.get("hornMealCharges"),hf=item.get("hornFeedAllowed"),food=item.get("hornFoodEligible");
+            if(hc==null||!hc.isLong()||hm==null||!hm.isLong()||hs==null||!hs.isLong()
+                    ||he==null||!he.isLong()||hf==null||!hf.isBoolean()||food==null||!food.isBoolean()
+                    ||hc.asLong()< -1||he.asLong()<0
+                    ||hc.asLong()==-1&&(hm.asLong()!=-1||hs.asLong()!=-1||he.asLong()!=0||hf.asBoolean())
+                    ||hc.asLong()>=0&&(hm.asLong()<5||hm.asLong()>10||hc.asLong()>hm.asLong()
+                        ||hs.asLong()<0||hs.asLong()>=300||he.asLong()>hc.asLong()
+                        ||!"HornOfPlenty".equals(item.getString("knownType",""))||!item.getBoolean("curseKnown"))
+                    ||(he.asLong()>0||hf.asBoolean())&&!item.getBoolean("equipped")
+                    ||hf.asBoolean()&&(item.getBoolean("cursed")||item.getInt("displayedLevel")>=10))
+                throw new IllegalArgumentException("invalid private horn projection");
             JsonValue glassCharge=item.get("hourglassCharge"),glassMax=item.get("hourglassMaxCharge"),glassStart=item.get("hourglassFreezeAllowed"),glassStop=item.get("hourglassStopAllowed"),glassStasis=item.get("hourglassStasisAllowed");
             if(glassCharge==null||!glassCharge.isLong()||glassMax==null||!glassMax.isLong()
                     ||glassStart==null||!glassStart.isBoolean()||glassStop==null||!glassStop.isBoolean()||glassStasis==null||!glassStasis.isBoolean()

@@ -1166,6 +1166,11 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.ZAP_WAND)return Dungeon.branch==0 && CoopWands.canZap(this,h,cell,quantity);
         if(kind==Kind.SHOOT_BOW)return Dungeon.branch==0 && CoopBows.canShoot(this,h,cell,quantity);
         if(kind==Kind.TOGGLE_CLOAK)return Dungeon.branch==0 && CoopCloaks.canToggle(this,h,cell);
+        if(kind.hornAction()){
+            boolean feed=kind==Kind.HORN_FEED;
+            return Dungeon.branch==0&&CoopEquipment.hornCandidate(this,h,cell,feed)!=null
+                    &&(feed?quantity>0&&com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty.coopFoodEligible(h,quickSlotItem(h,quantity)):quantity==0);
+        }
         if(kind==Kind.HOURGLASS_STASIS)return Dungeon.branch==0&&quantity==0&&CoopEquipment.stasisCandidate(this,h,cell)!=null;
         if(kind==Kind.HOURGLASS_FREEZE)return Dungeon.branch==0&&quantity==0&&CoopEquipment.hourglassCandidate(this,h,cell,false)!=null;
         if(kind==Kind.RELEASE_CAPE)return Dungeon.branch==0&&quantity==0&&CoopEquipment.capeCandidate(this,h,cell)!=null;
@@ -1250,6 +1255,15 @@ public final class CoopParty implements AutoCloseable {
         if (kind==Kind.ZAP_WAND)return CoopWands.zap(this,h,cell,quantity);
         if (kind==Kind.SHOOT_BOW)return CoopBows.shoot(this,h,cell,quantity);
         if (kind==Kind.TOGGLE_CLOAK)return CoopCloaks.toggle(this,h,cell);
+        if(kind.hornAction()){
+            boolean feed=kind==Kind.HORN_FEED;
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty horn=CoopEquipment.hornCandidate(this,h,cell,feed);
+            Item food=feed?quickSlotItem(h,quantity):null;
+            if(horn==null||!(feed?horn.feedForCoop(h,food):horn.eatForCoop(h,kind==Kind.HORN_SNACK)))return false;
+            itemAccess.invalidate(horn);
+            if(food!=null)itemAccess.invalidate(food);
+            return true;
+        }
         if(kind==Kind.HOURGLASS_STASIS){
             TimekeepersHourglass glass=CoopEquipment.stasisCandidate(this,h,cell);
             if(glass==null||!glass.stasisForCoop(h))return false;

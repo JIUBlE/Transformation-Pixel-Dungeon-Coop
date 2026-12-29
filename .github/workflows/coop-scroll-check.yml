@@ -20,7 +20,7 @@ jobs:
       - name: Mandatory UTF-8 regression
         run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --no-problems-report --console=plain --no-daemon
       - name: Native scroll, consumable and time regressions
-        run: bash ./gradlew :core:runCoopCoreSmoke :core:runCoopNativeProjectionSmoke :core:runCoopBuffDetailsSmoke :core:runCoopMasterySmoke :core:runCoopCrownSmoke :core:runCoopNativeNetworkSmoke :core:runCoopMissileSmoke :core:runCoopSpecialMissileNetworkSmoke :core:runCoopChaliceNetworkSmoke :core:runCoopCapeNetworkSmoke :core:runCoopHourglassNetworkSmoke :core:runCoopRescueNetworkSmoke :core:runCoopUnknownScrollNetworkSmoke :core:runCoopPrisonSmoke :core:runCoopSewerBossSmoke :core:runCoopSewerHazardsSmoke --no-problems-report --console=plain --no-daemon
+        run: bash ./gradlew :core:runCoopCoreSmoke :core:runCoopNativeProjectionSmoke :core:runCoopBuffDetailsSmoke :core:runCoopMasterySmoke :core:runCoopCrownSmoke :core:runCoopNativeNetworkSmoke :core:runCoopMissileSmoke :core:runCoopSpecialMissileNetworkSmoke :core:runCoopChaliceNetworkSmoke :core:runCoopCapeNetworkSmoke :core:runCoopHourglassNetworkSmoke :core:runCoopHornNetworkSmoke :core:runCoopRescueNetworkSmoke :core:runCoopUnknownScrollNetworkSmoke :core:runCoopPrisonSmoke :core:runCoopSewerBossSmoke :core:runCoopSewerHazardsSmoke --no-problems-report --console=plain --no-daemon
       - name: Build native server and real graphical seats
         run: bash ./gradlew :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
       - name: Narrow portrait native HUD, head health and quickslot regression

@@ -6,6 +6,10 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Degrade;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CapeOfThorns;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.BronzeWatch;
@@ -792,10 +796,95 @@ public final class CoopEquipmentSmoke {
             System.out.println("PASS native stasis owner immunity and partner ticks, native sandbag pickup and private handle seat="+who);
         }
     }
+    private static void hornMode(int who,String[] args)throws Exception{
+        if(args[1].equals("horn-read")){
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                for(int slot=0;slot<2;slot++)r.party.inputs().setConnected(slot,true);
+                CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+                HornOfPlenty h=(HornOfPlenty)a.belongings.artifact,m=(HornOfPlenty)b.belongings.misc;
+                check(h.level()==4&&h.coopCharge()==6&&h.coopStoredEnergy()==150&&m.level()==2&&m.coopCharge()==3
+                        &&a.buff(HornOfPlenty.hornRecharge.class)!=null&&b.buff(HornOfPlenty.hornRecharge.class)!=null,"exact owner meter and native passive restore");
+                SmallRation food=a.belongings.getItem(SmallRation.class);
+                check(food.quantity()==1,"physical remaining food");
+                act(r,a,Kind.HORN_FEED,handle(r,a,h),handle(r,a,food),true);
+                check(h.level()==5&&h.coopStoredEnergy()==0&&h.coopCharge()==6&&m.level()==2&&a.belongings.getItem(SmallRation.class)==null,"second portion completes actual native upgrade only for owner");
+                h.charge(a,2);check(h.coopCharge()==7&&m.coopCharge()==3,"exact fractional charge restored");
+                SmallRation extra=new SmallRation();check(extra.collect(a.belongings.backpack),"max horn fixture");
+                h.level(10);
+                act(r,a,Kind.HORN_FEED,handle(r,a,h),handle(r,a,extra),false);
+                check(extra.quantity()==1&&h.level()==10,"max-level feed rejected");
+                h.cursed=true;
+                check(ringProjection(r,a,h).hornCharge==7&&ringProjection(r,a,h).hornMealCharges>0&&!ringProjection(r,a,h).hornFeedAllowed,"native curse permits existing food, blocks feeding");
+                java.util.LinkedHashMap<Talent,Integer> meal=a.talents.get(1);
+                meal.put(Talent.IRON_STOMACH,1);
+                check(a.hasTalent(Talent.IRON_STOMACH),"meal talent fixture");
+                CoopFirstShopSmoke.untilDue(r,a);
+                float t=Actor.absoluteTime()+a.cooldown(),mt=Actor.absoluteTime()+b.cooldown();
+                act(r,a,Kind.HORN_SNACK,handle(r,a,h),0,true);
+                check(h.coopCharge()==6&&m.coopCharge()==3&&Math.abs(Actor.absoluteTime()+a.cooldown()-t-1)<.001f
+                        &&Math.abs(Actor.absoluteTime()+b.cooldown()-mt)<.001f,"native meal talent reduces own action cost; existing cursed charge can be used");
+                meal.remove(Talent.IRON_STOMACH);
+                System.out.println("PASS fresh JVM Horn meter, partial food upgrade and independent passive seat="+who);
+            }return;
+        }
+        try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+            HornOfPlenty h=new HornOfPlenty(),m=new HornOfPlenty();
+            h.level(4);m.level(2);m.identify(false);
+            check(h.collect(a.belongings.backpack)&&m.collect(b.belongings.backpack),"two physical fixtures");
+            check(ringProjection(r,a,h).hornCharge==-1,"unknown horn charge not projected");
+            equip(r,a,h,CoopEquipment.ARTIFACT);equip(r,b,m,CoopEquipment.MISC);
+            check(h.isIdentified()&&m.isIdentified()&&h.coopChargeCap()==7&&m.coopChargeCap()==6,"native equipped cap");
+            a.earnExp(a.maxExp()/2,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat.class);
+            check(h.coopCharge()==1&&m.coopCharge()==0,"actual XP fills only earned native horn");
+            h.charge(b,100);check(h.coopCharge()==1,"foreign charge rejected");
+            h.charge(a,100);m.charge(b,100);
+            check(h.coopCharge()==7&&m.coopCharge()==6,"native cap");
+            SmallRation food=new SmallRation(),other=new SmallRation();food.quantity(2);
+            check(food.collect(a.belongings.backpack)&&other.collect(b.belongings.backpack),"physical ration stacks");
+            act(r,b,Kind.HORN_SNACK,handle(r,a,h),0,false);
+            act(r,a,Kind.HORN_FEED,handle(r,a,h),handle(r,b,other),false);
+            Buff immunity=Buff.affect(a,MagicImmune.class,10);
+            act(r,a,Kind.HORN_SNACK,handle(r,a,h),0,false);immunity.detach();
+            CoopFirstShopSmoke.untilDue(r,a);
+            Hunger own=Buff.affect(a,Hunger.class),mate=Buff.affect(b,Hunger.class);
+            own.affectHunger(own.hunger()-270,true);mate.affectHunger(mate.hunger()-270,true);
+            int aHunger=own.hunger(),bHunger=mate.hunger(),old=handle(r,a,h);
+            int eaten=com.shatteredpixel.shatteredpixeldungeon.Statistics.foodEaten;
+            float aTime=Actor.absoluteTime()+a.cooldown(),bTime=Actor.absoluteTime()+b.cooldown();
+            act(r,a,Kind.HORN_SNACK,old,0,true);
+            check(h.coopCharge()==6&&m.coopCharge()==6&&own.hunger()==aHunger-90&&mate.hunger()==bHunger
+                    &&com.shatteredpixel.shatteredpixeldungeon.Statistics.foodEaten==eaten+1,"native snack owner hunger and one charge: "+own.hunger()+"/"+aHunger);
+            check(Math.abs(Actor.absoluteTime()+a.cooldown()-aTime-Food.TIME_TO_EAT)<.001f
+                    &&Math.abs(Actor.absoluteTime()+b.cooldown()-bTime)<.001f&&r.driver.recovery(who)!=null
+                    &&r.driver.recovery(who).kind==Kind.HORN_SNACK,"native three-turn owner-only recovery");
+            act(r,a,Kind.HORN_SNACK,old,0,false);
+            CoopFirstShopSmoke.untilDue(r,b);
+            mate.affectHunger(mate.hunger()-270,true);
+            check(m.coopMealCharges(b)==3,"native meal derives actual owner appetite");
+            act(r,b,Kind.HORN_EAT,handle(r,b,m),0,true);
+            check(m.coopCharge()==3&&h.coopCharge()==6,"partner's full meal consumes own three charges");
+            h.cursed=true;
+            act(r,a,Kind.HORN_FEED,handle(r,a,h),handle(r,a,food),false);
+            check(food.quantity()==2&&h.level()==4,"cursed feed cannot consume ration");
+            h.cursed=false;
+            int ration=handle(r,a,food),horn=handle(r,a,h);
+            act(r,a,Kind.HORN_FEED,horn,ration,true);
+            check(food.quantity()==1&&h.level()==4&&h.coopStoredEnergy()==150&&m.coopStoredEnergy()==0
+                    &&h.coopCharge()==6&&com.shatteredpixel.shatteredpixeldungeon.Statistics.foodEaten==eaten+2,"actual detached half-ration upgrades, not eaten or duplicated");
+            act(r,a,Kind.HORN_FEED,handle(r,a,h),ration,false);
+            h.charge(a,2);check(h.coopCharge()==6,"half native charge remains partial");
+            r.party.refreshVision();
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+            System.out.println("PASS native Horn actual owner XP, snack, full meal, feed, three-turn recovery, immunity/curse/stale/foreign rejection seat="+who);
+        }
+    }
     public static void main(String[] args)throws Exception {
         int who=Integer.parseInt(args[0]);
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-equip-"),"0.3.2fix1",1006);
-        if(args.length>1){if(args[1].startsWith("stasis-"))stasisMode(who,args);else if(args[1].startsWith("hourglass-"))hourglassMode(who,args);else if(args[1].startsWith("cape-"))capeMode(who,args);else if(args[1].startsWith("chalice-"))chaliceMode(who,args);else if(args[1].startsWith("wealth-"))wealthMode(who,args);else if(args[1].startsWith("rings-"))ringMode(who,args);else if(args[1].startsWith("brawl-"))brawlMode(who,args);else sealMode(who,args);return;}
+        if(args.length>1){if(args[1].startsWith("horn-"))hornMode(who,args);else if(args[1].startsWith("stasis-"))stasisMode(who,args);else if(args[1].startsWith("hourglass-"))hourglassMode(who,args);else if(args[1].startsWith("cape-"))capeMode(who,args);else if(args[1].startsWith("chalice-"))chaliceMode(who,args);else if(args[1].startsWith("wealth-"))wealthMode(who,args);else if(args[1].startsWith("rings-"))ringMode(who,args);else if(args[1].startsWith("brawl-"))brawlMode(who,args);else sealMode(who,args);return;}
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
             Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
             CoopTransitionSmoke.clearThreats(r);

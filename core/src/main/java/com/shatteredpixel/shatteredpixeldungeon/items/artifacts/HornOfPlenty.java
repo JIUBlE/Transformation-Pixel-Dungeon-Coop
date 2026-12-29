@@ -21,13 +21,14 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items.artifacts;
 
-import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
-
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
@@ -103,15 +104,8 @@ public class HornOfPlenty extends Artifact {
 			else if (charge == 0)  GLog.i( Messages.get(this, "no_food") );
 			else {
 				//consume as much food as it takes to be full, to a minimum of 1
-				int satietyPerCharge = (int) (Hunger.STARVING/5f);
-				if (Dungeon.isChallenged(Challenges.NO_FOOD)){
-					satietyPerCharge /= 3;
-				}
-				if (hero.hasTalent(Talent.BOUNTIFUL_ENHANCEMENT) && hero.pointsInTalent(Talent.BOUNTIFUL_ENHANCEMENT) >= 2){
-					satietyPerCharge += hero.pointsInTalent(Talent.BOUNTIFUL_ENHANCEMENT) >= 3 ? 30 : 20;
-				}
-
-				Hunger hunger = Buff.affect(Dungeon.hero, Hunger.class);
+                int satietyPerCharge=satietyPerCharge(hero);
+                Hunger hunger=Buff.affect(hero,Hunger.class);
 				int chargesToUse = Math.max( 1, hunger.hunger() / satietyPerCharge);
 				if (chargesToUse > charge) chargesToUse = charge;
 
@@ -131,14 +125,51 @@ public class HornOfPlenty extends Artifact {
 		}
 	}
 
-	public void doEatEffect(Hero hero, int chargesToUse){
-		int satietyPerCharge = (int) (Hunger.STARVING/5f);
-		if (Dungeon.isChallenged(Challenges.NO_FOOD)){
-			satietyPerCharge /= 3;
-		}
-        if (hero.hasTalent(Talent.BOUNTIFUL_ENHANCEMENT) && hero.pointsInTalent(Talent.BOUNTIFUL_ENHANCEMENT) >= 2){
-            satietyPerCharge += hero.pointsInTalent(Talent.BOUNTIFUL_ENHANCEMENT) >= 3 ? 30 : 20;
-        }
+	private boolean coopOwner(Hero owner){
+        CoopParty p=CoopParty.active();
+        return p!=null&&owner!=null&&p.contains(owner)&&!p.incapacitated(owner)&&owner.isAlive()
+                &&p.ownerOf(this)==owner&&isEquipped(owner)&&!owner.belongings.lostInventory()
+                &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()&&isIdentified()
+                &&owner.buff(MagicImmune.class)==null;
+    }
+    public int coopCharge(){return charge;}
+    public int coopChargeCap(){return chargeCap;}
+    public int coopStoredEnergy(){return storedFoodEnergy;}
+    public boolean coopEatAllowed(Hero owner){return coopOwner(owner)&&charge>0;}
+    public boolean coopFeedAllowed(Hero owner){return coopOwner(owner)&&!cursed&&level()<levelCap;}
+    public static boolean coopFoodEligible(Hero owner,Item food){
+        CoopParty p=CoopParty.active();
+        return p!=null&&owner!=null&&food!=null&&p.ownerOf(food)==owner&&Food.canCoopEat(owner,food);
+    }
+    private int satietyPerCharge(Hero owner){
+        int satiety=(int)(Hunger.STARVING/5f);
+        if(Dungeon.isChallenged(Challenges.NO_FOOD))satiety/=3;
+        if(owner.pointsInTalent(Talent.BOUNTIFUL_ENHANCEMENT)>=2)
+            satiety+=owner.pointsInTalent(Talent.BOUNTIFUL_ENHANCEMENT)>=3?30:20;
+        return satiety;
+    }
+    public int coopMealCharges(Hero owner){
+        if(!coopEatAllowed(owner))return 0;
+        Hunger hunger=owner.buff(Hunger.class);
+        return Math.min(charge,Math.max(1,hunger==null?1:hunger.hunger()/satietyPerCharge(owner)));
+    }
+    public boolean eatForCoop(Hero owner,boolean snack){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopEatAllowed(owner))return false;
+        doEatEffect(owner,snack?1:coopMealCharges(owner));
+        owner.next();
+        return true;
+    }
+    public boolean feedForCoop(Hero owner,Item food){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopFeedAllowed(owner)||!coopFoodEligible(owner,food))return false;
+        Item portion=food.detach(owner.belongings.backpack);
+        if(!(portion instanceof Food))return false;
+        gainFoodValue((Food)portion);
+        owner.spendAndNext(Food.TIME_TO_EAT);
+        return true;
+    }
+
+    public void doEatEffect(Hero hero, int chargesToUse){
+        int satietyPerCharge=satietyPerCharge(hero);
         if(hero.hasTalent(Talent.VEGETARIANISM)){
             satietyPerCharge*=0.7f;
         }
@@ -151,14 +182,17 @@ public class HornOfPlenty extends Artifact {
 		charge -= chargesToUse;
 		Talent.onArtifactUsed(hero);
 
-		hero.sprite.operate(hero.pos);
-		hero.busy();
-		SpellSprite.show(hero, SpellSprite.FOOD);
-		Sample.INSTANCE.play(Assets.Sounds.EAT);
+        if(hero.sprite!=null)hero.sprite.operate(hero.pos);
+        hero.busy();
+        if(hero.sprite!=null){
+            SpellSprite.show(hero,SpellSprite.FOOD);
+            Sample.INSTANCE.play(Assets.Sounds.EAT);
+        }
 		GLog.i( Messages.get(this, "eat") );
 
         if(hero.hasTalent(Talent.OVER_MEAL)){
-			hero.spend(Food.TIME_TO_EAT-2-hero.pointsInTalent(Talent.OVER_MEAL)*0.5f);
+			float cost=Food.TIME_TO_EAT-2-hero.pointsInTalent(Talent.OVER_MEAL)*0.5f;
+            hero.spend(CoopParty.active()!=null?Math.max(0,cost):cost);
 		}else if (hero.hasTalent(Talent.IRON_STOMACH)
 				|| hero.hasTalent(Talent.ENERGIZING_MEAL)
 				|| hero.hasTalent(Talent.MYSTICAL_MEAL)
@@ -193,6 +227,8 @@ public class HornOfPlenty extends Artifact {
 	
 	@Override
 	public void charge(Hero target, float amount) {
+        CoopParty p=CoopParty.active();
+        if(p!=null&&(target==null||p.ownerOf(this)!=target||!isEquipped(target)||!Float.isFinite(amount)||amount<=0))return;
 		if (charge < chargeCap && !cursed && target.buff(MagicImmune.class) == null){
 			partialCharge += 0.25f*amount;
 			while (partialCharge >= 1){
@@ -270,12 +306,25 @@ public class HornOfPlenty extends Artifact {
 		}
 	}
 	
-	private static final String STORED = "stored";
+    private transient Bundle coopPassiveState;
+    @Override
+    public void activate(Char ch){
+        if(coopPassiveState==null){super.activate(ch);return;}
+        passiveBuff=passiveBuff();
+        if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore horn passive");
+        passiveBuff.restoreFromBundle(coopPassiveState);
+        coopPassiveState=null;
+    }
+
+    private static final String STORED = "stored";
 	
 	@Override
 	public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
 		bundle.put( STORED, storedFoodEnergy );
+        if(CoopParty.active()!=null&&passiveBuff!=null){
+            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
+        }
 	}
 	
 	@Override
@@ -283,6 +332,9 @@ public class HornOfPlenty extends Artifact {
 		super.restoreFromBundle(bundle);
 
 		storedFoodEnergy = bundle.getInt(STORED);
+        coopPassiveState=bundle.contains("coop_passive")?bundle.getBundle("coop_passive"):null;
+        chargeCap=5+level()/2;
+        charge=Math.max(0,Math.min(chargeCap,bundle.getInt("charge")));
 		
 		if (charge >= 8)       image = ItemSpriteSheet.ARTIFACT_HORN4;
 		else if (charge >= 5)  image = ItemSpriteSheet.ARTIFACT_HORN3;
@@ -293,6 +345,8 @@ public class HornOfPlenty extends Artifact {
 
 		public void gainCharge(float levelPortion) {
 			if (cursed || target.buff(MagicImmune.class) != null) return;
+            CoopParty p=CoopParty.active();
+            if(p!=null&&(p.ownerOf(HornOfPlenty.this)!=target||!Float.isFinite(levelPortion)||levelPortion<=0))return;
 			
 			if (charge < chargeCap) {
 
