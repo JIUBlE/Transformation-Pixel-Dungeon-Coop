@@ -220,7 +220,8 @@ public final class CoopFloorDriver {
                     || intent.kind == Kind.PICKUP_ITEM || intent.kind == Kind.DROP_ITEM || intent.kind == Kind.BUY_OFFER || intent.kind == Kind.SELL_OFFER || intent.kind == Kind.EQUIP_ITEM || intent.kind == Kind.UNEQUIP_ITEM || intent.kind == Kind.DRINK_POTION || intent.kind == Kind.READ_SCROLL || intent.kind == Kind.READ_TARGET_SCROLL || intent.kind.pendingScrollAction() || intent.kind == Kind.ZAP_WAND || intent.kind == Kind.SHOOT_BOW || intent.kind == Kind.TOGGLE_CLOAK || intent.kind == Kind.UPGRADE_TALENT || intent.kind == Kind.SET_QUICK_SLOT || intent.kind == Kind.TRANSFER_CLASS_ARMOR || intent.kind == Kind.CHOOSE_ARMOR_ABILITY || intent.kind == Kind.TARGET_ARMOR_ABILITY || intent.kind == Kind.ACTIVATE_ARMOR_ABILITY || intent.kind == Kind.CHOOSE_SUBCLASS || intent.kind == Kind.ACTIVATE_BERSERK || intent.kind == Kind.THROW_MISSILE || intent.kind == Kind.THROW_POTION || intent.kind == Kind.WEAPON_ABILITY || intent.kind == Kind.INTERACT_BOSS || intent.kind.clericSpell()) {
                 if (!party.canUtility(hero, intent.kind, intent.cell,intent.quantity)) return Result.INVALID_ACTION;
                 hero.queueCoopUtility(intent.kind, intent.cell,intent.quantity);
-                if(intent.kind!=Kind.UPGRADE_TALENT&&intent.kind!=Kind.SET_QUICK_SLOT&&intent.kind!=Kind.ACTIVATE_BERSERK)firstOfPair = null;
+                if(intent.kind!=Kind.UPGRADE_TALENT&&intent.kind!=Kind.SET_QUICK_SLOT&&intent.kind!=Kind.ACTIVATE_BERSERK
+                        &&!(intent.kind==Kind.WEAPON_ABILITY&&intent.quantity==hero.pos))firstOfPair = null;
             } else if (intent.kind == Kind.RECALL) {
                 Char shop = Actor.findCharById(intent.cell);
                 if (!(shop instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper)
@@ -330,6 +331,7 @@ public final class CoopFloorDriver {
                     pairEpoch = epoch;
                 }
             } else if (recovering() || hero != null && !ordinary && effective!=Kind.UPGRADE_TALENT && effective!=Kind.SET_QUICK_SLOT && effective!=Kind.ACTIVATE_BERSERK
+                    &&!(effective==Kind.WEAPON_ABILITY&&intent.quantity==from&&hero.pos==from)
                     || mode != party.inputs().mode() || epoch != party.inputs().epoch()) firstOfPair = null;
             CoopWorldJournal.EventType event = hero == null ? CoopWorldJournal.EventType.WORLD : CoopWorldJournal.EventType.HERO;
             int target = (effective == Kind.ZAP_WAND || effective == Kind.SHOOT_BOW || effective == Kind.THROW_MISSILE || effective == Kind.THROW_POTION || effective == Kind.WEAPON_ABILITY || (effective!=null&&effective.clericSpell())) ? intent.quantity : effective == Kind.TARGET_ARMOR_ABILITY || effective == Kind.ATTACK || effective == Kind.RESCUE || effective == Kind.RECALL || effective == Kind.UNLOCK || effective == Kind.OPEN_CHEST || effective == Kind.INTERACT_BOSS ? intent.cell : -1;

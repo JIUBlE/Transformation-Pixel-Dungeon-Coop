@@ -36,6 +36,7 @@ def main():
     parser.add_argument("--classpath",type=Path,required=True)
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument("--journey",action="store_true",help="Play real D1 to D2 using only the graphical projections")
+    mode.add_argument("--brawler-fixture",action="store_true",help="Equip and toggle original Force rings on both real graphical clients")
     mode.add_argument("--buff-fixture",action="store_true",help="Inspect explicitly attached native buffs on two real D1 clients")
     mode.add_argument("--follow-fixture",nargs="?",const="detour",choices=["detour","blocked"],help="Test explicit follow around a disclosed wall or refusal of an unknown path on two real D1 clients")
     mode.add_argument("--rescue-fixture",choices=["seat0","seat1","no-potion0","no-potion1"],help="Test actual rescue HUD on an explicit native lethal-damage fixture")
@@ -72,7 +73,7 @@ def main():
                 log=root/(name+".log")
                 handle=log.open("wb");handles.append(handle);logs.append(log)
                 return subprocess.Popen(command,cwd=cwd,env=child_env,stdout=handle,stderr=subprocess.STDOUT)
-            fixture_class=("CoopGraphicalBuffSmoke" if args.buff_fixture else "CoopGraphicalRescueSmoke" if args.rescue_fixture else "CoopGraphicalFollowSmoke" if args.follow_fixture else None)
+            fixture_class=("CoopGraphicalBrawlerSmoke" if args.brawler_fixture else "CoopGraphicalBuffSmoke" if args.buff_fixture else "CoopGraphicalRescueSmoke" if args.rescue_fixture else "CoopGraphicalFollowSmoke" if args.follow_fixture else None)
             fixture_args=([args.rescue_fixture[-1],"no-potion" if args.rescue_fixture.startswith("no-potion") else "rescue"] if args.rescue_fixture else [args.follow_fixture] if args.follow_fixture else [])
             authority_command=([java,"-cp",classpath,"com.shatteredpixel.shatteredpixeldungeon.desktop."+fixture_class,"authority",str(root/"room")]+fixture_args
                 if fixture_class else [java]+(["-Dtpd.coop.traceDamage=true"] if args.journey else [])+["-cp","lib/*","com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer",
@@ -125,6 +126,8 @@ def main():
                         raise RuntimeError(f"No shared D{depth} arrival with new verified damage")
                     previous_damage=int(arrivals[0].split()[-1])
                 print(f"PASS real graphical D1 through D{args.journey_depth}, original combat, actual stair votes, same hero/inventory and final floor arrival/movement; no authority fixtures")
+            elif args.brawler_fixture:
+                print("PASS both real portrait clients: native ring equip, bag stance, quickslot cancellation and original buff icon (explicit fixture)")
             elif args.buff_fixture:
                 print("PASS two independent desktop GL windows: scoped native buff icon hit targets, private rows, same-icon details, no action or time spend (explicit fixture)")
             elif args.follow_fixture:

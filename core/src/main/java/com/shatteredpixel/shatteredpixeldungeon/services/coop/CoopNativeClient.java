@@ -355,6 +355,12 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue quick=item.get("quickSlot");
             if(quick==null||!quick.isLong()||quick.asLong()< -1||quick.asLong()>=6||quick.asInt()>=0&&!quickSlots.add(quick.asInt()))
                 throw new IllegalArgumentException("owner quickslot projection");
+            JsonValue brawler=item.get("brawlerAllowed"),brawlerActive=item.get("brawlerActive");
+            if(brawler==null||!brawler.isBoolean()||brawlerActive==null||!brawlerActive.isBoolean()
+                    ||brawlerActive.asBoolean()&&!brawler.asBoolean()
+                    ||brawler.asBoolean()&&(!item.getBoolean("equipped")||item.getInt("equippedSlot")<4
+                    ||item.getInt("equippedSlot")>6||item.getBoolean("abilityAllowed")))
+                throw new IllegalArgumentException("invalid private brawler stance projection");
             int equipMask=item.getInt("equipSlotMask",-1),sealLevel=item.getInt("sealLevel",-2);
             JsonValue armorTransfer=item.get("classArmorTransferAllowed");
             if(armorTransfer==null||!armorTransfer.isBoolean()||armorTransfer.asBoolean()&&

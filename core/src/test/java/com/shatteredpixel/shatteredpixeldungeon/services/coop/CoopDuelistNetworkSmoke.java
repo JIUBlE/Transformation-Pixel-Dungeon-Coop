@@ -37,6 +37,37 @@ public final class CoopDuelistNetworkSmoke {
                 "same actual enemy HP and landing");
         return hp;
     }
+    static JsonValue force(Remote r){
+        for(JsonValue i:r.f().get("inventory"))if("RingOfForce".equals(i.getString("knownType","")))return i;
+        throw new AssertionError("missing personal force ring");
+    }
+    static void equipForce(Remote a,Remote b,int slot)throws Exception{
+        CoopMissileNetworkSmoke.due(a,b,slot);
+        Remote owner=slot==0?a:b,other=slot==0?b:a;
+        int id=player(owner.f(),slot).getInt("id");long rev=owner.f().getLong("revision");
+        check(!force(owner).getBoolean("brawlerAllowed"),"backpack stance unavailable");
+        owner.client.submit(Kind.EQUIP_ITEM,force(owner).getInt("handle"),4);
+        await(()->owner.event(id,"EQUIP_ITEM",rev)!=null&&other.event(id,"EQUIP_ITEM",rev)!=null,a,b);
+        await(()->stable(a,b),a,b);
+        check(force(owner).getBoolean("brawlerAllowed")&&!force(owner).getBoolean("brawlerActive"),"equipped native self action projection");
+    }
+    static void toggleForce(Remote a,Remote b,int slot,boolean active)throws Exception{
+        CoopMissileNetworkSmoke.due(a,b,slot);
+        Remote owner=slot==0?a:b,other=slot==0?b:a;
+        int id=player(owner.f(),slot).getInt("id"),pos=player(owner.f(),slot).getInt("cell");
+        long rev=owner.f().getLong("revision");
+        float time=owner.f().getFloat("decisionTime"),mateTime=player(owner.f(),1-slot).getFloat("nextTime");
+        boolean otherStance=force(other).getBoolean("brawlerActive");
+        long seq=owner.client.submit(Kind.WEAPON_ABILITY,force(owner).getInt("handle"),pos);
+        await(()->owner.event(id,"WEAPON_ABILITY",rev)!=null&&other.event(id,"WEAPON_ABILITY",rev)!=null,a,b);
+        JsonValue e=owner.event(id,"WEAPON_ABILITY",rev),p=other.event(id,"WEAPON_ABILITY",rev);
+        check(e.getLong("actionId")==p.getLong("actionId")&&e.getLong("inputSequence")==seq&&p.getLong("inputSequence")==-1
+                &&e.getInt("from")==pos&&e.getInt("to")==pos&&e.getInt("targetCell")==pos,"shared stationary stance receipt");
+        await(()->stable(a,b),a,b);
+        check(force(owner).getBoolean("brawlerActive")==active&&force(other).getBoolean("brawlerActive")==otherStance
+                &&owner.f().getFloat("decisionTime")==time&&player(owner.f(),1-slot).getFloat("nextTime")==mateTime,
+                "zero-time personal stance, same decision and mate clock");
+    }
     public static void main(String[] args)throws Exception{
         String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
         CoopNativeServer server=new CoopNativeServer(0,t0,t1);
@@ -49,6 +80,11 @@ public final class CoopDuelistNetworkSmoke {
                     Hero a=r.party.heroes()[0],b=r.party.heroes()[1];
                     int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
                     a.pos=c-2*w;b.pos=c-2;a.HT=a.HP=b.HT=b.HP=100;
+                    for(Hero owner:new Hero[]{a,b}){
+                        com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce ring=
+                                new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce();
+                        ring.identify();check(ring.collect(owner.belongings.backpack),"real ring fixture");
+                    }
                     Rat rat=new Rat();rat.pos=c;rat.HT=rat.HP=500;rat.state=rat.PASSIVE;r.floor.mobs.add(rat);Actor.add(rat);
                     r.party.refreshVision();server.serve(r);
                 }
@@ -67,18 +103,28 @@ public final class CoopDuelistNetworkSmoke {
             check(hp<500&&rapier(a).getInt("abilityCharges")==2&&rapier(b).getInt("abilityCharges")==1,"only acting Duelist pays");
             int hp2=hit(a,b,0,c,other,c-w);
             check(hp2<hp&&rapier(a).getInt("abilityCharges")==1&&rapier(b).getInt("abilityCharges")==1,"both independently attack");
+            equipForce(a,b,0);equipForce(a,b,1);
+            CoopMissileNetworkSmoke.due(a,b,1);
+            final long wrong=b.client.submit(Kind.WEAPON_ABILITY,force(a).getInt("handle"),player(b.f(),1).getInt("cell"));
+            await(()->b.rejected(wrong),a,b);
+            final long nonself=b.client.submit(Kind.WEAPON_ABILITY,force(b).getInt("handle"),player(a.f(),0).getInt("cell"));
+            await(()->b.rejected(nonself),a,b);
+            toggleForce(a,b,1,true);toggleForce(a,b,1,false);toggleForce(a,b,1,true);
+            toggleForce(a,b,0,true);toggleForce(a,b,0,false);
             b.close();await(()->a.f().getBoolean("paused"),a);
             try(Remote rejoin=new Remote(server.port(),1,t1)){
                 await(()->stable(a,rejoin),a,rejoin);
                 check(rapier(rejoin).getInt("abilityCharges")==1&&CoopMissileNetworkSmoke.enemy(rejoin,c).getInt("hp")==hp2
                         &&player(rejoin.f(),1).getInt("cell")==c-1&&player(rejoin.f(),0).getInt("cell")==c-w,"rejoin exact shared state without replay");
+                check(force(rejoin).getBoolean("brawlerActive")&&!force(a).getBoolean("brawlerActive"),
+                        "reconnect retains independent native brawler state");
                 // A snapshot may retain the last committed receipt as metadata; render
                 // only incremental frames, never replay that receipt on snapshot.
                 check(rejoin.event(player(rejoin.f(),0).getInt("id"),"WEAPON_ABILITY",-1)==null
                         &&rejoin.event(player(rejoin.f(),1).getInt("id"),"WEAPON_ABILITY",-1)==null,
                         "rejoin has no replayed weapon-ability frame");
             }
-            System.out.println("PASS real dual TCP Duelist: two personal rapiers, rejected foreign/friendly, synchronized native lunges, no replay");
+            System.out.println("PASS real dual TCP Duelist: two personal rapiers, rejected foreign/friendly, synchronized native lunges, personal zero-time brawler toggles, no replay");
         }finally{
             server.close();authority.join(5000);
             if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());

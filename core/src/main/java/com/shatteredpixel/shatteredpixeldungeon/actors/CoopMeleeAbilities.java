@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 
 /** Authority-only selection of the original equipped melee weapon, never a client-selected type. */
@@ -12,11 +13,25 @@ final class CoopMeleeAbilities {
         return handle>0&&item instanceof MeleeWeapon&&p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle
                 ?(MeleeWeapon)item:null;
     }
+    private static RingOfForce stanceRing(CoopParty p,Hero h,int handle){
+        if(handle<=0)return null;
+        for(int slot=CoopEquipment.RING;slot<=CoopEquipment.ARTIFACT;slot++){
+            Item item=CoopEquipment.at(h,slot);
+            if(item instanceof RingOfForce&&p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle
+                    &&((RingOfForce)item).coopCanToggle(h))return (RingOfForce)item;
+        }
+        return null;
+    }
     static boolean canUse(CoopParty p,Hero h,int handle,int cell){
+        if(cell==h.pos)return stanceRing(p,h,handle)!=null;
         MeleeWeapon weapon=find(p,h,handle);
         return weapon!=null&&weapon.coopCanUseAbility(h,cell);
     }
     static boolean use(CoopParty p,Hero h,int handle,int cell){
+        if(cell==h.pos){
+            RingOfForce ring=stanceRing(p,h,handle);
+            return ring!=null&&ring.toggleForCoop(h);
+        }
         MeleeWeapon weapon=find(p,h,handle);
         return weapon!=null&&weapon.useAbilityForCoop(h,cell);
     }

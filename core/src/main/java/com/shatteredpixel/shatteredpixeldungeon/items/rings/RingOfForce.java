@@ -25,6 +25,8 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MonkEnergy;
@@ -293,37 +295,55 @@ public class RingOfForce extends Ring {
 		}
 	}
 
-	@Override
-	public void execute(Hero hero, String action) {
-		if (action.equals(AC_ABILITY)){
-			if (!isEquipped(hero)) {
-				GLog.w(Messages.get(MeleeWeapon.class, "ability_need_equip"));
-			} else if (hero.buff(BrawlersStance.class) != null){
-				if (!hero.buff(BrawlersStance.class).active){
-					hero.buff(BrawlersStance.class).reset();
-					showBrawlerAbilityStatus(hero);
-				} else {
-					hero.buff(BrawlersStance.class).active = false;
-				}
-				BuffIndicator.refreshHero();
-				AttackIndicator.updateState();
-				hero.sprite.operate(hero.pos);
-			} else {
-				Buff.affect(hero, BrawlersStance.class).reset();
-				showBrawlerAbilityStatus(hero);
-				if (hero.hasTalent(Talent.AGGRESSIVE_BARRIER)
-						&& (hero.HP / (float)hero.HT) <= 0.5f){
-					int shieldAmt = 1 + 2*hero.pointsInTalent(Talent.AGGRESSIVE_BARRIER);
-					Buff.affect(hero, Barrier.class).setShield(shieldAmt);
-					hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(shieldAmt), FloatingText.SHIELDING);
-				}
-				AttackIndicator.updateState();
-				hero.sprite.operate(hero.pos);
-			}
-		} else {
-			super.execute(hero, action);
-		}
-	}
+    /** The original stance is a personal, zero-time toggle, not a targeted strike.
+     * Unknown rings stay opaque until their native type becomes known. */
+    public boolean coopCanToggle(Hero owner) {
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&!party.incapacitated(owner)
+                &&party.ownerOf(this)==owner&&!owner.belongings.lostInventory()
+                &&isEquipped(owner)&&isKnown()&&MeleeWeapon.canUseWeaponAbility(owner)
+                &&owner.buff(Force.class)!=null;
+    }
+
+    public boolean toggleForCoop(Hero owner) {
+        if(!coopCanToggle(owner)||!Actor.isCurrentActor(owner)||owner.sprite!=null)return false;
+        toggleStance(owner);
+        owner.commitCoopInstantAction();
+        return true;
+    }
+
+    private void toggleStance(Hero owner) {
+        BrawlersStance stance=owner.buff(BrawlersStance.class);
+        if(stance!=null) {
+            if(!stance.active) {
+                stance.reset();
+                showBrawlerAbilityStatus(owner);
+            }else stance.active=false;
+            if(owner.sprite!=null)BuffIndicator.refreshHero();
+        }else{
+            Buff.affect(owner,BrawlersStance.class).reset();
+            showBrawlerAbilityStatus(owner);
+            // Exactly one native first-entry shield; re-toggling an existing
+            // inactive stance cannot repeatedly regenerate the shield.
+            if(owner.hasTalent(Talent.AGGRESSIVE_BARRIER)&&(owner.HP/(float)owner.HT)<=0.5f){
+                int shieldAmt=1+2*owner.pointsInTalent(Talent.AGGRESSIVE_BARRIER);
+                Buff.affect(owner,Barrier.class).setShield(shieldAmt);
+                if(owner.sprite!=null)owner.sprite.showStatusWithIcon(CharSprite.POSITIVE,Integer.toString(shieldAmt),FloatingText.SHIELDING);
+            }
+        }
+        if(owner.sprite!=null){
+            AttackIndicator.updateState();
+            owner.sprite.operate(owner.pos);
+        }
+    }
+
+    @Override
+    public void execute(Hero hero,String action) {
+        if(action.equals(AC_ABILITY)){
+            if(!isEquipped(hero))GLog.w(Messages.get(MeleeWeapon.class,"ability_need_equip"));
+            else toggleStance(hero);
+        }else super.execute(hero,action);
+    }
 
 	private void showBrawlerAbilityStatus(Hero hero) {
 		if (hero.sprite != null && hero.sprite.visible) {

@@ -500,6 +500,7 @@ public final class CoopNativeScene extends PixelScene {
         else if(row.getBoolean("zapAllowed"))beginZap(id,row.getString("zapAim","ENEMY"));
         else if(row.getBoolean("missileAllowed"))beginMissile(id);
         else if(row.getBoolean("cloakAllowed"))send(Kind.TOGGLE_CLOAK,id,0);
+        else if(row.getBoolean("brawlerAllowed",false))castPersonalSpell(id,Kind.WEAPON_ABILITY);
         else if(row.getBoolean("abilityAllowed"))beginWeaponAbility(id);
         else{
             WndCoopNativeItems bag=new WndCoopNativeItems(this,"inventory",0);addToFront(bag);bag.openHandle(id);

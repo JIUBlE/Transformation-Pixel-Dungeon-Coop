@@ -202,6 +202,32 @@ public final class CoopGraphicalJourneySmoke {
             }
             return best;
         }
+        // A short disclosed rescue approach takes precedence over retreat
+        // only when the rescuer actually has a known potion, enough time and
+        // a safe next square. Never run blindly into a lethal adjacent enemy.
+        int rescueApproach(JsonValue frame,int slot){
+            JsonValue mate=hero(frame,1-slot);
+            if(!"DOWNED".equals(mate.getString("life",""))||dist(src,mate.getInt("cell"),w)<=1)return -1;
+            boolean potion=false;
+            for(JsonValue item:frame.get("inventory")){
+                if("PotionOfHealing".equals(item.getString("knownType",""))&&item.getInt("quantity",0)>0
+                        &&item.getBoolean("drinkAllowed",false)){potion=true;break;}
+            }
+            if(!potion)return -1;
+            float budget=mate.getFloat("bleedoutDeadline",-1)-frame.getFloat("decisionTime",frame.getFloat("time",0))
+                    -com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.RESCUE_TIME;
+            int best=-1,steps=Integer.MAX_VALUE;
+            for(int c=0;c<distance.length;c++)if(distance[c]>0&&distance[c]<=budget+0.0001f
+                    &&dist(c,mate.getInt("cell"),w)==1&&distance[c]<steps
+                    &&!stair(terrain[first[c]])&&!blockedByHeap(frame,first[c])){
+                boolean threatened=false;
+                for(JsonValue enemy:frame.get("entities"))if(enemy.getBoolean("hostile",false)&&enemy.getInt("hp",0)>0
+                        &&visible(frame,enemy.getInt("cell"))&&dist(first[c],enemy.getInt("cell"),w)<=1){threatened=true;break;}
+                if(threatened)continue;
+                steps=distance[c];best=first[c];
+            }
+            return best;
+        }
         int unknown(int at){
             int count=0;for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
                 int x=at%w+dx,y=at/w+dy;if(x>0&&x<w-1&&y>0&&y<h-1&&terrain[x+y*w]<0)count++;
@@ -497,6 +523,25 @@ public final class CoopGraphicalJourneySmoke {
         check(new Routes(retreatFrame,0,Collections.emptySet(),false).emergencyRetreat(retreatFrame,retreatFoe,retreatMate)<0,
                 "never retreat into a second personally visible hostile");
         System.out.println("PASS critical-health retreat breaks formation without entering another enemy");
+        int[] rescueMap=new int[w*h];Arrays.fill(rescueMap,Terrain.WALL);
+        int rescueSrc=4*w+2,rescueMate=4*w+5;
+        for(int x=2;x<=5;x++)rescueMap[4*w+x]=Terrain.EMPTY;
+        JsonValue rescueFrame=new com.badlogic.gdx.utils.JsonReader().parse("{width:"+w+",height:"+h+",terrain:"
+                +Arrays.toString(rescueMap)+",hazards:[],heaps:[],decisionTime:50,inventory:[{knownType:PotionOfHealing,quantity:1,drinkAllowed:true}],entities:[{slot:0,cell:"+rescueSrc
+                +",life:ACTIVE},{slot:1,cell:"+rescueMate+",life:DOWNED,bleedoutDeadline:54}],personalFov:"
+                +(char)34+new String(fov)+(char)34+"}");
+        check(new Routes(rescueFrame,0,Collections.emptySet(),false).rescueApproach(rescueFrame,0)==rescueSrc+1,
+                "downed ally with a known healing potion takes the disclosed rescue route");
+        hero(rescueFrame,1).get("bleedoutDeadline").set(52L,null);
+        check(new Routes(rescueFrame,0,Collections.emptySet(),false).rescueApproach(rescueFrame,0)<0,"no impossible deadline approach");
+        hero(rescueFrame,1).get("bleedoutDeadline").set(54L,null);
+        rescueFrame.get("inventory").get(0).get("quantity").set(0L,null);
+        check(new Routes(rescueFrame,0,Collections.emptySet(),false).rescueApproach(rescueFrame,0)<0,"no rescue without actual known potion");
+        rescueFrame.get("inventory").get(0).get("quantity").set(1L,null);
+        rescueFrame.get("entities").addChild(new com.badlogic.gdx.utils.JsonReader().parse("{slot:-1,cell:"+(3*w+3)+",hp:5,hostile:true,type:Skeleton}"));
+        check(new Routes(rescueFrame,0,Collections.emptySet(),false).rescueApproach(rescueFrame,0)<0,
+                "do not enter a known lethal melee square in the name of rescue");
+        System.out.println("PASS timed disclosed rescue approach and safe fallback");
         JsonValue restFrame=new com.badlogic.gdx.utils.JsonReader().parse("{width:"+w+",height:"+h+",mode:EXPLORATION,terrain:"
                 +Arrays.toString(corridor)+",hazards:[],heaps:[],entities:[{slot:0,cell:"+back
                 +",life:ACTIVE,hp:24,maxHp:30,hunger:30,buffs:[Regeneration]},{slot:1,cell:"+front
@@ -1017,6 +1062,10 @@ public final class CoopGraphicalJourneySmoke {
                 if(canRescue&&enemy(f,slot,true)==null&&dist(pos,other,w)==1){
                     attempt(s,f,"rescue",other);tap.invoke(s,other);
                     check(window(s,WndOptions.class).agentMinSelectOption(0),"actual rescue menu");return;
+                }
+                if(destination>=6&&"DOWNED".equals(mate.getString("life"))){
+                    int approach=route.rescueApproach(f,slot);
+                    if(approach>=0&&approach!=pos){move(s,f,approach);return;}
                 }
                 // Unlike a normal nearest-target policy, a healthy player
                 // may spend a charged ranged action on the enemy pinning a

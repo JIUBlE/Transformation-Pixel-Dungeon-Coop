@@ -1,6 +1,6 @@
-# 原版 Java 联机协议 v30（本机开发验收）
+# 原版 Java 联机协议 v31（本机开发验收）
 
-当前客户端与服务端必须使用同一握手版本 v30；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
+当前客户端与服务端必须使用同一握手版本 v31；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
 
 **不是正式发布或 VPS 部署说明。** v1 Python 试炼保持独立。v2 已从原版真实随机关卡及双角色 Actor 调度器输出真实 TCP 状态，已验证首层独立双桌面 GL 客户端及 Android debug APK 构建；仍需实际 Android、完整原版界面、职业行为、持久存档覆盖及全流程验收。已有本机 TLS 运输层测试；当前禁止正式公网部署。
 
@@ -25,7 +25,7 @@ java -cp "$TPD_CORE_CLASSPATH" \
 ## TCP 消息
 
 - 每条完整 UTF-8 JSON 对象以 LF 结束；客户端请求 8192 字节上限，v2 服务端响应 262144 字节上限。禁止重复键、嵌套请求字段、非整数输入。最多 6 个连接（仅两个已认证槽位），每连接限速 100 消息/秒，认证 5 秒、无合法完整请求 12 秒超时。输入队列 128 条，单连接发包队列 64 条；溢出断开。网络线程绝不调用原生 Actor。单机兼容旧版 v1 的 8192 字节接收限制。
-- 首包允许 ping；身份认证必须发 `hello`，`protocol:30`、`slot:0/1`、该槽的 64 位十六进制 token。两个 token 不可相同，固定时间比较，禁止用一个 token 占另一个槽位或顶掉当前连接。认证成功收到 `welcome` + 本人 `snapshot`。身份成功后 slot 只取自连接，不能由后续输入指定。
+- 首包允许 ping；身份认证必须发 `hello`，`protocol:31`、`slot:0/1`、该槽的 64 位十六进制 token。两个 token 不可相同，固定时间比较，禁止用一个 token 占另一个槽位或顶掉当前连接。认证成功收到 `welcome` + 本人 `snapshot`。身份成功后 slot 只取自连接，不能由后续输入指定。
 - 心跳 `{"type":"ping","nonce":1}` → `{"type":"pong","nonce":1}`；不计游戏回合。原客户端 RTT 每两秒采样，六秒过期。
 - 动作格式：`{"type":"input","stream":"当前地图流ID","epoch":0,"sequence":0,"kind":"WAIT","cell":-1,"quantity":0}`。序列号按已认证槽位单调递增。流 ID 阻止上层旧动作，世界 epoch 阻止模式/断线/楼层变化前的旧动作。客户端不得提交金币、伤害、血量、坐标状态、物品实例。来源/目标句柄与数量按现有 Actor 约定，具体检查由权威队伍执行。
 - 返回 `input_ack` 的 queued 仅表示通过输入边界，进入真实调度器的待执行动作，而非动作实际成功；执行失败会发送该槽的 `action_rejected`，已结算事件在 `frame` 中。自动等待、跟随、楼梯确认可能生成同修订号的 `snapshot`，不能当作新增动画。
@@ -397,3 +397,8 @@ Local isolated generated-floor regressions passed for both seats: exact source c
 ### v35 passive Ring of Force / Ring of Arcana
 
 Existing protocol 30 equipment masks now include these two original ring classes for legal explicit ring/misc (and talent-authorized third ring) slots. Authority executes native equip/unequip, owner-specific buff attachment, native upgrade scroll eligibility and recovery. The attacker owns Force's damage and trinket-adjusted RNG/cooldown; the actual attacker/defender owns Arcana's enchantment/glyph multiplier. Private inventory handles cannot be used by the other seat. No new command or payload fields; no Brawler's Stance activation action in this change. Ring of Wealth and Ring of King remain unsupported; individual special proc paths are not all audited.
+
+
+### v36 — 力量戒指主动拳击架势（协议 v31）
+
+装备中的已知力量戒指可投影本人私有布尔字段 `brawlerAllowed`、`brawlerActive`；非已知类型、不属于本人、未装备、失去背包或不具备原版武器技资格时不可激活。保留原有普通武器 `abilityAllowed` 瞄准敌人的动作。拳击架势复用 `WEAPON_ABILITY`，cell 为本人已公开装备戒指句柄，quantity 必须为本人当前地图格。服务端同时检查实际原版资格及当前 Actor，原生切换架势、第一次进入的天赋护盾、原本 50 回合蓄力惩罚状态和实际空手攻击模式；不会重设时间、移动标记或队友时钟，零时间也有独立权威回执。退出再进入已有架势不能刷新护盾；最后一枚力量戒指卸下按原版关闭架势。背包菜单及已有快捷栏调用同一动作，不增加永久操作栏按钮。未知戒指不以操作权限泄露类型（主动动作仅在其原版类型已知后开放，已知不要求等级也已知）。由于新严格投影，客户端和权威必须同时更新至 31，旧版握手拒绝。

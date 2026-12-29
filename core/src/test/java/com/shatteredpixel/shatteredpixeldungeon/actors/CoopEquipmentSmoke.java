@@ -112,6 +112,73 @@ public final class CoopEquipmentSmoke {
         force.detachAll(a.belongings.backpack);arcana.detachAll(b.belongings.backpack);
         System.out.println("PASS actual Force and Arcana owner-specific damage/enchantment/glyph, trinket cooldown and equipment removal seat="+r.party.slotOf(a));
     }
+    private static CoopWorldJournal.InventoryItem ringProjection(CoopGeneratedRun r,Hero owner,Item item){
+        int handle=handle(r,owner,item);
+        for(CoopWorldJournal.InventoryItem inv:r.driver.journal().snapshot(r.party.slotOf(owner)).inventory)
+            if(inv.handle==handle)return inv;
+        throw new AssertionError("missing equipped ring projection");
+    }
+    private static void stanceToggle(CoopGeneratedRun r,Hero owner,RingOfForce ring,boolean active){
+        CoopFirstShopSmoke.untilDue(r,owner);
+        float time=Actor.absoluteTime()+owner.cooldown();
+        Hero mate=r.party.heroes()[1-r.party.slotOf(owner)];
+        float mateTime=Actor.absoluteTime()+mate.cooldown();
+        boolean justMoved=owner.justMoved=true;
+        act(r,owner,Kind.WEAPON_ABILITY,handle(r,owner,ring),owner.pos,true);
+        check(Math.abs(Actor.absoluteTime()+owner.cooldown()-time)<.0001f
+                &&Math.abs(Actor.absoluteTime()+mate.cooldown()-mateTime)<.0001f
+                &&owner.justMoved==justMoved,"stance toggle spends no native time and retains moved flag");
+        check(owner.buff(RingOfForce.BrawlersStance.class)!=null&&owner.buff(RingOfForce.BrawlersStance.class).active==active
+                &&ringProjection(r,owner,ring).brawlerActive==active,"actual stance and private action state");
+    }
+    private static void brawlMode(int who,String[] args)throws Exception{
+        if(args[1].equals("brawl-read")){
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                for(int slot=0;slot<2;slot++)r.party.inputs().setConnected(slot,true);
+                CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+                RingOfForce ring=(RingOfForce)a.belongings.ring;
+                check(ring!=null&&ringProjection(r,a,ring).brawlerActive&&RingOfForce.fightingUnarmed(a)
+                        &&!RingOfForce.fightingUnarmed(b)&&b.buff(RingOfForce.BrawlersStance.class)==null,
+                        "restored native stance belongs only to owner");
+                stanceToggle(r,a,ring,false);remove(r,a,ring);
+                check(!RingOfForce.fightingUnarmed(a)&&!ringProjection(r,a,ring).brawlerAllowed,"original unequip disables stance action");
+                System.out.println("PASS fresh JVM original Brawler stance and owner isolation seat="+who);
+            }return;
+        }
+        try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.DUELIST,HeroClass.DUELIST)){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+            RingOfForce ring=new RingOfForce();ring.level(4);
+            check(ring.collect(a.belongings.backpack),"real force ring fixture");
+            equip(r,a,ring,CoopEquipment.RING);
+            check(!ringProjection(r,a,ring).brawlerAllowed,"unknown ring does not disclose stance");
+            act(r,a,Kind.WEAPON_ABILITY,handle(r,a,ring),a.pos,false);
+            ring.identify();
+            check(ringProjection(r,a,ring).brawlerAllowed&&!ringProjection(r,a,ring).brawlerActive,"known equipped action");
+            act(r,b,Kind.WEAPON_ABILITY,handle(r,a,ring),b.pos,false);
+            act(r,a,Kind.WEAPON_ABILITY,handle(r,a,ring),b.pos,false);
+            for(java.util.Map<Talent,Integer> tier:a.talents)if(tier.containsKey(Talent.AGGRESSIVE_BARRIER))tier.put(Talent.AGGRESSIVE_BARRIER,1);
+            check(a.pointsInTalent(Talent.AGGRESSIVE_BARRIER)==1,"first-entry barrier talent fixture");
+            a.HP=a.HT/2;
+            stanceToggle(r,a,ring,true);
+            check(RingOfForce.fightingUnarmed(a)&&!RingOfForce.fightingUnarmed(b)
+                    &&b.buff(RingOfForce.BrawlersStance.class)==null,"actual unarmed mode only on ring owner");
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier barrier=a.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier.class);
+            check(barrier!=null&&barrier.shielding()==3&&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier.class)==null,"first entry native personal shield");
+            barrier.detach();
+            stanceToggle(r,a,ring,false);stanceToggle(r,a,ring,true);
+            check(a.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier.class)==null,"repeated toggles cannot farm shield");
+            // Test actual native stance cooldown on an unequip, then reactivate.
+            remove(r,a,ring);
+            check(!RingOfForce.fightingUnarmed(a)&&!ringProjection(r,a,ring).brawlerAllowed,"last ring unequip ends stance");
+            act(r,a,Kind.WEAPON_ABILITY,handle(r,a,ring),a.pos,false);
+            equip(r,a,ring,CoopEquipment.RING);stanceToggle(r,a,ring,true);
+            for(int slot=0;slot<2;slot++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(slot),true,r.party.inputs().lastSequence(slot))),slot);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+            System.out.println("PASS known private ring stance, foreign/nonself/unequipped rejection, zero time, actual unarmed mode and nonfarmable barrier seat="+who);
+        }
+    }
     private static void verifyRingCheckpoint(CoopGeneratedRun r,int who) {
         Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
         check(a.belongings.ring instanceof RingOfForce&&a.belongings.ring.level()==5
@@ -247,7 +314,7 @@ public final class CoopEquipmentSmoke {
     public static void main(String[] args)throws Exception {
         int who=Integer.parseInt(args[0]);
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-equip-"),"0.3.2fix1",1006);
-        if(args.length>1){if(args[1].startsWith("rings-"))ringMode(who,args);else sealMode(who,args);return;}
+        if(args.length>1){if(args[1].startsWith("rings-"))ringMode(who,args);else if(args[1].startsWith("brawl-"))brawlMode(who,args);else sealMode(who,args);return;}
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
             Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
             CoopTransitionSmoke.clearThreats(r);

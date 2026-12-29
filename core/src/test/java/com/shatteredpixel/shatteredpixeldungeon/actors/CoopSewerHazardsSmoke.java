@@ -434,10 +434,22 @@ public final class CoopSewerHazardsSmoke {
         }
         check(oldGreedy>=0&&flame.heatsCell(l,oldGreedy)&&mask(r,slot,oldGreedy,CoopNativeProtocol.ETERNAL_FIRE_HEAT),
                 "unmasked greedy follow would enter personally disclosed heat");
-        CoopDartSearchSmoke.send(r,follower,Kind.FOLLOW,-1);
+        CoopDartSearchSmoke.untilDecision(r,follower);
+        float due=Actor.absoluteTime()+follower.cooldown();
+        long spent=follower.actionSpendCount();
+        CoopTransitionSmoke.submit(r,slot,Kind.FOLLOW,-1);
+        CoopFloorDriver.Result result=r.driver.advanceOne();
+        // This fixture deliberately has no disclosed safe route across the
+        // undoused fire barrier. Old FOLLOW waited; v34 correctly relinquishes
+        // control. Assert the committed failure and unspent native time.
+        check(result==CoopFloorDriver.Result.INVALID_ACTION&&follower.pos==from
+                &&follower.actionSpendCount()==spent&&Math.abs(Actor.absoluteTime()+follower.cooldown()-due)<.0001f
+                &&!r.party.inputs().follow(slot),"blocked fire route releases FOLLOW without movement or time");
+        CoopWorldJournal.Frame frame=r.driver.journal().snapshot(slot);
+        check(frame.event.type==CoopWorldJournal.EventType.REJECTED_BOUNDARY&&frame.event.kind==Kind.FOLLOW,
+                "committed follow refusal at native fire");
         check(!flame.heatsCell(l,follower.pos),"actual authority FOLLOW avoids visible native heat");
-        CoopTransitionSmoke.submit(r,slot,Kind.CANCEL,-1);
-        System.out.println("PASS generated D3 scheduled FOLLOW avoids permanent flame heat slot "+slot+" old="+oldGreedy+" actual="+follower.pos);
+        System.out.println("PASS generated D3 blocked fire FOLLOW releases without time or heat slot "+slot+" old="+oldGreedy+" actual="+follower.pos);
     }
     /** Actual generated D3 puzzle; fixture travel/placement, native fire,
      * projectile, damage and clearing. No modification to fire damage. */
