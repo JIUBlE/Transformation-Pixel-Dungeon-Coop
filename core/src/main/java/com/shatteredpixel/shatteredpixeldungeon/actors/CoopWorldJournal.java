@@ -128,7 +128,7 @@ public final class CoopWorldJournal {
     public static final class InventoryItem {
         public final String knownType, displayName;
         public final int[] alchemyCosts;
-        public final int energyPerUnit;
+        public final int energyPerUnit,toolkitCharge,toolkitWarmup,toolkitUpgradeLimit;
         public final int image, quantity, quickSlot, handle, displayedLevel, equipmentTier, strengthRequirement;
         public final boolean levelKnown, curseKnown, cursed;
         public final boolean classArmorTransferAllowed,throwPotionAllowed;
@@ -185,6 +185,12 @@ public final class CoopWorldJournal {
             handle=party.itemAccess().inventoryHandle(item,owner,slot);
             dropAllowed=CoopItemAccess.supportsDrop(item,owner);
             alchemyCosts=CoopAlchemy.quotes(party,owner,item);energyPerUnit=CoopAlchemy.energyPerUnit(party,owner,item);
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit toolkit=
+                    knownType!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit.class
+                    ?(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit)item:null;
+            toolkitCharge=toolkit==null?-1:toolkit.availableEnergy();
+            toolkitWarmup=toolkit==null||!equipped?-1:toolkit.warmupPercent();
+            toolkitUpgradeLimit=CoopAlchemy.toolkitUpgradeLimit(party,owner,item);
             equippedSlot=CoopEquipment.slot(owner,item);
             equipSlotMask=CoopEquipment.mask(owner,item);
             classArmorTransferAllowed=party.canTransferClassArmor(owner,item);
@@ -396,6 +402,7 @@ public final class CoopWorldJournal {
         public final float victoryTime;
         public final int energy;
         public final boolean alchemyAvailable;
+        public final int alchemyToolkitEnergy;
         public final int cameraTargetId, ashCredits, gold, recallPrice, ironKeys, goldenKeys, crystalKeys, wornKeys;
         public final CoopActorInputs.Mode mode;
         public final Event event;
@@ -447,6 +454,7 @@ public final class CoopWorldJournal {
             plants=visiblePlants(level,renderFov);
             traps=visibleTraps(level,renderFov);
             ashCredits = party.ledger().seals(); gold = Dungeon.gold;energy=Dungeon.energy;alchemyAvailable=CoopAlchemy.available(party,party.heroes()[slot]);
+            alchemyToolkitEnergy=CoopAlchemy.toolkitEnergy(party,party.heroes()[slot]);
             recallPrice = CoopResurrectionLedger.priceAt(depth);
             ironKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey(depth));
             goldenKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey(depth));

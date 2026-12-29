@@ -62,7 +62,7 @@ public class Artifact extends KindofMisc {
 
     /** Only artifacts whose lifecycle, actions and scheduler state were audited for co-op. */
     public static boolean coopEquipmentSupported(Item item){
-        return item!=null&&(item.getClass()==ChaliceOfBlood.class||item.getClass()==CapeOfThorns.class||item.getClass()==TimekeepersHourglass.class||item.getClass()==HornOfPlenty.class||item.getClass()==EtherealChains.class||item.getClass()==TalismanOfForesight.class||item.getClass()==MasterThievesArmband.class||item.getClass()==PrecognitiveEye.class||item.getClass()==LloydsBeacon.class||item.getClass()==SkeletonKey.class);
+        return item!=null&&(item.getClass()==ChaliceOfBlood.class||item.getClass()==CapeOfThorns.class||item.getClass()==TimekeepersHourglass.class||item.getClass()==HornOfPlenty.class||item.getClass()==EtherealChains.class||item.getClass()==TalismanOfForesight.class||item.getClass()==MasterThievesArmband.class||item.getClass()==PrecognitiveEye.class||item.getClass()==LloydsBeacon.class||item.getClass()==SkeletonKey.class||item.getClass()==AlchemistsToolkit.class);
     }
 
 	protected Buff passiveBuff;

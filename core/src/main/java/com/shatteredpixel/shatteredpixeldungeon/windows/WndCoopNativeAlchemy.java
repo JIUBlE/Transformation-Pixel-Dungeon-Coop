@@ -31,12 +31,15 @@ public final class WndCoopNativeAlchemy extends Window {
         text("组合炼金",0,1,W,9,TITLE_COLOR);
         text("共享炼金能量："+f.getInt("energy"),0,14,W,8,0xCDEAFF);
         int y=27;
+        if(f.getInt("alchemyToolkitEnergy",-1)>=0){
+            text("个人神器："+f.getInt("alchemyToolkitEnergy"),0,y-1,W,8,0xD8C9FF);y+=12;
+        }
         if(rows.isEmpty()){text("当前背包没有可用的组合配方。",0,y,W,7,0xBBBBBB);y+=18;}
         for(int i=page*PAGE;i<Math.min(rows.size(),(page+1)*PAGE);i++){
             JsonValue plan=rows.get(i);
             RenderedTextBlock title=text(plan.getString("name"),0,y,94,8,TITLE_COLOR);
             int cost=plan.getInt("cost");
-            button(cost+"能量",94,y,36,18,cost<=f.getInt("energy"),()->confirm(plan));
+            button(cost+"能量",94,y,36,18,cost<=wallet(f),()->confirm(plan));
             RenderedTextBlock ingredients=text(materials(f,plan),0,y+(int)Math.ceil(title.height())+2,92,7,0xDDDDDD);
             int rowHeight=Math.max(22,(int)Math.ceil(title.height()+ingredients.height())+5);
             y+=rowHeight;
@@ -46,6 +49,11 @@ public final class WndCoopNativeAlchemy extends Window {
         button("下一页",86,y,44,17,(page+1)*PAGE<rows.size(),()->replace(page+1));
         y+=19;button("返回背包",0,y,W,17,true,()->{hide();scene.addToFront(new WndCoopNativeItems(scene,"inventory",0));});
         resize(W,y+19);
+    }
+    static long wallet(JsonValue f){return (long)f.getInt("energy")+Math.max(0,f.getInt("alchemyToolkitEnergy",-1));}
+    private static String split(JsonValue f,int cost){
+        int personal=Math.min(cost,Math.max(0,f.getInt("alchemyToolkitEnergy",-1)));
+        return (personal>0?"个人神器："+personal+"\n":"")+"共享能量："+(cost-personal);
     }
     private static String materials(JsonValue f,JsonValue plan){
         StringBuilder b=new StringBuilder();
@@ -65,12 +73,12 @@ public final class WndCoopNativeAlchemy extends Window {
     }
     private void confirm(JsonValue plan){
         JsonValue now=live(plan);
-        if(now==null||now.getInt("cost")>scene.frame().getInt("energy")){replace(page);return;}
-        scene.addToFront(new WndOptions(now.getString("name"),"消耗："+materials(scene.frame(),now)+"\n共享能量："+now.getInt("cost"),"制作","取消"){
+        if(now==null||now.getInt("cost")>wallet(scene.frame())){replace(page);return;}
+        scene.addToFront(new WndOptions(now.getString("name"),"消耗："+materials(scene.frame(),now)+"\n"+split(scene.frame(),now.getInt("cost")),"制作","取消"){
             @Override protected void onSelect(int i){
                 if(i!=0)return;
                 JsonValue exact=live(plan);
-                if(exact!=null&&exact.getInt("cost")<=scene.frame().getInt("energy")
+                if(exact!=null&&exact.getInt("cost")<=wallet(scene.frame())
                         &&scene.send(Kind.ALCHEMY_PLAN,exact.getInt("id"),exact.getInt("cost")+1))WndCoopNativeAlchemy.this.hide();
                 else if(current(scene.frame()))WndCoopNativeAlchemy.this.replace(page);
             }

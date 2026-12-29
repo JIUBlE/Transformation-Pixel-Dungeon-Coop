@@ -61,6 +61,7 @@ public class AlchemistsToolkit extends Artifact {
 	public static final String AC_ENERGIZE = "ENERGIZE";
 
 	private float warmUpDelay;
+    private transient Bundle coopPassiveState;
 	private String warChargeEncounter;
 	private int warChargeWhole;
 	private float warChargeFraction;
@@ -161,6 +162,13 @@ public class AlchemistsToolkit extends Artifact {
 		}
 	}
 
+    @Override public void activate(com.shatteredpixel.shatteredpixeldungeon.actors.Char ch){
+        if(coopPassiveState==null){super.activate(ch);return;}
+        passiveBuff=passiveBuff();
+        if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore toolkit passive");
+        passiveBuff.restoreFromBundle(coopPassiveState);coopPassiveState=null;
+    }
+
 	@Override
 	protected ArtifactBuff passiveBuff() {
 		return new kitEnergy();
@@ -169,6 +177,9 @@ public class AlchemistsToolkit extends Artifact {
 	@Override
 	public void charge(Hero target, float amount) {
 		if (target.buff(MagicImmune.class) != null) return;
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party!=null&&(party.ownerOf(this)!=target||!isEquipped(target)||cursed))return;
 		partialCharge += 0.25f*amount;
 		while (partialCharge >= 1){
 			partialCharge--;
@@ -214,16 +225,41 @@ public class AlchemistsToolkit extends Artifact {
 
 	@Override public Item duplicate() {
 		AlchemistsToolkit copy = (AlchemistsToolkit) super.duplicate();
-		if (copy != null) copy.warChargeEncounter = null;
+		if (copy != null) {copy.warChargeEncounter = null;copy.coopPassiveState=null;}
 		return copy;
 	}
 
-	public int consumeEnergy(int amount){
-		int result = amount - charge;
-		charge = Math.max(0, charge - amount);
-		Talent.onArtifactUsed(Dungeon.hero);
-		return Math.max(0, result);
-	}
+    public void beginWarmupForEquip(){warmUpDelay=101f;}
+
+    public int warmupPercent(){return Math.max(0,Math.min(100,100-(int)Math.ceil(warmUpDelay)));}
+
+    public boolean readyForCoop(Hero owner){
+        return isEquipped(owner)&&!cursed&&warmUpDelay<=0&&owner.buff(MagicImmune.class)==null
+                &&passiveBuff!=null&&passiveBuff.target==owner;
+    }
+
+    public int consumeEnergy(int amount){return consumeEnergyFor(Dungeon.hero,amount);}
+
+    public int consumeEnergyFor(Hero owner,int amount){
+        if(amount<0)throw new IllegalArgumentException("negative energy cost");
+        int result=amount-charge;
+        charge=Math.max(0,charge-amount);
+        Talent.onArtifactUsed(owner);
+        return Math.max(0,result);
+    }
+
+    /** A zero-time committed native upgrade paid only from the shared crystal pool. */
+    public boolean energizeForCoop(Hero owner,int levels){
+        if(levels<=0||levels>levelCap-level()||!isEquipped(owner)||cursed
+                ||owner.buff(MagicImmune.class)!=null||levels>Dungeon.energy/6
+                ||!com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isCurrentActor(owner)
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null)return false;
+        Dungeon.energy-=6*levels;
+        Talent.onAlchemyEnergyConsumed(owner);
+        upgrade(levels);
+        Catalog.countUses(AlchemistsToolkit.class,levels);
+        return true;
+    }
 
 	@Override
 	public String desc() {
@@ -241,7 +277,7 @@ public class AlchemistsToolkit extends Artifact {
 	@Override
 	public boolean doEquip(Hero hero) {
 		if (super.doEquip(hero)){
-			warmUpDelay = 101f;
+			beginWarmupForEquip();
 			return true;
 		} else {
 			return false;
@@ -254,6 +290,9 @@ public class AlchemistsToolkit extends Artifact {
 	public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
 		bundle.put(WARM_UP, warmUpDelay);
+        if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null&&passiveBuff!=null){
+            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
+        }
 		if (warChargeEncounter != null) {
 			bundle.put("war_charge_encounter", warChargeEncounter);
 			bundle.put("war_charge_whole", warChargeWhole);
@@ -265,6 +304,7 @@ public class AlchemistsToolkit extends Artifact {
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
 		warmUpDelay = bundle.getFloat(WARM_UP);
+        coopPassiveState=bundle.contains("coop_passive")?bundle.getBundle("coop_passive"):null;
 		warChargeEncounter = bundle.contains("war_charge_encounter") ? bundle.getString("war_charge_encounter") : null;
 		warChargeWhole = bundle.getInt("war_charge_whole");
 		warChargeFraction = bundle.getFloat("war_charge_fraction");

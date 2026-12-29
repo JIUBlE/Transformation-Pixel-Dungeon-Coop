@@ -468,4 +468,63 @@ public final class CoopChainsNetworkSmoke {
             }
         }
     }
+
+    public static final class ToolkitNetworkSmoke {
+        private static JsonValue item(Remote r,String type){return AlchemyNetworkSmoke.find(r,type);}
+        private static JsonValue kit(Remote r){return item(r,"AlchemistsToolkit");}
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-toolkit-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        CoopChainsSmoke.ToolkitSmoke.fixture(run,slot);server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"toolkit-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;
+                await(()->stable(a,b),a,b);
+                check(d.f().getInt("alchemyToolkitEnergy")==-1&&o.f().getInt("alchemyToolkitEnergy")==-1
+                        &&!d.f().getBoolean("alchemyAvailable")&&!o.f().getBoolean("alchemyAvailable"),"initial no station or portable mode");
+                BeaconNetworkSmoke.action(a,b,slot,Kind.EQUIP_ITEM,kit(d).getInt("handle"),6);
+                BeaconNetworkSmoke.action(a,b,1-slot,Kind.EQUIP_ITEM,kit(o).getInt("handle"),5);
+                for(int i=0;i<6&&d.f().getInt("alchemyToolkitEnergy")==-1;i++)
+                    BeaconNetworkSmoke.action(a,b,slot,Kind.WAIT,-1,0);
+                check(d.f().getBoolean("alchemyAvailable")&&!o.f().getBoolean("alchemyAvailable")
+                        &&d.f().getInt("alchemyToolkitEnergy")==4&&o.f().getInt("alchemyToolkitEnergy")==-1
+                        &&kit(d).getInt("toolkitWarmup")==100&&kit(o).getInt("toolkitCharge")==8,"native private warmup projection");
+                int plan=AdvancedAlchemyNetworkSmoke.plan(d,8,1).getInt("id");
+                due(a,b,1-slot);
+                long foreign=o.client.submit(Kind.ALCHEMY_PLAN,plan,9);await(()->o.rejected(foreign),a,b);
+                due(a,b,slot);
+                long bad=d.client.submit(Kind.ALCHEMY_TOOLKIT_UPGRADE,kit(o).getInt("handle"),1);await(()->d.rejected(bad),a,b);
+                BeaconNetworkSmoke.action(a,b,slot,Kind.ALCHEMY_PLAN,plan,9);
+                check(d.f().getInt("energy")==8&&o.f().getInt("energy")==8&&d.f().getInt("alchemyToolkitEnergy")==0
+                        &&kit(o).getInt("toolkitCharge")==8&&item(d,"BlizzardBrew")!=null&&item(o,"BlizzardBrew")==null,"exact wallet split and private product");
+                BeaconNetworkSmoke.action(a,b,slot,Kind.ALCHEMY_TOOLKIT_UPGRADE,kit(d).getInt("handle"),1);
+                check(d.f().getInt("energy")==2&&o.f().getInt("energy")==2&&kit(d).getInt("displayedLevel")==10
+                        &&kit(d).getInt("toolkitUpgradeLimit")==0&&kit(o).getInt("displayedLevel")==1,"shared upgrade exact");
+                int potion=item(d,"ElixirOfIcyTouch").getInt("handle");
+                check(item(d,"ElixirOfIcyTouch").getBoolean("drinkAllowed")&&!item(d,"ElixirOfIcyTouch").getBoolean("throwPotionAllowed"),"separate drink and throw permission");
+                BeaconNetworkSmoke.action(a,b,slot,Kind.DRINK_POTION,potion,0);
+                check(item(d,"ElixirOfIcyTouch")==null&&item(o,"ElixirOfIcyTouch")!=null,"private native elixir consumption");
+                d.close();await(()->o.f().getBoolean("paused"),o);
+                try(Remote back=new Remote(server.port(),slot,slot==0?t0:t1)){
+                    await(()->stable(o,back),o,back);
+                    check(back.f().getInt("energy")==2&&back.f().getInt("alchemyToolkitEnergy")==0&&kit(back).getInt("displayedLevel")==10
+                            &&item(back,"BlizzardBrew")!=null&&item(back,"ElixirOfIcyTouch")==null,"reconnect exact owner toolkit state");
+                }
+                System.out.println("PASS real dual TCP toolkit warmup, private wallet, native upgrades, effects and reconnect seat="+slot);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
 }

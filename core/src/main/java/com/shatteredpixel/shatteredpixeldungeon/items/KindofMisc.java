@@ -228,6 +228,8 @@ public abstract class KindofMisc extends EquipableItem {
         }
         Talent.onItemEquipped(hero, this);
         activate(hero);
+        if(this instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit)
+            ((com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit)this).beginWarmupForEquip();
         cursedKnown = true;
         if (cursed) equipCursed(hero);
         if(artifact){

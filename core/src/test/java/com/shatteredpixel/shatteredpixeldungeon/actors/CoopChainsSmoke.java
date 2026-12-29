@@ -560,4 +560,95 @@ public final class CoopChainsSmoke {
             }
         }
     }
+
+    public static final class ToolkitSmoke {
+        public static void fixture(CoopGeneratedRun r,int slot){
+            int station=AlchemySmoke.fixture(r,slot);
+            Level.set(station,Terrain.EMPTY);
+            Dungeon.energy=12;
+            for(int n=0;n<2;n++){
+                Hero h=r.party.heroes()[n];
+                com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit kit=
+                        new com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit();
+                kit.level(n==slot?9:1);kit.restoreBattleChargeFloor(n==slot?4:8,0.5f);
+                AlchemySmoke.put(h,kit,1);
+                AlchemySmoke.put(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost(),1);
+                AlchemySmoke.put(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfDragonsBlood(),1);
+                AlchemySmoke.put(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfIcyTouch(),1);
+                AlchemySmoke.put(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfToxicEssence(),1);
+                AlchemySmoke.put(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfArcaneArmor(),1);
+            }
+            r.party.refreshVision();
+        }
+        private static com.shatteredpixel.shatteredpixeldungeon.items.Item owned(Hero h,Class<?> type){
+            for(com.shatteredpixel.shatteredpixeldungeon.items.Item item:h.belongings)if(item.getClass()==type)return item;
+            throw new AssertionError("missing "+type.getSimpleName());
+        }
+        private static com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit kit(Hero h){
+            return (com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit)owned(h,com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit.class);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-toolkit-"),"0.3.2fix1",1006);
+            if(args[1].equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                    check(kit(a).level()==10&&kit(a).availableEnergy()==0&&kit(b).availableEnergy()==8
+                            &&Dungeon.energy==2&&kit(a).readyForCoop(a)&&a.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ToxicImbue.class)!=null,
+                            "restored private charges, equipment, warmup, buff and shared energy");
+                    System.out.println("PASS toolkit private energy/effects restored in fresh JVM seat="+slot);
+                }return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                fixture(r,slot);Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit k=kit(a),other=kit(b);
+                check(!CoopAlchemy.available(r.party,a)&&!CoopAlchemy.available(r.party,b),"no station or equipped toolkit");
+                CoopEquipmentSmoke.equip(r,a,k,CoopEquipment.ARTIFACT);
+                check(k.warmupPercent()<100,"native equip starts actual warmup");
+                CoopEquipmentSmoke.equip(r,b,other,CoopEquipment.MISC);
+                for(int i=0;i<6&&!k.readyForCoop(a);i++)CoopEquipmentSmoke.act(r,a,Kind.WAIT,-1,0,true);
+                check(k.readyForCoop(a)&&!other.readyForCoop(b)&&CoopAlchemy.available(r.party,a)&&!CoopAlchemy.available(r.party,b),
+                        "native warmup gates individual use");
+                k.charge(b,100);check(k.availableEnergy()==4,"foreign recharge rejected");
+                CoopAlchemy.Plan plan=AdvancedAlchemySmoke.plan(r,a,com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.BlizzardBrew.Recipe.class);
+                check(plan.cost==8&&CoopAlchemy.toolkitEnergy(r.party,a)==4&&CoopAlchemy.toolkitEnergy(r.party,b)==-1,"private wallet and exact cost");
+                CoopEquipmentSmoke.act(r,b,Kind.ALCHEMY_PLAN,plan.id,9,false);
+                CoopEquipmentSmoke.act(r,a,Kind.ALCHEMY_TOOLKIT_UPGRADE,handle(r,b,other),1,false);
+                CoopEquipmentSmoke.act(r,a,Kind.ALCHEMY_TOOLKIT_UPGRADE,handle(r,a,k),2,false);
+                CoopFirstShopSmoke.untilDue(r,a);float t=time(a),bt=time(b);
+                CoopEquipmentSmoke.act(r,a,Kind.ALCHEMY_PLAN,plan.id,9,true);
+                check(k.availableEnergy()==0&&other.availableEnergy()==8&&Dungeon.energy==8
+                        &&count(a,com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.BlizzardBrew.class)==1
+                        &&Math.abs(time(a)-t)<.001f&&Math.abs(time(b)-bt)<.001f,"private-first shared-rest native zero-time craft");
+                CoopEquipmentSmoke.act(r,a,Kind.ALCHEMY_PLAN,plan.id,9,false);
+                int old=handle(r,a,k);
+                CoopEquipmentSmoke.act(r,a,Kind.ALCHEMY_TOOLKIT_UPGRADE,old,1,true);
+                check(k.level()==10&&Dungeon.energy==2&&other.level()==1,"one native level paid from shared crystals");
+                CoopEquipmentSmoke.act(r,a,Kind.ALCHEMY_TOOLKIT_UPGRADE,old,1,false);
+                Buff immune=Buff.affect(a,MagicImmune.class,20);check(!CoopAlchemy.available(r.party,a),"magic immunity blocks portable alchemy");immune.detach();
+                for(Class<?> type:new Class<?>[]{
+                        com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfDragonsBlood.class,
+                        com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfIcyTouch.class,
+                        com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfToxicEssence.class,
+                        com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfArcaneArmor.class}){
+                    com.shatteredpixel.shatteredpixeldungeon.items.Item i=owned(a,type);
+                    CoopEquipmentSmoke.act(r,a,Kind.THROW_POTION,handle(r,a,i),b.pos,false);
+                    CoopEquipmentSmoke.act(r,a,Kind.DRINK_POTION,handle(r,a,i),0,true);
+                    check(count(a,type.asSubclass(com.shatteredpixel.shatteredpixeldungeon.items.Item.class))==0&&count(b,type.asSubclass(com.shatteredpixel.shatteredpixeldungeon.items.Item.class))==1,"exact native personal drink only");
+                }
+                check(a.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FireImbue.class)!=null
+                        &&a.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FrostImbue.class)!=null
+                        &&a.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ToxicImbue.class)!=null
+                        &&a.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArcaneArmor.class)!=null
+                        &&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FireImbue.class)==null
+                        &&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FrostImbue.class)==null
+                        &&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ToxicImbue.class)==null
+                        &&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArcaneArmor.class)==null,
+                        "personal native buff ownership");
+                check(r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.class)!=null,"native toxic imbue emits gas on actor ticks");
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+                System.out.println("PASS toolkit warmup, personal-first share, upgrade, authority checks and elemental elixirs seat="+slot);
+            }
+        }
+    }
 }

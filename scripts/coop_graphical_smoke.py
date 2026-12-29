@@ -36,7 +36,7 @@ def main():
     parser.add_argument("--classpath",type=Path,required=True)
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument("--journey",action="store_true",help="Play real D1 to D2 using only the graphical projections")
-    mode.add_argument("--alchemy-fixture",choices=["seat0","seat1"],help="Test two portrait native alchemy menus and stale shared wallet confirmation")
+    mode.add_argument("--alchemy-fixture",choices=["seat0","seat1","toolkit0","toolkit1"],help="Test two portrait native alchemy menus and stale shared wallet confirmation")
     mode.add_argument("--eye-fixture",action="store_true",help="Equip and activate native eyes and inspect personal dodge HUD")
     mode.add_argument("--friendly-fire-fixture",choices=["seat0","seat1"],help="Test actual mutual consent and PvP map taps in two native GL clients")
     mode.add_argument("--brawler-fixture",action="store_true",help="Equip and toggle original Force rings on both real graphical clients")
@@ -64,7 +64,7 @@ def main():
         parser.error("--seed requires --journey")
     archive=args.server.resolve(strict=True)
     verify_archive(archive,True)
-    classpath=args.classpath.resolve(strict=True).read_text(encoding="utf-8")
+    classpath=args.classpath.resolve(strict=True).read_text(encoding="utf-8").strip()
     home=os.environ.get("JAVA_HOME")
     java=str(Path(home)/"bin"/("java.exe" if os.name=="nt" else "java")) if home else shutil.which("java")
     if not java or not Path(java).is_file() or not classpath.strip():
@@ -99,7 +99,7 @@ def main():
                 handle=log.open("wb");handles.append(handle);logs.append(log)
                 return subprocess.Popen(command,cwd=cwd,env=child_env,stdout=handle,stderr=subprocess.STDOUT)
             fixture_class=("CoopGraphicalBrawlerSmoke$AlchemyGraphicalSmoke" if args.alchemy_fixture else "CoopGraphicalBrawlerSmoke$FriendlyFireGraphicalSmoke" if args.friendly_fire_fixture else "CoopGraphicalBrawlerSmoke$EyeGraphicalSmoke" if args.eye_fixture else "CoopGraphicalBrawlerSmoke" if args.brawler_fixture else "CoopGraphicalBuffSmoke" if args.buff_fixture else "CoopGraphicalRescueSmoke" if args.rescue_fixture else "CoopGraphicalFollowSmoke" if args.follow_fixture else None)
-            fixture_args=([args.alchemy_fixture[-1]] if args.alchemy_fixture else [args.friendly_fire_fixture[-1]] if args.friendly_fire_fixture else [args.rescue_fixture[-1],"no-potion" if args.rescue_fixture.startswith("no-potion") else "rescue"] if args.rescue_fixture else [args.follow_fixture] if args.follow_fixture else [])
+            fixture_args=([args.alchemy_fixture[-1],"portable" if args.alchemy_fixture.startswith("toolkit") else "station"] if args.alchemy_fixture else [args.friendly_fire_fixture[-1]] if args.friendly_fire_fixture else [args.rescue_fixture[-1],"no-potion" if args.rescue_fixture.startswith("no-potion") else "rescue"] if args.rescue_fixture else [args.follow_fixture] if args.follow_fixture else [])
             authority_command=([java,"-cp",classpath,"com.shatteredpixel.shatteredpixeldungeon.desktop."+fixture_class,"authority",str(root/"room")]+fixture_args
                 if fixture_class else [java]+(["-Dtpd.coop.traceDamage=true"] if args.journey else [])+["-cp","lib/*","com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer",
                 "assets","room","0",str(args.seed),"WARRIOR","MAGE"])
@@ -156,7 +156,7 @@ def main():
             elif args.shop_theft_fixture:
                 print("PASS two actual graphical clients on controlled native D6: risk warning/cancel and guaranteed theft, shared sold stock, private item and charge, no wallet debit")
             elif args.alchemy_fixture:
-                print("PASS both real portrait graphical alchemy menus, native private recipe output, stale shared wallet confirmation (explicit fixture)")
+                print("PASS both real portrait graphical "+("portable toolkit private/shared wallet split" if args.alchemy_fixture.startswith("toolkit") else "station alchemy")+", private recipe output, stale shared wallet confirmation (explicit fixture)")
             elif args.friendly_fire_fixture:
                 print("PASS two actual GL clients: default-off menu, stale proposal dialog, mutual consent, native map-tap PvP hit, synchronized HP and unilateral disable (explicit fixture)")
             elif args.brawler_fixture:

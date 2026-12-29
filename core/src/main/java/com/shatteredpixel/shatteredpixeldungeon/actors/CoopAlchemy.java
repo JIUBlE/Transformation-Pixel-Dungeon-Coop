@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 
 import com.shatteredpixel.shatteredpixeldungeon.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.items.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.*;
@@ -29,12 +30,36 @@ import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 /** Authority-only station recipes. All prices and quantities are recomputed from actual owned items. */
 final class CoopAlchemy {
     private CoopAlchemy(){}
+    private static boolean safe(CoopParty party,Hero owner){
+        return party.canTrade(owner)&&party.pendingRead(owner)==null&&!owner.belongings.lostInventory()&&Dungeon.branch==0
+                &&party.inputs().mode()==Mode.EXPLORATION&&owner.paralysed<=0&&Dungeon.level!=null;
+    }
+    private static AlchemistsToolkit equippedToolkit(Hero owner){
+        for(Item item:new Item[]{owner.belongings.artifact,owner.belongings.misc})
+            if(item!=null&&item.getClass()==AlchemistsToolkit.class&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()
+                    &&!Challenges.isItemBlocked(item))return (AlchemistsToolkit)item;
+        return null;
+    }
+    private static AlchemistsToolkit readyToolkit(Hero owner){
+        AlchemistsToolkit kit=equippedToolkit(owner);
+        return kit!=null&&kit.readyForCoop(owner)?kit:null;
+    }
+    static int toolkitEnergy(CoopParty party,Hero owner){
+        if(!safe(party,owner)||owner.pointsNegative(Talent.ALCHEMY_ACCIDENT)>0)return -1;
+        AlchemistsToolkit kit=readyToolkit(owner);return kit==null?-1:kit.availableEnergy();
+    }
+    static int toolkitUpgradeLimit(CoopParty party,Hero owner,Item item){
+        if(!safe(party,owner)||item==null||item!=equippedToolkit(owner)||item.cursed||owner.buff(MagicImmune.class)!=null)return 0;
+        return Math.max(0,Math.min(((AlchemistsToolkit)item).levelCap()-item.level(),Dungeon.energy/6));
+    }
+    private static long availableEnergy(CoopParty party,Hero owner){
+        return (long)Dungeon.energy+Math.max(0,toolkitEnergy(party,owner));
+    }
     static boolean available(CoopParty party,Hero owner){
-        if(!party.canTrade(owner)||party.pendingRead(owner)!=null||owner.belongings.lostInventory()||Dungeon.branch!=0
-                ||party.inputs().mode()!=Mode.EXPLORATION||owner.paralysed>0
-                ||owner.pointsNegative(Talent.ALCHEMY_ACCIDENT)>0||Dungeon.level==null)return false;
+        if(!safe(party,owner)||owner.pointsNegative(Talent.ALCHEMY_ACCIDENT)>0)return false;
         AlchemistsToolkit.kitEnergy kit=owner.buff(AlchemistsToolkit.kitEnergy.class);
         if(kit!=null&&kit.isCursed())return false;
+        if(readyToolkit(owner)!=null)return true;
         for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
             int x=owner.pos%Dungeon.level.width()+dx,y=owner.pos/Dungeon.level.width()+dy;
             if(x<0||y<0||x>=Dungeon.level.width()||y>=Dungeon.level.height())continue;
@@ -143,7 +168,10 @@ final class CoopAlchemy {
         int cost=Talent.alchemyEnergyCost(owner,recipe.cost(new ArrayList<>(parts)));
         if(Dungeon.level instanceof TowerLevel)cost=TowerGenerationRules.alchemyCost(cost,Dungeon.level.feeling);
         if(cost<0||cost>=Integer.MAX_VALUE)return false;
-        String key=recipe.getClass().getName()+":"+cost+":"+Arrays.toString(handles);
+        AlchemistsToolkit kit=readyToolkit(owner);
+        int privateCost=kit==null?0:Math.min(cost,kit.availableEnergy());
+        String key=recipe.getClass().getName()+":"+cost+":"+Arrays.toString(handles)+":"
+                +(kit==null?0:party.itemAccess().inventoryHandle(kit,owner,slot))+":"+privateCost;
         if(!keys.add(key))return false;
         out.add(new Plan(party.itemAccess().alchemyId(slot,key),cost,name,handles,recipe,parts));return true;
     }
@@ -192,7 +220,7 @@ final class CoopAlchemy {
     }
     private static Plan findPlan(CoopParty party,Hero owner,int handle,int quote){
         if(quote<=0)return null;
-        for(Plan p:plans(party,owner))if(p.id==handle&&p.cost==quote-1&&p.cost<=Dungeon.energy)return p;
+        for(Plan p:plans(party,owner))if(p.id==handle&&p.cost==quote-1&&p.cost<=availableEnergy(party,owner))return p;
         return null;
     }
     private static void finishCraft(Hero owner,Recipe recipe,ArrayList<Item> inputs,int cost){
@@ -205,24 +233,38 @@ final class CoopAlchemy {
         else if(recipe instanceof Blandfruit.CookFruit)result=recipe.brew(inputs);
         else result=((Recipe.SimpleRecipe)recipe).brewFor(owner,inputs);
         if(result==null||result.quantity()<=0)throw new IllegalStateException("native recipe did not produce output");
-        Dungeon.energy-=cost;
-        com.shatteredpixel.shatteredpixeldungeon.journal.Catalog.countUses(EnergyCrystal.class,cost);
+        AlchemistsToolkit kit=readyToolkit(owner);
+        int sharedCost=kit==null?cost:kit.consumeEnergyFor(owner,cost);
+        Dungeon.energy-=sharedCost;
+        com.shatteredpixel.shatteredpixeldungeon.journal.Catalog.countUses(EnergyCrystal.class,sharedCost);
         if(cost>0)Talent.onAlchemyEnergyConsumed(owner);
         Statistics.itemsCrafted++;Badges.validateItemsCrafted();
         if(!result.collect(owner.belongings.backpack))Dungeon.level.drop(result,owner.pos);
     }
     static boolean canUse(CoopParty party,Hero owner,Kind kind,int handle,int code){
-        if(!available(party,owner)||code<=0)return false;
+        if(code<=0)return false;
+        if(kind==Kind.ALCHEMY_TOOLKIT_UPGRADE){
+            AlchemistsToolkit kit=equippedToolkit(owner);
+            return kit!=null&&code<=toolkitUpgradeLimit(party,owner,kit)
+                    &&party.itemAccess().inventoryHandle(kit,owner,party.slotOf(owner))==handle;
+        }
+        if(!available(party,owner))return false;
         if(kind==Kind.ALCHEMY_PLAN)return findPlan(party,owner,handle,code)!=null;
         Item item=candidate(party,owner,handle);
         if(item==null)return false;
-        if(kind==Kind.ALCHEMY_CRAFT){int cost=price(owner,item,code);return cost>=0&&cost<=Dungeon.energy;}
+        if(kind==Kind.ALCHEMY_CRAFT){int cost=price(owner,item,code);return cost>=0&&cost<=availableEnergy(party,owner);}
         if(kind!=Kind.ALCHEMY_ENERGIZE)return false;
         int unit=energyPerUnit(party,owner,item);
         return unit>0&&code<=item.quantity()&&(long)Dungeon.energy+(long)unit*code<=Integer.MAX_VALUE;
     }
     static boolean execute(CoopParty party,Hero owner,Kind kind,int handle,int code){
         if(!Actor.isCurrentActor(owner)||!canUse(party,owner,kind,handle,code))return false;
+        if(kind==Kind.ALCHEMY_TOOLKIT_UPGRADE){
+            AlchemistsToolkit kit=equippedToolkit(owner);
+            if(!kit.energizeForCoop(owner,code))return false;
+            party.itemAccess().invalidate(kit);
+            owner.spendFixedActionTime(0);return true;
+        }
         if(kind==Kind.ALCHEMY_PLAN){
             Plan plan=findPlan(party,owner,handle,code);if(plan==null)return false;
             ArrayList<Item> inputs=new ArrayList<>();

@@ -95,6 +95,9 @@ public final class CoopNativeClient implements AutoCloseable {
             throw new IllegalArgumentException("frame header");
         JsonValue energy=p.get("energy"),alchemy=p.get("alchemyAvailable");
         if(energy==null||!energy.isLong()||energy.asLong()<0||energy.asLong()>Integer.MAX_VALUE||alchemy==null||!alchemy.isBoolean()||alchemy.asBoolean()&&p.getBoolean("spectator"))throw new IllegalArgumentException("alchemy projection");
+        JsonValue kitEnergy=p.get("alchemyToolkitEnergy");
+        if(kitEnergy==null||!kitEnergy.isLong()||kitEnergy.asLong()<-1||kitEnergy.asLong()>Integer.MAX_VALUE
+                ||kitEnergy.asLong()>=0&&!alchemy.asBoolean())throw new IllegalArgumentException("personal alchemy wallet");
         JsonValue eligibility=p.get("rescueEligibility");
         if(eligibility==null||!eligibility.isString())throw new IllegalArgumentException("rescue eligibility");
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.RescueEligibility.valueOf(eligibility.asString());
@@ -421,7 +424,20 @@ public final class CoopNativeClient implements AutoCloseable {
                         ||counts.merge(part.asInt(),1,Integer::sum)>item.getInt("quantity"))throw new IllegalArgumentException("alchemy private material");
             }
         }
+        boolean matchingToolkit=kitEnergy.asLong()==-1;
         for(JsonValue item:p.get("inventory")){
+            JsonValue kc0=item.get("toolkitCharge"),kw=item.get("toolkitWarmup"),ku=item.get("toolkitUpgradeLimit");
+            if(kc0==null||!kc0.isLong()||kc0.asLong()<-1||kc0.asLong()>Integer.MAX_VALUE
+                    ||kw==null||!kw.isLong()||kw.asLong()<-1||kw.asLong()>100
+                    ||ku==null||!ku.isLong()||ku.asLong()<0||ku.asLong()>10
+                    ||kc0.asLong()==-1&&(kw.asLong()!=-1||ku.asLong()!=0)
+                    ||kc0.asLong()>=0&&!"AlchemistsToolkit".equals(item.getString("knownType",""))
+                    ||kw.asLong()>=0&&!item.getBoolean("equipped")
+                    ||ku.asLong()>0&&(!item.getBoolean("equipped")||item.getBoolean("cursed")
+                      ||ku.asLong()>10-item.getInt("displayedLevel")||ku.asLong()>energy.asLong()/6))
+                throw new IllegalArgumentException("private toolkit projection");
+            if(kitEnergy.asLong()>=0&&kc0.asLong()==kitEnergy.asLong()&&kw.asLong()==100&&item.getBoolean("equipped")
+                    &&!item.getBoolean("cursed"))matchingToolkit=true;
             JsonValue throwPotion=item.get("throwPotionAllowed");
             if(throwPotion==null||!throwPotion.isBoolean()||throwPotion.asBoolean()&&!item.getBoolean("drinkAllowed"))throw new IllegalArgumentException("potion throw permission");
             JsonValue costs=item.get("alchemyCosts"),unit=item.get("energyPerUnit");
@@ -544,6 +560,7 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||(direct.asBoolean()||targeted.asBoolean())&&(!type.isString()||type.asString().isEmpty()))
                 throw new IllegalArgumentException("scroll action projection");
         }
+        if(!matchingToolkit)throw new IllegalArgumentException("unbound personal alchemy wallet");
     }
     @Override public void close(){closed=true;wire.close();}
 }

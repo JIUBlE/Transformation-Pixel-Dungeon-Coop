@@ -388,7 +388,7 @@ public final class CoopGraphicalBrawlerSmoke {
     }
 
     public static final class AlchemyGraphicalSmoke {
-        static void authority(Path room)throws Exception{
+        static void authority(Path room,int initiator,boolean portable)throws Exception{
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room,"0.3.2fix1",1006);
             try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE);
                 CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
@@ -398,10 +398,17 @@ public final class CoopGraphicalBrawlerSmoke {
                         &&CoopGraphicalFollowSmoke.floorCell(r.floor,cell-1)&&CoopGraphicalFollowSmoke.floorCell(r.floor,cell)
                         &&CoopGraphicalFollowSmoke.floorCell(r.floor,cell+1)){c=cell;break;}
                 check(c>=0,"real generated fixture station geometry");
-                com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(c,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.ALCHEMY);
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(c,portable?com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY:com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.ALCHEMY);
                 r.party.heroes()[0].pos=c-1;r.party.heroes()[1].pos=c+1;
                 com.shatteredpixel.shatteredpixeldungeon.Dungeon.energy=6;
                 for(Hero h:r.party.heroes()){
+                    if(portable){
+                        com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit kit=
+                                new com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit();
+                        kit.level(9);kit.identify(false);kit.restoreBattleChargeFloor(r.party.slotOf(h)==initiator?4:0,0);
+                        // Explicit fixture: already equipped and warmed; actor test uses real equip and warmup.
+                        h.belongings.artifact=kit;kit.activate(h);
+                    }
                     com.shatteredpixel.shatteredpixeldungeon.items.Item healing=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing();
                     healing.identify(false);check(healing.collect(h.belongings.backpack),"actual potion");
                     check(new com.shatteredpixel.shatteredpixeldungeon.items.quest.GooBlob().collect(h.belongings.backpack),"actual boss material");
@@ -413,8 +420,11 @@ public final class CoopGraphicalBrawlerSmoke {
         }
         static boolean has(JsonValue f,String type){for(JsonValue i:f.get("inventory"))if(type.equals(i.getString("knownType","")))return true;return false;}
         public static void main(String[] args)throws Exception{
-            if("authority".equals(args[0])){authority(Paths.get(args[1]));return;}
+            if("authority".equals(args[0])){authority(Paths.get(args[1]),Integer.parseInt(args[2]),args.length>3&&"portable".equals(args[3]));return;}
             int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),initiator=Integer.parseInt(args[3]);
+            boolean portable=args.length>4&&"portable".equals(args[4]);
+            int after=portable?4:0;
+            String capturePrefix=portable?"game-D1-toolkit-":"game-D1-alchemy-";
             Path root=Paths.get(args[2]),profile=root.resolve("profile-"+slot);java.nio.file.Files.createDirectories(profile);
             String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral token");
             String base=profile.toAbsolutePath()+File.separator;
@@ -447,7 +457,8 @@ public final class CoopGraphicalBrawlerSmoke {
                             if(++settled<3)return;
                             a=hero(f,0).getInt("cell");b=hero(f,1).getInt("cell");instant=f.getFloat("decisionTime");
                             check(f.getBoolean("alchemyAvailable")&&f.getInt("energy")==6,"real station and shared wallet");
-                            tap.invoke(scene,(a+b)/2);
+                            check(f.getInt("alchemyToolkitEnergy")== (portable?(slot==initiator?4:0):-1),"owner-only portable budget");
+                            if(portable)gesture(button(scene,"背包"),"onClick");else tap.invoke(scene,(a+b)/2);
                             WndCoopNativeItems bag=window(scene,WndCoopNativeItems.class);
                             gesture(button(bag,"组合炼金"),"onClick");
                             com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeAlchemy recipes=window(scene,com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeAlchemy.class);
@@ -455,32 +466,33 @@ public final class CoopGraphicalBrawlerSmoke {
                         }
                         if(phase==1){
                             if(++settled<18)return;
-                            capture(root,"game-D1-alchemy-recipes-"+initiator+"-seat-"+slot);
+                            capture(root,capturePrefix+"recipes-"+initiator+"-seat-"+slot);
                             com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeAlchemy recipes=window(scene,com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeAlchemy.class);
                             gesture(button(recipes,"6能量"),"onClick");
                             confirmation=window(scene,WndOptions.class);phase=2;settled=0;return;
                         }
                         if(phase==2){
                             if(++settled<18)return;
-                            capture(root,"game-D1-alchemy-confirm-"+initiator+"-seat-"+slot);
+                            capture(root,capturePrefix+"confirm-"+initiator+"-seat-"+slot);
                             marker(root,"alchemy-open-"+slot,"ok");phase=3;return;
                         }
                         if(phase==3){
                             if(!both(root,"alchemy-open"))return;
                             if(slot==initiator){FriendlyFireGraphicalSmoke.select(confirmation,"制作");phase=4;settled=0;return;}
-                            if(f.getInt("energy")!=0)return;
+                            if(f.getInt("energy")!=after)return;
                             check(scene.members.contains(confirmation),"old material quote is still visible for revalidation");
                             revision=f.getLong("revision");
                             FriendlyFireGraphicalSmoke.select(confirmation,"制作");
                             phase=4;settled=0;return;
                         }
                         if(phase==4){
-                            if(f.getInt("energy")!=0||++settled<18)return;
+                            if(f.getInt("energy")!=after||++settled<18)return;
+                            check(f.getInt("alchemyToolkitEnergy")== (portable?0:-1),"private cost consumed once");
                             check(f.getFloat("decisionTime")==instant,"craft and stale refusal cost no native round");
                             check(has(f,"ElixirOfAquaticRejuvenation")==(slot==initiator)&&has(f,"GooBlob")!=(slot==initiator),"only owner made and consumed materials");
                             check(hero(f,0).getInt("cell")==a&&hero(f,1).getInt("cell")==b,"no movement");
                             if(slot!=initiator)check(f.getLong("revision")==revision,"stale dialog did not dispatch a command");
-                            capture(root,"game-D1-alchemy-result-"+initiator+"-seat-"+slot);
+                            capture(root,capturePrefix+"result-"+initiator+"-seat-"+slot);
                             marker(root,"alchemy-verified-"+slot,"ok");phase=5;return;
                         }
                         if(phase==5&&both(root,"alchemy-verified")&&client.rttMillis()>=0){

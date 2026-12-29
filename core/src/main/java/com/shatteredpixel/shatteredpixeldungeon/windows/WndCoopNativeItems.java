@@ -35,6 +35,9 @@ public final class WndCoopNativeItems extends Window {
         if(bag&&snapshot.getBoolean("alchemyAvailable",false)){
             text("共享能量："+snapshot.getInt("energy"),0,y,74,8,0xDDE8FF);
             button("组合炼金",76,y,54,15,true,()->{hide();scene.addToFront(new WndCoopNativeAlchemy(scene,-1,0));});y+=17;
+            if(snapshot.getInt("alchemyToolkitEnergy",-1)>=0){
+                text("个人神器："+snapshot.getInt("alchemyToolkitEnergy"),0,y,W,8,0xD8C9FF);y+=12;
+            }
         }
         if(bag&&snapshot.getInt("divinationSerial",0)>0){
             button("占卜结果",0,y,W,15,true,()->{hide();scene.showDivination();});y+=17;
@@ -61,6 +64,8 @@ public final class WndCoopNativeItems extends Window {
                 if(row.getInt("eyeCharge",-1)>=0)name+=" · "+row.getInt("eyeCharge")+"%"+(row.getInt("eyeDodges",-1)>=0?" · "+row.getInt("eyeDodges")+"/"+row.getInt("eyeCapacity"):"");
                 if(row.getInt("armbandCharge",-1)>=0)name+=" · "+row.getInt("armbandCharge")+"/"+row.getInt("armbandMaxCharge");
                 if(row.getInt("talismanCharge",-1)>=0)name+=" · "+row.getInt("talismanCharge")+"%";
+                if(row.getInt("toolkitCharge",-1)>=0)name+=" · "+row.getInt("toolkitCharge")+"能量"
+                        +(row.getInt("toolkitWarmup",-1)>=0&&row.getInt("toolkitWarmup")<100?" · 预热"+row.getInt("toolkitWarmup")+"%":"");
                 if(row.getInt("chainsCharge",-1)>=0)name+=" · "+row.getInt("chainsCharge")+"/"+row.getInt("chainsSoftCap");
                 if(row.getInt("hornCharge",-1)>=0)name+=" · "+row.getInt("hornCharge")+"/"+row.getInt("hornMaxCharge");
                 if(row.getInt("hourglassCharge",-1)>=0)name+=" · "+row.getInt("hourglassCharge")+"/"+row.getInt("hourglassMaxCharge");
@@ -181,11 +186,17 @@ public final class WndCoopNativeItems extends Window {
             labels.add("丢弃 1 件");actions.add(()->submit(Kind.DROP_ITEM,id,1));
             if(item.getInt("quantity")>1){labels.add("丢弃全部");actions.add(()->submit(Kind.DROP_ITEM,id,item.getInt("quantity")));}
         }
+        int toolkitLevels=item.getInt("toolkitUpgradeLimit",0);
+        if(toolkitLevels>0){
+            labels.add("神器升级 · 6共享能量");actions.add(()->confirmToolkit(id,1));
+            if(toolkitLevels>1){labels.add("神器升级 ×"+toolkitLevels+" · "+toolkitLevels*6+"共享能量");
+                actions.add(()->confirmToolkit(id,toolkitLevels));}
+        }
         JsonValue costs=item.get("alchemyCosts");
         if(costs!=null&&scene.frame().getBoolean("alchemyAvailable",false)){
             String[] recipes={"奇异药剂","奇异卷轴","转化符石","三枚同种种子炼药","炖肉 ×1","炖肉 ×2","炖肉 ×3"};
             for(int n=0;n<recipes.length;n++){int cost=costs.getInt(n),code=n+1;
-                if(cost>=0&&cost<=scene.frame().getInt("energy")){labels.add("炼金 · "+recipes[n]+" · "+cost+"能量");actions.add(()->submit(Kind.ALCHEMY_CRAFT,id,code));}
+                if(cost>=0&&cost<=WndCoopNativeAlchemy.wallet(scene.frame())){labels.add("炼金 · "+recipes[n]+" · "+cost+"能量");actions.add(()->submit(Kind.ALCHEMY_CRAFT,id,code));}
             }
             JsonValue plans=scene.frame().get("alchemyPlans");
             if(plans!=null)for(JsonValue plan:plans)if(WndCoopNativeAlchemy.includes(plan,id)){
@@ -337,6 +348,14 @@ public final class WndCoopNativeItems extends Window {
         names.add("取消");
         scene.addToFront(new WndOptions("选择目标","卷轴只作用于自己的物品。",names){
             @Override protected void onSelect(int i){if(i<handles.size())submit(Kind.READ_TARGET_SCROLL,source,handles.get(i));}
+        });
+    }
+    private void confirmToolkit(int id,int levels){
+        scene.addToFront(new WndOptions("神器升级","使用 "+6*levels+" 点共享能量，提升自己的炼金工具 "+levels+" 级。","确认","取消"){
+            @Override protected void onSelect(int i){
+                JsonValue current=live("inventory",id);
+                if(i==0&&current!=null&&current.getInt("toolkitUpgradeLimit",0)>=levels)submit(Kind.ALCHEMY_TOOLKIT_UPGRADE,id,levels);
+            }
         });
     }
     private void confirmEnergy(int id,int qty,int unit){

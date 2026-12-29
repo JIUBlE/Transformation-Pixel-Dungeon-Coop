@@ -79,12 +79,12 @@ public class ToxicImbue extends Buff {
 			int centerVolume = 6;
 			for (int i : PathFinder.NEIGHBOURS8) {
 				if (!Dungeon.level.solid[target.pos + i]) {
-					GameScene.add(Blob.seed(target.pos + i, 6, ToxicGas.class));
+					seedGas(target.pos+i,6);
 				} else {
 					centerVolume += 6;
 				}
 			}
-			GameScene.add(Blob.seed(target.pos, centerVolume, ToxicGas.class));
+			seedGas(target.pos,centerVolume);
 		}
 
 		spend(TICK);
@@ -95,6 +95,14 @@ public class ToxicImbue extends Buff {
 
 		return true;
 	}
+
+    private void seedGas(int cell,int amount){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party!=null&&target instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero&&party.contains(target))
+            GameScene.add(ToxicGas.seedFromCast(cell,amount,(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero)target));
+        else GameScene.add(Blob.seed(cell,amount,ToxicGas.class));
+    }
 
 	@Override
 	public int icon() {
