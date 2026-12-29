@@ -1441,7 +1441,8 @@ public final class CoopConsumableSmoke {
                     &&Actor.absoluteTime()==before,"actual same native unit accepts orders from both seats at zero time");
             check(!unit.interact(b)&&b.pos==battle.companionSeat(),"co-op companion interaction never swaps or opens headless solo command window");
 
-            Item weapon=new Shortsword().level(4),armor=new LeatherArmor().level(3);
+            Item weapon=new Shortsword(),armor=new LeatherArmor();
+            weapon.level(4);armor.level(3);
             for(Item item:new Item[]{weapon,armor}){item.identify(false);item.cursed=false;item.cursedKnown=true;}
             check(weapon.collect(a.belongings.backpack)&&armor.collect(b.belongings.backpack),"real distinct physical loan fixture items");
             check(!book.canPrepare(unit.id())&&book.canConfigure(a,unit.id())&&book.canConfigure(b,unit.id())
