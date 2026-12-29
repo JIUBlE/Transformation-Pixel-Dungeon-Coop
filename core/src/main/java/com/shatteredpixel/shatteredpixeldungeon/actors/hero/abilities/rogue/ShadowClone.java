@@ -110,10 +110,47 @@ public class ShadowClone extends ArmorAbility {
         return owner!=null&&owner.heroClass==HeroClass.ROGUE&&owner.armorAbility instanceof ShadowClone
             ?(ShadowClone)owner.armorAbility:null;
     }
+    // The crown and both copied-gear rank selectors remain closed. The
+    // isolated native fixture only admits these audited physical item/proc
+    // combinations; don't turn an unsupported proc into a silent no-op.
     private static boolean audited(Hero owner){
-        // Copied weapon/armor procs are a separate native ownership audit.
-        return owner!=null&&owner.rawTalentPoints(Talent.SHADOW_BLADE)==0&&owner.rawTalentPoints(Talent.CLONED_ARMOR)==0
-            &&owner.pointsInTalent(Talent.SHADOW_BLADE)==0&&owner.pointsInTalent(Talent.CLONED_ARMOR)==0;
+        return owner!=null&&((owner.rawTalentPoints(Talent.SHADOW_BLADE)==0&&owner.pointsInTalent(Talent.SHADOW_BLADE)==0)
+                ||copyWeaponAudited(owner))
+            &&((owner.rawTalentPoints(Talent.CLONED_ARMOR)==0&&owner.pointsInTalent(Talent.CLONED_ARMOR)==0)
+                ||copyArmorAudited(owner));
+    }
+    private static boolean copyWeaponAudited(Hero owner){
+        if(owner.belongings.weapon()==null)return true;
+        if(!(owner.belongings.weapon() instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon))return false;
+        com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon w=(com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon)owner.belongings.weapon();
+        if(w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword.class)return false;
+        return w.enchantment==null
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing.class;
+    }
+    private static boolean copyArmorAudited(Hero owner){
+        com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor a=owner.belongings.armor();
+        if(a==null)return true;
+        if(a.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.armor.RogueArmor.class)return false;
+        return a.glyph==null
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Thorns.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Brimstone.class;
+    }
+    /** Original proc receiver remains the real clone. This only resolves the
+     * current, physically equipped item owner's native talent/buff context. */
+    public static Hero coopCopiedWeaponOwner(ShadowAlly clone,com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon weapon){
+        Hero owner=clone.directorHero();
+        if(CoopParty.active()==null||owner==null||coopClone(owner)!=clone||owner.belongings.weapon()!=weapon||!copyWeaponAudited(owner))
+            throw new IllegalStateException("Unaudited or mismatched native copied weapon");
+        return owner;
+    }
+    public static Hero coopCopiedArmorOwner(ShadowAlly clone,com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor armor){
+        Hero owner=clone.directorHero();
+        if(CoopParty.active()==null||owner==null||coopClone(owner)!=clone||owner.belongings.armor()!=armor||!copyArmorAudited(owner))
+            throw new IllegalStateException("Unaudited or mismatched native copied armor");
+        return owner;
     }
     public static ShadowAlly coopClone(Hero owner){
         ShadowClone ability=ability(owner);CoopParty party=CoopParty.active();
@@ -312,6 +349,10 @@ public class ShadowClone extends ArmorAbility {
         }
         @Override protected Hero directorHero(){return CoopParty.active()==null?Dungeon.hero:(Hero)summonOwner();}
         @Override protected boolean hasPrivateDirectorVision(){return true;}
+        private void checkCopiedGear(Hero owner){
+            if(CoopParty.active()!=null&&owner!=null&&!audited(owner))
+                throw new IllegalStateException("Unaudited native copied gear in isolated shadow crown");
+        }
         private void unbind(){
             ShadowClone ability=ability((Hero)summonOwner());
             if(ability!=null&&ability.coopCloneId==id())ability.coopCloneId=-1;
@@ -349,6 +390,7 @@ public class ShadowClone extends ArmorAbility {
 
 		@Override
 		protected boolean act() {
+            checkCopiedGear(directorHero());
 			int oldPos = pos;
 			boolean result = super.act();
 			//partially simulates how the hero switches to idle animation
@@ -389,7 +431,7 @@ public class ShadowClone extends ArmorAbility {
 		@Override
 		public int damageRoll() {
 			int damage = Random.NormalIntRange(10, 20);
-			Hero owner=directorHero();
+			Hero owner=directorHero();checkCopiedGear(owner);
             if(owner==null)return damage;
 			int heroDamage = owner.damageRoll();
 			heroDamage /= owner.attackDelay(); //normalize hero damage based on atk speed
@@ -403,7 +445,7 @@ public class ShadowClone extends ArmorAbility {
 		@Override
 		public int attackProc( Char enemy, int damage , DamageTag... damageTags) {
 			damage = super.attackProc(enemy, damage, damageTags);
-			Hero owner=directorHero();
+			Hero owner=directorHero();checkCopiedGear(owner);
             if (owner!=null && Random.Int(4) < owner.pointsInTalent(Talent.SHADOW_BLADE)
 					&& owner.belongings.weapon() != null){
 				return owner.belongings.weapon().proc( this, enemy, damage );
@@ -415,7 +457,7 @@ public class ShadowClone extends ArmorAbility {
 		@Override
 		public int drRoll() {
 			int dr = super.drRoll();
-			Hero owner=directorHero();
+			Hero owner=directorHero();checkCopiedGear(owner);
             if(owner==null)return dr;
 			int heroRoll = owner.drRoll();
 			heroRoll = Math.round(0.12f * owner.pointsInTalent(Talent.CLONED_ARMOR) * heroRoll);
@@ -427,7 +469,7 @@ public class ShadowClone extends ArmorAbility {
 
 		@Override
 		public boolean isImmune(Class effect) {
-			Hero owner=directorHero();
+			Hero owner=directorHero();checkCopiedGear(owner);
             if (effect == Burning.class && owner!=null
 					&& Random.Int(4) < owner.pointsInTalent(Talent.CLONED_ARMOR)
 					&& owner.belongings.armor() != null
@@ -440,7 +482,7 @@ public class ShadowClone extends ArmorAbility {
 		@Override
 		public int defenseProc(Char enemy, int damage, DamageTag... damageTags) {
 			damage = super.defenseProc(enemy, damage, damageTags);
-			Hero owner=directorHero();
+			Hero owner=directorHero();checkCopiedGear(owner);
             if (owner!=null && Random.Int(4) < owner.pointsInTalent(Talent.CLONED_ARMOR)
 					&& owner.belongings.armor() != null){
 				return owner.belongings.armor().proc( enemy, this, damage );

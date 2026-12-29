@@ -713,8 +713,10 @@ public class Armor extends EquipableItem {
 	}
 	
 	public int proc( Char attacker, Char defender, int damage ) {
-        Hero hero = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null
-                && defender instanceof Hero ? (Hero) defender : Dungeon.hero;
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty room=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        Hero hero=room!=null&&defender instanceof ShadowClone.ShadowAlly
+                ?ShadowClone.coopCopiedArmorOwner((ShadowClone.ShadowAlly)defender,this)
+                :room!=null&&defender instanceof Hero?(Hero)defender:Dungeon.hero;
 
 		if (defender.buff(MagicImmune.class) == null
 				&& !HungerKnightEquipmentSeal.isActive(defender)) {

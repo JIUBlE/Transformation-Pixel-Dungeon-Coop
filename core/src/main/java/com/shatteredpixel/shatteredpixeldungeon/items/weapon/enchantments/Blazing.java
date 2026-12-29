@@ -49,8 +49,12 @@ public class Blazing extends Weapon.Enchantment {
 
 			float powerMulti = Math.max(1f, procChance);
 
-			if (defender.buff(Burning.class) == null){
-				Buff.affect(defender, Burning.class).reigniteFrom(defender, 8f, attacker);
+			com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+            boolean cloneAttack=party!=null&&attacker instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly;
+            Char caster=cloneAttack?com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopCopiedWeaponOwner(
+                    (com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly)attacker,weapon):attacker;
+            if (defender.buff(Burning.class) == null){
+				Buff.affect(defender, Burning.class).reigniteFrom(defender, 8f, caster);
 				powerMulti -= 1;
 			}
 
@@ -58,8 +62,10 @@ public class Blazing extends Weapon.Enchantment {
 				int burnDamage = Random.NormalIntRange( 1, 3 + Dungeon.scalingDepth()/4 );
 				burnDamage = Math.round(burnDamage * 0.67f * powerMulti);
 				if (burnDamage > 0) {
-					if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null
-                            &&com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().contains(attacker))
+					if(cloneAttack){
+                        final int extra=burnDamage;
+                        party.combatStats().withActorEffect(attacker,defender,this,()->defender.damage(extra,this,DamageTag.PHYSICAL));
+                    }else if(party!=null&&party.contains(attacker))
                         defender.damageFromHeroCast((com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero)attacker,burnDamage,this,DamageTag.PHYSICAL);
                     else defender.damage(burnDamage, this, DamageTag.PHYSICAL);
 				}

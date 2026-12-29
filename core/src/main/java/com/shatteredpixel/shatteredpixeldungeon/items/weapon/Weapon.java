@@ -248,8 +248,10 @@ abstract public class Weapon extends KindOfWeapon {
 	
 	@Override
 	public int proc( Char attacker, Char defender, int damage ) {
-        Hero hero = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null
-                && attacker instanceof Hero ? (Hero) attacker : Dungeon.hero;
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty room=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        boolean nativeClone=room!=null&&attacker instanceof ShadowClone.ShadowAlly;
+        Hero hero=nativeClone?ShadowClone.coopCopiedWeaponOwner((ShadowClone.ShadowAlly)attacker,this)
+                :room!=null&&attacker instanceof Hero?(Hero)attacker:Dungeon.hero;
 
 		boolean becameAlly = false;
 		boolean wasAlly = defender.alignment == Char.Alignment.ALLY;
@@ -332,8 +334,10 @@ abstract public class Weapon extends KindOfWeapon {
 		 */
 		if (augment == Augment.MAGIC && attacker != defender && defender.isAlive() && !becameAlly
 				&& weaponTier() >= 1 && weaponTier() <= 5) {
-			defender.damage(Random.IntRange(weaponTier(), magicDamageMax()),
-					MagicAugmentDamage.class, DamageTag.MAGICAL);
+			final int extra=Random.IntRange(weaponTier(),magicDamageMax());
+            if(nativeClone)room.combatStats().withActorEffect(attacker,defender,MagicAugmentDamage.class,
+                    ()->defender.damage(extra,MagicAugmentDamage.class,DamageTag.MAGICAL));
+            else defender.damage(extra,MagicAugmentDamage.class,DamageTag.MAGICAL);
 		}
 
 		//do not progress toward ID in the specific case of a missile weapon with no parent using
