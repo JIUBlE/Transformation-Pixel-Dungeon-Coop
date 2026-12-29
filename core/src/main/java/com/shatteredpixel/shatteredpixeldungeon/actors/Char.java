@@ -1983,7 +1983,8 @@ public abstract class Char extends Actor {
 		boolean lethalHitPrevented = healthLoss < dmg;
 		dmg = healthLoss;
 		HP -= dmg;
-		if (src == hero && src instanceof Hero && alignment == Alignment.ENEMY
+		if (src instanceof Hero && (src==hero||CoopParty.active()!=null&&CoopParty.active().contains((Hero)src))
+                && alignment==Alignment.ENEMY
 				&& tags.contains(DamageTag.PHYSICAL)
 				&& (tags.contains(DamageTag.MELEE) || tags.contains(DamageTag.RANGED))) {
 			RitualDagger.BloodGift.onPiousAttackDamage((Hero) src, this,

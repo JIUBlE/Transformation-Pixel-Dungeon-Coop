@@ -42,11 +42,15 @@ public class Rotberry extends Plant {
 	}
 
 	@Override
-	public void activate( Char ch ) {
+	public void activate( Char ch ) {activate(ch,null);}
+
+    @Override protected void activateBodyForCoop(Hero owner){activate(owner,owner);}
+
+    private void activate(Char ch,Hero caster){
 		if (ch instanceof Hero && ((Hero) ch).subClass.is(HeroSubClass.WARDEN)){
 			Buff.affect(ch, AdrenalineSurge.class).reset(1, AdrenalineSurge.DURATION);
 		} else {
-			GameScene.add( Blob.seed( pos, 100, ToxicGas.class ) );
+			GameScene.add(caster==null?Blob.seed(pos,100,ToxicGas.class):ToxicGas.seedFromCast(pos,100,caster));
 		}
 	}
 	

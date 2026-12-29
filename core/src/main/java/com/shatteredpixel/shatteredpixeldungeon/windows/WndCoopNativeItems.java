@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.windows;
 
 import com.badlogic.gdx.utils.JsonValue;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
@@ -329,6 +330,14 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("brawlerAllowed",false)){labels.add(item.getBoolean("brawlerActive")?"解除拳击架势":"开启拳击架势");actions.add(()->{if(scene.castPersonalSpell(id,Kind.WEAPON_ABILITY))hide();});}
         if(item.getBoolean("abilityAllowed",false)){labels.add("施展武器技");actions.add(()->{scene.beginWeaponAbility(id);hide();});}
         if(item.getBoolean("missileAllowed",false)){labels.add("瞄准投掷");actions.add(()->{scene.beginMissile(id);hide();});}
+        if(item.getBoolean("ritualAttackAllowed",false)){
+            labels.add(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.class,"ac_attack"));
+            actions.add(()->{scene.beginRitual(id,false);hide();});
+        }
+        if(item.getBoolean("ritualStabAllowed",false)){
+            labels.add(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.class,"ac_stab"));
+            actions.add(()->{hide();scene.ritualMenu(id);});
+        }
         if(item.getBoolean("sprayAllowed",false)){labels.add("瞄准喷雾");actions.add(()->{scene.beginSpray(id);hide();});}
         if(item.getBoolean("sprayEnergyAllowed",false)){labels.add("装填能量或理智");actions.add(()->submit(Kind.SPRAY_LOAD_ENERGY,id,0));}
         if(item.getBoolean("sprayPotionAllowed",false)){labels.add("装填已辨识药剂");actions.add(()->sprayPotions(id));}

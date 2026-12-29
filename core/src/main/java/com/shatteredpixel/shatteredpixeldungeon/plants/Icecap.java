@@ -43,7 +43,11 @@ public class Icecap extends Plant {
 	}
 	
 	@Override
-	public void activate( Char ch ) {
+	public void activate( Char ch ) {activate(ch,null);}
+
+    @Override protected void activateBodyForCoop(Hero owner){activate(owner,owner);}
+
+    private void activate(Char ch,Hero caster){
 		
 		if (ch instanceof Hero && ((Hero) ch).subClass.is(HeroSubClass.WARDEN)){
 			Buff.affect(ch, FrostImbue.class, FrostImbue.DURATION*0.3f);
@@ -53,7 +57,7 @@ public class Icecap extends Plant {
 
 		for (int i=0; i < PathFinder.distance.length; i++) {
 			if (PathFinder.distance[i] < Integer.MAX_VALUE) {
-				Freezing.affect( i );
+				Freezing.affect(i,caster);
 				int affected = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?pos+i:i;
                 if (Actor.findChar(affected) instanceof Mob){
 					Buff.prolong(Actor.findChar(affected), Trap.HazardAssistTracker.class, Trap.HazardAssistTracker.DURATION);

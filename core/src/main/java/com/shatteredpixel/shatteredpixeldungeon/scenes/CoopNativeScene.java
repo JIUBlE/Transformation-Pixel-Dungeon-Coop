@@ -320,12 +320,12 @@ public final class CoopNativeScene extends PixelScene {
             contents=img;if(img!=null)add(img);layout();
         }
         void item(JsonValue item){
-            String next=item==null?"":item.getInt("image")+":"+item.getInt("quantity")+":"+item.getInt("capeCharge",-1)+":"+item.getInt("hourglassCharge",-1)+":"+item.getInt("hourglassMaxCharge",-1)+":"+item.getInt("hornCharge",-1)+":"+item.getInt("hornMaxCharge",-1)+":"+item.getInt("chainsCharge",-1)+":"+item.getInt("chainsSoftCap",-1)+":"+item.getInt("talismanCharge",-1)+":"+item.getInt("armbandCharge",-1)+":"+item.getInt("armbandMaxCharge",-1)+":"+item.getInt("eyeCharge",-1)+":"+item.getInt("beaconCharge",-1)+":"+item.getInt("beaconCap",-1)+":"+item.getInt("keyCharge",-1)+":"+item.getInt("keyCap",-1)+":"+item.getInt("shurikenCharge",-1)+":"+item.getInt("sprayCharge",-1)+":"+item.getInt("sprayCap",-1);
+            String next=item==null?"":item.getInt("image")+":"+item.getInt("quantity")+":"+item.getInt("capeCharge",-1)+":"+item.getInt("hourglassCharge",-1)+":"+item.getInt("hourglassMaxCharge",-1)+":"+item.getInt("hornCharge",-1)+":"+item.getInt("hornMaxCharge",-1)+":"+item.getInt("chainsCharge",-1)+":"+item.getInt("chainsSoftCap",-1)+":"+item.getInt("talismanCharge",-1)+":"+item.getInt("armbandCharge",-1)+":"+item.getInt("armbandMaxCharge",-1)+":"+item.getInt("eyeCharge",-1)+":"+item.getInt("beaconCharge",-1)+":"+item.getInt("beaconCap",-1)+":"+item.getInt("keyCharge",-1)+":"+item.getInt("keyCap",-1)+":"+item.getInt("shurikenCharge",-1)+":"+item.getInt("sprayCharge",-1)+":"+item.getInt("sprayCap",-1)+":"+item.getInt("ritualRemaining",-1);
             if(signature.equals(next))return;
             signature=next;setIcon(item==null?null:new ItemSprite(item.getInt("image")));
             if(count!=null){erase(count);count.destroy();count=null;}
-            if(item!=null&&(item.getInt("quantity")>1||item.getInt("capeCharge",-1)>=0||item.getInt("hourglassCharge",-1)>=0||item.getInt("hornCharge",-1)>=0||item.getInt("chainsCharge",-1)>=0||item.getInt("talismanCharge",-1)>=0||item.getInt("armbandCharge",-1)>=0||item.getInt("eyeCharge",-1)>=0||item.getInt("beaconCharge",-1)>=0||item.getInt("keyCharge",-1)>=0||item.getInt("shurikenCharge",-1)>=0||item.getInt("sprayCharge",-1)>=0)){
-                count=renderTextBlock(item.getInt("sprayCharge",-1)>=0?item.getInt("sprayCharge")+"/"+item.getInt("sprayCap"):item.getInt("shurikenCharge",-1)>=0?Integer.toString(item.getInt("shurikenCharge")):item.getInt("keyCharge",-1)>=0?item.getInt("keyCharge")+"/"+item.getInt("keyCap"):item.getInt("beaconCharge",-1)>=0?item.getInt("beaconCharge")+"/"+item.getInt("beaconCap"):item.getInt("eyeCharge",-1)>=0?item.getInt("eyeCharge")+"%":item.getInt("armbandCharge",-1)>=0?item.getInt("armbandCharge")+"/"+item.getInt("armbandMaxCharge"):item.getInt("talismanCharge",-1)>=0?item.getInt("talismanCharge")+"%":item.getInt("chainsCharge",-1)>=0?item.getInt("chainsCharge")+"/"+item.getInt("chainsSoftCap"):item.getInt("hornCharge",-1)>=0?item.getInt("hornCharge")+"/"+item.getInt("hornMaxCharge"):item.getInt("hourglassCharge",-1)>=0?item.getInt("hourglassCharge")+"/"+item.getInt("hourglassMaxCharge"):item.getInt("capeCharge",-1)>=0?item.getInt("capeCharge")+"%":Integer.toString(item.getInt("quantity")),6);
+            if(item!=null&&(item.getInt("quantity")>1||item.getInt("capeCharge",-1)>=0||item.getInt("hourglassCharge",-1)>=0||item.getInt("hornCharge",-1)>=0||item.getInt("chainsCharge",-1)>=0||item.getInt("talismanCharge",-1)>=0||item.getInt("armbandCharge",-1)>=0||item.getInt("eyeCharge",-1)>=0||item.getInt("beaconCharge",-1)>=0||item.getInt("keyCharge",-1)>=0||item.getInt("shurikenCharge",-1)>=0||item.getInt("sprayCharge",-1)>=0||item.getInt("ritualRemaining",-1)>=0)){
+                count=renderTextBlock(item.getInt("ritualRemaining",-1)>=0?(13-item.getInt("ritualRemaining"))+"/13":item.getInt("sprayCharge",-1)>=0?item.getInt("sprayCharge")+"/"+item.getInt("sprayCap"):item.getInt("shurikenCharge",-1)>=0?Integer.toString(item.getInt("shurikenCharge")):item.getInt("keyCharge",-1)>=0?item.getInt("keyCharge")+"/"+item.getInt("keyCap"):item.getInt("beaconCharge",-1)>=0?item.getInt("beaconCharge")+"/"+item.getInt("beaconCap"):item.getInt("eyeCharge",-1)>=0?item.getInt("eyeCharge")+"%":item.getInt("armbandCharge",-1)>=0?item.getInt("armbandCharge")+"/"+item.getInt("armbandMaxCharge"):item.getInt("talismanCharge",-1)>=0?item.getInt("talismanCharge")+"%":item.getInt("chainsCharge",-1)>=0?item.getInt("chainsCharge")+"/"+item.getInt("chainsSoftCap"):item.getInt("hornCharge",-1)>=0?item.getInt("hornCharge")+"/"+item.getInt("hornMaxCharge"):item.getInt("hourglassCharge",-1)>=0?item.getInt("hourglassCharge")+"/"+item.getInt("hourglassMaxCharge"):item.getInt("capeCharge",-1)>=0?item.getInt("capeCharge")+"%":Integer.toString(item.getInt("quantity")),6);
                 count.hardlight(0xFFFFFF);add(count);layout();
             }
         }
@@ -361,6 +361,9 @@ public final class CoopNativeScene extends PixelScene {
     private void statusTap(float x,float y){
         if(shown==null)return;
         int icon=buffIconAt(shown.get("selfBuffIcons"),x,y);
+        if(icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.REASON){
+            for(JsonValue row:shown.get("inventory"))if(row.getBoolean("ritualStabAllowed",false)){ritualMenu(row.getInt("handle"));return;}
+        }
         if(icon>=0)showBuffDetails(icon);else heroMenu();
     }
     public void showBuffDetails(int icon){
@@ -501,6 +504,7 @@ public final class CoopNativeScene extends PixelScene {
         if(row==null){assignQuickSlot(slot,0);return;}
         int id=row.getInt("handle");
         if(row.getBoolean("eatAllowed"))send(Kind.EAT_RATION,id,0);
+        else if(row.getBoolean("ritualAttackAllowed",false))beginRitual(id,false);
         else if(row.getBoolean("sprayAllowed",false))beginSpray(id);
         else if(row.getBoolean("sprayEnergyAllowed",false))send(Kind.SPRAY_LOAD_ENERGY,id,0);
         else if(row.getBoolean("shurikenThrowAllowed"))beginShuriken(id);
@@ -1261,6 +1265,19 @@ public final class CoopNativeScene extends PixelScene {
     public void beginMissile(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_MISSILE;notice="点击可见敌人或空地投掷，取消键退出";
     }
+    public void beginRitual(int handle,boolean special){
+        beginZap(handle,"ENEMY");aimedKind=special?Kind.RITUAL_STAB:Kind.RITUAL_ATTACK;
+        notice=special?"选择本人视野内可近战的仪式目标":"选择本人视野内可近战的敌人";
+    }
+    public void ritualMenu(int handle){
+        final Class<?> cls=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.class;
+        addToFront(new WndOptions(Messages.get(cls,"name"),Messages.get(cls,"wnd_desc"),Messages.get(cls,"stab_enemy_opt"),Messages.get(cls,"stab_self_opt"),"取消"){
+            @Override protected void onSelect(int i){
+                if(i==0)beginRitual(handle,true);
+                else if(i==1)castPersonalSpell(handle,Kind.RITUAL_STAB);
+            }
+        });
+    }
     public void beginSpray(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.SPRAY_GUN;notice="选择本人视野内喷雾方向";
     }
@@ -1304,7 +1321,7 @@ public final class CoopNativeScene extends PixelScene {
         int my=me.getInt("cell"),w=shown.getInt("width"),t=shown.get("terrain").getInt(cell);
         if(zapHandle>=0){
             if(zapGeneration!=shown.getLong("floorGeneration")){zapHandle=-1;notice="楼层已变化";return;}
-            if((aimedKind==Kind.KEY_INSERT||aimedKind==Kind.DRAGON_BREATH||aimedKind==Kind.THROW_SHURIKEN||aimedKind==Kind.SPRAY_GUN)&&!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
+            if((aimedKind==Kind.KEY_INSERT||aimedKind==Kind.DRAGON_BREATH||aimedKind==Kind.THROW_SHURIKEN||aimedKind==Kind.SPRAY_GUN||aimedKind.ritualAction())&&!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
             if(aimedKind==Kind.DRONE_GUIDE||aimedKind==Kind.DRONE_RECYCLE){
                 if(!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
                 if(aimedKind==Kind.DRONE_GUIDE){send(aimedKind,zapHandle,cell);return;}

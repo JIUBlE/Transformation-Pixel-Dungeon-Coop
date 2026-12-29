@@ -44,7 +44,11 @@ public class Firebloom extends Plant {
 	}
 	
 	@Override
-	public void activate( Char ch ) {
+	public void activate( Char ch ) {activate(ch,null);}
+
+    @Override protected void activateBodyForCoop(Hero owner){activate(owner,owner);}
+
+    private void activate(Char ch,Hero caster){
 		
 		if (ch instanceof Hero && ((Hero) ch).subClass.is(HeroSubClass.WARDEN)){
 			Buff.affect(ch, FireImbue.class).set( FireImbue.DURATION*0.3f );
@@ -54,7 +58,7 @@ public class Firebloom extends Plant {
 			Buff.prolong(ch, Trap.HazardAssistTracker.class, Trap.HazardAssistTracker.DURATION);
 		}
 		
-		GameScene.add( Blob.seed( pos, 2, Fire.class ) );
+		GameScene.add(caster==null?Blob.seed(pos,2,Fire.class):Fire.seedFromCast(pos,2,caster));
 		
 		if (hasPlantVisuals() && Dungeon.level.heroFOV[pos]) {
 			CellEmitter.get( pos ).burst( FlameParticle.FACTORY, 5 );

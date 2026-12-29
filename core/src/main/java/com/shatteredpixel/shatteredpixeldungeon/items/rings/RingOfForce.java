@@ -108,8 +108,11 @@ public class RingOfForce extends Ring {
 	}
 
 	public static String weaponBonusInfo(Weapon weapon) {
-		if (Dungeon.hero == null) return "";
-		int level = armedDamageBonus(Dungeon.hero);
+        return weaponBonusInfo(Dungeon.hero,weapon);
+    }
+    public static String weaponBonusInfo(Hero owner,Weapon weapon){
+        if(owner==null)return "";
+        int level=armedDamageBonus(owner);
 		int tier = armedDamageTier(weapon);
 		if (level <= 0 || tier == 0) return "";
 		return " " + Messages.get(Weapon.class, "ring_of_force_bonus",

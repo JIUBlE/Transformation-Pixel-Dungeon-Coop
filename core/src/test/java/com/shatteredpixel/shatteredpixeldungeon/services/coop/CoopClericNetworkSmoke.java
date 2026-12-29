@@ -205,4 +205,61 @@ public final class CoopClericNetworkSmoke {
             }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
         }
     }
+
+    public static final class PiousRitual {
+        static JsonValue dagger(Remote r){return FriarSpray.item(r,"RitualDagger");}
+        static JsonValue action(Remote a,Remote b,int seat,Kind kind,int cell)throws Exception{
+            CoopMissileNetworkSmoke.due(a,b,seat);
+            Remote h=seat==0?a:b,p=seat==0?b:a;
+            int id=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(kind,dagger(h).getInt("handle"),cell);
+            await(()->h.event(id,kind.name(),rev)!=null&&p.event(id,kind.name(),rev)!=null,a,b);
+            JsonValue e=h.event(id,kind.name(),rev),f=p.event(id,kind.name(),rev);
+            check(e.getLong("actionId")==f.getLong("actionId")&&e.getLong("inputSequence")==seq&&f.getLong("inputSequence")==-1
+                    &&e.getInt("targetCell")==cell&&f.getInt("targetCell")==cell&&e.getInt("targetId")==-1
+                    &&e.get("castTrace").size>=2&&f.get("castTrace").size>=2,"dual audience actual melee receipt, no private handle");
+            await(()->stable(a,b),a,b);return e;
+        }
+        static int remaining(Remote r){return dagger(r).getInt("ritualRemaining");}
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-pious-tcp-"),"0.3.2fix1",1006);
+                    HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.PiousRitual.networkFixture(r,seat,actual);
+                        server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);server.close();}
+            });auth.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                int cell=player(h.f(),seat).getInt("cell"),ally=player(h.f(),1-seat).getInt("cell");
+                int gun=dagger(h).getInt("handle"),peer=dagger(p).getInt("handle");
+                check(gun!=peer&&remaining(h)==1&&remaining(p)==13&&dagger(h).getBoolean("ritualAttackAllowed")&&!dagger(h).getBoolean("ritualStabAllowed")
+                        &&!dagger(p).getBoolean("ritualStabAllowed"),"private genuine pre-earned progress");
+                long forged=h.client.submit(Kind.RITUAL_ATTACK,peer,cell+1);await(()->h.rejected(forged),a,b);
+                long notReady=h.client.submit(Kind.RITUAL_STAB,gun,cell-1);await(()->h.rejected(notReady),a,b);
+                long friendly=h.client.submit(Kind.RITUAL_ATTACK,gun,ally);await(()->h.rejected(friendly),a,b);
+                for(int i=0;i<20&&remaining(h)>0;i++)action(a,b,seat,Kind.RITUAL_ATTACK,cell+1);
+                check(remaining(h)==0&&remaining(p)==13&&dagger(h).getBoolean("ritualStabAllowed")&&!dagger(p).getBoolean("ritualStabAllowed"),"real TCP kill unlocks owner ritual");
+                int hp=CoopMissileNetworkSmoke.enemy(h,cell-1).getInt("hp");
+                action(a,b,seat,Kind.RITUAL_STAB,cell-1);
+                int lost=hp-CoopMissileNetworkSmoke.enemy(h,cell-1).getInt("hp");
+                check(lost>0&&CoopMissileNetworkSmoke.enemy(p,cell-1).getInt("hp")==hp-lost
+                        &&remaining(h)==13&&remaining(p)==13&&!dagger(h).getBoolean("ritualStabAllowed")
+                        &&Integer.parseInt(FriarSpray.reason(h).split("/")[0])>=70&&FriarSpray.reason(p).equals("65/100"),"real special impact and personal Reason/charge");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote restored=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(p,restored),p,restored);
+                    check(remaining(restored)==13&&!dagger(restored).getBoolean("ritualStabAllowed")
+                            &&CoopMissileNetworkSmoke.enemy(restored,cell-1).getInt("hp")==hp-lost,"reconnect preserves authoritative result");
+                    check(restored.event(player(restored.f(),seat).getInt("id"),Kind.RITUAL_STAB.name(),-1)==null,"no replay after reconnect");
+                }
+                System.out.println("PASS dual TCP native Pious ritual seat="+seat+" actual="+actual);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
 }

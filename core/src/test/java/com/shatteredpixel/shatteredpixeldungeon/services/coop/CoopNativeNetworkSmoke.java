@@ -474,6 +474,95 @@ public final class CoopNativeNetworkSmoke {
             }
         }
     }
+    /** Body plants use the real private inventory action and existing consent
+     * negotiation; every assertion is from two independent client frames. */
+    public static final class CoopSlimeHazardsNetworkSmoke {
+        private static boolean hazard(JsonValue frame,int cell,int bit){
+            JsonValue cells=frame.get("hazards");
+            for(int i=0;i<cells.size;i+=2)if(cells.getInt(i)==cell&&(cells.getInt(i+1)&bit)!=0)return true;
+            return false;
+        }
+        private static JsonValue receipt(Remote r,int id,long after){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")>after){
+                JsonValue event=f.get("event");
+                if(event.getInt("actorId")==id&&"SEED_BODY".equals(event.getString("kind","")))return f;
+            }
+            return null;
+        }
+        private static boolean affected(Remote r,int seat,String type,int before){
+            JsonValue hero=player(r.f(),seat);
+            return type.equals("fire")?CoopSlimeNetworkSmoke.buff(hero,"Burning"):hero.getInt("hp")<before;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String type=args[1];boolean ff=Boolean.parseBoolean(args[2]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-slime-hazards-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopSewerHazardsSmoke.SlimeSpecialistSmoke.fixture(run,seat,2);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopSewerHazardsSmoke.SlimeHazardsSmoke.place(run,seat,type);
+                        for(int i=0;i<2;i++)check(com.shatteredpixel.shatteredpixeldungeon.actors.CoopSewerHazardsSmoke.SlimeHazardsSmoke.seed(type)
+                                .quantity(i==seat?2:1).collect(run.party.heroes()[i].belongings.backpack),"actual physical seed");
+                        server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"slime-hazards-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote owner=seat==0?a:b,peer=seat==0?b:a;
+                reachTurn(a,b,1-seat);
+                JsonValue own=CoopSlimeNetworkSmoke.seed(owner),foreign=CoopSlimeNetworkSmoke.seed(peer);
+                check(own.getBoolean("seedBodyAllowed")&&!foreign.getBoolean("seedBodyAllowed"),"only real body planting permission");
+                long bad=peer.client.submit(Kind.SEED_BODY,foreign.getInt("handle"),0);
+                await(()->peer.ack(bad,true)&&peer.rejected(bad),a,b);
+                reachTurn(a,b,seat);
+                if(ff){
+                    long first=owner.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->owner.ack(first,true),a,b);
+                    check(!owner.f().getBoolean("friendlyFire"),"one vote insufficient");
+                    long second=peer.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                    await(()->peer.ack(second,true)&&a.f().getBoolean("friendlyFire")&&b.f().getBoolean("friendlyFire"),a,b);
+                    reachTurn(a,b,seat);
+                }
+                int cell=player(owner.f(),seat).getInt("cell"),other=player(owner.f(),1-seat).getInt("cell");
+                int id=player(owner.f(),seat).getInt("id"),hp=player(owner.f(),seat).getInt("hp"),mateHP=player(owner.f(),1-seat).getInt("hp");
+                long rev=owner.f().getLong("revision");
+                long seq=owner.client.submit(Kind.SEED_BODY,CoopSlimeNetworkSmoke.seed(owner).getInt("handle"),0);
+                await(()->owner.ack(seq,true)&&receipt(owner,id,rev)!=null&&receipt(peer,id,rev)!=null,a,b);
+                JsonValue one=receipt(owner,id,rev),two=receipt(peer,id,rev);
+                check(CoopSlimeNetworkSmoke.seed(owner).getInt("quantity")==1&&CoopSlimeNetworkSmoke.seed(peer).getInt("quantity")==1,"exact private consumption");
+                if(type.equals("ice")){
+                    check(CoopSlimeNetworkSmoke.buff(player(one,seat),"Frost")&&CoopSlimeNetworkSmoke.buff(player(two,seat),"Frost")
+                        &&CoopSlimeNetworkSmoke.buff(player(one,1-seat),"Frost")==ff
+                        &&CoopSlimeNetworkSmoke.buff(player(two,1-seat),"Frost")==ff,"both clients see native immediate effect with consent");
+                }else{
+                    int bit=type.equals("fire")?2:4;
+                    check(hazard(one,cell,bit)&&hazard(two,cell,bit),"both clients see actual native area");
+                    for(int n=0;n<30;n++){
+                        await(()->stable(a,b),a,b);
+                        if(hazard(owner.f(),other,bit)&&affected(owner,seat,type,hp)
+                            &&(!ff||affected(owner,1-seat,type,mateHP)))break;
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int actor=player(due.f(),due.client.slot()).getInt("id");
+                        long prior=due.f().getLong("revision");
+                        long wait=due.client.submit(Kind.WAIT,-1,0);
+                        await(()->due.ack(wait,true)&&due.event(actor,"WAIT",prior)!=null,a,b);
+                    }
+                    await(()->stable(a,b),a,b);
+                    check(hazard(owner.f(),other,bit)&&hazard(peer.f(),other,bit)
+                            &&affected(owner,seat,type,hp)&&affected(peer,seat,type,hp)
+                            &&affected(owner,1-seat,type,mateHP)==ff&&affected(peer,1-seat,type,mateHP)==ff,
+                            "both see persistent native effect and accurate peer consent");
+                }
+                System.out.println("PASS dual TCP body hazard "+type+" seat="+seat+" consent="+ff);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
     /** Real independent sockets through an explicit native future-class fixture.
      * The public Freeman class entry gate remains closed. */
     public static final class FreemanStarterNetworkSmoke {
@@ -708,6 +797,81 @@ public final class CoopNativeNetworkSmoke {
                     check(Math.abs(back.f().getFloat("armorCharge")-remaining)<.002f,"no duplicate cast or charge following reconnect");
                 }
                 System.out.println("PASS real TCP native reinforcement/follower identities, ownership, one cast and reconnect seat="+slot);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority error",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
+    /** Real owner-only backpack rank, item receipts and base drone control over TCP. */
+    public static final class QuickToolNetworkSmoke {
+        private static JsonValue tool(Remote r){return FreemanStarterNetworkSmoke.item(r,"InstructionTool");}
+        private static JsonValue drone(Remote r,int owner){
+            for(JsonValue e:r.f().get("entities"))if("Drone".equals(e.getString("type"))&&e.getInt("summonOwnerSlot")==owner)return e;
+            return null;
+        }
+        private static void due(Remote a,Remote b,int slot)throws Exception{FreemanStarterNetworkSmoke.due(a,b,slot);}
+        private static void commit(Remote a,Remote b,int slot,Kind kind,int source,int value)throws Exception{
+            FreemanStarterNetworkSmoke.commit(a,b,slot,kind,source,value);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-quick-tool-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.QuickToolSmoke.fixture(run,seat);
+                        server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"quick-tool-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote own=seat==0?a:b,peer=seat==0?b:a;
+                int tid=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.QUICK_TOOL.ordinal()+1;
+                due(a,b,seat);
+                check(!tool(own).getBoolean("equipped")&&!tool(own).getBoolean("droneMakeAllowed")
+                        &&!tool(peer).getBoolean("droneMakeAllowed"),"rank zero private permissions");
+                long denied=own.client.submit(Kind.DRONE_MAKE,tool(own).getInt("handle"),0);
+                await(()->own.rejected(denied),a,b);
+                commit(a,b,seat,Kind.UPGRADE_TALENT,tid,0);
+                check(tool(own).getBoolean("droneMakeAllowed")&&!tool(own).getBoolean("equipped")
+                        &&!tool(peer).getBoolean("droneMakeAllowed"),"own native QUICK_TOOL rank enables backpack");
+                commit(a,b,1-seat,Kind.UPGRADE_TALENT,tid,0);
+                due(a,b,seat);int foreign=tool(peer).getInt("handle");
+                long wrong=own.client.submit(Kind.DRONE_MAKE,foreign,0);await(()->own.rejected(wrong),a,b);
+                check(drone(own,seat)==null&&drone(peer,seat)==null,"forged source produces no actor");
+                int charge=tool(own).getInt("droneCharge"),cost=tool(own).getInt("droneProductionCost");
+                commit(a,b,seat,Kind.DRONE_MAKE,tool(own).getInt("handle"),0);
+                JsonValue first=drone(own,seat),seen=drone(peer,seat);
+                check(first!=null&&seen!=null&&first.getInt("id")==seen.getInt("id")&&!first.getBoolean("hostile")
+                        &&tool(own).getInt("droneCharge")==charge-cost,"both see same exact owner drone, correct one charge");
+                int id=first.getInt("id");
+                commit(a,b,1-seat,Kind.DRONE_MAKE,tool(peer).getInt("handle"),0);
+                JsonValue second=drone(own,1-seat);
+                check(second!=null&&second.getInt("id")!=id&&drone(peer,1-seat).getInt("id")==second.getInt("id"),"other independent physical actor");
+                due(a,b,seat);
+                long bad=own.client.submit(Kind.DRONE_RECYCLE,tool(own).getInt("handle"),second.getInt("id"));
+                await(()->own.rejected(bad),a,b);
+                check(drone(own,1-seat)!=null,"cannot recycle partner drone");
+                due(a,b,seat);
+                float next=player(own.f(),seat).getFloat("nextTime");
+                commit(a,b,seat,Kind.DRONE_GUIDE,tool(own).getInt("handle"),player(own.f(),seat).getInt("cell"));
+                check(player(own.f(),seat).getFloat("nextTime")==next,"native directive zero-time");
+                JsonValue scroll=FreemanStarterNetworkSmoke.item(own,"ScrollOfUpgrade"),foreignScroll=FreemanStarterNetworkSmoke.item(peer,"ScrollOfUpgrade");
+                check(scroll.getBoolean("droneScrollAllowed")&&tool(own).getBoolean("droneUpgradeAllowed"),"actual owned native upgrade scroll");
+                int source=tool(own).getInt("handle"),upgrade=scroll.getInt("handle"),q=scroll.getInt("quantity"),lvl=tool(own).getInt("displayedLevel");
+                due(a,b,seat);long rejected=own.client.submit(Kind.DRONE_UPGRADE,source,foreignScroll.getInt("handle"));await(()->own.rejected(rejected),a,b);
+                commit(a,b,seat,Kind.DRONE_UPGRADE,source,upgrade);
+                JsonValue left=FreemanStarterNetworkSmoke.item(own,"ScrollOfUpgrade");
+                check((left==null?0:left.getInt("quantity"))==q-1&&tool(own).getInt("displayedLevel")==lvl+2
+                        &&tool(peer).getInt("displayedLevel")==0,"one physical native scroll invested only in correct source");
+                own.close();await(()->peer.f().getBoolean("paused"),peer);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(peer,back),peer,back);
+                    check(tool(back).getInt("displayedLevel")==lvl+2&&!tool(back).getBoolean("equipped")&&tool(back).getBoolean("droneCommandAllowed")
+                            &&drone(back,seat).getInt("id")==id&&drone(back,1-seat).getInt("id")==second.getInt("id"),
+                            "reconnect retains native backpack tool and exact both actors");
+                }
+                System.out.println("PASS real TCP native QUICK_TOOL rank, manufacturing, private item handles, zero-time guide, recycle denial and reconnect seat="+seat);
             }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority error",failure.get());check(!authority.isAlive(),"authority stopped");}
         }
     }

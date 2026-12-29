@@ -825,7 +825,7 @@ public final class CoopSewerHazardsSmoke {
                 int cell=h.pos;
                 Item seed=collect(h,new com.shatteredpixel.shatteredpixeldungeon.plants.Starflower.Seed().quantity(2));
                 check(!CoopSlime.bodyAllowed(mate,seed)&&CoopSlime.bodyAllowed(h,seed),"only owner and slime can body plant");
-                check(!CoopSlime.bodyAllowed(h,collect(h,new com.shatteredpixel.shatteredpixeldungeon.plants.Icecap.Seed())),"unsafe area body activation withheld");
+                check(CoopSlime.bodyAllowed(h,collect(h,new com.shatteredpixel.shatteredpixeldungeon.plants.Icecap.Seed())),"owner-attributed Icecap body activation available");
                 ready(r,h);
                 if(challenge)Dungeon.challenges|=com.shatteredpixel.shatteredpixeldungeon.Challenges.NO_HERBALISM;
                 h.buff(Hunger.class).affectHunger(-100f);
@@ -895,4 +895,130 @@ public final class CoopSewerHazardsSmoke {
             }
         }
     }
+    /** Native body hazard tests: actual scheduled effects, never grant a specialist
+     * save exception. Fresh-JVM persistence uses native metamorphed greenhouse. */
+    public static final class SlimeHazardsSmoke {
+        public static Item seed(String type){
+            if(type.equals("fire"))return new com.shatteredpixel.shatteredpixeldungeon.plants.Firebloom.Seed();
+            if(type.equals("ice"))return new com.shatteredpixel.shatteredpixeldungeon.plants.Icecap.Seed();
+            if(type.equals("toxic"))return new com.shatteredpixel.shatteredpixeldungeon.plants.Rotberry.Seed();
+            throw new IllegalArgumentException(type);
+        }
+        public static void place(CoopGeneratedRun r,int slot,String type){
+            Hero h=r.party.heroes()[slot],mate=r.party.heroes()[1-slot];
+            int[] line=CoopWandAreaSmoke.line(r);
+            for(int cell:line)Level.set(cell,Terrain.EMPTY);
+            moveFixture(r,h,line[0]);moveFixture(r,mate,line[1]);
+            if(type.equals("fire")){
+                Level.set(line[1],Terrain.GRASS);
+                Level.set(line[2],Terrain.GRASS);
+            }
+            if(type.equals("ice"))Level.set(line[1],Terrain.WATER);
+            h.HT=h.HP=100;mate.HT=mate.HP=100;
+            r.party.refreshVision();
+        }
+        private static void verifyStart(CoopGeneratedRun r,int slot,String type,boolean ff){
+            Hero h=r.party.heroes()[slot],mate=r.party.heroes()[1-slot];
+            if(type.equals("ice")){
+                check(h.buff(Frost.class)!=null&&h.buff(Frost.class).cooldown()>=Frost.DURATION
+                        &&(mate.buff(Frost.class)!=null)==ff,"native owner freezing and peer consent");
+                if(ff)check(mate.buff(Frost.class).cooldown()>=3*Frost.DURATION,"actual water freeze duration");
+            }else if(type.equals("fire")){
+                Fire fire=(Fire)r.floor.blobs.get(Fire.class);
+                check(fire!=null&&Blob.volumeAt(h.pos,Fire.class)==2&&fire.provenOwnerAt(h.pos)==h,"native two-unit owner fire");
+            }else{
+                check(Blob.volumeAt(h.pos,ToxicGas.class)==100,"native Rotberry cloud quantity");
+            }
+            for(int i=0;i<2;i++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(i),true,r.party.inputs().lastSequence(i))),i);
+        }
+        private static void verifyTicks(CoopGeneratedRun r,int slot,String type,boolean ff){
+            if(type.equals("ice"))return;
+            Hero h=r.party.heroes()[slot],mate=r.party.heroes()[1-slot];
+            int hp=h.HP,other=mate.HP;
+            int cell=mate.pos;
+            Rat sentinel=null;
+            if(type.equals("toxic")){
+                int dx=mate.pos-h.pos,p=mate.pos+dx;
+                sentinel=CoopWandAreaSmoke.rat(r,p,500,500);
+            }
+            Fire f=type.equals("fire")?(Fire)r.floor.blobs.get(Fire.class):null;
+            for(int i=0;i<2000;i++){
+                tick(r);
+                boolean own=type.equals("fire")?h.buff(Burning.class)!=null:h.HP<hp;
+                boolean reached=type.equals("fire")?Blob.volumeAt(cell,Fire.class)>0:Blob.volumeAt(cell,ToxicGas.class)>0;
+                if(reached&&own&&(!ff||type.equals("fire")&&mate.buff(Burning.class)!=null||type.equals("toxic")&&mate.HP<other))break;
+            }
+            if(type.equals("fire")){
+                check(h.buff(Burning.class)!=null&&h.buff(Burning.class).responsibleChar(h)==h,"actual self-burning retains source");
+                check(Blob.volumeAt(cell,Fire.class)>0&&f.provenOwnerAt(cell)==h,"native fire spread retains body caster");
+                check((mate.buff(Burning.class)!=null)==ff,"default skips only peer burning");
+                if(ff)check(mate.buff(Burning.class).responsibleChar(mate)==h,"actual consenting peer debuff source");
+            }else{
+                check(h.HP<hp&&Blob.volumeAt(cell,ToxicGas.class)>0,"native source is not immune to own gas");
+                // Wait for gas damage after it reaches the peer and farther enemy.
+                for(int i=0;i<2000&&(sentinel.HP==500||ff&&mate.HP==other);i++)tick(r);
+                check(sentinel.HP<500&&r.party.combatStats().run(slot).dealt==500-sentinel.HP,"native poison damage attribution survived diffusion");
+                check((mate.HP<other)==ff,"default protects even in persistent toxic cloud; consent enables damage");
+            }
+            if(ff){
+                CoopWandAreaSmoke.disableFriendlyFire(r,mate);
+                int before=mate.HP;
+                for(int i=0;i<2000;i++){
+                    if(type.equals("fire")&&mate.buff(Burning.class)==null)break;
+                    if(type.equals("toxic")&&i>=30)break;
+                    tick(r);
+                }
+                check(mate.HP==before&&(type.equals("toxic")||mate.buff(Burning.class)==null),"revocation stops continuing attributed harm");
+            }else check(mate.HP==other,"unconsenting peer HP intact");
+        }
+        private static void prepare(CoopGeneratedRun r,int slot,String type,boolean persistence,boolean ff){
+            Hero h=r.party.heroes()[slot],mate=r.party.heroes()[1-slot];
+            if(!persistence)SlimeSpecialistSmoke.fixture(r,slot,2);
+            else{
+                CoopTransitionSmoke.clearThreats(r);
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent greenhouse=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.SLIME_GREENHOUSE,
+                        old=h.talents.get(1).keySet().iterator().next();
+                h.metamorphedTalents.put(old,greenhouse);
+                h.talents.get(1).remove(old);h.talents.get(1).put(greenhouse,2);
+            }
+            place(r,slot,type);
+            Item unit=seed(type).quantity(2),other=seed(type);
+            check(unit.collect(h.belongings.backpack)&&other.collect(mate.belongings.backpack),"physical seed stacks");
+            check(!CoopSlime.bodyAllowed(mate,unit),"foreign seed denied");
+            if(ff)CoopWandAreaSmoke.allowFriendlyFire(r);
+            CoopDartSearchSmoke.untilDecision(r,h);
+            float before=Actor.absoluteTime();long mateSpend=mate.actionSpendCount();
+            CoopEquipmentSmoke.act(r,h,persistence?Kind.SEED_EAT:Kind.SEED_BODY,CoopItemTransferSmoke.handle(r,h,unit),0,true);
+            check(unit.quantity()==1&&other.quantity()==1&&r.floor.plants.get(h.pos)==null,"exact consumed seed, no ground-object substitute");
+            check(Actor.absoluteTime()==before&&Math.abs(h.cooldown()-(persistence?1:0))<.001f&&mate.actionSpendCount()==mateSpend,"native greenhouse time and peer clock");
+            verifyStart(r,slot,type,ff);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);String type=args[1],mode=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-slime-hazards-"),"0.3.2fix1",1006);
+            boolean persistence=mode.equals("save")||mode.equals("restore");
+            if(persistence){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]));
+                    CoopGeneratedRun r=mode.equals("save")?CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE):CoopGeneratedRun.restore(store.read())){
+                    if(mode.equals("save")){
+                        prepare(r,slot,type,true,false);store.write(r.checkpoint());
+                    }else{
+                        Hero h=r.party.heroes()[slot];
+                        check(h.pointsInTalent(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.SLIME_GREENHOUSE)==2
+                            &&CoopItemTransferSmoke.count(h,seed(type).getClass())==1,"restored owner greenhouse and seed remainder");
+                        verifyStart(r,slot,type,false);
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        verifyTicks(r,slot,type,false);
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                boolean ff=mode.equals("on");
+                prepare(r,slot,type,false,ff);verifyTicks(r,slot,type,ff);
+                check(Dungeon.hero==r.party.heroes()[0],"no global hero alias");
+            }
+            System.out.println("PASS native slime body "+type+" "+mode+" seat="+slot);
+        }
+    }
+
 }

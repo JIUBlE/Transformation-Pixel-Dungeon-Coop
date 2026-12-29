@@ -12,6 +12,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Cudgel;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopGeneratedRun;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHeadlessRuntime;
@@ -486,6 +487,155 @@ public final class CoopClericSmoke {
                     if(actual)check(h.heroClass==HeroClass.FRIAR&&h.subClass==HeroSubClass.ALCHEMIST,"gated native class fixture persists");
                     check(Dungeon.hero==r.party.heroes()[0],"no hero swap");
                     System.out.println("PASS native Alchemist fresh process seat="+seat);
+                }
+            }
+        }
+    }
+
+    /** Gate remains closed: fixture supplies the native subclass kit only. All
+     * strikes, kills, blood marks and ritual charge transitions are real actions. */
+    public static final class PiousRitual {
+        public static RitualDagger dagger(Hero h){return h.belongings.getItem(RitualDagger.class);}
+        public static int fixture(CoopGeneratedRun r,int seat,boolean actual){
+            FriarSpray.fixture(r,actual);
+            for(Hero h:r.party.heroes()){
+                h.subClass=HeroSubClass.PIOUS;Talent.initSubclassTalents(h);h.ensureSubclassBuffs();
+                RitualDagger d=new RitualDagger();d.identify();check(d.collect(h.belongings.backpack),"physical ritual dagger");
+                d.resetRitual(h);h.HT=h.HP=100;
+                check(d.killsToRitual()==13&&h.buff(RitualDagger.RitualTracker.class)!=null,"native ritual tracker");
+            }
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            h.lvl=10;p.lvl=1;FriarSpray.reason(h).reason=30;FriarSpray.reason(p).reason=65;
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c);CoopFirstShopSmoke.moveFixture(r,p,c-w);
+            r.party.refreshVision();
+            check(dagger(h).level()==2&&dagger(p).level()==0,"actual owner level");
+            return c;
+        }
+        static void act(CoopGeneratedRun r,Hero h,Kind k,int cell,boolean valid){
+            CoopEquipmentSmoke.act(r,h,k,handle(r,h,dagger(h)),cell,valid);
+            if(valid){
+                CoopWorldJournal.Event e=r.driver.journal().snapshot(r.party.slotOf(h)).event;
+                check(e.kind==k&&e.actorId==h.id()&&e.targetCell==cell&&e.targetId==-1,"native action, no handle in receipt");
+                if(cell!=h.pos)check(e.castTrace().length>=2&&e.castColor!=0,"actual visible strike");
+            }
+        }
+        static void kill(CoopGeneratedRun r,Hero h,int cell){
+            Rat rat=CoopWandAreaSmoke.rat(r,cell,1,1);
+            for(int i=0;i<20&&rat.isAlive();i++)act(r,h,Kind.RITUAL_ATTACK,cell,true);
+            check(!rat.isAlive(),"genuine enemy death");
+        }
+        public static void fill(CoopGeneratedRun r,Hero h,int cell,int count){
+            for(int i=0;i<count;i++){
+                int old=dagger(h).killsToRitual();
+                kill(r,h,cell);
+                check(dagger(h).killsToRitual()==Math.max(0,old-1),"exact one native kill progress");
+            }
+        }
+        public static void networkFixture(CoopGeneratedRun r,int seat,boolean actual){
+            int c=fixture(r,seat,actual);Hero h=r.party.heroes()[seat];
+            fill(r,h,c+1,12);
+            CoopWandAreaSmoke.rat(r,c+1,1,1);
+            CoopWandAreaSmoke.rat(r,c-1,2000,2000);
+            FriarSpray.reason(h).reason=20;
+            r.party.refreshVision();
+        }
+        static void write(CoopGeneratedRun r,int seat,boolean actual,String path)throws Exception{
+            int c=fixture(r,seat,actual);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];RitualDagger a=dagger(h),b=dagger(p);
+            int w=r.floor.width(),enemyCell=c+1;
+            act(r,h,Kind.RITUAL_STAB,h.pos,false);
+            act(r,h,Kind.RITUAL_ATTACK,h.pos,false);
+            act(r,h,Kind.RITUAL_ATTACK,p.pos,false);
+            CoopEquipmentSmoke.act(r,h,Kind.RITUAL_ATTACK,handle(r,p,b),enemyCell,false);
+            Rat mark=CoopWandAreaSmoke.rat(r,enemyCell,2000,2000);
+            CoopDuelistSmoke.ready(r,h);float before=Actor.absoluteTime()+h.cooldown();
+            int previous=mark.HP,reason=FriarSpray.reason(h).reason,otherReason=FriarSpray.reason(p).reason;
+            act(r,h,Kind.RITUAL_ATTACK,enemyCell,true);
+            check(Math.abs(Actor.absoluteTime()+h.cooldown()-before-.5f)<.0001f&&r.driver.recovery(seat)!=null,"original half-turn dagger timing");
+            for(int i=0;i<20&&mark.buff(RitualDagger.BloodGift.class)==null;i++)act(r,h,Kind.RITUAL_ATTACK,enemyCell,true);
+            check(mark.HP<previous&&mark.buff(RitualDagger.BloodGift.class)!=null&&FriarSpray.reason(h).reason>reason
+                    &&FriarSpray.reason(p).reason==otherReason&&h.belongings.abilityWeapon==null,"first physical mark restores attacker");
+            CoopDuelistSmoke.ready(r,h);previous=mark.HP;reason=FriarSpray.reason(h).reason;
+            for(int i=0;i<20&&mark.HP==previous;i++)act(r,h,Kind.RITUAL_ATTACK,enemyCell,true);
+            check(FriarSpray.reason(h).reason-reason==Math.max(1,(previous-mark.HP)/5)&&FriarSpray.reason(p).reason==otherReason,"subsequent native marked hit credits actual attacker");
+            mark.destroyWithoutRewards();
+            fill(r,h,enemyCell,12);
+            check(a.killsToRitual()==1&&b.killsToRitual()==13&&h.buff(RitualDagger.RitualTracker.class)!=null,"12 kills only owner's counter");
+            kill(r,p,p.pos+1);
+            check(a.killsToRitual()==1&&b.killsToRitual()==12,"partner kill does not advance owner");
+            fill(r,h,enemyCell,1);
+            check(a.ritualReady()&&!b.ritualReady()&&h.buff(RitualDagger.RitualTracker.class)==null&&p.buff(RitualDagger.RitualTracker.class)!=null
+                    &&FriarSpray.reason(h).actionIcon()==com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon.RITUAL
+                    &&FriarSpray.reason(p).actionIcon()==com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon.REASON,"personal 13-kill readiness");
+            Rat enemy=CoopWandAreaSmoke.rat(r,enemyCell,2000,2000);
+            CoopDuelistSmoke.ready(r,h);FriarSpray.reason(h).reason=20;otherReason=FriarSpray.reason(p).reason;
+            before=Actor.absoluteTime()+h.cooldown();
+            act(r,h,Kind.RITUAL_STAB,enemyCell,true);
+            int damage=2000-enemy.HP;
+            check(damage>0&&a.killsToRitual()==13&&h.buff(RitualDagger.RitualTracker.class)!=null
+                    &&FriarSpray.reason(h).reason==Math.min(100,70+Math.max(1,damage/5))&&FriarSpray.reason(p).reason==otherReason
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-before)<.0001f&&r.driver.recovery(seat)==null,"instant native special strike and +50 sanity plus blood gift");
+            enemy.destroyWithoutRewards();
+            fill(r,h,enemyCell,13);
+            check(a.ritualReady(),"second actual ritual charge earned");
+            // Test FF enable and normal attack without PvE reward farming.
+            check(r.party.inputs().submit(0,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1)
+                    &&r.party.inputs().submit(1,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1),"both friendly fire votes");
+            int hp=p.HP;reason=FriarSpray.reason(h).reason;
+            for(int i=0;i<20&&p.HP==hp;i++)act(r,h,Kind.RITUAL_ATTACK,p.pos,true);
+            check(p.HP<hp&&p.buff(RitualDagger.BloodGift.class)==null&&FriarSpray.reason(h).reason==reason&&a.ritualReady(),"opt-in PvP actual damage, no blood/charge farming");
+            check(r.party.inputs().submit(seat,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_OFF,-1),"friendly fire disable");
+            CoopDuelistSmoke.ready(r,h);FriarSpray.reason(h).reason=80;
+            before=Actor.absoluteTime()+h.cooldown();hp=h.HP;
+            act(r,h,Kind.RITUAL_STAB,h.pos,true);
+            check(FriarSpray.reason(h).reason==0&&h.HP==hp-1&&a.killsToRitual()==13&&b.killsToRitual()==12
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-before)<.0001f&&r.driver.recovery(seat)==null,"native instant self ritual, no peer costs");
+            for(int i=0;i<1000&&!FriarSpray.reason(h).kaoyan;i++)CoopWandAreaSmoke.next(r);
+            check(FriarSpray.reason(h).kaoyan&&!FriarSpray.reason(p).kaoyan,"only owner enters original sanity trial");
+            for(int i=0;i<1000&&FriarSpray.reason(h).kaoyan;i++)CoopWandAreaSmoke.next(r);
+            check(!FriarSpray.reason(h).kaoyan&&(h.buff(Suffering.Ecstasy.class)!=null||h.hasBuffOfType(Virtue.class))
+                    &&!p.hasBuffOfType(Suffering.class)&&!p.hasBuffOfType(Virtue.class),"native Pious-specific trial resolved on owner");
+            r.party.refreshVision();
+            check(r.driver.journal().snapshot(seat).selfBuffDetails.stream().anyMatch(row->row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.RITUAL&&row.metric.equals("13"))
+                    &&r.driver.journal().snapshot(1-seat).selfBuffDetails.stream().anyMatch(row->row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.RITUAL&&row.metric.equals("12")),"distinct private progress details");
+            // Persist a partial ritual charge and a real marked enemy.
+            fill(r,h,enemyCell,3);
+            Rat saved=CoopWandAreaSmoke.rat(r,enemyCell,2000,2000);
+            for(int i=0;i<20&&saved.buff(RitualDagger.BloodGift.class)==null;i++)act(r,h,Kind.RITUAL_ATTACK,enemyCell,true);
+            check(saved.buff(RitualDagger.BloodGift.class)!=null,"real marked target before checkpoint");
+            if(!actual)for(Hero owner:r.party.heroes()){
+                owner.heroClass=HeroClass.MAGE;owner.subClass=HeroSubClass.NONE;owner.talents.clear();Talent.initClassTalents(owner);
+            }
+            Bundle state=r.checkpoint(),proof=new Bundle();
+            proof.put("actor",h.buff(RitualDagger.RitualTracker.class).id());proof.put("otherActor",p.buff(RitualDagger.RitualTracker.class).id());
+            proof.put("enemy",saved.id());proof.put("blood",saved.buff(RitualDagger.BloodGift.class).id());proof.put("reason",FriarSpray.reason(h).reason);
+            state.put("pious_proof",proof);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(state);}
+            check(Dungeon.hero==r.party.heroes()[0],"no hero swap");
+            System.out.println("PASS native Pious full ritual cycle seat="+seat+" actual="+actual);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>3&&args[3].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-pious-"),"0.3.2fix1",1006);
+            if(args[1].equals("write")){
+                HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){write(r,seat,actual,args[2]);}
+            }else try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                Bundle state=store.read(),proof=state.getBundle("pious_proof");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Char enemy=Actor.findCharById(proof.getInt("enemy"));
+                    check(dagger(h).killsToRitual()==10&&dagger(p).killsToRitual()==12&&FriarSpray.reason(h).reason==proof.getInt("reason")
+                            &&h.buff(RitualDagger.RitualTracker.class).id()==proof.getInt("actor")&&p.buff(RitualDagger.RitualTracker.class).id()==proof.getInt("otherActor")
+                            &&enemy.buff(RitualDagger.BloodGift.class).id()==proof.getInt("blood"),"fresh process exact ritual progress and blood marker identities");
+                    if(actual){
+                        check(h.heroClass==HeroClass.FRIAR&&h.subClass==HeroSubClass.PIOUS,"actual class and subclass");
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        int hp=enemy.HP;
+                        for(int i=0;i<20&&enemy.HP==hp;i++)act(r,h,Kind.RITUAL_ATTACK,enemy.pos,true);
+                        check(enemy.HP<hp&&dagger(h).killsToRitual()==10&&h.belongings.abilityWeapon==null,"native follow-up after restore");
+                    }
+                    System.out.println("PASS fresh JVM Pious seat="+seat+" actual="+actual);
                 }
             }
         }

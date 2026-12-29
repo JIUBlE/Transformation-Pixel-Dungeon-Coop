@@ -303,7 +303,8 @@ public class InstructionTool extends Artifact {
         return party!=null&&owner!=null&&Dungeon.branch==0&&Dungeon.level!=null
                 &&party.contains(owner)&&!party.incapacitated(owner)&&owner.isAlive()
                 &&party.ownerOf(this)==owner&&!owner.belongings.lostInventory()
-                &&(isEquipped(owner)||owner.hasTalent(Talent.QUICK_TOOL))
+                &&(isEquipped(owner)||owner.hasTalent(Talent.QUICK_TOOL)&&owner.belongings.backpack.contains(this))
+                &&passiveBuff!=null&&passiveBuff.target==owner
                 &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()&&isIdentified()&&!cursed
                 &&owner.paralysed==0&&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
                 &&owner.buff(MagicImmune.class)==null&&scrolls.isEmpty();
@@ -559,6 +560,7 @@ public class InstructionTool extends Artifact {
 
     @Override
     public void activate(Char ch){
+        if(CoopParty.active()!=null&&passiveBuff!=null&&passiveBuff.target==ch)return;
         if(coopRechargeState!=null){
             if(passiveBuff!=null)throw new IllegalStateException("Duplicate native recharge actor");
             passiveBuff=passiveBuff();
@@ -574,7 +576,10 @@ public class InstructionTool extends Artifact {
         if(CoopParty.active()!=null&&passiveBuff!=null){
             Bundle recharge=new Bundle();passiveBuff.storeInBundle(recharge);bundle.put("coop_recharge",recharge);
         }
-        if(CoopParty.active()!=null)bundle.put("coop_tool_cooldown",cooldown);
+        if(CoopParty.active()!=null){
+            bundle.put("coop_tool_cooldown",cooldown);
+            bundle.put("coop_tool_cap",chargeCap);
+        }
         bundle.put( SCROLLS, scrolls.toArray(new Class[scrolls.size()]) );
         bundle.put( SCROLL, scroll );
 
@@ -585,6 +590,15 @@ public class InstructionTool extends Artifact {
         super.restoreFromBundle(bundle);
         if(bundle.contains("coop_recharge"))coopRechargeState=bundle.getBundle("coop_recharge");
         if(bundle.contains("coop_tool_cooldown"))cooldown=bundle.getInt("coop_tool_cooldown");
+        if(bundle.contains("coop_tool_cap")){
+            // A native vault tool may have a different cap from ordinary
+            // upgrades. Keep the exact original capacity and current charge.
+            int savedCap=bundle.getInt("coop_tool_cap"),savedCharge=bundle.getInt("charge");
+            if(savedCap<3||savedCap>10||savedCharge<0||savedCharge>savedCap
+                    ||!Float.isFinite(partialCharge)||partialCharge<0)
+                throw new IllegalArgumentException("Invalid native tool meter");
+            chargeCap=savedCap;charge=savedCharge;
+        }
         scrolls.clear();
         if (bundle.contains(SCROLLS) && bundle.getClassArray(SCROLLS) != null) {
             for (Class<?> scroll : bundle.getClassArray(SCROLLS)) {
@@ -642,7 +656,9 @@ public class InstructionTool extends Artifact {
 
     @Override
     public void charge(Hero target, float amount) {
-        if(CoopParty.active()!=null&&(target==null||CoopParty.active().ownerOf(this)!=target||!Float.isFinite(amount)||amount<=0))return;
+        if(CoopParty.active()!=null&&(target==null||CoopParty.active().ownerOf(this)!=target
+                ||!isEquipped(target)&&!target.hasTalent(Talent.QUICK_TOOL)
+                ||target.belongings.lostInventory()||!Float.isFinite(amount)||amount<=0))return;
         if (cursed || target.buff(MagicImmune.class) != null) return;
 
         if (charge < chargeCap){
@@ -656,15 +672,21 @@ public class InstructionTool extends Artifact {
             updateQuickslot();
         }
     }
+    private boolean backpackRechargeRank(Hero owner){
+        // A temporary talent seal or challenge may suppress effective points,
+        // but must not destroy the item-bound native actor's identity.
+        return CoopParty.active()==null?owner.hasTalent(Talent.QUICK_TOOL):owner.rawTalentPoints(Talent.QUICK_TOOL)>0;
+    }
+
     @Override
     public boolean doUnequip(Hero hero, boolean collect, boolean single) {
         if (super.doUnequip(hero, collect, single)){
-            if (!collect || !hero.hasTalent(Talent.QUICK_TOOL)){
+            if (!collect || !backpackRechargeRank(hero)){
                 if (activeBuff != null){
                     activeBuff.detach();
                     activeBuff = null;
                 }
-            } else {
+            } else if(CoopParty.active()==null||hero.belongings.backpack.contains(this)){
                 activate(hero);
             }
 
@@ -677,8 +699,9 @@ public class InstructionTool extends Artifact {
         if (super.collect(container)){
             if (container.owner instanceof Hero
                     && passiveBuff == null
-                    && ((Hero) container.owner).hasTalent(Talent.QUICK_TOOL)){
-                activate((Hero) container.owner);
+                    && (coopRechargeState!=null||backpackRechargeRank((Hero) container.owner))){
+                Hero owner=(Hero)container.owner;
+                if(CoopParty.active()==null||owner.belongings.backpack.contains(this))activate(owner);
             }
             return true;
         } else{
@@ -687,6 +710,14 @@ public class InstructionTool extends Artifact {
     }
 
 
+
+    /** A physical transfer must detach the original owner's recharge actor. */
+    @Override protected void onDetach(){
+        super.onDetach();
+        if(CoopParty.active()!=null&&passiveBuff!=null){
+            passiveBuff.detach();passiveBuff=null;
+        }
+    }
 
     public class toolRecharge extends ArtifactBuff implements ActionIndicator.Action {
         @Override
@@ -702,6 +733,16 @@ public class InstructionTool extends Artifact {
         @Override
         public boolean act() {
             Hero owner=CoopParty.active()==null?hero:target instanceof Hero?(Hero)target:null;
+            if(CoopParty.active()!=null){
+                boolean equipped=owner!=null&&(owner.belongings.artifact==InstructionTool.this||owner.belongings.misc==InstructionTool.this);
+                if(owner==null||!equipped&&(!owner.belongings.backpack.contains(InstructionTool.this)||!backpackRechargeRank(owner))){
+                    if(passiveBuff==this)passiveBuff=null;
+                    detach();return true;
+                }
+                if(owner.belongings.lostInventory()&&!keptThroughLostInventory()||!equipped&&!owner.hasTalent(Talent.QUICK_TOOL)){
+                    spend(TICK);return true;
+                }
+            }
             if (charge < chargeCap && !cursed && target.buff(MagicImmune.class) == null) {
                 if (activeBuff == null && owner!=null && Regeneration.regenOn(owner)) {
 

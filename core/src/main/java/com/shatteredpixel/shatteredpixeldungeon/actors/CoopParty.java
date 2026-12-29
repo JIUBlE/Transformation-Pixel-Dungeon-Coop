@@ -1268,7 +1268,7 @@ public final class CoopParty implements AutoCloseable {
     public static boolean portedTalent(Talent talent){
         if(freemanPotential(talent))return true;
         switch(talent){
-            case ROYAL_MEAL: case MORE_RING: case LIGHT_BOX:
+            case ROYAL_MEAL: case MORE_RING: case LIGHT_BOX: case QUICK_TOOL:
             case SLIME_GREENHOUSE: case LIQUID_ARMOR: case ENERGY_ABSORPTION:
             case HEARTY_MEAL: case VETERANS_INTUITION: case IRON_STOMACH: case LIQUID_WILLPOWER:
             case IRON_WILL: case RUNIC_TRANSFERENCE:
@@ -1293,7 +1293,8 @@ public final class CoopParty implements AutoCloseable {
                 ||h.paralysed>0||id<=0||id>NATIVE_TALENTS.length)return false;
         Talent talent=NATIVE_TALENTS[id-1];
         if(!portedTalent(talent)||freemanPotential(talent)&&h.heroClass!=HeroClass.FREEMAN
-                ||(talent==Talent.ROYAL_MEAL||talent==Talent.MORE_RING)&&h.heroClass!=HeroClass.PRINCESS||expectedRank<0||expectedRank>=talent.maxPoints())return false;
+                ||(talent==Talent.ROYAL_MEAL||talent==Talent.MORE_RING)&&h.heroClass!=HeroClass.PRINCESS
+                ||talent==Talent.QUICK_TOOL&&h.heroClass!=HeroClass.DM400||expectedRank<0||expectedRank>=talent.maxPoints())return false;
         for(int tier=1;tier<=Math.min(4,h.talents.size());tier++){
             Integer rank=h.talents.get(tier-1).get(talent);
             if(rank!=null)return rank==expectedRank&&h.talentPointsAvailable(tier)>0;
@@ -1318,6 +1319,11 @@ public final class CoopParty implements AutoCloseable {
                 &&CoopConsumables.canUse(this,h,kind,cell,quantity);
         if (!canTrade(h)||pendingRead(h)!=null) return false;
         if(kind.alchemyAction())return CoopAlchemy.canUse(this,h,kind,cell,quantity);
+        if(kind.ritualAction()){
+            Item item=quickSlotItem(h,cell);
+            return Dungeon.branch==0&&item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.class
+                    &&((com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger)item).coopCanTarget(h,quantity,kind==Kind.RITUAL_STAB);
+        }
         if(kind.sprayAction()){
             Item item=quickSlotItem(h,cell);
             if(Dungeon.branch!=0||item==null||item.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun.class)return false;
@@ -1451,6 +1457,10 @@ public final class CoopParty implements AutoCloseable {
     public boolean executeUtility(Hero h, Kind kind, int cell, int quantity) {
         if (!Actor.isCurrentActor(h) || !canUtility(h, kind, cell, quantity)) return false;
         if(kind.alchemyAction())return CoopAlchemy.execute(this,h,kind,cell,quantity);
+        if(kind.ritualAction()){
+            return ((com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger)quickSlotItem(h,cell))
+                    .attackForCoop(h,quantity,kind==Kind.RITUAL_STAB);
+        }
         if(kind.sprayAction()){
             com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun gun=(com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun)quickSlotItem(h,cell);
             switch(kind){

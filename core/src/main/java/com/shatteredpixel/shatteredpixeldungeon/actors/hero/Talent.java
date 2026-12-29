@@ -2233,10 +2233,10 @@ public enum Talent {
 			}
 		}
 		if (talent == QUICK_TOOL && hero.heroClass == HeroClass.DM400){
-			for (Item item : Dungeon.hero.belongings.backpack){
+			for (Item item : (CoopParty.active()==null?Dungeon.hero:hero).belongings.backpack){
 				if (item instanceof InstructionTool){
 					if (!hero.belongings.lostInventory() || item.keptThroughLostInventory()) {
-						((InstructionTool) item).activate(Dungeon.hero);
+						((InstructionTool) item).activate(CoopParty.active()==null?Dungeon.hero:hero);
 					}
 				}
 			}
@@ -4664,12 +4664,6 @@ public enum Talent {
 			Buff.affect(hero, Healing.class).setHeal((int)((0.025f+0.025f*hero.pointsInTalent(KILL_SPREE))*emeny.HT),0.25f, 0);
 			Buff.affect(hero,ArtifactRecharge.class).extend(1+1*hero.pointsInTalent(KILL_SPREE));
 		}
-		if(hero.subClass.is(HeroSubClass.PIOUS)){
-			RitualDagger ritualDagger = hero.belongings.getItem(RitualDagger.class);
-			if (ritualDagger != null){
-				ritualDagger.onKill(hero);
-			}
-		}
 		if (cause == hero && emeny.alignment == Char.Alignment.ENEMY
 				&& hero.belongings.attackingWeapon() instanceof SakuraBlossomBlade) {
 			((SakuraBlossomBlade) hero.belongings.attackingWeapon()).onDirectKill();
@@ -4680,8 +4674,14 @@ public enum Talent {
 		}
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty reasonParty=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
         Char reasonKiller=reasonParty==null?hero:reasonParty.combatStats().originFor(emeny,cause);
-        if(reasonKiller instanceof Hero && (reasonParty==null||reasonParty.contains(reasonKiller)))
-            onFriarKill((Hero)reasonKiller,emeny);
+        if(reasonKiller instanceof Hero && (reasonParty==null||reasonParty.contains(reasonKiller))){
+            Hero owner=(Hero)reasonKiller;
+            if(owner.subClass.is(HeroSubClass.PIOUS)){
+                RitualDagger dagger=owner.belongings.getItem(RitualDagger.class);
+                if(dagger!=null)dagger.onKill(owner);
+            }
+            onFriarKill(owner,emeny);
+        }
         if((emeny.properties().contains(Char.Property.UNDEAD) || emeny.properties().contains(Char.Property.DEMONIC)) && hero.hasTalent(OTHERWORLD_BANE)){
             Buff.affect( hero, MindVision.class, 1+hero.pointsInTalent(OTHERWORLD_BANE) );
             SpellSprite.show(hero, SpellSprite.VISION, 1, 0.77f, 0.9f);

@@ -163,6 +163,8 @@ final class CoopItemAccess {
         // No second persistent recharge actor of the same native unique artifact on one hero.
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box.class
                 &&owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box.class)!=null)return false;
+        if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.class
+                &&owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.class)!=null)return false;
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot.class)return true;
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon)return true;
         // Forced auto-equipping invokes the legacy selector/equipment path.

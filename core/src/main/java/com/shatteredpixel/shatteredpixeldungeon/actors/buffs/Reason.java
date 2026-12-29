@@ -67,6 +67,7 @@ public class Reason extends Buff implements ActionIndicator.Action {
 
     @Override
     public int actionIcon() {
+        Hero hero=target instanceof Hero?(Hero)target:null;
         RitualDagger dagger = hero == null ? null : hero.belongings.getItem(RitualDagger.class);
         if (dagger != null && dagger.ritualReady() && hero.subClass.is(com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.PIOUS)){
             return HeroIcon.RITUAL;
@@ -90,6 +91,7 @@ public class Reason extends Buff implements ActionIndicator.Action {
     }
     @Override
     public void doAction() {
+        Hero hero=target instanceof Hero?(Hero)target:null;
         RitualDagger dagger = hero == null ? null : hero.belongings.getItem(RitualDagger.class);
         if (dagger != null && dagger.ritualReady() && hero.subClass.is(com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.PIOUS)){
             GameScene.show(new WndOptions(

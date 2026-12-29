@@ -331,7 +331,7 @@ public final class CoopNativeClient implements AutoCloseable {
             throw new IllegalArgumentException("talent points");
         com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] nativeTalents=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.values();
         java.util.HashSet<Integer> talentIds=new java.util.HashSet<>();
-        boolean lightBox=false;
+        boolean lightBox=false,quickTool=false;
         for(JsonValue row:talents){
             for(String key:new String[]{"id","tier","rank","max","metamorphTypeMask"})
                 if(row.get(key)==null||!row.get(key).isLong()||row.getLong(key)<0||row.getLong(key)>Integer.MAX_VALUE)
@@ -340,6 +340,7 @@ public final class CoopNativeClient implements AutoCloseable {
                 if(row.get(key)==null||!row.get(key).isBoolean())throw new IllegalArgumentException("talent permission");
             int id=row.getInt("id"),tier=row.getInt("tier"),rank=row.getInt("rank"),max=row.getInt("max");
             if(id==com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.LIGHT_BOX.ordinal()+1&&rank>0)lightBox=true;
+            if(id==com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.QUICK_TOOL.ordinal()+1&&rank>0)quickTool=true;
             if(id<=0||id>nativeTalents.length||!talentIds.add(id)||tier<1||tier>4||rank>max||row.getInt("metamorphTypeMask")>127
                     ||max!=nativeTalents[id-1].maxPoints()
                     ||row.getBoolean("ported")!=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedTalent(nativeTalents[id-1])
@@ -464,6 +465,13 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||royal.asBoolean()&&!"RuneString".equals(throwType)
                     ||(royalTarget.asBoolean()||!royalDetails.asString().isEmpty())&&!"RingOfKing".equals(throwType)
                     ||royalDetails.asString().length()>1024)throw new IllegalArgumentException("royal rune permission");
+            JsonValue ritual=item.get("ritualRemaining"),ritualAttack=item.get("ritualAttackAllowed"),ritualStab=item.get("ritualStabAllowed");
+            boolean dagger="RitualDagger".equals(throwType);
+            if(ritual==null||!ritual.isLong()||ritualAttack==null||!ritualAttack.isBoolean()||ritualStab==null||!ritualStab.isBoolean()
+                    ||dagger&&(ritual.asLong()<0||ritual.asLong()>13)
+                    ||!dagger&&(ritual.asLong()!=-1||ritualAttack.asBoolean()||ritualStab.asBoolean())
+                    ||ritualStab.asBoolean()&&(!ritualAttack.asBoolean()||ritual.asLong()!=0))
+                throw new IllegalArgumentException("personal ritual dagger permission");
             JsonValue spr=item.get("sprayCharge"),cap=item.get("sprayCap"),loaded=item.get("sprayLoaded"),
                     canSpray=item.get("sprayAllowed"),canEnergy=item.get("sprayEnergyAllowed"),
                     canLoad=item.get("sprayPotionAllowed"),potionCandidate=item.get("sprayPotionCandidate");
@@ -504,6 +512,8 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||tool&&(dc.asInt()<0||dmax.asInt()<1||dmax.asInt()>10||dc.asInt()>dmax.asInt()||dcost.asInt()<1||dcost.asInt()>11)
                     ||!tool&&(dc.asInt()!=-1||dmax.asInt()!=-1||dcost.asInt()!=-1||make.asBoolean()||command.asBoolean()||upgrade.asBoolean())
                     ||make.asBoolean()&&dc.asInt()<dcost.asInt()
+                    ||(make.asBoolean()||command.asBoolean()||upgrade.asBoolean())
+                            &&(!item.getBoolean("equipped")&&!quickTool||item.getBoolean("cursed"))
                     ||scroll.asBoolean()&&!"ScrollOfUpgrade".equals(throwType))throw new IllegalArgumentException("native drone tool projection");
             JsonValue body=item.get("seedBodyAllowed"),eatSeed=item.get("seedEatAllowed"),plant=item.get("seedPlantAllowed"),material=item.get("slimeMaterialAllowed");
             if(body==null||!body.isBoolean()||eatSeed==null||!eatSeed.isBoolean()||plant==null||!plant.isBoolean()

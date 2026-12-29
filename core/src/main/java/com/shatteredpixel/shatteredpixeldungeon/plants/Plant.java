@@ -98,6 +98,10 @@ public abstract class Plant implements Bundlable {
                 && com.watabou.noosa.Game.scene() instanceof GameScene);
     }
 	public abstract void activate( Char ch );
+
+    /** A deliberate consumed body seed has an owner; a ground plant's
+     * trigger is not proof of who created the environmental hazard. */
+    protected void activateBodyForCoop(Hero owner){activate(owner);}
 	
 	public void wither() { wither(null); }
 
@@ -262,7 +266,9 @@ public abstract class Plant implements Bundlable {
             if(body||owner.pointsInTalent(Talent.SLIME_GREENHOUSE)==2){
                 // This is a living seed's actual native activation, not a
                 // planted map object or a simulated healing replacement.
-                (party==null?this:unit).couch(owner.pos,null).activate(owner);
+                Plant plant=(party==null?this:unit).couch(owner.pos,null);
+                if(party==null)plant.activate(owner);
+                else plant.activateBodyForCoop(owner);
             }
             if(owner.sprite!=null)owner.sprite.operate(owner.pos);
             if(!body){
@@ -278,9 +284,7 @@ public abstract class Plant implements Bundlable {
                     ||plantClass==Firebloom.class||plantClass==Icecap.class||plantClass==Rotberry.class;
         }
         public boolean personalBodyPlantSupported(){
-            // Area plants need owner-attributed friendly-effect preflight;
-            // do not substitute harmless effects for the original hazards.
-            return ordinaryCoopSeed()&&plantClass!=Firebloom.class&&plantClass!=Icecap.class&&plantClass!=Rotberry.class;
+            return ordinaryCoopSeed();
         }
         public boolean canPlantOnGroundForCoop(Hero owner){
             Level f=Dungeon.level;
