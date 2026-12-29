@@ -1014,7 +1014,7 @@ public final class CoopHuntressSmoke {
         static float time(Actor a){return Actor.absoluteTime()+a.cooldown();}
         static void near(float a,float b,String m){check(Math.abs(a-b)<.001f,m+" "+a+" vs "+b);}
         static void rank(CoopGeneratedRun r,Hero h,Talent t,int points){
-            for(int n=0;n<points;n++)act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,n,true);
+            for(int n=0;n<points;n++){CoopFirstShopSmoke.untilDue(r,h);check(r.party.canUpgradeCoopTalent(h,t.ordinal()+1,n),"hawk rank eligibility "+t+" rank="+n+" level="+h.lvl+" available="+h.talentPointsAvailable(4));act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,n,true);}
             check(h.pointsInTalent(t)==points,"native rank "+t);
         }
         static void spawn(CoopGeneratedRun r,Hero h){
