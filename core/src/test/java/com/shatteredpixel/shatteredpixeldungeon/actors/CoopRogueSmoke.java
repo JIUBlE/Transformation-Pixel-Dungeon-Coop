@@ -1800,6 +1800,13 @@ public final class CoopRogueSmoke {
         static void use(CoopGeneratedRun r,int seat){
             Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
             ClassArmor a=(ClassArmor)h.belongings.armor;
+            // A guaranteed hit is not a guaranteed kill: native +0 tier-one
+            // weapons may roll 1 against the Rat's native 0..1 armor. Keep
+            // both original physical weapons/traits and DR; legal +4 fixture
+            // weapons make the one-HP kill deterministic without fake damage.
+            check(h.belongings.weapon instanceof Wakizashi&&p.belongings.weapon!=null,"physical native melee weapons");
+            h.belongings.weapon.level(4);p.belongings.weapon.level(4);
+            check(h.belongings.weapon.min()>=5&&p.belongings.weapon.min()>=5,"actual weapon minimum exceeds native Rat armor");
             float speed=h.speed(),attack=h.attackDelay(),peerSpeed=p.speed(),peerAttack=p.attackDelay();
             float charge=a.charge,cost=h.armorAbility.chargeUse(h);
             Buff.affect(h,Invisibility.class,20f);Buff.affect(p,Invisibility.class,20f);
@@ -1825,15 +1832,22 @@ public final class CoopRogueSmoke {
             rat.HP=1;
             CoopConsumableSmoke.waitDue(r,h);
             float old=Actor.absoluteTime()+buff.cooldown();long dealt=r.party.combatStats().run(seat).dealt;
+            long peerDealt=r.party.combatStats().run(1-seat).dealt,calls=h.actionSpendCount();
             Buff.affect(h,LuckyCoin.LuckyStrikeTracker.class);
             act(r,h,Kind.ATTACK,rat.id(),0,true);
-            check(!rat.isAlive()&&r.party.combatStats().run(seat).dealt>dealt,"native actual melee kill");
+            check(!rat.isAlive()&&r.party.combatStats().run(seat).dealt-dealt==1
+                    &&r.party.combatStats().run(1-seat).dealt==peerDealt
+                    &&h.actionSpendCount()==calls+1,"native actual owner melee kill and exact health loss");
             near(Actor.absoluteTime()+buff.cooldown(),old+3,"actual owner's original kill extension");
             Rat other=CoopFreemanContractSmoke.target(r,p);other.HP=1;
             CoopConsumableSmoke.waitDue(r,p);old=Actor.absoluteTime()+buff.cooldown();
+            peerDealt=r.party.combatStats().run(1-seat).dealt;dealt=r.party.combatStats().run(seat).dealt;
+            calls=p.actionSpendCount();
             Buff.affect(p,LuckyCoin.LuckyStrikeTracker.class);
             act(r,p,Kind.ATTACK,other.id(),0,true);
-            check(!other.isAlive(),"actual peer kill");
+            check(!other.isAlive()&&r.party.combatStats().run(1-seat).dealt-peerDealt==1
+                    &&r.party.combatStats().run(seat).dealt==dealt
+                    &&p.actionSpendCount()==calls+1,"actual peer kill and exact health loss");
             near(Actor.absoluteTime()+buff.cooldown(),old,"peer kill does not renew owner's sword");
             for(int s=0;s<2;s++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(s),true,-1)),s);
             System.out.println("PASS Ninja native OneSword owner timing, speed, hit and kill extensions seat "+seat);
