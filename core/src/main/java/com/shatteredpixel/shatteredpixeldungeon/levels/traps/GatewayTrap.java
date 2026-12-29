@@ -71,7 +71,7 @@ public class GatewayTrap extends Trap {
 				if (ch != null){
 					if (ch instanceof Ghost) {
 						((Ghost) ch).teleportWithinQuestArea();
-					} else if (ScrollOfTeleportation.teleportChar(ch)) {
+					} else if (coop?ScrollOfTeleportation.teleportForGateway(ch,pos):ScrollOfTeleportation.teleportChar(ch)) {
 						if (ch instanceof Mob && ((Mob) ch).state == ((Mob) ch).HUNTING) {
 							((Mob) ch).state = ((Mob) ch).WANDERING;
 							Buff.prolong(ch, Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);
@@ -82,7 +82,7 @@ public class GatewayTrap extends Trap {
 				}
 				Heap heap = Dungeon.level.heaps.get(pos + i);
 				if (heap != null && heap.type == Heap.Type.HEAP){
-					int cell = Dungeon.level.randomRespawnCell( null );
+					int cell = coop?coopItemAnchor():Dungeon.level.randomRespawnCell( null );
 
 					if (coop && cell == -1) continue;
 					Item item = heap.pickUp();
@@ -138,6 +138,18 @@ public class GatewayTrap extends Trap {
 						}
 
 						if (newPos != -1){
+                            // In co-op, different landing paths can become obstructed by terrain
+                            // changes. Retry only available cells and never duplicate an occupant.
+                            if(coop){
+                                ArrayList<Integer> candidates=Char.hasProp(ch,Char.Property.LARGE)?largeCharPositions:telePositions;
+                                newPos=-1;
+                                for(int candidate:new ArrayList<>(candidates))
+                                    if(ScrollOfTeleportation.teleportToLocation(ch,candidate)){newPos=candidate;break;}
+                                if(newPos!=-1){
+                                    telePositions.remove((Integer)newPos);largeCharPositions.remove((Integer)newPos);
+                                    if(ch instanceof Mob && ((Mob)ch).state==((Mob)ch).HUNTING)((Mob)ch).state=((Mob)ch).WANDERING;
+                                }
+                            }else{
 							telePositions.remove((Integer)newPos);
 							largeCharPositions.remove((Integer)newPos);
 
@@ -146,6 +158,7 @@ public class GatewayTrap extends Trap {
 									((Mob) ch).state = ((Mob) ch).WANDERING;
 								}
 							}
+                            }
 						}
 					}
 				}
@@ -165,7 +178,17 @@ public class GatewayTrap extends Trap {
 
 	}
 
-	// Do not recursively chain permanent gateways or land in a pit.
+	// Keep item-seeded anchors on the same connected component as the gate.
+    private int coopItemAnchor(){
+        PathFinder.buildDistanceMap(pos,com.watabou.utils.BArray.or(Dungeon.level.passable,Dungeon.level.avoid,null));
+        ArrayList<Integer> candidates=new ArrayList<>();
+        for(int c=0;c<Dungeon.level.length();c++)
+            if(coopLanding(c)&&Dungeon.level.passable[c]&&PathFinder.distance[c]!=Integer.MAX_VALUE
+                    &&Actor.findChar(c)==null&&!Dungeon.level.secret[c])candidates.add(c);
+        return candidates.isEmpty()?-1:Random.element(candidates);
+    }
+
+    // Do not recursively chain permanent gateways or land in a pit.
 	private boolean coopLanding(int cell) {
 		Trap t = Dungeon.level.traps.get(cell);
 		return Dungeon.level.insideMap(cell) && !Dungeon.level.pit[cell]

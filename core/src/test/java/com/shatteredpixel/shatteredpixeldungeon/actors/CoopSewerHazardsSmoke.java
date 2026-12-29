@@ -108,6 +108,10 @@ public final class CoopSewerHazardsSmoke {
             case "summoning":check(l.mobs.stream().anyMatch(m->!before.contains(m)&&m.alignment==Char.Alignment.ENEMY&&Actor.findChar(m.pos)==m),"native delayed enemy summon registered");break;
             case "teleportation":case "gateway":
                 check(b.pos!=cell&&b.pos!=origin&&Actor.findChar(b.pos)==b&&l.insideMap(b.pos),"original teleport has actual authority destination");
+                if(kind.equals("gateway")){
+                    com.watabou.utils.PathFinder.buildDistanceMap(cell,com.watabou.utils.BArray.or(l.passable,l.avoid,null));
+                    check(com.watabou.utils.PathFinder.distance[b.pos]!=Integer.MAX_VALUE&&l.distance(cell,b.pos)>1,"permanent anchor must be reachable and outside origin blast");
+                }
                 check(r.driver.journal().snapshot(1).player(1).cell==b.pos,"recipient receives displacement");
                 break;
             default:throw new AssertionError();
