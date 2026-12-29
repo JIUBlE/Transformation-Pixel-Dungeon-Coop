@@ -43,7 +43,7 @@ public final class CoopGraphicalJourneySmoke {
         final int w,h,src;
         final int[] terrain,distance,first;
         final boolean[] occupied,unsafe,aquaticRisk;
-        final int[] hazardMask;
+        final int[] hazardMask,aquaticDistance;
         Routes(JsonValue f,int slot,Set<Long> reject,boolean ignorePartner){
             this(f,slot,reject,ignorePartner,false);
         }
@@ -57,10 +57,13 @@ public final class CoopGraphicalJourneySmoke {
         // Permit it only for an explicit escape route; all other active
         // hazard bits remain impassable to this route calculation.
         Routes(JsonValue f,int slot,Set<Long> reject,boolean ignorePartner,boolean allowTrap,boolean allowConfusion){
+            this(f,slot,reject,ignorePartner,allowTrap,allowConfusion,false);
+        }
+        Routes(JsonValue f,int slot,Set<Long> reject,boolean ignorePartner,boolean allowTrap,boolean allowConfusion,boolean escapeAquatic){
             w=f.getInt("width");h=f.getInt("height");src=hero(f,slot).getInt("cell");
             terrain=f.get("terrain").asIntArray();distance=new int[terrain.length];first=new int[terrain.length];
             Arrays.fill(distance,-1);Arrays.fill(first,-1);
-            occupied=new boolean[terrain.length];unsafe=new boolean[terrain.length];aquaticRisk=new boolean[terrain.length];hazardMask=new int[terrain.length];
+            occupied=new boolean[terrain.length];unsafe=new boolean[terrain.length];aquaticRisk=new boolean[terrain.length];hazardMask=new int[terrain.length];aquaticDistance=new int[terrain.length];Arrays.fill(aquaticDistance,Integer.MAX_VALUE);
             for(JsonValue e:f.get("entities")){
                 int at=e.getInt("cell");
                 if(at!=src&&at>=0&&at<terrain.length&&!"LOST".equals(e.getString("life",""))
@@ -71,26 +74,34 @@ public final class CoopGraphicalJourneySmoke {
                 int c=hazards.getInt(i),mask=hazards.getInt(i+1);
                 hazardMask[c]=mask;unsafe[c]=mask!=0;
             }
-            // A visible native piranha can move through its water pool and
-            // attack adjacent land. Avoid voluntary close-water routes; this
-            // is solely the test player's disclosed-map decision, not an
-            // authority movement restriction or a change to damage.
+            // A piranha has native speed 2. Model its next two *water*
+            // steps and the adjoining bank, using only visible actors and
+            // disclosed water. Avoid trading melee beside an optional pool.
             for(JsonValue e:f.get("entities"))if(e.getBoolean("hostile",false)
                     &&"Piranha".equals(e.getString("type",""))&&e.getInt("hp")>0&&visible(f,e.getInt("cell"))){
                 int at=e.getInt("cell");
-                for(int dy=-2;dy<=2;dy++)for(int dx=-2;dx<=2;dx++){
-                    int x=at%w+dx,y=at/w+dy;
-                    if(x<=0||x>=w-1||y<=0||y>=h-1)continue;
-                    int c=x+y*w,d=Math.max(Math.abs(dx),Math.abs(dy));
-                    if(d<=1||terrain[c]==Terrain.WATER)unsafe[c]=aquaticRisk[c]=true;
+                ArrayDeque<Integer> fish=new ArrayDeque<>();fish.add(at);
+                int[] reach=new int[terrain.length];Arrays.fill(reach,-1);reach[at]=0;
+                while(!fish.isEmpty()){
+                    int p=fish.remove(),n=reach[p];
+                    for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                        int x=p%w+dx,y=p/w+dy;
+                        if(x<=0||x>=w-1||y<=0||y>=h-1)continue;
+                        int c=x+y*w;
+                        aquaticDistance[c]=Math.min(aquaticDistance[c],n);
+                        if(n<2&&reach[c]<0&&terrain[c]==Terrain.WATER){
+                            reach[c]=n+1;fish.add(c);
+                        }
+                    }
                 }
             }
+            for(int c=0;c<terrain.length;c++)if(aquaticDistance[c]!=Integer.MAX_VALUE)unsafe[c]=aquaticRisk[c]=true;
             ArrayDeque<Integer> q=new ArrayDeque<>();q.add(src);distance[src]=0;first[src]=src;
             while(!q.isEmpty()){
                 int p=q.remove();
                 for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
                     int x=p%w+dx,y=p/w+dy,c=x+y*w;
-                    if(x<=0||x>=w-1||y<=0||y>=h-1||distance[c]>=0||occupied[c]||aquaticRisk[c]||(unsafe[c]&&!(allowConfusion&&hazardMask[c]==2097152))
+                    if(x<=0||x>=w-1||y<=0||y>=h-1||distance[c]>=0||occupied[c]||(!escapeAquatic&&aquaticRisk[c])||(hazardMask[c]!=0&&!(allowConfusion&&hazardMask[c]==2097152))
                             ||!(passable(terrain[c])||(allowTrap&&terrain[c]==Terrain.TRAP))
                             ||reject.contains(edge(p,c)))continue;
                     // No unknown cells. Ordinary route search excludes active
@@ -142,6 +153,23 @@ public final class CoopGraphicalJourneySmoke {
                 if(terrain[c]==Terrain.DOOR)s-=15;
                 if(unknown(c)>0)s+=2;
                 if(s>score){score=s;best=c;}
+            }
+            return best;
+        }
+        // This route instance may cross disclosed aquatic danger only to
+        // escape it. Prefer a safe boundary; if not known, take one step
+        // that improves the current distance from the visible fish.
+        int escapeAquatic(int mate){
+            int best=-1,score=Integer.MAX_VALUE;
+            for(int c=0;c<distance.length;c++)if(distance[c]>0&&!unsafe[c]&&!stair(terrain[c])){
+                int next=first[c],danger=aquaticRisk[next]?3-aquaticDistance[next]:0;
+                int value=distance[c]*100+danger*30+dist(c,mate,w);
+                if(value<score){score=value;best=c;}
+            }
+            if(best>=0)return first[best];
+            for(int c=0;c<distance.length;c++)if(distance[c]==1&&!stair(terrain[c])&&aquaticDistance[c]>aquaticDistance[src]){
+                int value=(aquaticRisk[c]?3-aquaticDistance[c]:0)*30+dist(c,mate,w);
+                if(value<score){score=value;best=c;}
             }
             return best;
         }
@@ -227,7 +255,31 @@ public final class CoopGraphicalJourneySmoke {
         }
         return out.toString();
     }
+    /** Small disclosed-frame route check; separate from real graphical acceptance. */
+    static void aquaticPlannerSmoke(){
+        int w=11,h=11,src=5*w+4,fish=5*w+7,mate=5*w+2;
+        int[] tiles=new int[w*h];Arrays.fill(tiles,Terrain.EMPTY);
+        for(int x=4;x<=7;x++)tiles[5*w+x]=Terrain.WATER;
+        for(int x=0;x<w;x++){tiles[x]=Terrain.WALL;tiles[(h-1)*w+x]=Terrain.WALL;}
+        for(int y=0;y<h;y++){tiles[y*w]=Terrain.WALL;tiles[y*w+w-1]=Terrain.WALL;}
+        char[] fov=new char[tiles.length];Arrays.fill(fov,'1');
+        String base="{width:"+w+",height:"+h+",terrain:"+Arrays.toString(tiles)
+                +",hazards:["+(src-1)+",2],entities:[{slot:0,cell:"+src+",life:ACTIVE},{slot:1,cell:"+mate
+                +",life:ACTIVE},{cell:"+fish+",type:Piranha,hp:30,hostile:true}],personalFov:";
+        JsonValue frame=new com.badlogic.gdx.utils.JsonReader().parse(base+(char)34+new String(fov)+(char)34+"}");
+        Routes strict=new Routes(frame,0,Collections.emptySet(),false);
+        check(strict.aquaticRisk[src]&&strict.aquaticDistance[src]==2,"native speed-two water/shore risk");
+        check(strict.distance[src+1]<0&&!strict.aquaticRisk[8*w+8],"avoid pool, not unrelated dry floor");
+        Routes escape=new Routes(frame,0,Collections.emptySet(),false,false,false,true);
+        int step=escape.escapeAquatic(mate);
+        check(step>=0&&dist(src,step,w)==1&&!escape.unsafe[step]&&step!=src-1,"escape toward bank, not known fire");
+        fov[fish]='0';
+        Routes hidden=new Routes(new com.badlogic.gdx.utils.JsonReader().parse(base+(char)34+new String(fov)+(char)34+"}"),0,Collections.emptySet(),false);
+        check(!hidden.aquaticRisk[src],"no prediction from personally hidden hostile");
+        System.out.println("PASS disclosed aquatic danger/escape route: no hidden intelligence");
+    }
     public static void main(String[] args)throws Exception{
+        if(args.length==1&&"aquatic-planner".equals(args[0])){aquaticPlannerSmoke();return;}
         if(args.length!=3&&args.length!=4)throw new IllegalArgumentException("port slot private-test-directory [destination depth]");
         final int destination=args.length==4?Integer.parseInt(args[3]):2;
         check(destination>=2&&destination<=6,"bounded natural early-floor run");
@@ -567,6 +619,13 @@ public final class CoopGraphicalJourneySmoke {
                     }
                     if(best>=0){move(s,f,best);return;}
                 }
+                if(destination>=6&&route.aquaticRisk[pos]){
+                    Routes escape=new Routes(f,slot,rejected,false,false,false,true);
+                    int next=escape.escapeAquatic(other);
+                    if(next>=0&&next!=pos&&!container(heapAt(f,next))){
+                        move(s,f,next);return;
+                    }
+                }
                 // A wholly gas-covered room has no strict route at all. A
                 // normal step through confusion (never fire/poison/etc.) is
                 // safer than trapping two real heroes forever. Authority
@@ -608,10 +667,10 @@ public final class CoopGraphicalJourneySmoke {
                     // melee range too and can avoid trading many weak hits.
                     if(destination>=6&&tryStaff(s,f,adjacent.getInt("cell")))return;
                     if(destination>=6&&me.getInt("hp")*3<me.getInt("maxHp")&&readKnown(s,f,"ScrollOfTerror"))return;
-                    if(destination>=6&&healing&&me.getInt("hp")*2<me.getInt("maxHp")){
+                    if(destination>=6&&me.getInt("hp")*2<me.getInt("maxHp")){
                         int cell=adjacent.getInt("cell"),best=-1,score=Integer.MIN_VALUE;
                         for(int c=0;c<route.terrain.length;c++)if(route.distance[c]==1&&!stair(route.terrain[c])
-                                &&!container(heapAt(f,c))&&dist(c,cell,w)>1&&dist(c,other,w)<=2){
+                                &&!container(heapAt(f,c))&&dist(c,cell,w)>1&&(dist(c,other,w)<=2||dist(c,other,w)<dist(pos,other,w))){
                             int value=dist(c,cell,w)*4-dist(c,other,w);
                             if(value>score){score=value;best=c;}
                         }
@@ -635,7 +694,7 @@ public final class CoopGraphicalJourneySmoke {
                             attempt(s,f,"zap",cell);s.beginZap(i.getInt("handle"),i.getString("zapAim","ENEMY"));tap.invoke(s,cell);return;
                         }
                     int next=route.adjacent(cell);
-                    if(next>=0&&next!=pos&&dist(pos,other,w)<=(destination>=6?2:4)){move(s,f,next);return;}
+                    if(next>=0&&next!=pos&&dist(pos,other,w)<=(destination>=6?1:4)){move(s,f,next);return;}
                     if(destination>=6&&dist(pos,other,w)>2){int regroup=route.adjacent(other);if(regroup>=0&&regroup!=pos){move(s,f,regroup);return;}}
                     // Let mobile opponents approach rather than blindly
                     // repeatedly attacking beyond native melee reach.
@@ -722,6 +781,14 @@ public final class CoopGraphicalJourneySmoke {
                         loopResets++;rejected.removeAll(loopRejected);loopRejected.clear();repeatedEdges.clear();
                     }
                     waitTurn(s,f);return;
+                }
+                if(destination>=6&&"EXPLORATION".equals(f.getString("mode"))
+                        &&"ACTIVE".equals(mate.getString("life"))&&dist(pos,other,w)>2&&!route.unsafe[pos]){
+                    int regroup=route.adjacent(other);
+                    if(regroup>=0&&regroup!=pos){move(s,f,regroup);return;}
+                    // Don't push into newly discovered rooms alone if the
+                    // companion can reach us through a safe disclosed path.
+                    if(new Routes(f,1-slot,Collections.emptySet(),false).adjacent(pos)>=0){waitTurn(s,f);return;}
                 }
                 // Longer journeys deliberately collect nearby disclosed real
                 // resources, rather than beelining through every floor.

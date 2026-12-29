@@ -349,6 +349,21 @@ public class ScrollOfTeleportation extends Scroll {
 
 	}
 
+	/** Original monster-selected destination, settled synchronously on the
+	 * headless cooperative world (no sprite callbacks or client authority). */
+	public static boolean appearMobForCoop(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob ch, int pos) {
+		com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party =
+				com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+		Level level = Dungeon.level;
+		if (party == null || ch == null || !ch.isAlive() || !level.mobs.contains(ch)
+				|| !level.insideMap(pos) || !level.passable[pos] || level.pit[pos] || Actor.findChar(pos)!=null
+				|| WarCommander.protects(ch) || blocksBlacksmithTeleport(ch)
+				|| MeditationEncounter.preventMovement(ch)) return false;
+		ch.move(pos, false);
+		party.refreshVision();
+		return ch.pos == pos;
+	}
+
 	public static void appear( Char ch, int pos ) {
 		if (WarCommander.protects(ch) || blocksBlacksmithTeleport(ch)
 				|| MeditationEncounter.preventMovement(ch)) return;

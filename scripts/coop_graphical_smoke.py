@@ -46,6 +46,8 @@ def main():
     java=str(Path(home)/"bin"/("java.exe" if os.name=="nt" else "java")) if home else shutil.which("java")
     if not java or not Path(java).is_file() or not classpath.strip():
         raise RuntimeError("Java and desktop test runtime classpath required")
+    if args.journey:
+        subprocess.run([java,"-cp",classpath,"com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalJourneySmoke","aquatic-planner"],check=True,timeout=30)
     env={k:v for k,v in os.environ.items() if not k.startswith("TPD_NATIVE_") and k!="TPD_GRAPHICAL_TEST_TOKEN"}
     tokens=[secrets.token_hex(32),secrets.token_hex(32)]
     with tempfile.TemporaryDirectory(prefix="tpd-graphics-") as temp:

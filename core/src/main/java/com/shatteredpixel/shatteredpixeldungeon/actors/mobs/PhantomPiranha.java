@@ -28,6 +28,8 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corruption;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PinCushion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -57,15 +59,17 @@ public class PhantomPiranha extends Piranha {
 		Char dmgSource = null;
 		if (src instanceof Char) dmgSource = (Char)src;
 		if (src instanceof Wand || src instanceof ClericSpell) dmgSource = Dungeon.hero;
+		if (CoopParty.active()!=null) dmgSource = Piranha.coopDamageSource(this, src);
+		Hero fisher = Piranha.fishingHero(this, src);
 
 		if (dmgSource == null || !Dungeon.level.adjacent(pos, dmgSource.pos)){
 			dmg = Math.round(dmg/2f); //halve damage taken if we are going to teleport
 		}
-		if(hero.hasTalent(Talent.FISHING_TIME)){
+		if(fisher != null && fisher.hasTalent(Talent.FISHING_TIME)){
 			dmg*=1.3;
 		}
 		super.damage(dmg, src, damageTags);
-		if (hero.pointsInTalent(Talent.FISHING_TIME)==2){
+		if (fisher != null && fisher.pointsInTalent(Talent.FISHING_TIME)==2){
 			return;
 		}
 		if (isAlive() && !(src instanceof Corruption)) {
@@ -73,19 +77,21 @@ public class PhantomPiranha extends Piranha {
 				if (!Dungeon.level.adjacent(pos, dmgSource.pos)) {
 					ArrayList<Integer> candidates = new ArrayList<>();
 					for (int i : PathFinder.NEIGHBOURS8) {
-						if (Dungeon.level.water[dmgSource.pos + i] && Actor.findChar(dmgSource.pos + i) == null) {
+						if ((CoopParty.active()==null || Dungeon.level.insideMap(dmgSource.pos+i)) && Dungeon.level.water[dmgSource.pos + i] && Actor.findChar(dmgSource.pos + i) == null) {
 							candidates.add(dmgSource.pos + i);
 						}
 					}
 					if (!candidates.isEmpty()) {
-						if (hero.pointsInTalent(Talent.FISHING_TIME)==2){
+						if (fisher != null && fisher.pointsInTalent(Talent.FISHING_TIME)==2){
 							return;
 						}
 						PinCushion pin = buff(PinCushion.class);
 						if (pin != null) {
 							pin.detach();
 						}
-						ScrollOfTeleportation.appear(this, Random.element(candidates));
+						if (CoopParty.active()!=null) {
+							if (!ScrollOfTeleportation.appearMobForCoop(this, Random.element(candidates))) { teleportAway(); return; }
+						} else ScrollOfTeleportation.appear(this, Random.element(candidates));
 						aggro(dmgSource);
 					} else {
 
@@ -130,9 +136,11 @@ public class PhantomPiranha extends Piranha {
 
 		if (!outFOVCandidates.isEmpty()){
 			if (Dungeon.level.heroFOV[pos]) GLog.i(Messages.get(this, "teleport_away"));
+			if (CoopParty.active()!=null) return ScrollOfTeleportation.appearMobForCoop(this, Random.element(outFOVCandidates));
 			ScrollOfTeleportation.appear(this, Random.element(outFOVCandidates));
 			return true;
 		} else if (!inFOVCandidates.isEmpty()){
+			if (CoopParty.active()!=null) return ScrollOfTeleportation.appearMobForCoop(this, Random.element(inFOVCandidates));
 			ScrollOfTeleportation.appear(this, Random.element(inFOVCandidates));
 			return true;
 		}

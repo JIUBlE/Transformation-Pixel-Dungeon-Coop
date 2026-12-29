@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity;
@@ -110,11 +111,12 @@ public class Piranha extends Mob {
 
 	@Override
 	public boolean surprisedBy(Char enemy, boolean attacking) {
-		if (enemy == hero && (!attacking || ((Hero)enemy).canSurpriseAttack())){
+		CoopParty party = CoopParty.active();
+		if ((party == null ? enemy == hero : party.contains(enemy)) && (!attacking || ((Hero)enemy).canSurpriseAttack())){
 			if (fieldOfView == null || fieldOfView.length != Dungeon.level.length()){
 				fieldOfView = new boolean[Dungeon.level.length()];
 				Dungeon.level.updateFieldOfView( this, fieldOfView );
-			}
+			} else if (party != null) Dungeon.level.updateFieldOfView(this, fieldOfView);
 			return state == SLEEPING || !fieldOfView[enemy.pos] || enemy.invisible > 0;
 		}
 		return super.surprisedBy(enemy, attacking);
@@ -134,11 +136,26 @@ public class Piranha extends Mob {
 
 	@Override
 	public void damage(int dmg, Object src, DamageTag... damageTags) {
-		Hero currentHero = hero;
+		Hero currentHero = fishingHero(this, src);
 		if(currentHero != null && currentHero.hasTalent(Talent.FISHING_TIME)){
 			dmg*=1.3;
 		}
 		super.damage(dmg, src, damageTags);
+	}
+
+	/** Resolve a real damage delivery, never the other player's equipped talent. */
+	static Hero fishingHero(Char fish, Object src) {
+		CoopParty party = CoopParty.active();
+		if (party == null) return Dungeon.hero;
+		Char origin = party.combatStats().originFor(fish, src);
+		return origin instanceof Hero && party.contains(origin) ? (Hero)origin : null;
+	}
+
+	/** Phantom retaliation against the actual attacker/caster, including wands.
+	 * A summon or other Char remains the physical origin of its own attack. */
+	static Char coopDamageSource(Char fish, Object src) {
+		if (src instanceof Char) return (Char)src;
+		return CoopParty.active().combatStats().originFor(fish, src);
 	}
 
 	@Override

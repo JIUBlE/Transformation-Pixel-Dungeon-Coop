@@ -1148,14 +1148,15 @@ public abstract class Mob extends Char {
 			Badges.validateRogueUnlock();
 			//TODO this is somewhat messy, it would be nicer to not have to manually handle delays here
 			// playing the strong hit sound might work best as another property of weapon?
-			if (hero.belongings.attackingWeapon() instanceof SpiritBow.SpiritArrow
-				|| hero.belongings.attackingWeapon() instanceof Dart){
+			Hero surprisingHero = CoopParty.active()!=null && enemy instanceof Hero ? (Hero)enemy : hero;
+			if (surprisingHero.belongings.attackingWeapon() instanceof SpiritBow.SpiritArrow
+				|| surprisingHero.belongings.attackingWeapon() instanceof Dart){
 				Sample.INSTANCE.playDelayed(Assets.Sounds.HIT_STRONG, 0.125f);
 			} else {
 				Sample.INSTANCE.play(Assets.Sounds.HIT_STRONG);
 			}
 			if (enemy.buff(Preparation.class) != null) {
-				Wound.hit(this);
+				if (CoopParty.active()==null || sprite!=null) Wound.hit(this);
 			} else {
 				Surprise.hit(this);
 			}
@@ -1217,6 +1218,14 @@ public abstract class Mob extends Char {
 
 	public boolean surprisedBy( Char enemy, boolean attacking ){
 		if (MeleeWeapon.isForcedSurpriseAttack(enemy, this)) return true;
+		CoopParty party = CoopParty.active();
+		if (party != null) {
+			if (!party.contains(enemy) || attacking && !enemy.canSurpriseAttack()) return false;
+			if (fieldOfView == null || fieldOfView.length != Dungeon.level.length()) fieldOfView = new boolean[Dungeon.level.length()];
+			Dungeon.level.updateFieldOfView(this, fieldOfView);
+			return enemy.invisible > 0 || state == SLEEPING || !fieldOfView[enemy.pos]
+					|| this.enemy == enemy && !enemySeen;
+		}
 		return enemy == hero
 				&& (enemy.invisible > 0 || !enemySeen || (fieldOfView != null && fieldOfView.length == Dungeon.level.length() && !fieldOfView[enemy.pos]))
 				&& (!attacking || enemy.canSurpriseAttack());

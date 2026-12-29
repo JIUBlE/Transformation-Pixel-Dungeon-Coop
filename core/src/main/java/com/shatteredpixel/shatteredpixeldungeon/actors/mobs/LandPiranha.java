@@ -13,6 +13,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Levitation;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Stamina;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -84,7 +85,8 @@ public class LandPiranha extends Mob{
 
     @Override
     public void damage(int dmg, Object src, DamageTag... damageTags) {
-        if(hero.hasTalent(Talent.FISHING_TIME)){
+        Hero fisher = Piranha.fishingHero(this, src);
+        if(fisher != null && fisher.hasTalent(Talent.FISHING_TIME)){
             dmg*=1.3;
         }
         super.damage(dmg, src, damageTags);

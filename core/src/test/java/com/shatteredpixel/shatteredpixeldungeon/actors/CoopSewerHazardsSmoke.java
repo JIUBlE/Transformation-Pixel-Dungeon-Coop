@@ -352,6 +352,66 @@ public final class CoopSewerHazardsSmoke {
         check(beam&&heroes[0].HP<100&&heroes[1].HP<100,"both exposed native heroes take damage");
         System.out.println("PASS simultaneous native sentry targets, independent exposure and ordered dual beam");
     }
+    /** Generated native floor, isolated damage/teleport checks (not a natural journey). */
+    private static void fishOwnership(CoopGeneratedRun r,int slot){
+        Level l=r.floor;Hero[] h=r.party.heroes();Hero fisher=h[slot],mate=h[1-slot];
+        CoopTransitionSmoke.clearThreats(r);
+        int center=-1,far=-1;
+        for(int p=0;p<l.length()&&center<0;p++){
+            if(!l.insideMap(p)||l.distance(p,mate.pos)<6)continue;
+            boolean clean=true;
+            for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                int n=p+dx+dy*l.width();
+                if(!l.insideMap(n)||!l.passable[n]||l.pit[n]||Actor.findChar(n)!=null||l.traps.get(n)!=null
+                        ||l.plants.get(n)!=null||n==l.entrance()||n==l.exit())clean=false;
+            }
+            if(clean)center=p;
+        }
+        check(center>=0,"generated clean bank");
+        for(int p=0;p<l.length()&&far<0;p++)if(l.insideMap(p)&&l.passable[p]&&!l.pit[p]
+                &&l.distance(center,p)>4&&l.distance(mate.pos,p)>3&&Actor.findChar(p)==null
+                &&l.traps.get(p)==null&&l.plants.get(p)==null&&p!=l.entrance()&&p!=l.exit())far=p;
+        check(far>=0,"generated distant fish position");
+        moveFixture(r,fisher,center);
+        Level.set(center+1,Terrain.WATER,l);Level.set(far,Terrain.WATER,l);
+        java.util.LinkedHashMap<com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent,Integer> talent=new java.util.LinkedHashMap<>();
+        talent.put(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.FISHING_TIME,2);fisher.talents.add(talent);
+        check(fisher.hasTalent(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.FISHING_TIME)
+                &&!mate.hasTalent(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.FISHING_TIME),"one actual fisher");
+        Piranha p=new Piranha();p.pos=center+1;p.HP=p.HT=100;l.mobs.add(p);Actor.addDelayed(p,0);
+        r.party.refreshVision();
+        check(p.surprisedBy(fisher,false)&&p.surprisedBy(mate,false),"sleeping piranha is vulnerable to either actual hero");
+        p.damage(10,fisher,DamageTag.PHYSICAL);check(p.HP==87,"fisher gets native fishing damage, slot "+slot+" HP "+p.HP);
+        p.damage(10,mate,DamageTag.PHYSICAL);check(p.HP==77,"other seat cannot borrow fishing talent");
+        p.damage(10,new Object(),DamageTag.PHYSICAL);check(p.HP==67,"environment cannot borrow primary talent");
+        com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile wand=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile();
+        p.damageFromHeroCast(fisher,10,wand,DamageTag.MAGICAL);check(p.HP==54,"explicit actual cast gets personal talent");
+        p.damageFromHeroCast(mate,10,wand,DamageTag.MAGICAL);check(p.HP==44,"cast by other seat does not borrow personal talent");
+        p.destroy();
+        Rat rat=new Rat();rat.pos=center+1;l.mobs.add(rat);Actor.addDelayed(rat,0);
+        check(rat.surprisedBy(fisher,false)&&rat.surprisedBy(mate,false),"sleeping ordinary mob is vulnerable to both seats");
+        rat.destroy();
+        LandPiranha land=new LandPiranha();land.pos=center+1;land.HP=land.HT=100;l.mobs.add(land);Actor.addDelayed(land,0);
+        land.damage(10,fisher,DamageTag.PHYSICAL);land.damage(10,mate,DamageTag.PHYSICAL);
+        check(land.HP==77,"land fish uses actual fisher only");land.destroy();
+        PhantomPiranha ph=new PhantomPiranha();ph.pos=far;ph.HP=ph.HT=100;l.mobs.add(ph);Actor.addDelayed(ph,0);
+        ph.damageFromHeroCast(fisher,10,wand,DamageTag.MAGICAL);
+        check(ph.pos==far&&ph.HP==93,"max fishing talent retains native two-stage damage and suppresses teleport: "+ph.HP);
+        fisher.talents.remove(talent);
+        ph.damageFromHeroCast(fisher,10,wand,DamageTag.MAGICAL);
+        check(l.adjacent(ph.pos,center)&&l.water[ph.pos]&&Actor.findChar(ph.pos)==ph&&ph.isTargeting(fisher)&&ph.HP==88,
+                "phantom teleports to actual caster, not primary, using native damage and world placement: at="+ph.pos+" center="+center+" hp="+ph.HP+" targeting="+ph.isTargeting(fisher));
+        check(r.party.combatStats().run(slot).dealt>r.party.combatStats().run(1-slot).dealt,"native outgoing stats remain attributed");
+        ph.destroy();
+        PhantomLandPiranha pl=new PhantomLandPiranha();pl.pos=far;pl.HP=pl.HT=100;l.mobs.add(pl);Actor.addDelayed(pl,0);
+        pl.damageFromHeroCast(fisher,10,wand,DamageTag.MAGICAL);
+        check(l.adjacent(pl.pos,center)&&Actor.findChar(pl.pos)==pl&&pl.isTargeting(fisher)&&pl.HP==95,
+                "land phantom teleports near actual caster without sprite");
+        check(Dungeon.hero==h[0]&&Actor.findChar(center)==fisher,"unchanged primary and two real actors");
+        r.party.refreshVision();
+        for(int i=0;i<2;i++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(i),true,r.party.inputs().lastSequence(i))),i);
+        System.out.println("PASS native piranha family personal talent, surprise, actual caster and headless teleport slot "+slot);
+    }
     public static void main(String[] args)throws Exception{
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-coop-sewer-hazard-"),"0.3.2fix1",1006);
         if(args[0].equals("sentry-read")){
@@ -378,6 +438,7 @@ public final class CoopSewerHazardsSmoke {
             }return;
         }
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+            if(args[0].equals("fish")){fishOwnership(r,Integer.parseInt(args[1]));return;}
             if(args[0].equals("sentry-both")){sentryBoth(r);return;}
             if(args[0].equals("sentry-down")){sentryDowned(r,Integer.parseInt(args[1]));return;}
             if(args[0].equals("sentry-fire")||args[0].equals("sentry-write")){

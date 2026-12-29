@@ -781,6 +781,7 @@ tasks.register('runCoopSewerHazardsSmoke') {
         def rooms=java.nio.file.Files.createTempDirectory('tpd-coop-sentry-').toFile()
         try {
             ['0','1'].each { slot ->
+                runSentry(['fish',slot])
                 runSentry(['sentry-down',slot])
                 runSentry(['sentry-fire',slot])
                 def room=new File(rooms,slot).absolutePath
