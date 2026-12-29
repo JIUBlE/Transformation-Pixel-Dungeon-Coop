@@ -48,6 +48,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.En
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Shockwave;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.DeathMark;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpectralBlades;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.mage.ElementalBlast;
@@ -236,7 +237,7 @@ public final class CoopParty implements AutoCloseable {
         return true;
     }
     public static boolean portedArmorAbility(ArmorAbility ability){
-        return ability instanceof Endure||ability instanceof Shockwave||ability instanceof HeroicLeap||ability instanceof SmokeBomb||ability instanceof ElementalBlast||ability instanceof SpectralBlades||ability instanceof Feint
+        return ability instanceof Endure||ability instanceof Shockwave||ability instanceof HeroicLeap||ability instanceof SmokeBomb||ability instanceof DeathMark||ability instanceof ElementalBlast||ability instanceof SpectralBlades||ability instanceof Feint
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify||ability instanceof HolyPrayer||ability instanceof ReasonDose||ability instanceof ConcentratedPotion
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract
@@ -624,6 +625,7 @@ public final class CoopParty implements AutoCloseable {
             com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.validateRestored(other,primary,companion);
             SmokeBomb.validateRestored(other,primary,companion);
             Feint.validateRestored(other,primary,companion,other==floor);
+            DeathMark.validateRestored(other,primary,companion);
         }
         validateEndgame();
         Bundle b=new Bundle();b.put("generation",floorGeneration);b.put("inputs",inputs.checkpoint());
@@ -688,6 +690,7 @@ public final class CoopParty implements AutoCloseable {
             com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.validateRestored(other,primary,companion);
             SmokeBomb.validateRestored(other,primary,companion);
             Feint.validateRestored(other,primary,companion,other==floor);
+            DeathMark.validateRestored(other,primary,companion);
         }
         CoopParty p=new CoopParty(floor,primary,companion);
         String[] states=b.getStringArray("life");float[] guard=b.getFloatArray("guard");int[] view=b.getIntArray("view");
@@ -1492,6 +1495,7 @@ public final class CoopParty implements AutoCloseable {
             case SUSTAINED_RETRIBUTION: case SHRUG_IT_OFF: case EVEN_THE_ODDS: case HEROIC_ENERGY:
             case BLAST_RADIUS: case ELEMENTAL_POWER: case REACTIVE_BARRIER:
             case HASTY_RETREAT: case BODY_REPLACEMENT: case SHADOW_STEP:
+            case FEAR_THE_REAPER: case DEATHLY_DURABILITY: case DOUBLE_MARK:
             case EXPANDING_WAVE: case SHOCK_FORCE: case BODY_SLAM: case IMPACT_WAVE: case DOUBLE_JUMP:
             case FEIGNED_RETREAT: case EXPOSE_WEAKNESS: case COUNTER_ABILITY:
             case RATSISTANCE: case RATLOMACY: case RATFORCEMENTS:
@@ -1529,6 +1533,8 @@ public final class CoopParty implements AutoCloseable {
                     &&(h.heroClass!=HeroClass.SLIMEGIRL||h.subClass!=HeroSubClass.WATERSLIME)
                 ||(talent==Talent.POTENT_OOZE||talent==Talent.DARK_GAS||talent==Talent.DARK_LIQUID)
                     &&(h.heroClass!=HeroClass.SLIMEGIRL||h.subClass!=HeroSubClass.DARKSLIME)
+                ||(talent==Talent.FEAR_THE_REAPER||talent==Talent.DEATHLY_DURABILITY||talent==Talent.DOUBLE_MARK)
+                    &&(h.heroClass!=HeroClass.ROGUE||!(h.armorAbility instanceof DeathMark))
                 ||(talent==Talent.HASTY_RETREAT||talent==Talent.BODY_REPLACEMENT||talent==Talent.SHADOW_STEP)
                     &&(h.heroClass!=HeroClass.ROGUE||!(h.armorAbility instanceof SmokeBomb))
                 ||talent==Talent.RING_BOND&&h.heroClass!=HeroClass.PRINCESS
@@ -1692,6 +1698,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.TARGET_ARMOR_ABILITY)return quantity==0&&canActivateArmorAbility(h)&&(h.armorAbility instanceof Shockwave&&Shockwave.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof HeroicLeap&&HeroicLeap.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof SmokeBomb&&SmokeBomb.canAimForCoop(h,cell)
+                ||h.armorAbility instanceof DeathMark&&DeathMark.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof SpectralBlades&&SpectralBlades.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof Feint&&Feint.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify
@@ -1866,6 +1873,7 @@ public final class CoopParty implements AutoCloseable {
             ClassArmor armor=(ClassArmor)h.belongings.armor;
             if(h.armorAbility instanceof HeroicLeap)return ((HeroicLeap)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof SmokeBomb)return ((SmokeBomb)h.armorAbility).useForCoop(armor,h,cell);
+            if(h.armorAbility instanceof DeathMark)return ((DeathMark)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof SpectralBlades)return ((SpectralBlades)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof Feint)return ((Feint)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract)

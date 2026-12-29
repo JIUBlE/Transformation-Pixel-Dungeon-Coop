@@ -2384,8 +2384,9 @@ public final class CoopNativeNetworkSmoke {
                     Remote owner=seat==0?a:b,peer=seat==0?b:a;
                     FreemanStarterNetworkSmoke.due(a,b,seat);
                     check(owner.f().getBoolean("crownUnlocked")&&peer.f().getBoolean("crownUnlocked")
-                            &&owner.f().get("availableArmorChoices").size==1
-                            &&owner.f().get("availableArmorChoices").getInt(0)==1,"actual D20 crown candidate only audited original choice");
+                            &&owner.f().get("availableArmorChoices").size==2
+                            &&owner.f().get("availableArmorChoices").getInt(0)==1
+                            &&owner.f().get("availableArmorChoices").getInt(1)==2,"actual D20 crown candidate only audited original choice");
                     FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.CHOOSE_ARMOR_ABILITY,1,0);
                     check(owner.f().getInt("armorAbility")==1&&owner.f().getBoolean("armorTargeting")
                             &&peer.f().getInt("armorAbility")==0&&peer.f().getFloat("armorCharge")==0,"private native class armor choice");
