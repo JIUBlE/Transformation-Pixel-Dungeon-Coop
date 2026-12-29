@@ -104,6 +104,7 @@ PUBLIC_COOP_PATHS = frozenset({
     "docs/coop/FINAL_DELIVERY_CONTRACT.md",
     "docs/coop/LOCAL_BUILD_HANDOFF.md",
     "docs/coop/MULTITURN_AND_VIEW_SYNC.md",
+    "docs/coop/JOURNEY_CI_NOTES.md",
     "docs/coop/NATIVE_PROTOCOL.md",
     "docs/coop/NATIVE_SERVER_RUNTIME.md",
     "docs/coop/ORIGINAL_ENGINE_PORT.md",
