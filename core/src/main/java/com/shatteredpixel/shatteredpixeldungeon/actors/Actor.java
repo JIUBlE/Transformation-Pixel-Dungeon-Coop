@@ -406,6 +406,19 @@ public abstract class Actor implements Bundlable {
 		now = scheduled.time;
 	}
 
+    /** The cooperative walk barrier copies an already scheduled later native
+     * deadline exactly. It is not a new action: do not route through postpone,
+     * whose native near-integer correction can round a migrated fractional
+     * deadline down, or consume any actor/buff time. */
+    static synchronized void alignCoopDeadlines(Actor first,Actor second){
+        if(first==null||second==null||current!=null)
+            throw new IllegalStateException("Not a cooperative exploration boundary");
+        float later=Math.max(first.time,second.time);
+        if(!Float.isFinite(later)||first.time<now||second.time<now)
+            throw new IllegalArgumentException("Invalid native exploration deadlines");
+        first.time=later;second.time=later;
+    }
+
 	static void rebaseCoopActor(Actor actor, float debt) {
 		if (CoopParty.active() == null || !Float.isFinite(debt) || debt < 0)
 			throw new IllegalArgumentException("Invalid cooperative actor clock");

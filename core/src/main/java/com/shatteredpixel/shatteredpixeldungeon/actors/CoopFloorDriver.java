@@ -30,7 +30,6 @@ public final class CoopFloorDriver {
     private final java.util.function.IntConsumer fallHandler;
     private boolean currentFloor() { return party == CoopParty.active() && floor == Dungeon.level && generation == party.floorGeneration(); }
     private Hero firstOfPair;
-    private float pairTime;
     private long pairEpoch;
     private Hero lastOrdinary;
     private float lastOrdinaryTime;
@@ -199,7 +198,6 @@ public final class CoopFloorDriver {
                     // the recovering hero's first normal action with that move;
                     // don't postpone it for an extra full step merely due to ID tie order.
                     firstOfPair = lastOrdinary;
-                    pairTime = lastOrdinaryTime;
                     pairEpoch = lastOrdinaryEpoch;
                 } else CoopExplorationClock.alignOnDisengage(members[0], members[1]);
             }
@@ -350,12 +348,16 @@ public final class CoopFloorDriver {
             }
             if (hero != null && ordinary && party.bothActive() && !recovering() && mode == Mode.EXPLORATION && party.inputs().mode() == mode
                     && epoch == party.inputs().epoch()) {
-                if (firstOfPair != null && firstOfPair != hero && Math.abs(pairTime - scheduledTime) < 0.0001f && pairEpoch == epoch) {
+                // The original local actor clock can have different phases
+                // after a utility, native recovery or a floor transition.
+                // Pair two actually committed ordinary actions in the same
+                // safe epoch; requiring equal start times can permanently
+                // disable exploration pacing for arbitrarily fractional gear.
+                if (firstOfPair != null && firstOfPair != hero && pairEpoch == epoch) {
                     CoopExplorationClock.alignCompletedPair(firstOfPair, hero);
                     firstOfPair = null;
                 } else {
                     firstOfPair = hero;
-                    pairTime = scheduledTime;
                     pairEpoch = epoch;
                 }
             } else if (recovering() || hero != null && !ordinary && effective!=Kind.USE_MASTERY && !(effective!=null&&effective.freemanAction()) && effective!=Kind.DRONE_GUIDE && effective!=Kind.DRONE_RECYCLE && effective!=Kind.UPGRADE_TALENT && effective!=Kind.SET_QUICK_SLOT && effective!=Kind.ACTIVATE_BERSERK && effective!=Kind.ACTIVATE_FREERUN && effective!=Kind.CHOOSE_FIGHT_STANCE && effective!=Kind.SLIME_ABSORB && effective!=Kind.DARK_HOOK && !(effective!=null&&effective.alchemyAction())

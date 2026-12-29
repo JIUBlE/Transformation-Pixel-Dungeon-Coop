@@ -6,9 +6,10 @@ import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 
 /**
  * Time equalization for a completed, authority-validated safe exploration pair.
- * The caller must commit no more than one move/wait per player before invoking
- * this method, at a safe actor boundary, and must stop on a new threat or time
- * freeze. Combat must never call this method.
+ * The caller must establish an actual ordinary action from each active player
+ * in the same safe epoch before invoking this method at an actor boundary,
+ * and must stop on a new threat or time freeze. Combat must never call this method.
+ * Existing unequal native phases may allow extra due actions before this barrier.
  */
 public final class CoopExplorationClock {
     private CoopExplorationClock() {}
@@ -35,9 +36,7 @@ public final class CoopExplorationClock {
         }
         // Only postpone the faster actor's next opportunity. Never refund debt,
         // synthesize a wait action, consume a haste/attack proc or move a buff clock.
-        float next = Math.max(firstDebt, secondDebt);
-        if (firstDebt < next) ((Actor) first).postpone(next);
-        if (secondDebt < next) ((Actor) second).postpone(next);
+        Actor.alignCoopDeadlines(first,second);
         return true;
     }
 

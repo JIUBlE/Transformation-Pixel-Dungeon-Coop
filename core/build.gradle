@@ -3096,6 +3096,12 @@ tasks.register('runCoopExplorationPhaseSmoke') {
     group = 'verification'
     dependsOn testClasses, configurations.testRuntimeClasspath
     doLast {
+        javaexec {
+            classpath = sourceSets.test.runtimeClasspath
+            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopOriginalActorSmoke'
+            workingDir = rootProject.projectDir
+            systemProperty 'file.encoding', 'UTF-8'
+        }
         ['0','1'].each { seat ->
             def room = java.nio.file.Files.createTempDirectory('tpd-exploration-phase-').toFile()
             try {

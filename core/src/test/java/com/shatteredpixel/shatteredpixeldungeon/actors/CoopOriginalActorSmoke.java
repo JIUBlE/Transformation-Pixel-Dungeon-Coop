@@ -104,6 +104,25 @@ public final class CoopOriginalActorSmoke {
                 "exploration aligns to the slower original action clock");
         require(fast.actionSpendCount() == fastActions && slow.actionSpendCount() == slowActions,
                 "alignment invents no extra wait or action");
+
+        // Native refunds can leave an already scheduled fractional deadline
+        // in the narrow near-integer window. The cooperative barrier must copy
+        // this exact deadline, not round it down via Actor.postpone.
+        fast.timeToNow();
+        slow.timeToNow();
+        fast.spendConstant(.25f);
+        slow.spendConstant(1.1255f);
+        slow.refundScheduledTime(.125f);
+        float later = slow.cooldown();
+        require(later > 1f && later < 1.001f, "fractional refund fixture");
+        fastActions = fast.actionSpendCount();
+        slowActions = slow.actionSpendCount();
+        require(CoopExplorationClock.alignCompletedPair(fast, slow), "safe fractional pair");
+        require(Float.floatToIntBits(fast.cooldown()) == Float.floatToIntBits(later)
+                        && Float.floatToIntBits(slow.cooldown()) == Float.floatToIntBits(later),
+                "safe pair must copy exact later native deadline without integer rounding");
+        require(fast.actionSpendCount() == fastActions && slow.actionSpendCount() == slowActions,
+                "exact fractional alignment invents no action");
         require(inputs.submit(0, 2, inputs.epoch(), Kind.FOLLOW, -1), "explicit exploration follow");
         require(inputs.takeForScheduledHero(fast).kind == Kind.FOLLOW, "follow belongs to consenting player");
         inputs.setConnected(1, false);
