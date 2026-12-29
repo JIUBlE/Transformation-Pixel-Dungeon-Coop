@@ -466,4 +466,127 @@ public final class CoopDuelistSmoke {
             }
         }
     }
+
+    /** Original physical secondary weapon, fixed Champion talent set and zero-time native swap. */
+    public static final class ChampionSmoke {
+        static final Talent[] TRAIN={Talent.VARIED_CHARGE,Talent.TWIN_UPGRADES,Talent.COMBINED_LETHALITY};
+        static final int[] RANKS={2,3,3};
+        static MeleeWeapon main(Hero h){return (MeleeWeapon)h.belongings.weapon;}
+        static MeleeWeapon off(Hero h){return (MeleeWeapon)h.belongings.secondWep;}
+        public static void prepare(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass champ=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.CHAMPION;
+            check(!r.party.canChooseSubclass(h,champ),"no early specialization");
+            CoopTenguSmoke.MasterySmoke.prepareUnlocked(r);
+            check(r.party.masteryUnlocked()&&Dungeon.depth==11,"real single native mask unlock");
+            for(Hero owner:r.party.heroes()){
+                CoopEquipmentSmoke.act(r,owner,Kind.CHOOSE_SUBCLASS,champ.ordinal()+1,0,true);
+                check(owner.subClass==champ&&!r.party.canChooseSubclass(owner,champ),"lawful own Champion selection");
+            }
+            check(!r.party.canUpgradeCoopTalent(peer,Talent.WEAPON_ABILITY_MASTER.ordinal()+1,0)
+                    &&!r.party.canUpgradeCoopTalent(peer,Talent.ALTERNATING_WEAPONS.ordinal()+1,0)
+                    &&!r.party.canUpgradeCoopTalent(peer,Talent.SKILLED_PARRY.ordinal()+1,0),"alternate pools not opened");
+            while(h.lvl<20)h.earnExp(h.maxExp(),null);
+            for(int j=0;j<TRAIN.length;j++)for(int n=0;n<RANKS[j];n++)
+                CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,TRAIN[j].ordinal()+1,n,true);
+            for(int j=0;j<TRAIN.length;j++)check(h.rawTalentPoints(TRAIN[j])==RANKS[j]&&peer.rawTalentPoints(TRAIN[j])==0,
+                    "fixed native rank owner only "+TRAIN[j]);
+            h.STR=30;
+            Sword sword=new Sword();sword.level(4);sword.identify();
+            check(sword.collect(h.belongings.backpack),"physical secondary weapon fixture");
+            CoopEquipmentSmoke.equip(r,h,sword,CoopEquipment.SECONDARY);
+            check(main(h) instanceof Rapier&&off(h)==sword&&h.belongings.weapon.level()<sword.level()
+                    &&main(h).buffedLvl()==sword.buffedLvl()&&peer.belongings.secondWep==null,
+                    "actual native twin upgrade applies without changing physical primary level");
+            check(charger(h).chargeCap()==MeleeWeapon.Charger.combinedCap(h.lvl,0,true)
+                    &&charger(h)!=charger(peer),"one actual owner-native Champion charger +2 cap");
+            CoopTransitionSmoke.clearThreats(r);
+            int center=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,center-1);CoopFirstShopSmoke.moveFixture(r,peer,center-w);
+            Rat target=CoopWandAreaSmoke.rat(r,center,1000,1000);
+            target.defenseSkill=0;
+            Rat victim=CoopWandAreaSmoke.rat(r,center-2,300,1000);
+            victim.defenseSkill=0;
+            r.party.refreshVision();
+            ready(r,h);
+            charger(h).charges=4;charger(h).partialCharge=0;
+            check(off(h).coopAbilityAllowed(h)&&main(h).coopAbilityAllowed(h),"actual both physical audited abilities");
+        }
+        static Bundle begin(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            MeleeWeapon primary=main(h),secondary=off(h);
+            int center=h.pos+1;
+            int mainHandle=handle(r,h,primary),offHandle=handle(r,h,secondary);
+            CoopEquipmentSmoke.act(r,h,Kind.CHAMPION_SWAP,handle(r,peer,main(peer)),offHandle,false);
+            ready(r,h);
+            float due=Actor.absoluteTime()+h.cooldown(),mateDue=Actor.absoluteTime()+peer.cooldown();
+            float amount=charger(h).charges+charger(h).partialCharge;
+            CoopEquipmentSmoke.act(r,h,Kind.CHAMPION_SWAP,mainHandle,offHandle,true);
+            check(main(h)==secondary&&off(h)==primary&&Actor.absoluteTime()+h.cooldown()==due
+                    &&Actor.absoluteTime()+peer.cooldown()==mateDue&&charger(h).charges+charger(h).partialCharge==amount,
+                    "zero-time native raw swap, same physical items and personal shared charges");
+            CoopEquipmentSmoke.act(r,h,Kind.CHAMPION_SWAP,mainHandle,offHandle,false);
+            // Switch back; cast the sword from actual secondary without changing equipped slots.
+            CoopEquipmentSmoke.act(r,h,Kind.CHAMPION_SWAP,handle(r,h,secondary),handle(r,h,primary),true);
+            ready(r,h);charger(h).charges=4;charger(h).partialCharge=0;
+            Rat target=(Rat)Actor.findChar(center);
+            int hp=target.HP;
+            float peerCharge=charger(peer).charges+charger(peer).partialCharge;
+            ability(r,h,secondary,center,true);
+            check(main(h)==primary&&off(h)==secondary&&target.HP<hp&&charger(h).charges==3
+                    &&charger(peer).charges+charger(peer).partialCharge==peerCharge,
+                    "real secondary cleave spends exactly one native shared owner charge");
+            Talent.CombinedLethalityAbilityTracker tracker=h.buff(Talent.CombinedLethalityAbilityTracker.class);
+            check(tracker!=null&&tracker.sameWeapon(secondary)&&!tracker.sameWeapon(primary)
+                    &&!tracker.sameWeapon((MeleeWeapon)secondary.duplicate())&&peer.buff(Talent.CombinedLethalityAbilityTracker.class)==null,
+                    "physical combo source is neither the primary weapon, its clone nor a teammate");
+            check(h.buff(Talent.VariedChargeTracker.class)!=null,"actual native varied ability marker");
+            Bundle b=new Bundle();b.put("center",center);b.put("source_hp",target.HP);return b;
+        }
+        static void finish(CoopGeneratedRun r,int seat,Bundle proof){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            MeleeWeapon primary=main(h),secondary=off(h);
+            check(primary instanceof Rapier&&secondary instanceof Sword&&primary.buffedLvl()==secondary.buffedLvl(),
+                    "same native physical slots and twin effective level restored");
+            Talent.CombinedLethalityAbilityTracker tracker=h.buff(Talent.CombinedLethalityAbilityTracker.class);
+            check(tracker!=null&&tracker.sameWeapon(secondary)&&!tracker.sameWeapon(primary)
+                    &&!tracker.sameWeapon((MeleeWeapon)secondary.duplicate()),"short-lived original exact physical identity survives checkpoint");
+            int center=proof.getInt("center");Rat victim=(Rat)Actor.findChar(center-2);
+            check(victim!=null&&victim.HP==300&&Actor.findChar(center).HP==proof.getInt("source_hp"),"native two actual victims restored");
+            ready(r,h);
+            check(h.buff(Talent.CombinedLethalityAbilityTracker.class)!=null&&h.buff(Talent.VariedChargeTracker.class)!=null,
+                    "one action cooldown preserves native combined tracker");
+            float charge=charger(h).charges+charger(h).partialCharge,peerCharge=charger(peer).charges+charger(peer).partialCharge;
+            long dealt=r.party.combatStats().run(seat).dealt;
+            ability(r,h,primary,victim.pos,true);
+            check(!victim.isAlive()&&r.party.combatStats().run(seat).dealt==dealt+300
+                    &&Math.abs(charger(h).charges+charger(h).partialCharge-(charge-1+2/6f))<.001f
+                    &&charger(peer).charges+charger(peer).partialCharge==peerCharge,
+                    "actual cross-weapon execution and native varied refund attributed only to owner");
+            check(h.buff(Talent.VariedChargeTracker.class)==null&&h.buff(Talent.CombinedLethalityAbilityTracker.class).sameWeapon(primary),
+                    "old variation consumed and new actual combo source selected");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1],path=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-champion-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                    Bundle root=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        finish(r,seat,root.getBundle("champion_verify"));
+                    }
+                }
+                System.out.println("PASS fresh JVM original Champion physical secondary, combo identity, actual execution and varied refund seat "+seat);return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopTenguSmoke.MasterySmoke.tenguSeed(),HeroClass.DUELIST,HeroClass.DUELIST)){
+                prepare(r,seat);
+                Bundle proof=begin(r,seat),root=r.checkpoint();root.put("champion_verify",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+                finish(r,seat,proof);
+                System.out.println("PASS actual Champion native D10 choice, fixed talents, shared recharge, swap and physical offhand execution seat "+seat);
+            }
+        }
+    }
 }

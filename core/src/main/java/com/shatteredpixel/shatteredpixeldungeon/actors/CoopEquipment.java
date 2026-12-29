@@ -41,7 +41,7 @@ final class CoopEquipment {
         return item!=null&&item.quantity()==1&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()
                 &&!Challenges.isItemBlocked(item);
     }
-    private static boolean weapon(Item item) {
+    static boolean weapon(Item item) {
         if(!(item instanceof MeleeWeapon))return false;
         try {
             Class<?> c=item.getClass();

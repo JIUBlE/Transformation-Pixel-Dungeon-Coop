@@ -1546,6 +1546,23 @@ public enum Talent {
 	}
 	public static class CombinedLethalityAbilityTracker extends FlavourBuff{
 		public MeleeWeapon weapon;
+        private String coopIdentity;
+        public void remember(MeleeWeapon source){
+            weapon=source;
+            coopIdentity=CoopParty.active()!=null?source.coopLethalityIdentity():null;
+        }
+        public boolean hasWeapon(){return weapon!=null||coopIdentity!=null;}
+        public boolean sameWeapon(MeleeWeapon candidate){
+            return weapon==candidate||candidate!=null&&candidate.matchesCoopLethalityIdentity(coopIdentity);
+        }
+        @Override public void storeInBundle(Bundle bundle){
+            super.storeInBundle(bundle);
+            if(coopIdentity!=null)bundle.put("coop_lethality_identity",coopIdentity);
+        }
+        @Override public void restoreFromBundle(Bundle bundle){
+            super.restoreFromBundle(bundle);
+            coopIdentity=bundle.contains("coop_lethality_identity")?bundle.getString("coop_lethality_identity"):null;
+        }
 	};
 	public static class CombinedEnergyAbilityTracker extends FlavourBuff{
 		public boolean monkAbilused = false;
