@@ -35,8 +35,24 @@ public final class CoopEndgameNetworkSmoke {
             await(()->a.f().getBoolean("partyWon")&&b.f().getBoolean("partyWon"),a,b);
             long rev=a.f().getLong("revision");
             check(a.client.submit(Kind.WAIT,-1,0)<0&&b.client.submit(Kind.WAIT,-1,0)<0,"terminal input disabled");
-            b.close();
+            // Authenticated duplicate must not evict a live owner.
+            try(CoopNativeClient duplicate=new CoopNativeClient("127.0.0.1",server.port(),"",1,t1)){
+                long deadline=System.nanoTime()+5_000_000_000L;boolean closed=false;
+                while(System.nanoTime()<deadline&&!closed){
+                    a.pump();b.pump();com.badlogic.gdx.utils.JsonValue packet=duplicate.poll();
+                    if(packet!=null){
+                        check(!"welcome".equals(packet.getString("type")),"live terminal seat cannot be displaced");
+                        closed="transport_error".equals(packet.getString("type"));
+                    }
+                    Thread.sleep(10);
+                }
+                check(closed&&b.client.ready(),"duplicate expires without kicking original");
+            }
+            // New authenticated hello before previous owner sends EOF.
             try(Remote again=new Remote(server.port(),1,t1)){
+                Thread.sleep(120);again.pump();
+                check(again.f()==null&&b.client.ready(),"new socket not admitted while old seat live");
+                b.close();
                 await(()->again.f()!=null&&again.f().getBoolean("partyWon"),a,again);
                 check(again.f().getLong("revision")==rev&&again.f().getInt("amuletHolder")==1,"same result after terminal reconnect");
             }

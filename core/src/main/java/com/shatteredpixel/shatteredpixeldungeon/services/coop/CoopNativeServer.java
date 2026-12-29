@@ -41,7 +41,8 @@ public final class CoopNativeServer implements AutoCloseable {
     private final byte[][] tokens=new byte[2][];
     private final Set<Peer> peers=Collections.newSetFromMap(new ConcurrentHashMap<Peer,Boolean>());
     private final ArrayBlockingQueue<Message> inbox=new ArrayBlockingQueue<>(MAX_MESSAGES);
-    private final Peer[] slots=new Peer[2]; // authority only
+    private final Peer[] slots=new Peer[2], pendingReconnect=new Peer[2]; // authority only
+    private static final long RECONNECT_GRACE_NANOS=750_000_000L;
     private final AtomicBoolean closing=new AtomicBoolean();
     private boolean started, frozen, unsafeNativeState;
     private String terminalCode;
@@ -273,6 +274,24 @@ public final class CoopNativeServer implements AutoCloseable {
         // A disconnect may be detected inside the four-event burst. Persist
         // and deliver its previously settled events first; then announce pause.
         if(changed&&!unsafeNativeState&&flushPublications(false))publish(true);
+        // Authenticated hello may race the old reader's EOF. Never evict a live owner.
+        for(int i=0;i<2;i++){
+            Peer pending=pendingReconnect[i];
+            if(pending==null)continue;
+            if(pending.closed.get()||now>=pending.reconnectDeadline){
+                pendingReconnect[i]=null;pending.close();
+            }else if(slots[i]==null){
+                pendingReconnect[i]=null;admit(pending,i);
+            }
+        }
+    }
+    private void admit(Peer p,int slot){
+        if(p.closed.get()||slots[slot]!=null)return;
+        p.slot=slot;slots[slot]=p;
+        room.party.inputs().setConnected(slot,true);
+        send(p,object("type","welcome","protocol",VERSION,"slot",slot));
+        if(!unsafeNativeState)publish(true);
+        if(frozen)send(p,object("type","status","code",terminalCode));
     }
     private void message(Message m){
         Peer p=m.peer;JsonValue v=m.packet;
@@ -281,6 +300,7 @@ public final class CoopNativeServer implements AutoCloseable {
             String type=string(v,"type",32);
             if(type.equals("ping")){send(p,object("type","pong","nonce",integer(v,"nonce",0,Long.MAX_VALUE)));return;}
             if(p.slot<0){
+                if(p.reconnectDeadline!=0){p.close();return;}
                 if(!type.equals("hello")){p.close();return;}
                 if(integer(v,"protocol",0,100)!=VERSION){p.close();return;}
                 int slot=(int)integer(v,"slot",0,1);
@@ -289,12 +309,12 @@ public final class CoopNativeServer implements AutoCloseable {
                     p.close();return;
                 }
                 prune();
-                if(slots[slot]!=null){p.close();return;}
-                p.slot=slot;slots[slot]=p;
-                room.party.inputs().setConnected(slot,true);
-                send(p,object("type","welcome","protocol",VERSION,"slot",slot));
-                if(!unsafeNativeState)publish(true);
-                if(frozen)send(p,object("type","status","code",terminalCode));
+                if(slots[slot]!=null){
+                    if(pendingReconnect[slot]!=null){p.close();return;}
+                    pendingReconnect[slot]=p;p.reconnectDeadline=System.nanoTime()+RECONNECT_GRACE_NANOS;
+                    return;
+                }
+                admit(p,slot);
                 return;
             }
             if("resync".equals(type)){
@@ -346,6 +366,7 @@ public final class CoopNativeServer implements AutoCloseable {
         final long created=System.nanoTime();
         volatile long lastReceived=created;
         volatile int slot=-1;
+        long reconnectDeadline; // authority only
         final Thread reader,writer;
         Peer(Socket s){
             socket=s;reader=new Thread(this::read,"tpd-native-reader");writer=new Thread(this::write,"tpd-native-writer");
