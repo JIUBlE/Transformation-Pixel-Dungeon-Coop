@@ -131,6 +131,27 @@ public abstract class Plant implements Bundlable {
         activateCombatForCoop(target,owner);
     }
 
+    /** Only the actual Nature's Power bow proc invokes this. A slain enemy
+     * passes null, preserving the original cell's Firebloom/Icecap effects.
+     * Direct effects on other living entities obey the same native target
+     * and friendly-fire rules as the committed shot. */
+    public final void activateFromNaturesPower(Char target,Hero owner){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||!party.contains(owner)||!Actor.isCurrentActor(owner)
+                ||owner.heroClass!=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.HUNTRESS
+                ||!(owner.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower)
+                ||owner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower.naturesPowerTracker.class)==null
+                ||!Dungeon.level.insideMap(pos)
+                ||target!=null&&(target.pos!=pos||!target.isAlive()||!CoopParty.attackTarget(owner,target)
+                    ||party.incapacitated(target)||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target)))return;
+        boolean original=false;
+        for(Class<? extends Plant> type:com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow.harmfulPlantPool())
+            if(type==getClass()){original=true;break;}
+        if(!original)return;
+        if(target!=null)party.noteFriendlyAction(owner,target);
+        activateCombatForCoop(target,owner);
+    }
+
     protected void activateCombatForCoop(Char target,Hero owner){activate(target);}
 
 	

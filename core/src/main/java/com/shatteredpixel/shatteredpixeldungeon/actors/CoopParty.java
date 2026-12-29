@@ -280,8 +280,6 @@ public final class CoopParty implements AutoCloseable {
         return armor.charge>=h.armorAbility.chargeUse(h)
                 &&(!(h.armorAbility instanceof ElementalBlast)||ElementalBlast.hasCoopStaff(h))
                 &&(!(h.armorAbility instanceof HeroicLeap)||!h.rooted)
-                &&(!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower)
-                    ||h.pointsInTalent(Talent.NATURES_WRATH)==0)
                 &&(!(h.armorAbility instanceof ReasonDose)||h.buff(Reason.class)!=null)
                 &&(!(h.armorAbility instanceof ConcentratedPotion)||ConcentratedPotion.hasCoopGun(h))
                  &&(!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy)
@@ -1477,7 +1475,7 @@ public final class CoopParty implements AutoCloseable {
             case ENDLESS_RAGE: case ENRAGED_CATALYST:
             case EVASIVE_ARMOR: case PROJECTILE_MOMENTUM: case SPEEDY_STEALTH:
             case FREERUNNER_AFTERIMAGE: case MOMENTUM_RESERVE: case WARMUP_PREPARATION:
-            case GROWING_POWER: case WILD_MOMENTUM:
+            case GROWING_POWER: case WILD_MOMENTUM: case NATURES_WRATH:
             case SUSTAINED_RETRIBUTION: case SHRUG_IT_OFF: case EVEN_THE_ODDS: case HEROIC_ENERGY:
             case BLAST_RADIUS: case ELEMENTAL_POWER: case REACTIVE_BARRIER:
             case EXPANDING_WAVE: case SHOCK_FORCE: case BODY_SLAM: case IMPACT_WAVE: case DOUBLE_JUMP:
@@ -1492,7 +1490,7 @@ public final class CoopParty implements AutoCloseable {
                 ||h.paralysed>0||id<=0||id>NATIVE_TALENTS.length)return false;
         Talent talent=NATIVE_TALENTS[id-1];
         if(!portedTalent(talent)||freemanPotential(talent)&&h.heroClass!=HeroClass.FREEMAN
-                ||(talent==Talent.GROWING_POWER||talent==Talent.WILD_MOMENTUM)
+                ||(talent==Talent.GROWING_POWER||talent==Talent.WILD_MOMENTUM||talent==Talent.NATURES_WRATH)
                     &&!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower)
                 ||(talent==Talent.ELEMENT_CURSE||talent==Talent.AFFLICTED_ILLNESS||talent==Talent.SPREAD_PAIN)
                     &&!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.TabooMagic)

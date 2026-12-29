@@ -2959,3 +2959,33 @@ tasks.register('runCoopNaturesPowerSmoke') {
         }
     }
 }
+
+/** Real original five random Nature's Wrath outcomes and post-restart poison source. */
+tasks.register('runCoopNaturesWrathSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room = java.nio.file.Files.createTempDirectory('tpd-wrath-room-').toFile()
+            try {
+                ['write','read'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke$NaturesWrathSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat, phase, room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHuntressNetworkSmoke$NaturesPowerNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat, 'wrath'
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            } finally { delete room }
+        }
+    }
+}
+tasks.named('runCoopNaturesPowerSmoke') { dependsOn tasks.named('runCoopNaturesWrathSmoke') }

@@ -343,8 +343,7 @@ public class SpiritBow extends Weapon {
                 && quantity()==1 && !sniperSpecial
                 &&(owner.buff(NaturesPower.naturesPowerTracker.class)==null
                     ||owner.heroClass==com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.HUNTRESS
-                    &&owner.armorAbility instanceof NaturesPower
-                    &&owner.pointsInTalent(Talent.NATURES_WRATH)==0)
+                    &&owner.armorAbility instanceof NaturesPower)
                 // Repeat volleys, phantom follow-ups and their special UI require separate authority adapters.
                 && owner.pointsInTalent(Talent.QIANFA_THROWING)==0 && owner.pointsInTalent(Talent.PHANTOM_SHOOTER)==0
                 && owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes.class)==null
@@ -404,14 +403,16 @@ public class SpiritBow extends Weapon {
         return true;
     }
 
-    /** The reviewed base/clock and WILD_MOMENTUM path. Nature's Wrath
-     * is still excluded at the aim boundary; keep the native rank-zero RNG draw. */
+    /** Resolve the original post-impact VFX actor synchronously on authority.
+     * Keep the same RNG draw, native plant pool, dead-target cell and extension order. */
     private void resolveNatureForCoop(Hero owner,Char defender){
         CoopParty party=CoopParty.active();
         if(party==null||owner==null||defender==null)return;
-        if(owner.pointsInTalent(Talent.NATURES_WRATH)!=0)
-            throw new IllegalStateException("Unreviewed Nature's Wrath reached a committed shot");
-        Random.Int(12);
+        if(Random.Int(12)<owner.pointsInTalent(Talent.NATURES_WRATH)){
+            Plant plant=Reflection.newInstance(harmfulPlantClass(Random.Int(HARMFUL_PLANTS.length)));
+            plant.pos=defender.pos;
+            plant.activateFromNaturesPower(defender.isAlive()?defender:null,owner);
+        }
         // A downed teammate is not a slain enemy and must not be a source
         // of renewable WILD_MOMENTUM extensions.
         if(defender instanceof Mob&&!defender.isAlive()&&defender.alignment!=Char.Alignment.ALLY){

@@ -115,8 +115,22 @@ public final class CoopHuntressNetworkSmoke {
             await(()->stable(a,b),a,b);
             return f;
         }
+        private static boolean plantReceipt(JsonValue frame,int target){
+            for(JsonValue entity:frame.get("entities")){
+                if(entity.getInt("cell")!=target||!entity.getString("type").equals("Rat"))continue;
+                for(JsonValue buff:entity.get("buffs")){
+                    String name=buff.asString();
+                    if(name.equals("Blindness")||name.equals("Cripple")||name.equals("Frost")
+                            ||name.equals("Poison")||name.equals("Vertigo"))return true;
+                }
+            }
+            int[] hazards=frame.get("hazards").asIntArray();
+            for(int i=0;i<hazards.length;i+=2)if(hazards[i]==target&&hazards[i+1]!=0)return true;
+            return false;
+        }
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]);
+            boolean wrath=args.length>1&&args[1].equals("wrath");
             String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);
             AtomicReference<Throwable> failure=new AtomicReference<>();
@@ -126,7 +140,7 @@ public final class CoopHuntressNetworkSmoke {
                 try{
                     CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-nature-wire-"),"0.3.2fix1",1006);
                     try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
-                        cell.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.NaturesPowerSmoke.fixture(r,seat,true));
+                        cell.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.NaturesPowerSmoke.fixture(r,seat,!wrath,wrath));
                         boot.countDown();server.serve(r);
                     }
                 }catch(Throwable t){failure.set(t);server.close();boot.countDown();}
@@ -159,9 +173,29 @@ public final class CoopHuntressNetworkSmoke {
                 reachTurn(a,b,seat);
                 now=player(owner.f(),seat).getFloat("nextTime");other=player(owner.f(),1-seat).getFloat("nextTime");
                 JsonValue got=commit(a,b,seat,Kind.SHOOT_BOW,ha,cell.get());
-                check(Math.abs(player(got,seat).getFloat("nextTime")-now-(1f/(1f+10f/24f)))<.001f
+                check(Math.abs(player(got,seat).getFloat("nextTime")-now-(1f/(1f+(wrath?8f:10f)/24f)))<.001f
                         &&player(got,1-seat).getFloat("nextTime")==other,"native fractional bow recovery, peer unchanged");
                 check(active(owner)&&!active(peer)&&bow(owner.f()).getInt("quantity")==1,"original bow still physical and owner buff");
+                if(wrath){
+                    boolean actual=plantReceipt(got,cell.get());
+                    for(int retry=0;retry<35&&!actual;retry++){
+                        reachTurn(a,b,seat);
+                        if(!active(owner)){
+                            check(owner.f().getBoolean("armorActionAllowed"),"native crown can recharge tracked proc");
+                            commit(a,b,seat,Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
+                            reachTurn(a,b,seat);
+                        }
+                        int target=-1;
+                        for(JsonValue mob:owner.f().get("entities"))
+                            if(mob.getString("type").equals("Rat")){target=mob.getInt("cell");break;}
+                        check(target>=0,"actual living test Rat visible until plant");
+                        got=commit(a,b,seat,Kind.SHOOT_BOW,ha,target);
+                        actual=plantReceipt(got,target);
+                    }
+                    check(actual,"real rank4 Nature's Wrath proc visible over actual TCP");
+                    check(owner.f().getInt("armorAbility")==2&&peer.f().getInt("armorAbility")==0,
+                            "peer cannot possess crown");
+                }
                 charge=owner.f().getFloat("armorCharge");
                 owner.close();await(()->peer.f().getBoolean("paused"),peer);
                 try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
@@ -170,7 +204,7 @@ public final class CoopHuntressNetworkSmoke {
                             &&Math.abs(back.f().getFloat("armorCharge")-charge)<.001f,
                             "reconnect keeps actual empowered timer and private charge");
                 }
-                System.out.println("PASS actual dual TCP Nature's Power owner, fractional bow, rejection, reconnect seat="+seat);
+                System.out.println("PASS actual dual TCP Nature's Power owner, fractional bow, rejection, reconnect seat="+seat+" wrath="+wrath);
             }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
         }
     }
