@@ -346,7 +346,7 @@ public final class CoopDuelistSmoke {
             int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width(),old=c-1;
             CoopFirstShopSmoke.moveFixture(r,h,old);CoopFirstShopSmoke.moveFixture(r,p,c+3*w+2);
             Level.set(old,Terrain.OPEN_DOOR);
-            Rat attacker=rat(r,c-2,true,h),counter=rat(r,c+1,false,null);
+            Rat attacker=rat(r,c-2,true,h),counter=rat(r,c+2,false,null);
             Rat cross=rat(r,c+3*w+1,false,null);cross.state=cross.WANDERING;
             Rat sleeper=rat(r,c-2-w,false,null);sleeper.state=sleeper.SLEEPING;
             Rat far=rat(r,c+3+2*w,true,h);
@@ -354,7 +354,7 @@ public final class CoopDuelistSmoke {
             r.party.refreshVision();
             if(rejected){
                 CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,old,0,false);
-                CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c+2,0,false);
+                CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c+3,0,false);
                 CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,attacker.pos,0,false);
                 CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,p.pos,0,false);
                 h.rooted=true;CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c,0,false);h.rooted=false;
@@ -368,7 +368,7 @@ public final class CoopDuelistSmoke {
             Buff.affect(h,Invisibility.class,20f);
             if(rejected)Buff.affect(p,Invisibility.class,20f);
             r.party.refreshVision();
-            check(counter.pos==c+1&&far.isTargeting(h)&&sleeper.state==sleeper.SLEEPING,"real sleeping and distant hunting fixtures");
+            check(counter.pos==c+2&&far.isTargeting(h)&&sleeper.state==sleeper.SLEEPING,"real sleeping and distant hunting fixtures");
             return c;
         }
         static Bundle cast(CoopGeneratedRun r,int seat,int c){
@@ -431,7 +431,7 @@ public final class CoopDuelistSmoke {
             MeleeWeapon weapon=rapier(h);MeleeWeapon.Charger own=charger(h),other=charger(p);
             own.charges=1;own.partialCharge=0;
             float peerCharge=other.charges+other.partialCharge;
-            Rat victim=(Rat)Actor.findChar(c+1);victim.defenseSkill=0;int hp=victim.HP;
+            Rat victim=(Rat)Actor.findChar(c+2);victim.defenseSkill=0;int hp=victim.HP;
             ability(r,h,weapon,victim.pos,true);
             check(victim.HP<hp&&h.buff(Talent.CounterAbilityTacker.class)==null
                     &&Math.abs(own.charges+own.partialCharge-1.125f)<.001f

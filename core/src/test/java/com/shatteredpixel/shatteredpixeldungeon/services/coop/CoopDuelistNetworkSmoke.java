@@ -260,7 +260,7 @@ public final class CoopDuelistNetworkSmoke {
                         JsonValue owner=player(back.f(),seat),partner=player(p.f(),1-seat),target=CoopMissileNetworkSmoke.enemy(back,dest-2);
                         check(buff(owner,"CounterAbilityTacker")&&buff(owner,"Haste")&&!buff(partner,"CounterAbilityTacker")&&!buff(partner,"Haste")
                                 &&buff(target,"Weakness")&&buff(target,"Vulnerable"),"real scheduled hostile hit, three owner effects");
-                        int victim=dest+1,hp=CoopMissileNetworkSmoke.enemy(back,victim).getInt("hp");
+                        int victim=dest+2,hp=CoopMissileNetworkSmoke.enemy(back,victim).getInt("hp");
                         float before=charge(back.f()),peerBefore=charge(p.f());
                         long r=back.f().getLong("revision"),s=back.client.submit(Kind.WEAPON_ABILITY,rapier(back).getInt("handle"),victim);
                         await(()->back.event(actor,"WEAPON_ABILITY",r)!=null&&p.event(actor,"WEAPON_ABILITY",r)!=null,x,y);
