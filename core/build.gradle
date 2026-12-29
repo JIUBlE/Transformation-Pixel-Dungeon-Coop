@@ -165,6 +165,22 @@ tasks.register('runCoopBeaconNetworkSmoke') {
     }
 }
 
+tasks.register('runCoopKeyNetworkSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopChainsNetworkSmoke$KeyNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
+    }
+}
+
 tasks.register('runCoopEyeNetworkSmoke') {
     group = 'verification'
     dependsOn testClasses
@@ -559,6 +575,11 @@ tasks.register('runCoopCoreSmoke') {
                 run('CoopChainsSmoke$BeaconSmoke',[slot,'write',beaconDir.absolutePath])
                 run('CoopChainsSmoke$BeaconSmoke',[slot,'read',beaconDir.absolutePath])
             } finally {delete beaconDir}
+            def keyDir=java.nio.file.Files.createTempDirectory('tpd-coop-key-').toFile()
+            try {
+                run('CoopChainsSmoke$KeySmoke',[slot,'write',keyDir.absolutePath])
+                run('CoopChainsSmoke$KeySmoke',[slot,'read',keyDir.absolutePath])
+            } finally {delete keyDir}
             def eyeDir=java.nio.file.Files.createTempDirectory('tpd-coop-eye-').toFile()
             try {
                 run('CoopTalismanSmoke$EyeSmoke',[slot,'write',eyeDir.absolutePath])

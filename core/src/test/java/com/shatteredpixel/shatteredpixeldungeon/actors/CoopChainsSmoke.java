@@ -10,6 +10,14 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.LloydsBeacon;
 import com.watabou.utils.Bundle;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
+import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.*;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -170,6 +178,120 @@ public final class CoopChainsSmoke {
                 try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
                 System.out.println("PASS native beacon set/return, enemy/self zap, private charge and clocks, occupied and invalid casts seat="+slot);
             }
+        }
+    }
+
+    public static final class KeySmoke {
+        public static int fixture(CoopGeneratedRun r,int slot){
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            r.party.heroes()[slot].pos=c-2;r.party.heroes()[1-slot].pos=c+w;
+            Level.set(c-1,Terrain.LOCKED_DOOR);r.party.refreshVision();
+            return c;
+        }
+        private static void use(CoopGeneratedRun r,Hero h,SkeletonKey key,int target,boolean ok){
+            CoopEquipmentSmoke.act(r,h,Kind.KEY_INSERT,handle(r,h,key),target,ok);
+        }
+        private static void fill(SkeletonKey key,Hero owner){key.charge(owner,100);check(key.coopCharge()==key.coopCap(),"full native cap");}
+        private static int ironLocks(CoopGeneratedRun r){
+            int n=0;for(int t:r.floor.map)if(t==Terrain.LOCKED_DOOR)n++;return n;
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-key-"),"0.3.2fix1",1006);
+            if(args[1].equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                    SkeletonKey key=(SkeletonKey)a.belongings.artifact;
+                    check(key.coopCharge()==key.coopCap()&&key.coopCap()>=5&&a.buff(SkeletonKey.keyRecharge.class)!=null,
+                        "upgraded exact meter and passive restored");
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    int wall=a.pos+1;
+                    check(r.floor.solid[wall]&&r.floor.blobs.get(SkeletonKey.KeyWall.class).cur[wall]>0,"actual wall restored");
+                    for(int i=0;i<2000&&r.floor.solid[wall];i++){
+                        Actor due=r.driver.due();
+                        if(due instanceof Hero)CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                        CoopTransitionSmoke.advance(r);
+                    }
+                    check(!r.floor.solid[wall]&&r.floor.passable[wall]&&r.floor.blobs.get(SkeletonKey.KeyWall.class).volume==0,
+                            "native wall expires and restores shared flags");
+                    check(b.isAlive(),"teammate remains active");
+                    System.out.println("PASS fresh JVM native key cap, passive, wall persistence/expiry seat="+slot);
+                }return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                CoopTransitionSmoke.clearThreats(r);
+                Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                SkeletonKey key=new SkeletonKey();for(int i=0;i<4;i++)key.upgrade();
+                key.identify(false);check(key.collect(a.belongings.backpack),"key collection");
+                CoopEquipmentSmoke.equip(r,a,key,CoopEquipment.ARTIFACT);
+                int c=fixture(r,slot),w=r.floor.width(),src=a.pos,door=c-1;
+                int expected=ironLocks(r);
+                for(int i=0;i<expected;i++)Notes.add(new IronKey(Dungeon.depth));
+                int shared=Notes.keyCount(new IronKey(Dungeon.depth));
+                key.charge(b,100);check(key.coopCharge()==3,"foreign charge rejected");
+                fill(key,a);
+                CoopEquipmentSmoke.act(r,b,Kind.KEY_INSERT,handle(r,a,key),door,false);
+                CoopFirstShopSmoke.untilDue(r,a);float t=time(a),bt=time(b);int charge=key.coopCharge();
+                use(r,a,key,door,true);
+                check(r.floor.map[door]==Terrain.DOOR&&key.coopCharge()==charge-1&&Math.abs(time(a)-t-1)<.001f
+                    &&Math.abs(time(b)-bt)<.001f&&Notes.keyCount(new IronKey(Dungeon.depth))==shared-1,"native iron lock, excess shared key and owner clock");
+                // A teammate picking up the now redundant physical key does not duplicate it.
+                r.floor.drop(new IronKey(Dungeon.depth),b.pos);r.party.refreshVision();
+                CoopEquipmentSmoke.act(r,b,Kind.PICKUP_KEY,-1,0,true);
+                check(Notes.keyCount(new IronKey(Dungeon.depth))==shared-1,"team pickup excess after artifact unlock");
+                fill(key,a);charge=key.coopCharge();use(r,a,key,door,true);
+                check(r.floor.map[door]==Terrain.HERO_LKD_DR&&key.coopCharge()==charge-2,"relock shared actual terrain");
+                b.pos=c;r.party.refreshVision();charge=key.coopCharge();
+                CoopEquipmentSmoke.act(r,b,Kind.UNLOCK,door,Terrain.HERO_LKD_DR,true);
+                check(r.floor.map[door]==Terrain.DOOR&&key.coopCharge()==charge,"other seat forces door without consuming owner's charge");
+                // Each native chest opens exactly once. The fixture keeps both chests real.
+                b.pos=c+w;Level.set(door,Terrain.OPEN_DOOR);r.party.refreshVision();
+                Rat blocker=new Rat();blocker.pos=door;blocker.HT=blocker.HP=500;blocker.state=blocker.PASSIVE;
+                r.floor.mobs.add(blocker);Actor.addDelayed(blocker,100f);
+                Food scattered=new Food();r.floor.drop(scattered,door);r.party.refreshVision();
+                fill(key,a);charge=key.coopCharge();use(r,a,key,door,true);
+                check(blocker.pos==c&&r.floor.map[door]==Terrain.HERO_LKD_DR&&key.coopCharge()==charge-2,"native hostile door displacement");
+                int found=0;
+                for(Heap heap:r.floor.heaps.valueList())if(heap.items.contains(scattered)){
+                    check(heap.pos!=door,"actual food displaced");found++;heap.remove(scattered);break;
+                }
+                check(found==1&&r.floor.heaps.get(door)==null,"no duplicated scattered item");
+                blocker.destroyWithoutRewards();r.party.refreshVision();
+                use(r,a,key,door,true);Level.set(door,Terrain.EMPTY);
+                int gold=src-w,crystal=src+w;
+                Heap gh=r.floor.drop(new Food(),gold),ch=r.floor.drop(new Food(),crystal);
+                gh.type=Heap.Type.LOCKED_CHEST;ch.type=Heap.Type.CRYSTAL_CHEST;r.party.refreshVision();
+                fill(key,a);charge=key.coopCharge();use(r,a,key,gold,true);
+                check(gh.type==Heap.Type.HEAP&&key.coopCharge()==charge-2,"native golden chest");
+                fill(key,a);charge=key.coopCharge();use(r,a,key,crystal,true);
+                check(ch.type==Heap.Type.HEAP&&key.coopCharge()==charge-5,"native crystal chest");
+                // Crystal door and free artifact reopen.
+                Level.set(door,Terrain.CRYSTAL_DOOR);r.party.refreshVision();
+                fill(key,a);charge=key.coopCharge();use(r,a,key,door,true);
+                check(r.floor.map[door]==Terrain.EMPTY&&key.coopCharge()==charge-5,"native crystal door");
+                Level.set(door,Terrain.HERO_LKD_DR);r.party.refreshVision();charge=key.coopCharge();
+                use(r,a,key,door,true);check(r.floor.map[door]==Terrain.DOOR&&key.coopCharge()==charge,"free artifact reopen");
+                Level.set(door,Terrain.EMPTY);b.pos=door;r.party.refreshVision();
+                fill(key,a);charge=key.coopCharge();use(r,a,key,c,false);
+                check(key.coopCharge()==charge&&!r.floor.solid[door],"ally-safe wall atomic rejection");
+                b.pos=c+w;
+                Rat wallEnemy=new Rat();wallEnemy.pos=door;wallEnemy.HT=wallEnemy.HP=500;wallEnemy.state=wallEnemy.PASSIVE;
+                r.floor.mobs.add(wallEnemy);Actor.addDelayed(wallEnemy,100f);
+                r.party.refreshVision();use(r,a,key,c,true);
+                check(wallEnemy.pos==c,"actual wall hostile displacement");
+                wallEnemy.destroyWithoutRewards();r.party.refreshVision();
+                check(key.coopCharge()==charge-2&&r.floor.solid[door]&&!r.floor.passable[door],"native actual blocking wall");
+                check((hazard(r,a,door)&(1<<28))!=0&&(hazard(r,b,door)&(1<<28))!=0,"both seats see wall projection");
+                fill(key,a);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+                System.out.println("PASS native iron/gold/crystal locks, shared extra keys, free teammate breach, safe wall and private clock seat="+slot);
+            }
+        }
+        private static int hazard(CoopGeneratedRun r,Hero h,int c){
+            int[] pairs=CoopWorldJournal.visibleHazards(r.floor,h.fieldOfView);
+            for(int i=0;i<pairs.length;i+=2)if(pairs[i]==c)return pairs[i+1];
+            return 0;
         }
     }
 }

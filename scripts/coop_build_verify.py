@@ -26,7 +26,7 @@ NETWORK_TASKS = [
     "runCoopWandFireNetworkSmoke", "runCoopWandCursedNetworkSmoke",
     "runCoopWandBlastNetworkSmoke", "runCoopWandRegrowthNetworkSmoke",
     "runCoopHuntressNetworkSmoke", "runCoopRogueNetworkSmoke",
-    "runCoopMissileNetworkSmoke", "runCoopChainsNetworkSmoke", "runCoopBeaconNetworkSmoke", "runCoopTalismanNetworkSmoke", "runCoopEyeNetworkSmoke", "runCoopArmbandNetworkSmoke", "runCoopArmbandShopNetworkSmoke", "runCoopDuelistNetworkSmoke", "runCoopClericNetworkSmoke", "runCoopRogueBossNetworkSmoke", "runCoopDM300NetworkSmoke", "runCoopHuntressBossNetworkSmoke", "runCoopDwarfKingNetworkSmoke",
+    "runCoopMissileNetworkSmoke", "runCoopChainsNetworkSmoke", "runCoopBeaconNetworkSmoke", "runCoopKeyNetworkSmoke", "runCoopTalismanNetworkSmoke", "runCoopEyeNetworkSmoke", "runCoopArmbandNetworkSmoke", "runCoopArmbandShopNetworkSmoke", "runCoopDuelistNetworkSmoke", "runCoopClericNetworkSmoke", "runCoopRogueBossNetworkSmoke", "runCoopDM300NetworkSmoke", "runCoopHuntressBossNetworkSmoke", "runCoopDwarfKingNetworkSmoke",
 ]
 GAMEPLAY_TASKS = [
     "runCoopCoreSmoke", "runCoopRoomPersistenceSmoke", "runCoopResourceBudgetSmoke", "runCoopDartSearchSmoke", "runCoopContainerSmoke", "runCoopWandSmoke",

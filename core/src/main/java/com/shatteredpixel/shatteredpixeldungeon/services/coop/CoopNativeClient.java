@@ -395,6 +395,14 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue quick=item.get("quickSlot");
             if(quick==null||!quick.isLong()||quick.asLong()< -1||quick.asLong()>=6||quick.asInt()>=0&&!quickSlots.add(quick.asInt()))
                 throw new IllegalArgumentException("owner quickslot projection");
+            JsonValue kc=item.get("keyCharge"),km=item.get("keyCap"),ki=item.get("keyInsertAllowed");
+            if(kc==null||!kc.isLong()||km==null||!km.isLong()||ki==null||!ki.isBoolean()
+                    ||kc.asLong()<-1||kc.asLong()>8
+                    ||kc.asLong()==-1&&(km.asLong()!=-1||ki.asBoolean())
+                    ||kc.asLong()>=0&&(!"SkeletonKey".equals(item.getString("knownType",""))||!item.getBoolean("curseKnown")
+                        ||km.asLong()!=3+item.getInt("displayedLevel")/2||km.asLong()<3||km.asLong()>8||kc.asLong()>km.asLong())
+                    ||ki.asBoolean()&&(!item.getBoolean("equipped")||item.getBoolean("cursed")))
+                throw new IllegalArgumentException("owner skeleton key projection");
             JsonValue bc=item.get("beaconCharge"),bm=item.get("beaconCap"),bd=item.get("beaconMarkerDepth"),bl=item.get("beaconMarkerCell");
             JsonValue bs=item.get("beaconSetAllowed"),br=item.get("beaconReturnAllowed"),bz=item.get("beaconZapAllowed");
             if(bc==null||!bc.isLong()||bm==null||!bm.isLong()||bd==null||!bd.isLong()||bl==null||!bl.isLong()

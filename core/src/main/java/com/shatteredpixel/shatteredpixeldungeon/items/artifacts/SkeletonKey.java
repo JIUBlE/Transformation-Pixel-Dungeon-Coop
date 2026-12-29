@@ -27,11 +27,14 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
@@ -400,6 +403,221 @@ public class SkeletonKey extends Artifact {
 		}
 	};
 
+    public int coopCharge(){return charge;}
+    public int coopCap(){return chargeCap;}
+    public boolean coopInsertAllowed(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&Dungeon.branch==0&&Dungeon.level!=null
+                &&party.contains(owner)&&!party.incapacitated(owner)&&owner.isAlive()
+                &&party.ownerOf(this)==owner&&isEquipped(owner)&&!owner.belongings.lostInventory()
+                &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()&&isIdentified()&&!cursed
+                &&owner.paralysed==0&&!WarCommander.protects(owner)&&owner.buff(MagicImmune.class)==null;
+    }
+
+    private enum Insert { IRON, FREE, CRYSTAL, LOCK, GOLD, CRYSTAL_CHEST, WALL }
+    private Insert coopInsertPlan(Hero owner,int cell){
+        Level f=Dungeon.level;
+        if(!coopInsertAllowed(owner)||!f.insideMap(cell)||cell==owner.pos
+                ||owner.fieldOfView==null||!owner.fieldOfView[cell]
+                ||!(f.visited[cell]||f.mapped[cell]))return null;
+        if(f.getTransition(cell)!=null||f.map[cell]==Terrain.LOCKED_EXIT)return null;
+        if(f.adjacent(owner.pos,cell)){
+            int terrain=f.map[cell];
+            if(terrain==Terrain.LOCKED_DOOR)return !f.locked&&charge>=1?Insert.IRON:null;
+            if(terrain==Terrain.HERO_LKD_DR)return Insert.FREE;
+            if(terrain==Terrain.CRYSTAL_DOOR)return !f.locked&&charge>=5?Insert.CRYSTAL:null;
+            if(terrain==Terrain.DOOR||terrain==Terrain.OPEN_DOOR)
+                return charge>=2&&coopDoorAllowed(owner,cell)?Insert.LOCK:null;
+            Heap h=f.heaps.get(cell);
+            if(h!=null&&h.type==Heap.Type.LOCKED_CHEST)return !f.locked&&charge>=2?Insert.GOLD:null;
+            if(h!=null&&h.type==Heap.Type.CRYSTAL_CHEST)return !f.locked&&charge>=5?Insert.CRYSTAL_CHEST:null;
+        }
+        int[] walls=coopWallCells(owner,cell);
+        return charge>=2&&walls!=null&&coopWallPushes(owner,walls)!=null?Insert.WALL:null;
+    }
+
+    // Native 3/5-cell shape. Validate the entire footprint before changing the
+    // shared floor, including unseen cells, occupied allies and stair triggers.
+    private int[] coopWallCells(Hero owner,int target){
+        Level f=Dungeon.level;
+        int closest=owner.pos,idx=-1;
+        for(int i=0;i<PathFinder.CIRCLE8.length;i++){
+            int c=owner.pos+PathFinder.CIRCLE8[i];
+            if(f.insideMap(c)&&f.trueDistance(target,c)<f.trueDistance(target,closest)){closest=c;idx=i;}
+        }
+        if(idx<0||f.solid[closest])return null;
+        int left=PathFinder.CIRCLE8[(idx+7)%8],right=PathFinder.CIRCLE8[(idx+1)%8];
+        int[] proposed=idx%2==0?new int[]{closest,owner.pos+left,owner.pos+right,owner.pos+2*left,owner.pos+2*right}
+                :new int[]{closest,owner.pos+left,owner.pos+right};
+        int[] cells=new int[proposed.length];int count=0;
+        for(int c:proposed){
+            if(!f.insideMap(c))continue;
+            Blob wall=f.blobs.get(KeyWall.class);
+            if(f.solid[c]&&(wall==null||wall.cur==null||wall.cur[c]<=0))continue;
+            if(!owner.fieldOfView[c]||f.getTransition(c)!=null||f.pit[c]||f.secret[c]
+                    ||f.traps.get(c)!=null||f.plants.get(c)!=null||f.heaps.get(c)!=null)return null;
+            cells[count++]=c;
+        }
+        return count==0?null:Arrays.copyOf(cells,count);
+    }
+    // Preserve native hostile displacement for audited uncomplicated landings.
+    // Do not invoke unverified trap/plant/chasm or special boss movement callbacks.
+    private boolean coopPushable(Hero owner,Char ch){
+        return ch instanceof Mob&&ch.isAlive()&&ch.alignment==Char.Alignment.ENEMY
+                &&((Mob)ch).isVisibleEnemyForHero()&&ch.invisible==0&&!ch.rooted
+                &&!ch.rejectsAttackDelivery(owner)&&!Char.hasProp(ch,Char.Property.IMMOVABLE)
+                &&!Char.hasProp(ch,Char.Property.BOSS)&&!WarCommander.protects(ch);
+    }
+    private boolean coopClearLanding(Hero owner,int cell){
+        Level f=Dungeon.level;
+        if(!f.insideMap(cell)||!owner.fieldOfView[cell]||!f.passable[cell]||f.solid[cell]
+                ||f.pit[cell]||f.secret[cell]||f.getTransition(cell)!=null||f.traps.get(cell)!=null
+                ||f.plants.get(cell)!=null||f.heaps.get(cell)!=null||Actor.findChar(cell)!=null)return false;
+        int t=f.map[cell];
+        if(t!=Terrain.EMPTY&&t!=Terrain.EMPTY_DECO&&t!=Terrain.GRASS&&t!=Terrain.CUSTOM_DECO_EMPTY)return false;
+        for(Blob b:f.blobs.values())if(b.volume>0&&b.cur!=null&&b.cur[cell]>0)return false;
+        return true;
+    }
+    private int coopDoorPush(Hero owner,int cell,Char ch){
+        if(!coopPushable(owner,ch))return -1;
+        int dest=findDoorPushCell(owner.pos,cell,ch);
+        if(dest<0||!coopClearLanding(owner,dest))return -1;
+        return new Ballistica(cell,dest,Ballistica.PROJECTILE).dist>=1?dest:-1;
+    }
+    private ArrayList<Integer> coopScatterCells(Hero owner,int cell){
+        ArrayList<Integer> cells=new ArrayList<>();
+        for(int n:PathFinder.NEIGHBOURS8)if(coopClearLanding(owner,cell+n))cells.add(cell+n);
+        return cells;
+    }
+    private boolean coopDoorAllowed(Hero owner,int cell){
+        Char ch=Actor.findChar(cell);
+        if(ch!=null&&coopDoorPush(owner,cell,ch)<0)return false;
+        Heap heap=Dungeon.level.heaps.get(cell);
+        if(heap==null)return true;
+        if(heap.type!=Heap.Type.HEAP||heap.hidden||heap.haunted)return false;
+        for(Item item:heap.items)if(item==null||com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(item))return false;
+        ArrayList<Integer> landings=coopScatterCells(owner,cell);
+        if(ch!=null)landings.remove(Integer.valueOf(coopDoorPush(owner,cell,ch)));
+        return !landings.isEmpty();
+    }
+    private int[] coopWallPushes(Hero owner,int[] cells){
+        Level f=Dungeon.level;
+        int closest=cells[0],dir=closest-owner.pos;
+        int[] pushes=new int[cells.length*3];int n=0;
+        for(int c:cells){
+            Char ch=Actor.findChar(c);if(ch==null)continue;
+            int dest=c+dir;
+            if(!coopPushable(owner,ch)||!coopClearLanding(owner,dest)||!f.adjacent(c,dest)
+                    ||Char.hasProp(ch,Char.Property.LARGE)&&!f.openSpace[dest])return null;
+            for(int wall:cells)if(wall==dest)return null;
+            for(int i=2;i<n;i+=3)if(pushes[i]==dest)return null;
+            if(new Ballistica(c,dest,Ballistica.PROJECTILE).dist<1)return null;
+            pushes[n++]=ch.id();pushes[n++]=c;pushes[n++]=dest;
+        }
+        return Arrays.copyOf(pushes,n);
+    }
+    private boolean coopPush(int[] pushes){
+        // These disjoint one-cell moves have all been preflighted on the same
+        // actor boundary and cannot interleave with another player's input.
+        for(int i=0;i<pushes.length;i+=3){
+            Char ch=(Char)Actor.findById(pushes[i]);
+            int dest=pushes[i+2];
+            WandOfBlastWave.placeKnockbackImmediately(ch,new Ballistica(ch.pos,dest,Ballistica.PROJECTILE),1,this,(ok,dist)->{});
+            if(ch.pos!=dest)return false;
+        }
+        return true;
+    }
+    public boolean canInsertForCoop(Hero owner,int cell){return coopInsertPlan(owner,cell)!=null;}
+    public boolean insertForCoop(Hero owner,int cell){
+        if(owner==null||owner.sprite!=null||!Actor.isCurrentActor(owner))return false;
+        Insert action=coopInsertPlan(owner,cell);
+        if(action==null)return false;
+        int cost=0,xp=0;int[] pushes=new int[0];
+        switch(action){
+            case IRON:
+                Buff.affect(owner,KeyReplacementTracker.class).processIronLockOpened();
+                Level.set(cell,Terrain.DOOR);cost=1;xp=3;break;
+            case FREE:Level.set(cell,Terrain.DOOR);break;
+            case CRYSTAL:
+                Buff.affect(owner,KeyReplacementTracker.class).processCrystalLockOpened();
+                Level.set(cell,Terrain.EMPTY);Notes.remove(Notes.Landmark.DISTANT_WELL,Dungeon.depth-1);cost=5;xp=7;break;
+            case LOCK:
+                Char occupant=Actor.findChar(cell);
+                if(occupant!=null){
+                    pushes=new int[]{occupant.id(),cell,coopDoorPush(owner,cell,occupant)};
+                    if(pushes[2]<0||!coopPush(pushes))return false;
+                }
+                Heap heap=Dungeon.level.heaps.get(cell);
+                if(heap!=null){
+                    ArrayList<Integer> landings=coopScatterCells(owner,cell);
+                    // The pushed enemy may use the sole landing; the original
+                    // door preflight requires another landing if loot is present.
+                    if(landings.isEmpty())throw new IllegalStateException("key scatter preflight mismatch");
+                    while(!heap.isEmpty()){
+                        Item item=heap.pickUp(); // ground handles are bound to the old cell
+                        Dungeon.level.drop(item,Random.element(landings));
+                    }
+                }
+                Level.set(cell,Terrain.HERO_LKD_DR);cost=2;xp=2;break;
+            case GOLD:
+                Buff.affect(owner,KeyReplacementTracker.class).processGoldLockOpened();
+                Dungeon.level.heaps.get(cell).open(owner);cost=2;xp=4;break;
+            case CRYSTAL_CHEST:
+                Buff.affect(owner,KeyReplacementTracker.class).processCrystalLockOpened();
+                Dungeon.level.heaps.get(cell).open(owner);cost=5;xp=7;break;
+            case WALL:
+                int[] cells=coopWallCells(owner,cell);
+                if(cells==null)return false;
+                pushes=coopWallPushes(owner,cells);
+                if(pushes==null||!coopPush(pushes))return false;
+                for(int c:cells)GameScene.add(Blob.seed(c,10,KeyWall.class));
+                cost=2;xp=2;break;
+        }
+        for(int i=0;i<pushes.length;i+=3){
+            Actor actor=Actor.findById(pushes[i]);
+            if(actor instanceof Char)artifactProc(owner,(Char)actor,visiblyUpgraded(),2);
+        }
+        if(pushes.length>0)CoopParty.active().recordWandTrace(owner,new int[0],0xFF70DCD9,pushes);
+        if(cost>0){charge-=cost;gainExp(xp);Talent.onArtifactUsed(owner);}
+        updateQuickslot();GameScene.updateMap(cell);
+        CoopParty.active().refreshVision();
+        owner.spendAndNext(Actor.TICK);
+        return true;
+    }
+
+    // Notes are shared. Recount only previously tracked types before dropping
+    // redundant keys, even when the collecting player never owned the artifact.
+    public static void processCoopSharedKeyPickup(){
+        CoopParty party=CoopParty.active();
+        if(party==null)return;
+        for(Hero h:party.heroes()){
+            KeyReplacementTracker tracker=h.buff(KeyReplacementTracker.class);
+            if(tracker!=null){tracker.refreshTrackedKeysForCurrentFloor();tracker.processExcessKeys();}
+        }
+    }
+
+    private transient Bundle coopPassiveState;
+    @Override public void storeInBundle(Bundle bundle){
+        super.storeInBundle(bundle);
+        if(CoopParty.active()!=null&&passiveBuff!=null){
+            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
+        }
+    }
+    @Override public void restoreFromBundle(Bundle bundle){
+        super.restoreFromBundle(bundle);
+        chargeCap=3+level()/2;charge=Math.max(0,Math.min(chargeCap,bundle.getInt("charge")));
+        coopPassiveState=bundle.contains("coop_passive")?bundle.getBundle("coop_passive"):null;
+    }
+    @Override public void activate(Char ch){
+        if(coopPassiveState!=null){
+            passiveBuff=passiveBuff();
+            if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore key passive");
+            passiveBuff.restoreFromBundle(coopPassiveState);coopPassiveState=null;
+            return;
+        }
+        super.activate(ch);
+    }
+
 	@Override
 	protected ArtifactBuff passiveBuff() {
 		return new keyRecharge();
@@ -407,6 +625,8 @@ public class SkeletonKey extends Artifact {
 
 	@Override
 	public void charge(Hero target, float amount) {
+        CoopParty party=CoopParty.active();
+        if(party!=null&&(party.ownerOf(this)!=target||!isEquipped(target)))return;
 		if (charge < chargeCap && !cursed && target.buff(MagicImmune.class) == null){
 			partialCharge += 0.133f*amount;
 			while (partialCharge >= 1){
@@ -414,6 +634,7 @@ public class SkeletonKey extends Artifact {
 				charge++;
 			}
 			if (charge >= chargeCap){
+                if(party!=null)charge=chargeCap;
 				partialCharge = 0;
 			}
 			updateQuickslot();
@@ -441,7 +662,7 @@ public class SkeletonKey extends Artifact {
 			if (charge < chargeCap
 					&& !cursed
 					&& target.buff(MagicImmune.class) == null
-					&& Regeneration.regenOn()) {
+					&& (CoopParty.active()==null?Regeneration.regenOn():Regeneration.regenOn((Hero)target))) {
 				//120 turns to charge at full, 60 turns to charge at 0/8
 				float chargeGain = 1 / (120f - (chargeCap - charge)*7.5f);
 				chargeGain *= RingOfEnergy.continuousArtifactChargeMultiplier(target);
@@ -518,7 +739,8 @@ public class SkeletonKey extends Artifact {
 			}
 
 			if (cellEnded){
-				Dungeon.observe();
+                if(CoopParty.active()!=null)CoopParty.active().refreshVision();
+                else Dungeon.observe();
 			}
 		}
 
@@ -671,8 +893,20 @@ public class SkeletonKey extends Artifact {
 			crystalKeysForLocation()[Dungeon.depth] = -1;
 		}
 
+        public void refreshTrackedKeysForCurrentFloor(){
+            if(!tracksCurrentLocation()||Dungeon.level==null)return;
+            int d=Dungeon.depth;
+            boolean iron=ironKeysForLocation()[d]>=0,gold=goldenKeysForLocation()[d]>=0,crystal=crystalKeysForLocation()[d]>=0;
+            if(!iron&&!gold&&!crystal)return;
+            setupKeysForDepth();
+            if(!iron)ironKeysForLocation()[d]=-1;
+            if(!gold)goldenKeysForLocation()[d]=-1;
+            if(!crystal)crystalKeysForLocation()[d]=-1;
+        }
+
 		public void processIronLockOpened(){
 			if (!tracksCurrentLocation()) return;
+            if(CoopParty.active()!=null)refreshTrackedKeysForCurrentFloor();
 			int[] ironKeys = ironKeysForLocation();
 			if (ironKeys[Dungeon.depth] == -1){
 				setupKeysForDepth();
@@ -683,6 +917,7 @@ public class SkeletonKey extends Artifact {
 
 		public void processGoldLockOpened(){
 			if (!tracksCurrentLocation()) return;
+            if(CoopParty.active()!=null)refreshTrackedKeysForCurrentFloor();
 			int[] goldenKeys = goldenKeysForLocation();
 			if (goldenKeys[Dungeon.depth] == -1){
 				setupKeysForDepth();
@@ -693,6 +928,7 @@ public class SkeletonKey extends Artifact {
 
 		public void processCrystalLockOpened(){
 			if (!tracksCurrentLocation()) return;
+            if(CoopParty.active()!=null)refreshTrackedKeysForCurrentFloor();
 			int[] crystalKeys = crystalKeysForLocation();
 			if (crystalKeys[Dungeon.depth] == -1){
 				setupKeysForDepth();

@@ -1174,6 +1174,10 @@ public final class CoopParty implements AutoCloseable {
             Item item=quickSlotItem(h,cell);
             return item!=null&&item.getClass()==TalismanOfForesight.class&&((TalismanOfForesight)item).canScryForCoop(h,quantity);
         }
+        if(kind==Kind.KEY_INSERT){
+            Item item=quickSlotItem(h,cell);
+            return item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey.class&&((com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey)item).canInsertForCoop(h,quantity);
+        }
         if(kind.beaconAction()){
             Item item=quickSlotItem(h,cell);
             if(item==null||item.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.artifacts.LloydsBeacon.class)return false;
@@ -1222,6 +1226,7 @@ public final class CoopParty implements AutoCloseable {
         if (kind != Kind.UNLOCK || cell < 0 || cell >= floor.length()
                 || h.fieldOfView == null || !h.fieldOfView[cell] || !floor.adjacent(h.pos, cell)
                 || quantity<0 || quantity>0&&floor.map[cell]!=quantity) return false;
+        if(floor.map[cell]==Terrain.HERO_LKD_DR)return true;
         Key key = keyForLock(cell);
         return key != null && Notes.keyCount(key) > 0;
     }
@@ -1287,6 +1292,11 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.SCRY_TALISMAN){
             Item item=quickSlotItem(h,cell);
             if(item==null||item.getClass()!=TalismanOfForesight.class||!((TalismanOfForesight)item).scryForCoop(h,quantity))return false;
+            itemAccess.invalidate(item);return true;
+        }
+        if(kind==Kind.KEY_INSERT){
+            Item item=quickSlotItem(h,cell);
+            if(item==null||item.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey.class||!((com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey)item).insertForCoop(h,quantity))return false;
             itemAccess.invalidate(item);return true;
         }
         if(kind.beaconAction()){

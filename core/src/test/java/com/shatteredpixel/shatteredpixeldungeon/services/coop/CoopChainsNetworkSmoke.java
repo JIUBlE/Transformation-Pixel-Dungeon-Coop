@@ -7,6 +7,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.LloydsBeacon;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.concurrent.atomic.AtomicReference;
@@ -24,12 +26,20 @@ public final class CoopChainsNetworkSmoke {
         throw new AssertionError("missing hostile fixture");
     }
     private static void due(Remote a,Remote b,int slot)throws Exception{
-        await(()->stable(a,b),a,b);
+        await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
         for(int i=0;a.f().getInt("dueSlot")!=slot&&i<20;i++){
             Remote d=a.f().getInt("dueSlot")==0?a:b;
-            int id=player(d.f(),d.client.slot()).getInt("id");long rev=d.f().getLong("revision");
-            d.client.submit(Kind.WAIT,-1,0);
-            await(()->d.event(id,"WAIT",rev)!=null,a,b);await(()->stable(a,b),a,b);
+            int id=player(d.f(),d.client.slot()).getInt("id");
+            long rev=d.f().getLong("revision"),epoch=d.f().getLong("inputEpoch");
+            float next=player(d.f(),d.client.slot()).getFloat("nextTime");
+            long seq=d.client.submit(Kind.WAIT,-1,0);
+            if(seq>=0)await(()->d.event(id,"WAIT",rev)!=null||d.rejected(seq)||d.ack(seq,false)
+                    ||d.f().getLong("inputEpoch")!=epoch
+                    ||d.f().getLong("revision")>rev&&d.f().getLong("lastSequence")==seq
+                        &&player(d.f(),d.client.slot()).getFloat("nextTime")>next,a,b);
+            // A recovery completion may lead to a snapshot rather than a
+            // replayed WAIT animation. Only proceed at a current ready boundary.
+            await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
         }
         check(a.f().getInt("dueSlot")==slot,"requested owner due");
     }
@@ -167,6 +177,82 @@ public final class CoopChainsNetworkSmoke {
                 check(player(o.f(),1-slot).getInt("cell")!=mate&&beacon(o).getInt("beaconCharge")==1
                         &&player(d.f(),slot).getInt("cell")==src,"self zap moves only owner");
                 System.out.println("PASS native beacon two TCP clients, private markers/charges, real move/return, stale/foreign handles, hostile/self zap seat="+slot);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
+    public static final class KeyNetworkSmoke {
+        private static JsonValue key(Remote r){
+            for(JsonValue i:r.f().get("inventory"))if("SkeletonKey".equals(i.getString("knownType","")))return i;
+            throw new AssertionError("missing key");
+        }
+        private static int hazard(Remote r,int cell){
+            JsonValue a=r.f().get("hazards");
+            for(int i=0;i<a.size;i+=2)if(a.getInt(i)==cell)return a.getInt(i+1);
+            return 0;
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-key-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        for(Mob m:run.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+                        for(int i=0;i<2;i++){
+                            SkeletonKey k=new SkeletonKey();k.identify(false);
+                            check(k.collect(run.party.heroes()[i].belongings.backpack),"key fixture");
+                        }
+                        CoopChainsSmoke.KeySmoke.fixture(run,slot);
+                        server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"key-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;
+                due(a,b,slot);
+                check(key(d).getInt("keyCharge")==3&&!key(d).getBoolean("keyInsertAllowed"),"private unequipped charge");
+                BeaconNetworkSmoke.action(a,b,slot,Kind.EQUIP_ITEM,key(d).getInt("handle"),6);
+                BeaconNetworkSmoke.action(a,b,1-slot,Kind.EQUIP_ITEM,key(o).getInt("handle"),5);
+                int src=player(d.f(),slot).getInt("cell"),door=src+1;
+                due(a,b,slot);
+                int h=key(d).getInt("handle");
+                long foreign=d.client.submit(Kind.KEY_INSERT,key(o).getInt("handle"),door);
+                await(()->d.rejected(foreign),a,b);
+                JsonValue opened=BeaconNetworkSmoke.action(a,b,slot,Kind.KEY_INSERT,h,door);
+                check(opened.getInt("targetId")==-1&&opened.getInt("targetCell")==door,"public target cell, never private handle");
+                for(Remote r:new Remote[]{a,b})check(r.f().get("terrain").getInt(door)==Terrain.DOOR,"shared unlocked terrain");
+                check(key(d).getInt("keyCharge")==2&&key(o).getInt("keyCharge")==3,"owner-only charge");
+                due(a,b,slot);
+                long stale=d.client.submit(Kind.KEY_INSERT,h,door);
+                await(()->d.rejected(stale),a,b);
+                BeaconNetworkSmoke.action(a,b,slot,Kind.KEY_INSERT,key(d).getInt("handle"),door);
+                for(Remote r:new Remote[]{a,b})check(r.f().get("terrain").getInt(door)==Terrain.HERO_LKD_DR,"shared relock");
+                check(key(d).getInt("keyCharge")==0&&key(d).getBoolean("keyInsertAllowed"),"zero charge supports free reopen");
+                // Peer begins diagonal to door, no physical key or artifact needed.
+                BeaconNetworkSmoke.action(a,b,1-slot,Kind.UNLOCK,door,Terrain.HERO_LKD_DR);
+                for(Remote r:new Remote[]{a,b})check(r.f().get("terrain").getInt(door)==Terrain.DOOR,"peer unlocks shared door");
+                check(key(d).getInt("keyCharge")==0&&key(o).getInt("keyCharge")==3,"no charge from peer unlock");
+                // Partner creates wall eastwards, safely away from the owner's position.
+                int mate=player(o.f(),1-slot).getInt("cell");
+                int target=mate+2;
+                BeaconNetworkSmoke.action(a,b,1-slot,Kind.KEY_INSERT,key(o).getInt("handle"),target);
+                int wall=mate+1;
+                check((hazard(o,wall)&CoopNativeProtocol.KEY_WALL)!=0&&key(o).getInt("keyCharge")==1,"wall hazard on real TCP client");
+                d.close();await(()->o.f().getBoolean("paused"),o);
+                try(Remote rejoin=new Remote(server.port(),slot,slot==0?t0:t1)){
+                    await(()->stable(o,rejoin),o,rejoin);
+                    check(key(rejoin).getInt("keyCharge")==0&&rejoin.f().get("terrain").getInt(door)==Terrain.DOOR
+                            &&(hazard(o,wall)&CoopNativeProtocol.KEY_WALL)!=0,"reconnect retains actual world and owner state");
+                }
+                System.out.println("PASS native key real two TCP clients, owner-only meter, relock/reopen, wall projection and reconnect seat="+slot);
             }finally{
                 server.close();authority.join(10000);
                 if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());

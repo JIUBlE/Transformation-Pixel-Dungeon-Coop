@@ -51,6 +51,7 @@ public final class WndCoopNativeItems extends Window {
                 if(row.getFloat("missileDurability",-1)>=0&&row.getFloat("missileUseCost",-1)>0)name+=" · "+(int)Math.ceil(row.getFloat("missileDurability")/row.getFloat("missileUseCost"))+" 次";
                 if(row.getInt("abilityCharges",-1)>=0)name+=" · 技 "+row.getInt("abilityCharges")+"/"+row.getInt("abilityMaxCharges")+(row.getFloat("abilityCost")==0?" 免费":"");
                 if(row.getInt("tomeCharge",-1)>=0)name+=" · 圣典 "+row.getInt("tomeCharge")+"/"+row.getInt("tomeMaxCharge");
+                if(row.getInt("keyCharge",-1)>=0)name+=" · "+row.getInt("keyCharge")+"/"+row.getInt("keyCap");
                 if(row.getInt("beaconCharge",-1)>=0)name+=" · "+row.getInt("beaconCharge")+"/"+row.getInt("beaconCap")
                         +(row.getInt("beaconMarkerDepth",-1)>0?" · 道标"+row.getInt("beaconMarkerDepth")+"层":"");
                 if(row.getInt("eyeCharge",-1)>=0)name+=" · "+row.getInt("eyeCharge")+"%"+(row.getInt("eyeDodges",-1)>=0?" · "+row.getInt("eyeDodges")+"/"+row.getInt("eyeCapacity"):"");
@@ -199,6 +200,9 @@ public final class WndCoopNativeItems extends Window {
         }
         if(item.getBoolean("beaconReturnAllowed",false)){
             labels.add("返回道标 · 3充能");actions.add(()->submit(Kind.BEACON_RETURN,id,0));
+        }
+        if(item.getBoolean("keyInsertAllowed",false)){
+            labels.add("插入 / 生成障壁");actions.add(()->{scene.beginKey(id);hide();});
         }
         if(item.getBoolean("beaconZapAllowed",false)){
             labels.add("传送 · 1充能");actions.add(()->{scene.beginBeacon(id);hide();});

@@ -108,7 +108,9 @@ public abstract class Key extends Item {
 		Sample.INSTANCE.play( Assets.Sounds.ITEM );
 		hero.spendAndNext(pickupDelay(hero));
 		GameScene.updateKeyDisplay();
-		if (hero.buff(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey.KeyReplacementTracker.class) != null){
+		if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null){
+            SkeletonKey.processCoopSharedKeyPickup();
+        } else if (hero.buff(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey.KeyReplacementTracker.class) != null){
 			hero.buff(SkeletonKey.KeyReplacementTracker.class).processExcessKeys();
 		}
 		return true;
