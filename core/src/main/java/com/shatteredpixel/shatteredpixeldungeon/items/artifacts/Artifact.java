@@ -62,7 +62,7 @@ public class Artifact extends KindofMisc {
 
     /** Only artifacts whose lifecycle, actions and scheduler state were audited for co-op. */
     public static boolean coopEquipmentSupported(Item item){
-        return item!=null&&(item.getClass()==ChaliceOfBlood.class||item.getClass()==CapeOfThorns.class);
+        return item!=null&&(item.getClass()==ChaliceOfBlood.class||item.getClass()==CapeOfThorns.class||item.getClass()==TimekeepersHourglass.class);
     }
 
 	protected Buff passiveBuff;
@@ -222,24 +222,32 @@ public class Artifact extends KindofMisc {
 	}
 
 	public static void artifactProc(Char target, int artifLevel, int chargesUsed){
-		if (Dungeon.hero.subClass.is(HeroSubClass.PRIEST) && target.buff(GuidingLight.Illuminated.class) != null) {
+        artifactProc(Dungeon.hero,target,artifLevel,chargesUsed);
+    }
+
+    public static void artifactProc(Hero owner,Char target,int artifLevel,int chargesUsed){
+        if(owner==null)return;
+		if (owner.subClass.is(HeroSubClass.PRIEST) && target.buff(GuidingLight.Illuminated.class) != null) {
 			target.buff(GuidingLight.Illuminated.class).detach();
-			target.damage(5+Dungeon.hero.lvl, GuidingLight.INSTANCE, DamageTag.MAGICAL);
+			com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+            if(party==null)target.damage(5+owner.lvl,GuidingLight.INSTANCE,DamageTag.MAGICAL);
+            else party.combatStats().withActorEffect(owner,target,GuidingLight.INSTANCE,
+                    ()->target.damage(5+owner.lvl,GuidingLight.INSTANCE,DamageTag.MAGICAL));
 		}
 
 		if (target.alignment != Char.Alignment.ALLY
-				&& Dungeon.hero.heroClass != HeroClass.CLERIC
-				&& Dungeon.hero.hasTalent(Talent.SEARING_LIGHT)
-				&& Dungeon.hero.buff(Talent.SearingLightCooldown.class) == null){
+				&& owner.heroClass != HeroClass.CLERIC
+				&& owner.hasTalent(Talent.SEARING_LIGHT)
+				&& owner.buff(Talent.SearingLightCooldown.class) == null){
 			Buff.affect(target, GuidingLight.Illuminated.class);
-			Buff.affect(Dungeon.hero, Talent.SearingLightCooldown.class, 20f);
+			Buff.affect(owner, Talent.SearingLightCooldown.class, 20f);
 		}
 
 		if (target.alignment != Char.Alignment.ALLY
-				&& Dungeon.hero.heroClass != HeroClass.CLERIC
-				&& Dungeon.hero.hasTalent(Talent.SUNRAY)){
+				&& owner.heroClass != HeroClass.CLERIC
+				&& owner.hasTalent(Talent.SUNRAY)){
 			// 15/25% chance
-			if (Random.Int(20) < 1 + 2*Dungeon.hero.pointsInTalent(Talent.SUNRAY)){
+			if (Random.Int(20) < 1 + 2*owner.pointsInTalent(Talent.SUNRAY)){
 				Buff.prolong(target, Blindness.class, 4f);
 			}
 		}

@@ -133,6 +133,8 @@ public final class CoopWorldJournal {
         public final int cloakCharge, cloakMaxCharge;
         public final int chalicePrickMin,chalicePrickMax;
         public final int capeCharge;
+        public final int hourglassCharge,hourglassMaxCharge;
+        public final boolean hourglassFreezeAllowed,hourglassStopAllowed;
         public final boolean capeReleaseAllowed;
         public final int tomeCharge,tomeMaxCharge,tomeSpellMask;
         public final String zapAim;
@@ -185,6 +187,11 @@ public final class CoopWorldJournal {
             chalicePrickMax=prick?chalice.maxPrickDmg(owner):-1;
             com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CapeOfThorns cape=item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CapeOfThorns.class?(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CapeOfThorns)item:null;
             capeCharge=cape!=null&&cape.isIdentified()&&!cape.cursed?cape.coopCharge():-1;
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass glass=item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass.class?(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass)item:null;
+            hourglassCharge=glass!=null&&glass.isIdentified()&&!glass.cursed?glass.coopCharge():-1;
+            hourglassMaxCharge=hourglassCharge>=0?glass.coopChargeCap():-1;
+            hourglassFreezeAllowed=glass!=null&&glass.coopFreezeAllowed(owner);
+            hourglassStopAllowed=glass!=null&&glass.coopStopAllowed(owner);
             capeReleaseAllowed=cape!=null&&cape.coopReleaseAllowed(owner);
             cloakAllowed=cloak!=null&&cloak.coopCloakAllowed(owner);
             cloakActive=cloak!=null&&cloak.coopCloaked();
@@ -657,7 +664,7 @@ public final class CoopWorldJournal {
         int publicId = before == null && after == null ? 0 : sourceId;
         int publicFrom = publicId == 0 ? -1 : from >= 0 ? from : before == null ? -1 : before.cell;
         int publicTo = publicId == 0 ? -1 : to >= 0 ? to : after == null ? -1 : after.cell;
-        int publicTarget = kind != Kind.UNLOCK && kind != Kind.OPEN_CHEST && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.ACTIVATE_BERSERK && kind != Kind.THROW_MISSILE && kind != Kind.THROW_POTION && kind != Kind.WEAPON_ABILITY && (kind==null||!kind.clericSpell()) && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
+        int publicTarget = kind != Kind.UNLOCK && kind != Kind.OPEN_CHEST && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.HOURGLASS_FREEZE && kind != Kind.HOURGLASS_STOP && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.ACTIVATE_BERSERK && kind != Kind.THROW_MISSILE && kind != Kind.THROW_POTION && kind != Kind.WEAPON_ABILITY && (kind==null||!kind.clericSpell()) && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
         int targetCell = kind == Kind.UNLOCK || kind == Kind.OPEN_CHEST ? target
                 : (kind == Kind.TARGET_ARMOR_ABILITY || kind == Kind.ZAP_WAND || kind == Kind.SHOOT_BOW || kind == Kind.THROW_MISSILE || kind == Kind.THROW_POTION || kind == Kind.WEAPON_ABILITY || (kind!=null&&kind.clericSpell())) && target>=0 && target<floor.length() && floor.heroFOV[target] ? target
                 : kind == Kind.PICKUP_ITEM || kind == Kind.DROP_ITEM ? publicTo : -1;

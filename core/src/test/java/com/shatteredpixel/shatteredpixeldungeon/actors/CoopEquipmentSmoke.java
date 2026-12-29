@@ -7,6 +7,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CapeOfThorns;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.BronzeWatch;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -593,10 +595,106 @@ public final class CoopEquipmentSmoke {
             System.out.println("PASS actual Cape equip, owner defense/experience charge, separate effects, one native turn, invisibility and reflected output seat="+who);
         }
     }
+    private static void hourglassMode(int who,String[] args)throws Exception{
+        if(args[1].equals("hourglass-read")){
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                for(int slot=0;slot<2;slot++)r.party.inputs().setConnected(slot,true);
+                CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+                TimekeepersHourglass glass=(TimekeepersHourglass)a.belongings.artifact;
+                TimekeepersHourglass other=(TimekeepersHourglass)b.belongings.misc;
+                TimekeepersHourglass.timeFreeze freeze=a.buff(TimekeepersHourglass.timeFreeze.class);
+                com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap trap=r.floor.traps.get(a.pos);
+                check(glass!=null&&glass.level()==2&&glass.coopChargeCap()==7&&glass.coopCharge()==6
+                        &&a.buff(TimekeepersHourglass.hourglassRecharge.class)!=null&&freeze!=null&&Math.abs(freeze.remainingTurns()-20)<.001f
+                        &&other!=null&&other.coopCharge()==5&&b.buff(TimekeepersHourglass.timeFreeze.class)==null
+                        &&trap!=null&&trap.active,"exact original active freeze, charge, cap, scheduled passive and delayed trap restored: level="+glass.level()+" cap="+glass.coopChargeCap()+" charge="+glass.coopCharge()+" freeze="+(freeze==null?"none":freeze.remainingTurns())+" talent="+a.pointsInTalent(Talent.TIME_SAND)+" other="+other.coopCharge()+" trap="+(trap==null?"none":trap.active));
+                CoopFirstShopSmoke.untilDue(r,a);
+                float now=Actor.absoluteTime();
+                long otherCount=b.actionSpendCount();
+                act(r,a,Kind.HOURGLASS_STOP,handle(r,a,glass),0,true);
+                check(a.buff(TimekeepersHourglass.timeFreeze.class)==null&&!trap.active
+                        &&Actor.absoluteTime()==now&&b.actionSpendCount()==otherCount,"manual stop settles delayed native trap once at same time");
+                int stageCharge=glass.coopCharge();
+                remove(r,a,glass);
+                check(a.buff(TimekeepersHourglass.hourglassRecharge.class)==null&&glass.coopCharge()==stageCharge,
+                        "native unequip removes only passive timer without refilling");
+                // Second seat actually uses its own Bronze Watch; no host talent leak.
+                CoopFirstShopSmoke.untilDue(r,b);
+                float start=Actor.absoluteTime()+b.cooldown();
+                long aCount=a.actionSpendCount();
+                act(r,b,Kind.HOURGLASS_FREEZE,handle(r,b,other),0,true);
+                TimekeepersHourglass.timeFreeze second=b.buff(TimekeepersHourglass.timeFreeze.class);
+                check(second!=null&&Math.abs(second.remainingTurns()-5)<.001f&&other.coopCharge()==4,
+                        "other seat's own Bronze Watch duration, independent of first seat talent");
+                for(int turn=0;turn<5;turn++){
+                    act(r,b,Kind.WAIT,-1,0,true);
+                    check(Actor.absoluteTime()==start&&a.actionSpendCount()==aCount,"all five frozen actions spend no world or teammate time: turn="+turn+" start="+start+" now="+Actor.absoluteTime()+" partner="+a.actionSpendCount()+" expected="+aCount);
+                }
+                check(b.buff(TimekeepersHourglass.timeFreeze.class)==null&&other.coopCharge()==0,"automatic expiration at exact native charge budget");
+                CoopFirstShopSmoke.untilDue(r,b);
+                act(r,b,Kind.HOURGLASS_FREEZE,handle(r,b,other),0,false);
+                System.out.println("PASS fresh JVM original Hourglass exact freeze/charge/pressure and manual cancel, other owner's talent/trinket automatic expiration seat="+who);
+            }return;
+        }
+        try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+            TimekeepersHourglass glass=new TimekeepersHourglass(),other=new TimekeepersHourglass();
+            glass.upgrade(2);glass.fillBattleCharge();
+            // Use a native serializable metamorph replacement rather than an extra test-only tier.
+            Talent replaced=a.talents.get(2).keySet().iterator().next();
+            a.metamorphedTalents.put(replaced,Talent.TIME_SAND);
+            a.talents.get(2).remove(replaced);a.talents.get(2).put(Talent.TIME_SAND,2);
+            BronzeWatch watch=new BronzeWatch();watch.identify(false);
+            check(watch.collect(b.belongings.backpack),"other player's actual Bronze Watch fixture");
+            check(glass.collect(a.belongings.backpack)&&other.collect(b.belongings.backpack),"two native hourglass fixtures");
+            check(ringProjection(r,a,glass).hourglassCharge==-1,"unidentified charge not disclosed");
+            act(r,b,Kind.EQUIP_ITEM,handle(r,a,glass),CoopEquipment.ARTIFACT,false);
+            act(r,a,Kind.HOURGLASS_FREEZE,handle(r,a,glass),0,false);
+            equip(r,a,glass,CoopEquipment.ARTIFACT);
+            equip(r,b,other,CoopEquipment.MISC);
+            check(glass.isIdentified()&&a.buff(TimekeepersHourglass.hourglassRecharge.class)!=null
+                    &&b.buff(TimekeepersHourglass.hourglassRecharge.class)!=null&&glass.coopChargeCap()==7,
+                    "actual overlapping native passive actors");
+            act(r,b,Kind.HOURGLASS_FREEZE,handle(r,a,glass),0,false);
+            Buff immune=Buff.affect(a,MagicImmune.class,10);
+            act(r,a,Kind.HOURGLASS_FREEZE,handle(r,a,glass),0,false);immune.detach();
+            int cell=CoopContainerSmoke.emptyAdjacent(r,a);
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(cell,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.TRAP,r.floor);
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.AlarmTrap trap=new com.shatteredpixel.shatteredpixeldungeon.levels.traps.AlarmTrap();
+            r.floor.setTrap(trap,cell).reveal();
+            CoopFirstShopSmoke.untilDue(r,a);
+            float now=Actor.absoluteTime()+a.cooldown(),mateTime=Actor.absoluteTime()+b.cooldown();
+            long mateCount=b.actionSpendCount();
+            int old=handle(r,a,glass);
+            act(r,a,Kind.HOURGLASS_FREEZE,old,0,true);
+            TimekeepersHourglass.timeFreeze freeze=a.buff(TimekeepersHourglass.timeFreeze.class);
+            check(freeze!=null&&Math.abs(freeze.remainingTurns()-21)<.001f&&glass.coopCharge()==6
+                    &&b.buff(TimekeepersHourglass.timeFreeze.class)==null&&other.coopCharge()==5,
+                    "owner TIME_SAND true native 21 actions, partner watch not applied");
+            check(Actor.absoluteTime()==now&&Math.abs(Actor.absoluteTime()+b.cooldown()-mateTime)<.001f
+                    &&a.cooldown()==0&&r.party.inputs().mode()==com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Mode.COMBAT
+                    &&r.driver.recovery(who)==null,"freeze activates instantly, disables exploration alignment");
+            check(ringProjection(r,a,glass).hourglassStopAllowed&&!ringProjection(r,a,glass).hourglassFreezeAllowed,"only exact stop option available");
+            boolean detail=false;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.Row row:com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.capture(a).rows)
+                if(row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.TIME&&Math.abs(row.turns-21)<.001f)detail=true;
+            check(detail,"private native full remaining frozen actions");
+            act(r,a,Kind.HOURGLASS_STOP,old,0,false);
+            act(r,a,Kind.CELL,cell,0,true);
+            check(a.pos==cell&&trap.active&&Math.abs(freeze.remainingTurns()-20)<.001f
+                    &&Actor.absoluteTime()==now&&b.actionSpendCount()==mateCount&&Math.abs(Actor.absoluteTime()+b.cooldown()-mateTime)<.001f,
+                    "native time-freeze step moves only owner; original trap delayed without world time");
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+            r.close();check(trap.active,"closing saved room must not activate deferred pressure");
+            System.out.println("PASS actual native Hourglass owner-specific talent and watch, instant freeze, zero world-time movement and delayed trap seat="+who);
+        }
+    }
     public static void main(String[] args)throws Exception {
         int who=Integer.parseInt(args[0]);
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-equip-"),"0.3.2fix1",1006);
-        if(args.length>1){if(args[1].startsWith("cape-"))capeMode(who,args);else if(args[1].startsWith("chalice-"))chaliceMode(who,args);else if(args[1].startsWith("wealth-"))wealthMode(who,args);else if(args[1].startsWith("rings-"))ringMode(who,args);else if(args[1].startsWith("brawl-"))brawlMode(who,args);else sealMode(who,args);return;}
+        if(args.length>1){if(args[1].startsWith("hourglass-"))hourglassMode(who,args);else if(args[1].startsWith("cape-"))capeMode(who,args);else if(args[1].startsWith("chalice-"))chaliceMode(who,args);else if(args[1].startsWith("wealth-"))wealthMode(who,args);else if(args[1].startsWith("rings-"))ringMode(who,args);else if(args[1].startsWith("brawl-"))brawlMode(who,args);else sealMode(who,args);return;}
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
             Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
             CoopTransitionSmoke.clearThreats(r);

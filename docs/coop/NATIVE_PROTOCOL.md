@@ -1,6 +1,6 @@
-# 原版 Java 联机协议 v33（本机开发验收）
+# 原版 Java 联机协议 v34（本机开发验收）
 
-当前客户端与服务端必须使用同一握手版本 v33；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
+当前客户端与服务端必须使用同一握手版本 v34；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
 
 **不是正式发布或 VPS 部署说明。** v1 Python 试炼保持独立。v2 已从原版真实随机关卡及双角色 Actor 调度器输出真实 TCP 状态，已验证首层独立双桌面 GL 客户端及 Android debug APK 构建；仍需实际 Android、完整原版界面、职业行为、持久存档覆盖及全流程验收。已有本机 TLS 运输层测试；当前禁止正式公网部署。
 
@@ -25,7 +25,7 @@ java -cp "$TPD_CORE_CLASSPATH" \
 ## TCP 消息
 
 - 每条完整 UTF-8 JSON 对象以 LF 结束；客户端请求 8192 字节上限，v2 服务端响应 262144 字节上限。禁止重复键、嵌套请求字段、非整数输入。最多 6 个连接（仅两个已认证槽位），每连接限速 100 消息/秒，认证 5 秒、无合法完整请求 12 秒超时。输入队列 128 条，单连接发包队列 64 条；溢出断开。网络线程绝不调用原生 Actor。单机兼容旧版 v1 的 8192 字节接收限制。
-- 首包允许 ping；身份认证必须发 `hello`，`protocol:33`、`slot:0/1`、该槽的 64 位十六进制 token。两个 token 不可相同，固定时间比较，禁止用一个 token 占另一个槽位或顶掉当前连接。认证成功收到 `welcome` + 本人 `snapshot`。身份成功后 slot 只取自连接，不能由后续输入指定。
+- 首包允许 ping；身份认证必须发 `hello`，`protocol:34`、`slot:0/1`、该槽的 64 位十六进制 token。两个 token 不可相同，固定时间比较，禁止用一个 token 占另一个槽位或顶掉当前连接。认证成功收到 `welcome` + 本人 `snapshot`。身份成功后 slot 只取自连接，不能由后续输入指定。
 - 心跳 `{"type":"ping","nonce":1}` → `{"type":"pong","nonce":1}`；不计游戏回合。原客户端 RTT 每两秒采样，六秒过期。
 - 动作格式：`{"type":"input","stream":"当前地图流ID","epoch":0,"sequence":0,"kind":"WAIT","cell":-1,"quantity":0}`。序列号按已认证槽位单调递增。流 ID 阻止上层旧动作，世界 epoch 阻止模式/断线/楼层变化前的旧动作。客户端不得提交金币、伤害、血量、坐标状态、物品实例。来源/目标句柄与数量按现有 Actor 约定，具体检查由权威队伍执行。
 - 返回 `input_ack` 的 queued 仅表示通过输入边界，进入真实调度器的待执行动作，而非动作实际成功；执行失败会发送该槽的 `action_rejected`，已结算事件在 `frame` 中。自动等待、跟随、楼梯确认可能生成同修订号的 `snapshot`，不能当作新增动画。
@@ -422,3 +422,11 @@ Existing protocol 30 equipment masks now include these two original ring classes
 ### v41 — 荆棘斗篷（协议 v33）
 
 `RELEASE_CAPE` uses a private current equipped-item handle and quantity zero; the native authority rechecks full charge, ownership, known uncursed equipment, magic immunity, existing ThornsEffect, and life/branch at the owner's actual actor decision. New private inventory fields `capeCharge` (-1 if unavailable, otherwise 0–100) and `capeReleaseAllowed` (boolean) are required. Another seat's release cannot consume this charge, block this owner's charging, end invisibility or advance this owner's clock. Original damage/experience charging, release duration 10+native level, deflection RNG and mitigation preserved. Reflections credit the actual ThornsEffect owner to the real combat report. A successful release invalidates the stale handle; the owner's native Buff details provide remaining turns. Quick slots and inventory show the known charge percentage. Same-type artifact double-equip remains forbidden; only the two explicitly audited artifacts may be replaced via a selected slot. All other artifact lifecycles remain closed.
+
+
+## v34 — 原版时停沙漏：时间冻结
+
+- 按照原版实体拾取、鉴定和神器/杂项槽佩戴，沿用已审计神器换装规则。装备者独享充能与天赋；铜表按实际使用者计算。原版储存量为 5+等级。私有物品投影增加 `hourglassCharge`、`hourglassMaxCharge`（未知/不适用为 -1）及 `hourglassFreezeAllowed`、`hourglassStopAllowed`。快捷栏显示已辨识充能，物品动作显式选择冻结/结束。
+- `HOURGLASS_FREEZE` / `HOURGLASS_STOP` 使用本人当代私有物品句柄（cell），quantity=0；扣除首次充能并接入原版 timeFreeze，不额外消耗世界回合。启停后旧句柄失效；其他玩家句柄、不适用状态、未鉴定、空充能、诅咒、魔法免疫、已有时间泡均拒绝启动。
+- 冻结期间即使无敌人也使用战斗时钟，不按探索速度对齐；本人普通走路、攻击、等待按原版时间预算消耗，队友不被迫等待或消耗回合，原生世界时间不走。恢复世界后回到原探索/战斗调度。仍未开放所有冻结中的道具、技能和交易动作；另一原版模式 timeStasis 与沙袋升级尚未验收，不宣称完整神器支持。
+- 双方收到实际 timeFreeze 公共状态；只有本人收到完整剩余时停时间、实际充能和操作权限。存档保留原版剩余充能、被动/主动 Actor 时间与延迟踏板；同一踏板只登记一次，解除时才结算，正常关闭保留的房间不触发弃置世界事件。重连不重放动作。两席受控原版 Actor、独立 JVM 保存恢复、两席真实 TCP 测试均通过。此项不是自然获得沙漏的全流程验收。

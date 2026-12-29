@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=33;
+    public static final int VERSION=34;
     public static final int ETERNAL_FIRE_WALL=1<<26, ETERNAL_FIRE_HEAT=1<<27;
     public static final int HAZARD_MASK=(1<<28)-1;
     // The selected Huntress plant is a tactical objective, not a damaging
@@ -73,7 +73,7 @@ public final class CoopNativeProtocol {
                 "dropAllowed",i.dropAllowed,"drinkAllowed",i.drinkAllowed,"eatAllowed",i.eatAllowed,"directScrollAllowed",i.directScrollAllowed,"unknownScrollAllowed",i.unknownScrollAllowed,"targetScrollAllowed",i.targetScrollAllowed,
                 "upgradeTargetAllowed",i.upgradeTargetAllowed,"identifyTargetAllowed",i.identifyTargetAllowed,
                 "removeCurseTargetAllowed",i.removeCurseTargetAllowed,"transmutationTargetAllowed",i.transmutationTargetAllowed,
-                "bowAllowed",i.bowAllowed,"tomeCharge",i.tomeCharge,"tomeMaxCharge",i.tomeMaxCharge,"tomeSpellMask",i.tomeSpellMask,"abilityAllowed",i.abilityAllowed,"brawlerAllowed",i.brawlerAllowed,"brawlerActive",i.brawlerActive,"abilityCharges",i.abilityCharges,"abilityMaxCharges",i.abilityMaxCharges,"abilityPartialCharge",i.abilityPartialCharge,"abilityCost",i.abilityCost,"missileAllowed",i.missileAllowed,"missileDurability",i.missileDurability,"missileUseCost",i.missileUseCost,"capeCharge",i.capeCharge,"capeReleaseAllowed",i.capeReleaseAllowed,"chalicePrickMin",i.chalicePrickMin,"chalicePrickMax",i.chalicePrickMax,"cloakAllowed",i.cloakAllowed,"cloakActive",i.cloakActive,"cloakCharge",i.cloakCharge,"cloakMaxCharge",i.cloakMaxCharge,"zapAllowed",i.zapAllowed,"zapAim",i.zapAim,"wandChargesKnown",i.wandChargesKnown,"wandCharges",i.wandCharges,"wandMaxCharges",i.wandMaxCharges));
+                "bowAllowed",i.bowAllowed,"tomeCharge",i.tomeCharge,"tomeMaxCharge",i.tomeMaxCharge,"tomeSpellMask",i.tomeSpellMask,"abilityAllowed",i.abilityAllowed,"brawlerAllowed",i.brawlerAllowed,"brawlerActive",i.brawlerActive,"abilityCharges",i.abilityCharges,"abilityMaxCharges",i.abilityMaxCharges,"abilityPartialCharge",i.abilityPartialCharge,"abilityCost",i.abilityCost,"missileAllowed",i.missileAllowed,"missileDurability",i.missileDurability,"missileUseCost",i.missileUseCost,"hourglassCharge",i.hourglassCharge,"hourglassMaxCharge",i.hourglassMaxCharge,"hourglassFreezeAllowed",i.hourglassFreezeAllowed,"hourglassStopAllowed",i.hourglassStopAllowed,"capeCharge",i.capeCharge,"capeReleaseAllowed",i.capeReleaseAllowed,"chalicePrickMin",i.chalicePrickMin,"chalicePrickMax",i.chalicePrickMax,"cloakAllowed",i.cloakAllowed,"cloakActive",i.cloakActive,"cloakCharge",i.cloakCharge,"cloakMaxCharge",i.cloakMaxCharge,"zapAllowed",i.zapAllowed,"zapAim",i.zapAim,"wandChargesKnown",i.wandChargesKnown,"wandCharges",i.wandCharges,"wandMaxCharges",i.wandMaxCharges));
         for(CoopWorldJournal.HeapView h:f.visibleHeaps)heaps.addChild(object(
                 "cell",h.cell,"image",h.image,"type",h.type,"ashQuantity",h.ashQuantity,"goldQuantity",h.goldQuantity,"keyQuantity",h.keyQuantity,
                 "containerHandle",h.containerHandle,"ashHandle",h.ashHandle,"goldHandle",h.goldHandle,"keyHandle",h.keyHandle,

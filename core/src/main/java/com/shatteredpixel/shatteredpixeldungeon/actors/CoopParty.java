@@ -1121,6 +1121,8 @@ public final class CoopParty implements AutoCloseable {
     }
 
     public boolean canUtility(Hero h, Kind kind, int cell, int quantity) {
+        if(kind==Kind.HOURGLASS_STOP)return Dungeon.branch==0&&quantity==0&&contains(h)&&!incapacitated(h)
+                &&pendingRead(h)==null&&CoopEquipment.hourglassCandidate(this,h,cell,true)!=null;
         if(kind.pendingScrollAction())return Dungeon.branch==0&&contains(h)&&!incapacitated(h)
                 &&CoopConsumables.canUse(this,h,kind,cell,quantity);
         if (!canTrade(h)||pendingRead(h)!=null) return false;
@@ -1149,6 +1151,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.ZAP_WAND)return Dungeon.branch==0 && CoopWands.canZap(this,h,cell,quantity);
         if(kind==Kind.SHOOT_BOW)return Dungeon.branch==0 && CoopBows.canShoot(this,h,cell,quantity);
         if(kind==Kind.TOGGLE_CLOAK)return Dungeon.branch==0 && CoopCloaks.canToggle(this,h,cell);
+        if(kind==Kind.HOURGLASS_FREEZE)return Dungeon.branch==0&&quantity==0&&CoopEquipment.hourglassCandidate(this,h,cell,false)!=null;
         if(kind==Kind.RELEASE_CAPE)return Dungeon.branch==0&&quantity==0&&CoopEquipment.capeCandidate(this,h,cell)!=null;
         if(kind==Kind.PRICK_CHALICE)return Dungeon.branch==0&&quantity==0&&CoopEquipment.prickCandidate(this,h,cell)!=null;
         if(kind==Kind.THROW_MISSILE)return Dungeon.branch==0&&CoopMissiles.canThrow(this,h,cell,quantity);
@@ -1231,6 +1234,13 @@ public final class CoopParty implements AutoCloseable {
         if (kind==Kind.ZAP_WAND)return CoopWands.zap(this,h,cell,quantity);
         if (kind==Kind.SHOOT_BOW)return CoopBows.shoot(this,h,cell,quantity);
         if (kind==Kind.TOGGLE_CLOAK)return CoopCloaks.toggle(this,h,cell);
+        if(kind==Kind.HOURGLASS_STOP||kind==Kind.HOURGLASS_FREEZE){
+            boolean stop=kind==Kind.HOURGLASS_STOP;
+            TimekeepersHourglass glass=CoopEquipment.hourglassCandidate(this,h,cell,stop);
+            if(glass==null||!(stop?glass.stopForCoop(h):glass.freezeForCoop(h)))return false;
+            itemAccess.invalidate(glass);
+            return true;
+        }
         if(kind==Kind.RELEASE_CAPE){
             com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CapeOfThorns c=CoopEquipment.capeCandidate(this,h,cell);
             if(c==null||!c.releaseForCoop(h))return false;
@@ -1359,7 +1369,9 @@ public final class CoopParty implements AutoCloseable {
         visibleThreats = nowVisible;
         closeThreats = nowClose;
         if (hasThreat()) lastThreat = Actor.absoluteTime();
-        boolean combat = life[0] == Life.DOWNED || life[1] == Life.DOWNED || Actor.absoluteTime() - lastThreat < COMBAT_LINGER;
+        boolean combat = life[0] == Life.DOWNED || life[1] == Life.DOWNED || Actor.absoluteTime() - lastThreat < COMBAT_LINGER
+                || primary.isAlive()&&primary.buff(TimekeepersHourglass.timeFreeze.class)!=null
+                || companion.isAlive()&&companion.buff(TimekeepersHourglass.timeFreeze.class)!=null;
         CoopActorInputs.Mode next = combat ? CoopActorInputs.Mode.COMBAT : CoopActorInputs.Mode.EXPLORATION;
         if (next != inputs.mode()) inputs.changeMode(next);
         else if (newThreat) inputs.invalidateWorldInput();
@@ -1391,6 +1403,10 @@ public final class CoopParty implements AutoCloseable {
         if (rescue != null) cancelRescue(1);
         for (Bleedout timer : expiries) if (timer != null) Actor.remove(timer);
         ascent.close();
+        for(Hero h:heroes()){
+            TimekeepersHourglass.timeFreeze freeze=h.buff(TimekeepersHourglass.timeFreeze.class);
+            if(freeze!=null)freeze.discardForCoopClose();
+        }
         installed = null;
         if (Actor.findById(companion.id()) == companion) Actor.remove(companion);
         if (Dungeon.level == floor && Dungeon.hero == primary) {

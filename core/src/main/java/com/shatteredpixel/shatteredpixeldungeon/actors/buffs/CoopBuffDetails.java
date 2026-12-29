@@ -98,6 +98,7 @@ public final class CoopBuffDetails {
         }else if(audited){
             name=b.name();
             if(timed)turns=remaining(Math.max(0,b.visualcooldown()));
+            else if(c==TimekeepersHourglass.timeFreeze.class)turns=remaining(((TimekeepersHourglass.timeFreeze)b).remainingTurns());
             if(c==HolyWeapon.HolyWepBuff.class||c==HolyWard.HolyArmBuff.class){
                 desc=Messages.get(c,owner.subClass.is(HeroSubClass.PALADIN)?"desc_paladin":"desc",Messages.decimalFormat("#.##",Math.max(0,b.visualcooldown())));
             }else desc=b.desc();

@@ -27,6 +27,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
@@ -154,12 +156,71 @@ public class TimekeepersHourglass extends Artifact {
 		}
 	}
 
-	@Override
-	public void activate(Char ch) {
-		super.activate(ch);
-		if (activeBuff != null)
-			activeBuff.attachTo(ch);
-	}
+    private transient Bundle coopPassiveState,coopActiveState;
+
+    private boolean coopOwner(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&owner.isAlive()&&party.ownerOf(this)==owner
+                &&isEquipped(owner)&&!owner.belongings.lostInventory()&&isIdentified()&&quantity()==1
+                &&whaleOwner()==0&&!isExtractionRaidLoot();
+    }
+    public int coopCharge(){return charge;}
+    public int coopChargeCap(){return chargeCap;}
+    public boolean coopFreezeAllowed(Hero owner){
+        return coopOwner(owner)&&owner.paralysed<=0&&!cursed&&owner.buff(MagicImmune.class)==null
+                &&activeBuff==null&&charge>0&&!owner.isImmune(timeFreeze.class)&&owner.buff(timeFreeze.class)==null
+                &&owner.buff(timeStasis.class)==null&&owner.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.TimeBubble.class)==null
+                &&owner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TimeStasis.class)==null;
+    }
+    public boolean coopStopAllowed(Hero owner){
+        // Stopping is always possible for the actual conscious owner, even if a
+        // new curse or immunity has appeared since activation.
+        return coopOwner(owner)&&owner.paralysed<=0&&activeBuff instanceof timeFreeze&&activeBuff.target==owner;
+    }
+    public boolean freezeForCoop(Hero owner){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopFreezeAllowed(owner))return false;
+        // The native artifact proc applies to the activating character's own
+        // discovered enemies, never the companion's personal field of view.
+        for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0])){
+            if(mob.isAlive()&&owner.fieldOfView!=null&&mob.pos>=0&&mob.pos<owner.fieldOfView.length&&owner.fieldOfView[mob.pos])
+                artifactProc(owner,mob,visiblyUpgraded(),1);
+        }
+        Invisibility.dispelForActor(owner);
+        timeFreeze freeze=new timeFreeze();
+        if(!freeze.attachTo(owner))return false;
+        activeBuff=freeze;
+        Talent.onArtifactUsed(owner);
+        charge--;
+        freeze.processTime(0f);
+        owner.commitCoopInstantAction();
+        owner.next();
+        return true;
+    }
+    public boolean stopForCoop(Hero owner){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopStopAllowed(owner))return false;
+        owner.commitCoopInstantAction();
+        activeBuff.detach();
+        return true;
+    }
+
+    @Override
+    public void activate(Char ch) {
+        if(coopPassiveState!=null){
+            passiveBuff=passiveBuff();
+            if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore hourglass passive");
+            passiveBuff.restoreFromBundle(coopPassiveState);
+            coopPassiveState=null;
+        }else super.activate(ch);
+        if(activeBuff!=null){
+            if(coopActiveState!=null){
+                if(!(activeBuff instanceof timeFreeze)||!activeBuff.attachTo(ch))
+                    throw new IllegalStateException("Unsupported restored hourglass effect");
+                activeBuff.restoreFromBundle(coopActiveState);
+                ((timeFreeze)activeBuff).restored=false;
+                coopActiveState=null;
+            }else activeBuff.attachTo(ch);
+        }
+    }
 
 	@Override
 	public boolean doUnequip(Hero hero, boolean collect, boolean single) {
@@ -180,6 +241,7 @@ public class TimekeepersHourglass extends Artifact {
 	
 	@Override
 	public void charge(Hero target, float amount) {
+        if(CoopParty.active()!=null&&CoopParty.active().ownerOf(this)!=target)return;
 		if (charge < chargeCap && !cursed && target.buff(MagicImmune.class) == null){
 
 			partialCharge += 0.25f*amount;
@@ -189,6 +251,7 @@ public class TimekeepersHourglass extends Artifact {
 				charge++;
 			}
 			if (charge >= chargeCap){
+                if(CoopParty.active()!=null)charge=chargeCap;
 				partialCharge = 0;
 			}
 			updateQuickslot();
@@ -229,6 +292,12 @@ public class TimekeepersHourglass extends Artifact {
 	public void storeInBundle( Bundle bundle ) {
 		super.storeInBundle(bundle);
 		bundle.put( SANDBAGS, sandBags );
+        if(CoopParty.active()!=null&&passiveBuff!=null){
+            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
+            if(activeBuff!=null){
+                Bundle active=new Bundle();activeBuff.storeInBundle(active);bundle.put("coop_active",active);
+            }
+        }
 
 		if (activeBuff != null)
 			bundle.put( BUFF , activeBuff );
@@ -238,6 +307,12 @@ public class TimekeepersHourglass extends Artifact {
 	public void restoreFromBundle( Bundle bundle ) {
 		super.restoreFromBundle(bundle);
 		sandBags = bundle.getInt( SANDBAGS );
+        // The base Artifact clamps to the constructor's cap before the
+        // restored level can set the native hourglass capacity.
+        chargeCap=5+level();
+        charge=Math.max(0,Math.min(chargeCap,bundle.getInt("charge")));
+        coopPassiveState=bundle.contains("coop_passive")?bundle.getBundle("coop_passive"):null;
+        coopActiveState=bundle.contains("coop_active")?bundle.getBundle("coop_active"):null;
 
 		//these buffs belong to hourglass, need to handle unbundling within the hourglass class.
 		if (bundle.contains( BUFF )){
@@ -256,14 +331,15 @@ public class TimekeepersHourglass extends Artifact {
 		@Override
 		public boolean act() {
 
+            Hero owner=CoopParty.active()==null?hero:(Hero)target;
 			if (charge < chargeCap
 					&& !cursed
 					&& target.buff(MagicImmune.class) == null
-					&& Regeneration.regenOn()) {
+					&& Regeneration.regenOn(owner)) {
 				//90 turns to charge at full, 60 turns to charge at 0/10
 				float chargeGain = 1 / (90f - (chargeCap - charge)*3f);
 				chargeGain *= RingOfEnergy.continuousArtifactChargeMultiplier(target);
-				if(hero.pointsInTalent(Talent.TIME_SAND)==3){
+				if(owner!=null&&owner.pointsInTalent(Talent.TIME_SAND)==3){
 					chargeGain*=1.2f;
 				}
 				partialCharge += chargeGain;
@@ -386,7 +462,8 @@ public class TimekeepersHourglass extends Artifact {
 		}
 
 		private float turnsPerCharge(){
-			return hero.pointsInTalent(Talent.TIME_SAND) >= 2 ? 3f : 2f;
+			Hero owner=CoopParty.active()==null?hero:(Hero)target;
+            return owner!=null&&owner.pointsInTalent(Talent.TIME_SAND)>=2?3f:2f;
 		}
 
 		public void processTime(float time){
@@ -452,6 +529,15 @@ public class TimekeepersHourglass extends Artifact {
 
 			presses = new ArrayList<>();
 		}
+
+        /** Room disposal is not a gameplay cancellation: retain the checkpoint
+         * and do not activate its deferred traps in the discarded world. */
+        public void discardForCoopClose(){
+            if(CoopParty.active()==null)throw new IllegalStateException("Not a cooperative room");
+            super.detach();
+            activeBuff=null;
+            presses.clear();
+        }
 
 		@Override
 		public void detach(){
@@ -522,6 +608,7 @@ public class TimekeepersHourglass extends Artifact {
 			super.restoreFromBundle(bundle);
 
 			int[] values = bundle.getIntArray( PRESSES );
+			presses.clear();
 			for (int value : values)
 				presses.add(value);
 

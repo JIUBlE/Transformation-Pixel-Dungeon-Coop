@@ -29,7 +29,8 @@ public class BronzeWatch extends Trinket {
 
     public static float adjustDuration( Char target, float duration ){
         if (target instanceof Hero && duration > 1 && ((Hero)target).belongings.getItem(BronzeWatch.class) != null){
-            return Math.max(1, duration - watchMultiplier());
+            return Math.max(1, duration - (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null
+                    ?watchMultiplier():watchGainMultiplier(trinketLevel((Hero)target,BronzeWatch.class))));
         } else {
             return duration;
         }

@@ -83,6 +83,22 @@ tasks.register('runCoopNativeServer', JavaExec) {
 }
 
 // Both seat orientations require separate native authority JVMs.
+tasks.register('runCoopHourglassNetworkSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHourglassNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
+    }
+}
+
 tasks.register('runCoopCapeNetworkSmoke') {
     group = 'verification'
     dependsOn testClasses
@@ -364,6 +380,11 @@ tasks.register('runCoopCoreSmoke') {
                 run('CoopEquipmentSmoke',[slot,'brawl-write',brawlDir.absolutePath])
                 run('CoopEquipmentSmoke',[slot,'brawl-read',brawlDir.absolutePath])
             } finally {delete brawlDir}
+            def hourglassDir=java.nio.file.Files.createTempDirectory('tpd-coop-hourglass-').toFile()
+            try {
+                run('CoopEquipmentSmoke',[slot,'hourglass-write',hourglassDir.absolutePath])
+                run('CoopEquipmentSmoke',[slot,'hourglass-read',hourglassDir.absolutePath])
+            } finally {delete hourglassDir}
             def capeDir=java.nio.file.Files.createTempDirectory('tpd-coop-cape-').toFile()
             try {
                 run('CoopEquipmentSmoke',[slot,'cape-write',capeDir.absolutePath])

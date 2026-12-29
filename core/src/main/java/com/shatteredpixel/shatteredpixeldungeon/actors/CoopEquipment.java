@@ -10,6 +10,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CapeOfThorns;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
@@ -124,6 +125,14 @@ final class CoopEquipment {
             if(h.pointsInTalent(Talent.MORE_RING)>1&&canReplace(h,item,ARTIFACT))m|=1<<(ARTIFACT-1);
         }
         return m;
+    }
+    static TimekeepersHourglass hourglassCandidate(CoopParty p,Hero h,int handle,boolean stop){
+        if(handle<=0)return null;
+        for(Item item:h.belongings)if(item.getClass()==TimekeepersHourglass.class&&p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle){
+            TimekeepersHourglass glass=(TimekeepersHourglass)item;
+            return (stop?glass.coopStopAllowed(h):glass.coopFreezeAllowed(h))?glass:null;
+        }
+        return null;
     }
     static CapeOfThorns capeCandidate(CoopParty p,Hero h,int handle){
         if(handle<=0)return null;
