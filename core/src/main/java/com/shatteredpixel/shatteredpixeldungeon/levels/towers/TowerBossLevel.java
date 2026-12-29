@@ -176,9 +176,11 @@ public class TowerBossLevel extends TowerLevel {
 			if (warBattle.cleanupComplete()) releaseArena(encounter.bossEncounterDefeated());
 		} else {
 			if (!warBattle.bind(warHost)) throw new IllegalStateException("Cannot bind saved War owner");
-			if (warBattle.protectsHero() && (WarCommander.install(Dungeon.hero, warBattle) == null
-					|| !WarCommander.placeAtSavedSeats(Dungeon.hero, warBattle)))
-				throw new IllegalStateException("Cannot restore saved War spectator seats");
+            boolean exactCoopRestore=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null;
+            if(warBattle.protectsHero()&&(!WarCommander.installForEncounter(Dungeon.hero,warBattle,exactCoopRestore)
+                    ||!(exactCoopRestore?WarCommander.verifyRestoredSeats(Dungeon.hero,warBattle)
+                    :WarCommander.placeAtSavedSeats(Dungeon.hero,warBattle))))
+                throw new IllegalStateException("Cannot restore saved War spectator seats");
 			warBattle.loans().returnIncompatible();
 			WarMissileAdapter.resumeReturns(warBattle, this, warCharacters());
 			discoverWarAllies();
@@ -1066,7 +1068,7 @@ public class TowerBossLevel extends TowerLevel {
 	private boolean isWarSpectatorCell(int cell) {
 		if (warBattle == null || !warBattle.protectsHero()) return false;
 		for (int seat : warBattle.spectatorCells()) if (seat == cell) return true;
-		return false;
+        return warBattle.hasCompanionSeat()&&warBattle.companionSeat()==cell;
 	}
 
 	private boolean warContext(WarBattleController battle, Hero hero) {
@@ -1217,8 +1219,8 @@ public class TowerBossLevel extends TowerLevel {
 			applyWarDeploymentCleanup(warDeployment);
 			if (!WarDeploymentPlanning.stillValidAfterLocalCleanup(TowerBossLevel.this, hero, warBoss, warDeployment))
 				throw new IllegalStateException("War opening cleanup did not produce accepted deployment");
-			if (WarCommander.install(hero, battle) == null || !WarCommander.placeAtSavedSeats(hero, battle))
-				throw new IllegalStateException("Cannot install accepted War spectator seats");
+            if(!WarCommander.installForEncounter(hero,battle,false)||!WarCommander.placeAtSavedSeats(hero,battle))
+                throw new IllegalStateException("Cannot install accepted War spectator seats");
 			PrimordialHero[] units = {new PrimordialWarrior(), new PrimordialMage(), new PrimordialRogue(), new PrimordialHuntress()};
 			int[] cells = warDeployment.primordialCells();
 			for (int i = 0; i < units.length; i++) {
@@ -1282,7 +1284,7 @@ public class TowerBossLevel extends TowerLevel {
 			if (!WarBattlefield.clearCommand(TowerBossLevel.this, battle)) throw new IllegalStateException("War command retirement incomplete");
 		}
 		@Override public void releaseHeroRestrictions(WarBattleController battle) {
-			WarCommander.release(Dungeon.hero, battle);
+			WarCommander.releaseForEncounter(Dungeon.hero, battle);
 			if (Dungeon.level == TowerBossLevel.this && Dungeon.hero != null) Dungeon.observe();
 		}
 		@Override public void settleCommandRewards(WarBattleController battle) {

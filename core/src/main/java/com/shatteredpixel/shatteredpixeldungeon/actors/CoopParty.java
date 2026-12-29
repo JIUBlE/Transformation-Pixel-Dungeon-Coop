@@ -786,6 +786,12 @@ public final class CoopParty implements AutoCloseable {
             if(p.masteryUnlocked&&!p.ledger.defeatedAt(10,0))throw new IllegalArgumentException("Mastery without native boss receipt");
             p.combatStats.restoreCheckpoint(b.getBundle("combat"),visited);
             p.shopBook.restoreCheckpoint(b.getBundle("shops"),visited);
+            // Tower has a native controller stored by the level rather
+            // than by its mobs/buffs. Bind it on the restored actor graph
+            // at local time zero; then validate exact saved actor deadlines.
+            // The generated-run branch gate remains unchanged.
+            if(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)
+                floor.onBeforeActorInit();
             Actor.restoreCoopClock(schedule);
             Actor.validateCoopSchedule(schedule);
             if(p.won&&Math.abs(p.victoryTime-Actor.absoluteTime())>.0001f)throw new IllegalArgumentException("Victory clock changed");

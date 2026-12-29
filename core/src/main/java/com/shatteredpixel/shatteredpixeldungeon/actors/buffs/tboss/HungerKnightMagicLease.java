@@ -42,6 +42,13 @@ public class HungerKnightMagicLease extends Buff {
     public static HungerKnightMagicLease acquireWar(Char ch, int ownerId, String token) {
         return token == null || token.isEmpty() ? null : acquire(ch,ownerId,token);
     }
+    /** Exact existing lease check used by a co-op actor graph restore.
+     * Do not extend duration or allocate a replacement actor here. */
+    public static boolean hasWar(Char ch,int ownerId,String token){
+        if(ch==null||token==null||token.isEmpty()||ch.buff(MagicImmune.class)==null)return false;
+        HungerKnightMagicLease lease=ch.buff(HungerKnightMagicLease.class);
+        return lease!=null&&lease.ownerId==ownerId&&token.equals(lease.warToken);
+    }
     public static boolean releaseWar(Char ch, int ownerId, String token) {
         return token != null && !token.isEmpty() && release(ch,ownerId,token);
     }

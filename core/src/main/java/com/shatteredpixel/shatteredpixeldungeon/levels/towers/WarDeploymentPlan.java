@@ -54,7 +54,7 @@ final class WarDeploymentPlan {
     int eyeCell() { return eye; }
     int[] shadowCells() { return shadows.clone(); }
     boolean reserves(int cell) {
-        if ((cell >= preparation.heroCell && cell <= preparation.bossCell) || cell == eye) return true;
+        if ((cell >= preparation.heroCell && cell <= preparation.bossCell) || cell == eye || cell==preparation.companionCell) return true;
         for (int c : primordials) if (c == cell) return true;
         for (int c : shadows) if (c == cell) return true;
         return false;
