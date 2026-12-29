@@ -907,8 +907,9 @@ public final class CoopDuelistSmoke {
             Hero h=r.party.heroes()[seat];Char rival=Actor.findChar(c+1);
             int old=h.pos;float cost=armor(h).charge;long spends=h.actionSpendCount();
             com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap trap=r.floor.setTrap(
-                    new com.shatteredpixel.shatteredpixeldungeon.levels.traps.PoisonDartTrap().hide(),c);
+                    new com.shatteredpixel.shatteredpixeldungeon.levels.traps.ChillingTrap().hide(),c);
             Level.set(c,Terrain.SECRET_TRAP);r.party.refreshVision();
+            check(trap.active&&!trap.visible&&r.floor.hiddenTrapAt(c),"actual natively hideable trap fixture before rejected cast");
             CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,rival.pos,0,false);
             check(trap.active&&!trap.visible&&h.pos==old&&armor(h).charge==cost&&h.actionSpendCount()==spends,
                     "unsafe hidden native trap is neither triggered nor identified by the refused cast");
