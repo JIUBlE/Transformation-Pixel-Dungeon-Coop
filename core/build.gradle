@@ -3154,10 +3154,19 @@ tasks.register('runCoopChallengeSmoke') {
         ['0','1'].each { seat ->
             def room=java.nio.file.Files.createTempDirectory('tpd-challenge-room-').toFile()
             try {
-                ['write','read'].each { mode ->
+                ['write','read','corrupt'].each { mode ->
                     run('actors.CoopDuelistSmoke$ChallengeSmoke',[seat,mode,room.absolutePath])
                 }
             } finally { room.deleteDir() }
+            def down=java.nio.file.Files.createTempDirectory('tpd-challenge-downed-').toFile()
+            try {
+                ['down-write','down-read'].each { mode ->
+                    run('actors.CoopDuelistSmoke$ChallengeSmoke',[seat,mode,down.absolutePath])
+                }
+            } finally { down.deleteDir() }
+            ['transition','overlap'].each { mode ->
+                run('actors.CoopDuelistSmoke$ChallengeSmoke',[seat,mode,'unused'])
+            }
             run('services.coop.CoopDuelistNetworkSmoke$ChallengeNetworkSmoke',[seat])
         }
     }

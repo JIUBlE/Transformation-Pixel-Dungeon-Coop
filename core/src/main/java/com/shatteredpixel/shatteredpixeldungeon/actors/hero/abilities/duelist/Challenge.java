@@ -212,13 +212,8 @@ public class Challenge extends ArmorAbility {
         CoopParty party=CoopParty.active();
         if(party==null||!party.contains(owner)||party.incapacitated(owner)||owner.heroClass!=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.DUELIST
                 ||!(owner.armorAbility instanceof Challenge)||owner.sprite!=null)return false;
-        for(Char ch:Actor.chars()){
+        for(Char ch:Actor.chars())
             if(ch.buff(DuelParticipant.class)!=null||ch.buff(SpectatorFreeze.class)!=null)return false;
-            // Boss phase/time and externally scheduled boss minions require their
-            // own audit. Do not accidentally freeze them during a regular duel.
-            if(ch.isAlive()&&ch.alignment!=Char.Alignment.ALLY
-                    &&(Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION)))return false;
-        }
         return true;
     }
 
@@ -240,7 +235,14 @@ public class Challenge extends ArmorAbility {
         Char rival=Actor.findChar(target);
         if(!coopRival(rival)||rival.isInvulnerable(Challenge.class)||rival.isImmune(DuelParticipant.class)
                 ||owner.isImmune(DuelParticipant.class))return -1;
-        for(Char ch:Actor.chars())if(spectator(ch,rival)&&ch.isImmune(SpectatorFreeze.class))return -1;
+        // Boss phases and non-Mob scripted actors are not audited for this
+        // cooperative clock shift. Test at attempted cast, not in the public
+        // ability-ready field (which must not reveal a hidden actor's type).
+        for(Char ch:Actor.chars()){
+            if(!ch.isAlive()||ch.alignment==Char.Alignment.ALLY||ch instanceof NPC)continue;
+            if(!(ch instanceof Mob)||Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION))return -1;
+            if(spectator(ch,rival)&&ch.isImmune(SpectatorFreeze.class))return -1;
+        }
         boolean[] passable=BArray.or(floor.passable,floor.avoid,null);
         for(Char c:Actor.chars())if(c!=owner&&c.pos>=0&&c.pos<passable.length)passable[c.pos]=false;
         PathFinder.buildDistanceMap(target,passable);
@@ -260,7 +262,11 @@ public class Challenge extends ArmorAbility {
         if(blink!=owner.pos){
             Trap trap=floor.traps.get(blink);
             if(!CoopFloorDriver.safeAbilityLanding(owner,blink)||floor.invalidHeroPos(blink)
-                    ||trap!=null&&trap.active||floor.plants.get(blink)!=null)return -1;
+                    ||trap!=null&&trap.active||floor.plants.get(blink)!=null||floor.map[blink]==Terrain.WELL
+                    ||floor.water[blink]&&(owner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning.class)!=null
+                         ||owner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze.class)!=null)
+                    ||com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(blink,
+                         com.shatteredpixel.shatteredpixeldungeon.actors.blobs.RuneWeb.class)>0)return -1;
         }
         return blink;
     }
@@ -295,6 +301,15 @@ public class Challenge extends ArmorAbility {
             freeze.compensateNewBuffDelay();
             Buff.affect(freeze.target,SpectatorFreeze.class,DuelParticipant.DURATION);
         }
+        // All effect attachments succeeded; settle the accepted native
+        // zero-time charge before a terrain callback could defeat the owner.
+        float cost=chargeUse(owner);
+        armor.charge-=cost;
+        Talent.onArmorAbility(owner,cost);
+        armor.updateQuickslot();
+        if(owner.buff(EliminationMatchTracker.class)!=null)owner.buff(EliminationMatchTracker.class).detach();
+        owner.commitCoopInstantAction();
+        owner.busy();
         int old=owner.pos;
         if(blink!=old){
             if(Dungeon.level.map[old]==Terrain.OPEN_DOOR)com.shatteredpixel.shatteredpixeldungeon.levels.features.Door.leave(old);
@@ -303,17 +318,11 @@ public class Challenge extends ArmorAbility {
             party.onMove(owner,old);
         }
         if(!party.incapacitated(owner)){
-            ((Mob)rival).aggro(owner);
-            float cost=chargeUse(owner);
-            armor.charge-=cost;
-            Talent.onArmorAbility(owner,cost);
-            armor.updateQuickslot();
+            if(rival.isAlive()&&rival.buff(DuelParticipant.class)==other)((Mob)rival).aggro(owner);
             Invisibility.dispel(owner);
-            if(owner.buff(EliminationMatchTracker.class)!=null)owner.buff(EliminationMatchTracker.class).detach();
-            owner.commitCoopInstantAction();
-            party.refreshVision();
-            owner.next();
         }
+        party.refreshVision();
+        owner.next();
         return true;
     }
 
@@ -331,6 +340,10 @@ public class Challenge extends ArmorAbility {
         chars.addAll(floor.mobs);if(current){chars.add(first);chars.add(second);}
         DuelParticipant active=null;Hero owner=null;Char rival=null;
         for(Char ch:chars){
+            if(ch.buff(EliminationMatchTracker.class)!=null&&(!current||ch!=first&&ch!=second
+                    ||!(((Hero)ch).armorAbility instanceof Challenge)||!((Hero)ch).hasTalent(Talent.ELIMINATION_MATCH)
+                    ||ch.buffs(EliminationMatchTracker.class).size()!=1))
+                throw new IllegalArgumentException("Invalid saved challenge discount");
             DuelParticipant p=ch.buff(DuelParticipant.class);
             if(p==null)continue;
             if(!current||p.left<1||p.left>(int)DuelParticipant.DURATION||p.takenDmg<0
