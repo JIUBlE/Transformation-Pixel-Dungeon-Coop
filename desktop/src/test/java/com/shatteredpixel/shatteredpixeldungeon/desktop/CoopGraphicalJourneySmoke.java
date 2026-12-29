@@ -40,6 +40,12 @@ public final class CoopGraphicalJourneySmoke {
         final int[] terrain,distance,first;
         final boolean[] occupied,unsafe;
         Routes(JsonValue f,int slot,Set<Long> reject,boolean ignorePartner){
+            this(f,slot,reject,ignorePartner,false);
+        }
+        // Relax only explicitly disclosed active trap terrain. A committed
+        // adjacent click still hits the real authority and triggers the trap.
+        // Never relax unknown terrain, pits, moving actors or active blobs.
+        Routes(JsonValue f,int slot,Set<Long> reject,boolean ignorePartner,boolean allowTrap){
             w=f.getInt("width");h=f.getInt("height");src=hero(f,slot).getInt("cell");
             terrain=f.get("terrain").asIntArray();distance=new int[terrain.length];first=new int[terrain.length];
             Arrays.fill(distance,-1);Arrays.fill(first,-1);
@@ -57,9 +63,10 @@ public final class CoopGraphicalJourneySmoke {
                 for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
                     int x=p%w+dx,y=p/w+dy,c=x+y*w;
                     if(x<=0||x>=w-1||y<=0||y>=h-1||distance[c]>=0||occupied[c]||unsafe[c]
-                            ||!passable(terrain[c])||reject.contains(edge(p,c)))continue;
-                    // Never enter an unrevealed cell or a known trap. Authority
-                    // remains responsible for secrets and legal native movement.
+                            ||!(passable(terrain[c])||(allowTrap&&terrain[c]==Terrain.TRAP))
+                            ||reject.contains(edge(p,c)))continue;
+                    // No unknown cells. Ordinary route search excludes active
+                    // traps too; an explicit last-resort plan can cross one.
                     distance[c]=distance[p]+1;first[c]=p==src?c:first[p];q.add(c);
                 }
             }
@@ -79,7 +86,7 @@ public final class CoopGraphicalJourneySmoke {
         int frontier(int[] visits){
             int best=-1,score=Integer.MAX_VALUE;
             for(int c=0;c<distance.length;c++){
-                if(distance[c]<=0||visits[c]>0||stair(terrain[c]))continue;
+                if(distance[c]<=0||visits[c]>0||stair(terrain[c])||terrain[c]==Terrain.TRAP)continue;
                 int priority=distance[c]*12-unknown(c)*5;
                 if(terrain[c]==Terrain.DOOR)priority-=18;
                 if(terrain[c]==Terrain.HIGH_GRASS)priority-=4;
@@ -90,7 +97,7 @@ public final class CoopGraphicalJourneySmoke {
         boolean wallAdjacent(int c){
             for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
                 int x=c%w+dx,y=c/w+dy;
-                if((dx!=0||dy!=0)&&x>0&&x<w-1&&y>0&&y<h-1&&terrain[x+y*w]==Terrain.WALL)return true;
+                if((dx!=0||dy!=0)&&x>0&&x<w-1&&y>0&&y<h-1&&(terrain[x+y*w]==Terrain.WALL||terrain[x+y*w]==Terrain.WALL_DECO))return true;
             }
             return false;
         }
@@ -109,6 +116,17 @@ public final class CoopGraphicalJourneySmoke {
                 if(s>score){score=s;best=c;}
             }
             return best;
+        }
+        String localDiagnostic(){
+            StringBuilder out=new StringBuilder("neighbors");
+            for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                int x=src%w+dx,y=src/w+dy;
+                if(x<=0||x>=w-1||y<=0||y>=h-1||(dx==0&&dy==0))continue;
+                int at=x+y*w;
+                out.append(" ").append(at).append(":t=").append(terrain[at]).append(",hazard=").append(unsafe[at])
+                    .append(",occupied=").append(occupied[at]).append(",reach=").append(distance[at]);
+            }
+            return out.toString();
         }
         int exit(){
             int best=-1;
@@ -147,10 +165,13 @@ public final class CoopGraphicalJourneySmoke {
     static String map(JsonValue f){
         int w=f.getInt("width"),h=f.getInt("height");
         StringBuilder out=new StringBuilder();
+        boolean[] hazard=new boolean[w*h];
+        JsonValue hazards=f.get("hazards");
+        for(int i=0;i<hazards.size;i+=2)hazard[hazards.getInt(i)]=true;
         for(int y=0;y<h;y++){
             for(int x=0;x<w;x++){
                 int c=x+y*w,t=f.get("terrain").getInt(c);
-                char ch=t<0?'?':t==Terrain.DOOR?'+':t==Terrain.LOCKED_DOOR?'L':
+                char ch=t<0?'?':hazard[c]?'!':t==Terrain.TRAP?'^':t==Terrain.DOOR?'+':t==Terrain.LOCKED_DOOR?'L':
                     t==Terrain.EXIT||t==Terrain.UNLOCKED_EXIT?'>':t==Terrain.ENTRANCE?'<':
                     passable(t)?'.':'#';
                 for(JsonValue e:f.get("entities"))if(e.getInt("cell")==c)
@@ -186,7 +207,7 @@ public final class CoopGraphicalJourneySmoke {
         }){
             int[] visits,ids,arrival,searchTerrain;
             boolean[] searched;
-            int searches=0,searchDisclosures=0;
+            int searches=0,searchDisclosures=0,hazardWaits=0;
             boolean searchRecoveryObserved=false;
             int current=-1,target=-1,attemptFrom=-1,attemptTarget=-1,actions=0,steps=0,attacks=0,loots=0;
             int leaderLast=-1,leaderStill=0;
@@ -310,10 +331,36 @@ public final class CoopGraphicalJourneySmoke {
                 check(menu.agentMinSelectOption(1),"actual co-op stair confirmation, including occupied teammate stair");
                 System.out.println("seat "+slot+" voted native stair "+stair+" positions "+cells(f)+" dealt "+damage(f));
             }
+            boolean readKnown(CoopNativeScene s,JsonValue f,String type)throws Exception{
+                for(JsonValue i:f.get("inventory")){
+                    if(i.getBoolean("directScrollAllowed",false)&&type.equals(i.getString("knownType",""))){
+                        int handle=i.getInt("handle");
+                        attempt(s,f,"read-"+type,handle);
+                        if(!s.send(Kind.READ_SCROLL,handle,0)){lastAttempt="";return false;}
+                        return true;
+                    }
+                }
+                return false;
+            }
+            boolean healthyForTrap(JsonValue a,JsonValue b){
+                return "ACTIVE".equals(a.getString("life"))&&"ACTIVE".equals(b.getString("life"))
+                        &&a.getInt("hp")*4>=a.getInt("maxHp")*3&&b.getInt("hp")*4>=b.getInt("maxHp")*3;
+            }
+            boolean tryStaff(CoopNativeScene s,JsonValue f,int cell)throws Exception{
+                for(JsonValue i:f.get("inventory")){
+                    if(i.getBoolean("zapAllowed")&&i.getInt("wandCharges",-1)>0
+                            &&"MagesStaff".equals(i.getString("knownType",""))&&"ENEMY".equals(i.getString("zapAim",""))
+                            &&!refusedWand.contains(cell)){
+                        attempt(s,f,"zap",cell);
+                        s.beginZap(i.getInt("handle"),"ENEMY");tap.invoke(s,cell);return true;
+                    }
+                }
+                return false;
+            }
             void play(CoopNativeScene s,JsonValue f)throws Exception{
                 JsonValue me=hero(f,slot),mate=hero(f,1-slot);
                 int pos=me.getInt("cell"),other=mate.getInt("cell"),w=f.getInt("width");
-                if(pos!=current){current=pos;visits[pos]++;}
+                if(pos!=current){current=pos;visits[pos]++;hazardWaits=0;}
                 JsonValue recovery=hero(f,0).get("recoveryKind");
                 if(recovery!=null&&!recovery.isNull()&&"SEARCH".equals(recovery.asString()))searchRecoveryObserved=true;
                 inspectAttempt(s,f);
@@ -373,6 +420,20 @@ public final class CoopGraphicalJourneySmoke {
                 }
                 JsonValue adjacent=enemy(f,slot,true);
                 if(adjacent!=null){
+                    // This is an actual known starting staff, not an injected
+                    // spell or unobserved wand. Its native cast is available at
+                    // melee range too and can avoid trading many weak hits.
+                    if(destination>=6&&tryStaff(s,f,adjacent.getInt("cell")))return;
+                    if(destination>=6&&me.getInt("hp")*3<me.getInt("maxHp")&&readKnown(s,f,"ScrollOfTerror"))return;
+                    if(destination>=6&&healing&&me.getInt("hp")*2<me.getInt("maxHp")){
+                        int cell=adjacent.getInt("cell"),best=-1,score=Integer.MIN_VALUE;
+                        for(int c=0;c<route.terrain.length;c++)if(route.distance[c]==1&&!stair(route.terrain[c])
+                                &&!container(heapAt(f,c))&&dist(c,cell,w)>1&&dist(c,other,w)<=2){
+                            int value=dist(c,cell,w)*4-dist(c,other,w);
+                            if(value>score){score=value;best=c;}
+                        }
+                        if(best>=0){move(s,f,best);return;}
+                    }
                     attempt(s,f,"attack",adjacent.getInt("cell"));tap.invoke(s,adjacent.getInt("cell"));return;
                 }
                 if("DOWNED".equals(mate.getString("life"))){
@@ -449,6 +510,9 @@ public final class CoopGraphicalJourneySmoke {
                         &&"EXPLORATION".equals(f.getString("mode"))&&dist(pos,other,w)<=1&&!route.unsafe[pos]){
                     waitTurn(s,f);return;
                 }
+                if(destination>=6&&me.getInt("hp")*2<me.getInt("maxHp")&&!healing
+                        &&"EXPLORATION".equals(f.getString("mode"))&&dist(pos,other,w)<=1&&!route.unsafe[pos]
+                        &&readKnown(s,f,"ScrollOfLullaby"))return;
                 if(slot==1){
                     if(leaderLast==other)leaderStill++;else{leaderStill=0;leaderLast=other;}
                     if(bossGate&&exit>=0&&damage(f)>floorStartDamage&&dist(pos,exit,w)<=1&&other!=exit){
@@ -459,6 +523,10 @@ public final class CoopGraphicalJourneySmoke {
                     }
                     if(dist(pos,other,w)>1){
                         int next=route.adjacent(other);if(next>=0&&next!=pos){move(s,f,next);return;}
+                        if(destination>=6&&healthyForTrap(me,mate)){
+                            next=new Routes(f,slot,rejected,false,true).adjacent(other);
+                            if(next>=0&&next!=pos){move(s,f,next);return;}
+                        }
                     }
                     if(leaderStill>=2){
                         int aside=route.sideStep(other,exit);
@@ -518,14 +586,32 @@ public final class CoopGraphicalJourneySmoke {
                     return;
                 }
                 if(new Routes(f,slot,rejected,true).searchPosition(searched)>=0){waitTurn(s,f);return;}
-                throw new AssertionError("no disclosed reachable frontier, eligible exit or unsearched wall after "+searches+" searches\n"+map(f));
+                if(destination>=6&&readKnown(s,f,"ScrollOfMagicMapping"))return;
+                if(destination>=6&&healthyForTrap(me,mate)){
+                    Routes risk=new Routes(f,slot,rejected,false,true);
+                    int riskNext=bossGate&&exit>=0&&damage(f)>floorStartDamage&&risk.distance[exit]>0
+                            ?risk.first[exit]:risk.frontier(visits);
+                    if(riskNext<0)riskNext=risk.searchPosition(searched);
+                    if(riskNext>=0&&riskNext!=pos){
+                        System.out.println("seat "+slot+" last-resort disclosed trap route toward "+riskNext+" on D"+floorDepth);
+                        move(s,f,riskNext);return;
+                    }
+                }
+                // Hazards are dynamic instead of permanent terrain. An empty
+                // route inside visible gas is not definitive proof of a dead
+                // end. Briefly hold position if safe; the original blobs age.
+                if(destination>=6&&!route.unsafe[pos]&&f.get("hazards").size>0&&hazardWaits<8){
+                    hazardWaits++;waitTurn(s,f);return;
+                }
+                throw new AssertionError("no disclosed reachable frontier, eligible exit or unsearched wall after "+searches
+                        +" searches; "+route.localDiagnostic()+" hazards="+f.get("hazards")+"\n"+map(f));
             }
             void resetFloor(JsonValue f){
                 floorDepth=f.getInt("depth");generation=f.getLong("floorGeneration");originalStream=f.getString("stream");
                 floorStartDamage=damage(f);
                 visits=new int[f.getInt("width")*f.getInt("height")];searched=new boolean[visits.length];
                 current=target=attemptFrom=attemptTarget=leaderLast=arrivedMove=-1;leaderStill=0;
-                searches=searchDisclosures=0;searchRecoveryObserved=false;
+                searches=searchDisclosures=hazardWaits=0;searchRecoveryObserved=false;
                 lastAttempt="";priorSequence=-1;priorInventory="";arrived=false;arrival=null;
                 rejected.clear();refusedLoot.clear();refusedWand.clear();
             }
