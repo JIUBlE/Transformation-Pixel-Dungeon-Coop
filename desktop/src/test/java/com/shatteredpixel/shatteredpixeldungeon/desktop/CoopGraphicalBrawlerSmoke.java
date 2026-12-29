@@ -529,7 +529,7 @@ public final class CoopGraphicalBrawlerSmoke {
             com.watabou.input.KeyEvent.addKeyEvent(new com.watabou.input.KeyEvent(key,false));
         }
         static void pointer(com.shatteredpixel.shatteredpixeldungeon.ui.Tag tag){
-            com.watabou.utils.Point xy=tag.camera().cameraToScreen(tag.x+tag.width()/2f,tag.y+tag.height()/2f);
+            com.watabou.utils.Point xy=tag.camera().cameraToScreen(tag.left()+tag.width()/2f,tag.top()+tag.height()/2f);
             check(xy.x>=0&&xy.x<Game.width&&xy.y>=0&&xy.y<Game.height,"live rendered button center inside display");
             com.watabou.input.PointerEvent.addPointerEvent(new com.watabou.input.PointerEvent(xy.x,xy.y,42,
                     com.watabou.input.PointerEvent.Type.DOWN,com.watabou.input.PointerEvent.LEFT));
@@ -588,14 +588,14 @@ public final class CoopGraphicalBrawlerSmoke {
                     super.render();
                     try{
                         check(System.nanoTime()<deadline,"Champion graphics timeout at phase "+phase);
-                        if(phase==5){if(java.nio.file.Files.exists(root.resolve("stop")))Gdx.app.exit();return;}
+                        if(phase==5){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
                         if(!(Game.scene() instanceof CoopNativeScene))return;
                         CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();
                         if(f==null||f.getBoolean("paused"))return;
                         com.shatteredpixel.shatteredpixeldungeon.ui.Tag tag=(com.shatteredpixel.shatteredpixeldungeon.ui.Tag)tagField.get(scene);
                         check(tag!=null&&tag.isVisible()&&tag.width()==com.shatteredpixel.shatteredpixeldungeon.ui.Tag.SIZE
                                 &&tag.height()==com.shatteredpixel.shatteredpixeldungeon.ui.Tag.SIZE
-                                &&Math.abs(tag.x-(slot==1?0:tag.camera().width-tag.width()))<1f,
+                                &&Math.abs(tag.left()-(slot==1?0:tag.camera().width-tag.width()))<1f,
                                 "actual native TAG present and respects original flip setting");
                         int a=hero(f,0).getInt("cell"),b=hero(f,1).getInt("cell");
                         if(pa<0){pa=a;pb=b;}
