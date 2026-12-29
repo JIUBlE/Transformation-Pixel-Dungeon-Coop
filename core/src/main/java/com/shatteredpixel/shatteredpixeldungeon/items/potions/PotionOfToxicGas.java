@@ -46,7 +46,9 @@ public class PotionOfToxicGas extends Potion {
 			Sample.INSTANCE.play( Assets.Sounds.GAS );
 		}
 
-		GameScene.add( Blob.seed( cell, PotionPotency.amount(PotionPotency.drunk(curUser), 1000), ToxicGas.class ) );
+		int amount=PotionPotency.amount(PotionPotency.drunk(curUser), 1000);
+        GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null&&coopEffectOwner!=null
+                ?ToxicGas.seedFromCast(cell,amount,coopEffectOwner):Blob.seed(cell,amount,ToxicGas.class));
 	}
 	
 	@Override

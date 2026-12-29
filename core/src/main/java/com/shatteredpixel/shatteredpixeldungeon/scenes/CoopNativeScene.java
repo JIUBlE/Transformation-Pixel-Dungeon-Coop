@@ -311,6 +311,7 @@ public final class CoopNativeScene extends PixelScene {
             case "OPEN_CHEST":return "开箱";
             case "EQUIP_ITEM":case "UNEQUIP_ITEM":return "换装";
             case "DRINK_POTION":return "饮药";
+            case "THROW_POTION":return "投掷药水";
             case "READ_SCROLL":case "READ_TARGET_SCROLL":case "RESOLVE_PENDING_SCROLL":case "CANCEL_PENDING_SCROLL":return "读卷";
             case "ZAP_WAND":return "施法";
             default:return "恢复";
@@ -598,6 +599,9 @@ public final class CoopNativeScene extends PixelScene {
     }
     public void beginWeaponAbility(int handle){
         beginZap(handle,"ENEMY");aimedKind=Kind.WEAPON_ABILITY;notice="选择视野内敌人施展武器技，取消键退出";
+    }
+    public void beginPotion(int handle){
+        beginZap(handle,"GROUND");aimedKind=Kind.THROW_POTION;notice="点击可见敌人或空地投掷药水，取消键退出";
     }
     public void beginMissile(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_MISSILE;notice="点击可见敌人或空地投掷，取消键退出";

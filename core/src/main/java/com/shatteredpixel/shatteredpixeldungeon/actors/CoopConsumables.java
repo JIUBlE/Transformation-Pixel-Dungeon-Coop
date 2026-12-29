@@ -127,6 +127,7 @@ final class CoopConsumables {
         if(pending!=null)return false;
         Item from=find(p,h,source);
         if(kind==Kind.DRINK_POTION)return target==0&&canDrink(h,from);
+        if(kind==Kind.THROW_POTION)return canDrink(h,from)&&((Potion)from).canThrowForCoop(h,target);
         if(kind==Kind.READ_SCROLL){
             if(target!=0)return false;
             if(canReadDirect(h,from))return true;
@@ -156,6 +157,8 @@ final class CoopConsumables {
         Item from=find(p,h,source);
         if(kind==Kind.DRINK_POTION){
             if(!((Potion)from).drinkForCoop(h))return false;
+        } else if(kind==Kind.THROW_POTION){
+            if(!((Potion)from).throwForCoop(h,target))return false;
         } else if(kind==Kind.READ_SCROLL) {
             Scroll used=(Scroll)from.detach(h.belongings.backpack);
             if(used==null)return false;

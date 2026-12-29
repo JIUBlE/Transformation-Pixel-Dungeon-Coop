@@ -240,10 +240,59 @@ public final class CoopUnknownScrollNetworkSmoke {
         }finally{server.close();authority.join(10000);}
         check(!authority.isAlive()&&failure.get()==null,"authority stopped");
     }
+    private static void potionThrow(int seat)throws Exception{
+        String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};
+        CoopNativeServer server=new CoopNativeServer(0,tokens[0],tokens[1]);
+        AtomicReference<Throwable> failure=new AtomicReference<>();
+        Thread authority=new Thread(()->{
+            try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-potion-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    for(Mob mob:r.floor.mobs.toArray(new Mob[0]))if(mob.alignment==Char.Alignment.ENEMY)mob.destroyWithoutRewards();
+                    for(Hero h:r.party.heroes()){
+                        Potion potion=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength();
+                        potion.quantity(2);potion.identify();
+                        check(potion.collect(h.belongings.backpack),"physical bottle stack");
+                    }
+                    r.party.refreshVision();server.serve(r);
+                }
+            }catch(Throwable ex){ex.printStackTrace();failure.set(ex);server.close();}
+        },"native-potion-authority");
+        authority.start();
+        try(Remote owner=new Remote(server.port(),seat,tokens[seat]);Remote mate=new Remote(server.port(),1-seat,tokens[1-seat])){
+            readerDue(owner,mate);
+            throwBottle(owner,mate);
+            owner.close();await(()->mate.f().getBoolean("paused"),mate);
+            try(Remote resumed=new Remote(server.port(),seat,tokens[seat])){
+                readerDue(resumed,mate);
+                check(knownCount(resumed,"PotionOfStrength")==1&&knownCount(mate,"PotionOfStrength")==2,"reconnect retains private exact stack counts");
+                throwBottle(mate,resumed);
+                check(knownCount(resumed,"PotionOfStrength")==1&&knownCount(mate,"PotionOfStrength")==1,"both seats used one native potion");
+            }
+            System.out.println("PASS actual TCP potion throw, private stacks, synchronized impact and reconnect seat="+seat);
+        }finally{server.close();authority.join(10000);}
+        check(!authority.isAlive()&&failure.get()==null,"authority stopped");
+    }
+    static void throwBottle(Remote owner,Remote mate)throws Exception{
+        readerDue(owner,mate);
+        int handle=-1;
+        for(JsonValue i:owner.f().get("inventory"))
+            if("PotionOfStrength".equals(i.getString("knownType",""))&&i.getBoolean("drinkAllowed")){handle=i.getInt("handle");break;}
+        int slot=owner.client.slot(),id=player(owner.f(),slot).getInt("id"),cell=safeAdjacent(owner.f(),slot);
+        check(handle>0&&cell>=0,"private source and visible ground");
+        long before=owner.f().getLong("revision"),count=knownCount(owner,"PotionOfStrength"),seq=owner.client.submit(Kind.THROW_POTION,handle,cell);
+        await(()->owner.ack(seq,true)&&owner.event(id,"THROW_POTION",before)!=null&&mate.event(id,"THROW_POTION",before)!=null
+                &&knownCount(owner,"PotionOfStrength")==count-1,owner,mate);
+        check(owner.event(id,"THROW_POTION",before).getInt("targetCell")==cell&&owner.event(id,"THROW_POTION",before).getInt("targetId")==-1,
+                "visible world impact without private inventory handle");
+        JsonValue other=mate.event(id,"THROW_POTION",before);
+        check(other.getInt("targetId")==-1&&(other.getInt("targetCell")==cell||other.getInt("targetCell")==-1),"partner target is visibility-clipped");
+    }
     public static void main(String[] args)throws Exception{
         int seat=Integer.parseInt(args[0]);
         if(args.length>1&&args[1].equals("divination")){divination(seat);return;}
         if(args.length>1&&args[1].equals("prismatic")){prismatic(seat);return;}
+        if(args.length>1&&args[1].equals("potionthrow")){potionThrow(seat);return;}
         if(args.length>1&&args[1].equals("soulmark")){soulMark(seat);return;}
         String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};
         CoopNativeServer server=new CoopNativeServer(0,tokens[0],tokens[1]);

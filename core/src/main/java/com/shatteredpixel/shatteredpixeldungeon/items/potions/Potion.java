@@ -343,6 +343,72 @@ public class Potion extends Item {
         return false;
     }
 
+    // Only explicitly committed cooperative actions can supply blob provenance.
+    protected static Hero coopEffectOwner;
+
+    /** Identical target policy for every regular potion, even unidentified.
+     *  Do not route unsupported wells, falling items, plants or live traps
+     *  through the solo projectile callbacks. */
+    public final boolean canThrowForCoop(Hero owner,int cell){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=Dungeon.level;
+        if(party==null||owner==null||!party.contains(owner)||party.incapacitated(owner)
+                ||!owner.isAlive()||party.ownerOf(this)!=owner||!regularCoopPotion()
+                ||quantity()<=0||whaleOwner()!=0||isExtractionRaidLoot()||owner.belongings.lostInventory()
+                ||!owner.belongings.backpack.contains(this)||Dungeon.branch!=0
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
+                ||!floor.insideMap(cell)||cell==owner.pos||owner.fieldOfView==null||!owner.fieldOfView[cell]
+                ||floor.pit[cell]||floor.map[cell]==Terrain.WELL||floor.plants.get(cell)!=null
+                ||(floor.traps.get(cell)!=null&&floor.traps.get(cell).active))return false;
+        Char victim=Actor.findChar(cell);
+        if(victim!=null&&(!Actor.isHostile(owner,victim)||victim.invisible!=0||!victim.isAlive()
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(victim)))return false;
+        return (victim!=null||floor.passable[cell])&&throwPos(owner,cell)==cell;
+    }
+
+    /** Execute the actual native impact at the authoritative actor boundary. */
+    public final boolean throwForCoop(Hero owner,int cell){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!canThrowForCoop(owner,cell))return false;
+        Hero previousUser=curUser;
+        Item previousItem=curItem;
+        Hero previousEffectOwner=coopEffectOwner;
+        try{
+            curUser=owner;curItem=this;coopEffectOwner=owner;
+            Char victim=Actor.findChar(cell);
+            owner.beginRangedAction();
+            float delay=castDelay(owner,cell);
+            com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica shot=
+                    new com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica(owner.pos,cell,
+                            com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica.WONT_STOP);
+            int dist=Math.min(256,shot.path.indexOf(cell));int[] edges=new int[Math.max(0,dist)*2];
+            for(int i=0;i<dist;i++){edges[2*i]=shot.path.get(i);edges[2*i+1]=shot.path.get(i+1);}
+            Item detached=detach(owner.belongings.backpack);
+            if(!(detached instanceof Potion))throw new IllegalStateException("Verified potion could not detach");
+            curItem=detached;
+            if(victim==null)owner.spend(delay);
+            ((Potion)detached).onThrow(cell);
+            if(victim!=null){
+                if(victim.isAlive()&&owner.hasTalent(Talent.IMPROVISED_PROJECTILES)
+                        &&owner.buff(Talent.ImprovisedProjectileCooldown.class)==null){
+                    Buff.affect(victim,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness.class,
+                            1f+owner.pointsInTalent(Talent.IMPROVISED_PROJECTILES));
+                    Buff.affect(owner,Talent.ImprovisedProjectileCooldown.class,20f);
+                }
+                if(owner.buff(Talent.LethalMomentumTracker.class)!=null){
+                    owner.buff(Talent.LethalMomentumTracker.class).detach();delay=0f;
+                }
+                owner.spend(delay);
+            }
+            com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()
+                    .recordWandTrace(owner,edges,0xFFC6D2E8);
+            owner.next();
+            return true;
+        }finally{
+            curUser=previousUser;curItem=previousItem;coopEffectOwner=previousEffectOwner;
+        }
+    }
+
     /** Explicit committed drink; the legacy local selector is not used. */
     public final boolean drinkForCoop(Hero hero) {
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party =
@@ -353,13 +419,16 @@ public class Potion extends Item {
         // Several legacy shatter effects read curUser. Keep that selector context strictly scoped.
         Hero previousUser = curUser;
         Item previousItem = curItem;
+        Hero previousEffectOwner=coopEffectOwner;
         try {
             curUser = hero;
+            coopEffectOwner=hero;
             curItem = this;
             drink(hero);
         } finally {
             curUser = previousUser;
             curItem = previousItem;
+            coopEffectOwner=previousEffectOwner;
         }
         return true;
     }

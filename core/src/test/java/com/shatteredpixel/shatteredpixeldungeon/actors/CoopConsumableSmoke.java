@@ -80,6 +80,64 @@ public final class CoopConsumableSmoke {
         if(index==1&&!noHeal)check(a.HP>aHP&&b.HP==bHP,"actual tick heals only drinker");
         System.out.printf("PASS slot=%d %s unknown-safe action exact consumption and native effect%s%n",r.party.slotOf(a),p.getClass().getSimpleName(),noHeal?" NO_HEALING":"");
     }
+    static void throwPotion(CoopGeneratedRun r,Hero a,Hero b,int index)throws Exception{
+        Potion p=(Potion)Generator.Category.POTION.classes[index].getDeclaredConstructor().newInstance();
+        check(p.quantity(2).collect(a.belongings.backpack),"throw stack collected");
+        p=a.belongings.getItem(p.getClass());
+        int id=handle(r,a,p),slot=r.party.slotOf(a);
+        int cell=-1;
+        for(int c=0;c<r.floor.length();c++)if(p.canThrowForCoop(a,c)&&r.floor.distance(a.pos,c)>=2){cell=c;break;}
+        if(cell<0)for(int c=0;c<r.floor.length();c++)if(p.canThrowForCoop(a,c)){cell=c;break;}
+        check(cell>=0,"actual legal native throw cell");
+        for(CoopWorldJournal.InventoryItem item:r.driver.journal().snapshot(slot).inventory)
+            if(item.handle==id)check(item.drinkAllowed,"all regular unknown potions expose same action");
+        act(r,b,Kind.THROW_POTION,id,cell,false);
+        act(r,a,Kind.THROW_POTION,id,a.pos,false);
+        act(r,a,Kind.THROW_POTION,id,b.pos,false);
+        check(p.quantity()==2,"rejected throw consumes nothing");
+        if(index==10) com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(Blob.seed(cell,100,ToxicGas.class));
+        waitDue(r,a);
+        float start=Actor.absoluteTime()+a.cooldown();
+        int str=a.STR,level=a.lvl,hp=a.HP;boolean known=p.isKnown();
+        long revision=r.driver.journal().snapshot(slot).revision;
+        act(r,a,Kind.THROW_POTION,id,cell,true);
+        check(p.quantity()==1&&a.belongings.backpack.contains(p),"exactly one actual bottle");
+        check(a.STR==str&&a.lvl==level&&a.HP==hp,"thrown potion does not apply drink effect");
+        CoopWorldJournal.Frame own=r.driver.journal().snapshot(slot),other=r.driver.journal().snapshot(1-slot);
+        check(own.player(slot).recoveryKind==Kind.THROW_POTION&&other.player(slot).recoveryKind==Kind.THROW_POTION
+                &&Math.abs(own.player(slot).recoveryEnd-start-1)<.001f,"shared original throw duration");
+        boolean seen=false;
+        for(CoopWorldJournal.Frame frame:r.driver.journal().after(slot,revision))
+            if(frame.event.kind==Kind.THROW_POTION){seen=true;check(frame.event.targetCell==cell&&frame.event.castTrace().length>=2&&frame.event.targetId==-1,"native visible impact and no private item handle");}
+        check(seen,"throw journal");
+        for(int seat=0;seat<2;seat++)com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(
+            new com.badlogic.gdx.utils.JsonReader().parse(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(
+                r.driver.journal().snapshot(seat),true,r.party.inputs().lastSequence(seat))),seat);
+        switch(index){
+            case 3:check(Blob.volumeAt(cell,Freezing.class)>0,"native frost");break;
+            case 4:check(Blob.volumeAt(cell,Fire.class)>0,"native flame");break;
+            case 5:check(Blob.volumeAt(cell,ToxicGas.class)>0,"native toxic gas");break;
+            case 8:check(Blob.volumeAt(cell,ConfusionGas.class)>0,"native confusion gas");break;
+            case 9:check(Blob.volumeAt(cell,ParalyticGas.class)>0,"native paralytic gas");break;
+            case 10:check(Blob.volumeAt(cell,ToxicGas.class)==0,"native purity clears gas");break;
+            default:check(p.isKnown()==known,"generic splash does not identify potion");
+        }
+        if(index==5){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat();
+            rat.pos=cell;rat.HP=rat.HT=100;r.floor.mobs.add(rat);Actor.addDelayed(rat,100);
+            long before=r.party.combatStats().run(slot).dealt, partner=r.party.combatStats().run(1-slot).dealt;
+            for(int k=0;k<80&&rat.HP==100;k++){
+                Actor due=r.driver.due();
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                    CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                CoopFloorDriver.Result step=r.driver.advanceOne();
+                check(step==CoopFloorDriver.Result.ADVANCED||step==CoopFloorDriver.Result.NEED_INPUT,"native toxic tick "+step);
+            }
+            check(rat.HP<100&&r.party.combatStats().run(slot).dealt>before
+                    &&r.party.combatStats().run(1-slot).dealt==partner,"native toxic tick credited thrower");
+        }
+        System.out.println("PASS native potion throw seat="+slot+" type="+p.getClass().getSimpleName());
+    }
     static void scroll(CoopGeneratedRun r,Hero a,Hero b) {
         // Same source ranges from actual chapter generation plan, introduced as a fixture.
         for(int d=1;d<=4;d++)for(ContentPlan.Source src:Dungeon.contentProfile.floor(d).sources)
@@ -487,6 +545,7 @@ public final class CoopConsumableSmoke {
             Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
             CoopTransitionSmoke.clearThreats(r);
             if(op.equals("mirror-write"))MirrorCheckpoint.write(r,a,args[2]);
+            else if(op.equals("throw"))throwPotion(r,a,b,Integer.parseInt(args[2]));
             else if(op.equals("transmutation"))transmutation(r,a,b);
             else if(op.equals("scroll"))scroll(r,a,b);
             else if(op.equals("direct"))direct(r,a,b,args[2]);

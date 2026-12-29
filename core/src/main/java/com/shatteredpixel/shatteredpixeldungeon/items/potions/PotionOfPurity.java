@@ -73,7 +73,8 @@ public class PotionOfPurity extends Potion {
 				}
 				
 				if (Dungeon.level.heroFOV[i]) {
-					CellEmitter.get( i ).burst( Speck.factory( Speck.DISCOVER ), 2 );
+					if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null)
+                        CellEmitter.get( i ).burst( Speck.factory( Speck.DISCOVER ), 2 );
 				}
 				
 			}

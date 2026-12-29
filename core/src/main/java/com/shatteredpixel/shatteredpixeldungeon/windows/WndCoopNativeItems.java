@@ -108,6 +108,11 @@ public final class WndCoopNativeItems extends Window {
                 @Override protected void onSelect(int i){if(i==0)submit(Kind.DRINK_POTION,id,0);}
             }));
         }
+        if(item.getBoolean("drinkAllowed")){
+            labels.add("投掷药水");actions.add(()->scene.addToFront(new WndOptions("投掷药水","药水可能被浪费，爆炸、火焰及气体也可能伤及队友。确认进入瞄准？","瞄准","取消"){
+                @Override protected void onSelect(int i){if(i==0){scene.beginPotion(id);WndCoopNativeItems.this.hide();}}
+            }));
+        }
         int tomeMask=item.getInt("tomeSpellMask",0);
         if((tomeMask&1)!=0){labels.add("神导之光 · 1");actions.add(()->{scene.beginClericSpell(id,Kind.GUIDING_LIGHT);hide();});}
         if((tomeMask&2)!=0){labels.add("神圣武器 · 2");actions.add(()->{if(scene.castPersonalSpell(id,Kind.HOLY_WEAPON))hide();});}

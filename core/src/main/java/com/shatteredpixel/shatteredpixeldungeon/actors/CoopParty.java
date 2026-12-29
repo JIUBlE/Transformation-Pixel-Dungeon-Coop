@@ -962,7 +962,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.THROW_MISSILE)return Dungeon.branch==0&&CoopMissiles.canThrow(this,h,cell,quantity);
         if(kind.clericSpell())return Dungeon.branch==0&&CoopClericSpells.canCast(this,h,kind,cell,quantity);
         if(kind==Kind.WEAPON_ABILITY)return Dungeon.branch==0&&CoopMeleeAbilities.canUse(this,h,cell,quantity);
-        if(kind==Kind.DRINK_POTION||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL)
+        if(kind==Kind.DRINK_POTION||kind==Kind.THROW_POTION||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL)
             return Dungeon.branch==0 && CoopConsumables.canUse(this,h,kind,cell,quantity);
         if(kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM)
             return Dungeon.branch==0 && CoopEquipment.candidate(this,h,kind,cell,quantity)!=null;
@@ -1001,7 +1001,7 @@ public final class CoopParty implements AutoCloseable {
         if (kind==Kind.THROW_MISSILE)return CoopMissiles.throwItem(this,h,cell,quantity);
         if (kind.clericSpell())return CoopClericSpells.cast(this,h,kind,cell,quantity);
         if (kind==Kind.WEAPON_ABILITY)return CoopMeleeAbilities.use(this,h,cell,quantity);
-        if (kind==Kind.DRINK_POTION||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL||kind.pendingScrollAction())
+        if (kind==Kind.DRINK_POTION||kind==Kind.THROW_POTION||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL||kind.pendingScrollAction())
             return CoopConsumables.execute(this,h,kind,cell,quantity);
         if (kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM)
             return CoopEquipment.execute(this,h,kind,cell,quantity);

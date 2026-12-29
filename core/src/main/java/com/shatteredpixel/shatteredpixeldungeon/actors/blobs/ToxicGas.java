@@ -35,11 +35,39 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 
 public class ToxicGas extends Blob implements Hero.Doom {
 
+    // Conservatively attribute only an unmixed native cloud. Overlap with an
+    // ordinary seed or a different caster is environmental (not false credit).
+    private int provenCasterId;
+    public static ToxicGas seedFromCast(int cell,int amount,Hero caster){
+        ToxicGas previous=(ToxicGas)Dungeon.level.blobs.get(ToxicGas.class);
+        int id=caster==null?0:caster.id();
+        boolean unmixed=previous==null||previous.volume==0||previous.provenCasterId==id;
+        ToxicGas gas=Blob.seed(cell,amount,ToxicGas.class);
+        if(amount>0&&unmixed)gas.provenCasterId=id;
+        return gas;
+    }
+    @Override public void seed(com.shatteredpixel.shatteredpixeldungeon.levels.Level level,int cell,int amount){
+        super.seed(level,cell,amount);
+        if(amount>0)provenCasterId=0;
+    }
+    @Override public void storeInBundle(com.watabou.utils.Bundle bundle){
+        super.storeInBundle(bundle);
+        bundle.put("proven_caster_id",provenCasterId);
+    }
+    @Override public void restoreFromBundle(com.watabou.utils.Bundle bundle){
+        super.restoreFromBundle(bundle);
+        provenCasterId=bundle.getInt("proven_caster_id");
+    }
+
 	@Override
 	protected void evolve() {
 		super.evolve();
 
-		int damage = 1 + Dungeon.scalingDepth()/5;
+		if(volume==0)provenCasterId=0;
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        Actor origin=party==null||provenCasterId<=0?null:Actor.findById(provenCasterId);
+        int damage = 1 + Dungeon.scalingDepth()/5;
 
 		Char ch;
 		int cell;
@@ -50,7 +78,11 @@ public class ToxicGas extends Blob implements Hero.Doom {
 				if (cur[cell] > 0 && (ch = Actor.findChar( cell )) != null) {
 					if (!ch.isImmune(this.getClass())) {
 						if(this.getClass()== ToxicGas.class){
-							ch.damage(damage, this, DamageTag.PHYSICAL, DamageTag.TOXIC);
+							if(origin instanceof Hero&&party.contains((Hero)origin)){
+                                Char victim=ch;
+                                party.combatStats().withActorEffect((Hero)origin,victim,this,
+                                        ()->victim.damage(damage,this,DamageTag.PHYSICAL,DamageTag.TOXIC));
+                            }else ch.damage(damage, this, DamageTag.PHYSICAL, DamageTag.TOXIC);
 						}
 
 					}
