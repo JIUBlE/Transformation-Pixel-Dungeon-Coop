@@ -3084,3 +3084,13 @@ tasks.register('runCoopColdWarProtectionSmoke', JavaExec) {
     systemProperty 'file.encoding','UTF-8'
 }
 tasks.named('runCoopNaturesPowerSmoke') { dependsOn tasks.named('runCoopColdWarProtectionSmoke') }
+
+tasks.register('runCoopNativeWarEntrySmoke', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$NativeWarEntrySmoke'
+    workingDir = rootProject.projectDir
+    systemProperty 'file.encoding','UTF-8'
+}
+tasks.named('runCoopNaturesPowerSmoke') { dependsOn tasks.named('runCoopNativeWarEntrySmoke') }

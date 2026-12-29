@@ -2044,7 +2044,10 @@ public class Hero extends Char {
 			coopRationConsumed = ration.consumeCoopRation(this);
 			return coopRationConsumed;
 		}
-		if (party != null && personalWait && !WarCommander.protects(this)) {
+		// The native commander may deliberately wait one turn (rest(false,
+        // true)). Do not turn that valid clock command into a zero-time no-op
+        // in authority; movement, combat and utility remain separately gated.
+        if (party != null && personalWait) {
 			waitTurn();
 			return true;
 		}

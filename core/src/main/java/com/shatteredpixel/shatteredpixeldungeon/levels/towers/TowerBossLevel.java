@@ -234,7 +234,7 @@ public class TowerBossLevel extends TowerLevel {
 
 	public void onHungerKnightSecondPhase(HungerKnight boss) {
 		if (Dungeon.level != this || mobs == null || !mobs.contains(boss) || !ownsHungerKnight(boss)) return;
-		Game.runOnRenderThread(() -> {
+		if (com.badlogic.gdx.Gdx.app != null) Game.runOnRenderThread(() -> {
 			if (isCurrentMusicScene() && ownsHungerKnight(boss) && mobs.contains(boss)) {
 				playLevelMusic();
 			}
@@ -992,7 +992,7 @@ public class TowerBossLevel extends TowerLevel {
 			set(TowerBossLayout.SAFE_GATE, Terrain.WALL, this);
 			GameScene.updateMap(TowerBossLayout.SAFE_GATE);
 			Dungeon.observe();
-			Game.runOnRenderThread(new Callback() {
+			if (com.badlogic.gdx.Gdx.app != null) Game.runOnRenderThread(new Callback() {
 				@Override
 				public void call() {
 					if (isCurrentMusicScene() && locked) playLevelMusic();
@@ -1343,7 +1343,7 @@ public class TowerBossLevel extends TowerLevel {
 			GameScene.updateMap(TowerBossLayout.SAFE_GATE);
 			GameScene.updateMap(TowerBossLayout.EXIT_GATE);
 			Dungeon.observe();
-			Game.runOnRenderThread(new Callback() {
+			if (com.badlogic.gdx.Gdx.app != null) Game.runOnRenderThread(new Callback() {
 				@Override
 				public void call() {
 					if (!isCurrentMusicScene() || locked) return;
