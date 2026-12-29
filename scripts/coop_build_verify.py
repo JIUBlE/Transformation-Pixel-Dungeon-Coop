@@ -29,7 +29,7 @@ NETWORK_TASKS = [
     "runCoopMissileNetworkSmoke", "runCoopDuelistNetworkSmoke", "runCoopClericNetworkSmoke", "runCoopRogueBossNetworkSmoke", "runCoopDM300NetworkSmoke", "runCoopHuntressBossNetworkSmoke", "runCoopDwarfKingNetworkSmoke",
 ]
 GAMEPLAY_TASKS = [
-    "runCoopCoreSmoke", "runCoopRoomPersistenceSmoke", "runCoopResourceBudgetSmoke", "runCoopDartSearchSmoke", "runCoopContainerSmoke", "runCoopWandSmoke",
+    "runCoopCoreSmoke", "runCoopRoomPersistenceSmoke", "runCoopResourceBudgetSmoke", "runCoopDartSearchSmoke", "runCoopContainerSmoke", "runCoopSewerHazardsSmoke", "runCoopWandSmoke",
     "runCoopWandAreaSmoke", "runCoopHuntressSmoke", "runCoopRogueSmoke",
     "runCoopMissileSmoke", "runCoopDuelistSmoke", "runCoopClericSmoke", "runCoopTenguSmoke", "runCoopRogueBossSmoke", "runCoopDM300Smoke", "runCoopHuntressBossSmoke", "runCoopDwarfKingRecoverySmoke",
 ]
@@ -281,9 +281,9 @@ def main() -> int:
             execute("graphical-runtime-classpath", wrapper + [":desktop:writeCoopGraphicsClasspath", "--no-problems-report", "--console=plain"])
             cp = ROOT / "desktop" / "build" / "coop-graphics" / "classpath.txt"
             execute("two-real-desktop-clients", [sys.executable, str(ROOT / "scripts" / "coop_graphical_smoke.py"), "--server", str(paths[-1][1]), "--classpath", str(cp)])
-            execute("two-real-desktop-journey", [sys.executable, str(ROOT / "scripts" / "coop_graphical_smoke.py"), "--journey", "--journey-depth", "3", "--server", str(paths[-1][1]), "--classpath", str(cp)])
+            execute("two-real-desktop-journey", [sys.executable, str(ROOT / "scripts" / "coop_graphical_smoke.py"), "--journey", "--journey-depth", "4", "--server", str(paths[-1][1]), "--classpath", str(cp)])
             execute("native-solo-graphical-save", [sys.executable, str(ROOT / "scripts" / "coop_solo_graphical_smoke.py"), "--classpath", str(cp)])
-            report["manualAcceptance"] = "Scripted D1 co-op GL, natural D1-to-D3 journey and original solo save/reload passed; full real playthrough, Android devices and comprehensive single-player compatibility remain unverified."
+            report["manualAcceptance"] = "Scripted D1 co-op GL, natural D1-to-D4 journey and original solo save/reload passed; full real playthrough, Android devices and comprehensive single-player compatibility remain unverified."
             save()
         for kind, src in paths:
             dst = out / src.name

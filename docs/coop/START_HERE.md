@@ -31,3 +31,9 @@
 
 - 统一最新绿色候选 `146d986c808fe13ea3f1041cdc1d197cc361de6a`，[CI 52410945347](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52410945347) 七项通过。[完整本地测试候选](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52410945347/artifacts/18098148711) 内层 ZIP SHA256 `b3c4a267e537738466ba55c0a86c55ee7b56abc9a42bd20d2a1da0e544cf5753`（到期 2027-01-04T23:53:04Z）；包括真实 D1→D2 新验收和回合、丢拾、单机存档及所有已验证构建。不是发布包，勿部署。
 - [`coop/ci-containers`](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/tree/coop/ci-containers) 单独进展：固定提交 `0bdf466335e2ac743d698465315ce39130e95ffd`，[CI 52412275133](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52412275133) 原版容器、钥匙、真实怨灵 Actor 与自然 D1→D2 回归通过，尚未打进上述候选。固定提交 `e97e7a8b8bd5c753b0e74377659efb737e7915e2` 的 [CI 52413026556](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52413026556) 成功：自然两独立 GL 从 D1 连续游戏至 D3，各层有实际战斗/双确认/角色及背包保留，抵达 D3 后实际移动。已设为下次统一构建门槛；并非完整主线或 Android 真机验收。
+
+## 2026-12-29 新验收检查点
+
+`8b2e815383c4d75038f63219e9cc7ae5f191b193` 的 [CI 52414889703](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52414889703) 七项通过，真实自然 D1→D3 与容器回归纳入完整候选。[离线测试候选 artifact 18100436435](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52414889703/artifacts/18100436435)，内层 `TPD-coop-CANDIDATE-8b2e815383c4.zip` SHA256 `bfe68a92c67a8a599630352849a509e9b6a141adb6dc6492bbf232bdb5c51aad`，外层 SHA256 `593bf6e53f86b0259c403be609d9151d798ff14438700fa04a0936f858f852ef`，到期 2027-01-05T00:19:36Z。已实际下载并校验内外哈希及固定源码；非最终包，不得部署。
+
+固定提交 `b177c914cf033af870a3bb754f44ab6afb832c6b` 的 [CI 52417812683](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52417812683) 成功（job 162145799431；隐私 CI 52417812528 通过）。十种原版下水道陷阱及真实接收端帧校验通过；自然两独立 GL D1→D4 通过，原版实际战斗、楼梯双确认、英雄/背包保留和 D4 继续移动，无权威夹具。此前 D3 因客户端危险位上限错误断线，现握手升级 v5，严格校验可见陷阱原版贴图与新危险位。新增全候选门槛；D5 及之后全局真实实战、Android 真机仍需验收。未连接 VPS。

@@ -79,3 +79,9 @@
 - 独立容器分支固定提交 `0bdf466335e2ac743d698465315ce39130e95ffd`，[CI 52412275133](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52412275133) 成功，隐私 CI 52412274983 成功。原版开箱完成方法由单机操作回调与联机权威共用：普通箱、金锁箱、水晶箱、遗骸、诅咒骸骨召唤原版怨灵的隔离测试通过。未开箱不发布内容、开箱消耗真实行动、正确团队钥匙恰好扣除一次、开启后实际生成原物品 heap，金币通过真实拾取入账；原生财富戒指与怨灵的目标天赋改为实际相应英雄。原版容器图像取现有资产，不读取未开启物品。自然 D1→D2 双 GL 回归再次通过。真实游戏生成的各类容器逐层交互、墓穴威胁、后续任务仍需验收。
 
 - 固定提交 `e97e7a8b8bd5c753b0e74377659efb737e7915e2`，[CI 52413026556](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52413026556) 完整成功（job 162129541031，隐私 CI 52413026538 通过）。除容器/搜索/飞镖独立测试及 D1→D2 自然图形回归之外，新增 `--journey --journey-depth 3`：两个图形客户端使用固定但真正原生随机生成 seed，通过 D1 与 D2 自然探索、各层新产生真实战斗伤害和实际楼梯投票，分别全新共享楼层 generation/stream、相同英雄 ID/职业、各自背包核对，并在 D3 继续原版移动和渲染。无权威夹具。此项替换统一候选的原有 D1→D2 图形跨层门槛；真实 D4 之后、Boss 全程实战和 Android 实机仍未验收。未访问 VPS。
+
+## 下水道机关与 D4（2026-12-29）
+
+`8b2e815383c4d75038f63219e9cc7ae5f191b193` 的 [CI 52414889703](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52414889703) 七项通过，真实自然 D1→D3 与容器回归纳入完整候选。[离线测试候选 artifact 18100436435](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52414889703/artifacts/18100436435)，内层 `TPD-coop-CANDIDATE-8b2e815383c4.zip` SHA256 `bfe68a92c67a8a599630352849a509e9b6a141adb6dc6492bbf232bdb5c51aad`，外层 SHA256 `593bf6e53f86b0259c403be609d9151d798ff14438700fa04a0936f858f852ef`，到期 2027-01-05T00:19:36Z。已实际下载并校验内外哈希及固定源码；非最终包，不得部署。
+
+固定提交 `b177c914cf033af870a3bb754f44ab6afb832c6b` 的 [CI 52417812683](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52417812683) 成功（job 162145799431；隐私 CI 52417812528 通过）。十种原版下水道陷阱及真实接收端帧校验通过；自然两独立 GL D1→D4 通过，原版实际战斗、楼梯双确认、英雄/背包保留和 D4 继续移动，无权威夹具。此前 D3 因客户端危险位上限错误断线，现握手升级 v5，严格校验可见陷阱原版贴图与新危险位。新增全候选门槛；D5 及之后全局真实实战、Android 真机仍需验收。未连接 VPS。
