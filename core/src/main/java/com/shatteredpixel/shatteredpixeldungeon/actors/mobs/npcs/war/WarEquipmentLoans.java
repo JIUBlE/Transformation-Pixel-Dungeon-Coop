@@ -4,6 +4,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
@@ -37,23 +38,31 @@ public class WarEquipmentLoans {
     public static final class Loan implements Bundlable {
         private long id;
         private int unitId;
+        private int lenderSeat = -1, lenderId = -1;
         private Slot slot;
         private State state = State.HELD;
         private Item item;
         public Loan() { }
         public long id() { return id; }
         public int unitId() { return unitId; }
+        public int lenderSeat() { return lenderSeat; }
+        public int lenderId() { return lenderId; }
         public Slot slot() { return slot; }
         public State state() { return state; }
         /** Actual reference for read-only consumers; not a saved pickup copy. */
         public Item item() { return item; }
         @Override public void storeInBundle(Bundle b) {
             b.put("id",id); b.put("unit",unitId); b.put("slot",slot); b.put("state",state);
+            if(lenderSeat>=0) { b.put("lender_seat",lenderSeat); b.put("lender_id",lenderId); }
             if(state==State.HELD) b.put("item",item);
         }
         @Override public void restoreFromBundle(Bundle b) {
             id=b.getLong("id"); unitId=b.getInt("unit"); slot=b.getEnum("slot",Slot.class); state=b.getEnum("state",State.class);
             item=state==State.HELD?(Item)b.get("item"):null;
+            lenderSeat=b.contains("lender_seat")?b.getInt("lender_seat"):-1;
+            lenderId=b.contains("lender_id")?b.getInt("lender_id"):-1;
+            if (!(lenderSeat==-1 && lenderId==-1) && (lenderSeat<0 || lenderSeat>1 || lenderId<=0))
+                throw new IllegalStateException("Invalid War lender identity");
         }
     }
     private final WarBattleController controller;
@@ -101,18 +110,46 @@ public class WarEquipmentLoans {
         if(returning || !(phase==Phase.PREPARATION && wave==0 || phase==Phase.WAVE_BREAK && (wave==1||wave==2))) return Rejection.PHASE;
         return sameSource() && controller.controls(unit(unitId))?null:Rejection.SOURCE;
     }
-    public boolean canPrepare(int unitId) { return configuration(unitId)==null; }
-    public boolean canConfigure(int unitId) {
-        return canPrepare(unitId) && slots(unit(unitId).heroClass()).length != 0;
+    private boolean permitted(Hero requester) {
+        return requester != null && (CoopParty.active()==null ? requester==Dungeon.hero : controller.canCommand(requester));
     }
+    private Hero lender(Loan loan) {
+        CoopParty party=CoopParty.active();
+        if(party==null) return loan.lenderSeat<0 ? Dungeon.hero : null;
+        if(loan.lenderSeat<0 || loan.lenderSeat>1) return null;
+        Hero hero=party.heroes()[loan.lenderSeat];
+        return hero.id()==loan.lenderId?hero:null;
+    }
+    /** Saved physical objects must be disjoint from either real backpack. Validate before any cleanup return. */
+    public void validateRestoredCustody() {
+        CoopParty party=CoopParty.active();
+        if(party==null) return;
+        if(!sameSource() || !records.isEmpty() && sourceToken==null) throw new LoanFailure(Rejection.SOURCE);
+        java.util.Set<Item> custody=java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Item,Boolean>());
+        for(Loan loan:records.values()) {
+            if(lender(loan)==null) throw new LoanFailure(Rejection.OWNERSHIP);
+            if(loan.state==State.HELD && (loan.item==null || loan.item.quantity()<=0
+                    || party.ownerOf(loan.item)!=null || !custody.add(loan.item))) throw new LoanFailure(Rejection.INVALIDATED);
+        }
+    }
+    public boolean canPrepare(Hero requester,int unitId) { return permitted(requester) && configuration(unitId)==null; }
+    public boolean canPrepare(int unitId) { return CoopParty.active()==null && canPrepare(Dungeon.hero,unitId); }
+    public boolean canConfigure(Hero requester,int unitId) {
+        return canPrepare(requester,unitId) && slots(unit(unitId).heroClass()).length != 0;
+    }
+    public boolean canConfigure(int unitId) { return CoopParty.active()==null && canConfigure(Dungeon.hero,unitId); }
     private boolean owned(Item item,Hero hero) {
         return item!=null && (hero.belongings.backpack.contains(item) || hero.belongings.weapon==item
                 || hero.belongings.secondWep==item || hero.belongings.armor==item);
     }
     public Rejection rejection(int unitId, Slot slot, Item item, int quantity) {
+        return CoopParty.active()==null?rejection(Dungeon.hero,unitId,slot,item,quantity):Rejection.OWNERSHIP;
+    }
+    public Rejection rejection(Hero hero,int unitId,Slot slot,Item item,int quantity) {
+        if(!permitted(hero)) return Rejection.OWNERSHIP;
         Rejection invalid=configuration(unitId); if(invalid!=null) return invalid;
-        Hero hero=Dungeon.hero;
-        if(hero==null || !owned(item,hero)) return Rejection.OWNERSHIP;
+        CoopParty party=CoopParty.active();
+        if(!owned(item,hero) || party!=null && (party.ownerOf(item)!=hero || item.whaleOwner()!=0 || item.isExtractionRaidLoot())) return Rejection.OWNERSHIP;
         PrimordialHero unit=unit(unitId);
         if(!accepts(unit.heroClass(),slot,item)) return Rejection.SLOT;
         if(loanFor(unitId,slot)!=null) return Rejection.OCCUPIED;
@@ -121,13 +158,24 @@ public class WarEquipmentLoans {
         if(quantity<=0 || quantity>item.quantity() || quantity<item.quantity()&&!item.stackable) return Rejection.QUANTITY;
         if(item==hero.belongings.armor && ((Armor)item).isPermanentlyBound()) return Rejection.BOUND;
         if(item instanceof MissileWeapon && !MissileWeapon.UpgradedSetTracker.custodyReturnValid(hero,(MissileWeapon)item)) return Rejection.INVALIDATED;
+        if(party!=null) {
+            // Reserve a real return slot for each held item; never spill a private loan on shared ground.
+            int required=1;
+            for(Loan loan:records.values()) if(loan.state==State.HELD && lender(loan)==hero) required++;
+            if(hero.belongings.backpack.capacity()-hero.belongings.backpack.items.size()<required) return Rejection.NO_DESTINATION;
+        }
         return null;
     }
     public long lend(int unitId, Slot slot, Item item) { return lend(unitId,slot,item,item==null?0:item.quantity()); }
     public long lend(int unitId, Slot slot, Item item, int quantity) {
-        Rejection invalid=rejection(unitId,slot,item,quantity); if(invalid!=null) throw new LoanFailure(invalid);
+        if(CoopParty.active()!=null) throw new LoanFailure(Rejection.OWNERSHIP);
+        return lend(Dungeon.hero,unitId,slot,item,quantity);
+    }
+    public long lend(Hero hero,int unitId,Slot slot,Item item) { return lend(hero,unitId,slot,item,item==null?0:item.quantity()); }
+    public long lend(Hero hero,int unitId,Slot slot,Item item,int quantity) {
+        Rejection invalid=rejection(hero,unitId,slot,item,quantity); if(invalid!=null) throw new LoanFailure(invalid);
         if(nextId==Long.MAX_VALUE) throw new IllegalStateException("Loan identity exhausted");
-        Hero hero=Dungeon.hero; Item transferred;
+        Item transferred;
         if(quantity<item.quantity()) {
             transferred=item instanceof MissileWeapon?((MissileWeapon)item).splitForTransfer(quantity):item.split(quantity);
             if(transferred==null) throw new LoanFailure(Rejection.QUANTITY);
@@ -141,11 +189,18 @@ public class WarEquipmentLoans {
             } else transferred=item.detachAll(hero.belongings.backpack);
         }
         Loan loan=new Loan(); loan.id=nextId++; loan.unitId=unitId; loan.slot=slot; loan.item=transferred;
+        CoopParty party=CoopParty.active();
+        if(party!=null) { loan.lenderSeat=party.slotOf(hero); loan.lenderId=hero.id(); }
+        if(transferred==null || party!=null && party.ownerOf(transferred)!=null)
+            throw new IllegalStateException("War transfer did not detach physical item");
         records.put(loan.id,loan); sourceToken=controller.encounterToken(); sourceOwner=controller.ownerId();
         return loan.id;
     }
     public boolean takeBack(long loanId) {
-        Loan loan=records.get(loanId); if(loan==null || loan.state==State.RETURNED) return false;
+        return CoopParty.active()==null && takeBack(Dungeon.hero,loanId);
+    }
+    public boolean takeBack(Hero requester,long loanId) {
+        Loan loan=records.get(loanId); if(loan==null || loan.state==State.RETURNED || !permitted(requester) || lender(loan)!=requester) return false;
         Rejection invalid=configuration(loan.unitId); if(invalid!=null) throw new LoanFailure(invalid);
         giveBack(loan); drainRemovedCarriers(); return true;
     }
@@ -154,7 +209,9 @@ public class WarEquipmentLoans {
     private void giveBack(Loan loan) {
         if(loan.state==State.RETURNED || returning) return;
         if(!sameSource()) throw new LoanFailure(Rejection.SOURCE);
-        Hero hero=Dungeon.hero; Item item=loan.item;
+        Hero hero=lender(loan); Item item=loan.item;
+        CoopParty party=CoopParty.active();
+        if(party!=null && item!=null && party.ownerOf(item)!=null) throw new LoanFailure(Rejection.INVALIDATED);
         if(hero==null || hero.belongings==null || item==null) throw new LoanFailure(Rejection.NO_DESTINATION);
         if(item instanceof MissileWeapon && !MissileWeapon.UpgradedSetTracker.custodyReturnValid(hero,(MissileWeapon)item))
             throw new LoanFailure(Rejection.INVALIDATED);
@@ -163,6 +220,7 @@ public class WarEquipmentLoans {
         returning=true;
         try {
             if(!item.collect(hero.belongings.backpack)) {
+                if(party!=null) throw new LoanFailure(Rejection.NO_DESTINATION);
                 if(Dungeon.level==null || hero.pos<0 || hero.pos>=Dungeon.level.length()
                         || Dungeon.level.heaps==null || Dungeon.level.pit[hero.pos]) throw new LoanFailure(Rejection.NO_DESTINATION);
                 Heap returned = Dungeon.level.drop(item, hero.pos);
@@ -236,7 +294,10 @@ public class WarEquipmentLoans {
         records.clear(); nextId=Math.max(1,bundle.getLong("next")); sourceOwner=bundle.getInt("owner");
         sourceToken=bundle.contains("token")?bundle.getString("token"):null;
         for(Bundlable value:bundle.getCollection("records")) {
-            Loan loan=(Loan)value; records.put(loan.id,loan); nextId=Math.max(nextId,loan.id+1);
+            Loan loan=(Loan)value;
+            if(loan.id<=0 || loan.id==Long.MAX_VALUE || loan.unitId<=0 || loan.slot==null || loan.state==null
+                    || records.put(loan.id,loan)!=null) throw new IllegalStateException("Invalid War loan record");
+            nextId=Math.max(nextId,loan.id+1);
         }
         returning=false; draining=false;
     }

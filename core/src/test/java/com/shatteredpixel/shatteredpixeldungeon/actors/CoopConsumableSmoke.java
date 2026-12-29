@@ -6,6 +6,11 @@ import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.WarEquipmentLoans;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.OrderKind;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.*;
@@ -1306,9 +1311,16 @@ public final class CoopConsumableSmoke {
                 protectedBoth(party,battle);
                 check(battle.spectatorCells()[1]-battle.spectatorCells()[0]==6
                         &&tower.distance(primary.pos,companion.pos)<=2,"original native hero/Boss seat distance and nearby companion");
+                WarEquipmentLoans loans=battle.loans();
+                long[] loanIds=exerciseLoans(party,battle);
                 if(exit){
+                    Item[] held={loans.loan(loanIds[0]).item(),loans.loan(loanIds[1]).item()};
                     tower.onBeforeLevelLeave();
                     check(battle.cleanupComplete(),"real native floor exit retires command battle");
+                    for(int seat=0;seat<2;seat++){
+                        check(loans.loan(loanIds[seat]).state()==WarEquipmentLoans.State.RETURNED
+                                &&party.ownerOf(held[seat])==party.heroes()[seat],"native floor exit returns physical loan to original seat "+seat);
+                    }
                     released(party,false);
                     System.out.println("PASS real independently regenerated Tower entry and original floor exit clear both companion/commander leases seed="+Dungeon.seed);
                     return;
@@ -1348,12 +1360,13 @@ public final class CoopConsumableSmoke {
                         "companion War marker uses original native cold protection");
                 com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero commander=army.get(0);
                 float timeBefore=Actor.absoluteTime();
-                check(battle.issueOrder(commander.id(),com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.OrderKind.HOLD,
+                check(battle.issueOrder(companion,commander.id(),com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.OrderKind.HOLD,
                         commander.pos,-1)&&commander.orderKind()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.OrderKind.HOLD
                         &&Actor.absoluteTime()==timeBefore,"actual original native zero-time command on deployed unit");
-                check(!battle.issueOrder(primary.id(),com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.OrderKind.HOLD,
+                check(!battle.issueOrder(primary,primary.id(),com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.OrderKind.HOLD,
                         primary.pos,-1),"original authority rejects non-unit command");
-                check(battle.startWave()&&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.COMMAND
+                check(!battle.startWave(),"unscoped coop start rejected");
+                check(battle.startWave(companion)&&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.COMMAND
                         &&battle.waveIndex()==1&&battle.livingShadowCount()>0,"actual original native first wave published");
                 int eyes=0;com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye eye=null;
                 java.util.Set<Integer> occupied=new java.util.HashSet<>();
@@ -1399,6 +1412,10 @@ public final class CoopConsumableSmoke {
                 save.put("party",party.checkpoint(visited));save.put("driver",driver.checkpoint());
                 save.put("schedule",Actor.coopSchedule());save.put("rng",rng);
                 save.put("hp",new int[]{primary.HP,companion.HP});
+                for(int seat=0;seat<2;seat++){
+                    check(loans.loan(loanIds[seat]).state()==WarEquipmentLoans.State.HELD,"actual physical loan remains in battle custody before save "+seat);
+                    save.put("warLoan"+seat,loanIds[seat]);
+                }
                 save.put("nativeWarSeat",peerCell);save.put("nativeWarOwner",boss.id());save.put("nativeWarToken",battle.encounterToken());
                 try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
                     store.write(save);
@@ -1406,6 +1423,46 @@ public final class CoopConsumableSmoke {
                 check(Dungeon.hero==party.heroes()[0],"original primary identity never impersonated");
                 System.out.println("PASS actual original generated Tower entry, separately seated protected companion, unchanged native army/eye, real dual WAIT scheduler and native bundle checkpoint");
             }finally{Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
+        }
+        private static long[] exerciseLoans(CoopParty party,WarBattleController battle){
+            Hero a=party.heroes()[0],b=party.heroes()[1];WarEquipmentLoans book=battle.loans();
+            check(battle.canCommand(a)&&battle.canCommand(b)&&!battle.canCommand(new Hero()),"two real authenticated commanders, foreign unregistered Hero rejected");
+            PrimordialHero unit=null;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:Dungeon.level.mobs)
+                if(mob instanceof PrimordialHero&&((PrimordialHero)mob).heroClass()==HeroClass.WARRIOR)unit=(PrimordialHero)mob;
+            check(unit!=null&&battle.controls(unit),"actual native warrior loan carrier");
+            float before=Actor.absoluteTime();
+            check(!battle.issueOrder(unit.id(),OrderKind.HOLD,unit.pos,-1)
+                    &&!battle.issueOrder(new Hero(),unit.id(),OrderKind.HOLD,unit.pos,-1)
+                    &&!battle.issueOrder(a,unit.id(),OrderKind.ATTACK,b.pos,b.id())
+                    &&!battle.issueOrder(b,unit.id(),OrderKind.HOLD,a.pos,a.id()),"unscoped, nonexistent and spectator command rejected");
+            check(battle.issueOrder(a,unit.id(),OrderKind.HOLD,unit.pos,-1)
+                    &&battle.issueOrder(b,unit.id(),OrderKind.WANDER,-1,-1)
+                    &&Actor.absoluteTime()==before,"actual same native unit accepts orders from both seats at zero time");
+            check(!unit.interact(b)&&b.pos==battle.companionSeat(),"co-op companion interaction never swaps or opens headless solo command window");
+
+            Item weapon=new Shortsword().level(4),armor=new LeatherArmor().level(3);
+            for(Item item:new Item[]{weapon,armor}){item.identify(false);item.cursed=false;item.cursedKnown=true;}
+            check(weapon.collect(a.belongings.backpack)&&armor.collect(b.belongings.backpack),"real distinct physical loan fixture items");
+            check(!book.canPrepare(unit.id())&&book.canConfigure(a,unit.id())&&book.canConfigure(b,unit.id())
+                    &&book.rejection(unit.id(),WarEquipmentLoans.Slot.WEAPON,weapon,1)==WarEquipmentLoans.Rejection.OWNERSHIP
+                    &&book.rejection(b,unit.id(),WarEquipmentLoans.Slot.WEAPON,weapon,1)==WarEquipmentLoans.Rejection.OWNERSHIP
+                    &&book.rejection(a,unit.id(),WarEquipmentLoans.Slot.ARMOR,armor,1)==WarEquipmentLoans.Rejection.OWNERSHIP
+                    &&party.ownerOf(weapon)==a&&party.ownerOf(armor)==b,"actual owner/implicit and crossed-bag checks reject before detach");
+            long x=book.lend(a,unit.id(),WarEquipmentLoans.Slot.WEAPON,weapon);
+            long y=book.lend(b,unit.id(),WarEquipmentLoans.Slot.ARMOR,armor);
+            check(x!=y&&book.loan(x).item()==weapon&&book.loan(y).item()==armor
+                    &&book.loan(x).lenderSeat()==0&&book.loan(y).lenderSeat()==1
+                    &&book.loan(x).lenderId()==a.id()&&book.loan(y).lenderId()==b.id()
+                    &&party.ownerOf(weapon)==null&&party.ownerOf(armor)==null,"only exact shared-book custody holds each physical item");
+            check(!book.takeBack(b,x)&&!book.takeBack(a,y)&&!book.takeBack(x),"wrong-seat and unscoped return rejected");
+            check(book.takeBack(a,x)&&party.ownerOf(weapon)==a&&book.takeBack(b,y)&&party.ownerOf(armor)==b
+                    &&book.loan(x).item()==null&&book.loan(y).item()==null&&!book.takeBack(a,x),"native exact physical return and no duplicate");
+            long[] result={book.lend(a,unit.id(),WarEquipmentLoans.Slot.WEAPON,weapon),
+                    book.lend(b,unit.id(),WarEquipmentLoans.Slot.ARMOR,armor)};
+            check(Actor.absoluteTime()==before,"native loan and return remain zero-time during preparation");
+            System.out.println("PASS both real native command seats, crossed-bag/return and spectator rejection, physical shared-book loans and owner return");
+            return result;
         }
         private static void protectedBoth(CoopParty party,com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController battle){
             Hero a=party.heroes()[0],b=party.heroes()[1];
@@ -1456,6 +1513,18 @@ public final class CoopConsumableSmoke {
                             &&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.COMMAND
                             &&battle.waveIndex()==1&&Actor.findById(battle.id())==battle,"exact native restored command actor and companion identity");
                     protectedBoth(party,battle);
+                    WarEquipmentLoans book=battle.loans();
+                    long[] heldIds={saved.getLong("warLoan0"),saved.getLong("warLoan1")};
+                    Item[] restoredLoans={null,null};
+                    for(int seat=0;seat<2;seat++){
+                        WarEquipmentLoans.Loan loan=book.loan(heldIds[seat]);
+                        check(loan!=null&&loan.state()==WarEquipmentLoans.State.HELD&&loan.lenderSeat()==seat
+                                &&loan.lenderId()==party.heroes()[seat].id()&&loan.item()!=null
+                                &&loan.item().level()==(seat==0?4:3)&&party.ownerOf(loan.item())==null,
+                                "fresh native exact loan metadata, owner identity and equipment level "+seat);
+                        restoredLoans[seat]=loan.item();
+                        check(!book.takeBack(party.heroes()[1-seat],heldIds[seat]),"fresh wrong owner rejected "+seat);
+                    }
                     Actor.validateCoopSchedule(saved.getBundle("schedule"));
                     for(int i=0;i<2;i++)party.inputs().setConnected(i,true);
                     long sequence=Math.max(party.inputs().lastSequence(0),party.inputs().lastSequence(1));
@@ -1492,13 +1561,26 @@ public final class CoopConsumableSmoke {
                             check(battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.WAVE_BREAK,
                                     "actual original wave break");
                             protectedBoth(party,battle);
-                            check(battle.startWave(),"real next wave honors protected companion reservation");
+                            if(wave==1) {
+                                for(int seat=0;seat<2;seat++){
+                                    WarEquipmentLoans.Loan loan=book.loan(heldIds[seat]);
+                                    if(loan.state()==WarEquipmentLoans.State.HELD){
+                                        check(!book.takeBack(party.heroes()[1-seat],heldIds[seat]),"wave break crossed return rejected "+seat);
+                                        check(book.takeBack(party.heroes()[seat],heldIds[seat]),"actual wave-break owner return "+seat);
+                                    }
+                                    check(loan.state()==WarEquipmentLoans.State.RETURNED&&party.ownerOf(restoredLoans[seat])==party.heroes()[seat],
+                                            "native wave-break or unit death returns only to lender "+seat);
+                                }
+                            }
+                            check(battle.startWave(party.heroes()[wave%2]),"real next wave honors protected companion reservation");
                             protectedBoth(party,battle);
                         }
                     }
                     check(battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.DUEL_READY
                             &&battle.protectsBoss()&&!battle.protectsHero(),"native command completion, only Boss protected until duel");
                     released(party,true);
+                    for(int seat=0;seat<2;seat++)check(book.loan(heldIds[seat]).state()==WarEquipmentLoans.State.RETURNED
+                            &&party.ownerOf(restoredLoans[seat])==party.heroes()[seat],"actual command completion retains original owner inventory "+seat);
                     check(battle.startDuelFromInteraction()&&!battle.protectsBoss(),"actual original next duel phase releases boss");
                     released(party,true);
                     System.out.println("PASS fresh JVM exact native War actor/dual lease receipt, each real lethal core and wave break, original duel-ready/duel protection released");

@@ -167,6 +167,7 @@ public class TowerBossLevel extends TowerLevel {
 		if (warBoss == null && !warResourcesCleared && !warEntryFailed && staged != null
 				&& staged.id() == warBattle.ownerId()
 				&& warBattle.encounterToken().equals(staged.encounterToken())) warBoss = staged;
+		warBattle.loans().validateRestoredCustody();
 		if (warBoss == null || warBattle.phase() == WarBattleRules.Phase.FINISHED) {
 			if (!warBattle.bindForCleanup(warHost)) throw new IllegalStateException("Cannot bind saved War retirement");
 			// Retain a scheduler entrance if a native return callback fails and cleanup must retry.
@@ -1122,7 +1123,9 @@ public class TowerBossLevel extends TowerLevel {
 
 	private List<Char> warCharacters() {
 		List<Char> roots = new ArrayList<>(mobs);
-		if (Dungeon.hero != null) roots.add(Dungeon.hero);
+		com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+		if(party!=null) java.util.Collections.addAll(roots,party.heroes());
+		else if (Dungeon.hero != null) roots.add(Dungeon.hero);
 		Char held = Stasis.getStasisAlly();
 		if (held != null) roots.add(held);
 		GhoulLifeLink.TeardownPlan closure = GhoulLifeLink.planTeardown(this, roots, mob -> false);

@@ -2,8 +2,10 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.towers;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero;
@@ -142,7 +144,16 @@ public class WarBattleController extends Actor {
         try { entryHost.enterPreparation(this); } finally { changing = false; }
         return currentEntry(entryHost, entryToken, PREPARATION);
     }
-    public boolean startWave() {
+    /** Explicitly authorize one actual live commander; the two seats share one battle. */
+    public boolean canCommand(Hero requester) {
+        CoopParty party = CoopParty.active();
+        return requester != null && requester.isAlive() && ready() && isCommander(requester)
+                && WarCommander.source(requester) == this
+                && (party == null ? requester == Dungeon.hero : party.contains(requester) && !party.incapacitated(requester));
+    }
+    public boolean startWave(Hero requester) { return canCommand(requester) && startWaveInternal(); }
+    public boolean startWave() { return CoopParty.active() == null && startWaveInternal(); }
+    private boolean startWaveInternal() {
         if (!changing) deploymentFailure(DeploymentFailure.GENERAL);
         if (!ready() || resolutionPending || (phase != PREPARATION && phase != WAVE_BREAK)) return false;
         Host entryHost = host;
@@ -480,7 +491,19 @@ public class WarBattleController extends Actor {
         WarOwned source = unit.buff(WarOwned.class);
         return source != null && source.role() == WarOwned.Role.PRIMORDIAL && source.belongsTo(ownerId, token);
     }
+    public boolean issueOrder(Hero requester, int unitId, WarBattleRules.OrderKind kind, int targetCell, int targetId) {
+        if (!canCommand(requester)) return false;
+        if (CoopParty.active() != null && kind != WarBattleRules.OrderKind.WANDER) {
+            for (Hero commander : CoopParty.active().heroes()) if (commander.pos == targetCell || commander.id() == targetId) return false;
+            WarKnight boss = liveOwner();
+            if (boss != null && (boss.pos == targetCell || boss.id() == targetId)) return false;
+        }
+        return issueOrderInternal(unitId, kind, targetCell, targetId);
+    }
     public boolean issueOrder(int unitId, WarBattleRules.OrderKind kind, int targetCell, int targetId) {
+        return CoopParty.active() == null && issueOrderInternal(unitId, kind, targetCell, targetId);
+    }
+    private boolean issueOrderInternal(int unitId, WarBattleRules.OrderKind kind, int targetCell, int targetId) {
         if (!ready() || host.level() == null || host.level().mobs == null) return false;
         for (Mob mob : host.level().mobs.toArray(new Mob[0]))
             if (mob.id() == unitId && mob instanceof PrimordialHero && controls((PrimordialHero) mob))
