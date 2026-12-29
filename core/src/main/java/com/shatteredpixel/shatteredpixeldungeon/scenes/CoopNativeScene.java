@@ -786,7 +786,7 @@ public final class CoopNativeScene extends PixelScene {
             mateHint.hardlight(0xFFD08A);hudText(mateHint,"TOO_FAR".equals(eligibility)&&!direction.isEmpty()?direction:rescueReason(eligibility));
         }else{
             heroes.hardlight(0xD8E8D7);hudText(heroes,"LOST".equals(life)?"队友失落":"队友 Lv"+mate.getInt("heroLevel")+(state.isEmpty()?"":" · "+state));
-            mateHint.hardlight(0xA5CB98);hudText(mateHint,"LOST".equals(life)?"商人召回":direction.equals("就在身旁")?"":direction);
+            mateHint.hardlight(0xA5CB98);hudText(mateHint,"LOST".equals(life)?recallReason(shown.getString("recallEligibility","NOT_ACTIVE")):direction.equals("就在身旁")?"":direction);
         }
     }
     private void partyStatusTap(){
@@ -1283,6 +1283,7 @@ public final class CoopNativeScene extends PixelScene {
         String title=ascentPrompt?"开启返程挑战":surface?"返回地表":"转层";
         String desc=ascentPrompt?"队伍将共同承担护符诅咒，不能中途直接结算。所有未离场队员须确认。":surface?"两名未离场队员确认后完成返程通关。":"一人站在楼梯上，另一人在附近；两个人都确认同一楼梯。";
         JsonValue partner=player(shown,1-session.slot);
+        if(!ascentPrompt&&!surface&&partner!=null&&"LOST".equals(partner.getString("life")))desc="队友正在观战。你站在楼梯上确认即可转层，之后可在商人处召回队友。";
         boolean occupied=!standing&&partner!=null&&partner.getInt("cell")==cell&&"ACTIVE".equals(partner.getString("life"));
         addToFront(new WndOptions(title,desc,standing?"拾取":occupied?"队友操作":"移动到这里",ascentPrompt?"开始返程":"确认转层","取消"){
             @Override protected void onSelect(int index){
@@ -1414,6 +1415,26 @@ public final class CoopNativeScene extends PixelScene {
         if(approach!=null&&approach.type==ContextApproach.Type.CHEST)finishContext(approach);
         else notice="容器目标已变化";
     }
+    public static boolean sameRecall(JsonValue frame,String stream,long generation,long epoch,int merchant,int price){
+        return frame!=null&&!frame.getBoolean("paused")&&!frame.getBoolean("spectator")
+                &&"READY".equals(frame.getString("recallEligibility","NOT_ACTIVE"))
+                &&stream.equals(frame.getString("stream"))&&generation==frame.getLong("floorGeneration")
+                &&epoch==frame.getLong("inputEpoch")&&merchant>0&&merchant==frame.getInt("recallMerchantId")
+                &&price==frame.getInt("recallPrice");
+    }
+    public static String recallReason(String reason){
+        switch(reason){
+            case "READY":return "商人召回";
+            case "TOO_EARLY":return "第6层起可召回";
+            case "NO_ASH":return "缺少灰烬凭证";
+            case "NO_GOLD":return "召回金币不足";
+            case "TOO_FAR":return "请靠近商人";
+            case "NO_SPACE":return "需要空地复归";
+            case "TIME_FROZEN":return "时停结束后召回";
+            case "BUSY":return "请先完成当前操作";
+            default:return "当前无法召回";
+        }
+    }
     private void partyMenu(){
         clearPath();
         JsonValue teammate=player(shown,1-session.slot);
@@ -1443,13 +1464,19 @@ public final class CoopNativeScene extends PixelScene {
             }
         }
         else if("LOST".equals(life)){
-            JsonValue me=self();int shop=-1;
-            if(me!=null)for(JsonValue e:shown.get("entities"))
-                if(e.getString("type").contains("Shopkeeper")&&near(me.getInt("cell"),e.getInt("cell"),shown.getInt("width"))){shop=e.getInt("id");break;}
-            if(shop<0){notice="请先靠近商人召回队友";return;}
-            final int merchant=shop;
-            addToFront(new WndOptions("召回队友","需消耗灰烬凭证和 "+shown.getInt("recallPrice")+" 金币。","召回","取消"){
-                @Override protected void onSelect(int i){if(i==0)send(Kind.RECALL,merchant,0);}
+            String reason=shown.getString("recallEligibility","NOT_ACTIVE");
+            if(!"READY".equals(reason)){
+                notice=recallReason(reason);
+                addToFront(new WndMessage(notice+"。\n灰烬凭证："+shown.getInt("ashCredits")+" / 1\n金币："+shown.getInt("gold")+" / "+shown.getInt("recallPrice")));
+                return;
+            }
+            final int merchant=shown.getInt("recallMerchantId"),price=shown.getInt("recallPrice");
+            final String stream=shown.getString("stream");final long generation=shown.getLong("floorGeneration"),epoch=shown.getLong("inputEpoch");
+            addToFront(new WndOptions("召回队友","消耗 1 枚灰烬凭证和 "+price+" 金币。队友保留原有角色与物品，以一半生命复归。","召回","取消"){
+                private boolean current(){return !disconnected&&sameRecall(shown,stream,generation,epoch,merchant,price);}
+                @Override protected boolean optionCurrent(int index){return index!=0||current();}
+                @Override public void update(){super.update();if(!current())hide();}
+                @Override protected void onSelect(int i){if(i==0&&current())send(Kind.RECALL,merchant,0);}
             });
         }
         else requestFollow();

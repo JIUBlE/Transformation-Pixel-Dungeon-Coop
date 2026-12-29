@@ -1,6 +1,6 @@
-# 原版 Java 联机协议 v36（本机开发验收）
+# 原版 Java 联机协议 v37（本机开发验收）
 
-当前客户端与服务端必须使用同一握手版本 v36；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
+当前客户端与服务端必须使用同一握手版本 v37；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
 
 **不是正式发布或 VPS 部署说明。** v1 Python 试炼保持独立。v2 已从原版真实随机关卡及双角色 Actor 调度器输出真实 TCP 状态，已验证首层独立双桌面 GL 客户端及 Android debug APK 构建；仍需实际 Android、完整原版界面、职业行为、持久存档覆盖及全流程验收。已有本机 TLS 运输层测试；当前禁止正式公网部署。
 
@@ -447,3 +447,11 @@ Existing protocol 30 equipment masks now include these two original ring classes
 - 私有库存增加 `hornCharge`、`hornMaxCharge`、`hornStoredEnergy`、`hornMealCharges`、`hornFeedAllowed`、`hornFoodEligible`。不可见数值为 -1，禁用动作格数为 0；未辨识神器不披露数值。其他玩家无对应库存句柄；共享行动回执不含神器/食物 handle。有效动作后撤销原 handle；客户端重连重新获得权威本人物品视图。
 - 原版经验充能、外部 ArtifactRecharge、被动 Actor 附着/存档恢复均按真实所有者；保留小数充能、半份献祭积分以及原版神器生成唯一性。快栏为原版默认小吃，库存可选饱餐/献祭，原版图标和容量计数。
 - 边界：目前仅接入 `Food.supportedCoopFood` 白名单食物，未全面审计奇异/自定义食物、所有衍生天赋和分支。测试中的两个同类物理神器是隔离用例，不表示自然生成两份。
+
+
+## v37 — 失落观战、权威商人召回报价及真实旅程
+
+- 每个视角新增 `recallEligibility` 和 `recallMerchantId`。仅 `READY` 投影当前本人相邻且个人视野内的原版商人实体 ID；其他状态 ID 为 -1。具体状态包括 NOT_ACTIVE、NOT_LOST、TOO_EARLY、BUSY、TIME_FROZEN、NO_ASH、NO_GOLD、TOO_FAR、NO_SPACE、READY。商人/落点/资源条件在提交 `RECALL` 时服务端重新校验；恶意客户端不能使用未披露、遥远或失效商人。
+- `RECALL` 原有价格公式和交易内容不变：D6 500 金币，后续按深度递增，消耗一个灰烬凭证，原角色、职业、物品及 ID 保留，恢复半生命，落在本人相邻的合法未占用非楼梯地格。失落座位不可提交动作，也不投票转层；在线时以幸存者视野观战；复归恢复自身相机。失落者离线不阻断幸存者，若由商人复归仍离线则房间暂停等待其重连。
+- 菜单明确展示缺灰烬、金币不足、距离、落点等原因。确认窗绑定原 stream/generation/epoch/merchantId/price，失去资格立即关闭；显示、取消或旧报价都不能耗金币或时间。
+- 测试端严格验证商人 ID 与本人的个人视野、邻接、生命状态、金币/灰烬余额一致。自然图形旅程可显式启用 `--allow-recall`，允许真正失落观战、幸存者合法转层/召回；终点仍要求两位原角色均 ACTIVE、有独立行动及共同到达回执，不把单人通关视作双人验收。

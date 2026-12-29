@@ -96,6 +96,15 @@ public final class CoopNativeClient implements AutoCloseable {
         JsonValue eligibility=p.get("rescueEligibility");
         if(eligibility==null||!eligibility.isString())throw new IllegalArgumentException("rescue eligibility");
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.RescueEligibility.valueOf(eligibility.asString());
+        JsonValue recall=p.get("recallEligibility"),merchant=p.get("recallMerchantId");
+        if(recall==null||!recall.isString()||merchant==null||!merchant.isLong()
+                ||merchant.asLong()< -1||merchant.asLong()==0||merchant.asLong()>Integer.MAX_VALUE)
+            throw new IllegalArgumentException("recall eligibility");
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.RecallEligibility state=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.RecallEligibility.valueOf(recall.asString());
+        if("READY".equals(state.name())!=(merchant.asLong()>0)
+                ||p.getBoolean("spectator")&&!"NOT_ACTIVE".equals(state.name()))
+            throw new IllegalArgumentException("invalid recall offer");
         JsonValue token=p.get("pendingScrollToken"),pendingType=p.get("pendingScrollType"),pendingName=p.get("pendingScrollName");
         if(token==null||!token.isLong()||token.asLong()<0||token.asLong()>Integer.MAX_VALUE||pendingType==null||pendingName==null
                 ||(token.asLong()==0?(!pendingType.isNull()||!pendingName.isNull()):
@@ -193,6 +202,22 @@ public final class CoopNativeClient implements AutoCloseable {
         if(!p.get("entities").isArray()||!p.get("inventory").isArray()||!p.get("heaps").isArray()
                 ||!p.get("shopOffers").isArray()||!p.get("shopSales").isArray()||!p.get("event").isObject())
             throw new IllegalArgumentException("frame collections");
+        if(merchant.asInt()>0){
+            JsonValue own=null,shop=null,mate=null;
+            for(JsonValue e:p.get("entities")){
+                if(e.getInt("slot",-1)==slot)own=e;
+                if(e.getInt("slot",-1)==1-slot)mate=e;
+                if(e.getInt("id")==merchant.asInt())shop=e;
+            }
+            if(own==null||mate==null||shop==null||!"ACTIVE".equals(own.getString("life"))
+                    ||!"LOST".equals(mate.getString("life"))||!shop.getString("type","").contains("Shopkeeper")
+                    ||p.getInt("depth")<6||p.getInt("ashCredits")<=0||p.getInt("gold")<p.getInt("recallPrice"))
+                throw new IllegalArgumentException("invalid projected recall merchant");
+            int a=own.getInt("cell"),b=shop.getInt("cell");
+            if(b<0||b>=w*h||p.getString("personalFov").charAt(b)!='1'||a==b
+                    ||Math.max(Math.abs(a%w-b%w),Math.abs(a/w-b/w))!=1)
+                throw new IllegalArgumentException("undisclosed or distant recall merchant");
+        }
         java.util.HashSet<Integer> heapCells=new java.util.HashSet<>(),groundHandles=new java.util.HashSet<>();
         String teamVisibility=p.getString("teamFov");
         for(JsonValue heap:p.get("heaps")){

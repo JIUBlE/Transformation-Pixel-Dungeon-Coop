@@ -359,6 +359,26 @@ tasks.register('runCoopMissileSmoke') {
 }
 
 // Complete earlier native gameplay fixtures, not just the recent combat adapters.
+// Explicit test-only real generated D6 checkpoints for two portrait GL clients.
+tasks.register('prepareCoopRecallFixtures') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            def path=layout.buildDirectory.dir("coop-graphics/recall-"+slot).get().asFile
+            delete path
+            path.mkdirs()
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopFirstShopSmoke'
+                workingDir = rootProject.projectDir
+                args '123456789',slot,'recall-checkpoint',path.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+
 tasks.register('runCoopCoreSmoke') {
     group = 'verification'
     dependsOn testClasses

@@ -373,6 +373,31 @@ public final class CoopFirstShopSmoke {
                 &&glass.level()==1&&Dungeon.gold==gold-price,"revisit cannot refill native upgrade quota or wallet");
         System.out.println("PASS actual generated D6 sandbag offer and purchase/revisit actor seat="+slot+" price="+price);
     }
+    private static void recallProjection(CoopGeneratedRun r,Hero buyer,Shopkeeper shop,CoopParty.RecallEligibility expected){
+        r.party.refreshVision();
+        int slot=r.party.slotOf(buyer);
+        CoopWorldJournal.Frame f=r.driver.journal().snapshot(slot);
+        check(f.recallEligibility==expected&&f.recallMerchantId==(expected==CoopParty.RecallEligibility.READY?shop.id():-1),
+                "exact authority recall reason "+expected+" found "+f.recallEligibility);
+        com.badlogic.gdx.utils.JsonValue frame=new com.badlogic.gdx.utils.JsonReader().parse(
+                com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(f,true,r.party.inputs().lastSequence(slot)));
+        com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(frame,slot);
+        if(expected==CoopParty.RecallEligibility.READY){
+            check(com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene.sameRecall(frame,f.stream,f.floorGeneration,f.inputEpoch,shop.id(),f.recallPrice),"current legal quote");
+            frame.get("gold").set((long)f.recallPrice-1,null);
+            try{
+                com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(frame,slot);
+                throw new AssertionError("forged ready quote with insufficient wallet accepted");
+            }catch(IllegalArgumentException valid){}
+            frame.get("gold").set((long)f.gold,null);
+            frame.get("recallMerchantId").set((long)shop.id()+999999,null);
+            check(!com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene.sameRecall(frame,f.stream,f.floorGeneration,f.inputEpoch,shop.id(),f.recallPrice),"changed merchant invalidates confirmation");
+            try{
+                com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(frame,slot);
+                throw new AssertionError("undisclosed forged merchant accepted");
+            }catch(IllegalArgumentException valid){}
+        }
+    }
     public static void main(String[] args)throws Exception {
         long seed=Long.parseLong(args[0]);int lostSlot=Integer.parseInt(args[1]);
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-coop-firstshop-"),"0.3.2fix1",1006);
@@ -459,12 +484,50 @@ public final class CoopFirstShopSmoke {
             }
             if(lostSlot>=0){
                 int before=Dungeon.gold;
+                recallProjection(r,buyer,shop,CoopParty.RecallEligibility.READY);
+                recallProjection(r,heroes[lostSlot],shop,CoopParty.RecallEligibility.NOT_ACTIVE);
+                Dungeon.gold=499;
+                recallProjection(r,buyer,shop,CoopParty.RecallEligibility.NO_GOLD);
+                rejected(r,buyer,Kind.RECALL,shop.id());
+                Dungeon.gold=before;
+                r.party.ledger().redeem();
+                recallProjection(r,buyer,shop,CoopParty.RecallEligibility.NO_ASH);
+                rejected(r,buyer,Kind.RECALL,shop.id());
+                r.party.ledger().collect(1);
+                int near=buyer.pos,far=CoopTransitionSmoke.stair(r.floor,LevelTransition.Type.REGULAR_ENTRANCE).cell();
+                if(!r.floor.adjacent(far,shop.pos)){
+                    moveFixture(r,buyer,far);recallProjection(r,buyer,shop,CoopParty.RecallEligibility.TOO_FAR);
+                    rejected(r,buyer,Kind.RECALL,shop.id());moveFixture(r,buyer,near);
+                }
+                // Explicit no-space fixture; restore passability before any actor action.
+                boolean[] passable=r.floor.passable.clone();
+                for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++)r.floor.passable[near+dy*r.floor.width()+dx]=false;
+                try{
+                    check(r.party.recallOffer(buyer).eligibility==CoopParty.RecallEligibility.NO_SPACE&&!r.party.canRecall(buyer,shop),"no safe landing blocks recall");
+                }finally{System.arraycopy(passable,0,r.floor.passable,0,passable.length);}
                 check(r.party.canRecall(buyer,shop),"eligible actual shop");
+                rejected(r,buyer,Kind.RECALL,shop.id()+999999);
+                if(args.length>3&&"recall-checkpoint".equals(args[2])){
+                    // Real generated D6, actual boss/ash and lost actor above;
+                    // isolate wallet at 499 so the GUI must pick up one physical
+                    // coin before native recall. No invented production drops.
+                    Dungeon.gold=499;
+                    r.floor.drop(new Gold(1),buyer.pos);
+                    r.party.inputs().setConnected(lostSlot,true);
+                    r.party.refreshVision();
+                    try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=
+                            new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(args[3]))){
+                        store.write(r.checkpoint());
+                    }
+                    System.out.println("PASS controlled generated D6 recall GUI checkpoint, lost seat="+lostSlot);
+                    return;
+                }
                 act(r,buyer,Kind.RECALL,shop.id());
                 check(Dungeon.gold==before-500&&r.party.ledger().seals()==0,"actual 500 gold and one seal charged");
                 check(heroes[lostSlot].isAlive()&&heroes[lostSlot].HP==(int)Math.ceil(heroes[lostSlot].HT*.5)
                         &&heroes[lostSlot].belongings.weapon()==retained,"original teammate restored");
                 check(r.party.inputs().paused(),"revived offline player pauses");
+                recallProjection(r,buyer,shop,CoopParty.RecallEligibility.NOT_LOST);
                 r.party.inputs().setConnected(lostSlot,true);
             }else check(!r.party.canRecall(buyer,shop),"two live players cannot waste seal");
             if(args.length>2&&args[2].equals("commerce")){check(lostSlot<0,"both live commerce fixture");shopCommerce(r,shop);}

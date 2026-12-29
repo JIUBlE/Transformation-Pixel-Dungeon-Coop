@@ -1335,18 +1335,53 @@ public final class CoopParty implements AutoCloseable {
         return true;
     }
 
-    private int recallCell(Hero buyer, Shopkeeper shop) {
-        if (!canTrade(buyer) || Dungeon.depth < 6 || ledger.seals() <= 0
-                || Dungeon.gold < CoopResurrectionLedger.priceAt(Dungeon.depth)
-                || life[1 - slotOf(buyer)] != Life.LOST || shop == null || !shop.isAlive()
-                || !floor.mobs.contains(shop) || Actor.findById(shop.id()) != shop
-                || !floor.adjacent(buyer.pos, shop.pos)) return -1;
-        // Spawn beside the buyer, not in a wall, pit, trap, or occupied tile.
-        for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
-            int cell = buyer.pos + dy * floor.width() + dx;
-            if (legalCell(cell) && Actor.findChar(cell) == null && floor.getTransition(cell) == null) return cell;
+    public enum RecallEligibility {
+        NOT_ACTIVE, NOT_LOST, TOO_EARLY, BUSY, TIME_FROZEN, NO_ASH, NO_GOLD, TOO_FAR, NO_SPACE, READY
+    }
+    public static final class RecallOffer {
+        public final RecallEligibility eligibility;
+        public final int merchantId;
+        private RecallOffer(RecallEligibility eligibility,int merchantId){
+            this.eligibility=eligibility;this.merchantId=merchantId;
+        }
+    }
+    private RecallEligibility recallPrerequisite(Hero buyer){
+        int slot=slotOf(buyer);
+        if(slot<0||active()!=this||won||life[slot]!=Life.ACTIVE||!buyer.isAlive())return RecallEligibility.NOT_ACTIVE;
+        if(life[1-slot]!=Life.LOST)return RecallEligibility.NOT_LOST;
+        if(Dungeon.depth<6)return RecallEligibility.TOO_EARLY;
+        if(pendingRead(buyer)!=null||rescue!=null)return RecallEligibility.BUSY;
+        if(frozen(buyer))return RecallEligibility.TIME_FROZEN;
+        if(ledger.seals()<=0)return RecallEligibility.NO_ASH;
+        if(Dungeon.gold<CoopResurrectionLedger.priceAt(Dungeon.depth))return RecallEligibility.NO_GOLD;
+        return RecallEligibility.READY;
+    }
+    private boolean validRecallShop(Hero buyer,Shopkeeper shop){
+        return shop!=null&&shop.isAlive()&&floor.mobs.contains(shop)&&Actor.findById(shop.id())==shop
+                &&floor.adjacent(buyer.pos,shop.pos)&&buyer.fieldOfView!=null&&shop.pos>=0
+                &&shop.pos<buyer.fieldOfView.length&&buyer.fieldOfView[shop.pos];
+    }
+    private int recallLanding(Hero buyer){
+        // Native legal empty tile, not a wall, pit, trap, stair or actor.
+        for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+            int cell=buyer.pos+dy*floor.width()+dx;
+            if(legalCell(cell)&&Actor.findChar(cell)==null&&floor.getTransition(cell)==null)return cell;
         }
         return -1;
+    }
+    public RecallOffer recallOffer(Hero buyer){
+        RecallEligibility stage=recallPrerequisite(buyer);
+        if(stage!=RecallEligibility.READY)return new RecallOffer(stage,-1);
+        int merchant=-1;
+        for(Mob m:floor.mobs)if(m instanceof Shopkeeper&&validRecallShop(buyer,(Shopkeeper)m)
+                &&(merchant<0||m.id()<merchant))merchant=m.id();
+        if(merchant<0)return new RecallOffer(RecallEligibility.TOO_FAR,-1);
+        if(recallLanding(buyer)<0)return new RecallOffer(RecallEligibility.NO_SPACE,-1);
+        return new RecallOffer(RecallEligibility.READY,merchant);
+    }
+    private int recallCell(Hero buyer, Shopkeeper shop) {
+        if(recallPrerequisite(buyer)!=RecallEligibility.READY||!validRecallShop(buyer,shop))return -1;
+        return recallLanding(buyer);
     }
     public boolean canRecall(Hero buyer, Shopkeeper shop) { return recallCell(buyer, shop) >= 0; }
     public boolean recall(Hero buyer, Shopkeeper shop) {

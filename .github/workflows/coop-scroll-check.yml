@@ -37,6 +37,13 @@ jobs:
         run: |
           xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --rescue-fixture seat0 --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
           xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --rescue-fixture no-potion1 --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
+      - name: Native portrait spectator and actual D6 merchant recall (controlled generated checkpoints)
+        env:
+          TPD_GRAPHICAL_PORTRAIT: '1'
+        run: |
+          bash ./gradlew :core:prepareCoopRecallFixtures --no-daemon --console=plain
+          xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --recall-fixture seat0 --recall-checkpoint core/build/coop-graphics/recall-0/coop-room-v1.dat --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
+          xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --recall-fixture seat1 --recall-checkpoint core/build/coop-graphics/recall-1/coop-room-v1.dat --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
       - name: Native portrait explicit follow around disclosed wall (controlled formation)
         env:
           TPD_GRAPHICAL_PORTRAIT: '1'
@@ -50,7 +57,7 @@ jobs:
       - name: Original single-player GL save and separate JVM reload
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_solo_graphical_smoke.py --classpath desktop/build/coop-graphics/classpath.txt
       - name: Natural two-client two-region journey to D11
-        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --journey --journey-depth 11 --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --journey --allow-recall --journey-depth 11 --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --screenshots desktop/build/coop-graphics/screenshots
       - name: Save actual graphical journey screenshots
         if: always()
         uses: actions/upload-artifact@v4

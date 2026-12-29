@@ -318,6 +318,8 @@ public final class CoopWorldJournal {
     public static final class Frame {
         public final String stream, tilesTexture, waterTexture;
         public final CoopParty.RescueEligibility rescueEligibility;
+        public final CoopParty.RecallEligibility recallEligibility;
+        public final int recallMerchantId;
         public final int divinationSerial;
         public final List<String> divinationNames;
         private final int[] divinationImages;
@@ -402,6 +404,8 @@ public final class CoopWorldJournal {
             visibleHeaps = Collections.unmodifiableList(new ArrayList<>(heaps));
             Hero owner = party.heroes()[slot];
             rescueEligibility=party.rescueEligibility(owner,party.heroes()[1-slot]);
+            CoopParty.RecallOffer recall=party.recallOffer(owner);
+            recallEligibility=recall.eligibility;recallMerchantId=recall.merchantId;
             com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll pendingRead=party.pendingRead(owner);
             CoopParty.DivinationReport report=party.divinationReport(slot);
             divinationSerial=report.serial;divinationNames=report.names;divinationImages=report.images();
