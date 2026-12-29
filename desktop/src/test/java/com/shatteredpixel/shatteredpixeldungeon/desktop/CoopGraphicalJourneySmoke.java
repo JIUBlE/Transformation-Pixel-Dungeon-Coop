@@ -783,8 +783,16 @@ public final class CoopGraphicalJourneySmoke {
                 // Hazards are dynamic instead of permanent terrain. An empty
                 // route inside visible gas is not definitive proof of a dead
                 // end. Briefly hold position if safe; the original blobs age.
-                if(destination>=6&&(!route.unsafe[pos]||route.hazardMask[pos]==2097152)
+                // Native Freezing is finite and does not itself deal HP
+                // damage. A full cold pool can temporarily cover every legal
+                // neighboring tile. Do not mistake that for an impossible
+                // floor, but never hold deliberately in damage-bearing blobs
+                // or a visible piranha's immediate reach.
+                int localMask=route.hazardMask[pos];
+                boolean controlOnly=localMask!=0&&(localMask&~(16|2097152))==0&&!route.aquaticRisk[pos];
+                if(destination>=6&&(!route.unsafe[pos]||controlOnly)
                         &&f.get("hazards").size>0&&hazardWaits<24){
+                    if(hazardWaits==0&&controlOnly)System.out.println("seat "+slot+" bounded wait for native control blob mask="+localMask+" on D"+floorDepth);
                     hazardWaits++;waitTurn(s,f);return;
                 }
                 if(!loopRejected.isEmpty()&&loopResets<3){
