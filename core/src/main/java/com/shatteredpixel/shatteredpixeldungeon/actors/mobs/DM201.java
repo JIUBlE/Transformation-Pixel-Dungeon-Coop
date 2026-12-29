@@ -116,7 +116,7 @@ public class DM201 extends DM200 {
 		if(hero!=null && hero.hasTalent(Talent.FAST_BREAK)){
 			mlvl+=hero.pointsInTalent(Talent.FAST_BREAK)+1;
 		}
-		if (Dungeon.hero.lvl > mlvl + 2) return;
+		if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null ? Dungeon.hero.lvl > mlvl + 2 : !withinLootLevel(true)) return;
 
 		super.rollToDropLoot();
 
@@ -124,7 +124,7 @@ public class DM201 extends DM200 {
 		do {
 			ofs = PathFinder.NEIGHBOURS8[Random.Int(8)];
 		} while (Dungeon.level.solid[pos + ofs] && !Dungeon.level.passable[pos + ofs]);
-		Dungeon.level.drop( new MetalShard(), pos + ofs ).sprite.drop( pos );
+		Dungeon.level.dropAndAnimate(new MetalShard(), pos + ofs, pos);
 	}
 
 	private class Hunting extends Mob.Hunting {

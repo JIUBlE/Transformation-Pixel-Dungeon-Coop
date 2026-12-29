@@ -104,7 +104,7 @@ public class GnollExile extends Gnoll {
 		if(hero!=null && hero.hasTalent(Talent.FAST_BREAK)){
 			mlvl+=hero.pointsInTalent(Talent.FAST_BREAK)+1;
 		}
-		if (Dungeon.hero.lvl > mlvl + 2) return;
+		if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null ? Dungeon.hero.lvl > mlvl + 2 : !withinLootLevel(true)) return;
 
 		//drops 2 or 3 random items
 		ArrayList<Item> items = new ArrayList<>();
@@ -117,7 +117,7 @@ public class GnollExile extends Gnoll {
 			do {
 				ofs = PathFinder.NEIGHBOURS9[Random.Int(9)];
 			} while (Dungeon.level.solid[pos + ofs] && !Dungeon.level.passable[pos + ofs]);
-			Dungeon.level.drop( item, pos + ofs ).sprite.drop( pos );
+			Dungeon.level.dropAndAnimate(item, pos + ofs, pos);
 		}
 
 	}

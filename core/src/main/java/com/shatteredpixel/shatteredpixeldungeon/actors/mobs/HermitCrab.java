@@ -48,8 +48,8 @@ public class HermitCrab extends Crab {
 			mlvl+=hero.pointsInTalent(Talent.FAST_BREAK)+1;
 		}
 
-		if (Dungeon.hero.lvl <= mlvl + 2){
-			Dungeon.level.drop(Generator.randomArmor(), pos).sprite.drop();
+		if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null ? Dungeon.hero.lvl <= mlvl + 2 : withinLootLevel(true)){
+			Dungeon.level.dropAndAnimate(Generator.randomArmor(), pos);
 		}
 	}
 

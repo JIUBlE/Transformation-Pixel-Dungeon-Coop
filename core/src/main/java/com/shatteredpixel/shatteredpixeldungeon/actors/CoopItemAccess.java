@@ -118,7 +118,7 @@ final class CoopItemAccess {
     int inventoryHandle(Item item,Hero owner,int slot){return id(item,inventoryLocation(slot),item.isEquipped(owner));}
     int groundHandle(Item item,int cell){return id(item,cell,false);}
 
-    private static boolean ordinary(Item item) {
+    static boolean ordinary(Item item) {
         return item!=null&&item.quantity()>0&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()
                 &&!Challenges.isItemBlocked(item)
                 && !(item instanceof ClassArmor)

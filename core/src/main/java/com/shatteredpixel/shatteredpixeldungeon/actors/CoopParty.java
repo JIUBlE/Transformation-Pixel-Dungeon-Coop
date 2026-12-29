@@ -15,6 +15,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmberSeal;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
@@ -1165,6 +1166,10 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.INTERACT_BOSS)return Dungeon.branch==0 && quantity==0
                 && floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel
                 && ((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel)floor).canCoopTrigger(h,cell);
+        if(kind==Kind.STEAL_ENEMY){
+            Item item=quickSlotItem(h,cell);
+            return item!=null&&item.getClass()==MasterThievesArmband.class&&((MasterThievesArmband)item).canStealForCoop(h,quantity);
+        }
         if(kind==Kind.SCRY_TALISMAN){
             Item item=quickSlotItem(h,cell);
             return item!=null&&item.getClass()==TalismanOfForesight.class&&((TalismanOfForesight)item).canScryForCoop(h,quantity);
@@ -1262,6 +1267,11 @@ public final class CoopParty implements AutoCloseable {
             h.spendFixedActionTime(0);
             return true;
         }
+        if(kind==Kind.STEAL_ENEMY){
+            Item item=quickSlotItem(h,cell);
+            if(item==null||item.getClass()!=MasterThievesArmband.class||!((MasterThievesArmband)item).stealForCoop(h,quantity))return false;
+            itemAccess.invalidate(item);return true;
+        }
         if(kind==Kind.SCRY_TALISMAN){
             Item item=quickSlotItem(h,cell);
             if(item==null||item.getClass()!=TalismanOfForesight.class||!((TalismanOfForesight)item).scryForCoop(h,quantity))return false;
@@ -1328,6 +1338,16 @@ public final class CoopParty implements AutoCloseable {
         if (item == null || !item.doPickUp(h, h.pos)) return false;
         heap.remove(item);itemAccess.invalidate(item);
         return true;
+    }
+
+    /** Keep the actual native loot instance; no secondary roll and no cloned
+     * generation resource. Unsupported pickups remain a physical heap. */
+    public void collectArmbandLoot(Hero owner,Item item){
+        if(!canTrade(owner)||!Actor.isCurrentActor(owner)||item==null)throw new IllegalStateException("Invalid armband loot");
+        boolean safeGold=item.getClass()==Gold.class&&item.quantity()>0&&(long)Dungeon.gold+item.quantity()<=Integer.MAX_VALUE;
+        boolean safeOrdinary=CoopItemAccess.ordinary(item)&&CoopItemAccess.supportsPickup(item,owner);
+        if((safeGold||safeOrdinary)&&owner.pickupInstantForCoop(item))itemAccess.invalidate(item);
+        else floor.drop(item,owner.pos);
     }
 
     public boolean autoPickupOrdinary(Hero h) {

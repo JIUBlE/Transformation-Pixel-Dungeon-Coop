@@ -28,6 +28,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -213,6 +216,94 @@ public class MasterThievesArmband extends Artifact {
 		}
 	};
 
+    private boolean coopOwner(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&!party.incapacitated(owner)&&owner.isAlive()
+                &&party.ownerOf(this)==owner&&isEquipped(owner)&&!owner.belongings.lostInventory()
+                &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot();
+    }
+    public int coopCharge(){return charge;}
+    public int coopChargeCap(){return 5+level()/2;}
+    public boolean coopStealAllowed(Hero owner){
+        return coopOwner(owner)&&isIdentified()&&!cursed&&charge>0&&owner.buff(MagicImmune.class)==null
+                &&!WarCommander.protects(owner)&&owner.paralysed==0;
+    }
+    public boolean canStealForCoop(Hero owner,int cell){
+        if(!coopStealAllowed(owner)||Dungeon.branch!=0||!Dungeon.level.insideMap(cell)
+                ||!Dungeon.level.adjacent(owner.pos,cell)||owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
+        Char ch=Actor.findChar(cell);
+        return ch instanceof Mob&&ch.isAlive()&&ch.alignment==Char.Alignment.ENEMY
+                &&Dungeon.level.mobs.contains(ch)&&((Mob)ch).isVisibleEnemyForHero()&&!WarCommander.protects(ch);
+    }
+    /** The native instant enemy theft, without invoking the graphical callback
+     * or assigning Dungeon.hero to the other player. One monster owns one
+     * attempt tracker; death loot uses that same tracker. */
+    public boolean stealForCoop(Hero owner,int cell){
+        if(owner==null||owner.sprite!=null||!Actor.isCurrentActor(owner)||!canStealForCoop(owner,cell))return false;
+        Mob mob=(Mob)Actor.findChar(cell);
+        boolean surprise=mob.surprisedBy(owner,false);
+        float multiplier=1f+.1f*level()+(surprise?.5f:0f);
+        int duration=3+level()/2+(surprise?2:0);
+        Invisibility.dispelForActor(owner);
+        float chance=mob.coopArmbandLootChance()*multiplier;
+        if(chance>0){
+            Item loot=Random.Float()<=chance?mob.createLoot():null;
+            boolean obtained=loot!=null&&!Challenges.isItemBlocked(loot);
+            Buff.affect(mob,StolenTracker.class).setItemStolen(obtained);
+            if(obtained){
+                CoopParty.active().collectArmbandLoot(owner,loot);
+                GLog.i(Messages.get(MasterThievesArmband.class,"stole_item",loot.name()));
+            }else GLog.i(Messages.get(MasterThievesArmband.class,"failed_steal"));
+        }else GLog.w(Messages.get(MasterThievesArmband.class,"no_steal"));
+        if(owner.pointsInTalent(Talent.STRENGTH_ARMBAND)>=2)duration*=1.3f;
+        Buff.prolong(mob,Blindness.class,duration);
+        Buff.prolong(mob,Cripple.class,duration);
+        if(surprise)Buff.prolong(mob,Weakness.class,duration);
+        artifactProc(owner,mob,visiblyUpgraded(),1);
+        if(owner.pointsInTalent(Talent.STRENGTH_ARMBAND)==3)Buff.affect(owner,Adrenaline.class,3);
+        charge--;
+        exp+=3+(surprise?2:0);
+        Talent.onArtifactUsed(owner);
+        advanceExperience();
+        Item.updateQuickslot();
+        owner.spendFixedActionTime(0);
+        return true;
+    }
+
+    private void advanceExperience(){
+        while(exp>=10+Math.round(3.33f*level())&&level()<levelCap){
+            exp-=10+Math.round(3.33f*level());
+            Catalog.countUse(MasterThievesArmband.class);
+            GLog.p(Messages.get(MasterThievesArmband.class,"level_up"));
+            upgrade();
+        }
+    }
+
+    private transient Bundle coopPassiveState;
+    @Override public void activate(Char ch){
+        if(coopPassiveState==null){super.activate(ch);return;}
+        passiveBuff=passiveBuff();
+        if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore armband passive");
+        passiveBuff.restoreFromBundle(coopPassiveState);coopPassiveState=null;
+    }
+    @Override public void storeInBundle(Bundle bundle){
+        super.storeInBundle(bundle);
+        if(CoopParty.active()!=null&&passiveBuff!=null){
+            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
+        }
+    }
+    @Override public void restoreFromBundle(Bundle bundle){
+        super.restoreFromBundle(bundle);
+        chargeCap=coopChargeCap();
+        charge=Math.max(0,Math.min(chargeCap,bundle.getInt("charge")));
+        coopPassiveState=bundle.contains("coop_passive")?bundle.getBundle("coop_passive"):null;
+    }
+    @Override public void level(int value){
+        super.level(value);
+        chargeCap=coopChargeCap();
+        charge=Math.min(charge,chargeCap);
+    }
+
 	//counter of 0 for attempt but no success, 1 for success
 	public static class StolenTracker extends CounterBuff {
 		{ revivePersists = true; }
@@ -227,9 +318,10 @@ public class MasterThievesArmband extends Artifact {
 	
 	@Override
 	public void charge(Hero target, float amount) {
-		if (cursed || target.buff(MagicImmune.class) != null) return;
+		if (target==null||!Float.isFinite(amount)||amount<=0||cursed||target.buff(MagicImmune.class)!=null
+                ||(CoopParty.active()!=null&&!coopOwner(target))) return;
 		if (charge < chargeCap) {
-			partialCharge += 0.1f * amount;
+			partialCharge += CoopParty.active()==null?0.1f*amount:Math.min(chargeCap-charge,0.1f*amount);
 			while (partialCharge >= 1f) {
 				charge++;
 				partialCharge--;
@@ -278,12 +370,13 @@ public class MasterThievesArmband extends Artifact {
 		}
 
 		public void gainCharge(float levelPortion) {
-			if (cursed || target.buff(MagicImmune.class) != null) return;
+			if (target==null||!Float.isFinite(levelPortion)||levelPortion<=0||cursed||target.buff(MagicImmune.class)!=null
+                    ||(CoopParty.active()!=null&&(!(target instanceof Hero)||!coopOwner((Hero)target)))) return;
 
 			if (charge < chargeCap){
 				float chargeGain = (3f + 0.15f*level()) * levelPortion;
 				chargeGain *= RingOfEnergy.artifactChargeMultiplier(target);
-				if(hero.hasTalent(Talent.STRENGTH_ARMBAND)){
+				if((CoopParty.active()==null?hero:(Hero)target).hasTalent(Talent.STRENGTH_ARMBAND)){
 					chargeGain *=1.2f;
 				}
 				partialCharge += chargeGain;

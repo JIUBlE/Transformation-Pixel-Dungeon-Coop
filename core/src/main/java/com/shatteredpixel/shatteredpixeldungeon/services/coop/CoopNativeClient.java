@@ -380,6 +380,14 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue quick=item.get("quickSlot");
             if(quick==null||!quick.isLong()||quick.asLong()< -1||quick.asLong()>=6||quick.asInt()>=0&&!quickSlots.add(quick.asInt()))
                 throw new IllegalArgumentException("owner quickslot projection");
+            JsonValue ac=item.get("armbandCharge"),am=item.get("armbandMaxCharge"),as=item.get("armbandStealAllowed");
+            if(ac==null||!ac.isLong()||am==null||!am.isLong()||as==null||!as.isBoolean()
+                    ||ac.asLong() < -1||ac.asLong()>10
+                    ||ac.asLong()==-1&&(am.asLong()!=-1||as.asBoolean())
+                    ||ac.asLong()>=0&&(am.asLong()!=5+item.getInt("displayedLevel")/2||ac.asLong()>am.asLong()
+                        ||!"MasterThievesArmband".equals(item.getString("knownType",""))||!item.getBoolean("curseKnown"))
+                    ||as.asBoolean()&&(ac.asLong()<1||!item.getBoolean("equipped")||item.getBoolean("cursed")))
+                throw new IllegalArgumentException("invalid private armband projection");
             JsonValue tc=item.get("talismanCharge"),tr=item.get("talismanRange"),ts=item.get("talismanScryAllowed");
             if(tc==null||!tc.isLong()||tr==null||!tr.isLong()||ts==null||!ts.isBoolean()
                     ||tc.asLong() < -1||tc.asLong()>100

@@ -1622,6 +1622,21 @@ public abstract class Mob extends Char {
         return true;
     }
 
+    /** Only the base, single-item death loot pool is eligible. Guaranteed,
+     * multi-item, special encounter and challenge rewards stay on death. */
+    public final float coopArmbandLootChance(){
+        if(CoopParty.active()==null||isWarBattleMinion()||MyriadEcho.isMarked(this)||!withinLootLevel(false)
+                ||properties().contains(Property.BOSS)||properties().contains(Property.MINIBOSS)
+                ||Dungeon.isChallenged(Challenges.RED_ENVELOPE)
+                ||buff(MasterThievesArmband.StolenTracker.class)!=null
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.BlacksmithOwned.encounterId(this)!=0
+                ||this instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.TapirCrocodile)return 0;
+        try{
+            if(getClass().getMethod("rollToDropLoot").getDeclaringClass()!=Mob.class)return 0;
+        }catch(NoSuchMethodException impossible){throw new AssertionError(impossible);}
+        return lootChance();
+    }
+
 	public void rollToDropLoot(){
 		if (isWarBattleMinion() || MyriadEcho.isMarked(this)) return;
 		if (com.shatteredpixel.shatteredpixeldungeon.actors.buffs.returnboss.BlacksmithOwned.encounterId(this) != 0) return;
