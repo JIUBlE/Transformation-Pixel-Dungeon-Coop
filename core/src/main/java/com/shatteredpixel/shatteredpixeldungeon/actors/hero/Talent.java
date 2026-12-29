@@ -4671,6 +4671,18 @@ public enum Talent {
 				&& hero.belongings.attackingWeapon() instanceof Gungnir) {
 			((Gungnir) hero.belongings.attackingWeapon()).onDirectKill(hero, emeny);
 		}
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty reasonParty=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        Char reasonKiller=reasonParty==null?hero:reasonParty.combatStats().originFor(emeny,cause);
+        if(reasonKiller instanceof Hero && (reasonParty==null||reasonParty.contains(reasonKiller)))
+            onFriarKill((Hero)reasonKiller,emeny);
+        if((emeny.properties().contains(Char.Property.UNDEAD) || emeny.properties().contains(Char.Property.DEMONIC)) && hero.hasTalent(OTHERWORLD_BANE)){
+            Buff.affect( hero, MindVision.class, 1+hero.pointsInTalent(OTHERWORLD_BANE) );
+            SpellSprite.show(hero, SpellSprite.VISION, 1, 0.77f, 0.9f);
+            Dungeon.observe();
+        }
+	}
+
+    private static void onFriarKill(Hero hero,Char emeny){
         if(hero.heroClass==HeroClass.FRIAR){
 			int virtueKillExtend = hero.subClass.is(HeroSubClass.PIOUS) && hero.hasTalent(BRIGHT_WARRIOR) ? 3 + hero.pointsInTalent(BRIGHT_WARRIOR)*3 : 3;
             if(emeny instanceof YogDzewa){
@@ -4794,12 +4806,7 @@ public enum Talent {
                 }
             }
         }
-        if((emeny.properties().contains(Char.Property.UNDEAD) || emeny.properties().contains(Char.Property.DEMONIC)) && hero.hasTalent(OTHERWORLD_BANE)){
-            Buff.affect( hero, MindVision.class, 1+hero.pointsInTalent(OTHERWORLD_BANE) );
-            SpellSprite.show(hero, SpellSprite.VISION, 1, 0.77f, 0.9f);
-            Dungeon.observe();
-        }
-	}
+    }
 
 	public static void onMobDie(Mob mob,  Object cause ){
 

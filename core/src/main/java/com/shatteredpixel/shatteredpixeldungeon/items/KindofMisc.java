@@ -206,7 +206,7 @@ public abstract class KindofMisc extends EquipableItem {
             case 4: if(artifact)return false; old = hero.belongings.ring; break;
             case 5: old = hero.belongings.misc; break;
             case 6:
-                if (!artifact && hero.pointsInTalent(Talent.MORE_RING) <= 1) return false;
+                if (!artifact && hero.pointsInTalent(Talent.MORE_RING) <= (this instanceof RingOfKing?0:1)) return false;
                 old = hero.belongings.artifact; break;
             default: return false;
         }

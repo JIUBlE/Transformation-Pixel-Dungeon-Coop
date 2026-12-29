@@ -439,6 +439,25 @@ public final class CoopNativeClient implements AutoCloseable {
             if(kitEnergy.asLong()>=0&&kc0.asLong()==kitEnergy.asLong()&&kw.asLong()==100&&item.getBoolean("equipped")
                     &&!item.getBoolean("cursed"))matchingToolkit=true;
             String throwType=item.getString("knownType","");
+            JsonValue royal=item.get("royalRuneAllowed"),royalTarget=item.get("royalRuneTarget"),royalDetails=item.get("royalRuneDetails");
+            if(royal==null||!royal.isBoolean()||royalTarget==null||!royalTarget.isBoolean()||royalDetails==null||!royalDetails.isString()
+                    ||royal.asBoolean()&&!"RuneString".equals(throwType)
+                    ||(royalTarget.asBoolean()||!royalDetails.asString().isEmpty())&&!"RingOfKing".equals(throwType)
+                    ||royalDetails.asString().length()>1024)throw new IllegalArgumentException("royal rune permission");
+            JsonValue spr=item.get("sprayCharge"),cap=item.get("sprayCap"),loaded=item.get("sprayLoaded"),
+                    canSpray=item.get("sprayAllowed"),canEnergy=item.get("sprayEnergyAllowed"),
+                    canLoad=item.get("sprayPotionAllowed"),potionCandidate=item.get("sprayPotionCandidate");
+            boolean sprayGun="SprayGun".equals(throwType);
+            if(spr==null||!spr.isLong()||cap==null||!cap.isLong()||loaded==null||!loaded.isString()
+                    ||canSpray==null||!canSpray.isBoolean()||canEnergy==null||!canEnergy.isBoolean()
+                    ||canLoad==null||!canLoad.isBoolean()||potionCandidate==null||!potionCandidate.isBoolean()
+                    ||sprayGun&&(spr.asLong()<0||spr.asLong()>12||cap.asLong()<6||cap.asLong()>12
+                        ||!java.util.Arrays.asList("NONE","STRENGTH","LIQUID_FLAME","HASTE","HEALING","FROST","LEVITATION",
+                        "TOXIC_GAS","PURITY","PARALYTIC_GAS","EXPERIENCE","MIND_VISION","INVISIBILITY").contains(loaded.asString()))
+                    ||!sprayGun&&(spr.asLong()!=-1||cap.asLong()!=-1||!loaded.asString().isEmpty()||canSpray.asBoolean()||canEnergy.asBoolean()||canLoad.asBoolean())
+                    ||canSpray.asBoolean()&&spr.asLong()<=0||canEnergy.asBoolean()&&spr.asLong()>=cap.asLong()
+                    ||potionCandidate.asBoolean()&&(throwType==null||!throwType.startsWith("PotionOf")))
+                throw new IllegalArgumentException("native spray projection");
             JsonValue pkg=item.get("packageChoiceAllowed"),seal=item.get("sealAffixAllowed"),affixTarget=item.get("sealAffixTarget");
             if(pkg==null||!pkg.isBoolean()||seal==null||!seal.isBoolean()||affixTarget==null||!affixTarget.isBoolean()
                     ||pkg.asBoolean()&&!"SpecialPackage".equals(throwType)||seal.asBoolean()&&!"BrokenSeal".equals(throwType))throw new IllegalArgumentException("native package/seal permission");

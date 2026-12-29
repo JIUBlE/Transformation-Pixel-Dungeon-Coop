@@ -163,7 +163,7 @@ public class Reason extends Buff implements ActionIndicator.Action {
             if(trueLose>0){
                 int oldreason=r.reason;
                 r.reason -= trueLose;
-                if(ShatteredPixelDungeon.scene() instanceof GameScene){
+                if(ShatteredPixelDungeon.scene() instanceof GameScene && r.target.sprite!=null){
                     r.target.sprite.showStatusWithIcon(CharSprite.NEGATIVE, Integer.toString(trueLose), FloatingText.DOWN_WHITE);
                 }
                 ActionIndicator.refresh();
@@ -186,8 +186,8 @@ public class Reason extends Buff implements ActionIndicator.Action {
             return;
         }
         if(r!=null){
-            if (c == hero){
-                lose = com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.beforeSufferingReasonLoss(hero, lose);
+            if (c == hero || c instanceof Hero && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().contains(c)){
+                lose = com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.beforeSufferingReasonLoss((Hero)c, lose);
             }
             int trueLose = Math.min(lose,r.reason);
             if(trueLose>0){
@@ -218,8 +218,8 @@ public class Reason extends Buff implements ActionIndicator.Action {
             return;
         }
         if(r!=null){
-            if (c == hero){
-                lose = com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.beforeSufferingReasonLoss(hero, lose);
+            if (c == hero || c instanceof Hero && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().contains(c)){
+                lose = com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.beforeSufferingReasonLoss((Hero)c, lose);
             }
             int trueLose = Math.min(lose,r.reason);
             if(trueLose>0){
@@ -281,14 +281,15 @@ public class Reason extends Buff implements ActionIndicator.Action {
             target.HP=1;
             target.damage(999999, this, deathDamageTags());
             if (!target.isAlive()) {
-				if (Dungeon.fail( this )) {
+				if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null && Dungeon.fail( this )) {
 					GLog.n( Messages.get(this, "die") );
 				}
+                if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null)spend(TICK);
                 return true;
             }
         }
         if(reason<=0 && target.buff(TimekeepersHourglass.timeStasis.class) == null && (target.buff(Virtue.Fearless.class)!=null || target.buff(Virtue.Firm.class)!=null  || target.buff(Virtue.Inspire.class)!=null )){
-            Reason.VirtueReason(hero,100);
+            Reason.VirtueReason(target,100);
             if(target.buff(Virtue.Fearless.class)!=null) target.buff(Virtue.Fearless.class).detach();
             else if(target.buff(Virtue.Firm.class)!=null) target.buff(Virtue.Firm.class).detach();
             else if(target.buff(Virtue.Inspire.class)!=null) target.buff(Virtue.Inspire.class).detach();

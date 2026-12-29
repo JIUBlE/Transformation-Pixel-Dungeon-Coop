@@ -597,18 +597,18 @@ public class MeleeWeapon extends Weapon {
 	}
 
     /** First native weapon-ability families audited for headless, single-owner execution.
-     * No curse/enchantment handlers, second weapons, martial mastery or subclass flows yet. */
+     * No curse/enchantment handlers, second weapons or subclass flows yet. */
     public final boolean coopAbilitySupported(Hero owner){
         CoopParty party=CoopParty.active();
         Class<?> c=getClass();
         return party!=null&&owner!=null&&party.contains(owner)&&party.ownerOf(this)==owner
-                &&owner.heroClass==HeroClass.DUELIST&&owner.subClass==HeroSubClass.NONE
+                &&(owner.heroClass==HeroClass.DUELIST||owner.hasMartialMastery())&&owner.subClass==HeroSubClass.NONE
                 &&owner.belongings.weapon()==this&&!owner.belongings.lostInventory()&&owner.belongings.contains(this)
                 &&isIdentified()&&!cursed&&enchantment==null&&augment!=Augment.MAGIC&&quantity()==1
                 &&!com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(this)
                 &&whaleOwner()==0&&!isExtractionRaidLoot()
                 &&(c==Rapier.class||c==WornShortsword.class||c==Shortsword.class||c==Sword.class
-                    ||c==Longsword.class||c==Greatsword.class);
+                    ||c==Longsword.class||c==Greatsword.class||c==WalkStick.class||c==Quarterstaff.class);
     }
     public final boolean coopAbilityAllowed(Hero owner){
         if(!coopAbilitySupported(owner)||!owner.isAlive()||owner.paralysed>0||WarCommander.protects(owner)
@@ -621,6 +621,7 @@ public class MeleeWeapon extends Weapon {
     public final boolean coopCanUseAbility(Hero owner,int cell){
         if(!coopAbilityAllowed(owner)||!Dungeon.level.insideMap(cell)||owner.fieldOfView==null
                 ||!owner.fieldOfView[cell])return false;
+        if(getClass()==WalkStick.class||getClass()==Quarterstaff.class)return cell==owner.pos;
         Char enemy=Actor.findChar(cell);
         if(enemy==null||!(enemy instanceof Mob)&&!CoopParty.active().friendlyTarget(owner,enemy)||!enemy.isAlive()||enemy.invisible!=0||!CoopParty.attackTarget(owner,enemy)
                 ||owner.isCharmedBy(enemy)||enemy.rejectsAttackDelivery(owner)||WarCommander.protects(enemy)

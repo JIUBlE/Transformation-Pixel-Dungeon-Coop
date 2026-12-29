@@ -82,4 +82,72 @@ public final class CoopClericNetworkSmoke {
             check(!authority.isAlive(),"authority stopped");
         }
     }
+
+    public static final class FriarSpray {
+        static JsonValue item(Remote r,String type){
+            for(JsonValue row:r.f().get("inventory"))if(type.equals(row.getString("knownType","")))return row;
+            throw new AssertionError("missing own "+type);
+        }
+        static String reason(Remote r){
+            for(JsonValue row:r.f().get("selfBuffDetails"))if(row.getInt("icon")==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.REASON)return row.getString("metric");
+            throw new AssertionError("missing owner Reason");
+        }
+        static JsonValue perform(Remote a,Remote b,int slot,Kind kind,int handle,int q)throws Exception{
+            CoopMissileNetworkSmoke.due(a,b,slot);
+            Remote owner=slot==0?a:b,other=slot==0?b:a;int id=player(owner.f(),slot).getInt("id");
+            long rev=owner.f().getLong("revision"),seq=owner.client.submit(kind,handle,q);
+            await(()->owner.event(id,kind.name(),rev)!=null&&other.event(id,kind.name(),rev)!=null,a,b);
+            JsonValue e=owner.event(id,kind.name(),rev),peer=other.event(id,kind.name(),rev);
+            check(e.getLong("inputSequence")==seq&&peer.getLong("inputSequence")==-1&&e.getLong("actionId")==peer.getLong("actionId"),"owner sequence and identical real effect");
+            if(kind==Kind.SPRAY_GUN)check(e.getInt("targetCell")==q&&peer.getInt("targetCell")==q&&e.get("castTrace").size>0,"shared visible spray trace");
+            else check(e.getInt("targetCell")==-1&&e.getInt("targetId")==-1,"no inventory handles in action");
+            await(()->stable(a,b),a,b);return e;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-friar-tcp-"),"0.3.2fix1",1006);
+                    HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarSpray.fixture(r,actual);
+                        Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                        int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();h.pos=c;p.pos=c-w;h.HT=h.HP=100;p.HT=100;p.HP=40;h.lvl=10;
+                        h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason.class).reason=80;
+                        p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason.class).reason=65;
+                        for(Hero hero:new Hero[]{h,p}){
+                            com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing potion=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing();potion.identify();check(potion.collect(hero.belongings.backpack),"known potion");
+                        }
+                        com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste haste=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste();haste.identify();check(haste.collect(h.belongings.backpack),"known haste");
+                        com.shatteredpixel.shatteredpixeldungeon.Dungeon.energy=1;r.party.refreshVision();server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);server.close();}
+            });auth.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                int gun=item(h,"SprayGun").getInt("handle"),peerGun=item(p,"SprayGun").getInt("handle"),ally=player(h.f(),1-seat).getInt("cell"),cell=player(h.f(),seat).getInt("cell");
+                check(gun!=peerGun&&item(h,"SprayGun").getInt("sprayCap")==8&&item(p,"SprayGun").getInt("sprayCap")==6&&reason(h).equals("80/100")&&reason(p).equals("65/100"),"private cap and Reason");
+                long forged=h.client.submit(Kind.SPRAY_LOAD_POTION,gun,item(p,"PotionOfHealing").getInt("handle"));
+                await(()->h.rejected(forged),a,b);
+                perform(a,b,seat,Kind.SPRAY_LOAD_POTION,gun,item(h,"PotionOfHealing").getInt("handle"));
+                check(item(h,"SprayGun").getString("sprayLoaded").equals("HEALING")&&item(h,"SprayGun").getInt("sprayCharge")==8,"native potion load");
+                perform(a,b,seat,Kind.SPRAY_GUN,gun,ally);
+                check(player(a.f(),1-seat).getInt("hp")==80&&player(b.f(),1-seat).getInt("hp")==80&&item(h,"SprayGun").getInt("sprayCharge")==7&&item(p,"SprayGun").getInt("sprayCharge")==6,"same allied heal and owner charge");
+                perform(a,b,seat,Kind.SPRAY_LOAD_POTION,gun,item(h,"PotionOfHaste").getInt("handle"));
+                perform(a,b,seat,Kind.SPRAY_GUN,gun,cell+1);
+                perform(a,b,seat,Kind.SPRAY_GUN,gun,cell+1);
+                perform(a,b,seat,Kind.SPRAY_LOAD_ENERGY,gun,0);
+                check(reason(h).equals("75/100")&&reason(p).equals("65/100")&&item(h,"SprayGun").getInt("sprayCharge")==8&&h.f().getInt("energy")==0,"shared energy then owner sanity");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote restored=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(p,restored),p,restored);
+                    check(reason(restored).equals("75/100")&&item(restored,"SprayGun").getInt("sprayCharge")==8&&item(restored,"SprayGun").getString("sprayLoaded").equals("HASTE"),"exact reconnect state");
+                    check(restored.event(player(restored.f(),seat).getInt("id"),Kind.SPRAY_GUN.name(),-1)==null,"no replay");
+                }
+                System.out.println("PASS actual dual TCP Friar seat="+seat+" actual="+actual);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
 }

@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
@@ -77,6 +78,47 @@ public class Ratmogrify extends ArmorAbility {
 		return dst;
 	}
 
+    private static ArrayList<Integer> spawnPoints(Hero hero,boolean coop){
+        ArrayList<Integer> cells=new ArrayList<>();
+        for(int offset:PathFinder.NEIGHBOURS8){
+            int p=hero.pos+offset;
+            if(coop&&(!Dungeon.level.insideMap(p)||Dungeon.level.pit[p]
+                    ||Dungeon.level.traps.get(p)!=null||Dungeon.level.plants.get(p)!=null
+                    ||Dungeon.level.getTransition(p)!=null))continue;
+            if(Actor.findChar(p)==null&&Dungeon.level.passable[p])cells.add(p);
+        }
+        return cells;
+    }
+
+    public static boolean canAimForCoop(Hero owner,int target){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||Dungeon.level==null||!Dungeon.level.insideMap(target)
+                ||owner.fieldOfView==null||target>=owner.fieldOfView.length||!owner.fieldOfView[target]||owner.hasTalent(Talent.SUMMON_FOLLOWER))return false;
+        Char ch=Actor.findChar(target);
+        if(ch==owner)return owner.hasTalent(Talent.RATFORCEMENTS)&&!spawnPoints(owner,true).isEmpty();
+        if(!(ch instanceof Mob)||ch.alignment!=Char.Alignment.ENEMY||!ch.isAlive()||ch.rejectsAttackDelivery(owner)
+                ||Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.MINIBOSS)
+                ||Char.hasProp(ch,Char.Property.IMMOVABLE))return false;
+        if(ch instanceof TransmogRat)return !((TransmogRat)ch).allied&&owner.hasTalent(Talent.RATLOMACY);
+        if(!Dungeon.level.passable[target]||Dungeon.level.pit[target]||Dungeon.level.traps.get(target)!=null
+                ||Dungeon.level.plants.get(target)!=null||Dungeon.level.getTransition(target)!=null)return false;
+        // Admit ordinary audited native templates, not special encounters with
+        // hidden dependent actors, scripted phases or custom death callbacks.
+        Class<?> type=ch.getClass();
+        return type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Snake.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Crab.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bat.class;
+    }
+
+    public boolean useForCoop(ClassArmor armor,Hero owner,int target){
+        CoopParty party=CoopParty.active();
+        if(party==null||!Actor.isCurrentActor(owner)||owner.sprite!=null||owner.armorAbility!=this
+                ||owner.belongings.armor!=armor||!party.canActivateArmorAbility(owner)||!canAimForCoop(owner,target))return false;
+        activate(armor,owner,target);
+        return true;
+    }
+
 	@Override
 	protected void activate(ClassArmor armor, Hero hero, Integer target) {
 
@@ -84,9 +126,12 @@ public class Ratmogrify extends ArmorAbility {
 			return;
 		}
 
+        CoopParty party=CoopParty.active();
+        boolean coop=party!=null;
+        if(coop&&!canAimForCoop(hero,target))return;
 		Char ch = Actor.findChar(target);
 
-		if (ch == null || !Dungeon.level.heroFOV[target]) {
+		if (ch == null || !(coop?hero.fieldOfView[target]:Dungeon.level.heroFOV[target])) {
 			GLog.w(Messages.get(this, "no_target"));
 			return;
 		} else if (ch == hero){
@@ -94,26 +139,25 @@ public class Ratmogrify extends ArmorAbility {
 				GLog.w(Messages.get(this, "self_target"));
 				return;
 			} else {
-				ArrayList<Integer> spawnPoints = new ArrayList<>();
-
-				for (int i = 0; i < PathFinder.NEIGHBOURS8.length; i++) {
-					int p = hero.pos + PathFinder.NEIGHBOURS8[i];
-					if (Actor.findChar( p ) == null && Dungeon.level.passable[p]) {
-						spawnPoints.add( p );
-					}
-				}
+				ArrayList<Integer> spawnPoints = spawnPoints(hero,coop);
 
 				int ratsToSpawn = hero.pointsInTalent(Talent.RATFORCEMENTS);
 
 				while (ratsToSpawn > 0 && spawnPoints.size() > 0) {
 					int index = Random.index( spawnPoints );
 
-					Rat rat = new Rat();
+					Rat rat = coop?new ReinforcementRat(hero):new Rat();
 					rat.alignment = Char.Alignment.ALLY;
 					rat.state = rat.HUNTING;
 					Buff.affect(rat, AscensionChallenge.AscensionBuffBlocker.class);
-					GameScene.add( rat );
-					ScrollOfTeleportation.appear( rat, spawnPoints.get( index ) );
+                    if(coop){
+                        rat.pos=spawnPoints.get(index);
+                        GameScene.add(rat);
+                        Dungeon.level.occupyCell(rat);
+                    }else{
+					    GameScene.add( rat );
+					    ScrollOfTeleportation.appear( rat, spawnPoints.get( index ) );
+                    }
 
 					spawnPoints.remove( index );
 					ratsToSpawn--;
@@ -129,7 +173,8 @@ public class Ratmogrify extends ArmorAbility {
 				return;
 			} else {
 				((TransmogRat) ch).makeAlly();
-				ch.sprite.emitter().start(Speck.factory(Speck.HEART), 0.2f, 5);
+                if(coop)((TransmogRat)ch).allyOwnerId=hero.id();
+				if(ch.sprite!=null)ch.sprite.emitter().start(Speck.factory(Speck.HEART), 0.2f, 5);
 				Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
 				if (hero.pointsInTalent(Talent.RATLOMACY) > 1){
 					Buff.affect(ch, Adrenaline.class, 2*(hero.pointsInTalent(Talent.RATLOMACY)-1));
@@ -141,6 +186,7 @@ public class Ratmogrify extends ArmorAbility {
 		} else {
 			TransmogRat rat = new TransmogRat();
 			rat.setup((Mob)ch);
+            if(coop)rat.transformerId=hero.id();
 			rat.pos = ch.pos;
 
 			//preserve some buffs
@@ -152,7 +198,7 @@ public class Ratmogrify extends ArmorAbility {
 			}
 
 			Actor.remove( ch );
-			ch.sprite.killAndErase();
+			if(ch.sprite!=null)ch.sprite.killAndErase();
 			Dungeon.level.mobs.remove(ch);
 
 			for (Buff b : persistentBuffs){
@@ -161,8 +207,10 @@ public class Ratmogrify extends ArmorAbility {
 
 			GameScene.add(rat);
 
-			TargetHealthIndicator.instance.target(null);
-			CellEmitter.get(rat.pos).burst(Speck.factory(Speck.WOOL), 4);
+            if(!coop){
+			    TargetHealthIndicator.instance.target(null);
+			    CellEmitter.get(rat.pos).burst(Speck.factory(Speck.WOOL), 4);
+            }
 			Sample.INSTANCE.play(Assets.Sounds.PUFF);
 
 			//for rare cases where a buff was keeping a mob alive (e.g. gnoll brute rage)
@@ -176,7 +224,11 @@ public class Ratmogrify extends ArmorAbility {
 		armor.charge -= chargeUse(hero);
 		Talent.onArmorAbility(hero, chargeUse(hero));
 		armor.updateQuickslot();
-		Invisibility.dispel();
+        if(coop){
+            Invisibility.dispelForActor(hero);
+            party.recordWandTrace(hero,new int[]{hero.pos,target},0xFFF3D58A);
+            party.refreshVision();
+        }else Invisibility.dispel();
 		hero.spendAndNext(Actor.TICK);
 
 	}
@@ -191,7 +243,23 @@ public class Ratmogrify extends ArmorAbility {
 		return new Talent[]{ Talent.RATSISTANCE, Talent.RATLOMACY, Talent.RATFORCEMENTS, Talent.HEROIC_ENERGY};
 	}
 
-	public static class TransmogRat extends Mob {
+    private static Hero heroById(int ownerId){
+        CoopParty party=CoopParty.active();
+        if(party!=null&&ownerId>0)for(Hero h:party.heroes())if(h.id()==ownerId)return h;
+        return null;
+    }
+
+    /** Native Rat behavior; only the caster attribution is additional. */
+    public static class ReinforcementRat extends Rat implements CoopParty.OwnedSummon {
+        private int ownerId;
+        public ReinforcementRat(){}
+        public ReinforcementRat(Hero owner){ownerId=owner.id();}
+        @Override public Char summonOwner(){return heroById(ownerId);}
+        @Override public void storeInBundle(Bundle b){super.storeInBundle(b);b.put("coop_rat_owner",ownerId);}
+        @Override public void restoreFromBundle(Bundle b){super.restoreFromBundle(b);ownerId=b.getInt("coop_rat_owner");}
+    }
+
+	public static class TransmogRat extends Mob implements CoopParty.OwnedSummon {
 
 		{
 			spriteClass = RatSprite.class;
@@ -202,6 +270,10 @@ public class Ratmogrify extends ArmorAbility {
 
 		private Mob original;
 		private boolean allied;
+        private int transformerId,allyOwnerId;
+        public Hero transformer(){return heroById(transformerId);}
+        @Override public Char summonOwner(){return allied?heroById(allyOwnerId):null;}
+        public float remainingTransformation(){return timeLeft;}
 
 		public void setup(Mob original) {
 			this.original = original;
@@ -240,6 +312,15 @@ public class Ratmogrify extends ArmorAbility {
 			if (timeLeft <= 0){
 				Mob original = getOriginal();
 				this.original = null;
+				if(CoopParty.active()!=null){
+                    // Expiry is a replacement, not a kill or free XP event.
+                    // The dormant native actor carries its pre-polymorph time
+                    // debt relative to the turn on which it was removed.
+                    destroyWithoutRewards();
+                    GameScene.add(original);
+                    CoopParty.active().refreshVision();
+                    return true;
+                }
 				//original.clearTime();
 				GameScene.add(original);
 
@@ -279,8 +360,9 @@ public class Ratmogrify extends ArmorAbility {
 		@Override
 		public int damageRoll() {
 			int damage = original.damageRoll();
-			if (!allied && Dungeon.hero.hasTalent(Talent.RATSISTANCE)){
-				damage *= Math.pow(0.9f, Dungeon.hero.pointsInTalent(Talent.RATSISTANCE));
+			Hero owner=CoopParty.active()==null?Dungeon.hero:transformer();
+			if (!allied && owner!=null&&owner.hasTalent(Talent.RATSISTANCE)){
+				damage *= Math.pow(0.9f, owner.pointsInTalent(Talent.RATSISTANCE));
 			}
 			return damage;
 		}
@@ -340,6 +422,9 @@ public class Ratmogrify extends ArmorAbility {
 			super.storeInBundle(bundle);
 			bundle.put(ORIGINAL, original);
 			bundle.put(ALLIED, allied);
+            if(!allied)bundle.put("rat_time_left",timeLeft);
+            bundle.put("coop_transformer",transformerId);
+            bundle.put("coop_rat_owner",allyOwnerId);
 		}
 
 		@Override
@@ -351,7 +436,10 @@ public class Ratmogrify extends ArmorAbility {
 			EXP = original.EXP;
 
 			allied = bundle.getBoolean(ALLIED);
-			if (allied) alignment = Alignment.ALLY;
+			if (allied) {alignment = Alignment.ALLY;timeLeft=Float.POSITIVE_INFINITY;}
+            else if(bundle.contains("rat_time_left"))timeLeft=bundle.getFloat("rat_time_left");
+            transformerId=bundle.getInt("coop_transformer");
+            allyOwnerId=bundle.getInt("coop_rat_owner");
 		}
 	}
 }

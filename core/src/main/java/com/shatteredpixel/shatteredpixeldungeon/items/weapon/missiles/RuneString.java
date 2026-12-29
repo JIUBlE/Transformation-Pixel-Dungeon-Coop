@@ -5,6 +5,9 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Enchanting;
@@ -81,6 +84,32 @@ public class RuneString extends MissileWeapon {
             GameScene.selectItem(itemSelector);
         }
     }
+    /** Only the original ordinary random royal-ring branch: no strong-rune choice is silently substituted. */
+    public boolean coopRingRuneAllowed(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&owner.isAlive()&&!party.incapacitated(owner)
+                &&owner.heroClass==HeroClass.PRINCESS&&owner.paralysed==0&&!owner.hasTalent(Talent.STR_RUNE)
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
+                &&owner.pointsNegative(Talent.CURSEDMAN)==0&&party.ownerOf(this)==owner
+                &&owner.belongings.backpack.contains(this)&&!owner.belongings.lostInventory()
+                &&isIdentified()&&quantity()>0&&!cursed&&enchantment==null&&level()==0
+                &&whaleOwner()==0&&!isExtractionRaidLoot()&&!com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(this);
+    }
+
+    public boolean inscribeRingForCoop(Hero owner,RingOfKing target,boolean glyph){
+        if(!Actor.isCurrentActor(owner)||!coopRingRuneAllowed(owner)||target==null||!target.coopRuneTarget(owner))return false;
+        if(detach(owner.belongings.backpack)==null)return false;
+        RuneString1 spent=new RuneString1();
+        spent.quantity(1).identify(false);
+        if(!spent.collect(owner.belongings.backpack))Dungeon.level.drop(spent,owner.pos);
+        Catalog.countUse(getClass());
+        target.inscribeForCoop(owner,glyph);
+        owner.spend(1f);
+        Invisibility.dispel(owner);
+        updateQuickslot();
+        return true;
+    }
+
     private final WndBag.ItemSelector itemSelector = new WndBag.ItemSelector() {
 
         @Override

@@ -1057,4 +1057,114 @@ public final class CoopEquipmentSmoke {
             System.out.printf("PASS slot=%d real equip/unequip, private equipment handles and quickslots, +12 haste, ring buff isolation, might stats, curse lock, weapon/armor, shared recovery%n",who);
         }
     }
+
+    /** Future PRINCESS class native starter rune/ring fixture, without enabling the public class gate. */
+    public static final class PrincessRingSmoke {
+        public static void fixture(CoopGeneratedRun r,int slot){
+            CoopTransitionSmoke.clearThreats(r);
+            int center=CoopWandAreaSmoke.blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,r.party.heroes()[slot],center-1);
+            CoopFirstShopSmoke.moveFixture(r,r.party.heroes()[1-slot],center+1);
+            for(Hero h:r.party.heroes()){
+                if(h.heroClass!=HeroClass.PRINCESS){
+                    h.heroClass=HeroClass.PRINCESS;h.talents.clear();Talent.initClassTalents(h);
+                    RingOfKing ring=new RingOfKing();ring.identify(false);
+                    h.belongings.ring=ring;ring.activate(h);
+                    check(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString().identify(false).collect(h.belongings.backpack),"native class starter rune");
+                }
+                h.upLevel(h==r.party.heroes()[slot]?10:5);
+            }
+            r.party.refreshVision();
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString rune(Hero h){
+            return h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString.class);
+        }
+        static int spent(Hero h){return count(h,com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString.RuneString1.class);}
+        private static void throwRecover(CoopGeneratedRun r,Hero owner,com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon missile){
+            int original=owner.pos,cell=-1;
+            for(int delta:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int c=owner.pos+delta;
+                if(r.floor.insideMap(c)&&Actor.findChar(c)==null&&r.floor.heaps.get(c)==null&&missile.coopCanThrow(owner,c)){cell=c;break;}
+            }
+            check(cell>=0,"safe native physical projectile target");
+            CoopMissileSmoke.fire(r,owner,missile,cell,true);
+            check(!owner.belongings.contains(missile)&&r.floor.heaps.get(cell).peek()==missile,"native physical royal rune thrown to ground");
+            CoopFirstShopSmoke.moveFixture(r,owner,cell);
+            act(r,owner,Kind.PICKUP_ITEM,ground(r,cell),0,true);
+            check(owner.belongings.contains(missile),"same physical royal rune picked up");
+            CoopFirstShopSmoke.moveFixture(r,owner,original);r.party.refreshVision();
+        }
+        static void verifyRune(CoopGeneratedRun r,Hero h,Hero other,boolean glyph){
+            RingOfKing king=h.belongings.getItem(RingOfKing.class),peer=other.belongings.getItem(RingOfKing.class);
+            check(king.level()==h.lvl/5&&peer.level()==other.lvl/5&&king.level()!=peer.level(),"native ring uses distinct actual owner's level");
+            check(king.truelevel()==h.lvl*2/5&&peer.truelevel()==other.lvl*2/5,"native scaling differs by owner");
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString source=rune(h);throwRecover(r,h,source);int old=handle(r,h,source),target=handle(r,h,king),foreign=handle(r,other,peer),foreignSource=handle(r,other,rune(other));
+            Kind action=glyph?Kind.ROYAL_RUNE_GLYPH:Kind.ROYAL_RUNE_ENCHANT;
+            act(r,h,action,old,foreign,false);
+            act(r,h,action,foreignSource,target,false);
+            check(rune(h)==source&&rune(other)!=null&&spent(h)==0,"invalid selection cannot spend the source");
+            act(r,h,action,old,target,true);
+            check(h.cooldown()==1f&&rune(h)==null&&spent(h)==1&&rune(other)!=null&&spent(other)==0,"native one-turn exact spent physical rune, peer unchanged");
+            check((glyph?king.glyph!=null&&king.enchantment==null:king.enchantment!=null&&king.glyph==null)&&peer.enchantment==null&&peer.glyph==null,"native selected branch only");
+            check(r.driver.journal().snapshot(r.party.slotOf(h)).event.targetId==-1,"private source/target are not in event receipt");
+            check(r.driver.recovery(r.party.slotOf(h))!=null&&r.driver.recovery(r.party.slotOf(h)).kind==action,"native one-turn recovery communicated to partner");
+            act(r,h,action,old,target,false);
+            throwRecover(r,h,h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString.RuneString1.class));
+            if(glyph){
+                check(h.glyphLevel(king.glyph.getClass())==king.truelevel()
+                        &&h.belongings.armor.hasGlyph(king.glyph.getClass(),h)&&!other.belongings.armor.hasGlyph(king.glyph.getClass(),other),"native owner glyph lookup and scaling");
+            }else{
+                Weapon w=(Weapon)h.belongings.weapon,p=(Weapon)other.belongings.weapon;
+                check(w.hasEnchant(king.enchantment.getClass(),h)&&!p.hasEnchant(king.enchantment.getClass(),other),"native owner enchantment lookup");
+                check(king.getWeapon().level()==king.truelevel(),"native ring weapon projection uses actual owner's level");
+            }
+            CoopWorldJournal.InventoryItem row=ringProjection(r,h,king);
+            check(row.royalRuneTarget&&!row.royalRuneDetails.isEmpty()&&row.displayedLevel==h.lvl/5,"private native owner ring projection");
+            check(!peer.coopRuneTarget(h)&&king.coopRuneDetails(other).isEmpty(),"foreign ring target/description rejected");
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);boolean glyph=args[1].equals("glyph"),actual=args.length>4&&args[4].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-princess-ring-"),"0.3.2fix1",1006);
+            if("write".equals(args[2])){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual?HeroClass.PRINCESS:HeroClass.MAGE,actual?HeroClass.PRINCESS:HeroClass.MAGE)){
+                    fixture(r,slot);Hero h=r.party.heroes()[slot],other=r.party.heroes()[1-slot];
+                    verifyRune(r,h,other,glyph);
+                    RingOfKing king=h.belongings.getItem(RingOfKing.class),peer=other.belongings.getItem(RingOfKing.class);
+                    act(r,h,Kind.UPGRADE_TALENT,Talent.MORE_RING.ordinal()+1,0,true);
+                    check(h.belongings.artifact==king&&h.belongings.ring==null&&other.belongings.ring==peer&&other.pointsInTalent(Talent.MORE_RING)==0,"native MORE_RING rank one moves exact ring to owner's artifact slot");
+                    remove(r,h,king);
+                    equip(r,h,king,CoopEquipment.ARTIFACT);
+                    act(r,h,Kind.UPGRADE_TALENT,Talent.ROYAL_MEAL.ordinal()+1,0,true);
+                    int oldLevel=king.truelevel(),otherLevel=peer.truelevel();
+                    Item food=h.belongings.getItem(Food.class);
+                    check(food!=null,"native starter food");
+                    act(r,h,Kind.EAT_RATION,handle(r,h,food),0,true);
+                    check(h.buff(Talent.RoyalMeal.class)!=null&&other.buff(Talent.RoyalMeal.class)==null
+                            &&king.truelevel()==oldLevel+2&&peer.truelevel()==otherLevel,"native independent royal meal boost");
+                    // The production gate remains closed. A fixture checkpoint restores the physical
+                    // ring in its shared normal slot while diagnostic native class checkpoints preserve talents.
+                    if(!actual){
+                        remove(r,h,king);equip(r,h,king,CoopEquipment.RING);
+                        for(Hero hero:r.party.heroes()){hero.heroClass=HeroClass.MAGE;hero.talents.clear();Talent.initClassTalents(hero);}
+                    }
+                    com.watabou.utils.Bundle state=r.checkpoint(),proof=new com.watabou.utils.Bundle();
+                    proof.put("glyph",glyph);proof.put("effect",glyph?king.glyph.getClass().getName():king.enchantment.getClass().getName());
+                    proof.put("level",king.truelevel());proof.put("slot",CoopEquipment.slot(h,king));state.put("princessProof",proof);
+                    try(CoopRoomStore st=new CoopRoomStore(Paths.get(args[3]))){st.write(state);}
+                    System.out.println("PASS royal ring native exact rune, branch, actor time, permissions, equipment and food seat="+slot+" glyph="+glyph+" actual="+actual);
+                }
+            }else try(CoopRoomStore st=new CoopRoomStore(Paths.get(args[3]))){
+                com.watabou.utils.Bundle state=st.read();com.watabou.utils.Bundle proof=state.getBundle("princessProof");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                    Hero h=r.party.heroes()[slot],other=r.party.heroes()[1-slot];
+                    RingOfKing king=h.belongings.getItem(RingOfKing.class),peer=other.belongings.getItem(RingOfKing.class);
+                    check(king!=null&&peer!=null&&king.truelevel()==proof.getInt("level")&&CoopEquipment.slot(h,king)==proof.getInt("slot"),"restored distinct ring owner progression and slot");
+                    check(glyph?king.glyph.getClass().getName().equals(proof.getString("effect")):king.enchantment.getClass().getName().equals(proof.getString("effect")),"restored exact native inscription");
+                    check(rune(h)==null&&spent(h)==1&&rune(other)!=null&&spent(other)==0,"restored physical source conversion");
+                    if(actual)check(h.heroClass==HeroClass.PRINCESS&&h.pointsInTalent(Talent.MORE_RING)==1&&h.pointsInTalent(Talent.ROYAL_MEAL)==1,"restored true class talents");
+                    System.out.println("PASS fresh JVM exact royal ring and owner state seat="+slot+" glyph="+glyph+" actual="+actual);
+                }
+            }
+        }
+    }
 }

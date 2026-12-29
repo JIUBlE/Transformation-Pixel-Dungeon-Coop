@@ -320,12 +320,12 @@ public final class CoopNativeScene extends PixelScene {
             contents=img;if(img!=null)add(img);layout();
         }
         void item(JsonValue item){
-            String next=item==null?"":item.getInt("image")+":"+item.getInt("quantity")+":"+item.getInt("capeCharge",-1)+":"+item.getInt("hourglassCharge",-1)+":"+item.getInt("hourglassMaxCharge",-1)+":"+item.getInt("hornCharge",-1)+":"+item.getInt("hornMaxCharge",-1)+":"+item.getInt("chainsCharge",-1)+":"+item.getInt("chainsSoftCap",-1)+":"+item.getInt("talismanCharge",-1)+":"+item.getInt("armbandCharge",-1)+":"+item.getInt("armbandMaxCharge",-1)+":"+item.getInt("eyeCharge",-1)+":"+item.getInt("beaconCharge",-1)+":"+item.getInt("beaconCap",-1)+":"+item.getInt("keyCharge",-1)+":"+item.getInt("keyCap",-1)+":"+item.getInt("shurikenCharge",-1);
+            String next=item==null?"":item.getInt("image")+":"+item.getInt("quantity")+":"+item.getInt("capeCharge",-1)+":"+item.getInt("hourglassCharge",-1)+":"+item.getInt("hourglassMaxCharge",-1)+":"+item.getInt("hornCharge",-1)+":"+item.getInt("hornMaxCharge",-1)+":"+item.getInt("chainsCharge",-1)+":"+item.getInt("chainsSoftCap",-1)+":"+item.getInt("talismanCharge",-1)+":"+item.getInt("armbandCharge",-1)+":"+item.getInt("armbandMaxCharge",-1)+":"+item.getInt("eyeCharge",-1)+":"+item.getInt("beaconCharge",-1)+":"+item.getInt("beaconCap",-1)+":"+item.getInt("keyCharge",-1)+":"+item.getInt("keyCap",-1)+":"+item.getInt("shurikenCharge",-1)+":"+item.getInt("sprayCharge",-1)+":"+item.getInt("sprayCap",-1);
             if(signature.equals(next))return;
             signature=next;setIcon(item==null?null:new ItemSprite(item.getInt("image")));
             if(count!=null){erase(count);count.destroy();count=null;}
-            if(item!=null&&(item.getInt("quantity")>1||item.getInt("capeCharge",-1)>=0||item.getInt("hourglassCharge",-1)>=0||item.getInt("hornCharge",-1)>=0||item.getInt("chainsCharge",-1)>=0||item.getInt("talismanCharge",-1)>=0||item.getInt("armbandCharge",-1)>=0||item.getInt("eyeCharge",-1)>=0||item.getInt("beaconCharge",-1)>=0||item.getInt("keyCharge",-1)>=0||item.getInt("shurikenCharge",-1)>=0)){
-                count=renderTextBlock(item.getInt("shurikenCharge",-1)>=0?Integer.toString(item.getInt("shurikenCharge")):item.getInt("keyCharge",-1)>=0?item.getInt("keyCharge")+"/"+item.getInt("keyCap"):item.getInt("beaconCharge",-1)>=0?item.getInt("beaconCharge")+"/"+item.getInt("beaconCap"):item.getInt("eyeCharge",-1)>=0?item.getInt("eyeCharge")+"%":item.getInt("armbandCharge",-1)>=0?item.getInt("armbandCharge")+"/"+item.getInt("armbandMaxCharge"):item.getInt("talismanCharge",-1)>=0?item.getInt("talismanCharge")+"%":item.getInt("chainsCharge",-1)>=0?item.getInt("chainsCharge")+"/"+item.getInt("chainsSoftCap"):item.getInt("hornCharge",-1)>=0?item.getInt("hornCharge")+"/"+item.getInt("hornMaxCharge"):item.getInt("hourglassCharge",-1)>=0?item.getInt("hourglassCharge")+"/"+item.getInt("hourglassMaxCharge"):item.getInt("capeCharge",-1)>=0?item.getInt("capeCharge")+"%":Integer.toString(item.getInt("quantity")),6);
+            if(item!=null&&(item.getInt("quantity")>1||item.getInt("capeCharge",-1)>=0||item.getInt("hourglassCharge",-1)>=0||item.getInt("hornCharge",-1)>=0||item.getInt("chainsCharge",-1)>=0||item.getInt("talismanCharge",-1)>=0||item.getInt("armbandCharge",-1)>=0||item.getInt("eyeCharge",-1)>=0||item.getInt("beaconCharge",-1)>=0||item.getInt("keyCharge",-1)>=0||item.getInt("shurikenCharge",-1)>=0||item.getInt("sprayCharge",-1)>=0)){
+                count=renderTextBlock(item.getInt("sprayCharge",-1)>=0?item.getInt("sprayCharge")+"/"+item.getInt("sprayCap"):item.getInt("shurikenCharge",-1)>=0?Integer.toString(item.getInt("shurikenCharge")):item.getInt("keyCharge",-1)>=0?item.getInt("keyCharge")+"/"+item.getInt("keyCap"):item.getInt("beaconCharge",-1)>=0?item.getInt("beaconCharge")+"/"+item.getInt("beaconCap"):item.getInt("eyeCharge",-1)>=0?item.getInt("eyeCharge")+"%":item.getInt("armbandCharge",-1)>=0?item.getInt("armbandCharge")+"/"+item.getInt("armbandMaxCharge"):item.getInt("talismanCharge",-1)>=0?item.getInt("talismanCharge")+"%":item.getInt("chainsCharge",-1)>=0?item.getInt("chainsCharge")+"/"+item.getInt("chainsSoftCap"):item.getInt("hornCharge",-1)>=0?item.getInt("hornCharge")+"/"+item.getInt("hornMaxCharge"):item.getInt("hourglassCharge",-1)>=0?item.getInt("hourglassCharge")+"/"+item.getInt("hourglassMaxCharge"):item.getInt("capeCharge",-1)>=0?item.getInt("capeCharge")+"%":Integer.toString(item.getInt("quantity")),6);
                 count.hardlight(0xFFFFFF);add(count);layout();
             }
         }
@@ -501,6 +501,8 @@ public final class CoopNativeScene extends PixelScene {
         if(row==null){assignQuickSlot(slot,0);return;}
         int id=row.getInt("handle");
         if(row.getBoolean("eatAllowed"))send(Kind.EAT_RATION,id,0);
+        else if(row.getBoolean("sprayAllowed",false))beginSpray(id);
+        else if(row.getBoolean("sprayEnergyAllowed",false))send(Kind.SPRAY_LOAD_ENERGY,id,0);
         else if(row.getBoolean("shurikenThrowAllowed"))beginShuriken(id);
         else if(row.getBoolean("bowAllowed"))beginBow(id);
         else if(row.getBoolean("zapAllowed"))beginZap(id,row.getString("zapAim","ENEMY"));
@@ -923,6 +925,7 @@ public final class CoopNativeScene extends PixelScene {
             case "SEED_PLANT":return "种植种子";
             case "SLIME_MATERIAL":return "吞食材料";
             case "DRAGON_BREATH":return "龙息";
+            case "ROYAL_RUNE_ENCHANT":case "ROYAL_RUNE_GLYPH":return "注入王储之戒";
             case "DRONE_MAKE":return "制造无人机";
             case "DRONE_GUIDE":return "指挥无人机";
             case "DRONE_RECYCLE":return "回收无人机";
@@ -1228,6 +1231,13 @@ public final class CoopNativeScene extends PixelScene {
         JsonValue me=self();return me!=null&&send(kind,handle,me.getInt("cell"));
     }
     public void beginWeaponAbility(int handle){
+        if(shown!=null)for(JsonValue row:shown.get("inventory"))if(row.getInt("handle")==handle&&row.getBoolean("abilityAllowed",false)){
+            String type=row.getString("knownType","");
+            if("WalkStick".equals(type)||"Quarterstaff".equals(type)){
+                castPersonalSpell(handle,Kind.WEAPON_ABILITY);return;
+            }
+            break;
+        }
         beginZap(handle,"ENEMY");aimedKind=Kind.WEAPON_ABILITY;notice="选择视野内敌人施展武器技，取消键退出";
     }
     public void beginPotion(int handle){beginPotion(handle,false);}
@@ -1250,6 +1260,9 @@ public final class CoopNativeScene extends PixelScene {
     }
     public void beginMissile(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_MISSILE;notice="点击可见敌人或空地投掷，取消键退出";
+    }
+    public void beginSpray(int handle){
+        beginZap(handle,"GROUND");aimedKind=Kind.SPRAY_GUN;notice="选择本人视野内喷雾方向";
     }
     public void beginShuriken(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_SHURIKEN;notice="选择本人视野内敌人或空地投掷手里剑，消耗1枚";
@@ -1291,7 +1304,7 @@ public final class CoopNativeScene extends PixelScene {
         int my=me.getInt("cell"),w=shown.getInt("width"),t=shown.get("terrain").getInt(cell);
         if(zapHandle>=0){
             if(zapGeneration!=shown.getLong("floorGeneration")){zapHandle=-1;notice="楼层已变化";return;}
-            if((aimedKind==Kind.KEY_INSERT||aimedKind==Kind.DRAGON_BREATH||aimedKind==Kind.THROW_SHURIKEN)&&!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
+            if((aimedKind==Kind.KEY_INSERT||aimedKind==Kind.DRAGON_BREATH||aimedKind==Kind.THROW_SHURIKEN||aimedKind==Kind.SPRAY_GUN)&&!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
             if(aimedKind==Kind.DRONE_GUIDE||aimedKind==Kind.DRONE_RECYCLE){
                 if(!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
                 if(aimedKind==Kind.DRONE_GUIDE){send(aimedKind,zapHandle,cell);return;}
@@ -1701,7 +1714,9 @@ public final class CoopNativeScene extends PixelScene {
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Shockwave
                             ?"\n点击可见方向释放震波；复合震波天赋暂未适配。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap
-                            ?"\n选择可见落点；无法落入深渊或尚未适配的危险地形。":"\n忍耐使用原版三回合时钟，队友仍可行动。");
+                            ?"\n选择可见落点；无法落入深渊或尚未适配的危险地形。":
+                    ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify
+                            ?"\n选择自己视野中的已适配怪物；外交天赋可收服变形鼠，援军天赋可选择自身召唤。":"\n忍耐使用原版三回合时钟，队友仍可行动。");
             String stream=shown.getString("stream");long generation=shown.getLong("floorGeneration");
             addToFront(new WndOptions(ability.name(),info,allowed?new String[]{shown.getBoolean("armorTargeting")?"选择方向":"释放能力","返回"}:new String[]{"返回"}){
                 @Override protected void onSelect(int index){

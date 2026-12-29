@@ -1110,7 +1110,7 @@ public class Hero extends Char {
 		if (buff(HolyPrayer.HolyPrayerBlessing.class) != null){
 			accuracy *= buff(HolyPrayer.HolyPrayerBlessing.class).accuracyAndEvasionFactor();
 		}
-		if (hero.buff(Reason.class)!=null && hasTalent(Talent.HUMAN_GLORY)){
+		if (buff(Reason.class)!=null && hasTalent(Talent.HUMAN_GLORY)){
 			accuracy *= 1f + 0.1f * pointsInTalent(Talent.HUMAN_GLORY);
 		}
 		if (buff(Talent.HeavyWound.class) != null){
@@ -1185,8 +1185,9 @@ public class Hero extends Char {
 		if (belongings.armor() != null) {
 			evasion = belongings.armor().evasionFactor(this, evasion);
 		}else{
-			RingOfKing ring = hero.belongings.getItem(RingOfKing.class);
-			if (ring != null && ring.isEquipped(hero) && ring.glyph != null && !ring.cursed && ring.glyph.getClass() == Stone.class){
+			Hero ringOwner=CoopParty.active()==null?hero:this;
+			RingOfKing ring = ringOwner.belongings.getItem(RingOfKing.class);
+			if (ring != null && ring.isEquipped(ringOwner) && ring.glyph != null && !ring.cursed && ring.glyph.getClass() == Stone.class){
 				evasion = 0;
 			}
 		}
@@ -1197,7 +1198,7 @@ public class Hero extends Char {
 		if (buff(HolyPrayer.HolyPrayerBlessing.class) != null){
 			evasion *= buff(HolyPrayer.HolyPrayerBlessing.class).accuracyAndEvasionFactor();
 		}
-		if (hero.buff(Reason.class)!=null && hasTalent(Talent.HUMAN_GLORY)){
+		if (buff(Reason.class)!=null && hasTalent(Talent.HUMAN_GLORY)){
 			evasion *= 1f + 0.1f * pointsInTalent(Talent.HUMAN_GLORY);
 		}
 		if (buff(Talent.HeavyWound.class) != null){
@@ -1264,7 +1265,7 @@ public class Hero extends Char {
 		if (buff(HolyPrayer.HolyPrayerBlessing.class) != null){
 			evasion *= buff(HolyPrayer.HolyPrayerBlessing.class).accuracyAndEvasionFactor();
 		}
-		if (hero.buff(Reason.class)!=null && hasTalent(Talent.HUMAN_GLORY)){
+		if (buff(Reason.class)!=null && hasTalent(Talent.HUMAN_GLORY)){
 			evasion *= 1f + 0.1f * pointsInTalent(Talent.HUMAN_GLORY);
 		}
 		if (buff(Talent.HeavyWound.class) != null){
@@ -1863,7 +1864,7 @@ public class Hero extends Char {
     public void queueCoopUtility(Kind kind, int cell, int quantity) {
         CoopParty party = CoopParty.active();
         if (party == null || !party.contains(this) || sprite != null
-                || (kind != Kind.OPEN_CHEST && kind != Kind.SEARCH && !kind.sharedPickup() && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.STEAL_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && !kind.freemanAction() && kind != Kind.DRINK_POTION && !kind.selectorPotionAction() && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && !kind.pendingScrollAction() && kind != Kind.ZAP_WAND && kind != Kind.CAST_CHAINS && kind != Kind.KEY_INSERT && kind != Kind.SCRY_TALISMAN && kind != Kind.STEAL_ENEMY && kind != Kind.SHOOT_BOW && kind != Kind.THROW_SHURIKEN && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.ACTIVATE_EYE && !kind.beaconAction() && kind != Kind.HOURGLASS_FREEZE && kind != Kind.HOURGLASS_STOP && kind != Kind.HOURGLASS_STASIS && !kind.hornAction() && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.ACTIVATE_BERSERK && kind != Kind.THROW_MISSILE && kind != Kind.THROW_POTION && kind != Kind.DRAGON_BREATH && !kind.honeyAction() && !kind.droneAction() && !kind.slimeAction() && kind != Kind.WEAPON_ABILITY && kind != Kind.INTERACT_BOSS && !kind.clericSpell() && !kind.alchemyAction()))
+                || (kind != Kind.OPEN_CHEST && kind != Kind.SEARCH && !kind.sharedPickup() && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.STEAL_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && !kind.freemanAction() && !kind.princessAction() && !kind.sprayAction() && kind != Kind.DRINK_POTION && !kind.selectorPotionAction() && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && !kind.pendingScrollAction() && kind != Kind.ZAP_WAND && kind != Kind.CAST_CHAINS && kind != Kind.KEY_INSERT && kind != Kind.SCRY_TALISMAN && kind != Kind.STEAL_ENEMY && kind != Kind.SHOOT_BOW && kind != Kind.THROW_SHURIKEN && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.ACTIVATE_EYE && !kind.beaconAction() && kind != Kind.HOURGLASS_FREEZE && kind != Kind.HOURGLASS_STOP && kind != Kind.HOURGLASS_STASIS && !kind.hornAction() && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.ACTIVATE_BERSERK && kind != Kind.THROW_MISSILE && kind != Kind.THROW_POTION && kind != Kind.DRAGON_BREATH && !kind.honeyAction() && !kind.droneAction() && !kind.slimeAction() && kind != Kind.WEAPON_ABILITY && kind != Kind.INTERACT_BOSS && !kind.clericSpell() && !kind.alchemyAction()))
             throw new IllegalStateException("Invalid cooperative utility");
         curAction = lastAction = null;
         coopUtility = kind; coopUtilityCell = cell; coopUtilityQuantity=quantity;
@@ -3093,7 +3094,7 @@ public class Hero extends Char {
 			}
             Armor.Glyph ringGlyph = null;
             RingOfKing ring = belongings.getItem(RingOfKing.class);
-            if (ring != null && ring.glyph != null && !ring.cursed){
+            if (ring != null && ring.glyph != null && !ring.cursed&&(CoopParty.active()==null||ring.isEquipped(this))){
                 ringGlyph = ring.glyph;
                 damage = ringGlyph.proc( ring.getArmor(), enemy, this, damage );
             }
@@ -4519,6 +4520,8 @@ public class Hero extends Char {
 							if (!headless) GameScene.discoverTile( curr, oldValue );
 							
 							Dungeon.level.discover( curr );
+                            if(coop&&oldValue==Terrain.SECRET_DOOR)Reason.gainReason(this,5);
+                            else if(coop&&oldValue==Terrain.SECRET_TRAP)Reason.gainReason(this,2);
 							
 							if (!headless) ScrollOfMagicMapping.discover( curr );
 							

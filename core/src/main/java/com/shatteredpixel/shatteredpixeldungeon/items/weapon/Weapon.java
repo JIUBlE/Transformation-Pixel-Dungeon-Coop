@@ -797,7 +797,7 @@ abstract public class Weapon extends KindOfWeapon {
 			return true;
 		} else if(owner instanceof Hero && ((Hero) owner).belongings!=null && ((Hero) owner).belongings.getItem(RingOfKing.class) != null &&
                 ((Hero) owner).belongings.getItem(RingOfKing.class).enchantment != null && ((Hero) owner).belongings.getItem(RingOfKing.class).enchantment.getClass()==type
-                && ((Hero) owner).belongings.getItem(RingOfKing.class).isEquipped(hero)){
+                && ((Hero) owner).belongings.getItem(RingOfKing.class).isEquipped(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?hero:(Hero)owner)){
             return true;
 
         }else if (enchantment != null) {

@@ -131,4 +131,62 @@ public final class CoopDuelistNetworkSmoke {
             check(!authority.isAlive(),"authority stopped");
         }
     }
+
+    public static final class CoopMartialStanceNetworkSmoke {
+        static JsonValue item(Remote r){
+            for(JsonValue i:r.f().get("inventory"))if("WalkStick".equals(i.getString("knownType",""))||"Quarterstaff".equals(i.getString("knownType","")))return i;
+            throw new AssertionError("missing native staff");
+        }
+        static boolean stance(Remote r,int slot){
+            for(JsonValue b:player(r.f(),slot).get("buffs"))if("DefensiveStance".equals(b.asString()))return true;
+            return false;
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);boolean staff=Boolean.parseBoolean(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-martial-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        for(Mob m:r.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+                        for(int j=0;j<2;j++){
+                            Hero h=r.party.heroes()[j];h.STR=15;
+                            com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon w=j==slot&&staff?new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Quarterstaff():new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WalkStick();
+                            w.identify(false);h.belongings.weapon=w;w.activate(h);
+                        }
+                        r.party.heroes()[slot].grantMartialMastery();
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopChainsSmoke.fixture(r,slot);
+                        server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"martial-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;
+                CoopMissileNetworkSmoke.due(a,b,slot);
+                int own=player(d.f(),slot).getInt("cell"),other=player(d.f(),1-slot).getInt("cell"),actor=player(d.f(),slot).getInt("id");
+                check(item(d).getBoolean("abilityAllowed")&&item(d).getInt("abilityCharges")==2
+                    &&!item(o).getBoolean("abilityAllowed")&&item(o).getInt("abilityCharges")==-1,"private original mastery meter");
+                long wrong=d.client.submit(Kind.WEAPON_ABILITY,item(o).getInt("handle"),own);await(()->d.rejected(wrong),a,b);
+                long ally=d.client.submit(Kind.WEAPON_ABILITY,item(d).getInt("handle"),other);await(()->d.rejected(ally),a,b);
+                float before=d.f().getFloat("decisionTime"),peer=player(d.f(),1-slot).getFloat("nextTime");
+                long rev=d.f().getLong("revision"),seq=d.client.submit(Kind.WEAPON_ABILITY,item(d).getInt("handle"),own);
+                await(()->d.event(actor,"WEAPON_ABILITY",rev)!=null&&o.event(actor,"WEAPON_ABILITY",rev)!=null,a,b);
+                JsonValue x=d.event(actor,"WEAPON_ABILITY",rev),y=o.event(actor,"WEAPON_ABILITY",rev);
+                check(x.getLong("actionId")==y.getLong("actionId")&&x.getLong("inputSequence")==seq&&y.getLong("inputSequence")==-1,"same native stationary cast, private sequence");
+                await(()->stable(a,b),a,b);
+                check(stance(d,slot)&&stance(o,slot)&&!stance(d,1-slot)&&!stance(o,1-slot)
+                    &&item(d).getInt("abilityCharges")==1&&d.f().getFloat("decisionTime")==before&&player(d.f(),1-slot).getFloat("nextTime")==peer,
+                    "actual zero-time personal stance, native buff and private charge");
+                d.close();await(()->o.f().getBoolean("paused"),o);
+                try(Remote again=new Remote(server.port(),slot,slot==0?t0:t1)){
+                    await(()->stable(o,again),o,again);
+                    check(stance(again,slot)&&item(again).getInt("abilityCharges")==1,"native stance exact reconnect");
+                }
+                System.out.println("PASS actual dual TCP martial stance, seat="+slot+" staff="+staff);
+            }finally{server.close();authority.join(5000);if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
 }

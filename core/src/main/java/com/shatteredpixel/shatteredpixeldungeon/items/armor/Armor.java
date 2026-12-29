@@ -618,12 +618,13 @@ public class Armor extends EquipableItem {
 	public float stealthFactor( Char owner, float stealth ){
 		
 		if (hasGlyph(Obfuscation.class, owner)){
-            RingOfKing ring = hero.belongings.getItem(RingOfKing.class);
+            Hero ringOwner=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?hero:owner instanceof Hero?(Hero)owner:null;
+            RingOfKing ring = ringOwner==null?null:ringOwner.belongings.getItem(RingOfKing.class);
             if(glyph!=null && glyph.getClass()==Obfuscation.class){
                 stealth += (1 + buffedLvl()/3f) * glyph.procChanceMultiplier(owner);
             }
 
-            if(owner==hero && ring!=null && ring.isEquipped(hero) && ring.glyph!=null && ring.glyph.getClass()==Obfuscation.class){
+            if(owner==ringOwner && ring!=null && ring.isEquipped(ringOwner) && ring.glyph!=null && ring.glyph.getClass()==Obfuscation.class){
                 stealth += (1 + ring.buffedLvl()/3f) * ring.glyph.procChanceMultiplier(owner);
             }
 
@@ -1008,6 +1009,7 @@ public class Armor extends EquipableItem {
 	}
 
 	public boolean hasGlyph(Class<?extends Glyph> type, Char owner) {
+        Hero ringOwner=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?hero:owner instanceof Hero?(Hero)owner:null;
 		if (owner.buff(MagicImmune.class) != null
 				|| HungerKnightEquipmentSeal.isActive(owner)) {
 			return false;
@@ -1025,9 +1027,9 @@ public class Armor extends EquipableItem {
 		} else if (glyph != null) {
 			if(glyph.getClass() == type){
 				return true;
-			}else if(owner==hero && hero.belongings!=null){
-				RingOfKing ring = hero.belongings.getItem(RingOfKing.class);
-				if (ring != null && ring.isEquipped(hero) && ring.glyph != null && !ring.cursed && ring.glyph.getClass() == type){
+			}else if(owner==ringOwner && ringOwner!=null && ringOwner.belongings!=null){
+				RingOfKing ring = ringOwner.belongings.getItem(RingOfKing.class);
+				if (ring != null && ring.isEquipped(ringOwner) && ring.glyph != null && !ring.cursed && ring.glyph.getClass() == type){
 					return true;
 				}
 			}
@@ -1035,9 +1037,9 @@ public class Armor extends EquipableItem {
 
 
 		} else {
-            if(owner==hero && hero.belongings!=null){
-                RingOfKing ring = hero.belongings.getItem(RingOfKing.class);
-                if (ring != null && ring.isEquipped(hero) && ring.glyph != null && !ring.cursed && ring.glyph.getClass() == type){
+            if(owner==ringOwner && ringOwner!=null && ringOwner.belongings!=null){
+                RingOfKing ring = ringOwner.belongings.getItem(RingOfKing.class);
+                if (ring != null && ring.isEquipped(ringOwner) && ring.glyph != null && !ring.cursed && ring.glyph.getClass() == type){
                     return true;
                 }
             }

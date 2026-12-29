@@ -6,6 +6,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.EnhancedRings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -110,8 +113,9 @@ public class RingOfKing extends Ring{
     public int buffedLvl() {
         if (isCrystalExhausted()) return 0;
         int lvl = super.buffedLvl();
-        if(hero!=null && hero.buff(Talent.RoyalMeal.class) != null){
-            lvl+=hero.pointsInTalent(Talent.ROYAL_MEAL);
+        Hero wearer=effectOwner();
+        if(wearer!=null && wearer.buff(Talent.RoyalMeal.class) != null){
+            lvl+=wearer.pointsInTalent(Talent.ROYAL_MEAL);
         }
         return lvl;
     }
@@ -239,6 +243,35 @@ public class RingOfKing extends Ring{
 
     public WndEnchantmentType randomRuneWindow(Hero user, String title, BooleanSupplier canApply, Runnable onApplied) {
         return new WndEnchantmentType(this, user, Dungeon.level, null, title, canApply, onApplied);
+    }
+
+    /** Native starter rune branch. Ring ownership follows the selecting actor. */
+    public boolean coopRuneTarget(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&owner.heroClass==HeroClass.PRINCESS
+                &&party.ownerOf(this)==owner&&owner.belongings.contains(this)&&!owner.belongings.lostInventory()
+                &&isIdentified()&&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()
+                &&!com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(this);
+    }
+
+    /** Invoked after the physical rune is consumed on the current owner's turn. */
+    public void inscribeForCoop(Hero owner,boolean glyph){
+        if(!Actor.isCurrentActor(owner)||!coopRuneTarget(owner))throw new IllegalStateException("Royal ring is not owned by the selecting actor");
+        applyRandomRune(glyph?1:0);
+    }
+
+    public String coopRuneDetails(Hero owner){
+        CoopParty party=CoopParty.active();
+        if(party==null||party.ownerOf(this)!=owner||!isIdentified())return "";
+        String info=Messages.get(this,"desc1",truelevel());
+        if(isEquipped(owner)){
+            if(cursed)info+="\n"+Messages.get(this,"desc4");
+            else{
+                if(enchantment!=null)info+="\n"+Messages.get(this,"desc2",enchantment.name());
+                if(glyph!=null)info+="\n"+Messages.get(this,"desc3",glyph.name());
+            }
+        }
+        return info;
     }
 
     private void applyRandomRune(int index) {
@@ -381,7 +414,8 @@ public class RingOfKing extends Ring{
     private static final String ENCHANT			= "enchant";
     @Override
     public int level() {
-        int level = Dungeon.hero == null ? 0 : Dungeon.hero.lvl/5;
+        Hero wearer=effectOwner();
+        int level = wearer == null ? 0 : wearer.lvl/5;
         if (curseInfusionBonus) level += 1 + level/6;
         return level;
     }
@@ -397,10 +431,11 @@ public class RingOfKing extends Ring{
 
 	public int normalCrystalLevel() {
 		int buffedLevel = super.buffedLvl();
-		if (hero != null && hero.buff(Talent.RoyalMeal.class) != null) {
-			buffedLevel += hero.pointsInTalent(Talent.ROYAL_MEAL);
+		Hero wearer=effectOwner();
+		if (wearer != null && wearer.buff(Talent.RoyalMeal.class) != null) {
+			buffedLevel += wearer.pointsInTalent(Talent.ROYAL_MEAL);
 		}
-        int level = Dungeon.hero == null ? 0 : Dungeon.hero.lvl*2/5+(buffedLevel-level())*2;
+        int level = wearer == null ? 0 : wearer.lvl*2/5+(buffedLevel-level())*2;
         if (curseInfusionBonus) level += 1 + level/6;
         return level;
     }

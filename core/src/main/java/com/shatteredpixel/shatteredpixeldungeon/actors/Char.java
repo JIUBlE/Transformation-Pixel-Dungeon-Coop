@@ -970,7 +970,7 @@ public abstract class Char extends Actor {
 			if (visibleFight) {
 				Sample.INSTANCE.play(skilledParry ? Assets.Sounds.HIT_PARRY : Assets.Sounds.MISS);
 			}
-            if(this==hero && hero.heroClass==HeroClass.FRIAR && this.buff(Suffering.Paranoia.class)!=null){
+            if(this instanceof Hero && (this==hero||CoopParty.active()!=null&&CoopParty.active().contains(this)) && ((Hero)this).heroClass==HeroClass.FRIAR && this.buff(Suffering.Paranoia.class)!=null){
                 if(this.buff(Reason.class)!=null && Random.Int(10)<3){
                     Reason.sufferingReason(this,5);
                 }
@@ -1606,18 +1606,19 @@ public abstract class Char extends Actor {
 	}
 
 	protected void processFriarReasonLoss(int dmg, Object src, boolean unavoidable) {
-		if (this != hero || !isFriarReasonAttack(hero.heroClass, src, unavoidable)) {
+		Hero reasonOwner=CoopParty.active()==null?(this==hero?hero:null):this instanceof Hero&&CoopParty.active().contains(this)?(Hero)this:null;
+		if (reasonOwner==null || !isFriarReasonAttack(reasonOwner.heroClass, src, unavoidable)) {
 			return;
 		}
 		if(src instanceof Wraith){
-			Reason.loseReason(hero,5);
+			Reason.loseReason(reasonOwner,5);
 			if(Random.Int(3)==0){
 				Buff.extend(this, Panic.class,10);
 				Sample.INSTANCE.play( Assets.Sounds.PANIC, 1, 1, Random.Float( 0.9f, 1.1f ) );
 			}
 		}else if(((Mob) src).properties().contains(Property.UNDEAD) || ((Mob) src).properties().contains(Property.DEMONIC)){
-			if(hero.HP<hero.HT/2){
-				Reason.loseReason(hero,Math.min(dmg+Random.Int(2,6),30));
+			if(reasonOwner.HP<reasonOwner.HT/2){
+				Reason.loseReason(reasonOwner,Math.min(dmg+Random.Int(2,6),30));
 				if((src instanceof YogDzewa || src instanceof YogFist) && Random.Int(2)==0){
 					Buff.extend(this, Panic.class,10);
 					Sample.INSTANCE.play( Assets.Sounds.PANIC, 1, 1, Random.Float( 0.9f, 1.1f ) );
@@ -1626,16 +1627,16 @@ public abstract class Char extends Actor {
 					Sample.INSTANCE.play( Assets.Sounds.PANIC, 1, 1, Random.Float( 0.9f, 1.1f ) );
 				}
 			}else{
-				Reason.loseReason(hero,Math.min(dmg+Random.Int(1,3),30));
+				Reason.loseReason(reasonOwner,Math.min(dmg+Random.Int(1,3),30));
 			}
-		}else if(hero.HP<hero.HT/2){
-			Reason.loseReason(hero,Math.min(dmg+Random.Int(2,6),30));
+		}else if(reasonOwner.HP<reasonOwner.HT/2){
+			Reason.loseReason(reasonOwner,Math.min(dmg+Random.Int(2,6),30));
 		}
 		if(this.buff(Suffering.Fear.class)!=null && Random.Int(10)<3){
-			Reason.sufferingReason(hero,5);
+			Reason.sufferingReason(reasonOwner,5);
 		}
 		if (src instanceof TowerBoss && TowerBoss.towerRulesActive()) {
-			Reason.loseReason(hero, 5);
+			Reason.loseReason(reasonOwner, 5);
 		}
 	}
 
@@ -1901,7 +1902,7 @@ public abstract class Char extends Actor {
                     }
                 }
             }
-            if(this==hero)processFriarReasonLoss(dmg, src, unavoidable);
+            processFriarReasonLoss(dmg, src, unavoidable);
         }
 
 		if (!unavoidable && buff( Paralysis.class ) != null && !(src instanceof Hero && (CoopParty.active()!=null?(Hero)src:hero).belongings.attackingWeapon() instanceof Shuriken_Box.SmallShuriken)) {

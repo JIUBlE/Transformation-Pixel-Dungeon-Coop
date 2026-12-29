@@ -56,9 +56,13 @@ public class Quarterstaff extends MeleeWeapon {
 		beforeAbilityUsed(hero, null);
 		//1 turn less as using the ability is instant
 		Buff.prolong(hero, DefensiveStance.class, 3 + buffedLvl());
-		hero.sprite.operate(hero.pos);
-		hero.next();
-		afterAbilityUsed(hero);
+        if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null){
+            hero.commitCoopInstantAction();
+        }else{
+            hero.sprite.operate(hero.pos);
+            hero.next();
+        }
+        afterAbilityUsed(hero);
 	}
 
 	@Override

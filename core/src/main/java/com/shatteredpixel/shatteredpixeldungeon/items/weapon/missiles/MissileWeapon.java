@@ -861,7 +861,8 @@ abstract public class MissileWeapon extends Weapon {
                 ||type==Shuriken.class||type==Kunai.class||type==ThrowingSpear.class
                 ||type==Javelin.class||type==ThrowingClub.class||type==ThrowingHammer.class
                 ||type==Trident.class||type==FishingSpear.class
-                ||type==LuckyCoin.class||type==SlimeBall.class||type==DamageGear.class;
+                ||type==LuckyCoin.class||type==SlimeBall.class||type==DamageGear.class
+                ||type==RuneString.class||type==RuneString.RuneString1.class;
     }
 
     /** Until party-wide upgraded-set rules are migrated, only ordinary base sets can be fired. */

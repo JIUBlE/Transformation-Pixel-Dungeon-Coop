@@ -232,4 +232,52 @@ public final class CoopDuelistSmoke {
             else cleave(r,Integer.parseInt(args[0]),Integer.parseInt(args[1]));
         }
     }
+
+    public static final class CoopMartialStanceSmoke {
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            boolean staff=Boolean.parseBoolean(args[1]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-martial-"),"0.3.2fix1",1006);
+            if("read".equals(args[2])){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero h=r.party.heroes()[slot],m=r.party.heroes()[1-slot];
+                    MeleeWeapon weapon=(MeleeWeapon)h.belongings.weapon;
+                    check(h.hasMartialMastery()&&!m.hasMartialMastery()&&charger(h).charges==1
+                        &&h.buff(Quarterstaff.DefensiveStance.class)!=null&&m.buff(Quarterstaff.DefensiveStance.class)==null
+                        &&weapon.coopAbilityAllowed(h),"saved actual martial mastery meter and stance");
+                    ability(r,h,weapon,h.pos,true);
+                    check(charger(h).charges==0,"resumed native stance consumes final charge");
+                    System.out.println("PASS martial stance fresh JVM, seat="+slot+" staff="+staff);
+                }return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                CoopTransitionSmoke.clearThreats(r);
+                Hero h=r.party.heroes()[slot],m=r.party.heroes()[1-slot];
+                MeleeWeapon weapon=staff?new Quarterstaff():new WalkStick(),other=new WalkStick();
+                h.STR=15;m.STR=15;
+                weapon.identify(false);other.identify(false);
+                check(weapon.collect(h.belongings.backpack)&&other.collect(m.belongings.backpack),"physical native weapon fixtures");
+                CoopEquipmentSmoke.equip(r,h,weapon,CoopEquipment.PRIMARY);CoopEquipmentSmoke.equip(r,m,other,CoopEquipment.PRIMARY);
+                check(!weapon.coopAbilityAllowed(h)&&!other.coopAbilityAllowed(m),"no native training before original grant");
+                h.grantMartialMastery();check(weapon.coopAbilityAllowed(h)&&charger(h).charges==2&&!other.coopAbilityAllowed(m),"personal original charger");
+                Rat rat=CoopChainsSmoke.fixture(r,slot);
+                CoopEquipmentSmoke.act(r,m,Kind.WEAPON_ABILITY,handle(r,h,weapon),m.pos,false);
+                ability(r,h,weapon,m.pos,false);ability(r,h,weapon,rat.pos,false);
+                ready(r,h);
+                float before=Actor.absoluteTime()+h.cooldown(),peer=Actor.absoluteTime()+m.cooldown();
+                int def=h.defenseSkill(rat),mateDef=m.defenseSkill(rat);
+                if(def<=0)throw new AssertionError("fixture evasion");
+                ability(r,h,weapon,h.pos,true);
+                check(charger(h).charges==1&&h.buff(Quarterstaff.DefensiveStance.class)!=null
+                    &&m.buff(Quarterstaff.DefensiveStance.class)==null&&h.defenseSkill(rat)==3*def&&m.defenseSkill(rat)==mateDef
+                    &&Math.abs(h.buff(Quarterstaff.DefensiveStance.class).cooldown()-(staff?3:4))<.001f
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-before)<.001f&&Math.abs(Actor.absoluteTime()+m.cooldown()-peer)<.001f
+                    &&r.driver.recovery(slot)==null,"native stance: triple evasion, exact zero-time charge/duration and no other intervention");
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}
+                System.out.println("PASS native mastery stance, seat="+slot+" staff="+staff);
+            }
+        }
+    }
 }

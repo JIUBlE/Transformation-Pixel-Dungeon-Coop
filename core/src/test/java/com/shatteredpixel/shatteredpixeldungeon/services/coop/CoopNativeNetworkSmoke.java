@@ -548,4 +548,97 @@ public final class CoopNativeNetworkSmoke {
             }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority error",failure.get());check(!authority.isAlive(),"authority stopped");}
         }
     }
+
+    /** Native owner ring, exact physical rune and real TCP on both seats; class gate remains closed. */
+    public static final class PrincessRingNetworkSmoke {
+        private static JsonValue item(Remote r,String name){return FreemanStarterNetworkSmoke.item(r,name);}
+        private static void due(Remote a,Remote b,int slot)throws Exception{FreemanStarterNetworkSmoke.due(a,b,slot);}
+        private static void commit(Remote a,Remote b,int slot,Kind kind,int source,int target)throws Exception{
+            FreemanStarterNetworkSmoke.commit(a,b,slot,kind,source,target);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(java.nio.file.Paths.get("core/src/main/assets"),java.nio.file.Files.createTempDirectory("tpd-princess-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual?HeroClass.PRINCESS:HeroClass.MAGE,actual?HeroClass.PRINCESS:HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.PrincessRingSmoke.fixture(r,slot);server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"princess-ring-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;due(a,b,slot);
+                JsonValue rune=item(d,"RuneString"),ring=item(d,"RingOfKing"),otherRune=item(o,"RuneString"),otherRing=item(o,"RingOfKing");
+                check(rune!=null&&ring!=null&&otherRune!=null&&otherRing!=null&&rune.getBoolean("royalRuneAllowed")
+                        &&ring.getBoolean("royalRuneTarget")&&otherRune.getBoolean("royalRuneAllowed")&&otherRing.getBoolean("royalRuneTarget")
+                        &&ring.getInt("displayedLevel")!=otherRing.getInt("displayedLevel"),"distinct native owner ring and rune capabilities/level");
+                int source=rune.getInt("handle"),target=ring.getInt("handle"),foreignSource=otherRune.getInt("handle"),foreignTarget=otherRing.getInt("handle");
+                String oldDetail=ring.getString("royalRuneDetails"),peerDetail=otherRing.getString("royalRuneDetails");
+                for(JsonValue row:o.f().get("inventory"))check(row.getInt("handle")!=source&&row.getInt("handle")!=target,"peer cannot see private ring or source handle");
+                Kind action=slot==0?Kind.ROYAL_RUNE_GLYPH:Kind.ROYAL_RUNE_ENCHANT;
+                long denied=d.client.submit(action,source,foreignTarget);await(()->d.rejected(denied),a,b);
+                long wrongSource=d.client.submit(action,foreignSource,target);await(()->d.rejected(wrongSource),a,b);
+                check(item(d,"RuneString")!=null&&item(o,"RuneString")!=null&&item(d,"RuneString1")==null,"foreign requests do not consume either source");
+                commit(a,b,slot,action,source,target);
+                check(item(d,"RuneString")==null&&item(d,"RuneString1").getInt("quantity")==1&&item(o,"RuneString")!=null&&item(o,"RuneString1")==null,
+                        "exact physical native rune spent only by selecting owner");
+                check(item(d,"RingOfKing").getInt("handle")!=target
+                        &&!oldDetail.equals(item(d,"RingOfKing").getString("royalRuneDetails"))
+                        &&peerDetail.equals(item(o,"RingOfKing").getString("royalRuneDetails")),"private native ring details updated and target handle invalidated");
+                due(a,b,slot);long stale=d.client.submit(action,source,target);await(()->d.rejected(stale),a,b);
+                int talentId=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.MORE_RING.ordinal()+1;
+                commit(a,b,slot,Kind.UPGRADE_TALENT,talentId,0);
+                check(item(d,"RingOfKing").getInt("equippedSlot")==6&&item(o,"RingOfKing").getInt("equippedSlot")==4,"native MORE_RING moves only selecting actor's ring");
+                d.close();await(()->o.f().getBoolean("paused"),o);
+                try(Remote back=new Remote(server.port(),slot,slot==0?t0:t1)){
+                    await(()->stable(o,back),o,back);
+                    check(item(back,"RuneString")==null&&item(back,"RuneString1").getInt("quantity")==1
+                            &&item(back,"RingOfKing").getInt("equippedSlot")==6&&!item(back,"RingOfKing").getString("royalRuneDetails").equals(oldDetail),
+                            "reconnect preserves actual physical spent rune, ring branch and native slot");
+                }
+                System.out.println("PASS native TCP royal-ring exact rune, private owner details and handles, talent relocation, reconnect seat="+slot+" actual="+actual);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority error",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+    public static final class RatmogrifyNetworkSmoke {
+        private static JsonValue entityAt(JsonValue f,int cell,String type){
+            for(JsonValue e:f.get("entities"))if(e.getInt("cell")==cell&&type.equals(e.getString("type")))return e;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            int[] target={-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-rat-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        target[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRuntimeMobSmoke.RatmogrifySmoke.fixture(run,slot);
+                        server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"rat-authority");authority.start();
+            try(Remote x=new Remote(server.port(),0,t0);Remote y=new Remote(server.port(),1,t1)){
+                Remote own=slot==0?x:y,mate=slot==0?y:x;
+                reachTurn(x,y,1-slot);
+                check(own.f().getBoolean("armorActionAllowed")&&own.f().getBoolean("armorTargeting")&&!mate.f().getBoolean("armorActionAllowed"),"strict owner ability permission");
+                long invalid=mate.client.submit(Kind.TARGET_ARMOR_ABILITY,target[0],0);
+                await(()->mate.rejected(invalid),x,y);
+                reachTurn(x,y,slot);
+                check(entityAt(own.f(),target[0],"Gnoll")!=null&&entityAt(mate.f(),target[0],"Gnoll")!=null,"both views native target");
+                int actor=player(own.f(),slot).getInt("id");long rev=own.f().getLong("revision");
+                float charge=own.f().getFloat("armorCharge"),cost=own.f().getFloat("armorChargeUse");
+                own.client.submit(Kind.TARGET_ARMOR_ABILITY,target[0],0);
+                await(()->own.event(actor,"TARGET_ARMOR_ABILITY",rev)!=null&&mate.event(actor,"TARGET_ARMOR_ABILITY",rev)!=null,x,y);
+                JsonValue a=entityAt(own.f(),target[0],"TransmogRat"),b=entityAt(mate.f(),target[0],"TransmogRat");
+                check(a!=null&&b!=null&&a.getInt("id")==b.getInt("id")&&a.getInt("hp")==40
+                        &&a.getInt("summonOwnerSlot")==-1&&a.getBoolean("hostile")&&Math.abs(own.f().getFloat("armorCharge")-(charge-cost))<.002f,
+                        "both TCP seats observe same hostile transformed native actor and private charge");
+                System.out.println("PASS two TCP seats native Ratmogrify target/charge seat="+slot);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority error",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
 }

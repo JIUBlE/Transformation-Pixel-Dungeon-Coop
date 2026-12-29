@@ -62,7 +62,7 @@ final class CoopEquipment {
         Class<?> c=item.getClass();
         return c==RingOfHaste.class||c==RingOfFuror.class||c==RingOfMight.class||c==RingOfAccuracy.class
                 ||c==RingOfEvasion.class||c==RingOfTenacity.class||c==RingOfElements.class||c==RingOfEnergy.class||c==RingOfSharpshooting.class
-                ||c==RingOfArcana.class||c==RingOfForce.class||c==RingOfWealth.class;
+                ||c==RingOfArcana.class||c==RingOfForce.class||c==RingOfWealth.class||c==RingOfKing.class;
     }
     static boolean classArmorTransferTarget(Hero h,Item item){
         if(h.belongings.lostInventory()||!ordinary(item)||!armor(item)||slot(h,item)!=0
@@ -99,7 +99,8 @@ final class CoopEquipment {
     /** Bits 0–5 are native slots; bits 6–7 are explicit armor transfer choices.
      * Never reveal a hidden curse/glyph via the availability of those choices. */
     static int mask(Hero h,Item item) {
-        if(h.belongings.lostInventory()||!ordinary(item)||slot(h,item)!=0||!h.belongings.backpack.contains(item))return 0;
+        if(h.belongings.lostInventory()||!ordinary(item)||slot(h,item)!=0||!h.belongings.backpack.contains(item)
+                ||item instanceof RingOfKing&&h.heroClass!=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.PRINCESS)return 0;
         int m=0;
         if(weapon(item)) {
             if(canReplace(h,item,PRIMARY))m|=1<<(PRIMARY-1);
@@ -122,7 +123,7 @@ final class CoopEquipment {
         }else if(ring(item)) {
             if(canReplace(h,item,RING))m|=1<<(RING-1);
             if(canReplace(h,item,MISC))m|=1<<(MISC-1);
-            if(h.pointsInTalent(Talent.MORE_RING)>1&&canReplace(h,item,ARTIFACT))m|=1<<(ARTIFACT-1);
+            if(h.pointsInTalent(Talent.MORE_RING)>(item instanceof RingOfKing?0:1)&&canReplace(h,item,ARTIFACT))m|=1<<(ARTIFACT-1);
         }
         return m;
     }

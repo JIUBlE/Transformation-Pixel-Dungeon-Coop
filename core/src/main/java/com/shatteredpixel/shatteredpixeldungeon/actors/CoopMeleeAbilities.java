@@ -23,14 +23,14 @@ final class CoopMeleeAbilities {
         return null;
     }
     static boolean canUse(CoopParty p,Hero h,int handle,int cell){
-        if(cell==h.pos)return stanceRing(p,h,handle)!=null;
+        if(cell==h.pos&&stanceRing(p,h,handle)!=null)return true;
         MeleeWeapon weapon=find(p,h,handle);
         return weapon!=null&&weapon.coopCanUseAbility(h,cell);
     }
     static boolean use(CoopParty p,Hero h,int handle,int cell){
         if(cell==h.pos){
             RingOfForce ring=stanceRing(p,h,handle);
-            return ring!=null&&ring.toggleForCoop(h);
+            if(ring!=null)return ring.toggleForCoop(h);
         }
         MeleeWeapon weapon=find(p,h,handle);
         return weapon!=null&&weapon.useAbilityForCoop(h,cell);

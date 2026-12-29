@@ -207,6 +207,7 @@ public final class WndCoopNativeItems extends Window {
             if(unit>0){labels.add("转化能量 · 1件 (+"+unit+")");actions.add(()->confirmEnergy(id,1,unit));
                 if(qty>1){labels.add("转化能量 · 全部 (+"+((long)unit*qty)+")");actions.add(()->confirmEnergy(id,qty,unit));}}
         }
+        if(item.getBoolean("royalRuneAllowed",false)){labels.add("为王储之戒注入符文");actions.add(()->royalRuneTargets(id));}
         if(item.getBoolean("packageChoiceAllowed",false)){labels.add("打开专属礼包");actions.add(()->packageChoices(id));}
         if(item.getBoolean("sealAffixAllowed",false)){labels.add("缀附纹章");actions.add(()->sealTargets(id));}
         if(item.getBoolean("eatAllowed",false)){
@@ -328,6 +329,9 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("brawlerAllowed",false)){labels.add(item.getBoolean("brawlerActive")?"解除拳击架势":"开启拳击架势");actions.add(()->{if(scene.castPersonalSpell(id,Kind.WEAPON_ABILITY))hide();});}
         if(item.getBoolean("abilityAllowed",false)){labels.add("施展武器技");actions.add(()->{scene.beginWeaponAbility(id);hide();});}
         if(item.getBoolean("missileAllowed",false)){labels.add("瞄准投掷");actions.add(()->{scene.beginMissile(id);hide();});}
+        if(item.getBoolean("sprayAllowed",false)){labels.add("瞄准喷雾");actions.add(()->{scene.beginSpray(id);hide();});}
+        if(item.getBoolean("sprayEnergyAllowed",false)){labels.add("装填能量或理智");actions.add(()->submit(Kind.SPRAY_LOAD_ENERGY,id,0));}
+        if(item.getBoolean("sprayPotionAllowed",false)){labels.add("装填已辨识药剂");actions.add(()->sprayPotions(id));}
         if(item.getBoolean("shurikenThrowAllowed",false)){labels.add("瞄准投掷手里剑 · 1枚");actions.add(()->{scene.beginShuriken(id);hide();});}
         if(item.getBoolean("bowAllowed",false)){labels.add("拉弓瞄准");actions.add(()->{scene.beginBow(id);hide();});}
         if(item.getBoolean("zapAllowed",false)){
@@ -343,7 +347,7 @@ public final class WndCoopNativeItems extends Window {
             labels.add("阅读并选择目标");actions.add(()->scrollTargets(id,item.getString("knownType","")));
         }
         labels.add("返回");actions.add(()->{});
-        scene.addToFront(new WndOptions(item.getString("displayName"),"选择物品操作",labels){
+        scene.addToFront(new WndOptions(item.getString("displayName"),item.getString("royalRuneDetails","").isEmpty()?"选择物品操作":item.getString("royalRuneDetails"),labels){
             @Override protected void onSelect(int i){actions.get(i).run();}
         });
     }
@@ -398,6 +402,39 @@ public final class WndCoopNativeItems extends Window {
                 if(i<handles.size()&&live("inventory",source)!=null&&live("inventory",handles.get(i))!=null)
                     submit(Kind.DRONE_UPGRADE,source,handles.get(i));
             }
+        });
+    }
+    private void royalRuneTargets(int source){
+        JsonValue row=live("inventory",source),f=scene.frame();if(f==null||row==null||!row.getBoolean("royalRuneAllowed",false))return;
+        ArrayList<String> names=new ArrayList<>();ArrayList<Integer> handles=new ArrayList<>();
+        for(JsonValue i:f.get("inventory"))if(i.getBoolean("royalRuneTarget",false)){
+            names.add(i.getString("displayName")+(i.getBoolean("equipped")?"（已装备）":""));handles.add(i.getInt("handle"));
+        }
+        if(handles.isEmpty()){scene.addToFront(new WndMessage("没有可注入的王储之戒"));return;}
+        names.add("取消");
+        scene.addToFront(new WndOptions("注入符文","选择你自己的王储之戒",names){
+            @Override protected void onSelect(int i){if(i<handles.size()&&live("inventory",source)!=null&&live("inventory",handles.get(i))!=null)
+                royalRuneBranch(source,handles.get(i));}
+        });
+    }
+    private void royalRuneBranch(int source,int target){
+        scene.addToFront(new WndOptions("王储之戒","随机注入原版附魔或刻印，替换相应的旧效果。消耗一枚符文及一次行动。选择前不消耗。",
+                "注入附魔","注入刻印","取消"){
+            @Override protected void onSelect(int i){if(i<2&&live("inventory",source)!=null&&live("inventory",target)!=null)
+                submit(i==0?Kind.ROYAL_RUNE_ENCHANT:Kind.ROYAL_RUNE_GLYPH,source,target);}
+        });
+    }
+    private void sprayPotions(int source){
+        JsonValue f=scene.frame(),gun=live("inventory",source);
+        if(f==null||gun==null||!gun.getBoolean("sprayPotionAllowed",false))return;
+        ArrayList<String> names=new ArrayList<>();ArrayList<Integer> handles=new ArrayList<>();
+        for(JsonValue row:f.get("inventory"))if(row.getBoolean("sprayPotionCandidate",false)){
+            names.add(row.getString("displayName")+" ×"+row.getInt("quantity"));handles.add(row.getInt("handle"));
+        }
+        if(handles.isEmpty()){scene.addToFront(new WndMessage("没有可装填的已辨识药剂"));return;}
+        names.add("取消");
+        scene.addToFront(new WndOptions("装填喷雾器","力量药剂不消耗，其他类型消耗一瓶；选择前不消耗时间。",names){
+            @Override protected void onSelect(int i){if(i<handles.size()&&live("inventory",source)!=null&&live("inventory",handles.get(i))!=null)submit(Kind.SPRAY_LOAD_POTION,source,handles.get(i));}
         });
     }
     private void packageChoices(int source){

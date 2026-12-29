@@ -44,9 +44,11 @@ public class Rat extends Mob {
 
 	@Override
 	protected boolean act() {
-		if (alignment == Alignment.ENEMY
-				&& Dungeon.level.heroFOV[pos]
-				&& Dungeon.hero.armorAbility instanceof Ratmogrify){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        boolean ratmogrify=party==null?Dungeon.level.heroFOV[pos]&&Dungeon.hero.armorAbility instanceof Ratmogrify:false;
+        if(party!=null)for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero h:party.heroes())
+            if(h.isAlive()&&!party.incapacitated(h)&&h.armorAbility instanceof Ratmogrify&&h.fieldOfView!=null&&h.fieldOfView[pos])ratmogrify=true;
+		if (alignment == Alignment.ENEMY && ratmogrify){
 			alignment = Alignment.NEUTRAL;
 			if (state == SLEEPING) state = WANDERING;
 		}

@@ -36,9 +36,10 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.Image;
 import com.watabou.utils.Bundle;
 
-public class Poison extends Buff implements Hero.Doom, Buff.TotalDamage {
+public class Poison extends Buff implements Hero.Doom, Buff.TotalDamage, Char.DeathAttribution {
 	
 	protected float left;
+    private int provenCasterId;
 	
 	private static final String LEFT	= "left";
 
@@ -51,6 +52,7 @@ public class Poison extends Buff implements Hero.Doom, Buff.TotalDamage {
 	public void storeInBundle( Bundle bundle ) {
 		super.storeInBundle( bundle );
 		bundle.put( LEFT, left );
+        bundle.put("proven_caster_id",provenCasterId);
 		
 	}
 	
@@ -58,16 +60,22 @@ public class Poison extends Buff implements Hero.Doom, Buff.TotalDamage {
 	public void restoreFromBundle( Bundle bundle ) {
 		super.restoreFromBundle( bundle );
 		left = bundle.getFloat( LEFT );
+        provenCasterId=bundle.getInt("proven_caster_id");
 	}
 	
-	public void set( float duration ) {
-		duration = BronzeWatch.adjustDuration(target, duration);
+	public void set( float duration ) {setFromCast(duration,null);}
+    public void setFromCast(float duration,Char caster){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty p=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        int id=p!=null&&p.contains(caster)?caster.id():0;
+        if(left<=0)provenCasterId=id;else if(provenCasterId!=id)provenCasterId=0;
+        duration = BronzeWatch.adjustDuration(target, duration);
 		this.left = Math.max(duration, left);
 	}
 
 	/** Applies a saved duration without applying BronzeWatch a second time. */
 	void setUnadjusted(float duration) {
 		left = Math.max(duration, left);
+        provenCasterId=0;
 	}
 
 	@Override
@@ -105,16 +113,23 @@ public class Poison extends Buff implements Hero.Doom, Buff.TotalDamage {
 
 	@Override
 	public boolean attachTo(Char target) {
-		if (super.attachTo(target) && target.sprite != null){
-			CellEmitter.center(target.pos).burst( PoisonParticle.SPLASH, 5 );
+		if (super.attachTo(target)){
+			if(target.sprite!=null)CellEmitter.center(target.pos).burst( PoisonParticle.SPLASH, 5 );
 			return true;
 		} else
 			return false;
 	}
 
+    @Override public Char responsibleChar(Char victim){
+        com.shatteredpixel.shatteredpixeldungeon.actors.Actor a=provenCasterId<=0?null:com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(provenCasterId);
+        return a instanceof Hero?(Hero)a:null;
+    }
+
 	@Override
 	public boolean act() {
-		if (target.isAlive()) {
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty p=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(p!=null&&p.blocksFriendlyEffect(responsibleChar(target),target)){detach();return true;}
+        if (target.isAlive()) {
 			
 			target.damage( (int)(left / 3) + 1, this , DamageTag.PHYSICAL, DamageTag.POISON);
 			spend( TICK );

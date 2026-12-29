@@ -69,6 +69,7 @@ public final class CoopBuffDetails {
     private static float remaining(float n){return Float.isFinite(n)&&n>=0&&n<=MAX_TURNS?n:-1;}
     private static float[] tint(Buff b){
         Class<?> c=b.getClass();
+        if(c==Reason.class){int n=((Reason)b).reason;return n<21?new float[]{1,0,0}:n<41?new float[]{1,.67f,0}:n<61?new float[]{1,1,0}:new float[]{0,1,0};}
         if(c==Haste.class)return new float[]{1,.8f,0};
         if(c==Stamina.class)return new float[]{.5f,1,.5f};
         if(c==Slow.class)return new float[]{1,.33f,.2f};
@@ -97,6 +98,8 @@ public final class CoopBuffDetails {
             // The original duration calculation also consults a global trinket.
             // Show its own underlying resource, not an invented remaining time.
             metric=Integer.toString(Math.max(0,((WellFed)b).left));
+        }else if(c==Reason.class){
+            name=b.name();desc=b.desc();metric=Integer.toString(((Reason)b).reason)+"/100";mode=NATIVE;
         }else if(audited){
             name=b.name();
             if(timed)turns=remaining(Math.max(0,b.visualcooldown()));

@@ -136,4 +136,134 @@ public final class CoopRuntimeMobSmoke {
             }
         }
     }
+    /** Gated class fixture, using a physical D20 crown receipt and the real armor action queue. */
+    public static final class RatmogrifySmoke {
+        private static final com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent RESIST=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RATSISTANCE,
+                DIPLOMACY=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RATLOMACY,
+                REINFORCE=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RATFORCEMENTS,
+                ENERGY=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.HEROIC_ENERGY;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.TransmogRat> TRANSFORM=com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.TransmogRat.class;
+        public static int fixture(CoopGeneratedRun r,int slot){return fixture(r,slot,new Gnoll());}
+        private static int fixture(CoopGeneratedRun r,int slot,Mob original){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero owner=r.party.heroes()[slot],mate=r.party.heroes()[1-slot];
+            int center=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            owner.pos=center-1;mate.pos=center-w;owner.HP=owner.HT=mate.HP=mate.HT=200;
+            r.party.refreshVision();
+            int depth=com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth;
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=20;
+            check(r.party.ledger().registerBoss(20,0,54321),"explicit test crown receipt");
+            r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown(),owner.pos);
+            int handle=-1;
+            for(CoopWorldJournal.HeapView item:r.driver.journal().snapshot(slot).visibleHeaps)if(item.cell==owner.pos)handle=item.itemHandle;
+            CoopEquipmentSmoke.act(r,owner,Kind.PICKUP_ITEM,handle,0,true);
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=depth;
+            check(r.party.crownUnlocked(),"actual crown unlock");
+            owner.heroClass=HeroClass.RATKING;
+            CoopEquipmentSmoke.act(r,owner,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);
+            check(owner.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify,"native Ratmogrify choice");
+            owner.talents.get(3).put(RESIST,4);owner.talents.get(3).put(DIPLOMACY,2);owner.talents.get(3).put(REINFORCE,2);owner.talents.get(3).put(ENERGY,2);
+            ((com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor)owner.belongings.armor).charge=100f;
+            original.HP=original.HT=40;original.pos=center;original.state=original.SLEEPING;
+            GameScene.add(original,60f);r.party.refreshVision();
+            return center;
+        }
+        private static com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.TransmogRat rat(CoopGeneratedRun r){
+            for(Mob m:r.floor.mobs)if(TRANSFORM.isInstance(m))return TRANSFORM.cast(m);
+            return null;
+        }
+        private static void ready(CoopGeneratedRun r,Hero h){CoopDartSearchSmoke.untilDecision(r,h);}
+        private static void target(CoopGeneratedRun r,Hero h,int c,boolean valid){CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c,0,valid);}
+        private static void expiry(CoopGeneratedRun r,Hero owner,int originalId,int hp,float debt,int kills,Class<?> originalType){
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.TransmogRat transformed=rat(r);
+            check(transformed!=null&&transformed.getOriginal().id()==originalId&&Actor.findById(originalId)==null,"native dormant original id");
+            for(int i=0;i<1000&&r.floor.mobs.contains(transformed);i++)CoopWandAreaSmoke.next(r);
+            Mob restored=(Mob)Actor.findById(originalId);
+            check(restored!=null&&restored.getClass()==originalType&&r.floor.mobs.contains(restored)&&restored.HP==hp
+                    &&Math.abs(restored.cooldown()-debt)<0.01f&&!Actor.all().contains(transformed)
+                    &&com.shatteredpixel.shatteredpixeldungeon.Statistics.enemiesSlain==kills,"expiry restores original HP, ID and frozen cooldown without kill credit: "+(restored==null?"missing":restored.cooldown()+" expected "+debt));
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-rat-"),"0.3.2fix1",1006);
+            if(mode.equals("read")||mode.equals("ally-read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    String[] data=new String(Files.readAllBytes(Paths.get(args[2],"fixture.txt")),java.nio.charset.StandardCharsets.UTF_8).split(" ");
+                    com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.TransmogRat m=rat(r);
+                    check(m!=null&&m.transformer()==r.party.heroes()[slot]&&m.id()==Integer.parseInt(data[0])
+                            &&m.remainingTransformation()==Float.parseFloat(data[1]),"restored native timed rat actor and owning caster");
+                    if(mode.equals("ally-read")){
+                        check(m.alignment==Char.Alignment.ALLY&&m.summonOwner()==r.party.heroes()[slot]&&Float.isInfinite(m.remainingTransformation()),"restore permanent native rat and true adopter");
+                        int count=0;for(Mob x:r.floor.mobs)if(x instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.ReinforcementRat){
+                            check(((CoopParty.OwnedSummon)x).summonOwner()==r.party.heroes()[slot]&&x.alignment==Char.Alignment.ALLY,"restore reinforcement ownership");count++;
+                        }
+                        check(count==2,"restore exact two physical reinforcements");
+                        int id=m.id();for(int i=0;i<100;i++)CoopWandAreaSmoke.next(r);
+                        check(Actor.findById(id)==m&&Float.isInfinite(m.remainingTransformation()),"permanent rat takes real restored turns without reverting");
+                    }else expiry(r,r.party.heroes()[slot],Integer.parseInt(data[2]),Integer.parseInt(data[3]),Float.parseFloat(data[4]),Integer.parseInt(data[5]),Gnoll.class);
+                    System.out.println("PASS fresh JVM native rat "+mode+" seat="+slot);
+                }return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                Mob template=mode.equals("crab")?new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Crab():
+                        mode.equals("snake")?new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Snake():
+                        mode.equals("bat")?new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bat():new Gnoll();
+                int center=fixture(r,slot,template);
+                Hero owner=r.party.heroes()[slot],mate=r.party.heroes()[1-slot];
+                Mob original=(Mob)Actor.findChar(center);int originalId=original.id();
+                com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor armor=(com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor)owner.belongings.armor;
+                ready(r,mate);target(r,mate,center,false);
+                ready(r,owner);target(r,owner,mate.pos,false);
+                ready(r,owner);
+                float charge=armor.charge,cost=owner.armorAbility.chargeUse(owner),debt=original.cooldown();
+                long mateActions=mate.actionSpendCount();
+                target(r,owner,center,true);
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.TransmogRat m=rat(r);
+                check(m!=null&&m.getOriginal()==original&&m.transformer()==owner&&m.remainingTransformation()==6f
+                        &&m.summonOwner()==null&&m.HP==40&&m.HT==40&&Actor.findById(originalId)==null
+                        &&Math.abs(armor.charge-(charge-cost))<.002f&&owner.cooldown()==1f&&mate.actionSpendCount()==mateActions,"actual native transform and personal charge/time");
+                Random.pushGenerator(9L);int base=original.damageRoll();Random.popGenerator();Random.pushGenerator(9L);int reduced=m.damageRoll();Random.popGenerator();
+                check(reduced==(int)(base*Math.pow(0.9f,4)),"caster RATSISTANCE damage formula");
+                m.state=m.PASSIVE; // freeze movement only, retaining genuine native scheduler and spend clock.
+                m.damage(7,new Object(),DamageTag.PHYSICAL,DamageTag.NO_ARMOR);int hp=m.HP;
+                int kills=com.shatteredpixel.shatteredpixeldungeon.Statistics.enemiesSlain;
+                if(mode.equals("expiry")||mode.equals("crab")||mode.equals("snake")||mode.equals("bat")){expiry(r,owner,originalId,hp,debt,kills,template.getClass());}
+                else if(mode.equals("ally")||mode.equals("ally-write")){
+                    ready(r,owner);charge=armor.charge;target(r,owner,m.pos,true);
+                    check(m.alignment==Char.Alignment.ALLY&&m.summonOwner()==owner&&m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline.class)!=null
+                            &&Float.isInfinite(m.remainingTransformation())&&Math.abs(armor.charge-(charge-cost))<.002f,"native rat diplomacy and original owner-scoped adrenaline");
+                    ready(r,owner);armor.charge=100f;target(r,owner,owner.pos,true);
+                    int count=0;for(Mob x:r.floor.mobs)if(x instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.ReinforcementRat){
+                        check(((CoopParty.OwnedSummon)x).summonOwner()==owner&&x.alignment==Char.Alignment.ALLY&&x instanceof Rat,"native reinforcement rat owns caster");count++;
+                    }
+                    check(count==2&&Math.abs(armor.charge-(100f-cost))<.002f,"native exact reinforcement talent count and charge");
+                    for(int viewer=0;viewer<2;viewer++){
+                        boolean seen=false;for(CoopWorldJournal.Entity e:r.driver.journal().snapshot(viewer).entities)if(e.id==m.id())seen=e.summonOwnerSlot==slot;
+                        check(seen,"shared rat diplomacy owner projection");
+                    }
+                    Rat prey=new Rat();prey.pos=center+r.floor.width()*2;prey.HP=prey.HT=400;prey.state=prey.PASSIVE;
+                    GameScene.add(prey,100f);
+                    long ownCredit=r.party.combatStats().run(slot).dealt,peerCredit=r.party.combatStats().run(1-slot).dealt;
+                    int preyHP=prey.HP;
+                    prey.damage(10,m,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
+                    check(prey.HP<preyHP&&r.party.combatStats().run(slot).dealt-ownCredit==preyHP-prey.HP
+                            &&r.party.combatStats().run(1-slot).dealt==peerCredit,"actual native summoned damage credited only to rat adopter");
+                }
+                if(mode.equals("write")||mode.equals("ally-write")){
+                    if(mode.equals("write")){
+                    for(int i=0;i<1000&&m.remainingTransformation()==6f;i++)CoopWandAreaSmoke.next(r);
+                    check(m.remainingTransformation()<6f&&m.remainingTransformation()>0f,"checkpoint partial genuine timer");}
+                    // Keep the public class admission closed, and use the actual
+                    // supported original hero for this native mob persistence test.
+                    owner.heroClass=slot==0?HeroClass.WARRIOR:HeroClass.MAGE;owner.armorAbility=null;owner.talents.get(3).clear();
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+                    Files.write(Paths.get(args[2],"fixture.txt"),(m.id()+" "+m.remainingTransformation()+" "+originalId+" "+hp+" "+debt+" "+kills).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                System.out.println("PASS native Ratmogrify "+mode+" seat="+slot);
+            }
+        }
+    }
+
 }

@@ -171,7 +171,8 @@ public final class CoopParty implements AutoCloseable {
         return true;
     }
     public static boolean portedArmorAbility(ArmorAbility ability){
-        return ability instanceof Endure||ability instanceof Shockwave||ability instanceof HeroicLeap||ability instanceof ElementalBlast;
+        return ability instanceof Endure||ability instanceof Shockwave||ability instanceof HeroicLeap||ability instanceof ElementalBlast
+                ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify;
     }
     public int armorAbilityIndex(Hero h){
         if(h.armorAbility==null)return 0;
@@ -1244,6 +1245,7 @@ public final class CoopParty implements AutoCloseable {
     public static boolean portedTalent(Talent talent){
         if(freemanPotential(talent))return true;
         switch(talent){
+            case ROYAL_MEAL: case MORE_RING:
             case SLIME_GREENHOUSE: case LIQUID_ARMOR: case ENERGY_ABSORPTION:
             case HEARTY_MEAL: case VETERANS_INTUITION: case IRON_STOMACH: case LIQUID_WILLPOWER:
             case IRON_WILL: case RUNIC_TRANSFERENCE:
@@ -1257,6 +1259,7 @@ public final class CoopParty implements AutoCloseable {
             case SUSTAINED_RETRIBUTION: case SHRUG_IT_OFF: case EVEN_THE_ODDS: case HEROIC_ENERGY:
             case BLAST_RADIUS: case ELEMENTAL_POWER: case REACTIVE_BARRIER:
             case EXPANDING_WAVE: case SHOCK_FORCE: case BODY_SLAM: case IMPACT_WAVE: case DOUBLE_JUMP:
+            case RATSISTANCE: case RATLOMACY: case RATFORCEMENTS:
                 return true;
             default: return false;
         }
@@ -1266,7 +1269,8 @@ public final class CoopParty implements AutoCloseable {
         if(!canTrade(h)||pendingRead(h)!=null||Dungeon.branch!=0||WarCommander.protects(h)
                 ||h.paralysed>0||id<=0||id>NATIVE_TALENTS.length)return false;
         Talent talent=NATIVE_TALENTS[id-1];
-        if(!portedTalent(talent)||freemanPotential(talent)&&h.heroClass!=HeroClass.FREEMAN||expectedRank<0||expectedRank>=talent.maxPoints())return false;
+        if(!portedTalent(talent)||freemanPotential(talent)&&h.heroClass!=HeroClass.FREEMAN
+                ||(talent==Talent.ROYAL_MEAL||talent==Talent.MORE_RING)&&h.heroClass!=HeroClass.PRINCESS||expectedRank<0||expectedRank>=talent.maxPoints())return false;
         for(int tier=1;tier<=Math.min(4,h.talents.size());tier++){
             Integer rank=h.talents.get(tier-1).get(talent);
             if(rank!=null)return rank==expectedRank&&h.talentPointsAvailable(tier)>0;
@@ -1291,11 +1295,30 @@ public final class CoopParty implements AutoCloseable {
                 &&CoopConsumables.canUse(this,h,kind,cell,quantity);
         if (!canTrade(h)||pendingRead(h)!=null) return false;
         if(kind.alchemyAction())return CoopAlchemy.canUse(this,h,kind,cell,quantity);
+        if(kind.sprayAction()){
+            Item item=quickSlotItem(h,cell);
+            if(Dungeon.branch!=0||item==null||item.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun.class)return false;
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun gun=(com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun)item;
+            switch(kind){
+                case SPRAY_GUN:return gun.coopCanSpray(h,quantity);
+                case SPRAY_LOAD_ENERGY:return quantity==0&&gun.coopEnergyAllowed(h);
+                case SPRAY_LOAD_POTION:return gun.coopPotionAllowed(h)&&com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun.coopPotionCandidate(h,quickSlotItem(h,quantity));
+                default:return false;
+            }
+        }
         if(kind.freemanAction()){
             Item item=quickSlotItem(h,cell);
             if(kind==Kind.PACKAGE_CHOOSE)return item instanceof com.shatteredpixel.shatteredpixeldungeon.items.SpecialPackage
                     &&quantity>=1&&quantity<=6&&((com.shatteredpixel.shatteredpixeldungeon.items.SpecialPackage)item).coopChoiceAllowed(h);
             return item instanceof BrokenSeal&&Dungeon.branch==0&&((BrokenSeal)item).coopAffixAllowed(h)&&BrokenSeal.coopAffixTarget(h,quickSlotItem(h,quantity));
+        }
+        if(kind.princessAction()){
+            Item item=quickSlotItem(h,cell),target=quickSlotItem(h,quantity);
+            return Dungeon.branch==0
+                    &&item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString
+                    &&target instanceof com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing
+                    &&((com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString)item).coopRingRuneAllowed(h)
+                    &&((com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing)target).coopRuneTarget(h);
         }
         if(kind.honeyAction())return Dungeon.branch==0&&CoopHoney.canUse(this,h,kind,quickSlotItem(h,cell),quantity);
         if(kind.droneAction()){
@@ -1319,7 +1342,9 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.CHOOSE_ARMOR_ABILITY)return quantity==0&&canChooseArmorAbility(h,cell);
         if(kind==Kind.ACTIVATE_ARMOR_ABILITY)return cell==-1&&quantity==0&&canActivateArmorAbility(h)&&!h.armorAbility.useTargeting();
         if(kind==Kind.TARGET_ARMOR_ABILITY)return quantity==0&&canActivateArmorAbility(h)&&(h.armorAbility instanceof Shockwave&&Shockwave.canAimForCoop(h,cell)
-                ||h.armorAbility instanceof HeroicLeap&&HeroicLeap.canAimForCoop(h,cell));
+                ||h.armorAbility instanceof HeroicLeap&&HeroicLeap.canAimForCoop(h,cell)
+                ||h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify
+                &&com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.canAimForCoop(h,cell));
         if(kind==Kind.ACTIVATE_BERSERK)return cell==-1&&quantity==0&&canActivateBerserk(h);
         if(kind==Kind.SEARCH)return cell==-1&&quantity==0;
         if(kind==Kind.OPEN_CHEST){
@@ -1403,6 +1428,17 @@ public final class CoopParty implements AutoCloseable {
     public boolean executeUtility(Hero h, Kind kind, int cell, int quantity) {
         if (!Actor.isCurrentActor(h) || !canUtility(h, kind, cell, quantity)) return false;
         if(kind.alchemyAction())return CoopAlchemy.execute(this,h,kind,cell,quantity);
+        if(kind.sprayAction()){
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun gun=(com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun)quickSlotItem(h,cell);
+            switch(kind){
+                case SPRAY_GUN:return gun.sprayForCoop(h,quantity);
+                case SPRAY_LOAD_ENERGY:return gun.loadEnergyForCoop(h);
+                case SPRAY_LOAD_POTION:
+                    Item potion=quickSlotItem(h,quantity);boolean ok=gun.loadPotionForCoop(h,potion);
+                    if(ok)itemAccess.invalidate(potion);return ok;
+                default:return false;
+            }
+        }
         if(kind.honeyAction())return CoopHoney.execute(this,h,kind,quickSlotItem(h,cell),quantity);
         if(kind.droneAction()){
             com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool tool=
@@ -1424,6 +1460,8 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.TARGET_ARMOR_ABILITY){
             ClassArmor armor=(ClassArmor)h.belongings.armor;
             if(h.armorAbility instanceof HeroicLeap)return ((HeroicLeap)h.armorAbility).useForCoop(armor,h,cell);
+            if(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify)
+                return ((com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify)h.armorAbility).useForCoop(armor,h,cell);
             return ((Shockwave)h.armorAbility).useForCoop(armor,h,cell);
         }
         if(kind==Kind.ACTIVATE_ARMOR_ABILITY){
@@ -1461,6 +1499,13 @@ public final class CoopParty implements AutoCloseable {
             boolean used=kind==Kind.PACKAGE_CHOOSE?((com.shatteredpixel.shatteredpixeldungeon.items.SpecialPackage)item).chooseForCoop(h,quantity)
                     :((BrokenSeal)item).affixForCoop(h,target);
             if(used){itemAccess.invalidate(item);if(target!=null)itemAccess.invalidate(target);}
+            return used;
+        }
+        if(kind.princessAction()){
+            Item source=quickSlotItem(h,cell),target=quickSlotItem(h,quantity);
+            boolean used=((com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString)source).inscribeRingForCoop(
+                    h,(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing)target,kind==Kind.ROYAL_RUNE_GLYPH);
+            if(used){itemAccess.invalidate(source);itemAccess.invalidate(target);}
             return used;
         }
         if(kind==Kind.UPGRADE_TALENT){

@@ -20,6 +20,10 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame;
@@ -163,8 +167,8 @@ public class SprayGun extends Weapon {
 	}
     @Override
     public int STRReq(int lvl) {
-        if(hero!=null){
-            return hero.STR;
+        if(sprayOwner()!=null){
+            return sprayOwner()==null?10:sprayOwner().STR;
         }else{
             return 10;
         }
@@ -302,7 +306,8 @@ public class SprayGun extends Weapon {
 
 	private int baseSprayLevel() {
 		if (hasNativeExecutionContext()) return super.buffedLvl();
-		return Math.min(6, Math.max(0, Dungeon.hero == null ? 0 : Dungeon.hero.lvl / 5));
+		Hero owner=sprayOwner();
+		return Math.min(6, Math.max(0, owner == null ? 0 : owner.lvl / 5));
 	}
 
 	private int sprayLevel() {
@@ -322,7 +327,7 @@ public class SprayGun extends Weapon {
 		if (hasNativeExecutionContext()) {
 			return nativeExecutionOwner() instanceof Hero ? (Hero) nativeExecutionOwner() : null;
 		}
-		return Dungeon.hero;
+		return CoopParty.active()==null?Dungeon.hero:CoopParty.active().ownerOf(this);
 	}
 
 	private int maxCharges() {
@@ -364,6 +369,84 @@ public class SprayGun extends Weapon {
 		return bolt;
 	}
 
+    public int coopMaxCharges(){return maxCharges();}
+    public String coopLoaded(){return loaded.name();}
+    private boolean coopOwned(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&party.ownerOf(this)==owner
+                &&!party.incapacitated(owner)&&owner.isAlive()&&owner.heroClass==HeroClass.FRIAR
+                &&owner.subClass==HeroSubClass.NONE&&owner.paralysed==0&&!WarCommander.protects(owner)&&!owner.belongings.lostInventory()
+                &&owner.belongings.backpack.contains(this)&&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()
+                &&!cursed&&enchantment==null&&!concentratedPotion&&owner.buff(MagicImmune.class)==null;
+    }
+    public boolean coopEnergyAllowed(Hero owner){
+        Reason r=owner==null?null:owner.buff(Reason.class);
+        return coopOwned(owner)&&charges<maxCharges()&&(Dungeon.energy>0||r!=null&&r.reason>=5);
+    }
+    public static boolean coopPotionCandidate(Hero owner,Item item){
+        return owner!=null&&item instanceof Potion&&owner.belongings.backpack.contains(item)
+                &&item.whaleOwner()==0&&!item.isExtractionRaidLoot()&&item.quantity()>0
+                &&((Potion)item).isKnown()&&loadedFor((Potion)item)!=null;
+    }
+    public boolean coopPotionAllowed(Hero owner){
+        return coopOwned(owner);
+    }
+    public boolean loadEnergyForCoop(Hero owner){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopEnergyAllowed(owner))return false;
+        loadEnergy(owner);return true;
+    }
+    public boolean loadPotionForCoop(Hero owner,Item item){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopPotionAllowed(owner)||!coopPotionCandidate(owner,item))return false;
+        loadPotion(owner,(Potion)item);return true;
+    }
+    public boolean coopSprayAllowed(Hero owner){return coopOwned(owner)&&charges>0;}
+    public boolean coopCanSpray(Hero owner,int target){
+        if(!coopSprayAllowed(owner)||target==owner.pos||!Dungeon.level.insideMap(target)
+                ||owner.fieldOfView==null||!owner.fieldOfView[target])return false;
+        Ballistica route=new Ballistica(owner.pos,target,Ballistica.MAGIC_BOLT);
+        int hit=route.collisionPos;
+        if(hit==owner.pos||!owner.fieldOfView[hit])return false;
+        Char ch=Actor.findChar(hit);
+        if(ch!=null){
+            if(!ch.isAlive()||ch.invisible!=0||ch.rejectsAttackDelivery(owner)||WarCommander.protects(ch))return false;
+            CoopParty p=CoopParty.active();
+            if(p.friendlyPair(owner,ch)){
+                if(p.incapacitated(ch))return false;
+                if(loaded!=Loaded.HEALING&&loaded!=Loaded.EXPERIENCE&&!p.friendlyTarget(owner,ch))return false;
+            }
+        }
+        return true;
+    }
+    /** Resolve the same physical spray impact as native animation callback, on authority. */
+    public boolean sprayForCoop(Hero owner,int target){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopCanSpray(owner,target))return false;
+        Ballistica route=sprayTargeting(owner,target);
+        ArrayList<Loaded> effects=activeLoadedEffects(owner);
+        int cell=route.collisionPos;
+        int[] edges=new int[Math.min(route.dist,256)*2];
+        for(int i=0;i<edges.length/2;i++){edges[2*i]=route.path.get(i);edges[2*i+1]=route.path.get(i+1);}
+        int color=loaded==Loaded.LIQUID_FLAME?0xFFFF7733:loaded==Loaded.FROST?0xFF80DAFF:
+                loaded==Loaded.HEALING?0xFF70F090:0xFFB0D8FF;
+        CoopParty.active().recordWandTrace(owner,edges,color);
+        owner.beginRangedAction();
+        clearEternalFire(route);
+        ArrayList<Integer> cells=new ArrayList<>();cells.add(cell);
+        perCellEffect(cells,false,effects);
+        Char ch=Actor.findChar(cell);
+        if(ch!=null&&ch!=owner)affectChar(owner,ch,effects);
+        else Dungeon.level.pressCell(cell);
+        finishSpray(owner,effects);
+        return true;
+    }
+
+    private void clearEternalFire(Ballistica route){
+        MagicalFireRoom.EternalFire fire=(MagicalFireRoom.EternalFire)Dungeon.level.blobs.get(MagicalFireRoom.EternalFire.class);
+        if(fire!=null&&fire.volume>0&&loaded!=Loaded.LIQUID_FLAME){
+            fire.clear(route.collisionPos);
+            if(route.path.size()>route.dist+1)fire.clear(route.path.get(route.dist+1));
+        }
+    }
+
 	private void loadEnergy(Hero hero) {
 		int need = maxCharges() - charges;
 		if (need <= 0) {
@@ -395,7 +478,7 @@ public class SprayGun extends Weapon {
         }
 		GLog.i(Messages.get(this, fromReason > 0 ? "load_reason" : "load_energy"));
 		hero.spendAndNext(hero != null && hero.hasTalent(Talent.FAST_RELOAD) ? 0f : 1f);
-		hero.sprite.operate(hero.pos);
+		if(hero.sprite!=null) hero.sprite.operate(hero.pos);
 		Sample.INSTANCE.play(Assets.Sounds.UNLOCK);
 		updateQuickslot();
 	}
@@ -418,7 +501,7 @@ public class SprayGun extends Weapon {
 			GLog.i(Messages.get(this, "load_potion", potion.name()));
 		}
 		hero.spendAndNext(1f);
-		hero.sprite.operate(hero.pos);
+		if(hero.sprite!=null) hero.sprite.operate(hero.pos);
 		Sample.INSTANCE.play(Assets.Sounds.DRINK);
 		updateQuickslot();
 	}
@@ -470,15 +553,7 @@ public class SprayGun extends Weapon {
 
 		} else {
             Ballistica route = sprayTargeting(hero, target);
-            MagicalFireRoom.EternalFire eternalFire = (MagicalFireRoom.EternalFire)Dungeon.level.blobs.get(MagicalFireRoom.EternalFire.class);
-            if (eternalFire != null && eternalFire.volume > 0 && loaded!=Loaded.LIQUID_FLAME) {
-                eternalFire.clear( route.collisionPos );
-                //bolt ends 1 tile short of fire, so check next tile too
-                if (route.path.size() > route.dist+1){
-                    eternalFire.clear( route.path.get(route.dist+1) );
-                }
-
-            }
+            clearEternalFire(route);
             int cell = route.collisionPos;
 
 			hero.sprite.zap(cell);
@@ -509,11 +584,13 @@ public class SprayGun extends Weapon {
 		}
 		if (effects.contains(Loaded.HASTE) && hero.buff(HasteSprayCooldown.class) == null) {
 			Buff.affect(hero, HasteSprayCooldown.class, loaded == Loaded.HASTE ? HASTE_COOLDOWN-1 : RANDOM_HASTE_COOLDOWN-1);
+			if(CoopParty.active()!=null&&hero.sprite==null)hero.commitCoopInstantAction();
 			hero.next();
 		} else {
 			hero.spendAndNext(1f);
 		}
         if(effects.contains(Loaded.INVISIBILITY) && hero.subClass.is(HeroSubClass.ALCHEMIST) && ins>0) Buff.affect(hero, Invisibility.class,ins);
+        else if(CoopParty.active()!=null) Invisibility.dispelForActor(hero);
         else Invisibility.dispel();
 		concentratedPotion = false;
         Sample.INSTANCE.play( Assets.Sounds.SQUIRT, 1, 1, Random.Float( 0.9f, 1.1f ) );
@@ -563,11 +640,11 @@ public class SprayGun extends Weapon {
                                 Dungeon.level.heaps.get(cell).burn();
                             }
                         }else{
-                            GameScene.add(Blob.seed(cell, 2, Fire.class));
+                            GameScene.add(CoopParty.active()!=null?Fire.seedFromCast(cell,2,sprayOwner()):Blob.seed(cell, 2, Fire.class));
                             if (!alchemist) {
                                 Dungeon.level.pressCell(cell);
                             }
-                            Fire.burn(cell);
+                            Fire.burn(cell,CoopParty.active()!=null?sprayOwner():null);
                         }
                         //if wand was shot right at a wall
                         if (cone==null || cone.cells.isEmpty()){
@@ -581,14 +658,14 @@ public class SprayGun extends Weapon {
                                 if (Dungeon.level.trueDistance(cell+i, bolt.collisionPos) < Dungeon.level.trueDistance(cell, bolt.collisionPos)
                                         && Dungeon.level.flamable[cell+i]
                                         && Fire.volumeAt(cell+i, Fire.class) == 0){
-                                    GameScene.add( Blob.seed( c+i, 2, Fire.class ) );
+                                    GameScene.add(CoopParty.active()!=null?Fire.seedFromCast(c+i,2,sprayOwner()):Blob.seed(c+i, 2, Fire.class));
                                 }
                             }
                         }
 
 						break;
 					case PARALYTIC_GAS:
-						GameScene.add(Blob.seed(cell, alchemist ? 8 : 4, Electricity.class));
+						GameScene.add(CoopParty.active()!=null?Electricity.seedFromCast(cell,alchemist?8:4,sprayOwner()):Blob.seed(cell, alchemist ? 8 : 4, Electricity.class));
 						break;
 					case LEVITATION:
 						if (alchemist && !Dungeon.level.solid[cell] && Dungeon.level.map[cell]!=Terrain.CHASM && Dungeon.level.map[cell]!=Terrain.EXIT && Dungeon.level.map[cell]!=Terrain.ENTRANCE) {
@@ -604,6 +681,9 @@ public class SprayGun extends Weapon {
 
 	private void affectChar(Hero hero, Char ch, ArrayList<Loaded> effects) {
 		boolean ally = ch.alignment == hero.alignment;
+        // Beneficial original modes still support allies with friendly fire enabled.
+        if(CoopParty.active()!=null&&CoopParty.active().friendlyTarget(hero,ch)
+                &&loaded!=Loaded.HEALING&&loaded!=Loaded.EXPERIENCE)ally=false;
 		boolean alchemist = hero.subClass.is(HeroSubClass.ALCHEMIST);
 		int lvl = sprayLevel();
 
@@ -664,8 +744,9 @@ public class SprayGun extends Weapon {
 				break;
 			case LIQUID_FLAME:
 				if (!Char.hasProp(ch, Char.Property.FIERY)) {
-					Buff.affect(ch, Burning.class).reignite(ch);
-					ch.damage(Hero.heroDamageIntRange(alchemist ? 4 + lvl : 1 + lvl, alchemist ? 10 + 5 * lvl : 3 + 2 * lvl), new Burning(), DamageTag.PHYSICAL, DamageTag.FIRE);
+					if(CoopParty.active()!=null)Buff.affect(ch,Burning.class).reigniteFrom(ch,hero);
+                    else Buff.affect(ch, Burning.class).reignite(ch);
+                    sprayDamage(hero,ch,Hero.heroDamageIntRange(alchemist ? 4 + lvl : 1 + lvl, alchemist ? 10 + 5 * lvl : 3 + 2 * lvl),new Burning(), DamageTag.PHYSICAL, DamageTag.FIRE);
 				}
 				break;
 			case TOXIC_GAS:
@@ -673,7 +754,8 @@ public class SprayGun extends Weapon {
 					if (alchemist) {
 						Buff.affect(ch, Corrosion.class).set(3 + 2 * lvl, 2, Corrosion.class);
 					} else {
-						Buff.affect(ch, Poison.class).set(6 + 2 * lvl);
+						if(CoopParty.active()!=null)Buff.affect(ch,Poison.class).setFromCast(6+2*lvl,hero);
+                        else Buff.affect(ch, Poison.class).set(6 + 2 * lvl);
 					}
 				}
 				break;
@@ -706,7 +788,7 @@ public class SprayGun extends Weapon {
 				if (ally) {
 					Buff.prolong(ch, Bless.class, 30f);
 				} else if (Char.hasProp(ch, Char.Property.UNDEAD) || Char.hasProp(ch, Char.Property.DEMONIC)) {
-					ch.damage(7 + lvl, new WandOfMagicMissile(), DamageTag.MAGICAL);
+					sprayDamage(hero,ch,7+lvl,new WandOfMagicMissile(),DamageTag.MAGICAL);
 				}
                 /*
 				if (alchemist && !ally) {
@@ -720,7 +802,12 @@ public class SprayGun extends Weapon {
 
 	}
 
-	private boolean dealsAlchemistDamage(boolean ally, Loaded effect) {
+	private void sprayDamage(Hero owner,Char victim,int damage,Object source,DamageTag... tags){
+        if(CoopParty.active()==null)victim.damage(damage,source,tags);
+        else CoopParty.active().combatStats().withActorEffect(owner,victim,source,()->victim.damage(damage,source,tags));
+    }
+
+    private boolean dealsAlchemistDamage(boolean ally, Loaded effect) {
 		if (effect == Loaded.FROST || effect == Loaded.LIQUID_FLAME || effect == Loaded.MIND_VISION) return false;
 		if (!ally) return true;
 		return effect == Loaded.NONE
@@ -919,7 +1006,7 @@ public class SprayGun extends Weapon {
 		}
 	}
 
-	private Loaded loadedFor(Potion potion) {
+	private static Loaded loadedFor(Potion potion) {
 		if (potion instanceof PotionOfStrength) return Loaded.STRENGTH;
 		if (potion instanceof PotionOfLiquidFlame) return Loaded.LIQUID_FLAME;
 		if (potion instanceof PotionOfHaste) return Loaded.HASTE;

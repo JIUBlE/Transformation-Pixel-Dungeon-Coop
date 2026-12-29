@@ -163,4 +163,185 @@ public final class CoopClericSmoke {
             if("write".equals(args[0]))save(r,args[1]);else run(r,Integer.parseInt(args[0]));
         }
     }
+
+    /** Isolated specialist verification while production class admission remains closed. */
+    public static final class FriarSpray {
+        public static com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun gun(Hero h){
+            return h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun.class);
+        }
+        public static Reason reason(Hero h){return h.buff(Reason.class);}
+        public static void fixture(CoopGeneratedRun r,boolean actual){
+            CoopTransitionSmoke.clearThreats(r);
+            for(Hero h:r.party.heroes()){
+                if(!actual){
+                    h.heroClass=HeroClass.FRIAR;
+                    h.talents.clear();Talent.initClassTalents(h);
+                    check(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun().collect(h.belongings.backpack),"physical gun");
+                    Buff.affect(h,Reason.class);
+                }
+                check(h.heroClass==HeroClass.FRIAR&&gun(h)!=null&&reason(h)!=null&&reason(h).target==h,"native specialist item and reason actor");
+                if(actual)check(h.belongings.weapon instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.LatherWhip&&h.quickSlots().getItem(0)==gun(h),"actual Friar starter and quickslot");
+            }
+        }
+        public static <P extends com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion> P potion(Hero h,P p){
+            p.identify();check(p.collect(h.belongings.backpack),"physical known potion");return p;
+        }
+        static void act(CoopGeneratedRun r,Hero h,Kind k,int source,int q,boolean valid){
+            CoopEquipmentSmoke.act(r,h,k,source,q,valid);
+            if(valid){
+                CoopWorldJournal.Event e=r.driver.journal().snapshot(r.party.slotOf(h)).event;
+                check(e.kind==k&&e.actorId==h.id(),"actual spray action");
+                if(k==Kind.SPRAY_GUN)check(e.targetCell==q&&e.castTrace().length>0&&e.castColor!=0,"native visible trace");
+                else check(e.targetCell==-1&&e.targetId==-1,"private material handle not projected");
+            }
+        }
+        static void run(CoopGeneratedRun r,int seat,boolean actual,String path)throws Exception{
+            fixture(r,actual);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun a=gun(h);com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun b=gun(p);
+            h.lvl=10;p.lvl=1;h.HT=h.HP=100;p.HT=100;p.HP=40;
+            reason(h).reason=80;reason(p).reason=65;Dungeon.energy=1;
+            check(a.coopMaxCharges()==8&&b.coopMaxCharges()==6&&a.charges()==6&&b.charges()==6,"owner level cap");
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();CoopFirstShopSmoke.moveFixture(r,h,c);CoopFirstShopSmoke.moveFixture(r,p,c-w);
+            com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing heal=potion(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing());
+            com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing peerHeal=potion(p,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing());
+            com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste haste=potion(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste());
+            com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength strength=potion(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength());
+            com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfToxicGas toxic=potion(h,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfToxicGas());
+            int id=handle(r,h,a),peerId=handle(r,p,b);
+            act(r,p,Kind.SPRAY_GUN,id,h.pos,false);
+            act(r,h,Kind.SPRAY_LOAD_POTION,id,handle(r,p,peerHeal),false);
+            act(r,h,Kind.SPRAY_GUN,id,h.pos,false);
+            if(!r.party.friendlyFire())act(r,h,Kind.SPRAY_GUN,id,p.pos,false);
+            act(r,h,Kind.SPRAY_LOAD_POTION,id,handle(r,h,strength),true);
+            check(h.belongings.backpack.contains(strength)&&a.coopLoaded().equals("STRENGTH")&&a.charges()==6,"native strength catalyst preserved");
+            act(r,h,Kind.SPRAY_LOAD_POTION,id,handle(r,h,heal),true);
+            check(!h.belongings.backpack.contains(heal)&&a.charges()==8&&b.charges()==6&&a.coopLoaded().equals("HEALING")&&b.coopLoaded().equals("NONE"),"one actual potion and independent cap/load");
+            act(r,h,Kind.SPRAY_GUN,id,p.pos,true);
+            check(p.HP==80&&a.charges()==7&&b.charges()==6,"native healing 30% plus owner level, no teammate charge");
+            act(r,h,Kind.SPRAY_LOAD_POTION,id,handle(r,h,haste),true);
+            CoopDuelistSmoke.ready(r,h);float now=Actor.absoluteTime()+h.cooldown();
+            Buff.affect(h,Invisibility.class,20);Buff.affect(p,Invisibility.class,20);
+            act(r,h,Kind.SPRAY_GUN,id,c+1,true);
+            check(a.charges()==7&&h.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun.HasteSprayCooldown.class)!=null
+                    &&p.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun.HasteSprayCooldown.class)==null
+                    &&Math.abs(now-Actor.absoluteTime()-h.cooldown())<.0001f&&r.driver.recovery(seat)==null&&h.invisible==0&&p.invisible>0,"native zero-time haste, private cooldown and invisibility");
+            // Consume second shot inside cooldown and refill from shared energy then personal sanity.
+            act(r,h,Kind.SPRAY_GUN,id,c+1,true);
+            check(a.charges()==6&&r.driver.recovery(seat)!=null,"haste cooldown repeats pay native time");
+            int rh=reason(h).reason,rp=reason(p).reason;
+            act(r,h,Kind.SPRAY_LOAD_ENERGY,id,0,true);
+            check(Dungeon.energy==0&&a.charges()==8&&reason(h).reason==rh-5&&reason(p).reason==rp,"one energy then five owner reason, never teammate");
+            act(r,h,Kind.SPRAY_LOAD_ENERGY,id,0,false);
+            // Native poison application and impact displacement on hostile target.
+            act(r,h,Kind.SPRAY_LOAD_POTION,id,handle(r,h,toxic),true);
+            Rat rat=CoopWandAreaSmoke.rat(r,c+1,500,500);
+            act(r,h,Kind.SPRAY_GUN,id,rat.pos,true);
+            check(a.charges()==7&&rat.buff(Poison.class)!=null&&rat.buff(Poison.class).responsibleChar(rat)==h,"actual poison and owner attribution");
+            int hReason=reason(h).reason,peerReason=reason(p).reason;
+            h.damage(1,new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith(),DamageTag.PHYSICAL);
+            check(reason(h).reason==hReason-5&&reason(p).reason==peerReason,"native Wraith reason loss only victim");
+            Buff.affect(h,Virtue.Firm.class,100);reason(h).reason=0;
+            // Exercise the native scheduled reason Actor, not a manual assignment of its result.
+            for(int i=0;i<1000&&reason(h).reason==0;i++)CoopWandAreaSmoke.next(r);
+            check(reason(h).reason==100&&reason(p).reason==peerReason&&h.buff(Virtue.Firm.class)==null,"virtue recovers exact owner");
+            r.party.refreshVision();
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.Row mine=r.driver.journal().snapshot(seat).selfBuffDetails.stream().filter(row->row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.REASON).findFirst().orElseThrow(IllegalStateException::new);
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.Row other=r.driver.journal().snapshot(1-seat).selfBuffDetails.stream().filter(row->row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.REASON).findFirst().orElseThrow(IllegalStateException::new);
+            check(mine.metric.equals("100/100")&&other.metric.equals(peerReason+"/100"),"private actual reason metrics");
+            check(Dungeon.hero==r.party.heroes()[0],"no hero swap");
+            if(!actual){for(Hero hero:r.party.heroes()){hero.heroClass=HeroClass.MAGE;hero.talents.clear();Talent.initClassTalents(hero);}}
+            Bundle state=r.checkpoint(),proof=new Bundle();
+            for(int i=0;i<2;i++){
+                Hero owner=r.party.heroes()[i];proof.put("reason"+i,reason(owner).reason);proof.put("actor"+i,reason(owner).id());proof.put("charge"+i,gun(owner).charges());proof.put("load"+i,gun(owner).coopLoaded());
+            }
+            state.put("friar_proof",proof);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(state);}
+            System.out.println("PASS Friar native spray+sanity seat="+seat+" actual="+actual);
+        }
+        static void trial(CoopGeneratedRun r,int seat,boolean actual){
+            fixture(r,actual);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            h.HT=h.HP=p.HT=p.HP=100;reason(h).reason=0;reason(p).reason=80;
+            for(int i=0;i<1000&&!reason(h).kaoyan;i++)CoopWandAreaSmoke.next(r);
+            check(reason(h).kaoyan&&reason(p).reason==80&&!reason(p).kaoyan,"native owner enters trial");
+            for(int i=0;i<1000&&reason(h).kaoyan;i++)CoopWandAreaSmoke.next(r);
+            check(!reason(h).kaoyan&&reason(h).reason>0&&(h.hasBuffOfType(Suffering.class)||h.hasBuffOfType(Virtue.class))
+                    &&reason(p).reason==80&&!p.hasBuffOfType(Suffering.class)&&!p.hasBuffOfType(Virtue.class),"native trial rolls only owner");
+            for(Buff buff:h.buffs())if(buff instanceof Virtue||buff instanceof Suffering)buff.detach();
+            Buff.affect(h,Suffering.Fear.class,300);
+            reason(h).reason=0;
+            for(int i=0;i<1000&&r.party.life(seat)==CoopParty.Life.ACTIVE;i++)CoopWandAreaSmoke.next(r);
+            check(r.party.life(seat)==CoopParty.Life.DOWNED&&r.party.life(1-seat)==CoopParty.Life.ACTIVE&&!r.party.failed(),
+                    "native reason collapse cooperatively downs only owner");
+            System.out.println("PASS native personal sanity trial and collapse seat="+seat);
+        }
+        static void mode(CoopGeneratedRun r,int seat,int mode,boolean actual){
+            fixture(r,actual);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            h.HT=h.HP=100;p.HT=100;p.HP=40;
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c);CoopFirstShopSmoke.moveFixture(r,p,c-w);
+            com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion pot;
+            switch(mode){
+                case 0:pot=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength();break;
+                case 1:pot=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLiquidFlame();break;
+                case 2:pot=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste();break;
+                case 3:pot=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing();break;
+                case 4:pot=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost();break;
+                case 5:pot=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation();break;
+                case 6:pot=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfToxicGas();break;
+                case 7:pot=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity();break;
+                case 8:pot=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfParalyticGas();break;
+                case 9:pot=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfExperience();break;
+                case 10:pot=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfMindVision();break;
+                case 11:pot=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfInvisibility();break;
+                default:throw new AssertionError("mode");
+            }
+            potion(h,pot);int id=handle(r,h,gun(h));act(r,h,Kind.SPRAY_LOAD_POTION,id,handle(r,h,pot),true);
+            Rat rat=CoopWandAreaSmoke.rat(r,c+1,500,500);
+            CoopDuelistSmoke.ready(r,h);
+            if(mode==7)Buff.affect(rat,Poison.class).set(10);
+            int old=rat.buff(Poison.class)==null?0:Integer.parseInt(rat.buff(Poison.class).iconTextDisplay());
+            int target=(mode==3||mode==9)?p.pos:rat.pos;
+            int prior=gun(h).charges(),peer=gun(p).charges(),hp=rat.HP;
+            act(r,h,Kind.SPRAY_GUN,id,target,true);
+            check(gun(h).charges()==prior-1&&gun(p).charges()==peer,"personal physical usage");
+            switch(mode){
+                case 0:check(rat.buff(Weakness.class)!=null,"native weakness");break;
+                case 1:check(rat.HP<hp&&rat.buff(Burning.class)!=null&&r.party.combatStats().run(seat).dealt==hp-rat.HP,"native fire with owner damage");break;
+                case 2:check(rat.buff(Cripple.class)!=null&&h.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun.HasteSprayCooldown.class)!=null,"native haste");break;
+                case 3:check(p.HP==70,"native personal heal");break;
+                case 4:check(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(target,com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing.class)>0,"native frost blob");break;
+                case 5:check(rat.buff(Vertigo.class)!=null,"native levitation mode");break;
+                case 6:check(rat.buff(Poison.class)!=null,"native poison");break;
+                case 7:check(Integer.parseInt(rat.buff(Poison.class).iconTextDisplay())==old+2,"native purity extension");break;
+                case 8:check(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(target,com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity.class)>0,"native electricity");break;
+                case 9:check(p.buff(Bless.class)!=null&&h.buff(Bless.class)==null,"native blessing recipient");break;
+                case 10:check(rat.pos!=target,"native mind-vision teleport");break;
+                case 11:check(rat.buff(Blindness.class)!=null,"native invisibility mode");break;
+            }
+            System.out.println("PASS spray mode "+mode+" seat="+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>3&&args[3].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-friar-"),"0.3.2fix1",1006);
+            if(args[1].equals("trial")){
+                HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){trial(r,seat,actual);}
+            }else if(args[1].equals("mode")){
+                HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){mode(r,seat,Integer.parseInt(args[2]),actual);}
+            }else if(args[1].equals("write")){
+                HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){run(r,seat,actual,args[2]);}
+            }else try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                Bundle state=store.read(),proof=state.getBundle("friar_proof");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                    for(int i=0;i<2;i++){
+                        Hero h=r.party.heroes()[i];check(reason(h).id()==proof.getInt("actor"+i)&&reason(h).reason==proof.getInt("reason"+i)
+                                &&gun(h).charges()==proof.getInt("charge"+i)&&gun(h).coopLoaded().equals(proof.getString("load"+i)),"exact physical gun and reason persisted");
+                        if(actual)check(h.heroClass==HeroClass.FRIAR,"actual class preserved");
+                    }
+                    System.out.println("PASS fresh JVM spray/Reason seat="+seat+" actual="+actual);
+                }
+            }
+        }
+    }
 }
