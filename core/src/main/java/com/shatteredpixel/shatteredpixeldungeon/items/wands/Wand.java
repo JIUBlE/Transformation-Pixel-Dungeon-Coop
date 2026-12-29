@@ -729,12 +729,14 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 			target.damage(hero.lvl, GuidingLight.INSTANCE, DamageTag.MAGICAL);
 		}
 		if (target != hero &&
+				(CoopParty.active()==null || target.alignment==Char.Alignment.ENEMY && !CoopParty.active().contains(target)) &&
 				hero.subClass.is(HeroSubClass.WARLOCK) &&
 				//standard 1 - 0.92^x chance, plus 7% and the talent bonus
 				Random.Float() < SoulMark.markChance(wandLevel, chargesUsed,
 				hero.pointsInTalent(Talent.BONE_DEEP))){
-			SoulMark.prolong(target, SoulMark.class,
-					SoulMark.markDuration(wandLevel, hero.pointsInTalent(Talent.BONE_DEEP)));
+			float duration = SoulMark.markDuration(wandLevel, hero.pointsInTalent(Talent.BONE_DEEP));
+			if (CoopParty.active()!=null) SoulMark.markForCoop(target,hero,duration);
+			else SoulMark.prolong(target, SoulMark.class,duration);
 		}
 	}
 

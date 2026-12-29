@@ -1,6 +1,6 @@
-# 原版 Java 联机协议 v16（本机开发验收）
+# 原版 Java 联机协议 v17（本机开发验收）
 
-当前客户端与服务端必须使用同一握手版本 v16；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
+当前客户端与服务端必须使用同一握手版本 v17；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
 
 **不是正式发布或 VPS 部署说明。** v1 Python 试炼保持独立。v2 已从原版真实随机关卡及双角色 Actor 调度器输出真实 TCP 状态，已验证首层独立双桌面 GL 客户端及 Android debug APK 构建；仍需实际 Android、完整原版界面、职业行为、持久存档覆盖及全流程验收。已有本机 TLS 运输层测试；当前禁止正式公网部署。
 
@@ -263,3 +263,10 @@ An alive guardian folds into the personal guard buff before a safe shared stair 
 Every v16 entity has integer `summonFadeTicks` (-1 normally, 1–5 only for a zero-HP still-active PrismaticImage with an actual party owner). The client rejects invalid and out-of-range fade values. The view retains the fading native actor only within disclosed team vision and draws its owner's original armor avatar in a pale prismatic tint, using native fade opacity. Rendering introduces no combat or independent time. Full original animated sprite and live GL/Android review remain outstanding.
 
 Local isolated generated-floor regressions passed for both seats: exact source count and owner, private dispensed buff, real delayed actor spawn and attack credit, two guardians with selective healing, native fade expiry and rescue of the fading guardian, lost-owner removal, safe live-guardian stair departure and return without duplication, and independent fresh-JVM living/fading actor persistence. Two authenticated TCP clients passed actual native read, summon owner and ID projection, disconnect/reconnect, and native reread without extra guardian for each seat. These fixtures do not establish a full random campaign or deploy approval.
+
+
+### v17：术士独立灵魂标记（原版 Actor）
+
+每个敌人可同时保有两个独立的原版 SoulMark Buff（每位施法者至多一个，使用原版 Actor ID 与原版过期时钟）。实体帧新增整数 `soulMarkOwners`：0 表示没有队员归属，1/2 分别表示席位 0/1，3 表示双人标记。原有 `buffs` 列表只显示一次 SoulMark；没有相应 Buff 的非零掩码、玩家实体上的非零掩码和范围外值均拒绝。客户端只在实际渲染的敌人上绘制紫色小标识与己方绿、队友蓝像素，不揭示额外地图或隐藏实体。原版伤害、占用时钟和复活条件由权威端执行。
+
+吸血、饥饿恢复、远程禁用与物理减伤按实际标记主人计算，其他角色攻击只有自己的灵魂虹吸天赋可产生部分收益。倒地/失落的主人不会获得回血或新的召唤物。一个击杀最多诞生一只原版腐化怨灵；双标记各自计算原版概率，同时成功时实际击杀者优先，其余按稳定席位顺序。怨灵保存主人并维持原版腐化衰减。双标记不重复使用腐化法杖的 Major Debuff 乘数。单机继续原版路径。当前 v17 只与同版本客户端连接。

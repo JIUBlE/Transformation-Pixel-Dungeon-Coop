@@ -124,3 +124,184 @@ public final class CoopWandSmoke {
         }
     }
 }
+
+/** Native generated-floor Warlock fixture. Actual casts and original buff clocks,
+ * with controlled damage and talents so ownership is independently observable. */
+final class CoopSoulMarkSmoke {
+    private static void check(boolean ok,String msg){if(!ok)throw new AssertionError(msg);}
+    private static com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SoulMark mark(Char target,Hero h){
+        return com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SoulMark.forHero(target,h);
+    }
+    private static void talents(Hero h,int siphon){
+        h.subClass=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.WARLOCK;
+        Talent.initSubclassTalents(h);
+        h.talents.get(2).put(Talent.SOUL_SIPHON,siphon);
+        h.talents.get(2).put(Talent.SOUL_EATER,3);
+        h.talents.get(2).put(Talent.FINE_TASTING,3);
+        h.talents.get(2).put(Talent.MIND_IMPRISONMENT,3);
+        h.talents.get(2).put(Talent.NECROMANCERS_MINIONS,3);
+    }
+    private static int target(CoopGeneratedRun r,Hero[] h,Wand wand){
+        for(int c=0;c<r.floor.length();c++){
+            if(!r.floor.insideMap(c)||!r.floor.passable[c]||r.floor.pit[c]||Actor.findChar(c)!=null
+                    ||r.floor.traps.get(c)!=null||r.floor.plants.get(c)!=null||r.floor.getTransition(c)!=null
+                    ||!h[0].fieldOfView[c]||!h[1].fieldOfView[c])continue;
+            boolean ok=true;
+            for(int i=0;i<2;i++){
+                Ballistica path=new Ballistica(h[i].pos,c,wand.collisionProperties(c));
+                int at=path.path.indexOf(c),other=path.path.indexOf(h[1-i].pos);
+                if(at<0||at>path.dist||other>=0&&other<at||r.floor.distance(h[i].pos,c)<2)ok=false;
+            }
+            if(ok)return c;
+        }
+        throw new AssertionError("shared visible native target");
+    }
+    private static void cast(CoopGeneratedRun r,Hero h,Wand w,Rat rat){
+        int old=w.curCharges;
+        act(r,h,Kind.ZAP_WAND,handle(r,h,w),rat.pos,true);
+        check(w.curCharges==old-1&&rat.isAlive()&&mark(rat,h)!=null,"real cast applies owner's mark");
+    }
+    private static void injury(Hero h){
+        h.HP=5;
+        com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger hunger=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger.class);
+        hunger.affectHunger(-100);
+    }
+    private static int hunger(Hero h){return h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger.class).hunger();}
+    private static boolean rangedBlocked(Rat rat,Hero h)throws Exception{
+        java.lang.reflect.Method m=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob.class.getDeclaredMethod("soulMarkBlocksRangedAttack",Char.class);
+        m.setAccessible(true);return (Boolean)m.invoke(rat,h);
+    }
+    private static void validate(CoopGeneratedRun r){
+        for(int i=0;i<2;i++)com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(new com.badlogic.gdx.utils.JsonReader().parse(
+                com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(r.driver.journal().snapshot(i),true,r.party.inputs().lastSequence(i))),i);
+    }
+    private static void validateMarks(CoopGeneratedRun r,Rat rat,int expected){
+        for(int i=0;i<2;i++){
+            com.badlogic.gdx.utils.JsonValue f=new com.badlogic.gdx.utils.JsonReader().parse(
+                    com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(r.driver.journal().snapshot(i),true,r.party.inputs().lastSequence(i)));
+            com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(f,i);
+            com.badlogic.gdx.utils.JsonValue target=null;
+            for(com.badlogic.gdx.utils.JsonValue e:f.get("entities"))if(e.getInt("id")==rat.id()){target=e;break;}
+            check(target!=null&&target.getInt("soulMarkOwners")==expected,"both projections agree on actual owner mask "+expected);
+            target.remove("soulMarkOwners");target.addChild("soulMarkOwners",new com.badlogic.gdx.utils.JsonValue(4294967297L));
+            boolean rejected=false;
+            try{com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(f,i);}
+            catch(IllegalArgumentException invalid){rejected=true;}
+            check(rejected,"reject out-of-range mark owner wire value");
+        }
+    }
+    private static void checkExpiry(CoopGeneratedRun r,Rat rat,Hero shortOwner,Hero longOwner){
+        for(int i=0;i<2000&&mark(rat,shortOwner)!=null;i++)CoopSewerBossSmoke.tick(r);
+        check(mark(rat,shortOwner)==null&&mark(rat,longOwner)!=null,"shorter native mark expires without clearing other mark");
+        validateMarks(r,rat,1<<r.party.slotOf(longOwner));
+        for(int i=0;i<2000&&mark(rat,longOwner)!=null;i++)CoopSewerBossSmoke.tick(r);
+        check(mark(rat,longOwner)==null,"second native mark expires on own timer");
+        validateMarks(r,rat,0);
+        validate(r);
+    }
+    private static void minions(CoopGeneratedRun r,Hero first,Hero second,Rat rat){
+        // Deadly native attacks on controlled low-HP marked enemies. The first
+        // seat in this scenario is the only owner eligible for a summon.
+        second.talents.get(2).put(Talent.NECROMANCERS_MINIONS,0);
+        java.util.ArrayList<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith> minions=new java.util.ArrayList<>();
+        int pos=rat.pos;
+        rat.destroyWithoutRewards();
+        for(int i=0;i<20&&minions.isEmpty();i++){
+            int cell=-1;
+            for(int c=0;c<r.floor.length();c++)if(r.floor.insideMap(c)&&r.floor.passable[c]&&!r.floor.pit[c]&&Actor.findChar(c)==null
+                    &&r.floor.traps.get(c)==null&&r.floor.plants.get(c)==null&&r.floor.getTransition(c)==null&&r.floor.distance(pos,c)<4){cell=c;break;}
+            check(cell>=0,"native marked enemy cell");
+            Rat victim=new Rat();victim.pos=cell;victim.state=victim.PASSIVE;victim.HP=1;victim.HT=1;
+            r.floor.mobs.add(victim);Actor.add(victim);
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SoulMark.markForCoop(victim,first,10);
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SoulMark.markForCoop(victim,second,10);
+            victim.damage(100,second,DamageTag.PHYSICAL);
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:r.floor.mobs)
+                if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith)minions.add((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith)mob);
+            check(minions.size()<=1,"one native minion maximum for first successful death");
+        }
+        check(minions.size()==1&&minions.get(0).summonOwner()==first&&minions.get(0).alignment==Char.Alignment.ALLY
+                &&minions.get(0).buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corruption.class)!=null
+                &&Actor.findChar(minions.get(0).pos)==minions.get(0),"actual native summon belongs to eligible mark owner, not killer/primary");
+        validate(r);
+    }
+    public static void main(String[] args)throws Exception{
+        int slot=Integer.parseInt(args[0]);String mode=args[1];
+        CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-soulmark-"),"0.3.2fix1",1006);
+        if("read".equals(mode)){
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(args[2]))){
+                com.watabou.utils.Bundle root=store.read();
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                    com.watabou.utils.Bundle stamp=root.getBundle("soul_mark_test");
+                    Rat rat=(Rat)Actor.findById(stamp.getInt("rat"));
+                    check(rat!=null&&mark(rat,a)!=null&&mark(rat,b)!=null&&mark(rat,a).id()==stamp.getInt("mark_a")
+                            &&mark(rat,b).id()==stamp.getInt("mark_b"),"restored actual separate buff identities");
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith minion=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith)Actor.findById(stamp.getInt("minion"));
+                    check(minion!=null&&minion.summonOwner()==a&&minion.isAlive()&&minion.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corruption.class)!=null,"restored owned native wraith");
+                    check(Math.abs(mark(rat,a).cooldown()-stamp.getFloat("time_a"))<0.01f&&
+                            Math.abs(mark(rat,b).cooldown()-stamp.getFloat("time_b"))<0.01f,"restored independent native deadlines");
+                    checkExpiry(r,rat,a,b);
+                    System.out.println("PASS cross-JVM Warlock marks independent expiry slot "+slot);
+                }
+            }return;
+        }
+        try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+            talents(a,3);talents(b,0);
+            WandOfMagicMissile w=new WandOfMagicMissile(),v=new WandOfMagicMissile();
+            w.level(35);v.level(42);w.identify(false);v.identify(false);
+            check(w.collect(a.belongings.backpack)&&v.collect(b.belongings.backpack),"owned caster wand fixtures");
+            Rat rat=new Rat();rat.pos=target(r,r.party.heroes(),w);rat.HP=rat.HT=5000;rat.state=rat.PASSIVE;
+            r.floor.mobs.add(rat);Actor.add(rat);r.party.refreshVision();
+            cast(r,a,w,rat);
+            check(mark(rat,b)==null&&rangedBlocked(rat,a)&&!rangedBlocked(rat,b),"single mark blocks ranged attack toward actual owner only");
+            validateMarks(r,rat,1<<slot);
+            check(a.defenseProc(rat,10,DamageTag.PHYSICAL)==8&&b.defenseProc(rat,10,DamageTag.PHYSICAL)==10
+                    &&a.defenseProc(rat,10,DamageTag.MAGICAL)==10,"physical reduction belongs to actual marker, not teammate or magic");
+            injury(a);injury(b);
+            int ah=hunger(a),bh=hunger(b);
+            rat.defenseProc(a,10,DamageTag.PHYSICAL);
+            check(a.HP==12&&b.HP==5&&hunger(a)==ah-10&&hunger(b)==bh,"native own-hit siphon/heal/feed only actual caster");
+            rat.defenseProc(b,10,DamageTag.PHYSICAL);
+            check(a.HP==14&&b.HP==5&&hunger(a)==ah-14&&hunger(b)==bh,"teammate hit gives owner partial siphon only");
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SoulMark first=mark(rat,a);
+            cast(r,b,v,rat);
+            check(mark(rat,a)==first&&mark(rat,b)!=first&&rat.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SoulMark.class).size()==2,
+                    "independent dual native marks");
+            validateMarks(r,rat,3);
+            check(com.shatteredpixel.shatteredpixeldungeon.items.wands.CorruptionDebuffRules.resistanceMultiplier(rat)==0.5f,"dual ownership does not double major-debuff scaling");
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SoulMark second=mark(rat,b);
+            float secondDeadline=Actor.absoluteTime()+second.cooldown();
+            cast(r,a,w,rat);
+            check(mark(rat,a)==first&&mark(rat,b)==second
+                    &&Math.abs(Actor.absoluteTime()+second.cooldown()-secondDeadline)<0.01f
+                    &&first.cooldown()<second.cooldown(),"reread refreshes only actual caster, not partner");
+            if("write".equals(mode)){
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith minion=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith.spawnSoulMinionForCoop(rat.pos,a);
+                check(minion!=null&&minion.summonOwner()==a,"native minion checkpoint fixture");
+                com.watabou.utils.Bundle root=r.checkpoint(),stamp=new com.watabou.utils.Bundle();
+                stamp.put("minion",minion.id());stamp.put("rat",rat.id());stamp.put("mark_a",first.id());stamp.put("mark_b",second.id());
+                stamp.put("time_a",first.cooldown());stamp.put("time_b",second.cooldown());root.put("soul_mark_test",stamp);
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(args[2]))){store.write(root);}
+                System.out.println("PASS saved native Warlock marks slot "+slot);return;
+            }
+            injury(a);injury(b);
+            rat.defenseProc(b,10,DamageTag.PHYSICAL);
+            check(a.HP==7&&b.HP==12,"both native caster healing effects independent, siphon vs own hit");
+            if("down".equals(mode)){
+                a.damage(10000,rat,DamageTag.PHYSICAL);
+                check(r.party.life(slot)==CoopParty.Life.DOWNED,"actual native downing");
+                int before=b.HP;rat.defenseProc(b,10,DamageTag.PHYSICAL);
+                check(a.HP==0&&r.party.life(slot)==CoopParty.Life.DOWNED&&b.HP>=before,"mark cannot bypass rescue or heal downed owner");
+            } else if("minion".equals(mode))minions(r,a,b,rat);
+            else checkExpiry(r,rat,a,b);
+            check(Dungeon.hero==r.party.heroes()[0],"no primary swapping");
+            validate(r);
+            System.out.println("PASS Warlock "+mode+" slot "+slot+" native cast, mark, personal protection and restoration");
+        }
+    }
+}

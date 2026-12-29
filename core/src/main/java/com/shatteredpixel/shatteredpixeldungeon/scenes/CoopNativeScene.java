@@ -473,6 +473,21 @@ public final class CoopNativeScene extends PixelScene {
             int hp=e.getInt("hp"),max=e.getInt("maxHp"),summonOwner=e.getInt("summonOwnerSlot",-1);
             ColorBlock bar=new ColorBlock(TILE*Math.max(0,Math.min(1f,hp/(float)Math.max(1,max))),2,slot>=0?(slot==session.slot?0xFF72D58A:0xFF83B9F0):summonOwner>=0?(summonOwner==session.slot?0xFF72D58A:0xFF83B9F0):0xFFDD625B);
             bar.x=originX+(at%w-left)*TILE;bar.y=originY+(at/w-top)*TILE+14;map.add(bar);
+            // The original purple SoulMark state gets seat-readable pixels,
+            // only on a rendered actor. Green = my mark, blue = teammate.
+            if(e.getInt("soulMarkOwners",0)!=0){
+                int marks=e.getInt("soulMarkOwners"),own=1<<session.slot;
+                float x=originX+(at%w-left)*TILE,y=originY+(at/w-top)*TILE;
+                ColorBlock seal=new ColorBlock(12,3,0xFF6D3F9D);
+                seal.x=x+2;seal.y=y+1;map.add(seal);
+                for(int i=0;i<2;i++){
+                    int bit=i==0?own:(3^own);
+                    if((marks&bit)==0)continue;
+                    ColorBlock pip=new ColorBlock(4,2,i==0?0xFF72D58A:0xFF83B9F0);
+                    pip.x=x+3+i*6;pip.y=y+1;map.add(pip);
+                }
+            }
+
         }
         // Retain a short, cosmetic cast trace across authoritative map rebuilds.
         // Never project an unseen endpoint or replay socket reconnect snapshots.

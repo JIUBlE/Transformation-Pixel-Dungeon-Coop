@@ -309,6 +309,16 @@ tasks.register('runCoopCoreSmoke') {
             ['AntiMagic','MysticalEnergy','Foresight','Challenge','PsionicLethal'].each { run('CoopExoticScrollSmoke',[slot,it]) }
             ['base','talent','random','empty'].each { run('CoopDivinationSmoke',[slot,it]) }
             ['normal','lost','stairs'].each { run('CoopPrismaticSmoke',[slot,it]) }
+            ['normal','down','minion'].each { run('CoopSoulMarkSmoke',[slot,it]) }
+            def markDir=new File(buildDir,"coop-soulmark-${slot}")
+            markDir.deleteDir()
+            markDir.mkdirs()
+            try {
+                def markRoom=new File(markDir,'room').absolutePath
+                run('CoopSoulMarkSmoke',[slot,'write',markRoom])
+                run('CoopSoulMarkSmoke',[slot,'read',markRoom])
+            } finally { markDir.deleteDir() }
+
             def prismDir=new File(buildDir,"coop-prismatic-${slot}")
             prismDir.deleteDir()
             prismDir.mkdirs()
@@ -870,7 +880,7 @@ tasks.register('runCoopUnknownScrollNetworkSmoke') {
     dependsOn testClasses
     doLast {
         ['0','1'].each { slot ->
-            ['selector','divination','prismatic'].each { mode -> javaexec {
+            ['selector','divination','prismatic','soulmark'].each { mode -> javaexec {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopUnknownScrollNetworkSmoke'
                 workingDir = rootProject.projectDir

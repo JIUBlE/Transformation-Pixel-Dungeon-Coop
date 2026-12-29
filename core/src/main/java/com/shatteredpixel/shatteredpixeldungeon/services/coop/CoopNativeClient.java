@@ -194,6 +194,18 @@ public final class CoopNativeClient implements AutoCloseable {
                 ||!p.get("shopOffers").isArray()||!p.get("shopSales").isArray()||!p.get("event").isObject())
             throw new IllegalArgumentException("frame collections");
         for(JsonValue entity:p.get("entities")){
+            JsonValue markMask=entity.get("soulMarkOwners");
+            if(markMask==null||!markMask.isLong()||markMask.asLong()<0||markMask.asLong()>3)
+                throw new IllegalArgumentException("soul mark owner mask");
+            JsonValue buffs=entity.get("buffs");
+            if(buffs==null||!buffs.isArray())throw new IllegalArgumentException("entity buffs");
+            boolean marked=false;
+            for(JsonValue buff:buffs)if("SoulMark".equals(buff.asString())){
+                if(marked)throw new IllegalArgumentException("duplicate soul mark projection");
+                marked=true;
+            }
+            if(markMask.asLong()!=0&&(!marked||entity.getInt("slot",-1)>=0))
+                throw new IllegalArgumentException("invalid soul mark projection");
             JsonValue fade=entity.get("summonFadeTicks");
             if(fade==null||!fade.isLong())throw new IllegalArgumentException("summon fade projection");
             long ticks=fade.asLong();

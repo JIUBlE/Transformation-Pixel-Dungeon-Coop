@@ -3035,7 +3035,7 @@ public class Hero extends Char {
 		if (enemy != null && DamageTag.of(damageTags).contains(DamageTag.PHYSICAL)) {
 			damage = SoulMark.reducePhysicalDamage(
 					damage,
-					enemy.buff(SoulMark.class) != null,
+					SoulMark.forHero(enemy, this) != null,
 					Char.hasProp(enemy, Property.BOSS),
 					pointsInTalent(Talent.MIND_IMPRISONMENT));
 		}

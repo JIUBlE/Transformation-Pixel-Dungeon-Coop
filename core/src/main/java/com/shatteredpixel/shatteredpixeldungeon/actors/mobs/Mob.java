@@ -798,11 +798,12 @@ public abstract class Mob extends Char {
 	}
 
 	protected boolean soulMarkBlocksRangedAttack(Char target) {
-		return hero != null && SoulMark.blocksRangedAttack(
-				buff(SoulMark.class) != null,
+		Hero defended = CoopParty.active()==null ? hero : target instanceof Hero && CoopParty.active().contains(target) ? (Hero)target : null;
+		return defended != null && SoulMark.blocksRangedAttack(
+				SoulMark.forHero(this, defended) != null,
 				Char.hasProp(this, Property.BOSS),
-				target == hero,
-				hero.pointsInTalent(Talent.MIND_IMPRISONMENT));
+				target == defended,
+				defended.pointsInTalent(Talent.MIND_IMPRISONMENT));
 	}
 
 	protected int phaseClawReachBonus() {
@@ -1175,7 +1176,9 @@ public abstract class Mob extends Char {
 			}
 		}
 
-		if (buff(SoulMark.class) != null) {
+		if (CoopParty.active()!=null) {
+			SoulMark.restoreFromHit(this,enemy,damage);
+		} else if (buff(SoulMark.class) != null) {
 			int restoration = Math.min(damage, HP+shielding());
 			
 			//physical damage that doesn't come from the hero is less effective
@@ -1442,6 +1445,7 @@ public abstract class Mob extends Char {
 		}
 		Talent.onMobDie(this,cause);
 		boolean soulMarked = buff(SoulMark.class) != null;
+		java.util.List<Hero> soulOwners = SoulMark.activeOwners(this);
 		boolean saleself = buff(SalesContract.SaleSelf.class) != null;
 		boolean erodingSoul = ErodingSoul.shouldRaise(this);
 
@@ -1450,7 +1454,18 @@ public abstract class Mob extends Char {
 		if (erodingSoul){
 			ErodingSoul.raiseWraith(this);
 		}
-		if (!(this instanceof Wraith)
+		if (CoopParty.active()!=null && !(this instanceof Wraith) && alignment==Alignment.ENEMY) {
+			// At most one native minion per kill. Both marks may roll; the actual
+			// hitter has priority on a tie, then stable seat order.
+			Hero winner = null;
+			Char hitter = CoopParty.active().combatStats().originFor(this,cause);
+			for (Hero owner : soulOwners) {
+				if (Random.Float() < 0.4f * owner.pointsInTalent(Talent.NECROMANCERS_MINIONS) / 3f) {
+					if (winner==null || hitter==owner) winner=owner;
+				}
+			}
+			if (winner!=null) Wraith.spawnSoulMinionForCoop(pos,winner);
+		} else if (CoopParty.active()==null && !(this instanceof Wraith)
 				&& soulMarked
 				&& hero != null
 				&& Random.Float() < (0.4f* hero.pointsInTalent(Talent.NECROMANCERS_MINIONS)/3f)){
@@ -1652,9 +1667,10 @@ public abstract class Mob extends Char {
 		}
 
 		//soul eater talent
-		if (buff(SoulMark.class) != null &&
-				hero != null &&
-				Random.Int(10) < hero.pointsInTalent(Talent.SOUL_EATER)){
+		if (CoopParty.active()!=null) {
+			for (Hero owner : SoulMark.activeOwners(this))
+				if (Random.Int(10) < owner.pointsInTalent(Talent.SOUL_EATER)) Talent.onFoodEaten(owner,0,null);
+		} else if (buff(SoulMark.class) != null && hero != null && Random.Int(10) < hero.pointsInTalent(Talent.SOUL_EATER)){
 			Talent.onFoodEaten(hero, 0, null);
 		}
 

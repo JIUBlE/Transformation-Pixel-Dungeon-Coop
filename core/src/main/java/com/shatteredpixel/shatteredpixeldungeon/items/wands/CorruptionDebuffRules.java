@@ -58,7 +58,12 @@ public final class CorruptionDebuffRules {
 
 	public static float resistanceMultiplier(Char target) {
 		float multiplier = 1f;
+		boolean soulMarkCounted=false;
 		for (Buff buff : target.buffs()) {
+			if(buff instanceof SoulMark && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null) {
+				if(soulMarkCounted)continue;
+				soulMarkCounted=true;
+			}
 			if (MAJOR_DEBUFFS.containsKey(buff.getClass())) multiplier *= 0.5f;
 			else if (MINOR_DEBUFFS.containsKey(buff.getClass()) || buff.type == Buff.buffType.NEGATIVE)
 				multiplier *= 0.75f;

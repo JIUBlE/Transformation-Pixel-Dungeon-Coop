@@ -60,6 +60,7 @@ public final class CoopWorldJournal {
         public final float rescueStarted, rescueFinish;
         public final int rescueTargetSlot;
         public final List<String> buffs;
+        public final int soulMarkOwners;
         public final CoopCombatStats.Totals runCombat, floorCombat;
         private Entity(Char ch, int slot, CoopFloorDriver.Recovery recovery, float now, CoopParty party) {
             id = ch.id(); cell = ch.pos; hp = ch.HP; maxHp = ch.HT; this.slot = slot;
@@ -97,7 +98,13 @@ public final class CoopWorldJournal {
             // Derive from actual actor debt so a native time modification is reflected.
             recoveryEnd = recovery == null ? -1 : nextTime;
             ArrayList<String> names = new ArrayList<>();
-            for (Buff buff : ch.buffs()) names.add(buff.getClass().getSimpleName());
+            int markMask=0;
+            for(int owner=0;owner<2;owner++)if(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SoulMark.forHero(ch,party.heroes()[owner])!=null)markMask|=1<<owner;
+            soulMarkOwners=markMask;
+            for (Buff buff : ch.buffs()) {
+                String name=buff.getClass().getSimpleName();
+                if(!"SoulMark".equals(name)||!names.contains(name))names.add(name);
+            }
             Collections.sort(names);
             buffs = Collections.unmodifiableList(names);
         }

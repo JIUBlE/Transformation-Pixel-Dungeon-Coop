@@ -170,10 +170,81 @@ public final class CoopUnknownScrollNetworkSmoke {
         }finally{server.close();authority.join(10000);}
         check(!authority.isAlive()&&failure.get()==null,"authority stopped");
     }
+    static JsonValue markedRat(Remote remote){
+        if(remote.f()!=null)for(JsonValue e:remote.f().get("entities"))if("Rat".equals(e.getString("type")))return e;
+        return null;
+    }
+    static int markMask(Remote remote){
+        JsonValue rat=markedRat(remote);return rat==null?-1:rat.getInt("soulMarkOwners");
+    }
+    static void zapMark(Remote owner,Remote mate,int expected)throws Exception{
+        readerDue(owner,mate);
+        int handle=-1;
+        for(JsonValue i:owner.f().get("inventory"))if("WandOfMagicMissile".equals(i.getString("knownType",""))&&i.getBoolean("zapAllowed")){handle=i.getInt("handle");break;}
+        check(handle>0&&markedRat(owner)!=null,"private native staff/wand and visible rat");
+        int id=player(owner.f(),owner.client.slot()).getInt("id"),cell=markedRat(owner).getInt("cell");
+        long before=owner.f().getLong("revision"),seq=owner.client.submit(Kind.ZAP_WAND,handle,cell);
+        await(()->owner.ack(seq,true)&&owner.event(id,"ZAP_WAND",before)!=null&&mate.event(id,"ZAP_WAND",before)!=null
+                &&markMask(owner)==expected&&markMask(mate)==expected,owner,mate);
+    }
+    private static void soulMark(int seat)throws Exception{
+        String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};
+        CoopNativeServer server=new CoopNativeServer(0,tokens[0],tokens[1]);
+        AtomicReference<Throwable> failure=new AtomicReference<>();
+        Thread authority=new Thread(()->{
+            try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-warlock-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                    for(Mob mob:r.floor.mobs.toArray(new Mob[0]))if(mob.alignment==Char.Alignment.ENEMY)mob.destroyWithoutRewards();
+                    Hero[] h=r.party.heroes();
+                    com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile[] w=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile[2];
+                    for(int i=0;i<2;i++){
+                        h[i].subClass=HeroSubClass.WARLOCK;Talent.initSubclassTalents(h[i]);
+                        w[i]=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile();
+                        w[i].level(35+i);w[i].identify(false);check(w[i].collect(h[i].belongings.backpack),"actual caster item");
+                    }
+                    r.party.refreshVision();int cell=-1;
+                    for(int c=0;c<r.floor.length();c++){
+                        if(!r.floor.insideMap(c)||!r.floor.passable[c]||r.floor.pit[c]||com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(c)!=null
+                                ||r.floor.traps.get(c)!=null||r.floor.plants.get(c)!=null||r.floor.getTransition(c)!=null
+                                ||!h[0].fieldOfView[c]||!h[1].fieldOfView[c])continue;
+                        boolean ok=true;
+                        for(int i=0;i<2;i++){
+                            com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica path=new com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica(h[i].pos,c,w[i].collisionProperties(c));
+                            int at=path.path.indexOf(c),other=path.path.indexOf(h[1-i].pos);
+                            if(at<0||at>path.dist||other>=0&&other<at||r.floor.distance(h[i].pos,c)<2)ok=false;
+                        }
+                        if(ok){cell=c;break;}
+                    }
+                    check(cell>=0,"visible original native rat fixture");
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat();
+                    rat.pos=cell;rat.state=rat.PASSIVE;rat.HP=rat.HT=5000;r.floor.mobs.add(rat);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.Actor.addDelayed(rat,100);
+                    r.party.refreshVision();server.serve(r);
+                }
+            }catch(Throwable ex){ex.printStackTrace();failure.set(ex);server.close();}
+        },"native-warlock-authority");
+        authority.start();
+        try(Remote owner=new Remote(server.port(),seat,tokens[seat]);Remote mate=new Remote(server.port(),1-seat,tokens[1-seat])){
+            readerDue(owner,mate);check(markMask(owner)==0&&markMask(mate)==0,"no marker before genuine cast");
+            zapMark(owner,mate,1<<seat);
+            int targetId=markedRat(owner).getInt("id");
+            owner.close();await(()->mate.f().getBoolean("paused"),mate);
+            try(Remote resumed=new Remote(server.port(),seat,tokens[seat])){
+                readerDue(resumed,mate);
+                check(markedRat(resumed).getInt("id")==targetId&&markMask(resumed)==(1<<seat)&&markMask(mate)==(1<<seat),"reconnect retains exact marked native actor");
+                zapMark(mate,resumed,3);
+                check(markedRat(mate).getInt("id")==targetId&&markedRat(resumed).getInt("id")==targetId,"two actual TCP casts, one native target and two independent marks");
+            }
+            System.out.println("PASS actual TCP Warlock mark, dual ownership and authenticated reconnect seat="+seat);
+        }finally{server.close();authority.join(10000);}
+        check(!authority.isAlive()&&failure.get()==null,"authority stopped");
+    }
     public static void main(String[] args)throws Exception{
         int seat=Integer.parseInt(args[0]);
         if(args.length>1&&args[1].equals("divination")){divination(seat);return;}
         if(args.length>1&&args[1].equals("prismatic")){prismatic(seat);return;}
+        if(args.length>1&&args[1].equals("soulmark")){soulMark(seat);return;}
         String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};
         CoopNativeServer server=new CoopNativeServer(0,tokens[0],tokens[1]);
         AtomicReference<Throwable> failure=new AtomicReference<>();

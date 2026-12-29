@@ -31,6 +31,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corruption;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -48,7 +50,28 @@ import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
 
-public class Wraith extends Mob {
+public class Wraith extends Mob implements CoopParty.OwnedSummon {
+
+	private int soulMinionOwner;
+	@Override public Char summonOwner() {
+		CoopParty party=CoopParty.active();
+		if(party==null||soulMinionOwner==0)return null;
+		for(Hero owner:party.heroes())if(owner.id()==soulMinionOwner)return owner;
+		return null;
+	}
+
+	/** One native decaying corrupted wraith, no GUI callback or duplicated loot. */
+	public static Wraith spawnSoulMinionForCoop(int pos,Hero owner){
+		CoopParty party=CoopParty.active();
+		if(party==null||!party.contains(owner)||party.incapacitated(owner))return null;
+		Wraith w=spawnAt(pos,Wraith.class,Alignment.ALLY);
+		if(w!=null){
+			w.soulMinionOwner=owner.id();
+			Buff.affect(w,Corruption.class);
+			party.refreshVision();
+		}
+		return w;
+	}
 
 	private static final float SPAWN_DELAY	= 2f;
 	
@@ -74,12 +97,14 @@ public class Wraith extends Mob {
 	public void storeInBundle( Bundle bundle ) {
 		super.storeInBundle( bundle );
 		bundle.put( LEVEL, level );
+		if(soulMinionOwner!=0)bundle.put("coop_soul_minion_owner",soulMinionOwner);
 	}
 	
 	@Override
 	public void restoreFromBundle( Bundle bundle ) {
 		super.restoreFromBundle( bundle );
 		level = bundle.getInt( LEVEL );
+		soulMinionOwner=bundle.contains("coop_soul_minion_owner")?bundle.getInt("coop_soul_minion_owner"):0;
 		adjustStats( level );
 	}
 	
