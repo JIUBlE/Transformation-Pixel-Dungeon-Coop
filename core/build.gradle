@@ -2908,3 +2908,25 @@ tasks.register('runCoopCrownSmoke') {
         }
     }
 }
+
+/** Isolated two-seat native repair diagnostic; never changes DM400 admission. */
+tasks.register('runCoopDamageGearSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            ['actors.CoopDamageGearSmoke','services.coop.CoopDamageGearNetworkSmoke'].each { smoke ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                    workingDir = rootProject.projectDir
+                    args slot
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        }
+    }
+}
+
+// Include the isolated native repair diagnostic when the full rogue-tool suite runs.
+tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopDamageGearSmoke') }

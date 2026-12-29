@@ -230,6 +230,10 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("royalRuneAllowed",false)){labels.add("为王储之戒注入符文");actions.add(()->royalRuneTargets(id));}
         if(item.getBoolean("packageChoiceAllowed",false)){labels.add("打开专属礼包");actions.add(()->packageChoices(id));}
         if(item.getBoolean("sealAffixAllowed",false)){labels.add("缀附纹章");actions.add(()->sealTargets(id));}
+        if(item.getBoolean("damageGearFixAllowed",false)){
+            labels.add(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear.class,"ac_fix"));
+            actions.add(()->submit(Kind.FIX_DAMAGE_GEAR,id,0));
+        }
         if(item.getBoolean("torchAllowed",false)){
             labels.add("点燃火把");actions.add(()->submit(Kind.LIGHT_TORCH,id,0));
         }

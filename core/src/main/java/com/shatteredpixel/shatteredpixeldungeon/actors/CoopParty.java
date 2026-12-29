@@ -1532,6 +1532,10 @@ public final class CoopParty implements AutoCloseable {
     public boolean stoneEnchantTarget(Hero h,Item item){
         return contains(h)&&!incapacitated(h)&&!won()&&Dungeon.branch==0&&CoopEquipment.stoneEnchantTarget(this,h,item);
     }
+    public boolean damageGearFixAllowed(Hero h,Item item){
+        return canTrade(h)&&!hasPendingRead(h)
+                &&com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear.canFixForCoop(h,item);
+    }
     public boolean torchAllowed(Hero h,Item item){
         return canTrade(h)&&!hasPendingRead(h)&&Torch.canLightForCoop(h,item);
     }
@@ -1578,6 +1582,7 @@ public final class CoopParty implements AutoCloseable {
         }
         if(kind.alchemyAction())return CoopAlchemy.canUse(this,h,kind,cell,quantity);
         if(kind==Kind.RAVENS_INSPECT)return quantity==0&&ravenInspectCost(h,quickSlotItem(h,cell))>0;
+        if(kind==Kind.FIX_DAMAGE_GEAR)return quantity==0&&damageGearFixAllowed(h,quickSlotItem(h,cell));
         if(kind==Kind.LIGHT_TORCH)return quantity==0&&torchAllowed(h,quickSlotItem(h,cell));
         if(kind==Kind.LOAD_TATTEKI){
             Item gun=quickSlotItem(h,cell);
@@ -1764,6 +1769,13 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.NINJA_DISMISS)return ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RotLasher)Actor.findCharById(cell)).dismissForCoop(h);
 
         if(kind.alchemyAction())return CoopAlchemy.execute(this,h,kind,cell,quantity);
+        if(kind==Kind.FIX_DAMAGE_GEAR){
+            Item item=quickSlotItem(h,cell);
+            if(!(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear)
+                    ||!((com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear)item).fixForCoop(h))return false;
+            itemAccess.invalidate(item);
+            return true;
+        }
         if(kind==Kind.LIGHT_TORCH){
             Item item=quickSlotItem(h,cell);
             if(item==null||!((Torch)item).lightForCoop(h))return false;

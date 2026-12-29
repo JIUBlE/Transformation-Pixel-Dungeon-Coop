@@ -1,6 +1,11 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
@@ -45,6 +50,35 @@ public class DamageGear  extends MissileWeapon{
         return  2 + lvl;
     }
     public static final String AC_FIX = "fix";
+
+    /** Only a physical repair component, actually owned by this active DM400.
+     * The gear's level, curse and enchantment are not permission oracles. */
+    public static boolean canFixForCoop(Hero owner, Item item){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&!party.incapacitated(owner)
+                &&owner.isAlive()&&owner.heroClass==HeroClass.DM400&&Dungeon.branch==0
+                &&owner.paralysed<=0&&!WarCommander.protects(owner)&&!owner.belongings.lostInventory()
+                &&item!=null&&item.getClass()==DamageGear.class&&item.quantity()>0
+                &&!((DamageGear)item).spawnedForEffect&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()
+                &&party.ownerOf(item)==owner&&owner.belongings.backpack.contains(item);
+    }
+
+    /** Native AC_FIX, performed synchronously by the authenticated actor.
+     * Compute the original durability-based healing before physical detach:
+     * durabilityPerUse resolves the actual owner's modifiers. */
+    public boolean fixForCoop(Hero owner){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||!Actor.isCurrentActor(owner)||owner.sprite!=null
+                ||!party.damageGearFixAllowed(owner,this))return false;
+        int heal=Math.min((int)Math.ceil(durability/durabilityPerUse()),owner.HT/2);
+        if(detach(owner.belongings.backpack)==null)return false;
+        owner.heal(heal);
+        durability=MAX_DURABILITY;
+        owner.spendAndNext(1f);
+        updateQuickslot();
+        return true;
+    }
+
     @Override
     public ArrayList<String> actions(Hero hero ) {
         ArrayList<String> actions = super.actions( hero );

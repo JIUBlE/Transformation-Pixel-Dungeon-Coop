@@ -979,6 +979,7 @@ public final class CoopNativeScene extends PixelScene {
             case "DRONE_UPGRADE":return "强化指令工具";
             case "RAVENS_INSPECT":return "渡鸦之眼";
             case "ALCHEMY_REASON":return "理智炼金";
+            case "FIX_DAMAGE_GEAR":return Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear.class,"ac_fix");
             case "LIGHT_TORCH":return "点燃火把";
             case "READ_SCROLL":case "READ_TARGET_SCROLL":case "RESOLVE_PENDING_SCROLL":case "CANCEL_PENDING_SCROLL":return "读卷";
             case "STEAL_OFFER":return "偷窃商品";

@@ -406,8 +406,11 @@ public final class CoopNativeClient implements AutoCloseable {
         com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] nativeTalents=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.values();
         java.util.HashSet<Integer> talentIds=new java.util.HashSet<>();
         int runeExpertRank=0;
-        boolean ownPrincess=false;
-        for(JsonValue e:p.get("entities"))if(e.getInt("slot",-1)==slot)ownPrincess="PRINCESS".equals(e.getString("type",""));
+        boolean ownPrincess=false,ownDM400=false;
+        for(JsonValue e:p.get("entities"))if(e.getInt("slot",-1)==slot){
+            ownPrincess="PRINCESS".equals(e.getString("type",""));
+            ownDM400="DM400".equals(e.getString("type",""));
+        }
         boolean lightBox=false,quickTool=false,lightCloak=false;
         for(JsonValue row:talents){
             for(String key:new String[]{"id","tier","rank","max","metamorphTypeMask"})
@@ -565,6 +568,12 @@ public final class CoopNativeClient implements AutoCloseable {
             if(kitEnergy.asLong()>=0&&kc0.asLong()==kitEnergy.asLong()&&kw.asLong()==100&&item.getBoolean("equipped")
                     &&!item.getBoolean("cursed"))matchingToolkit=true;
             String throwType=item.getString("knownType","");
+            JsonValue fixGear=item.get("damageGearFixAllowed");
+            if(fixGear==null||!fixGear.isBoolean()||fixGear.asBoolean()&&(!ownDM400
+                    ||item.getBoolean("equipped")||item.getInt("quantity")<=0
+                    ||item.getInt("image")!=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.GEAR
+                    ||throwType!=null&&!throwType.isEmpty()&&!"DamageGear".equals(throwType)))
+                throw new IllegalArgumentException("private native repair permission");
             JsonValue torch=item.get("torchAllowed");
             if(torch==null||!torch.isBoolean()||torch.asBoolean()&&!"Torch".equals(throwType))
                 throw new IllegalArgumentException("native torch permission");
