@@ -234,6 +234,7 @@ public final class CoopParty implements AutoCloseable {
     }
     public static boolean portedArmorAbility(ArmorAbility ability){
         return ability instanceof Endure||ability instanceof Shockwave||ability instanceof HeroicLeap||ability instanceof ElementalBlast
+                ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify||ability instanceof HolyPrayer||ability instanceof ReasonDose||ability instanceof ConcentratedPotion
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword
@@ -261,7 +262,9 @@ public final class CoopParty implements AutoCloseable {
                      &&h.belongings.armor.isPermanentlyBound()&&ownerOf(h.belongings.armor)==h
                     :CoopEquipment.armor(h.belongings.armor)))return false;
         ArmorAbility[] choices=h.heroClass.armorAbilities();
-        return index>0&&index<=choices.length&&portedArmorAbility(choices[index-1]);
+        return index>0&&index<=choices.length&&portedArmorAbility(choices[index-1])
+                // Keep Nature's Power choice closed pending the actual isolated diagnostic.
+                &&!(choices[index-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower);
     }
     public boolean canTransferClassArmor(Hero h,Item source){
         return crownUnlocked&&canTrade(h)&&!hasPendingRead(h)&&Dungeon.branch==0&&h.paralysed<=0
@@ -277,6 +280,8 @@ public final class CoopParty implements AutoCloseable {
         return armor.charge>=h.armorAbility.chargeUse(h)
                 &&(!(h.armorAbility instanceof ElementalBlast)||ElementalBlast.hasCoopStaff(h))
                 &&(!(h.armorAbility instanceof HeroicLeap)||!h.rooted)
+                &&(!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower)
+                    ||h.pointsInTalent(Talent.NATURES_WRATH)==0)
                 &&(!(h.armorAbility instanceof ReasonDose)||h.buff(Reason.class)!=null)
                 &&(!(h.armorAbility instanceof ConcentratedPotion)||ConcentratedPotion.hasCoopGun(h))
                  &&(!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy)
@@ -1472,6 +1477,7 @@ public final class CoopParty implements AutoCloseable {
             case ENDLESS_RAGE: case ENRAGED_CATALYST:
             case EVASIVE_ARMOR: case PROJECTILE_MOMENTUM: case SPEEDY_STEALTH:
             case FREERUNNER_AFTERIMAGE: case MOMENTUM_RESERVE: case WARMUP_PREPARATION:
+            case GROWING_POWER: case WILD_MOMENTUM:
             case SUSTAINED_RETRIBUTION: case SHRUG_IT_OFF: case EVEN_THE_ODDS: case HEROIC_ENERGY:
             case BLAST_RADIUS: case ELEMENTAL_POWER: case REACTIVE_BARRIER:
             case EXPANDING_WAVE: case SHOCK_FORCE: case BODY_SLAM: case IMPACT_WAVE: case DOUBLE_JUMP:
@@ -1486,6 +1492,8 @@ public final class CoopParty implements AutoCloseable {
                 ||h.paralysed>0||id<=0||id>NATIVE_TALENTS.length)return false;
         Talent talent=NATIVE_TALENTS[id-1];
         if(!portedTalent(talent)||freemanPotential(talent)&&h.heroClass!=HeroClass.FREEMAN
+                ||(talent==Talent.GROWING_POWER||talent==Talent.WILD_MOMENTUM)
+                    &&!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower)
                 ||(talent==Talent.ELEMENT_CURSE||talent==Talent.AFFLICTED_ILLNESS||talent==Talent.SPREAD_PAIN)
                     &&!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.TabooMagic)
                 ||(talent==Talent.KING_GAZE||talent==Talent.KING_POWER||talent==Talent.KING_MIGHT)
@@ -1849,6 +1857,7 @@ public final class CoopParty implements AutoCloseable {
         }
         if(kind==Kind.ACTIVATE_ARMOR_ABILITY){
             ClassArmor armor=(ClassArmor)h.belongings.armor;
+            if(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower)return ((com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower)h.armorAbility).useForCoop(armor,h);
             if(h.armorAbility instanceof Endure)return ((Endure)h.armorAbility).useForCoop(armor,h);
             if(h.armorAbility instanceof ElementalBlast)return ((ElementalBlast)h.armorAbility).useForCoop(armor,h);
             if(h.armorAbility instanceof HolyPrayer)return ((HolyPrayer)h.armorAbility).useForCoop(armor,h);

@@ -2930,3 +2930,32 @@ tasks.register('runCoopDamageGearSmoke') {
 
 // Include the isolated native repair diagnostic when the full rogue-tool suite runs.
 tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopDamageGearSmoke') }
+
+/** Isolated real Nature's Power diagnostic. Unreviewed crown choice stays closed. */
+tasks.register('runCoopNaturesPowerSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room = java.nio.file.Files.createTempDirectory('tpd-nature-room-').toFile()
+            try {
+                ['base','write','read'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke$NaturesPowerSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat, phase, room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHuntressNetworkSmoke$NaturesPowerNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            } finally { delete room }
+        }
+    }
+}

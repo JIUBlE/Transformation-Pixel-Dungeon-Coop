@@ -130,10 +130,21 @@ public class SpiritBow extends Weapon {
 		plant.activate(defender.isAlive() ? defender : null);
 	}
 
+    private transient boolean coopNatureProc;
+
 	@Override
 	public int proc(Char attacker, Char defender, int damage) {
 
 		if (attacker.buff(NaturesPower.naturesPowerTracker.class) != null && !sniperSpecial){
+
+            // The solo VFX actor is intentionally not a network or save actor.
+            // Remember the actual native attack-proc hook and run the effect
+            // after synchronous damage/weapon effects in the authority shot.
+            if(CoopParty.active()!=null){
+                if(attacker instanceof Hero&&Actor.isCurrentActor(attacker)&&effectOwner()==attacker)
+                    coopNatureProc=true;
+                return super.proc(attacker,defender,damage);
+            }
 
 			Actor.add(new Actor() {
 				{
@@ -329,7 +340,11 @@ public class SpiritBow extends Weapon {
         CoopParty party=CoopParty.active();
         return party!=null && owner!=null && party.contains(owner) && party.ownerOf(this)==owner
                 && owner.belongings.contains(this) && !owner.belongings.lostInventory()
-                && quantity()==1 && !sniperSpecial && owner.buff(NaturesPower.naturesPowerTracker.class)==null
+                && quantity()==1 && !sniperSpecial
+                &&(owner.buff(NaturesPower.naturesPowerTracker.class)==null
+                    ||owner.heroClass==com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.HUNTRESS
+                    &&owner.armorAbility instanceof NaturesPower
+                    &&owner.pointsInTalent(Talent.NATURES_WRATH)==0)
                 // Repeat volleys, phantom follow-ups and their special UI require separate authority adapters.
                 && owner.pointsInTalent(Talent.QIANFA_THROWING)==0 && owner.pointsInTalent(Talent.PHANTOM_SHOOTER)==0
                 && owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes.class)==null
@@ -370,8 +385,14 @@ public class SpiritBow extends Weapon {
             Talent.onRangedAttackLanded(owner,cell,arrow);
         }else{
             Crystal.AttackWear wear=Crystal.prepareAttack(this,owner);
-            boolean hit=owner.shoot(enemy,arrow);
+            boolean hit,natureProc;
+            coopNatureProc=false;
+            try{
+                hit=owner.shoot(enemy,arrow);
+                natureProc=coopNatureProc;
+            }finally{coopNatureProc=false;}
             if(hit&&wear!=null)wear.consume(owner);
+            if(natureProc)resolveNatureForCoop(owner,enemy);
             if(owner.buff(Talent.LethalMomentumTracker.class)!=null){
                 owner.buff(Talent.LethalMomentumTracker.class).detach();
                 delay=0;
@@ -381,6 +402,22 @@ public class SpiritBow extends Weapon {
         CoopParty.active().recordWandTrace(owner,edges,0xFFC7EFA6);
         owner.next();
         return true;
+    }
+
+    /** The reviewed base/clock and WILD_MOMENTUM path. Nature's Wrath
+     * is still excluded at the aim boundary; keep the native rank-zero RNG draw. */
+    private void resolveNatureForCoop(Hero owner,Char defender){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||defender==null)return;
+        if(owner.pointsInTalent(Talent.NATURES_WRATH)!=0)
+            throw new IllegalStateException("Unreviewed Nature's Wrath reached a committed shot");
+        Random.Int(12);
+        // A downed teammate is not a slain enemy and must not be a source
+        // of renewable WILD_MOMENTUM extensions.
+        if(defender instanceof Mob&&!defender.isAlive()&&defender.alignment!=Char.Alignment.ALLY){
+            NaturesPower.naturesPowerTracker tracker=owner.buff(NaturesPower.naturesPowerTracker.class);
+            if(tracker!=null)tracker.extend(owner.pointsInTalent(Talent.WILD_MOMENTUM));
+        }
     }
 
 	public SpiritArrow knockArrow(){

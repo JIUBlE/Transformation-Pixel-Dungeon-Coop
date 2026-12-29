@@ -369,4 +369,165 @@ public final class CoopHuntressSmoke {
         }
     }
 
+    /** Controlled, already-equipped native Nature's Power diagnostic. The
+     * real Huntress start and crown pickup are used; choice gate stays closed
+     * while Nature's Wrath's environment branches remain unaudited. */
+    public static final class NaturesPowerSmoke {
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower.naturesPowerTracker> TRACKER=
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower.naturesPowerTracker.class;
+        private static com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor armor(Hero h){
+            return (com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor)h.belongings.armor;
+        }
+        private static float time(Actor a){return Actor.absoluteTime()+a.cooldown();}
+        private static void near(float a,float b,String label){check(Math.abs(a-b)<.001f,label+" got="+a+" expected="+b);}
+        private static void decision(CoopGeneratedRun r,Hero h){
+            for(int n=0;n<2000;n++){
+                Actor next=r.driver.due();
+                if(next==h&&r.driver.recovery(r.party.slotOf(h))==null)return;
+                CoopWandAreaSmoke.next(r);
+            }
+            throw new AssertionError("native decision boundary");
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,boolean ranked){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            check(h.heroClass==HeroClass.HUNTRESS&&p.heroClass==HeroClass.HUNTRESS,"two actual original Huntress starts");
+            CoopTransitionSmoke.clearThreats(r);
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,p,c-w);
+            h.upLevel(29);p.upLevel(5);
+            int depth=Dungeon.depth;Dungeon.depth=20;
+            check(r.party.ledger().registerBoss(20,0,54321),"controlled native crown receipt");
+            r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown(),h.pos);
+            int id=-1;
+            for(CoopWorldJournal.HeapView item:r.driver.journal().snapshot(seat).visibleHeaps)
+                if(item.cell==h.pos)id=item.itemHandle;
+            act(r,h,Kind.PICKUP_ITEM,id,0,true);
+            Dungeon.depth=depth;
+            check(r.party.crownUnlocked()&&!r.party.canChooseArmorAbility(h,2),"original crown consumed, production selection remains closed");
+            // Isolated equipment fixture, not a production choice loophole.
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor old=h.belongings.armor;
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor equipped=
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor.upgrade(h,old);
+            old.suspendForVault(h);h.belongings.armor=equipped;equipped.activate(h);
+            equipped.charge=100f;
+            h.armorAbility=new com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower();
+            Talent.initArmorTalents(h);
+            if(ranked){
+                for(Talent t:new Talent[]{Talent.GROWING_POWER,Talent.WILD_MOMENTUM})
+                    for(int rank=0;rank<2;rank++)act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,rank,true);
+                act(r,h,Kind.UPGRADE_TALENT,Talent.HEROIC_ENERGY.ordinal()+1,0,true);
+            }
+            act(r,h,Kind.UPGRADE_TALENT,Talent.NATURES_WRATH.ordinal()+1,0,false);
+            Rat m=CoopWandAreaSmoke.rat(r,c+1,500,500);m.defenseSkill=0;
+            r.party.refreshVision();
+            return c+1;
+        }
+        private static void activate(CoopGeneratedRun r,Hero h,Hero p,boolean ranked){
+            SpiritBow bow=h.belongings.getItem(SpiritBow.class),pb=p.belongings.getItem(SpiritBow.class);
+            decision(r,h);
+            Buff.affect(h,Invisibility.class,20f);Buff.affect(p,Invisibility.class,20f);
+            float speed=h.speed(),delay=bow.delayFactor(h),peerSpeed=p.speed(),peerDelay=pb.delayFactor(p);
+            float now=time(h),other=time(p),charge=armor(h).charge,cost=h.armorAbility.chargeUse(h);long commits=h.actionSpendCount();
+            near(cost,ranked?35f*.88f:35f,"native heroic energy charge");
+            act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            check(h.actionSpendCount()==commits+1&&h.buff(TRACKER)!=null&&p.buff(TRACKER)==null
+                    &&h.buff(Invisibility.class)==null&&p.buff(Invisibility.class)!=null,"actual own activation and invisibility only");
+            near(time(h)-now,1f,"native one-turn activation");near(time(p),other,"peer clock");
+            near(armor(h).charge,charge-cost,"exact charge");
+            near(h.speed(),speed*(ranked?2.5f:2f),"native movement multiplier");
+            near(bow.delayFactor(h),delay/(1f+(ranked?10f:8f)/24f),"native growing-power bow delay");
+            near(p.speed(),peerSpeed,"partner speed unchanged");near(pb.delayFactor(p),peerDelay,"partner bow unchanged");
+            check(h.buff(TRACKER).extensionsLeft==2&&bow.coopAimAllowed(h)&&pb.coopAimAllowed(p),"two native extension opportunities; both real bows remain usable");
+            for(int slot=0;slot<2;slot++){
+                CoopWorldJournal.Frame f=r.driver.journal().snapshot(slot);
+                check(f.event.kind==Kind.ACTIVATE_ARMOR_ABILITY,"actual ability receipt");
+                com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(
+                        new com.badlogic.gdx.utils.JsonReader().parse(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(f,true,-1)),slot);
+            }
+        }
+        private static void live(CoopGeneratedRun r,int seat,boolean ranked,java.nio.file.Path out)throws Exception{
+            int c=fixture(r,seat,ranked);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            SpiritBow bow=h.belongings.getItem(SpiritBow.class);
+            act(r,p,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,false);
+            activate(r,h,p,ranked);
+            decision(r,h);
+            float before=time(h),other=time(p),arrowDelay=bow.knockArrow().castDelay(h,c);
+            shoot(r,h,bow,c,true);
+            near(time(h)-before,arrowDelay,"real empowered fractional bow action");near(time(p),other,"peer fractional time unchanged");
+            check(h.buff(TRACKER).extensionsLeft==2,"nonlethal native arrow cannot extend");
+            // A visible passive rat keeps the authority in combat while the
+            // controlled actor test exercises a genuine movement action.
+            decision(r,h);
+            int cell=h.pos+r.floor.width();
+            check(r.floor.passable[cell]&&Actor.findChar(cell)==null,"controlled walk tile");
+            float movement=1f/h.speed();before=time(h);other=time(p);
+            act(r,h,Kind.CELL,cell,0,true);
+            check(h.pos==cell,"actual empowered move");
+            near(time(h)-before,movement,"native faster movement");near(time(p),other,"peer uncharged by movement");
+            // Move only the test actors back to a known open aim line.
+            CoopFirstShopSmoke.moveFixture(r,h,c-3);
+            Char existing=Actor.findChar(c);
+            if(existing instanceof Rat)((Rat)existing).destroyWithoutRewards();
+            r.party.refreshVision();
+            if(ranked){
+                for(int i=0;i<3;i++){
+                    Rat target=CoopWandAreaSmoke.rat(r,c,1,1);target.defenseSkill=0;
+                    for(int retry=0;retry<5&&target.isAlive();retry++){
+                        decision(r,h);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower.naturesPowerTracker tracker=h.buff(TRACKER);
+                        check(tracker!=null,"active native buff throughout kill");
+                        float expires=time(tracker);int left=tracker.extensionsLeft;
+                        shoot(r,h,bow,c,true);
+                        if(target.isAlive()){
+                            check(tracker.extensionsLeft==left,"miss cannot extend");
+                        }else{
+                            near(time(tracker)-expires,i<2?2f:0f,"native extension after real lethal shot");
+                            check(tracker.extensionsLeft==Math.max(0,1-i),"two extensions, then exhausted");
+                        }
+                    }
+                    check(!target.isAlive(),"actual native lethal arrow");
+                }
+                check(p.buff(TRACKER)==null&&h.buff(TRACKER).extensionsLeft==0,"no partner extension or renewable cap");
+            }
+            if(out!=null){
+                decision(r,h);
+                Bundle state=r.checkpoint(),proof=new Bundle();
+                check(h.buff(TRACKER)!=null,"active tracker pre checkpoint");
+                proof.put("id",h.buff(TRACKER).id());proof.put("cooldown",h.buff(TRACKER).cooldown());
+                proof.put("left",h.buff(TRACKER).extensionsLeft);proof.put("charge",armor(h).charge);
+                state.put("natureProof",proof);
+                try(CoopRoomStore store=new CoopRoomStore(out)){store.write(state);}
+            }
+            check(Dungeon.hero==r.party.heroes()[0],"primary never impersonated");
+            System.out.println("PASS Nature's Power actual owner activation, charge, fractional clock and native capped extension seat="+seat+" ranked="+ranked);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-nature-actor-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    Bundle root=store.read(),proof=root.getBundle("natureProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                        check(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower
+                                &&h.buff(TRACKER)!=null&&p.buff(TRACKER)==null&&h.buff(TRACKER).id()==proof.getInt("id")
+                                &&h.buff(TRACKER).extensionsLeft==proof.getInt("left")&&h.buff(TRACKER).extensionsLeft==0,
+                                "fresh JVM actual personal exhausted extension tracker");
+                        near(h.buff(TRACKER).cooldown(),proof.getFloat("cooldown"),"native buff deadline");
+                        near(armor(h).charge,proof.getFloat("charge"),"private charge");
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        decision(r,h);
+                        float remaining=h.buff(TRACKER).cooldown();
+                        act(r,h,Kind.WAIT,-1,0,true);
+                        check(h.buff(TRACKER)!=null&&h.buff(TRACKER).extensionsLeft==0&&remaining>0,"actual resumed exhausted tracker");
+                        System.out.println("PASS fresh JVM Nature's Power private effective timer and extension cap seat="+seat);
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
+                live(r,seat,!mode.equals("base"),mode.equals("write")?Paths.get(args[2]):null);
+            }
+        }
+    }
+
 }
