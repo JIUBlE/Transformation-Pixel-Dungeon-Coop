@@ -486,12 +486,19 @@ public final class CoopDuelistNetworkSmoke {
                     check(peerSwap!=null&&peerSwap.primary>0&&peerSwap.secondary==0&&peerSwap.canSubmit(peer.f(),1-seat),"awake peer original one-slot swap available");
                     float stasisTime=remaining(owner),peerClock=peer.f().getFloat("decisionTime"),ownerClock=player(peer.f(),seat).getFloat("nextTime");
                     int stasisSand=glass(owner).getInt("hourglassCharge");
-                    commit(a,b,peer,Kind.CHAMPION_SWAP,peerSwap.primary,0);
+                    JsonValue peerCommit=commit(a,b,peer,Kind.CHAMPION_SWAP,peerSwap.primary,0);
+                    JsonValue frozenCommit=FeintNetworkSmoke.actionFrame(owner,peerCommit.get("event").getLong("actionId"));
                     com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene.ChampionSwapPlan peerBack=plan(peer);
                     check(peerBack!=null&&peerBack.primary==0&&peerBack.secondary>0&&peerBack.canSubmit(peer.f(),1-seat)
                             &&remaining(owner)==stasisTime&&glass(owner).getInt("hourglassCharge")==stasisSand
                             &&peer.f().getFloat("decisionTime")==peerClock&&player(peer.f(),seat).getFloat("nextTime")==ownerClock,
-                            "awake peer swap into empty primary while mate stasised changes no clocks or sand");
+                            "awake peer swap into empty primary while mate stasised changes no clocks or sand:"
+                            +" projected="+(peerBack!=null)+" emptyPrimary="+(peerBack!=null&&peerBack.primary==0)
+                            +" secondary="+(peerBack!=null&&peerBack.secondary>0)+" canSubmit="+(peerBack!=null&&peerBack.canSubmit(peer.f(),1-seat))
+                            +" duration="+stasisTime+"/"+remaining(owner)+" sand="+stasisSand+"/"+glass(owner).getInt("hourglassCharge")
+                            +" awakeClock="+peerClock+"/"+peer.f().getFloat("decisionTime")+" frozenClock="+ownerClock+"/"+player(peer.f(),seat).getFloat("nextTime")
+                            +" revision="+peerCommit.getLong("revision")+"/"+peer.f().getLong("revision")
+                            +" committedAwakeClock="+peerCommit.getFloat("decisionTime")+" committedFrozenClock="+player(frozenCommit,seat).getFloat("nextTime"));
                     commit(a,b,peer,Kind.CHAMPION_SWAP,0,peerBack.secondary);
                     check(plan(peer)!=null&&plan(peer).primary>0&&plan(peer).secondary==0&&buff(owner,seat,"timeStasis"),
                             "one-slot exact reverse and frozen mate unchanged");
