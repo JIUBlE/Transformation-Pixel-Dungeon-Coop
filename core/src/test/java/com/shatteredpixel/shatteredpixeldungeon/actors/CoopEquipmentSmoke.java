@@ -3198,4 +3198,426 @@ public final class CoopEquipmentSmoke {
         }
     }
 
+
+    /** The specialist production gate remains closed. "actual" is an external
+     * diagnostic admission of the untouched native class, not a shipped gate. */
+    public static final class SlimeBaseSpringSmoke {
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health> HEALTH=
+                com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health.class;
+        private static int amount(Char h){
+            return h.buff(HEALTH)==null?0:Integer.parseInt(h.buff(HEALTH).iconTextDisplay());
+        }
+        private static void rank(CoopGeneratedRun r,Hero h,Talent t,int points){
+            PrincessStarterSmoke.rank(r,h,t,points);
+        }
+        public static void fixture(CoopGeneratedRun r,int seat,boolean spring){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            if(owner.heroClass!=HeroClass.SLIMEGIRL){
+                owner.heroClass=HeroClass.SLIMEGIRL;
+                owner.talents.clear();Talent.initClassTalents(owner);
+                owner.belongings.armor=new SlimeArmor();owner.belongings.armor.identify(false);
+                owner.STR=9;owner.updateHT(true);
+            }else{
+                check(owner.STR==9&&owner.HT==25&&owner.belongings.armor instanceof SlimeArmor
+                        &&owner.belongings.weapon instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.SpearOfConqueror
+                        &&owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.SlimeBall.class).quantity()==2
+                        &&owner.quickSlots().getItem(0)==owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.SlimeBall.class),
+                        "genuine native slime starter, HT, equipment, physical missile and quick slot");
+            }
+            check(owner.belongings.armor.isPermanentlyBound(),"native bound SlimeArmor");
+            owner.upLevel(29);peer.upLevel(10);
+            check(owner.HT==199&&owner.belongings.armor.tier==5&&owner.belongings.armor.level()==5
+                    &&owner.belongings.armor.STRReq()==9,"native level-scaled personal body armor at lvl30");
+            int center=CoopWandAreaSmoke.blastCenter(r),width=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,owner,center-1);
+            CoopFirstShopSmoke.moveFixture(r,peer,center-width-1);
+            check(new ClothArmor().identify(false).collect(owner.belongings.backpack),"physical ordinary replacement armor");
+            if(spring){
+                int depth=com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth;
+                com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=20;
+                check(r.party.ledger().registerBoss(20,0,51790),"fixture genuine boss receipt");
+                r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown(),owner.pos);
+                int id=-1;
+                for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(seat).visibleHeaps)if(heap.cell==owner.pos)id=heap.itemHandle;
+                act(r,owner,Kind.PICKUP_ITEM,id,0,true);
+                com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=depth;
+                check(new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration().identify(false).collect(owner.belongings.backpack),"exact native inspiration");
+            }
+            owner.buff(Hunger.class).affectHunger(-100f);
+            owner.HP=owner.HT-100;peer.HP=12;
+            r.party.refreshVision();
+        }
+        public static void prepareOriginal(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat];
+            // Subclass itself remains unavailable. This fixture only supplies the
+            // native prerequisite for actual tier-three UPGRADE_TALENT actions.
+            h.subClass=HeroSubClass.WATERSLIME;Talent.initSubclassTalents(h);
+            h.updateHT(true);
+            rank(r,h,Talent.ORIGINAL_MONSTER,3);
+        }
+        private static void meals(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],other=r.party.heroes()[1-seat];
+            rank(r,h,Talent.RESILIENT_MEAL,2);rank(r,h,Talent.TOUGH_MEAL,2);
+            act(r,other,Kind.UPGRADE_TALENT,Talent.RESILIENT_MEAL.ordinal()+1,0,false);
+            act(r,h,Kind.EQUIP_ITEM,handle(r,h,h.belongings.getItem(ClothArmor.class)),CoopEquipment.ARMOR,false);
+            Item food=h.belongings.getItem(Food.class);
+            check(food!=null&&food.quantity()==1,"physical native starter ration");
+            h.HP=h.HT-100;
+            act(r,h,Kind.EAT_RATION,handle(r,h,food),0,true);
+            check(!h.belongings.backpack.contains(food)&&h.buff(Talent.ResilientArmor.class).left==5
+                    &&amount(h)==15&&other.buff(Talent.ResilientArmor.class)==null&&amount(other)==0,
+                    "native meal: exactly one food, five defensive hits and 15 treatment, other seat unaffected");
+            // Deterministic native hit fixture (no direct buff consumption).
+            // Exercise Char.attack, armor DR and actual Hero.defenseProc.
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll enemy=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll(){
+                @Override public int attackSkill(Char target){return Char.INFINITE_ACCURACY;}
+                @Override public int damageRoll(){return 1;}
+            };
+            enemy.pos=h.pos+1;
+            check(enemy.attack(other),"native peer hit");
+            check(h.buff(Talent.ResilientArmor.class).left==5,"peer defense never consumes own armor charges");
+            for(int i=4;i>0;i--){
+                check(enemy.attack(h),"native owner hit");
+                check(h.buff(Talent.ResilientArmor.class).left==i,"actual native defensive hit count on owner");
+            }
+            check(enemy.attack(h),"fifth native owner hit");
+            check(h.buff(Talent.ResilientArmor.class)==null,"fifth actual owner defense detaches the buff");
+            h.buff(HEALTH).detach();
+            prepareOriginal(r,seat);
+            check(Math.abs(RingOfElements.resist(h,Burning.class)-1f)<.001f,"rank3 alone is not elemental protection");
+            check(new Food().collect(h.belongings.backpack),"one physical second native ration");
+            h.HP=h.HT-100;
+            act(r,h,Kind.EAT_RATION,handle(r,h,h.belongings.getItem(Food.class)),0,true);
+            check(amount(h)==22&&h.buff(Talent.ResilientArmor.class).left==5
+                    &&Math.abs(RingOfElements.resist(h,Burning.class)-.67f)<.001f
+                    &&Math.abs(RingOfElements.resist(other,Burning.class)-1f)<.001f,
+                    "original monster exact x1.5 floor and personal 33% resistance");
+            int prior=amount(h);
+            int cell=h.pos;
+            check(r.floor.adjacent(cell,other.pos),"adjacency fixture");
+            int next=-1;for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int c=cell+offset;if(r.floor.insideMap(c)&&r.floor.passable[c]&&!r.floor.pit[c]&&r.floor.traps.get(c)==null
+                        &&r.floor.getTransition(c)==null&&Actor.findChar(c)==null){next=c;break;}
+            }
+            act(r,h,Kind.CELL,next,0,true);
+            check(h.pos==next&&h.buff(HEALTH)!=null&&amount(h)<=prior,"rank3 actual moving owner preserves treatment");
+        }
+        public static void choose(CoopGeneratedRun r,int seat){
+            choose(r,seat,false);
+        }
+        private static void choose(CoopGeneratedRun r,int seat,boolean heroic){
+            Hero h=r.party.heroes()[seat];
+            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,2,0,false);
+            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,3,0,false);
+            Armor old=h.belongings.armor;
+            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);
+            check(h.belongings.armor.getClass()==SlimeGirlArmor.class&&h.belongings.armor.isPermanentlyBound()
+                    &&h.belongings.armor.trueLevel()==old.trueLevel()&&h.belongings.armor.tier==old.tier
+                    &&h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.SpringSpell,
+                    "genuine native bound body upgrade and correct ability");
+            Item replacement=h.belongings.getItem(ClothArmor.class);
+            check(!r.party.canTransferClassArmor(h,replacement)&&!CoopEquipment.canUnequip(h,h.belongings.armor),
+                    "bound class armor cannot transfer or unequip");
+            act(r,h,Kind.TRANSFER_CLASS_ARMOR,handle(r,h,replacement),handle(r,h,h.belongings.armor),false);
+            act(r,h,Kind.UNEQUIP_ITEM,handle(r,h,h.belongings.armor),0,false);
+            Item inspiration=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration.class);
+            act(r,h,Kind.USE_INSPIRATION,handle(r,h,inspiration),4,true);
+            rank(r,h,Talent.POTENT_HEALING,4);rank(r,h,Talent.MASS_HEALING,4);
+            rank(r,h,heroic?Talent.HEROIC_ENERGY:Talent.EFFICIENT_HEALING,4);
+        }
+        private static void cast(CoopGeneratedRun r,int seat,boolean downed){
+            Hero h=r.party.heroes()[seat],other=r.party.heroes()[1-seat];
+            check(h.armorAbility!=null&&other.armorAbility==null,"only owner ability");
+            if(h.buff(HEALTH)!=null)h.buff(HEALTH).detach();
+            if(other.buff(HEALTH)!=null)other.buff(HEALTH).detach();
+            h.HP=h.HT-100;other.HP=12;
+            ClassArmor armor=(ClassArmor)h.belongings.armor;armor.charge=100;
+            if(downed){
+                r.party.defeat(other);r.party.refreshVision();
+                // Defeat invalidates the prior input epoch: settle it before
+                // submitting the survivor's actual cast.
+                r.driver.advanceOne();
+            } // terminal HP fixture, real rescue state
+            else act(r,other,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,false);
+            CoopFirstShopSmoke.untilDue(r,h);
+            long otherSpend=other.actionSpendCount(),before=h.actionSpendCount();
+            float charge=armor.charge,cost=h.pointsInTalent(Talent.HEROIC_ENERGY)==4?30f:50f;
+            act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            check(Math.abs(armor.charge-(charge-cost))<.001f&&h.cooldown()==1f
+                    &&h.actionSpendCount()==before+1&&other.actionSpendCount()==otherSpend
+                    &&amount(h)==67,"actual native exact one turn, 50 charge and 45 x1.5 treatment");
+            if(downed)check(r.party.incapacitated(other)&&other.HP==0&&amount(other)==0,"Spring cannot bypass native coop rescue");
+            else check(amount(other)==67,"mass healing grants equal treatment to one living ally");
+        }
+        private static void selection(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],other=r.party.heroes()[1-seat];
+            check(amount(other)>0,"peer has actual cast treatment");
+            int next=-1;
+            for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int cell=other.pos+offset;
+                if(r.floor.insideMap(cell)&&r.floor.passable[cell]&&!r.floor.pit[cell]&&r.floor.getTransition(cell)==null
+                        &&r.floor.traps.get(cell)==null&&Actor.findChar(cell)==null){next=cell;break;}
+            }
+            check(next>=0,"safe peer movement cell");
+            act(r,other,Kind.CELL,next,0,true);
+            for(int i=0;i<3&&other.buff(HEALTH)!=null;i++)act(r,other,Kind.WAIT,-1,0,true);
+            check(other.buff(HEALTH)==null,"native rank0 recipient movement interrupts treatment");
+            CoopFirstShopSmoke.moveFixture(r,other,CoopTransitionSmoke.adjacent(r.floor,h.pos));
+            if(h.buff(HEALTH)!=null)h.buff(HEALTH).detach();
+            int cell=-1;
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int c=h.pos+off;
+                if(r.floor.insideMap(c)&&r.floor.passable[c]&&!r.floor.pit[c]&&r.floor.traps.get(c)==null
+                        &&r.floor.getTransition(c)==null&&Actor.findChar(c)==null){cell=c;break;}
+            }
+            check(cell>=0,"safe other ally cell");
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat low=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat();
+            low.alignment=Char.Alignment.ALLY;low.HT=6;low.HP=1;low.pos=cell;
+            low.state=low.SLEEPING;com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(low,90f);
+            r.party.refreshVision();other.HP=12;
+            CoopFirstShopSmoke.untilDue(r,h);
+            ((ClassArmor)h.belongings.armor).charge=100;
+            act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            check(amount(h)==67&&amount(low)==67&&amount(other)==0,
+                    "native Mass Healing selects only one ally by absolute HP, not percentage");
+        }
+        private static void restored(CoopGeneratedRun r,int seat,com.watabou.utils.Bundle proof){
+            Hero h=r.party.heroes()[seat],other=r.party.heroes()[1-seat];
+            check(h.heroClass==HeroClass.SLIMEGIRL&&h.belongings.armor instanceof SlimeGirlArmor&&h.belongings.armor.isPermanentlyBound()
+                    &&h.pointsInTalent(Talent.ORIGINAL_MONSTER)==3&&h.pointsInTalent(Talent.EFFICIENT_HEALING)==4
+                    &&amount(h)==proof.getInt("self")&&amount(other)==proof.getInt("peer")
+                    &&Math.abs(((ClassArmor)h.belongings.armor).charge-proof.getFloat("charge"))<.001f,
+                    "fresh JVM real class, points, bound physical armor and actual treatment pools");
+            int hp=h.HP,peerHP=other.HP;
+            int hAmount=amount(h),otherAmount=amount(other);
+            for(int n=0;n<3;n++)act(r,h,Kind.WAIT,-1,0,true);
+            check(h.HP>hp&&other.HP>peerHP&&hAmount-amount(h)>=6&&otherAmount-amount(other)>=6,
+                    "restored scheduled caster speed on personal and ally Health, never primary global; HP="+hp+"->"+h.HP+" peerHP="+peerHP+"->"+other.HP+" own amount="+hAmount+"->"+amount(h)+" peer amount="+otherAmount+"->"+amount(other));
+            StoneChoiceSmoke.frames(r);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];boolean actual=args.length>3&&args[3].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-slime-base-spring-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    com.watabou.utils.Bundle checkpoint=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(checkpoint)){
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                        restored(r,seat,checkpoint.getBundle("slimeSpringProof"));
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual&&seat==0?HeroClass.SLIMEGIRL:HeroClass.WARRIOR,
+                    actual&&seat==1?HeroClass.SLIMEGIRL:HeroClass.MAGE)){
+                fixture(r,seat,true);meals(r,seat);choose(r,seat,mode.equals("heroic"));cast(r,seat,mode.equals("downed"));
+                if(mode.equals("selection"))selection(r,seat);
+                StoneChoiceSmoke.frames(r);
+                if(mode.equals("write")){
+                    check(actual,"genuine class diagnostic start for saved test");
+                    Hero h=r.party.heroes()[seat],other=r.party.heroes()[1-seat];
+                    com.watabou.utils.Bundle cp=r.checkpoint(),proof=new com.watabou.utils.Bundle();
+                    proof.put("self",amount(h));proof.put("peer",amount(other));proof.put("charge",((ClassArmor)h.belongings.armor).charge);
+                    cp.put("slimeSpringProof",proof);
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(cp);}
+                }
+            }
+            System.out.println("PASS native slime base + bound Spring owner="+seat+" actual="+actual+" mode="+mode);
+        }
+    }
+
+
+    /** Native WaterSlime specialist; production class/subclass gates remain
+     * closed. Diagnostic admission uses only the two scratch gate overlays. */
+    public static final class WaterSlimeSmoke {
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus> MUCUS=
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus.class;
+        public static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus owned(CoopGeneratedRun r,Hero h){
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
+                if(m.getClass()==MUCUS&&((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus)m).summonOwner()==h)
+                    return (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus)m;
+            return null;
+        }
+        public static void fixture(CoopGeneratedRun r,int seat,boolean actual,boolean choose){
+            SlimeBaseSpringSmoke.fixture(r,seat,false);
+            Hero h=r.party.heroes()[seat];
+            int depth=com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth;
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=10;
+            check(r.party.ledger().registerBoss(10,0,97310),"fixture native Tengu boss receipt");
+            r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.TengusMask(),h.pos);
+            int handle=-1;
+            for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(seat).visibleHeaps)if(heap.cell==h.pos)handle=heap.itemHandle;
+            act(r,h,Kind.PICKUP_ITEM,handle,0,true);
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=depth;
+            check(r.party.masteryUnlocked(),"actual physical mask claim");
+            if(!actual){
+                check(!r.party.canChooseSubclass(h,HeroSubClass.WATERSLIME),"unchanged production specialist gate");
+                h.subClass=HeroSubClass.WATERSLIME;Talent.initSubclassTalents(h);h.updateHT(true);
+            }else if(choose){
+                act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.WATERSLIME.ordinal()+1,0,true);
+            }
+            if(choose||!actual)check(h.subClass==HeroSubClass.WATERSLIME&&h.HT==214,"native level30 water body before ranks");
+            check(new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration().identify(false).collect(h.belongings.backpack),
+                    "physical tier3 inspiration for all specialist ranks");
+        }
+        public static void choosePeer(CoopGeneratedRun r,int seat){
+            Hero peer=r.party.heroes()[1-seat];
+            act(r,peer,Kind.CHOOSE_SUBCLASS,HeroSubClass.WATERSLIME.ordinal()+1,0,true);
+            check(peer.subClass==HeroSubClass.WATERSLIME,"second actual owner independently uses shared native mask");
+        }
+        public static void ranks(CoopGeneratedRun r,int seat,int revival){
+            Hero h=r.party.heroes()[seat];
+            act(r,h,Kind.USE_INSPIRATION,handle(r,h,h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration.class)),3,true);
+            PrincessStarterSmoke.rank(r,h,Talent.WATER_BODY,3);
+            PrincessStarterSmoke.rank(r,h,Talent.WATER_REGENERATION,3);
+            PrincessStarterSmoke.rank(r,h,Talent.WATER_REVIVAL,revival);
+            check(h.HT==259&&h.pointsInTalent(Talent.WATER_REVIVAL)==revival,"native actual rank3 body 200% of level, exact revival rank");
+        }
+        /** Actual native attack pipeline and zero attack damage isolate exact
+         * pre-damage split cost from the ordinary hit. */
+        public static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus split(CoopGeneratedRun r,int seat,int revival){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll hitter=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll(){
+                @Override public int attackSkill(Char target){return Char.INFINITE_ACCURACY;}
+                @Override public int damageRoll(){return 0;}
+            };
+            hitter.pos=h.pos+1;
+            h.HP=100;peer.HP=peer.HT;
+            check(hitter.attack(peer)&&owned(r,h)==null&&peer.buff(Talent.SlimeMucusCooldown.class)==null,"other defense never creates mucus");
+            check(hitter.attack(h),"actual native hit to water slime");
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus mucus=owned(r,h);
+            check(mucus!=null&&mucus.HP==10&&h.HP==100-(revival==3?5:10)
+                    &&peer.HP==peer.HT&&Actor.findCharById(mucus.id())==mucus&&r.floor.mobs.contains(mucus)
+                    &&mucus.summonOwner()==h&&r.floor.distance(h.pos,mucus.pos)<=4,
+                    "native exact split HP cost, 10HP registered summon, legal radius and correct owner; HP="+h.HP);
+            Talent.SlimeMucusCooldown cooldown=h.buff(Talent.SlimeMucusCooldown.class);
+            check(cooldown!=null&&cooldown.cooldown()>=29&&cooldown.cooldown()<=30,"native 30-turn cooldown, same hit may reduce it");
+            float cd=cooldown.cooldown();h.damage(1,hitter,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
+            check(cooldown.cooldown()<cd,"native owner incoming damage reduces only its cooldown");
+            cd=cooldown.cooldown();peer.damage(1,hitter,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
+            check(cooldown.cooldown()==cd,"secondary damage cannot reduce other seat's cooldown");
+            check(hitter.attack(h)&&owned(r,h)==mucus,"cooldown blocks repeat split");
+            // Match exact same native RNG sequence on the summon and its actual owner.
+            int expected,got;
+            com.watabou.utils.Random.pushGenerator(609531L);try{expected=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus().drRoll()+h.drRoll()/2;}finally{com.watabou.utils.Random.popGenerator();}
+            com.watabou.utils.Random.pushGenerator(609531L);try{got=mucus.drRoll();}finally{com.watabou.utils.Random.popGenerator();}
+            check(expected==got,"native mucus DR borrows exactly half actual owner, never main hero: "+expected+" vs "+got);
+            r.party.refreshVision();return mucus;
+        }
+        public static void position(CoopGeneratedRun r,Hero h,Hero peer,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus mucus){
+            int a=-1,b=-1;
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int cell=mucus.pos+off;
+                if(!r.floor.insideMap(cell)||!r.floor.passable[cell]||r.floor.pit[cell]||r.floor.traps.get(cell)!=null
+                        ||r.floor.getTransition(cell)!=null||Actor.findChar(cell)!=null)continue;
+                if(a<0)a=cell;else{b=cell;break;}
+            }
+            check(a>=0&&b>=0,"two separate adjacent safe interaction cells");
+            CoopFirstShopSmoke.moveFixture(r,h,a);CoopFirstShopSmoke.moveFixture(r,peer,b);
+            r.party.refreshVision();
+        }
+        private static void absorb(CoopGeneratedRun r,int seat,int revival,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus mucus){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            position(r,h,peer,mucus);
+            act(r,peer,Kind.SLIME_ABSORB,mucus.id(),0,false);
+            CoopFirstShopSmoke.untilDue(r,h);
+            h.HP=50;int before=h.HP,other=peer.HP,id=mucus.id();
+            float t=Actor.absoluteTime(),debt=h.cooldown();long spend=h.actionSpendCount(),peerSpend=peer.actionSpendCount();
+            act(r,h,Kind.SLIME_ABSORB,id,0,true);
+            int heal=(int)(h.HT*Math.min(.1+.025*revival,.15));
+            check(h.HP==before+heal&&peer.HP==other&&Actor.findCharById(id)==null&&!r.floor.mobs.contains(mucus)
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-(t+debt))<.001f&&h.actionSpendCount()==spend+1&&peer.actionSpendCount()==peerSpend,
+                    "exact native absorption amount, one real owned entity removed, no time/other HP: HP "+before+"->"+h.HP+" expect "+(before+heal)+", peer "+other+"->"+peer.HP+", time "+t+"->"+Actor.absoluteTime()+", debt "+debt+"->"+h.cooldown()+", spend "+spend+"->"+h.actionSpendCount()+", peer "+peerSpend+"->"+peer.actionSpendCount());
+            act(r,h,Kind.SLIME_ABSORB,id,0,false);
+            check(h.buff(Talent.SlimeMucusCooldown.class)!=null,"absorption doesn't reset cooldown");
+        }
+        private static void lowHP(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat];
+            if(h.buff(Talent.SlimeMucusCooldown.class)!=null)h.buff(Talent.SlimeMucusCooldown.class).detach();
+            h.HP=1;
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll enemy=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll();
+            enemy.pos=h.pos+1;
+            h.defenseProc(enemy,0,DamageTag.PHYSICAL);
+            h.defenseProc(enemy,0,DamageTag.PHYSICAL);
+            check(h.HP==1&&owned(r,h)==null&&h.buff(Talent.SlimeMucusCooldown.class)==null,"no unpaid repeated spawn at one HP");
+        }
+        private static void decay(CoopGeneratedRun r,int seat,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus mucus){
+            int first=mucus.HP,turns=0,id=mucus.id();
+            for(int i=0;i<1000&&mucus.isAlive();i++){
+                Actor due=r.driver.due();
+                if(due==mucus)turns++;
+                CoopWandAreaSmoke.next(r);
+                if(due==mucus)check(mucus.HP==Math.max(0,first-turns),"native mucus loses exactly one life per own actor tick");
+            }
+            check(turns==first&&Actor.findCharById(id)==null&&!r.floor.mobs.contains(mucus),
+                    "real native natural lifetime and removal, no extra death callback");
+        }
+        private static void crossFloor(CoopGeneratedRun r,int seat,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus mucus){
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level source=r.floor;
+            int id=mucus.id(),cell=mucus.pos;
+            Hero h=r.party.heroes()[seat];
+            CoopFirstShopSmoke.descend(r);
+            check(com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth==2&&source!=r.floor
+                    &&source.mobs.contains(mucus)&&Actor.findCharById(id)==null&&owned(r,h)==null,
+                    "immovable native mucus stays on source floor and cannot be absorbed remotely");
+            int hp=mucus.HP;
+            CoopTransitionSmoke.clearThreats(r);
+            com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition entrance=CoopTransitionSmoke.stair(r.floor,
+                    com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_ENTRANCE);
+            CoopTransitionSmoke.place(r,entrance);CoopTransitionSmoke.untilHero(r);CoopTransitionSmoke.vote(r,entrance);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&r.floor==source
+                    &&Actor.findCharById(id)==mucus&&mucus.HP==hp&&mucus.pos==cell&&mucus.summonOwner()==h,
+                    "native prior floor retains same entity, exact HP and owner; no travelling duplicate");
+        }
+        private static void regen(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            h.HP=50;peer.HP=50;
+            h.buff(Hunger.class).affectHunger(-100f);peer.buff(Hunger.class).affectHunger(-100f);
+            int hp=h.HP,other=peer.HP;
+            for(int i=0;i<15;i++)act(r,h,Kind.WAIT,-1,0,true);
+            check(h.HP-hp>=4&&peer.HP-other<=2,"actual scheduled owner regeneration at 259HT x1.5%, other native baseline only");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),revival=Integer.parseInt(args[1]);String mode=args[2];
+            boolean actual=args.length>4&&args[4].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-water-mucus-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                    com.watabou.utils.Bundle cp=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(cp)){
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                        Hero h=r.party.heroes()[seat];com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus m=owned(r,h);
+                        check(m!=null&&m.id()==cp.getInt("mucusId")&&m.HP==cp.getInt("mucusHP")
+                                &&h.subClass==HeroSubClass.WATERSLIME&&h.pointsInTalent(Talent.WATER_BODY)==3&&h.pointsInTalent(Talent.WATER_REVIVAL)==revival
+                                &&Math.abs(h.buff(Talent.SlimeMucusCooldown.class).cooldown()-cp.getFloat("mucusCd"))<.001f,
+                                "fresh JVM exact native entity id, HP, actual ownership, rank and cooldown");
+                        absorb(r,seat,revival,m);lowHP(r,seat);
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual&&seat==0?HeroClass.SLIMEGIRL:HeroClass.WARRIOR,
+                    actual&&seat==1?HeroClass.SLIMEGIRL:HeroClass.MAGE)){
+                fixture(r,seat,actual,true);ranks(r,seat,revival);
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus m=split(r,seat,revival);
+                if(mode.equals("write")){
+                    check(actual,"genuine native specialist diagnostic start");
+                    position(r,r.party.heroes()[seat],r.party.heroes()[1-seat],m);
+                    com.watabou.utils.Bundle cp=r.checkpoint();
+                    cp.put("mucusId",m.id());cp.put("mucusHP",m.HP);cp.put("mucusCd",r.party.heroes()[seat].buff(Talent.SlimeMucusCooldown.class).cooldown());
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(cp);}
+                }else if(mode.equals("decay")){decay(r,seat,m);lowHP(r,seat);regen(r,seat);}
+                else if(mode.equals("cross")){crossFloor(r,seat,m);absorb(r,seat,revival,m);}
+                else if(mode.equals("downed")){
+                    Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                    position(r,h,peer,m);r.party.defeat(h);r.party.refreshVision();
+                    check(!m.canAbsorbForCoop(h)&&!m.canAbsorbForCoop(peer)&&r.party.incapacitated(h)&&h.HP==0
+                            &&m.isAlive()&&owned(r,h)==m,"fallen owner and other hero cannot use mucus to bypass rescue");
+                }
+                else{absorb(r,seat,revival,m);lowHP(r,seat);}
+                StoneChoiceSmoke.frames(r);
+            }
+            System.out.println("PASS native WaterSlime split/owner/absorb/lifetime seat="+seat+" revival="+revival+" mode="+mode+" actual="+actual);
+        }
+    }
+
 }

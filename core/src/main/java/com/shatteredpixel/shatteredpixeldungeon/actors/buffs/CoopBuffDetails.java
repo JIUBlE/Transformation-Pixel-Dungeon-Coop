@@ -23,7 +23,7 @@ public final class CoopBuffDetails {
             Haste.class,Stamina.class,Slow.class,Cripple.class,Roots.class,Paralysis.class,
             Invisibility.class,Blindness.class,Weakness.class,Vulnerable.class,Hex.class,
             Vertigo.class,Chill.class,Frost.class,Recharging.class,Bless.class,Drowsy.class,
-            MagicImmune.class,com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword.OKU_OneSword.class,Talent.XiaDef.class,FocusedCasting.class,ArcaneConfluence.class,Terror.class,Amok.class,Panic.class,com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing.Cleanse.class,MindVision.class,Light.class,
+            MagicImmune.class,com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword.OKU_OneSword.class,Talent.XiaDef.class,Talent.SlimeMucusCooldown.class,FocusedCasting.class,ArcaneConfluence.class,Terror.class,Amok.class,Panic.class,com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing.Cleanse.class,MindVision.class,Light.class,
             MagicalSight.class,Levitation.class,Degrade.class,EnhancedRings.class,
             AnkhInvulnerability.class,BlobImmunity.class,Foresight.class,Charm.class,
             FightStance.Stabilize.class,FightStance.Coordination.class,RuneMark.RuneSurge.class,com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.KingBlade.Disarm.class,com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.LoadCooldown.class,Adrenaline.class,com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun.HasteSprayCooldown.class,com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.friar.HolyPrayer.HolyPrayerBlessing.class,Talent.RewindTimeUsed.class,Talent.HeavyWound.class,HolyWeapon.HolyWepBuff.class,HolyWard.HolyArmBuff.class,CapeOfThorns.ThornsEffect.class));
@@ -31,7 +31,7 @@ public final class CoopBuffDetails {
             Hunger.class,Burning.class,Poison.class,Ooze.class,Corrosion.class,Bleeding.class,
             Barrier.class,Healing.class,Barkskin.class,AdrenalineSurge.class,com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Armor.class,
             ArtifactRecharge.class,Preparation.class,Berserk.class,Momentum.class,GreaterHaste.class,PrismaticGuard.class,Talent.AlchemyShield.class,com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.RitualTracker.class,
-            Talent.EnchantMeal.class,FightStance.class,RuneMark.class,com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.MarchForward.Forward.class,
+            Talent.EnchantMeal.class,Talent.ResilientArmor.class,com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health.class,FightStance.class,RuneMark.class,com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.MarchForward.Forward.class,
             com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight.Foresight.class,com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye.MomentaryForesight.class,CloakOfShadows.cloakStealth.class,TimekeepersHourglass.timeFreeze.class,TimekeepersHourglass.timeStasis.class));
     public static final class Row {
         public final int icon;
@@ -87,6 +87,7 @@ public final class CoopBuffDetails {
         if(c==Frost.class)return new float[]{0,.75f,1};
         if(c==Barrier.class)return new float[]{.5f,1,2};
         if(c==Recharging.class)return new float[]{1,1,0};
+        if(c==Talent.ResilientArmor.class)return new float[]{1,1,0};
         if(c==Talent.EnchantMeal.class||c==RuneMark.RuneSurge.class)return new float[]{.537f,0,1};
         if(c==ArtifactRecharge.class||c==MagicImmune.class||c==EnhancedRings.class)return new float[]{0,1,0};
         if(c==Corrosion.class||c==AdrenalineSurge.class||c==TimekeepersHourglass.timeFreeze.class)return new float[]{1,.5f,0};

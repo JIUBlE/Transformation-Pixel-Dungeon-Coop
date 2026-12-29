@@ -119,7 +119,7 @@ public final class CoopWorldJournal {
             fixMarkOwners=fixMask;
             for (Buff buff : ch.buffs()) {
                 String name=buff.getClass().getSimpleName();
-                if(!("SoulMark".equals(name)||"RuneMark".equals(name))||!names.contains(name))names.add(name);
+                if(!("SoulMark".equals(name)||"RuneMark".equals(name)||"ShadowMark".equals(name))||!names.contains(name))names.add(name);
             }
             Collections.sort(names);
             buffs = Collections.unmodifiableList(names);
@@ -170,8 +170,8 @@ public final class CoopWorldJournal {
         public final boolean eyeActivateAllowed;
         public final int keyCharge,keyCap;
         public final boolean keyInsertAllowed;
-        public final int droneCharge,droneCap,droneProductionCost;
-        public final boolean droneMakeAllowed,droneCommandAllowed,droneUpgradeAllowed,droneScrollAllowed;
+        public final int droneCharge,droneCap,droneProductionCost,droneBlueprintMask;
+        public final boolean droneMakeAllowed,droneCommandAllowed,droneUpgradeAllowed,droneProgramAllowed,droneScrollAllowed;
         public final int beaconCharge,beaconCap,beaconMarkerDepth,beaconMarkerCell;
         public final boolean beaconSetAllowed,beaconReturnAllowed,beaconZapAllowed;
         public final int armbandCharge,armbandMaxCharge;
@@ -341,9 +341,11 @@ public final class CoopWorldJournal {
             droneCharge=tool==null?-1:tool.coopCharge();
             droneCap=tool==null?-1:tool.coopCap();
             droneProductionCost=tool==null?-1:tool.coopProductionCost(owner);
+            droneBlueprintMask=tool==null?0:Math.max(0,tool.coopBlueprintMask());
             droneMakeAllowed=tool!=null&&tool.coopMakeAllowed(owner);
             droneCommandAllowed=tool!=null&&tool.coopCommandAllowed(owner);
             droneUpgradeAllowed=tool!=null&&tool.coopUpgradeAllowed(owner);
+            droneProgramAllowed=tool!=null&&tool.coopProgramAllowed(owner);
             droneScrollAllowed=com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.coopUpgradeScroll(owner,item);
             com.shatteredpixel.shatteredpixeldungeon.items.artifacts.LloydsBeacon beacon=item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.LloydsBeacon.class?(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.LloydsBeacon)item:null;
             beaconCharge=beacon!=null&&beacon.isIdentified()?beacon.coopCharge():-1;
@@ -543,8 +545,8 @@ public final class CoopWorldJournal {
         public final int fightStance;
         public final boolean fightStanceAllowed;
         public final float ninjaEnergy;
-        public final int ninjaTransportMode,ninjaTransportCost,ninjaTaijutsuCost;
-        public final boolean ninjaTransportAllowed,ninjaTaijutsuAllowed;
+        public final int ninjaTransportMode,ninjaTransportCost,ninjaTaijutsuCost,ninjaThrowCost;
+        public final boolean ninjaTransportAllowed,ninjaTaijutsuAllowed,ninjaThrowAllowed,ninjaThrowPending,ninjaThrowGasSafe,ninjaGasCaptureAllowed;
         private final int[] subclassChoices;
         public int[] subclassChoices(){return subclassChoices.clone();}
         private final int[] availableSubclasses;
@@ -636,7 +638,7 @@ public final class CoopWorldJournal {
                     ?((com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor)owner.belongings.armor).charge:0f;
             armorChargeUse=owner.armorAbility==null?0f:owner.armorAbility.chargeUse(owner);
             armorActionAllowed=party.canActivateArmorAbility(owner);
-            armorTargeting=owner.armorAbility!=null&&owner.armorAbility.useTargeting();
+            armorTargeting=party.armorTargeting(owner);
             availableArmorChoices=java.util.stream.IntStream.rangeClosed(1,owner.heroClass.armorAbilities().length)
                     .filter(id->party.canChooseArmorAbility(owner,id)).toArray();
             subclass=owner.subClass.name();
@@ -666,6 +668,12 @@ public final class CoopWorldJournal {
             ninjaTaijutsuCost=ninjaTransportMode<0||ninja==null?0:
                     new com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Taijutsu().energyCost(ninja);
             ninjaTaijutsuAllowed=ninjaTransportMode>=0&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Taijutsu.coopAvailable(owner);
+            ninjaThrowCost=ninjaTransportMode<0||ninja==null?0:
+                    new com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Throw().energyCost(ninja);
+            ninjaThrowAllowed=ninjaTransportMode>=0&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Throw.coopAvailable(owner);
+            ninjaThrowPending=ninjaTransportMode>=0&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Throw.coopPrepared(owner);
+            ninjaThrowGasSafe=ninjaTransportMode>=0&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Throw.coopGasSafe(owner);
+            ninjaGasCaptureAllowed=ninjaTransportMode>=0&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Throw.coopCaptureAllowed(owner);
             talentPoints=new int[4];
             ArrayList<TalentView> ownTalents=new ArrayList<>();
             for(int tier=1;tier<=Math.min(4,owner.talents.size());tier++){

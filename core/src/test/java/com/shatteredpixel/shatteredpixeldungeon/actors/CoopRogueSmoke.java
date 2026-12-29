@@ -1215,6 +1215,311 @@ public final class CoopRogueSmoke {
         }
     }
 
+    public static final class CoopNinjaThrowSmoke {
+        static final Class<Ninja_Energy.Throw_Skill> PENDING=Ninja_Energy.Throw_Skill.class;
+        static final Class<Ninja_Energy.Gas_Storage> STORAGE=Ninja_Energy.Gas_Storage.class;
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas> TOXIC=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.class;
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob>[] GASES=gasTypes();
+        @SuppressWarnings("unchecked")
+        static Class<com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob>[] gasTypes(){
+            return new Class[]{com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard.class,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ConfusionGas.class,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame.class,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing.class,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno.class,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas.class,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Regrowth.class,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud.class,TOXIC};
+        }
+        public static Item projectile(Hero owner,String source){
+            if(source.equals("box"))return owner.belongings.getItem(Shuriken_Box.class);
+            if(source.equals("bow"))return owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow.class);
+            return owner.belongings.getItem(ThrowingKnife.class);
+        }
+        public static Kind kind(String source){return source.equals("box")?Kind.THROW_SHURIKEN:source.equals("bow")?Kind.SHOOT_BOW:Kind.THROW_MISSILE;}
+        static int amount(Item item){
+            return item instanceof Shuriken_Box?((Shuriken_Box)item).coopCharge():item instanceof MissileWeapon?item.quantity():1;
+        }
+        static MissileWeapon nativeProjectile(Item item){
+            return item instanceof MissileWeapon?(MissileWeapon)item:item instanceof Shuriken_Box?
+                    ((Shuriken_Box)item).knockArrow():((com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow)item).knockArrow();
+        }
+        static void terrain(Hero h,int mode){
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(h.pos,mode==1?com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS:
+                    mode==2?com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WATER:com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY);
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,int mode,boolean actual,int rank,String source){
+            CoopNinjaTransportSmoke.fixture(r,seat,mode,actual,rank==3);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            if(rank>0&&rank<3)CoopNinjaSmoke.rank(r,h,Talent.MIND_WATER,rank);
+            if(source.equals("box"))((Shuriken_Box)projectile(h,source)).directCharge(100);
+            else if(source.equals("bow")){
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow bow=
+                        new com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow();
+                bow.identify();check(bow.collect(h.belongings.backpack),"real original bow in scope");
+            }else{
+                ThrowingKnife knives=new ThrowingKnife();knives.identify();knives.quantity(5);
+                check(knives.collect(h.belongings.backpack),"five original identified projectiles");
+            }
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,peer,c-w);
+            terrain(h,mode);
+            if(mode==2)com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(h.pos-1,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WATER);
+            h.STR=Math.max(h.STR,16);
+            CoopConsumableSmoke.waitDue(r,h);h.buff(Ninja_Energy.class).energy=5;h.buff(Ninja_Energy.class).partenergy=0;
+            r.party.refreshVision();
+            check(r.driver.journal().snapshot(seat).ninjaThrowCost==(rank>=2?1:2)
+                    &&r.driver.journal().snapshot(seat).ninjaThrowAllowed&&!r.driver.journal().snapshot(seat).ninjaThrowPending
+                    &&r.driver.journal().snapshot(1-seat).ninjaThrowCost==0&&!r.driver.journal().snapshot(1-seat).ninjaThrowGasSafe,
+                    "private original throwing authorization and rank two cost threshold");
+            return c;
+        }
+        static void prepare(CoopGeneratedRun r,int seat,int mode,int rank){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            act(r,p,Kind.NINJA_THROW_PREPARE,-1,mode,false);CoopConsumableSmoke.waitDue(r,h);
+            float e=h.buff(Ninja_Energy.class).energy,t=Actor.absoluteTime()+h.cooldown();
+            act(r,h,Kind.NINJA_THROW_PREPARE,-1,(mode+1)%3,false);
+            act(r,h,Kind.NINJA_THROW_PREPARE,-1,mode,true);
+            check(h.buff(PENDING)!=null&&p.buff(PENDING)==null&&h.buff(Ninja_Energy.class).energy==e-(rank>=2?1:2)
+                    &&Actor.absoluteTime()+h.cooldown()==t&&r.driver.recovery(seat)==null,
+                    "native preparation is one personal charge and zero world time");
+            act(r,h,Kind.NINJA_THROW_PREPARE,-1,mode,false);
+            check(h.buff(Ninja_Energy.class).energy==e-(rank>=2?1:2)&&r.driver.journal().snapshot(seat).ninjaThrowPending
+                    &&!r.driver.journal().snapshot(seat).ninjaThrowAllowed&&!r.driver.journal().snapshot(1-seat).ninjaThrowPending,
+                    "pending cannot be charged again and peer does not get permission");
+        }
+        static void shoot(CoopGeneratedRun r,Hero h,String source,int cell,boolean valid){
+            Item item=projectile(h,source);check(item!=null,"original ranged source");
+            CoopConsumableSmoke.waitDue(r,h);
+            int before=amount(item);
+            float absolute=Actor.absoluteTime()+h.cooldown(),delay=nativeProjectile(item).castDelay(h,cell)
+                    +com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.TwoHandedGreatsword.extraActionDelay(h);
+            long set=item instanceof MissileWeapon?((MissileWeapon)item).setID:0;
+            int total=set==0?0:CoopMissileSmoke.inventory(h,set)+CoopMissileSmoke.onFloor(r,set);
+            act(r,h,kind(source),handle(r,h,item),cell,valid);
+            if(valid){
+                if(source.equals("box")||source.equals("knife"))check(amount(item)==before-1,"exact original projectile/box charge consumed");
+                if(set!=0)check(CoopMissileSmoke.inventory(h,set)+CoopMissileSmoke.onFloor(r,set)==total,"physical missile quantity conserved");
+                check(r.driver.journal().snapshot(r.party.slotOf(h)).event.castTrace().length>=2,"real physical projectile geometry");
+                check(Math.abs(Actor.absoluteTime()+h.cooldown()-absolute-delay)<.005f,"exact original physical projectile action delay "+delay);
+            }
+        }
+        static int plantResult(CoopGeneratedRun r,Hero h,Char target){
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire fire=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire)
+                    r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.class);
+            if(fire!=null&&fire.provenOwnerAt(target.pos)==h)return 1;
+            if(target.buff(Poison.class)!=null&&target.buff(Poison.class).responsibleChar(target)==h)return 3;
+            if(target.buff(Blindness.class)!=null&&target.buff(Cripple.class)!=null)return 0;
+            if(target.buff(Vertigo.class)!=null)return 4;
+            // Icecap is native pre-damage Frost: that exact same hit immediately
+            // breaks Frost on a dry tile, while native hazard assist survives.
+            if(target.buff(Chill.class)!=null||target.buff(Frost.class)!=null
+                    ||target.buff(com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.HazardAssistTracker.class)!=null)return 2;
+            return -1;
+        }
+        static void checkWater(CoopGeneratedRun r,Hero h,int c){
+            check(!r.floor.water[h.pos]&&!r.floor.water[h.pos-1],"native original two source water cells removed");
+            int count=0;for(int off:com.watabou.utils.PathFinder.NEIGHBOURS9)if(r.floor.water[c+off])count++;
+            check(count==2,"native destination 3x3 receives exactly the two water tiles: "+count);
+        }
+        static void checkSource(CoopGeneratedRun r,int seat,int mode,String source,int c,long rng){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            // A real occupied-target hit uses the native accuracy mechanic, not manually applied effects.
+            Rat enemy=CoopWandAreaSmoke.rat(r,c,1000,1000);Actor.rebaseCoopActor(enemy,180f);
+            int hp=enemy.HP,peerHp=p.HP;
+            Rat frostWitness=null;
+            if(mode==1&&source.equals("knife")&&rng==14){
+                frostWitness=CoopWandAreaSmoke.rat(r,c+r.floor.width(),1000,1000);
+                Actor.rebaseCoopActor(frostWitness,180f);
+            }
+            CoopConsumableSmoke.waitDue(r,h);
+            Buff.affect(h,LuckyCoin.LuckyStrikeTracker.class,10);
+            float e=h.buff(Ninja_Energy.class).energy;
+            com.watabou.utils.Random.pushGenerator(rng);
+            try{shoot(r,h,source,c,true);}finally{com.watabou.utils.Random.popGenerator();}
+            check(enemy.HP<hp&&h.buff(PENDING)==null&&p.buff(PENDING)==null&&p.HP==peerHp
+                    &&h.buff(Ninja_Energy.class).energy==e,"native successful throw consumes prepared effect once; no extra energy or peer damage");
+            if(mode==0){
+                Bleeding bleed=enemy.buff(Bleeding.class);
+                check(bleed!=null&&Math.abs(bleed.level()-(hp-enemy.HP)*.5f)<.001f
+                        &&bleed.responsibleChar(enemy)==h&&enemy.buff(Cripple.class)!=null&&enemy.buff(Cripple.class).cooldown()==5f,
+                        "native half-damage bleed with owner provenance and five-turn cripple");
+            }else if(mode==1){
+                int observed=plantResult(r,h,enemy);
+                check(observed>=0,"one of the five real original harmful plant effects");
+                System.out.println("native grass result "+observed+" rng="+rng);
+                // Controlled native random generator, no replacement plant or direct buff.
+                if(source.equals("knife")&&rng>=1&&rng<=14&&(rng==1||rng==2||rng==6||rng==9||rng==14)){
+                    int expected=rng==1?1:rng==2?0:rng==6?4:rng==9?3:2;
+                    check(observed==expected,"exact original native seed outcome "+expected);
+                    if(expected==2)check(frostWitness!=null&&frostWitness.buff(Frost.class)!=null&&enemy.buff(Frost.class)==null
+                                    &&p.buff(Frost.class)==null&&p.buff(Chill.class)==null,
+                            "real native Icecap freezes adjacent enemy, impact releases direct dry target, default FF protects peer");
+                }
+            }else checkWater(r,h,c);
+        }
+        static void empty(CoopGeneratedRun r,int seat,int mode,String source,int c){
+            Hero h=r.party.heroes()[seat];CoopConsumableSmoke.waitDue(r,h);
+            Item item=projectile(h,source);
+            MissileWeapon missile=nativeProjectile(item);
+            boolean wasWater=r.floor.water[h.pos];
+            float before=h.buff(Ninja_Energy.class).energy;
+            missile.castDelay(h,c);
+            check(h.buff(PENDING)!=null&&r.floor.water[h.pos]==wasWater&&h.buff(Ninja_Energy.class).energy==before,
+                    "ranged delay query is pure even while water throw is prepared");
+            shoot(r,h,source,c,true);
+            check(h.buff(Ninja_Energy.class).energy==before,"empty shot never consumes another energy");
+            if(mode==2){check(h.buff(PENDING)==null,"water empty impact consumes marker");checkWater(r,h,c);}
+            else check(h.buff(PENDING)!=null,"normal or grass empty impact keeps native pending marker");
+        }
+        static void miss(CoopGeneratedRun r,int seat,int mode,String source,int c){
+            Hero h=r.party.heroes()[seat];
+            CoopNinjaTaijutsuSmoke.AuditRat rat=CoopNinjaTaijutsuSmoke.rat(r,c,1000);rat.forceEvasion=true;
+            int hp=rat.HP;
+            shoot(r,h,source,c,true);
+            check(rat.HP==hp&&h.buff(PENDING)!=null&&rat.buff(Bleeding.class)==null
+                    &&r.floor.water[h.pos]==(mode==2),"native missed occupied target never consumes effect or moves water");
+        }
+        static void collectGas(CoopGeneratedRun r,int seat,int finalMode,boolean all){
+            Hero h=r.party.heroes()[seat];terrain(h,2);
+            int where=h.pos+1;
+            if(all)for(Class<? extends com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob> type:GASES)
+                com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.seed(where,8,type));
+            else com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.seed(where,8,TOXIC));
+            act(r,h,Kind.NINJA_TRANSPORT,-1,2,true);
+            check(h.buff(STORAGE)!=null&&h.buff(STORAGE).blobs.size()==(all?GASES.length:1),"original native capture of exact supported storage types");
+            terrain(h,finalMode);r.party.refreshVision();
+        }
+        static Hero gasOwner(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob blob,int c)throws Exception{
+            // Public inherited native provenance method, diagnostic only.
+            java.lang.reflect.Method owner=blob.getClass().getMethod("provenOwnerAt",int.class);
+            owner.setAccessible(true);return (Hero)owner.invoke(blob,c);
+        }
+        static void gas(CoopGeneratedRun r,int seat,int mode,String source,int c,boolean empty)throws Exception{
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];collectGas(r,seat,mode,true);
+            prepare(r,seat,mode,3);
+            if(!empty){
+                Rat rat=CoopWandAreaSmoke.rat(r,c,1000,1000);Actor.rebaseCoopActor(rat,180f);
+                Buff.affect(h,LuckyCoin.LuckyStrikeTracker.class,10);
+            }
+            int hp=p.HP;
+            shoot(r,h,source,c,true);
+            check(h.buff(STORAGE)==null&&p.buff(STORAGE)==null&&h.buff(PENDING)==null&&p.HP==hp,"release actual combined native gas once with peer unharmed at impact");
+            for(Class<? extends com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob> type:GASES){
+                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob blob=r.floor.blobs.get(type);
+                check(blob!=null&&com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(c,type)==(empty?10:30)
+                        &&gasOwner(blob,c)==h,"exact original gas "+type.getSimpleName()+" amount and owner");
+            }
+        }
+        static void gasFriendly(CoopGeneratedRun r,int seat,String source,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];collectGas(r,seat,0,false);
+            p.HP=p.HT=1000;
+            prepare(r,seat,0,3);
+            Rat target=CoopWandAreaSmoke.rat(r,c,1000,1000);Actor.rebaseCoopActor(target,180f);
+            Buff.affect(h,LuckyCoin.LuckyStrikeTracker.class,10);
+            shoot(r,h,source,c,true);
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas gas=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas)r.floor.blobs.get(TOXIC);
+            int hp=p.HP,targetHp=target.HP;
+            long own=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            for(int i=0;i<1000&&(gas.provenOwnerAt(p.pos)!=h||target.HP==targetHp);i++)CoopWandAreaSmoke.next(r);
+            check(gas.provenOwnerAt(p.pos)==h&&target.HP<targetHp&&p.HP==hp
+                    &&r.party.combatStats().run(seat).dealt>own&&r.party.combatStats().run(1-seat).dealt==other,
+                    "actual propagated native gas reaches peer and hurts enemy only with proven owner");
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            for(int i=0;i<200&&p.HP==hp;i++)CoopWandAreaSmoke.next(r);
+            check(p.HP<hp,"propagated native gas harms peer only after mutual opt-in");
+            CoopWandAreaSmoke.disableFriendlyFire(r,p);hp=p.HP;
+            for(int i=0;i<200&&gas.volume>0;i++)CoopWandAreaSmoke.next(r);
+            check(p.HP==hp,"revoking consent stops later harm from the same gas");
+        }
+        static void unsupported(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat];terrain(h,2);
+            Class<com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas> unsafe=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas.class;
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.seed(h.pos+1,8,unsafe));
+            CoopConsumableSmoke.waitDue(r,h);
+            float energy=h.buff(Ninja_Energy.class).energy;
+            act(r,h,Kind.NINJA_TRANSPORT,-1,2,false);
+            check(h.buff(Ninja_Energy.class).energy==energy&&h.buff(STORAGE)==null&&com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(h.pos+1,unsafe)>0
+                    &&!r.driver.journal().snapshot(seat).ninjaGasCaptureAllowed,"unported cloud capture stops atomically, not silently deletes gas");
+            // Simulate a legitimately captured legacy marker from a previous build.
+            Ninja_Energy.Gas_Storage old=Buff.affect(h,STORAGE);old.blobs.put(unsafe,new com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas());
+            act(r,h,Kind.NINJA_THROW_PREPARE,-1,2,false);
+            check(h.buff(Ninja_Energy.class).energy==energy&&h.buff(PENDING)==null&&h.buff(STORAGE)==old
+                    &&!r.driver.journal().snapshot(seat).ninjaThrowGasSafe,"legacy unsupported storage not silently released or discarded");
+        }
+        static void friendly(CoopGeneratedRun r,int seat,String source,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];CoopFirstShopSmoke.moveFixture(r,p,c);r.party.refreshVision();
+            p.HP=p.HT=1000;
+            prepare(r,seat,0,3);
+            int hp=p.HP;
+            shoot(r,h,source,c,false);
+            check(p.HP==hp&&p.buff(Bleeding.class)==null&&h.buff(PENDING)!=null,"default no friendly damage or marker use");
+            CoopWandAreaSmoke.allowFriendlyFire(r);CoopConsumableSmoke.waitDue(r,h);
+            Buff.affect(h,LuckyCoin.LuckyStrikeTracker.class,10);
+            shoot(r,h,source,c,true);
+            check(p.HP<hp&&p.buff(Bleeding.class)!=null&&p.buff(Bleeding.class).responsibleChar(p)==h
+                    &&p.buff(Cripple.class)!=null&&h.buff(PENDING)==null,"consented actual bleed and source");
+            CoopWandAreaSmoke.disableFriendlyFire(r,p);
+            hp=p.HP;
+            for(int i=0;i<100&&p.buff(Bleeding.class)!=null;i++)CoopWandAreaSmoke.next(r);
+            check(p.HP==hp&&p.buff(Bleeding.class)==null,"revocation of consent prevents delayed attributed bleed");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),mode=Integer.parseInt(args[1]);String stage=args[2],source=args[3];
+            boolean actual=args.length>5&&args[5].equals("actual");
+            int rank=args.length>6?Integer.parseInt(args[6]):3;
+            long rng=args.length>7?Long.parseLong(args[7]):12345L;
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ninja-throw-"),"0.3.2fix1",1006);
+            if(stage.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[4]))){
+                    Bundle root=store.read(),proof=root.getBundle("throw_proof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        Hero h=r.party.heroes()[seat];int c=proof.getInt("cell");
+                        check(actual&&h.heroClass==HeroClass.NINJA&&h.subClass==HeroSubClass.NINJA_MASTER&&h.buff(PENDING)!=null
+                                &&h.buff(Ninja_Energy.class).energy==proof.getFloat("energy")
+                                &&h.buff(STORAGE)!=null&&h.buff(STORAGE).blobs.containsKey(TOXIC)
+                                &&r.party.heroes()[1-seat].buff(PENDING)==null,"fresh JVM native character, prepared marker, own energy and stored gas");
+                        checkSource(r,seat,mode,source,c,rng);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas gas=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas)r.floor.blobs.get(TOXIC);
+                        check(gas.provenOwnerAt(c)==h&&gas.volumeAt(c,TOXIC)==30&&h.buff(STORAGE)==null,"fresh JVM prepared attack releases actual attributed gas");
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopNinjaSmoke.seed(),actual&&seat==0?HeroClass.NINJA:HeroClass.ROGUE,
+                    actual&&seat==1?HeroClass.NINJA:HeroClass.ROGUE)){
+                int c=fixture(r,seat,mode,actual,rank,source);
+                if(stage.equals("gas")||stage.equals("gas-empty"))gas(r,seat,mode,source,c,stage.equals("gas-empty"));
+                else if(stage.equals("unsupported"))unsupported(r,seat);
+                else if(stage.equals("friendly"))friendly(r,seat,source,c);
+                else if(stage.equals("gas-friendly"))gasFriendly(r,seat,source,c);
+                else{
+                    if(stage.equals("write"))collectGas(r,seat,mode,false);
+                    prepare(r,seat,mode,rank);
+                    if(stage.equals("write")){
+                        check(actual,"actual diagnostic class and Mask selection");
+                        Bundle root=r.checkpoint(),proof=new Bundle();proof.put("cell",c);proof.put("energy",r.party.heroes()[seat].buff(Ninja_Energy.class).energy);
+                        root.put("throw_proof",proof);
+                        try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[4]))){store.write(root);}
+                    }else if(stage.equals("empty"))empty(r,seat,mode,source,c);
+                    else if(stage.equals("miss"))miss(r,seat,mode,source,c);
+                    else if(stage.equals("switch")){
+                        check(mode==0,"normal preparation before actual impact terrain changes");
+                        Hero owner=r.party.heroes()[seat];
+                        terrain(owner,2);
+                        com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(owner.pos-1,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WATER);
+                        checkSource(r,seat,2,source,c,rng);
+                    }else if(stage.equals("followup")){
+                        check(mode!=2,"normal/grass empty flight before later native hit");
+                        empty(r,seat,mode,source,c);
+                        checkSource(r,seat,mode,source,c,rng);
+                    }else checkSource(r,seat,mode,source,c,rng);
+                }
+            }
+            System.out.println("PASS native Ninja Throw mode="+mode+" seat="+seat+" "+stage+" source="+source+" actual="+actual+" rank="+rank);
+        }
+    }
+
     public static final class CoopNinjaSmoke {
         public static long seed(){return CoopDwarfKingRecoverySmoke.seed();}
         static void near(float a,float b,String label){check(Math.abs(a-b)<.005f,label+" "+a+" vs "+b);}
@@ -1520,6 +1825,259 @@ public final class CoopRogueSmoke {
                         if(mode.equals("write")&&actual){try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}}
                     }
                 }
+            }
+        }
+    }
+    /** The five native AT400 combat blueprints, physical scroll receipt, actual AI attacks and fresh JVM. */
+    public static final class CombatDroneSmoke {
+        public static final String[] MODELS={"FlashDrone","LaserDrone","AnesthesiaDrone","RaidDrone","ShockDrone"};
+        private static final Class<?>[] PROGRAMS={com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse.class,
+                com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRecharging.class,
+                com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfLullaby.class,
+                com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRage.class,
+                com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTerror.class};
+        public static void fixture(CoopGeneratedRun r,int seat,int model){
+            QuickToolSmoke.fixture(r,seat);
+            for(Hero h:r.party.heroes()){
+                Item scroll=(Item)com.watabou.utils.Reflection.newInstance(PROGRAMS[model-1]);
+                scroll.identify(false);check(scroll.collect(h.belongings.backpack),"physical native programming scroll");
+            }
+        }
+        public static String scrollType(int model){return PROGRAMS[model-1].getSimpleName();}
+        private static Item program(Hero h,int model){
+            for(Item item:h.belongings.backpack)if(item.getClass()==PROGRAMS[model-1])return item;
+            throw new AssertionError("missing own blueprint scroll");
+        }
+        private static void rank(CoopGeneratedRun r,Hero h,Talent talent,int count){
+            for(int i=0;i<count;i++)act(r,h,Kind.UPGRADE_TALENT,talent.ordinal()+1,i,true);
+        }
+        private static InstructionTool.Drone owned(Hero h,int model){
+            for(InstructionTool.Drone d:InstructionTool.coopDrones(h))if(MODELS[model-1].equals(d.getClass().getSimpleName()))return d;
+            return null;
+        }
+        private static void live(CoopGeneratedRun r,int seat,int model,String path)throws Exception{
+            fixture(r,seat,model);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            rank(r,h,Talent.QUICK_TOOL,1);rank(r,p,Talent.QUICK_TOOL,1);
+            rank(r,h,Talent.RECOVER_CHARGE,1);rank(r,h,Talent.FLY_DRONE,1);
+            InstructionTool tool=QuickToolSmoke.tool(h),peerTool=QuickToolSmoke.tool(p);
+            InstructionTool.Drone base=QuickToolSmoke.make(r,h,p),peer=QuickToolSmoke.make(r,p,h);
+            base.state=base.PASSIVE;peer.state=peer.PASSIVE;
+            int cell=base.pos,oldId=base.id();
+            Item scroll=program(h,model),foreign=program(p,model);
+            act(r,h,Kind.DRONE_UPGRADE,handle(r,h,tool),handle(r,p,foreign),false);
+            DM400TalentSmoke.decision(r,h);
+            int charge=tool.coopCharge(),otherCharge=peerTool.coopCharge(),count=scroll.quantity();
+            long actions=h.actionSpendCount();
+            act(r,h,Kind.DRONE_UPGRADE,handle(r,h,tool),handle(r,h,scroll),true);
+            InstructionTool.Drone d=owned(h,model);
+            int expectedHP=3+(int)(h.HT*(model==1?.2f:model==3?.33f:.1f));
+            check(d!=null&&d.pos==cell&&d.id()!=oldId&&Actor.findById(oldId)==null&&!r.floor.mobs.contains(base)
+                    &&d.HP==expectedHP&&d.HT==expectedHP&&d.summonOwner()==h&&peer.summonOwner()==p&&peerTool.coopBlueprintMask()==0
+                    &&tool.coopBlueprintMask()==1<<(model-1)&&tool.coopCharge()==Math.min(charge+1,tool.coopCap())
+                    &&peerTool.coopCharge()==otherCharge&&h.actionSpendCount()==actions+1&&h.cooldown()==1f,
+                    "actual program replaces only own base at same location with native owner stats");
+            check(!h.belongings.backpack.contains(scroll)&&p.belongings.backpack.contains(foreign)&&count==1,"one physical own scroll");
+            act(r,h,Kind.DRONE_MAKE,handle(r,h,tool),0,false);
+            act(r,h,Kind.DRONE_MAKE,handle(r,h,tool),model%5+1,false);
+            act(r,h,Kind.DRONE_MAKE,handle(r,h,tool),model,true);
+            check(InstructionTool.coopDrones(h).size()==2&&InstructionTool.coopDrones(p).size()==1,"actual manufacture selected exact blueprint");
+            // Native FLY_DRONE provides two forced evasions at rank 1; no partner borrowing.
+            check(d.defenseSkill(peer)==Char.INFINITE_EVASION&&d.defenseSkill(peer)==Char.INFINITE_EVASION
+                    &&d.defenseSkill(peer)!=Char.INFINITE_EVASION&&peer.defenseSkill(d)!=Char.INFINITE_EVASION,
+                    "consumable native own dodge count");
+            // Place a real high-HP target in a currently visible safe adjacent tile.
+            int target=-1;
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int c=d.pos+off;
+                if(InstructionTool.safeDroneCell(r.floor,c)&&h.fieldOfView[c]){target=c;break;}
+            }
+            check(target>=0,"safe visible native drone target");
+            Rat rat=new Rat();rat.HP=rat.HT=500;rat.defenseSkill=0;rat.pos=target;rat.state=rat.SLEEPING;
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(rat,90f);r.party.refreshVision();
+            InstructionTool.InstructionMark.markFor(p,rat,3);
+            if(model==1){
+                d.attackProc(rat,8);
+                check(rat.buff(Blindness.class)==null,"partner mark cannot proc flash blindness");
+            }
+            InstructionTool.InstructionMark.markFor(h,rat,3);
+            // Verify each native status branch with deterministic isolated RNG kicks.
+            boolean status=false;
+            for(int n=0;n<50&&!status;n++){
+                com.watabou.utils.Random.pushGenerator(7000L+n);
+                try{d.attackProc(rat,8);}finally{com.watabou.utils.Random.popGenerator();}
+                status=model==1?rat.buff(Blindness.class)!=null:model==2?rat.buff(Burning.class)!=null
+                        :model==3?rat.buff(Vertigo.class)!=null:model==4?rat.buff(Amok.class)!=null:rat.buff(Terror.class)!=null;
+            }
+            check(status,"native marked model-specific control status");
+            // The real scheduler must then execute an actual attack by a manufactured drone.
+            if(!rat.isAlive())throw new AssertionError("controlled target must survive status checks");
+            r.party.refreshVision();
+            act(r,h,Kind.DRONE_GUIDE,handle(r,h,tool),rat.pos,true);
+            boolean hit=false;
+            for(int n=0;n<700&&!hit&&rat.isAlive();n++){
+                Actor due=r.driver.due();int before=rat.HP;
+                CoopWandAreaSmoke.next(r);
+                hit=due instanceof InstructionTool.Drone&&((InstructionTool.Drone)due).summonOwner()==h&&rat.HP<before;
+            }
+            check(hit,"scheduled native drone actor actually reduced target HP");
+            act(r,h,Kind.DRONE_RECYCLE,handle(r,h,tool),peer.id(),false);
+            // Stop incidental combat and preserve the exact two advanced actors.
+            if(rat.isAlive())rat.destroy();for(InstructionTool.Drone a:InstructionTool.coopDrones(h))a.state=a.PASSIVE;peer.state=peer.PASSIVE;
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level oldFloor=r.floor;
+            int id=d.id(),peerId=peer.id();
+            QuickToolSmoke.transition(r,LevelTransition.Type.REGULAR_EXIT);
+            check(!oldFloor.mobs.contains(d)&&!oldFloor.mobs.contains(peer)&&r.floor.mobs.contains(d)&&r.floor.mobs.contains(peer)
+                    &&Actor.findById(id)==d&&Actor.findById(peerId)==peer&&d.summonOwner()==h&&peer.summonOwner()==p
+                    &&InstructionTool.coopDrones(h).size()==2,"native advanced and base actor migrate once with real owners");
+            for(int i=0;i<2;i++){
+                Hero owner=r.party.heroes()[i];owner.heroClass=i==0?HeroClass.WARRIOR:HeroClass.MAGE;owner.subClass=HeroSubClass.NONE;
+                owner.metamorphedTalents.put(i==0?Talent.HOLD_FAST:Talent.DESPERATE_POWER,Talent.QUICK_TOOL);
+            }
+            CoopTransitionSmoke.untilHero(r);
+            Bundle proof=new Bundle();proof.put("id",d.id());proof.put("peer",peer.id());proof.put("hp",d.HP);proof.put("clock",d.cooldown());
+            Bundle root=r.checkpoint();root.put("combatDroneProof",proof);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+            System.out.println("PASS native combat drone "+MODELS[model-1]+" program, manufacture, status, scheduler and checkpoint seat="+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),model=Integer.parseInt(args[1]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-combat-drone-"),"0.3.2fix1",1006);
+            if("write".equals(args[2]))try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){live(r,seat,model,args[3]);}
+            else try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                Bundle root=store.read(),proof=root.getBundle("combatDroneProof");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    InstructionTool tool=QuickToolSmoke.tool(h),other=QuickToolSmoke.tool(p);
+                    InstructionTool.Drone d=(InstructionTool.Drone)Actor.findById(proof.getInt("id"));
+                    check(d!=null&&d.summonOwner()==h&&MODELS[model-1].equals(d.getClass().getSimpleName())
+                            &&d.HP==proof.getInt("hp")&&Math.abs(d.cooldown()-proof.getFloat("clock"))<.0001f
+                            &&tool.coopBlueprintMask()==1<<(model-1)&&other.coopBlueprintMask()==0&&InstructionTool.coopDrones(h).size()==2
+                            &&((InstructionTool.Drone)Actor.findById(proof.getInt("peer"))).summonOwner()==p,"exact physical model, clock and program in fresh JVM");
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    r.party.refreshVision();
+                    check(tool.canRecycleForCoop(h,d.id()),"restored own advanced drone visible and recyclable");
+                    act(r,h,Kind.DRONE_RECYCLE,handle(r,h,tool),d.id(),true);
+                    check(Actor.findById(d.id())==null&&InstructionTool.coopDrones(h).size()==1&&InstructionTool.coopDrones(p).size()==1,"actual advanced drone recycle after restore");
+                    System.out.println("PASS fresh JVM combat drone "+MODELS[model-1]+" seat="+seat);
+                }
+            }
+        }
+    }
+    /** Native DM400 class talents through real owner decisions, including zero-time nourishment. */
+    public static final class DM400TalentSmoke {
+        public static void fixture(CoopGeneratedRun r,int seat){
+            QuickToolSmoke.fixture(r,seat);
+            for(Hero h:r.party.heroes()){
+                Food food=new Food();food.quantity(5);
+                check(food.collect(h.belongings.backpack),"controlled physical provisions");
+            }
+        }
+        private static void decision(CoopGeneratedRun r,Hero h){
+            for(int i=0;i<1000;i++){
+                Actor next=r.driver.due();
+                if(next==h&&r.driver.recovery(r.party.slotOf(h))==null)return;
+                if(next instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)next))==null)
+                    CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)next),Kind.WAIT,-1);
+                CoopTransitionSmoke.advance(r);
+            }
+            throw new AssertionError("real non-recovery decision");
+        }
+        private static float time(Hero h){return Actor.absoluteTime()+h.cooldown();}
+        private static void eat(CoopGeneratedRun r,Hero owner,Hero peer,float expected){
+            decision(r,owner);
+            float now=time(owner),other=time(peer);long commits=owner.actionSpendCount();
+            Food food=owner.belongings.getItem(Food.class);
+            int quantity=count(owner,Food.class),peerQuantity=count(peer,Food.class);
+            act(r,owner,Kind.EAT_RATION,handle(r,owner,food),0,true);
+            check(Math.abs(time(owner)-now-expected)<.0001f&&Math.abs(time(peer)-other)<.0001f
+                    &&owner.actionSpendCount()==commits+1&&count(owner,Food.class)==quantity-1&&count(peer,Food.class)==peerQuantity,
+                    "actual food, own and peer clocks, exact native eating time "+expected+" got "+(time(owner)-now));
+        }
+        private static void horn(CoopGeneratedRun r,Hero h,Hero p,com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty horn,float expected){
+            decision(r,h);
+            float start=time(h),peer=time(p);long n=h.actionSpendCount();int charge=horn.coopCharge();
+            act(r,h,Kind.HORN_SNACK,handle(r,h,horn),0,true);
+            check(Math.abs(time(h)-start-expected)<.0001f&&time(p)==peer&&h.actionSpendCount()==n+1&&horn.coopCharge()==charge-1,
+                    "actual horn snack same owner clock and charge: expected="+expected+" actual="+(time(h)-start)+" peer="+(time(p)-peer)+" count="+(h.actionSpendCount()-n)+" charge="+(charge-horn.coopCharge()));
+        }
+        private static int dr(InstructionTool.Drone d,long seed){
+            com.watabou.utils.Random.pushGenerator(seed);
+            try{return d.drRoll();}finally{com.watabou.utils.Random.popGenerator();}
+        }
+        private static int proc(InstructionTool.Drone d,Char enemy,long seed){
+            com.watabou.utils.Random.pushGenerator(seed);
+            try{return d.attackProc(enemy,20);}finally{com.watabou.utils.Random.popGenerator();}
+        }
+        private static void rank(CoopGeneratedRun r,Hero h,Talent t,int n){
+            for(int i=0;i<n;i++)act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,i,true);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-dm-talents-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                fixture(r,seat);
+                Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                p.subClass=HeroSubClass.AU400;
+                for(Talent t:new Talent[]{Talent.SUSTAIN_MARK,Talent.BATTLE_UPGRADE,Talent.FLY_DRONE})p.talents.get(2).remove(t);
+                Talent.initSubclassTalents(p);
+                com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty horn=new com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty();
+                check(horn.collect(h.belongings.backpack),"owned native horn");
+                CoopEquipmentSmoke.equip(r,h,horn,CoopEquipment.ARTIFACT);horn.charge(h,100);
+                eat(r,h,p,3f);
+                rank(r,h,Talent.OVER_MEAL,1);
+                eat(r,h,p,.5f);horn(r,h,p,horn,.5f);
+                act(r,h,Kind.UPGRADE_TALENT,Talent.OVER_MEAL.ordinal()+1,1,true);
+                eat(r,h,p,0f);horn(r,h,p,horn,0f);
+                eat(r,p,h,3f);
+                rank(r,h,Talent.RECOVER_CHARGE,2);rank(r,h,Talent.BODY_REINFORCE,2);
+                rank(r,h,Talent.QUICK_TOOL,1);rank(r,p,Talent.QUICK_TOOL,1);
+                InstructionTool ours=QuickToolSmoke.tool(h),other=QuickToolSmoke.tool(p);
+                InstructionTool.Drone own=QuickToolSmoke.make(r,h,p),theirs=QuickToolSmoke.make(r,p,h);
+                own.state=own.PASSIVE;theirs.state=theirs.PASSIVE;
+                ScrollOfUpgrade scroll=h.belongings.getItem(ScrollOfUpgrade.class);
+                decision(r,h);
+                int charge=ours.coopCharge(),partnerCharge=other.coopCharge(),before=scroll.quantity();
+                act(r,h,Kind.DRONE_UPGRADE,handle(r,h,ours),handle(r,h,scroll),true);
+                check(ours.level()==2&&ours.coopCharge()==charge+2&&other.level()==0&&other.coopCharge()==partnerCharge
+                        &&count(h,ScrollOfUpgrade.class)==before-1,"RECOVER_CHARGE native physical scroll refunds only owner");
+                // Different controlled native armor, direct real drone DR rolls, and deterministic RNG baseline.
+                h.belongings.armor().level(12);
+                p.belongings.armor().level(0);
+                int[] enhanced=new int[20],peerRolls=new int[20];
+                for(int i=0;i<20;i++){enhanced[i]=dr(own,9000+i);peerRolls[i]=dr(theirs,9000+i);}
+                Integer points=h.talents.get(1).remove(Talent.BODY_REINFORCE);
+                int delta=0;for(int i=0;i<20;i++){
+                    int plain=dr(own,9000+i);
+                    check(enhanced[i]>=plain&&peerRolls[i]==dr(theirs,9000+i),"owner only native armor bonus");
+                    delta+=enhanced[i]-plain;
+                }
+                h.talents.get(1).put(Talent.BODY_REINFORCE,points);
+                check(delta>0,"nontrivial body-reinforce bonus");
+                // Actual legal subclass talent ranks; test native per-owner marker duration and damage roll.
+                rank(r,h,Talent.SUSTAIN_MARK,1);rank(r,h,Talent.BATTLE_UPGRADE,1);
+                act(r,h,Kind.UPGRADE_TALENT,Talent.SPECIAL_MARK.ordinal()+1,0,false);
+                act(r,p,Kind.UPGRADE_TALENT,Talent.SUSTAIN_MARK.ordinal()+1,0,false);
+                rank(r,p,Talent.SPECIAL_MARK,3);
+                Rat enemy=new Rat();enemy.HP=enemy.HT=500;enemy.defenseSkill=0;
+                int cell=CoopTransitionSmoke.adjacent(r.floor,h.pos);enemy.pos=cell;enemy.state=enemy.SLEEPING;
+                com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(enemy,90f);r.party.refreshVision();
+                for(int i=0;i<4&&InstructionTool.InstructionMark.forOwner(enemy,h)==null;i++)act(r,h,Kind.ATTACK,enemy.id(),0,true);
+                InstructionTool.InstructionMark m=InstructionTool.InstructionMark.forOwner(enemy,h);
+                check(m!=null&&DM400MarkSmoke.left(m)>=5&&InstructionTool.InstructionMark.forOwner(enemy,p)==null,"SUSTAIN_MARK actual enemy attack extends only own mark");
+                int ownDamage=proc(own,enemy,0x6a11L),otherDamage=proc(theirs,enemy,0x6a11L);
+                check(ownDamage>=23&&otherDamage==20,"BATTLE_UPGRADE real drone proc only actual owner "+ownDamage+"/"+otherDamage);
+                Rat otherRat=new Rat();otherRat.HP=otherRat.HT=500;otherRat.defenseSkill=0;
+                otherRat.pos=CoopTransitionSmoke.adjacent(r.floor,p.pos);otherRat.state=otherRat.SLEEPING;
+                com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(otherRat,90f);r.party.refreshVision();
+                for(int n=0;n<16&&otherRat.buff(com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAggression.Aggression.class)==null;n++)
+                    act(r,p,Kind.ATTACK,otherRat.id(),0,true);
+                check(InstructionTool.InstructionMark.forOwner(otherRat,p)!=null
+                        &&InstructionTool.InstructionMark.forOwner(otherRat,h)==null
+                        &&otherRat.buff(com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAggression.Aggression.class)!=null,
+                        "AU400 native SPECIAL_MARK actual attack aggression and independent owner");
+                System.out.println("PASS DM400 native meal clocks 3/.5/0, horn, recover charge, drone armor, extended marks, battle upgrades and SPECIAL_MARK seat="+seat);
             }
         }
     }

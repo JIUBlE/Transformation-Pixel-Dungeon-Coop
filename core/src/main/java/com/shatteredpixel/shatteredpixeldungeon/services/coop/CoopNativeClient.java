@@ -358,6 +358,16 @@ public final class CoopNativeClient implements AutoCloseable {
                 ||transportMode.asInt()>=0&&taijutsuCost.asInt()<1
                 ||taijutsuAllowed.asBoolean()&&ninja.asFloat()<taijutsuCost.asInt())
             throw new IllegalArgumentException("ninja taijutsu authorization");
+        JsonValue throwingCost=p.get("ninjaThrowCost"),throwAllowed=p.get("ninjaThrowAllowed"),throwPending=p.get("ninjaThrowPending"),
+                throwGas=p.get("ninjaThrowGasSafe"),captureGas=p.get("ninjaGasCaptureAllowed");
+        if(throwingCost==null||!throwingCost.isLong()||throwingCost.asLong()<0||throwingCost.asLong()>2
+                ||throwAllowed==null||!throwAllowed.isBoolean()||throwPending==null||!throwPending.isBoolean()
+                ||throwGas==null||!throwGas.isBoolean()||captureGas==null||!captureGas.isBoolean()
+                ||transportMode.asInt()==-1&&(throwingCost.asInt()!=0||throwAllowed.asBoolean()||throwPending.asBoolean()||throwGas.asBoolean()||captureGas.asBoolean())
+                ||transportMode.asInt()>=0&&throwingCost.asInt()<1
+                ||throwAllowed.asBoolean()&&(throwPending.asBoolean()||!throwGas.asBoolean()||ninja.asFloat()<throwingCost.asInt())
+                ||transportAllowed.asBoolean()&&!captureGas.asBoolean())
+            throw new IllegalArgumentException("ninja throwing art authorization");
         JsonValue crown=p.get("crownUnlocked"),ability=p.get("armorAbility"),charge=p.get("armorCharge"),
                 cost=p.get("armorChargeUse"),armorAllowed=p.get("armorActionAllowed"),armorChoices=p.get("availableArmorChoices"),armorTarget=p.get("armorTargeting");
         if(crown==null||!crown.isBoolean()||ability==null||!ability.isLong()||ability.asLong()<0||ability.asLong()>3
@@ -366,7 +376,7 @@ public final class CoopNativeClient implements AutoCloseable {
                 ||armorTarget==null||!armorTarget.isBoolean()||armorAllowed==null||!armorAllowed.isBoolean()||armorChoices==null||!armorChoices.isArray()||armorChoices.size>3
                 ||!crown.asBoolean()&&(ability.asInt()!=0||armorChoices.size!=0)
                 ||ability.asInt()==0&&(armorTarget.asBoolean()||charge.asFloat()!=0||cost.asFloat()!=0||armorAllowed.asBoolean())
-                ||ability.asInt()!=0&&(armorChoices.size!=0||cost.asFloat()<=0)
+                ||ability.asInt()!=0&&armorChoices.size!=0
                 ||armorAllowed.asBoolean()&&charge.asFloat()<cost.asFloat())
             throw new IllegalArgumentException("armor ability projection");
         com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility[] armorNative=null;
@@ -376,13 +386,18 @@ public final class CoopNativeClient implements AutoCloseable {
         if(armorNative!=null){
             if(ability.asInt()>armorNative.length||ability.asInt()!=0&&!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(armorNative[ability.asInt()-1]))
                 throw new IllegalArgumentException("armor ability owner");
-            if(ability.asInt()>0&&armorTarget.asBoolean()!=armorNative[ability.asInt()-1].useTargeting())
-                throw new IllegalArgumentException("armor targeting permission");
+            if(ability.asInt()>0){
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility nativeAbility=armorNative[ability.asInt()-1];
+                boolean decoy=nativeAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy;
+                if(decoy?(armorTarget.asBoolean()!=(cost.asFloat()==0))
+                        :(cost.asFloat()<=0||armorTarget.asBoolean()!=nativeAbility.useTargeting()))
+                    throw new IllegalArgumentException("armor targeting permission");
+            }
             java.util.HashSet<Integer> armorIds=new java.util.HashSet<>();
             for(JsonValue id:armorChoices)if(!id.isLong()||id.asLong()<1||id.asLong()>armorNative.length||!armorIds.add(id.asInt())
                     ||!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(armorNative[id.asInt()-1]))
                 throw new IllegalArgumentException("armor choice permission");
-        }else if(armorChoices.size!=0||armorAllowed.asBoolean())throw new IllegalArgumentException("armor owner absent");
+        }else if(armorChoices.size!=0||armorAllowed.asBoolean()||ability.asInt()!=0&&cost.asFloat()==0)throw new IllegalArgumentException("armor owner absent");
         JsonValue points=p.get("talentPoints"),talents=p.get("talents");
         if(points==null||!points.isArray()||points.size!=4||talents==null||!talents.isArray()||talents.size>96)
             throw new IllegalArgumentException("talent projection");
@@ -499,6 +514,9 @@ public final class CoopNativeClient implements AutoCloseable {
             if(fade==null||!fade.isLong())throw new IllegalArgumentException("summon fade projection");
             long ticks=fade.asLong();
             boolean prism="PrismaticSprite".equals(entity.getString("spriteType",null));
+            if("DecoymanSprite".equals(entity.getString("spriteType",null))
+                    &&(entity.getInt("summonOwnerSlot",-1)<0||entity.getInt("summonOwnerSlot",-1)>1||entity.getInt("slot")!=-1
+                        ||entity.getInt("hp")<=0||entity.getBoolean("hostile")))throw new IllegalArgumentException("invalid native decoy projection");
             if(ticks< -1||ticks==0||ticks>5||ticks>0&&(!prism||entity.getInt("hp")!=0)
                     ||prism&&(entity.getInt("summonOwnerSlot",-1)<0||entity.getInt("summonOwnerSlot",-1)>1
                     ||entity.getInt("hp")==0&&ticks<1||entity.getInt("hp")>0&&ticks!=-1))
@@ -640,19 +658,22 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||honeyShatter.asBoolean()&&!"Honeypot".equals(throwType)
                     ||honeyThrow.asBoolean()&&!"Honeypot".equals(throwType)&&!"ShatteredPot".equals(throwType)
                     ||honeyEat.asBoolean()&&!"ShatteredPot".equals(throwType))throw new IllegalArgumentException("native honey pot permission");
-            JsonValue dc=item.get("droneCharge"),dmax=item.get("droneCap"),dcost=item.get("droneProductionCost"),
+            JsonValue dc=item.get("droneCharge"),dmax=item.get("droneCap"),dcost=item.get("droneProductionCost"),dmask=item.get("droneBlueprintMask"),
                     make=item.get("droneMakeAllowed"),command=item.get("droneCommandAllowed"),
-                    upgrade=item.get("droneUpgradeAllowed"),scroll=item.get("droneScrollAllowed");
+                    upgrade=item.get("droneUpgradeAllowed"),program=item.get("droneProgramAllowed"),scroll=item.get("droneScrollAllowed");
             boolean tool="InstructionTool".equals(throwType);
             if(dc==null||!dc.isLong()||dmax==null||!dmax.isLong()||dcost==null||!dcost.isLong()
+                    ||dmask==null||!dmask.isLong()||dmask.asLong()<0||dmask.asLong()>31||!tool&&dmask.asLong()!=0
                     ||make==null||!make.isBoolean()||command==null||!command.isBoolean()
-                    ||upgrade==null||!upgrade.isBoolean()||scroll==null||!scroll.isBoolean()
+                    ||upgrade==null||!upgrade.isBoolean()||program==null||!program.isBoolean()||scroll==null||!scroll.isBoolean()
                     ||tool&&(dc.asInt()<0||dmax.asInt()<1||dmax.asInt()>10||dc.asInt()>dmax.asInt()||dcost.asInt()<1||dcost.asInt()>11)
-                    ||!tool&&(dc.asInt()!=-1||dmax.asInt()!=-1||dcost.asInt()!=-1||make.asBoolean()||command.asBoolean()||upgrade.asBoolean())
+                    ||!tool&&(dc.asInt()!=-1||dmax.asInt()!=-1||dcost.asInt()!=-1||make.asBoolean()||command.asBoolean()||upgrade.asBoolean()||program.asBoolean())
                     ||make.asBoolean()&&dc.asInt()<dcost.asInt()
-                    ||(make.asBoolean()||command.asBoolean()||upgrade.asBoolean())
+                    ||(make.asBoolean()||command.asBoolean()||upgrade.asBoolean()||program.asBoolean())
                             &&(!item.getBoolean("equipped")&&!quickTool||item.getBoolean("cursed"))
-                    ||scroll.asBoolean()&&!"ScrollOfUpgrade".equals(throwType))throw new IllegalArgumentException("native drone tool projection");
+                    ||scroll.asBoolean()&&!("ScrollOfUpgrade".equals(throwType)||"ScrollOfRemoveCurse".equals(throwType)
+                        ||"ScrollOfRecharging".equals(throwType)||"ScrollOfLullaby".equals(throwType)
+                        ||"ScrollOfRage".equals(throwType)||"ScrollOfTerror".equals(throwType)))throw new IllegalArgumentException("native drone tool projection");
             JsonValue body=item.get("seedBodyAllowed"),eatSeed=item.get("seedEatAllowed"),plant=item.get("seedPlantAllowed"),material=item.get("slimeMaterialAllowed");
             if(body==null||!body.isBoolean()||eatSeed==null||!eatSeed.isBoolean()||plant==null||!plant.isBoolean()
                     ||material==null||!material.isBoolean()||(body.asBoolean()||eatSeed.asBoolean()||plant.asBoolean())&&!"Seed".equals(throwType)

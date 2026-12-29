@@ -1523,4 +1523,165 @@ public final class CoopChainsSmoke {
             }
         }
     }
+
+    /** Native Decoy crown from actual D20, legal upgrades and two owner-specific
+     * summons. The class admission gate remains closed for fixture runs. */
+    public static final class DecoySmoke {
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.Decoyman> DECOY=com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.Decoyman.class;
+        static java.util.ArrayList<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.Decoyman> clones(Hero h){
+            return com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.coopDecoys(h);
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor armor(Hero h){return (com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor)h.belongings.armor;}
+        static float time(Hero h){return Actor.absoluteTime()+h.cooldown();}
+        public static int fixture(CoopGeneratedRun r,int seat,boolean actual,int ranks){
+            CoopDwarfKingRecoverySmoke.prepare(r,0);CoopDwarfKingRecoverySmoke.enter(r);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing b=CoopDwarfKingRecoverySmoke.boss(r);
+            CoopDwarfKingRecoverySmoke.phase2(r,b,false);CoopDwarfKingRecoverySmoke.clearBoss(r,b);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopRogueSmoke.CoopNinjaSmoke.initializeFixture(r,seat,actual);CoopRogueSmoke.CoopNinjaSmoke.initializeFixture(r,1-seat,actual);
+            int cell=CoopFirstShopSmoke.findDrop(r,KingsCrown.class);
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,1,0,false);
+            CoopFirstShopSmoke.moveFixture(r,h,cell);
+            int handle=-1;for(CoopWorldJournal.HeapView v:r.driver.journal().snapshot(seat).visibleHeaps)if(v.cell==cell)handle=v.itemHandle;
+            check(handle>0,"actual native Decoy crown");CoopEquipmentSmoke.act(r,h,Kind.PICKUP_ITEM,handle,0,true);
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);
+            CoopEquipmentSmoke.act(r,p,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);
+            for(Hero hero:new Hero[]{h,p})check(hero.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy,"native Decoy for both authenticated heroes");
+            h.lvl=30;p.lvl=30;h.HP=h.HT=1000;p.HP=p.HT=1000;
+            if(ranks==4){
+                PotionOfDivineInspiration inspiration=new PotionOfDivineInspiration();inspiration.identify(false);
+                check(inspiration.collect(h.belongings.backpack),"native T4 inspiration fixture");
+                CoopEquipmentSmoke.act(r,h,Kind.USE_INSPIRATION,handle(r,h,inspiration),4,true);
+            }
+            CoopRogueSmoke.CoopNinjaSmoke.rank(r,h,Talent.DEVERSION,ranks);
+            CoopRogueSmoke.CoopNinjaSmoke.rank(r,h,Talent.SHINKAGE,4);
+            CoopRogueSmoke.CoopNinjaSmoke.rank(r,h,Talent.ALLHUNTING,4);
+            CoopRogueSmoke.CoopNinjaSmoke.rank(r,p,Talent.ALLHUNTING,4);
+            CoopTransitionSmoke.clearThreats(r);
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,p,c+2);
+            Rat rat=CoopWandAreaSmoke.rat(r,c,2000,2000);rat.spend(100f);
+            armor(h).charge=100;armor(p).charge=100;r.party.refreshVision();CoopConsumableSmoke.waitDue(r,h);
+            return c;
+        }
+        static void summon(CoopGeneratedRun r,Hero h,int size,int hp,int c){
+            check(!r.party.armorTargeting(h)&&h.armorAbility.chargeUse(h)==50&&clones(h).isEmpty(),"native initial Decoy state");
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c,0,false);
+            CoopConsumableSmoke.waitDue(r,h);float t=time(h),charge=armor(h).charge;
+            Buff.affect(h,Invisibility.class,20f);
+            CoopEquipmentSmoke.act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            check(clones(h).size()==size&&r.party.armorTargeting(h)&&h.armorAbility.chargeUse(h)==0
+                    &&Math.abs(armor(h).charge-charge+50)<.01f&&Math.abs(time(h)-t-1)<.01f&&h.invisible==0,"native spawn count, one original action/charge and dynamic targeting");
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.Decoyman d:clones(h))
+                check(d.HP==hp&&d.HT==hp&&d.summonOwner()==h&&Actor.findById(d.id())==d&&d.attackSkill(h)==35&&d.damageRoll()>=10+(hp-40)&&d.damageRoll()<=15+(hp-40),"owner-specific real summoned actor native hp/accuracy/damage "+d.HP+"/"+d.HT+" owner="+d.summonOwner()+" skill="+d.attackSkill(h));
+        }
+        static void guide(CoopGeneratedRun r,Hero h,Hero p,int cell){
+            CoopEquipmentSmoke.act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,false);
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,p.pos,0,false);
+            CoopConsumableSmoke.waitDue(r,h);float t=time(h),pt=time(p),charge=armor(h).charge;
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,h.pos,0,true);
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.Decoyman d:clones(h))check(d.coopMovingToHero(),"all own clones ordered follow");
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.Decoyman d:clones(p))check(!d.coopMovingToHero(),"foreign clone not ordered");
+            check(Math.abs(time(h)-t)<.001f&&Math.abs(time(p)-pt)<.001f&&armor(h).charge==charge,"zero-time/zero-charge real command");
+            int defend=CoopTransitionSmoke.adjacent(r.floor,h.pos);
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,defend,0,true);
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.Decoyman d:clones(h))check(d.coopDefendingCell()==defend,"all owned actual defend orders");
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,cell,0,true);
+        }
+        static Rat mark(CoopGeneratedRun r,int seat,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Rat rat=(Rat)Actor.findChar(c);
+            check(rat!=null,"real hostile fixture");
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.Decoyman d:clones(p)){
+                d.state=d.PASSIVE;d.spend(100f);
+            }
+            int noMark=Talent.onAttackProcMult(h,rat,100),peerNoMark=Talent.onAttackProcMult(p,rat,100);
+            long before=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            guide(r,h,p,c);
+            for(int n=0;com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.ShadowMark.forHero(rat,h)==null;n++){
+                check(n<3000,"native decoy scheduled attacks and shadow mark");CoopWandAreaSmoke.next(r);
+            }
+            check(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.ShadowMark.forHero(rat,p)==null
+                    &&Talent.onAttackProcMult(h,rat,100)==(int)(noMark*1.6f)&&Talent.onAttackProcMult(p,rat,100)==peerNoMark
+                    &&r.party.combatStats().run(seat).dealt>before&&r.party.combatStats().run(1-seat).dealt==other,"native rank4 owner-only shadow damage bonus/attribution");
+            System.out.println("PASS native actual summon attack and private mark multiplier seat="+seat);
+            return rat;
+        }
+        static void damageFixture(CoopGeneratedRun r,Hero h,Hero p,Rat rat,int seat){
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.Decoyman d=clones(h).get(0);
+            Buff.detach(h,Adrenaline.class);Buff.detach(p,Adrenaline.class);
+            // Actual native attack roll/defenseProc in an isolated scheduled actor.
+            Actor.addDelayed(new Actor(){ {actPriority=VFX_PRIO;} @Override protected boolean act(){
+                for(int i=0;i<100&&h.buff(Adrenaline.class)==null&&d.isAlive();i++)rat.attack(d);
+                Actor.remove(this);return true;
+            }},0);
+            for(int n=0;h.buff(Adrenaline.class)==null;n++){check(n<1000,"actual native decoy was hit");CoopWandAreaSmoke.next(r);}
+            check(p.buff(Adrenaline.class)==null,"native SHINKAGE only actual owner");
+            int own=clones(h).size(),other=clones(p).size();
+            h.HP=50;p.HP=50;
+            final int hp=h.HP;
+            Actor.addDelayed(new Actor(){ {actPriority=VFX_PRIO;} @Override protected boolean act(){
+                h.damage(10000,rat,DamageTag.PHYSICAL);Actor.remove(this);return true;
+            }},0);
+            for(int n=0;clones(h).size()==own;n++){check(n<1000,"actual owner lethal substitution");CoopWandAreaSmoke.next(r);}
+            check(clones(h).size()==own-1&&clones(p).size()==other&&h.HP==hp&&p.HP==50&&r.party.life(seat)==CoopParty.Life.ACTIVE,"original lethal substitution uses only own actual clone");
+            // Other seat's last clone is consumed without borrowing one, and
+            // dynamic armor control reverts to its original paid summon.
+            Actor.addDelayed(new Actor(){ {actPriority=VFX_PRIO;} @Override protected boolean act(){
+                p.damage(10000,rat,DamageTag.PHYSICAL);Actor.remove(this);return true;
+            }},0);
+            for(int n=0;clones(p).size()==other;n++){check(n<1000,"peer own lethal substitution");CoopWandAreaSmoke.next(r);}
+            check(clones(p).isEmpty()&&clones(h).size()==own-1&&!r.party.armorTargeting(p)&&p.armorAbility.chargeUse(p)==50
+                    &&r.party.armorTargeting(h)&&h.armorAbility.chargeUse(h)==0&&p.HP==50&&r.party.life(1-seat)==CoopParty.Life.ACTIVE,
+                    "last own decoy resets only its current control form; cannot borrow peer decoys");
+            // Re-summon uses one real remaining 50% charge, not a free command.
+            summon(r,p,1,40,rat.pos);
+            System.out.println("PASS native SHINKAGE, both owner lethal substitutions and paid re-summon seat="+seat);
+        }
+        static void migrate(CoopGeneratedRun r,int seat){
+            Hero a=r.party.heroes()[seat],b=r.party.heroes()[1-seat];
+            java.util.ArrayList<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.Decoyman> own=clones(a),other=clones(b);
+            Level previous=r.floor;CoopTransitionSmoke.clearThreats(r);CoopFirstShopSmoke.descend(r);
+            check(Dungeon.depth==21&&clones(a).size()==own.size()&&clones(b).size()==other.size(),"real D21 native decoys retained");
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.Decoyman d:own)
+                check(!previous.mobs.contains(d)&&r.floor.mobs.contains(d)&&Actor.findById(d.id())==d&&d.summonOwner()==a,"owned actor migrated exactly once");
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.Decoyman d:other)
+                check(!previous.mobs.contains(d)&&r.floor.mobs.contains(d)&&Actor.findById(d.id())==d&&d.summonOwner()==b,"foreign actor migrated independently");
+            System.out.println("PASS real D20-D21 native decoy owner migration seat="+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];boolean actual=args.length>3&&"actual".equals(args[3]);
+            int ranks="middle".equals(mode)?2:4;
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-decoy-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    Bundle proof=store.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(proof)){
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                        Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                        Rat rat=(Rat)Actor.findById(proof.getInt("decoy_rat"));
+                        check(clones(h).size()==3&&clones(p).size()==1&&rat!=null
+                                &&com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.ShadowMark.forHero(rat,h)!=null
+                                &&com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.ShadowMark.forHero(rat,p)==null
+                                &&armor(h).charge==proof.getFloat("decoy_charge"),"fresh JVM own clones/mark/charge");
+                        for(int id:proof.getIntArray("decoy_ids"))check(Actor.findById(id)!=null,"persisted native actor identity");
+                        damageFixture(r,h,p,rat,seat);migrate(r,seat);
+                    }
+                }
+            }else{
+                HeroClass type=actual?HeroClass.NINJA:HeroClass.ROGUE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopRogueSmoke.CoopNinjaSmoke.seed(),type,type)){
+                    int c=fixture(r,seat,actual,ranks);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    summon(r,h,1+ranks/2,40+10*((1+ranks)/2),c);summon(r,p,1,40,c);
+                    Rat rat=mark(r,seat,c);
+                    if("write".equals(mode)){
+                        check(actual,"scratch actual NINJA startup required");
+                        Bundle proof=r.checkpoint();proof.put("decoy_rat",rat.id());proof.put("decoy_charge",armor(h).charge);
+                        proof.put("decoy_ids",clones(h).stream().mapToInt(Actor::id).toArray());
+                        try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(proof);}
+                    }else {damageFixture(r,h,p,rat,seat);migrate(r,seat);}
+                }
+            }
+        }
+    }
 }

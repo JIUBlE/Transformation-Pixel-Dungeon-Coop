@@ -66,7 +66,9 @@ final class CoopEquipment {
     }
     static boolean classArmorTransferTarget(Hero h,Item item){
         if(h.belongings.lostInventory()||!ordinary(item)||!armor(item)||slot(h,item)!=0
-                ||!h.belongings.backpack.contains(item)||!(h.belongings.armor instanceof ClassArmor))return false;
+                ||!h.belongings.backpack.contains(item)||!(h.belongings.armor instanceof ClassArmor)
+                ||h.belongings.armor.isPermanentlyBound()
+                ||h.belongings.armor instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.SlimeGirlArmor)return false;
         Armor source=(Armor)item;
         Armor current=h.belongings.armor;
         return !source.isPermanentlyBound()&&(source.checkSeal()==null||current.checkSeal()==null);

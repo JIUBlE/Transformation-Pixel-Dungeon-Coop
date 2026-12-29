@@ -865,17 +865,21 @@ abstract public class MissileWeapon extends Weapon {
                 ||type==RuneString.class||type==RuneString.RuneString1.class;
     }
 
-    /** Until party-wide upgraded-set rules are migrated, only ordinary base sets can be fired. */
+    /** Ordinary physical throwable sets with publicly resolved curse/enchant state.
+     * Unknown actual levels are legal without exposing their values; never test a
+     * hidden curse, hidden enchantment or level to decide the free action permission.
+     * Unknown curses (including actually safe weapons) remain uniformly gated until
+     * every curse proc has an authoritative adapter. */
     public boolean coopThrowAllowed(Hero owner){
         CoopParty party=CoopParty.active();
         return party!=null&&owner!=null&&party.contains(owner)&&party.ownerOf(this)==owner
                 &&owner.belongings.backpack.contains(this)&&!owner.belongings.lostInventory()
                 &&coopOrdinaryMissile()&&!spawnedForEffect&&quantity()>0&&whaleOwner()==0&&!isExtractionRaidLoot()
-                &&isIdentified()&&!cursed&&level()==0&&truelevel()==0&&enchantment==null&&augment!=Augment.MAGIC
+                &&cursedKnown&&!cursed&&enchantment==null&&augment!=Augment.MAGIC
                 &&owner.pointsInTalent(Talent.QIANFA_THROWING)==0&&owner.pointsInTalent(Talent.PHANTOM_SHOOTER)==0
                 &&owner.pointsInTalent(Talent.SHARED_ENCHANTMENT)==0
                 &&owner.belongings.getItem(TwinDemonEyes.class)==null
-                &&owner.buff(Ninja_Energy.Throw_Skill.class)==null;
+                &&Ninja_Energy.NinjaAbility.Throw.coopProjectileAllowed(owner);
     }
 
     public boolean coopCanThrow(Hero owner,int cell){
@@ -908,7 +912,10 @@ abstract public class MissileWeapon extends Weapon {
             if(!(detached instanceof MissileWeapon))throw new IllegalStateException("Owned native missile could not detach");
             projectile=(MissileWeapon)detached;
             projectile.coopThrowOwner=owner;
-            if(!occupied)owner.spend(delay);
+            if(!occupied){
+                Ninja_Energy.NinjaAbility.Throw.coopEmptyImpact(owner,cell);
+                owner.spend(delay);
+            }
             projectile.onThrow(cell);
             if(occupied){
                 if(owner.buff(Talent.LethalMomentumTracker.class)!=null){
@@ -1310,7 +1317,7 @@ abstract public class MissileWeapon extends Weapon {
 				if (ShardOfOblivion.passiveIDDisabled(hero)){
 					parent.setIDReady();
 				} else {
-					parent.identify();
+					parent.identifyForNativeUse(hero);
 				}
 			}
 		}
@@ -1413,7 +1420,7 @@ abstract public class MissileWeapon extends Weapon {
 		} else {
 			//忍者技能
 			Hero hero=CoopParty.active()!=null&&user instanceof Hero?(Hero)user:Dungeon.hero;
-            if(user instanceof Hero && hero!=null && hero.buff(Ninja_Energy.Throw_Skill.class)!=null && Dungeon.level.water[user.pos]){
+            if(CoopParty.active()==null&&user instanceof Hero && hero!=null && hero.buff(Ninja_Energy.Throw_Skill.class)!=null && Dungeon.level.water[user.pos]){
 				if(hero.buff(Ninja_Energy.Gas_Storage.class)!=null){
 					Ninja_Energy.Gas_Storage gas_storage=hero.buff(Ninja_Energy.Gas_Storage.class);
 					for(Blob blob:gas_storage.blobs.values()){

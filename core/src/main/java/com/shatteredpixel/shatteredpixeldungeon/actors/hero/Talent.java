@@ -3389,7 +3389,7 @@ public enum Talent {
 			}
 			dmg*=onesword;
 		}
-		if(enemy.buff(Decoy.ShadowMark.class)!=null && hero.hasTalent(Talent.ALLHUNTING)){
+		if(Decoy.ShadowMark.forHero(enemy,hero)!=null && hero.hasTalent(Talent.ALLHUNTING)){
 			dmg*=1+0.15f*hero.pointsInTalent(Talent.ALLHUNTING);
 		}
 		if(hero.subClass.is(HeroSubClass.AT400) && InstructionTool.InstructionMark.markedFor(enemy,hero)){
@@ -3719,7 +3719,10 @@ public enum Talent {
 				&& !(context.weapon() instanceof Tatteki) && !(context.weapon() instanceof Tatteki.Tamaru)){
 			Tatteki.Fix.mark(hero,enemy);
 		}
-		if(attacker==hero && hero.buff(Ninja_Energy.Throw_Skill.class)!=null && (context.weapon() instanceof MissileWeapon) && enemy.isAlive()){
+        if(CoopParty.active()!=null&&attacker==hero&&hero.buff(Ninja_Energy.Throw_Skill.class)!=null
+                &&context.weapon() instanceof MissileWeapon&&context.delivery()==DamageTag.Delivery.RANGED&&enemy.isAlive())
+            Ninja_Energy.NinjaAbility.Throw.coopHit(hero,enemy,dmg);
+		if(CoopParty.active()==null&&attacker==hero && hero.buff(Ninja_Energy.Throw_Skill.class)!=null && (context.weapon() instanceof MissileWeapon) && enemy.isAlive()){
 			Ninja_Energy.Throw_Skill b = hero.buff(Ninja_Energy.Throw_Skill.class);
 			b.detach();
 			if(hero.buff(Ninja_Energy.Gas_Storage.class)!=null){
@@ -3990,6 +3993,11 @@ public enum Talent {
 	}
 
 	public static int onDefenseProc(Char enemy, int damage, DamageTag... damageTags) {
+		return onDefenseProc(Dungeon.hero, enemy, damage, damageTags);
+	}
+
+	public static int onDefenseProc(Hero hero, Char enemy, int damage, DamageTag... damageTags) {
+		if (hero == null) return damage;
         if(hero.hasTalent(ARCANE_SHIELD)){
             Armor a = hero.belongings.armor();
             RingOfKing ring = hero.belongings.getItem(RingOfKing.class);
@@ -4078,6 +4086,9 @@ public enum Talent {
 		}
 		//史莱姆娘7.22
 		if (hero.subClass.is(HeroSubClass.WATERSLIME) && hero.buff(Talent.SlimeMucusCooldown.class) == null){
+            if(CoopParty.active()!=null){
+                SlimeMucus.splitForCoop(hero);
+            }else{
 			ArrayList<Integer> pos = new ArrayList<>();
 			PathFinder.buildDistanceMap( hero.pos, BArray.not( Dungeon.level.solid, null ), 4 );
 			for (int i = 0; i < PathFinder.distance.length; i++) {
@@ -4124,6 +4135,7 @@ public enum Talent {
 				//Buff.affect(slime, Bleeding.class).set(6);
 				//Buff.affect(slime, Barrier.class).setShield( hero.HT/2 );
 			}
+            }
 		}
 		if(hero.hasTalent(SPIDER_SENSE) && !Dungeon.level.heroFOV[enemy.pos]){
 			Buff.affect(hero,Swiftthistle.TimeBubble.class).reset1(hero.pointsInTalent(SPIDER_SENSE));
@@ -4255,10 +4267,14 @@ public enum Talent {
 		}
 
 		if(hero.armorAbility!=null && hero.armorAbility instanceof Decoy && dmg>=hero.HP){
-			ArrayList<Decoy.Decoyman> decoymen = Decoy.getDecoymanAlly();
-			if(decoymen!=null  && decoymen.get(0).isAlive()){
-				decoymen.get(0).damage(114514,src, DamageTag.PHYSICAL);
-				return 0;
+			if(CoopParty.active()!=null){
+				if(Decoy.substituteForCoop(hero,src))return 0;
+			}else{
+				ArrayList<Decoy.Decoyman> decoymen = Decoy.getDecoymanAlly();
+				if(decoymen!=null  && decoymen.get(0).isAlive()){
+					decoymen.get(0).damage(114514,src, DamageTag.PHYSICAL);
+					return 0;
+				}
 			}
 		}
         if(hero.buff(MarchForward.Forward.class)!=null){

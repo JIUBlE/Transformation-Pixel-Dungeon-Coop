@@ -25,6 +25,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -86,6 +87,9 @@ public class Sungrass extends Plant {
 		private int pos;
 		private float partialHeal;
 		private int level;
+        // Native Spring Spell increases the rate for both targets. A captured
+        // value survives the caster leaving the floor, falling, or a restart.
+        private int springRank;
 
 		{
 			type = buffType.POSITIVE;
@@ -98,13 +102,16 @@ public class Sungrass extends Plant {
 					&& ((Hero) target).pointsInTalent(Talent.ORIGINAL_MONSTER) >= 3;
 			if (target.pos != pos && !preservesHealingOnMove) {
 				detach();
+                if (CoopParty.active()!=null) return true;
 			}
 			
 			//for the hero, full heal takes ~50/93/111/120 turns at levels 1/10/20/30
 
-			Hero recipient = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?hero:target instanceof Hero?(Hero)target:null;
-            if(recipient != null && recipient.hasTalent(Talent.EFFICIENT_HEALING)){
-				partialHeal += 1+0.5f*recipient.pointsInTalent(Talent.EFFICIENT_HEALING);
+			Hero recipient = CoopParty.active()==null?hero:target instanceof Hero?(Hero)target:null;
+            int rank=recipient==null?0:recipient.pointsInTalent(Talent.EFFICIENT_HEALING);
+            if (CoopParty.active()!=null) rank=Math.max(rank,springRank);
+            if(rank>0){
+				partialHeal += 1+0.5f*rank;
 			}else{
 				partialHeal += (40 + target.HT)/150f;
 			}
@@ -138,6 +145,13 @@ public class Sungrass extends Plant {
 			}
 		}
 		
+        /** One native additive Health actor. Preserve the strongest applied
+         * Spring rate while its combined treatment remains active. */
+        public void boostForCoopSpring(int amount, Hero caster) {
+            boost(amount);
+            springRank=Math.max(springRank,Math.max(0,Math.min(4,caster.pointsInTalent(Talent.EFFICIENT_HEALING))));
+        }
+
 		@Override
 		public int icon() {
 			return BuffIndicator.HERB_HEALING;
@@ -168,6 +182,7 @@ public class Sungrass extends Plant {
 			bundle.put( POS, pos );
 			bundle.put( PARTIAL, partialHeal);
 			bundle.put( LEVEL, level);
+            if(springRank>0)bundle.put("coop_spring_rank",springRank);
 		}
 		
 		@Override
@@ -176,6 +191,7 @@ public class Sungrass extends Plant {
 			pos = bundle.getInt( POS );
 			partialHeal = bundle.getFloat( PARTIAL );
 			level = bundle.getInt( LEVEL );
+            springRank=Math.max(0,Math.min(4,bundle.getInt("coop_spring_rank")));
 
 		}
 	}

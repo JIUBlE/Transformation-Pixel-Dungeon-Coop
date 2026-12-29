@@ -7,6 +7,8 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
@@ -36,7 +38,7 @@ public class AttackDrone  extends InstructionTool.Drone {
 
     public AttackDrone(){
         super();
-        if(hero!=null){
+        if(CoopParty.active()==null&&hero!=null){
             int hpBonus = (int)(hero.HT*0.1f);
             if (hpBonus > 0){
                 HT += hpBonus;
@@ -48,12 +50,22 @@ public class AttackDrone  extends InstructionTool.Drone {
     }
 
     protected final void applySteelLegion() {
-        if (hero == null || !hero.hasTalent(Talent.STEEL_LEGION)) return;
-        int points = hero.pointsInTalent(Talent.STEEL_LEGION);
+        Hero owner=directorHero();
+        if (owner == null || !owner.hasTalent(Talent.STEEL_LEGION)) return;
+        int points = owner.pointsInTalent(Talent.STEEL_LEGION);
         steelLegionArmor = Random.NormalIntRange(Talent.steelLegionArmorMin(points),
                 Talent.steelLegionArmorMax(points));
         HT += Talent.steelLegionHealth(points);
         HP += Talent.steelLegionHealth(points);
+    }
+
+    @Override public void initializeCoopOwner(Hero owner){
+        super.initializeCoopOwner(owner);
+        // Native subclasses reset the base initializer before adding their exact HP fraction.
+        float fraction=this instanceof FlashDrone?.2f:this instanceof AnesthesiaDrone?.33f:.1f;
+        HT=HP=3+(int)(owner.HT*fraction);
+        defenseSkill=owner.lvl+5;
+        applySteelLegion();
     }
 
     private int steelLegionArmor;
@@ -67,8 +79,9 @@ public class AttackDrone  extends InstructionTool.Drone {
 
     @Override
     public int defenseSkill(Char enemy) {
-        if (Dungeon.hero.hasTalent(Talent.FLY_DRONE) &&
-                dodgesUsed > 3-Dungeon.hero.pointsInTalent(Talent.FLY_DRONE)) {
+        Hero owner=directorHero();
+        if (owner!=null&&owner.hasTalent(Talent.FLY_DRONE) &&
+                dodgesUsed > 3-owner.pointsInTalent(Talent.FLY_DRONE)) {
             dodgesUsed--;
             return Char.INFINITE_EVASION;
         }
@@ -98,7 +111,7 @@ public class AttackDrone  extends InstructionTool.Drone {
             return;
         }
         int deathPos = pos;
-        boolean replace = hero != null && hero.hasTalent(Talent.ARMED_PROTOTYPE)
+        boolean replace = CoopParty.active()==null&&hero != null && hero.hasTalent(Talent.ARMED_PROTOTYPE)
                 && hero.subClass.is(com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.AT400);
         super.die(cause);
         if (!replace || isAlive() || Actor.findById(id()) == this
@@ -134,7 +147,7 @@ public class AttackDrone  extends InstructionTool.Drone {
         }
         public FlashDrone(){
             super();
-            if(hero!=null){
+            if(CoopParty.active()==null&&hero!=null){
                 int hpBonus = (int)(hero.HT*0.2f);
                 if (hpBonus > 0){
                     HT += hpBonus;
@@ -143,7 +156,7 @@ public class AttackDrone  extends InstructionTool.Drone {
                 defenseSkill = hero.lvl+5;
             }
 
-            applySteelLegion();
+            if(CoopParty.active()==null)applySteelLegion();
         }
 
         @Override
@@ -158,7 +171,7 @@ public class AttackDrone  extends InstructionTool.Drone {
         }
         @Override
         public int damageRoll() {
-            int lvl = InstructionTool.Drone.getTool();
+            int lvl = ownedToolLevel();
             int damage = Random.NormalIntRange(lvl, lvl+5);
             return damage;
         }
@@ -192,7 +205,7 @@ public class AttackDrone  extends InstructionTool.Drone {
         }
         public LaserDrone(){
             super();
-            if(hero!=null){
+            if(CoopParty.active()==null&&hero!=null){
                 int hpBonus = (int)(hero.HT*0.1f);
                 if (hpBonus > 0){
                     HT += hpBonus;
@@ -201,7 +214,7 @@ public class AttackDrone  extends InstructionTool.Drone {
                 defenseSkill = hero.lvl+5;
             }
 
-            applySteelLegion();
+            if(CoopParty.active()==null)applySteelLegion();
         }
         @Override
         public int attackSkill(Char target) {
@@ -245,7 +258,7 @@ public class AttackDrone  extends InstructionTool.Drone {
 
         @Override
         public int damageRoll() {
-            int lvl = InstructionTool.Drone.getTool();
+            int lvl = ownedToolLevel();
             int damage = Random.NormalIntRange(lvl, lvl+2);
             return damage;
         }
@@ -259,7 +272,8 @@ public class AttackDrone  extends InstructionTool.Drone {
 
         private void applyLaserEffect(Char enemy) {
             if(InstructionTool.InstructionMark.markedFor(enemy,directorHero()) && Random.Int(2)==0){
-                Buff.affect(enemy, Burning.class).extend(3);
+                if(CoopParty.active()==null)Buff.affect(enemy,Burning.class).extend(3);
+                else Buff.affect(enemy,Burning.class).extendFromCast(3,directorHero());
             }
         }
 
@@ -276,7 +290,7 @@ public class AttackDrone  extends InstructionTool.Drone {
         }
         public AnesthesiaDrone(){
             super();
-            if(hero!=null){
+            if(CoopParty.active()==null&&hero!=null){
                 int hpBonus = (int)(hero.HT*0.33f);
                 if (hpBonus > 0){
                     HT += hpBonus;
@@ -285,11 +299,11 @@ public class AttackDrone  extends InstructionTool.Drone {
                 defenseSkill = hero.lvl+5;
             }
 
-            applySteelLegion();
+            if(CoopParty.active()==null)applySteelLegion();
         }
         @Override
         public int damageRoll() {
-            int lvl = InstructionTool.Drone.getTool();
+            int lvl = ownedToolLevel();
             int damage = Random.NormalIntRange(1+lvl, 2*lvl);
             return damage;
         }
@@ -329,7 +343,7 @@ public class AttackDrone  extends InstructionTool.Drone {
         }
         public RaidDrone(){
             super();
-            if(hero!=null){
+            if(CoopParty.active()==null&&hero!=null){
                 int hpBonus = (int)(hero.HT*0.1f);
                 if (hpBonus > 0){
                     HT += hpBonus;
@@ -338,7 +352,7 @@ public class AttackDrone  extends InstructionTool.Drone {
                 defenseSkill = hero.lvl+5;
             }
 
-            applySteelLegion();
+            if(CoopParty.active()==null)applySteelLegion();
         }
 
         @Override
@@ -355,7 +369,7 @@ public class AttackDrone  extends InstructionTool.Drone {
 
         @Override
         public int damageRoll() {
-            int lvl = InstructionTool.Drone.getTool();
+            int lvl = ownedToolLevel();
             int damage = Random.NormalIntRange(lvl, 5+lvl);
             return damage;
         }
@@ -384,7 +398,7 @@ public class AttackDrone  extends InstructionTool.Drone {
         }
         public ShockDrone(){
             super();
-            if(hero!=null){
+            if(CoopParty.active()==null&&hero!=null){
                 int hpBonus = (int)(hero.HT*0.1f);
                 if (hpBonus > 0){
                     HT += hpBonus;
@@ -393,12 +407,12 @@ public class AttackDrone  extends InstructionTool.Drone {
                 defenseSkill = hero.lvl+5;
             }
 
-            applySteelLegion();
+            if(CoopParty.active()==null)applySteelLegion();
         }
 
         @Override
         public int damageRoll() {
-            int lvl = InstructionTool.Drone.getTool();
+            int lvl = ownedToolLevel();
             int damage = Random.NormalIntRange(lvl, 5+lvl);
             return damage;
         }

@@ -296,8 +296,35 @@ public class InstructionTool extends Artifact {
         return owner.pos == targetPos;
     }
 
-    // Original base-model manufacture/control. The unaudited scroll-programmed
-    // subclasses are deliberately unavailable in cooperative mode.
+    // Stable private blueprint ids; auxiliary models stay unavailable until reviewed.
+    private static final Class<?>[] COOP_ATTACK_BLUEPRINTS={ScrollOfRemoveCurse.class,ScrollOfRecharging.class,
+            ScrollOfLullaby.class,ScrollOfRage.class,ScrollOfTerror.class};
+    public static int coopBlueprintId(Class<?> scrollType){
+        for(int i=0;i<COOP_ATTACK_BLUEPRINTS.length;i++)if(COOP_ATTACK_BLUEPRINTS[i]==scrollType)return i+1;
+        return 0;
+    }
+    public int coopBlueprintMask(){
+        int mask=0;
+        for(Class<?> program:scrolls){int id=coopBlueprintId(program);if(id==0)return -1;mask|=1<<(id-1);}
+        return mask;
+    }
+    private static Drone coopModel(int id){
+        switch(id){
+            case 0:return new Drone();
+            case 1:return new AttackDrone.FlashDrone();
+            case 2:return new AttackDrone.LaserDrone();
+            case 3:return new AttackDrone.AnesthesiaDrone();
+            case 4:return new AttackDrone.RaidDrone();
+            case 5:return new AttackDrone.ShockDrone();
+            default:throw new IllegalArgumentException("Unsupported native drone blueprint");
+        }
+    }
+    public static boolean supportedCoopDrone(Char drone){
+        Class<?> type=drone.getClass();
+        return type==Drone.class||type==AttackDrone.FlashDrone.class||type==AttackDrone.LaserDrone.class
+                ||type==AttackDrone.AnesthesiaDrone.class||type==AttackDrone.RaidDrone.class||type==AttackDrone.ShockDrone.class;
+    }
+    // Original manufacture/control with only individually reviewed native models.
     public boolean coopToolAllowed(Hero owner){
         CoopParty party=CoopParty.active();
         return party!=null&&owner!=null&&Dungeon.branch==0&&Dungeon.level!=null
@@ -307,7 +334,7 @@ public class InstructionTool extends Artifact {
                 &&passiveBuff!=null&&passiveBuff.target==owner
                 &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()&&isIdentified()&&!cursed
                 &&owner.paralysed==0&&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
-                &&owner.buff(MagicImmune.class)==null&&scrolls.isEmpty();
+                &&owner.buff(MagicImmune.class)==null&&coopBlueprintMask()>=0;
     }
 
     public int coopCharge(){return charge;}
@@ -318,7 +345,7 @@ public class InstructionTool extends Artifact {
         CoopParty party=CoopParty.active();
         if(party==null||!party.contains(owner)||Dungeon.level==null)return result;
         for(Mob mob:Dungeon.level.mobs)
-            if(mob.getClass()==Drone.class&&mob.isAlive()&&((Drone)mob).summonOwner()==owner
+            if(supportedCoopDrone(mob)&&mob.isAlive()&&((Drone)mob).summonOwner()==owner
                     &&Actor.findById(mob.id())==mob)result.add((Drone)mob);
         // The iteration order must not affect random choices or command receipts.
         result.sort(java.util.Comparator.comparingInt(Actor::id));
@@ -350,12 +377,17 @@ public class InstructionTool extends Artifact {
                 &&!coopSpawnCells(owner).isEmpty();
     }
 
-    public boolean makeForCoop(Hero owner){
-        if(!Actor.isCurrentActor(owner)||!coopMakeAllowed(owner))return false;
+    public boolean canMakeForCoop(Hero owner,int model){
+        int mask=coopBlueprintMask();
+        return coopMakeAllowed(owner)&&(mask==0?model==0:model>=1&&model<=COOP_ATTACK_BLUEPRINTS.length&&(mask&(1<<(model-1)))!=0);
+    }
+    public boolean makeForCoop(Hero owner){return makeForCoop(owner,0);}
+    public boolean makeForCoop(Hero owner,int model){
+        if(!Actor.isCurrentActor(owner)||!canMakeForCoop(owner,model))return false;
         int cost=coopProductionCost(owner);
         ArrayList<Integer> cells=coopSpawnCells(owner);
         int destination=Random.element(cells);
-        Drone drone=new Drone();
+        Drone drone=coopModel(model);
         drone.initializeCoopOwner(owner);
         drone.pos=destination;
         drone.followHero();
@@ -397,7 +429,7 @@ public class InstructionTool extends Artifact {
     private Drone coopRecycleTarget(Hero owner,int actorId){
         if(!coopCommandAllowed(owner)||actorId<=0)return null;
         Actor actor=Actor.findById(actorId);
-        if(actor==null||actor.getClass()!=Drone.class)return null;
+        if(!(actor instanceof Drone)||!supportedCoopDrone((Drone)actor))return null;
         Drone drone=(Drone)actor;
         return drone.isAlive()&&drone.summonOwner()==owner&&Dungeon.level.mobs.contains(drone)
                 &&Actor.findChar(drone.pos)==drone&&drone.invisible==0
@@ -417,21 +449,53 @@ public class InstructionTool extends Artifact {
     }
 
     public boolean coopUpgradeAllowed(Hero owner){return coopToolAllowed(owner)&&trueLevel()<10;}
+    private static boolean programOwner(Hero owner){
+        return owner!=null&&owner.heroClass==com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.DM400
+                &&owner.subClass==HeroSubClass.AT400;
+    }
+    public boolean coopProgramAllowed(Hero owner){
+        if(!coopToolAllowed(owner)||!programOwner(owner))return false;
+        Level level=Dungeon.level;
+        for(Drone d:coopDrones(owner))if(d.getClass()==Drone.class){
+            int pos=d.pos;
+            // Both actors fly; the original programming replaces a live base
+            // drone at its current cell without stepping onto a new trap.
+            if(!level.insideMap(pos)||level.solid[pos]||Actor.findChar(pos)!=d)return false;
+        }
+        return true;
+    }
     public static boolean coopUpgradeScroll(Hero owner,Item item){
         CoopParty party=CoopParty.active();
-        return party!=null&&owner!=null&&party.ownerOf(item)==owner&&!owner.belongings.lostInventory()
-                &&item!=null&&item.getClass()==ScrollOfUpgrade.class&&item.isIdentified()&&item.quantity()>0
+        return party!=null&&owner!=null&&item!=null&&party.ownerOf(item)==owner&&!owner.belongings.lostInventory()
+                &&(item.getClass()==ScrollOfUpgrade.class||programOwner(owner)&&coopBlueprintId(item.getClass())>0)
+                &&item.isIdentified()&&item.quantity()>0
                 &&owner.belongings.backpack.contains(item)&&item.whaleOwner()==0&&!item.isExtractionRaidLoot();
     }
-    public boolean canUpgradeForCoop(Hero owner,Item item){return coopUpgradeAllowed(owner)&&coopUpgradeScroll(owner,item);}
+    public boolean canUpgradeForCoop(Hero owner,Item item){
+        return coopUpgradeScroll(owner,item)&&(item.getClass()==ScrollOfUpgrade.class?coopUpgradeAllowed(owner):coopProgramAllowed(owner));
+    }
     public boolean upgradeForCoop(Hero owner,Item item){
         if(!Actor.isCurrentActor(owner)||!canUpgradeForCoop(owner,item))return false;
         if(item.detach(owner.belongings.backpack)==null)return false;
-        // Same physical ScrollOfUpgrade, two original tool upgrades, native talent
-        // callback and one ordinary action as the single-player selection.
-        upgrade();upgrade();
-        Catalog.countUses(InstructionTool.class,2);
-        Talent.onScrollUsed(owner,owner.pos,2,item.getClass());
+        if(item.getClass()==ScrollOfUpgrade.class){
+            // Same physical ScrollOfUpgrade, two original tool upgrades.
+            upgrade();upgrade();
+            Catalog.countUses(InstructionTool.class,2);
+            Talent.onScrollUsed(owner,owner.pos,2,item.getClass());
+        }else{
+            // Native programming consumes one identified scroll and replaces only
+            // existing base drones. No rewards, charge cost, peer replacement or extra turn.
+            int model=coopBlueprintId(item.getClass());
+            scroll=item.getClass();
+            if(!scrolls.contains(scroll))scrolls.add(scroll);
+            for(Drone old:coopDrones(owner))if(old.getClass()==Drone.class){
+                int cell=old.pos;
+                old.destroy();
+                Drone next=coopModel(model);next.initializeCoopOwner(owner);next.pos=cell;next.followHero();
+                Dungeon.level.mobs.add(next);Actor.addDelayed(next,Actor.TICK);
+            }
+            Talent.onScrollUsed(owner,owner.pos,1,item.getClass());
+        }
         if(owner.hasTalent(Talent.RECOVER_CHARGE))charging(owner.pointsInTalent(Talent.RECOVER_CHARGE));
         owner.spendAndNext(Actor.TICK);
         updateQuickslot();
@@ -964,7 +1028,7 @@ public class InstructionTool extends Artifact {
         private int coopOwnerId=-1;
         public void initializeCoopOwner(Hero owner){
             CoopParty party=CoopParty.active();
-            if(party==null||!party.contains(owner)||coopOwnerId!=-1||getClass()!=Drone.class)
+            if(party==null||!party.contains(owner)||coopOwnerId!=-1||!supportedCoopDrone(this))
                 throw new IllegalStateException("Invalid native drone owner");
             coopOwnerId=owner.id();
             HP=HT=3+(int)(owner.HT*0.33f);

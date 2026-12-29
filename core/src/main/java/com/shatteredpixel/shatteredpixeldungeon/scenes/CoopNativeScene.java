@@ -938,7 +938,9 @@ public final class CoopNativeScene extends PixelScene {
             case "CHOOSE_FIGHT_STANCE":return "切换姿态";
             case "NINJA_TRANSPORT":return "忍术";
             case "NINJA_TAIJUTSU":return "体术";
+            case "NINJA_THROW_PREPARE":return "投掷术";
             case "NINJA_DISMISS":return "解除召唤";
+            case "SLIME_ABSORB":return Messages.get(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus.class,"absorb_title");
             case "TRANSFER_CLASS_ARMOR":return "迁移护甲";
             case "CHOOSE_ARMOR_ABILITY":return "护甲觉醒";
             case "ACTIVATE_ARMOR_ABILITY":case "TARGET_ARMOR_ABILITY":return "护甲能力";
@@ -1395,9 +1397,13 @@ public final class CoopNativeScene extends PixelScene {
         notice=shown.getBoolean("friendlyFire",false)?"选择视野内目标释放护甲能力，注意友伤":"选择视野内目标释放护甲能力";
         com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility[] choices=ownArmorAbilities();
         int id=shown.getInt("armorAbility");
-        if(id>=1&&id<=choices.length&&(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.TabooMagic
-                ||choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.KingBlade))
-            notice=choices[id-1].targetingPrompt()+"，取消键退出";
+        if(id>=1&&id<=choices.length){
+            if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy)
+                notice=Messages.get(choices[id-1],"prompt")+"，点击自己召回影武者，取消键退出";
+            else if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.TabooMagic
+                    ||choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.KingBlade)
+                notice=choices[id-1].targetingPrompt()+"，取消键退出";
+        }
     }
     public void beginZap(int handle,String aim){
         aimedKind=Kind.ZAP_WAND;
@@ -1496,6 +1502,19 @@ public final class CoopNativeScene extends PixelScene {
                 }else if(friendlyAim(e)&&visibleToSelf(shown,cell))send(Kind.ATTACK,e.getInt("id"),0);
                 else partyMenu();
                 return;
+            }
+            if("SlimeMucus".equals(e.getString("type"))&&e.getInt("summonOwnerSlot",-1)==me.getInt("slot")
+                    &&near(my,cell,w)&&visibleToSelf(shown,cell)){
+                int id=e.getInt("id");
+                long generation=shown.getLong("floorGeneration");
+                String stream=shown.getString("stream");
+                Class<?> type=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus.class;
+                addToFront(new WndOptions(Messages.get(type,"absorb_title"),Messages.get(type,"absorb_body"),
+                        Messages.get(type,"absorb_confirm"),Messages.get(type,"absorb_cancel")){
+                    @Override protected void onSelect(int index){
+                        if(index==0&&shown!=null&&!disconnected&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration"))send(Kind.SLIME_ABSORB,id,0);
+                    }
+                });return;
             }
             if("RotLasher".equals(e.getString("type"))&&e.getInt("summonOwnerSlot",-1)==me.getInt("slot")&&near(my,cell,w)&&visibleToSelf(shown,cell)){
                 int id=e.getInt("id");
@@ -1872,9 +1891,11 @@ public final class CoopNativeScene extends PixelScene {
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify
                             ?"\n选择自己视野中的已适配怪物；外交天赋可收服变形鼠，援军天赋可选择自身召唤。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure
-                            ?"\n忍耐使用原版三回合时钟，队友仍可行动。":"");
+                            ?"\n忍耐使用原版三回合时钟，队友仍可行动。":
+                    ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy
+                            ?"\n已有自己的影武者时，指挥不消耗回合或充能。":"");
             String stream=shown.getString("stream");long generation=shown.getLong("floorGeneration");
-            addToFront(new WndOptions(ability.name(),info,allowed?new String[]{shown.getBoolean("armorTargeting")?(ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Shockwave?"选择方向":"选择目标"):"释放能力","返回"}:new String[]{"返回"}){
+            addToFront(new WndOptions(ability.name(),info,allowed?new String[]{shown.getBoolean("armorTargeting")?(ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Shockwave?"选择方向":ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy?"指挥影武者":"选择目标"):"释放能力","返回"}:new String[]{"返回"}){
                 @Override protected void onSelect(int index){
                     if(index==0&&allowed&&shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")
                             &&shown.getInt("armorAbility")==chosen&&shown.getBoolean("armorActionAllowed")){
@@ -1955,14 +1976,41 @@ public final class CoopNativeScene extends PixelScene {
     private void showNinjaSkills(){
         if(shown==null||disconnected||shown.getInt("ninjaTransportMode",-1)<0)return;
         final int mode=shown.getInt("ninjaTransportMode");
+        final String stream=shown.getString("stream");
+        final long generation=shown.getLong("floorGeneration");
         String suffix=mode==1?"grass":mode==2?"water":"normal";
         Class<?> transport=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Transported.class;
         Class<?> taijutsu=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Taijutsu.class;
+        Class<?> throwing=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Throw.class;
         addToFront(new WndOptions("忍术","能量 "+(int)shown.getFloat("ninjaEnergy")+"/10",
-                Messages.get(transport,"name_"+suffix),Messages.get(taijutsu,"name_"+suffix),"返回"){
+                Messages.get(transport,"name_"+suffix),Messages.get(taijutsu,"name_"+suffix),
+                Messages.get(throwing,"name_"+suffix)+(shown.getBoolean("ninjaThrowPending")?" · 已准备":""),"返回"){
             @Override protected void onSelect(int index){
+                if(shown==null||disconnected||!stream.equals(shown.getString("stream"))||generation!=shown.getLong("floorGeneration")||shown.getInt("ninjaTransportMode")!=mode)return;
                 if(index==0)showNinjaTransport();
                 if(index==1)showNinjaTaijutsu();
+                if(index==2)showNinjaThrow();
+            }
+        });
+    }
+    private void showNinjaThrow(){
+        if(shown==null||disconnected||shown.getInt("ninjaTransportMode",-1)<0)return;
+        clearPath();
+        final int mode=shown.getInt("ninjaTransportMode");
+        final long generation=shown.getLong("floorGeneration");
+        final String stream=shown.getString("stream");
+        final boolean allowed=shown.getBoolean("ninjaThrowAllowed");
+        String suffix=mode==1?"grass":mode==2?"water":"normal";
+        Class<?> ability=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Throw.class;
+        String name=Messages.get(ability,"name_"+suffix),desc=Messages.get(ability,"desc_"+suffix);
+        desc+="\n\n能量 "+(int)shown.getFloat("ninjaEnergy")+"/10，消耗 "+shown.getInt("ninjaThrowCost")+"。";
+        if(shown.getBoolean("ninjaThrowPending"))desc+="\n已准备：使用本人合法投掷武器，效果由实际投掷时地形决定。";
+        if(!shown.getBoolean("ninjaThrowGasSafe"))desc+="\n储存了暂未适配的气体，禁止投掷术释放以免丢失或伤及队友。";
+        addToFront(new WndOptions(name,desc,allowed?"准备":"无法准备","返回"){
+            @Override protected void onSelect(int index){
+                if(index!=0||!allowed||shown==null||disconnected||!stream.equals(shown.getString("stream"))||generation!=shown.getLong("floorGeneration")
+                        ||shown.getInt("ninjaTransportMode")!=mode||!shown.getBoolean("ninjaThrowAllowed"))return;
+                send(Kind.NINJA_THROW_PREPARE,-1,mode);
             }
         });
     }
@@ -1971,6 +2019,7 @@ public final class CoopNativeScene extends PixelScene {
         clearPath();
         final int mode=shown.getInt("ninjaTransportMode");
         final long generation=shown.getLong("floorGeneration");
+        final String stream=shown.getString("stream");
         final boolean allowed=shown.getBoolean("ninjaTaijutsuAllowed");
         String suffix=mode==1?"grass":mode==2?"water":"normal";
         Class<?> ability=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Taijutsu.class;
@@ -1978,7 +2027,7 @@ public final class CoopNativeScene extends PixelScene {
         desc+="\n\n能量 "+(int)shown.getFloat("ninjaEnergy")+"/10，消耗 "+shown.getInt("ninjaTaijutsuCost")+"。";
         addToFront(new WndOptions(name,desc,allowed?"施展":"无法施展","返回"){
             @Override protected void onSelect(int index){
-                if(index!=0||!allowed||shown==null||generation!=shown.getLong("floorGeneration")
+                if(index!=0||!allowed||shown==null||disconnected||!stream.equals(shown.getString("stream"))||generation!=shown.getLong("floorGeneration")
                         ||shown.getInt("ninjaTransportMode")!=mode||!shown.getBoolean("ninjaTaijutsuAllowed"))return;
                 beginZap(mode,"ENEMY");aimedKind=Kind.NINJA_TAIJUTSU;
             }
@@ -1988,6 +2037,7 @@ public final class CoopNativeScene extends PixelScene {
         if(shown==null||disconnected||shown.getInt("ninjaTransportMode",-1)<0)return;
         clearPath();
         final long generation=shown.getLong("floorGeneration");
+        final String stream=shown.getString("stream");
         final int mode=shown.getInt("ninjaTransportMode");
         final boolean allowed=shown.getBoolean("ninjaTransportAllowed");
         String suffix=mode==1?"grass":mode==2?"water":"normal";
@@ -1995,9 +2045,10 @@ public final class CoopNativeScene extends PixelScene {
         String name=com.shatteredpixel.shatteredpixeldungeon.messages.Messages.get(ability,"name_"+suffix),
                 desc=com.shatteredpixel.shatteredpixeldungeon.messages.Messages.get(ability,"desc_"+suffix);
         desc+="\n\n能量 "+(int)shown.getFloat("ninjaEnergy")+"/10，消耗 "+shown.getInt("ninjaTransportCost")+"。";
+        if(!shown.getBoolean("ninjaGasCaptureAllowed"))desc+="\n附近存在暂未适配的可吸收气体，不能安全施展遁术。";
         addToFront(new WndOptions(name,desc,allowed?"施展":"无法施展","返回"){
             @Override protected void onSelect(int index){
-                if(index!=0||!allowed||shown==null||generation!=shown.getLong("floorGeneration")
+                if(index!=0||!allowed||shown==null||disconnected||!stream.equals(shown.getString("stream"))||generation!=shown.getLong("floorGeneration")
                         ||shown.getInt("ninjaTransportMode")!=mode||!shown.getBoolean("ninjaTransportAllowed"))return;
                 if(mode==0){beginZap(0,"GROUND");aimedKind=Kind.NINJA_TRANSPORT;notice="选择本人视野内两格跳跃落点或自身";}
                 else send(Kind.NINJA_TRANSPORT,-1,mode);

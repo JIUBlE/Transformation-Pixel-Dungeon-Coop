@@ -1,15 +1,13 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime;
 
-import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
-
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Beam;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass;
@@ -23,13 +21,23 @@ public class SpringSpell extends ArmorAbility {
     }
 
 
+    /** Existing private armor action: the scheduled physical owner and its bound armor only. */
+    public boolean useForCoop(ClassArmor armor, Hero hero) {
+        CoopParty party=CoopParty.active();
+        if (party==null || hero==null || !Actor.isCurrentActor(hero) || hero.sprite!=null
+                || hero.armorAbility!=this || hero.belongings.armor!=armor
+                || !party.canActivateArmorAbility(hero)) return false;
+        activate(armor,hero,null);
+        return true;
+    }
+
     @Override
     protected void activate(ClassArmor armor, Hero hero, Integer target) {
         int heal=25 + 5*hero.pointsInTalent(Talent.POTENT_HEALING);
         if(hero.hasTalent(Talent.ORIGINAL_MONSTER)){
             heal+=heal/2;
         }
-        Buff.affect(hero, Sungrass.Health.class).boost(heal);
+        applyTreatment(hero,hero,heal);
         Char finalch = null;
         int finalchHP = 1000000000;
         float distance = 0;
@@ -51,8 +59,12 @@ public class SpringSpell extends ArmorAbility {
                 break;
         }
 
+        CoopParty party=CoopParty.active();
         for(Char ch: Actor.chars()){
-            if(ch.alignment == Char.Alignment.ALLY && ch.HP < finalchHP && Dungeon.level.trueDistance(hero.pos, ch.pos) < distance && ch != hero){
+            // Match native lowest absolute HP and strict radius. Fallen players
+            // must use the cooperative rescue mechanic, not an armor heal.
+            if(ch.alignment == Char.Alignment.ALLY && ch.HP < finalchHP && Dungeon.level.trueDistance(hero.pos, ch.pos) < distance && ch != hero
+                    && (party==null || ch.isAlive() && !party.incapacitated(ch))){
                 finalch = ch;
                 finalchHP = ch.HP;
             }
@@ -60,8 +72,9 @@ public class SpringSpell extends ArmorAbility {
 
         if (finalch != null){
 
-            Buff.affect(finalch, Sungrass.Health.class).boost(heal);
-            hero.sprite.parent.add(new Beam.HealthRay(hero.sprite.destinationCenter(),finalch.sprite.center()));
+            applyTreatment(finalch,hero,heal);
+            if (party==null || hero.sprite!=null && finalch.sprite!=null && hero.sprite.parent!=null)
+                hero.sprite.parent.add(new Beam.HealthRay(hero.sprite.destinationCenter(),finalch.sprite.center()));
         }
 
         armor.charge -= chargeUse(hero);
@@ -70,6 +83,12 @@ public class SpringSpell extends ArmorAbility {
         armor.updateQuickslot();
 
 
+    }
+
+    private void applyTreatment(Char recipient, Hero caster, int heal) {
+        Sungrass.Health health=Buff.affect(recipient,Sungrass.Health.class);
+        if (CoopParty.active()==null) health.boost(heal);
+        else health.boostForCoopSpring(heal,caster);
     }
 
     @Override

@@ -332,7 +332,8 @@ public class SpiritBow extends Weapon {
                 && quantity()==1 && !sniperSpecial && owner.buff(NaturesPower.naturesPowerTracker.class)==null
                 // Repeat volleys, phantom follow-ups and their special UI require separate authority adapters.
                 && owner.pointsInTalent(Talent.QIANFA_THROWING)==0 && owner.pointsInTalent(Talent.PHANTOM_SHOOTER)==0
-                && owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes.class)==null;
+                && owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes.class)==null
+                && com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Throw.coopProjectileAllowed(owner);
     }
 
     public boolean coopCanShoot(Hero owner,int cell){
@@ -364,6 +365,7 @@ public class SpiritBow extends Weapon {
         int dist=Math.min(256,shot.path.indexOf(cell));int[] edges=new int[Math.max(0,dist)*2];
         for(int i=0;i<dist;i++){edges[2*i]=shot.path.get(i);edges[2*i+1]=shot.path.get(i+1);}
         if(enemy==null){
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Throw.coopEmptyImpact(owner,cell);
             owner.spend(delay);
             Talent.onRangedAttackLanded(owner,cell,arrow);
         }else{

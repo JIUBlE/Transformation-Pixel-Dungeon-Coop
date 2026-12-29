@@ -349,13 +349,14 @@ abstract public class Weapon extends KindOfWeapon {
 			availableUsesToID -= uses;
 			usesLeftToID -= uses;
 			if (usesLeftToID <= 0) {
-				if (ShardOfOblivion.passiveIDDisabled()){
+				if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null
+                        ? ShardOfOblivion.passiveIDDisabled(hero) : ShardOfOblivion.passiveIDDisabled()){
 					if (usesLeftToID > -1){
 						GLog.p(Messages.get(ShardOfOblivion.class, "identify_ready"), name());
 					}
 					setIDReady();
 				} else {
-					identify();
+					identifyForNativeUse(hero);
 					GLog.p(Messages.get(Weapon.class, "identify"));
 					Badges.validateItemLevelAquired(this);
 				}
@@ -447,6 +448,15 @@ abstract public class Weapon extends KindOfWeapon {
 			return false;
 		}
 	}
+
+    @Override protected void identifyForNativeUse(Hero owner) {
+        if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null
+                && enchantment!=null && owner!=null && owner.isAlive()) {
+            Catalog.setSeen(enchantment.getClass());
+            Statistics.itemTypesDiscovered.add(enchantment.getClass());
+        }
+        super.identifyForNativeUse(owner);
+    }
 
 	@Override
 	public Item identify(boolean byHero) {

@@ -224,7 +224,7 @@ public class Shuriken_Box extends Artifact {
                 &&owner.pointsInTalent(Talent.PHANTOM_SHOOTER)==0
                 &&owner.pointsInTalent(Talent.SHARED_ENCHANTMENT)==0
                 &&owner.belongings.getItem(TwinDemonEyes.class)==null
-                &&owner.buff(Ninja_Energy.Throw_Skill.class)==null;
+                &&Ninja_Energy.NinjaAbility.Throw.coopProjectileAllowed(owner);
     }
     public boolean coopCanThrow(Hero owner,int cell){
         if(!coopThrowAllowed(owner)||!owner.isAlive()||WarCommander.protects(owner)
@@ -251,7 +251,10 @@ public class Shuriken_Box extends Artifact {
             // This projectile belongs to its persistent box, not a stack.
             charge--;
             updateQuickslot();
-            if(!occupied)owner.spend(delay);
+            if(!occupied){
+                Ninja_Energy.NinjaAbility.Throw.coopEmptyImpact(owner,cell);
+                owner.spend(delay);
+            }
             projectile.onThrow(cell);
             if(occupied){
                 if(owner.buff(Talent.LethalMomentumTracker.class)!=null){

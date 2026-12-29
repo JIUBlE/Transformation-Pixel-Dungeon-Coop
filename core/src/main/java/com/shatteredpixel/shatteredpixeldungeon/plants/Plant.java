@@ -116,6 +116,21 @@ public abstract class Plant implements Bundlable {
         activateCombatForCoop(target,owner);
     }
 
+    public final void activateFromNinjaThrow(Char target,Hero owner){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||!Actor.isCurrentActor(owner)||party.incapacitated(owner)
+                ||owner.heroClass!=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.NINJA
+                ||owner.subClass!=HeroSubClass.NINJA_MASTER||target==null||target.pos!=pos
+                ||!target.isAlive()||!CoopParty.attackTarget(owner,target)||party.incapacitated(target)
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target))return;
+        boolean original=false;
+        for(Class<? extends Plant> type:com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow.harmfulPlantPool())
+            if(type==getClass()){original=true;break;}
+        if(!original)return;
+        party.noteFriendlyAction(owner,target);
+        activateCombatForCoop(target,owner);
+    }
+
     protected void activateCombatForCoop(Char target,Hero owner){activate(target);}
 
 	

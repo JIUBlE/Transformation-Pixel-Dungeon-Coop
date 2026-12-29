@@ -292,14 +292,14 @@ public final class WndCoopNativeItems extends Window {
         if((tomeMask&4)!=0){labels.add("神圣护甲 · 1");actions.add(()->{if(scene.castPersonalSpell(id,Kind.HOLY_WARD))hide();});}
         if((tomeMask&8)!=0){labels.add("神圣祝福 · 1");actions.add(()->{scene.beginClericSpell(id,Kind.BLESS_SPELL);hide();});}
         if(item.getBoolean("droneMakeAllowed",false)){
-            labels.add("制造无人机 · "+item.getInt("droneProductionCost")+"充能");actions.add(()->submit(Kind.DRONE_MAKE,id,0));
+            labels.add("制造无人机 · "+item.getInt("droneProductionCost")+"充能");actions.add(()->droneMake(id));
         }
         if(item.getBoolean("droneCommandAllowed",false)){
             labels.add("指挥全部自己的无人机");actions.add(()->{scene.beginDroneCommand(id,false);hide();});
             labels.add("回收自己的无人机");actions.add(()->{scene.beginDroneCommand(id,true);hide();});
         }
-        if(item.getBoolean("droneUpgradeAllowed",false)){
-            labels.add("投入升级卷轴 · +2");actions.add(()->droneUpgrade(id));
+        if(item.getBoolean("droneUpgradeAllowed",false)||item.getBoolean("droneProgramAllowed",false)){
+            labels.add(item.getBoolean("droneUpgradeAllowed",false)?(item.getBoolean("droneProgramAllowed",false)?"投入卷轴 · 强化或录入":"投入升级卷轴 · +2"):"录入指令卷轴");actions.add(()->droneUpgrade(id));
         }
         if(item.getBoolean("beaconSetAllowed",false)){
             labels.add("设定道标");actions.add(()->submit(Kind.BEACON_SET,id,0));
@@ -440,17 +440,45 @@ public final class WndCoopNativeItems extends Window {
             @Override protected void onSelect(int i){if(i<handles.size()&&live("inventory",handles.get(i))!=null)submit(Kind.HORN_FEED,source,handles.get(i));}
         });
     }
+    private void droneMake(int source){
+        JsonValue tool=live("inventory",source);if(tool==null||!tool.getBoolean("droneMakeAllowed",false))return;
+        int mask=tool.getInt("droneBlueprintMask",0);
+        if(mask==0){submit(Kind.DRONE_MAKE,source,0);return;}
+        Class<?>[] models={com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AttackDrone.FlashDrone.class,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AttackDrone.LaserDrone.class,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AttackDrone.AnesthesiaDrone.class,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AttackDrone.RaidDrone.class,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AttackDrone.ShockDrone.class};
+        ArrayList<String> names=new ArrayList<>();ArrayList<Integer> ids=new ArrayList<>();
+        for(int i=0;i<models.length;i++)if((mask&(1<<i))!=0){
+            names.add(com.shatteredpixel.shatteredpixeldungeon.messages.Messages.titleCase(
+                    com.shatteredpixel.shatteredpixeldungeon.messages.Messages.get(models[i],"name")));ids.add(i+1);
+        }
+        names.add("取消");
+        scene.addToFront(new WndOptions("制造无人机","选择已录入的机型。",names){
+            @Override protected void onSelect(int i){
+                JsonValue current=live("inventory",source);
+                if(i<ids.size()&&current!=null&&current.getBoolean("droneMakeAllowed",false)
+                        &&(current.getInt("droneBlueprintMask",0)&(1<<(ids.get(i)-1)))!=0)
+                    submit(Kind.DRONE_MAKE,source,ids.get(i));
+            }
+        });
+    }
     private void droneUpgrade(int source){
-        JsonValue f=scene.frame();if(f==null)return;
+        JsonValue f=scene.frame(),tool=live("inventory",source);if(f==null||tool==null)return;
         ArrayList<String> names=new ArrayList<>();ArrayList<Integer> handles=new ArrayList<>();
-        for(JsonValue row:f.get("inventory"))if(row.getBoolean("droneScrollAllowed",false)){
+        for(JsonValue row:f.get("inventory"))if(row.getBoolean("droneScrollAllowed",false)
+                &&("ScrollOfUpgrade".equals(row.getString("knownType",""))?tool.getBoolean("droneUpgradeAllowed",false):tool.getBoolean("droneProgramAllowed",false))){
             names.add(row.getString("displayName")+" ×"+row.getInt("quantity"));handles.add(row.getInt("handle"));
         }
-        if(handles.isEmpty()){scene.addToFront(new WndMessage("没有已鉴定的升级卷轴"));return;}
+        if(handles.isEmpty()){scene.addToFront(new WndMessage("没有可用的已鉴定卷轴"));return;}
         names.add("取消");
-        scene.addToFront(new WndOptions("强化指令工具","消耗本人一张升级卷轴，指令工具获得两级强化。",names){
+        scene.addToFront(new WndOptions("指令工具","升级卷轴强化两级；AT400 支持的指令卷轴录入对应机型并替换本人基础无人机。",names){
             @Override protected void onSelect(int i){
-                if(i<handles.size()&&live("inventory",source)!=null&&live("inventory",handles.get(i))!=null)
+                if(i>=handles.size())return;
+                JsonValue current=live("inventory",source),scroll=live("inventory",handles.get(i));
+                if(current!=null&&scroll!=null&&scroll.getBoolean("droneScrollAllowed",false)
+                        &&("ScrollOfUpgrade".equals(scroll.getString("knownType",""))?current.getBoolean("droneUpgradeAllowed",false):current.getBoolean("droneProgramAllowed",false)))
                     submit(Kind.DRONE_UPGRADE,source,handles.get(i));
             }
         });

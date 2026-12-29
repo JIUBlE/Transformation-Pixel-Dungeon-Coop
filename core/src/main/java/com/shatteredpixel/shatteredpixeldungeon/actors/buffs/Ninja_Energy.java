@@ -260,6 +260,7 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
                 return party!=null&&owner!=null&&party.contains(owner)&&party.mayGroundThrow(owner)&&Dungeon.branch==0&&mode>=0
                         &&owner.paralysed==0&&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
                         &&new Transported().usable(owner.buff(Ninja_Energy.class))
+                        &&Throw.coopCaptureAllowed(owner)
                         &&(mode!=NORMAL||!owner.rooted)
                         &&(mode!=GRASS||!coopSummonCells(owner).isEmpty());
             }
@@ -668,6 +669,151 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
         }
 
         public static class Throw extends NinjaAbility {
+            // These clouds have explicit per-cell player provenance, including
+            // propagation, native effects and save/restore. Never silently
+            // replace an unported boss hazard by another gas or drop it.
+            private static boolean coopGasType(Class<? extends Blob> type){
+                return type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard.class
+                        ||type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ConfusionGas.class
+                        ||type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame.class
+                        ||type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing.class
+                        ||type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno.class
+                        ||type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas.class
+                        ||type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Regrowth.class
+                        ||type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud.class
+                        ||type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.class;
+            }
+            public static boolean coopGasSafe(Hero owner){
+                if(owner==null)return false;
+                Gas_Storage gas=owner.buff(Gas_Storage.class);
+                if(gas!=null)for(Class<? extends Blob> type:gas.blobs.keySet())if(!coopGasType(type))return false;
+                return true;
+            }
+            /** Transported's existing radius-one capture is atomic: if it
+             * would store an unaudited type, reject instead of silently omit it. */
+            public static boolean coopCaptureAllowed(Hero owner){
+                if(owner==null||Dungeon.level==null)return false;
+                int rank=owner.pointsInTalent(Talent.USE_ENVIRONMENT);
+                // Legacy stored gas still collects at rank one, if a legal
+                // talent replacement lowered the original rank after capture.
+                if(rank==0||rank==1&&owner.buff(Gas_Storage.class)==null)return true;
+                for(Class<?> type:new BlobImmunity().immunities()){
+                    if(type==Fire.class||type==Electricity.class)continue;
+                    Blob blob=Dungeon.level.blobs.get(type);
+                    if(blob==null||blob.volume<=0||coopGasType(blob.getClass()))continue;
+                    for(int offset:PathFinder.NEIGHBOURS9){
+                        int cell=owner.pos+offset;
+                        if(cell>=0&&cell<Dungeon.level.length()&&(cell==owner.pos||!Dungeon.level.solid[cell])&&blob.get(cell))return false;
+                    }
+                }
+                return true;
+            }
+            public static boolean coopPrepared(Hero owner){
+                return Transported.coopMode(owner)>=0&&owner.buff(Throw_Skill.class)!=null;
+            }
+            public static boolean coopAvailable(Hero owner){
+                CoopParty party=CoopParty.active();
+                return owner!=null&&party!=null&&party.contains(owner)&&party.mayGroundThrow(owner)
+                        &&Dungeon.branch==0&&Transported.coopMode(owner)>=0&&owner.paralysed==0
+                        &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
+                        &&owner.buff(Throw_Skill.class)==null&&coopGasSafe(owner)
+                        &&new Throw().usable(owner.buff(Ninja_Energy.class));
+            }
+            public static boolean coopCanPrepare(Hero owner,int cell,int expectedMode){
+                return cell==-1&&coopAvailable(owner)&&Transported.coopMode(owner)==expectedMode;
+            }
+            public static boolean coopPrepare(Hero owner,int cell,int expectedMode){
+                if(!Actor.isCurrentActor(owner)||!coopCanPrepare(owner,cell,expectedMode))return false;
+                Buff.affect(owner,Throw_Skill.class);
+                owner.buff(Ninja_Energy.class).abilityUsed(new Throw());
+                owner.commitCoopInstantAction();
+                return true;
+            }
+            /** The audited ordinary ranged entrances may carry the native
+             * one-use marker. A stale or unported marker cannot silently vanish. */
+            public static boolean coopProjectileAllowed(Hero owner){
+                return owner!=null&&(owner.buff(Throw_Skill.class)==null||coopPrepared(owner)&&coopGasSafe(owner));
+            }
+            private static void releaseGas(Hero owner,int cell,int amount){
+                Gas_Storage gas=owner.buff(Gas_Storage.class);
+                if(gas==null)return;
+                if(!coopGasSafe(owner))throw new IllegalStateException("Unported Ninja gas release");
+                for(Class<? extends Blob> type:gas.blobs.keySet()){
+                    Blob seeded;
+                    if(type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard.class)
+                        seeded=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard.seedFromCast(cell,amount,owner);
+                    else if(type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ConfusionGas.class)
+                        seeded=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ConfusionGas.seedFromCast(cell,amount,owner);
+                    else if(type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame.class)
+                        seeded=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame.seedFromCast(cell,amount,owner);
+                    else if(type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing.class)
+                        seeded=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing.seedFromCast(cell,amount,owner);
+                    else if(type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno.class)
+                        seeded=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno.seedFromCast(cell,amount,owner);
+                    else if(type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas.class)
+                        seeded=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas.seedFromCast(cell,amount,owner);
+                    else if(type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Regrowth.class)
+                        seeded=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Regrowth.seedFromCast(cell,amount,owner);
+                    else if(type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud.class)
+                        seeded=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud.seedFromCast(cell,amount,owner);
+                    else if(type==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.class)
+                        seeded=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.seedFromCast(cell,amount,owner);
+                    else throw new IllegalStateException("Unported Ninja gas release");
+                    GameScene.add(seeded);
+                }
+                gas.detach();
+            }
+            private static void moveWater(Hero owner,int destination){
+                int water=0;
+                for(int offset:PathFinder.NEIGHBOURS9){
+                    int cell=owner.pos+offset;
+                    if(Dungeon.level.insideMap(cell)&&Dungeon.level.water[cell]){
+                        water++;
+                        Dungeon.level.set(cell,Terrain.EMPTY);
+                        GameScene.updateMap(cell);
+                    }
+                }
+                for(int offset:PathFinder.NEIGHBOURS9){
+                    int cell=destination+offset;
+                    if(water>0&&Dungeon.level.insideMap(cell)&&!Dungeon.level.water[cell]){
+                        water--; // Native Throw_Water consumes an attempted destination cell.
+                        Dungeon.level.setCellToWater(true,cell);
+                    }
+                }
+            }
+            /** Native onAttackProc is before the final health deduction; only
+             * a target still alive at that original hook receives the effect. */
+            public static void coopHit(Hero owner,Char target,int damage){
+                CoopParty party=CoopParty.active();
+                if(party==null||!Actor.isCurrentActor(owner)||!coopPrepared(owner)||!coopGasSafe(owner)
+                        ||party.incapacitated(owner)||target==null||!target.isAlive()||party.incapacitated(target)
+                        ||!CoopParty.attackTarget(owner,target)||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target))return;
+                int mode=Transported.coopMode(owner);
+                owner.buff(Throw_Skill.class).detach();
+                releaseGas(owner,target.pos,30);
+                if(mode==Transported.GRASS){
+                    com.shatteredpixel.shatteredpixeldungeon.plants.Plant plant=Reflection.newInstance(Random.element(
+                            com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow.harmfulPlantPool()));
+                    plant.pos=target.pos;
+                    plant.activateFromNinjaThrow(target,owner);
+                }else if(mode==Transported.WATER){
+                    moveWater(owner,target.pos);
+                }else{
+                    Buff.affect(target,Cripple.class,5);
+                    Buff.affect(target,Bleeding.class).setFromCast(damage*.5f,Throw.class,owner);
+                }
+            }
+            /** Called only after authority has committed the projectile
+             * resource, never from attack delay, preview or aiming queries. */
+            public static void coopEmptyImpact(Hero owner,int cell){
+                if(CoopParty.active()==null||!Actor.isCurrentActor(owner)||!coopPrepared(owner)
+                        ||!coopGasSafe(owner)||Transported.coopMode(owner)!=Transported.WATER
+                        ||!Dungeon.level.insideMap(cell))return;
+                owner.buff(Throw_Skill.class).detach();
+                releaseGas(owner,cell,10);
+                moveWater(owner,cell);
+            }
+
 
 
             @Override

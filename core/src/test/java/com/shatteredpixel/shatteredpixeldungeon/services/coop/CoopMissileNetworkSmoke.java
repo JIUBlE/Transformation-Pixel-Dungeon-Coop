@@ -125,4 +125,85 @@ public final class CoopMissileNetworkSmoke {
             check(!authority.isAlive(),"authority stopped");
         }
     }
+    /** Two live TCP clients, no synthetic wire frame, owner-only hidden state and native ID receipts. */
+    public static final class NinjaIntuitionNetworkSmoke {
+        private static final int IMAGE=com.shatteredpixel.shatteredpixeldungeon.actors.CoopMissileSmoke.NinjaIntuitionSmoke.IMAGE;
+        private static JsonValue item(Remote r,int id){
+            for(JsonValue x:r.f().get("inventory"))if(x.getInt("handle")==id)return x;
+            return null;
+        }
+        private static JsonValue selected(Remote r,int quantity,boolean allowed){
+            for(JsonValue x:r.f().get("inventory"))if(x.getInt("image")==IMAGE&&x.getInt("quantity")==quantity&&x.getBoolean("missileAllowed")==allowed)return x;
+            throw new AssertionError("missing physical private missile");
+        }
+        private static void hidden(JsonValue x){
+            check(x!=null&&!x.getBoolean("levelKnown")&&x.getInt("displayedLevel")==0&&x.getFloat("missileDurability")==-1
+                    &&x.getFloat("missileUseCost")==-1&&!x.getString("knownType","").equals("Kunai"),"actual hidden level/durability/wear on TCP "+x);
+        }
+        private static void action(Remote a,Remote b,int seat,Kind kind,int handle,int value)throws Exception{
+            due(a,b,seat);Remote own=seat==0?a:b,peer=seat==0?b:a;
+            long rev=own.f().getLong("revision");int id=player(own.f(),seat).getInt("id");
+            long seq=own.client.submit(kind,handle,value);
+            await(()->own.event(id,kind.name(),rev)!=null&&peer.event(id,kind.name(),rev)!=null,a,b);
+            JsonValue e=own.event(id,kind.name(),rev),p=peer.event(id,kind.name(),rev);
+            check(e.getLong("actionId")==p.getLong("actionId")&&e.getLong("inputSequence")==seq
+                    &&p.getLong("inputSequence")==-1,"one shared action, private receipt");
+            await(()->stable(a,b),a,b);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-intuition-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopMissileSmoke.NinjaIntuitionSmoke.setupTcp(r,seat);
+                        server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"intuition-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote own=seat==0?a:b,peer=seat==0?b:a;
+                due(a,b,seat);
+                int target=player(own.f(),seat).getInt("cell")+3;
+                JsonValue allowed=selected(own,4,true),peerAllowed=selected(peer,4,true);
+                int handle=allowed.getInt("handle"),foreign=peerAllowed.getInt("handle");
+                check(handle!=foreign&&item(peer,handle)==null&&item(own,foreign)==null,"owned handles never appear in peer projection");
+                hidden(allowed);hidden(peerAllowed);
+                int rejected=0;String publicName=null;
+                for(JsonValue x:own.f().get("inventory"))if(x.getInt("image")==IMAGE&&x.getInt("quantity")==3){
+                    hidden(x);check(!x.getBoolean("missileAllowed")&&!x.getBoolean("curseKnown")&&!x.getBoolean("cursed"),"all unresolved curse states rejected uniformly");
+                    if(publicName==null)publicName=x.getString("displayName");else check(publicName.equals(x.getString("displayName")),"unresolved public same name");
+                    long seq=own.client.submit(Kind.THROW_MISSILE,x.getInt("handle"),target);
+                    await(()->own.rejected(seq),a,b);check(item(own,x.getInt("handle")).getInt("quantity")==3,"rejected no ammo spent");
+                    rejected++;
+                }
+                check(rejected==2,"two real unresolved stacks including one safe and one cursed");
+                long forged=own.client.submit(Kind.THROW_MISSILE,foreign,target);await(()->own.rejected(forged),a,b);
+                int tid=com.shatteredpixel.shatteredpixeldungeon.actors.CoopMissileSmoke.NinjaIntuitionSmoke.TALENT_ID;
+                action(a,b,seat,Kind.UPGRADE_TALENT,tid,0);action(a,b,seat,Kind.THROW_MISSILE,handle,target);
+                JsonValue after=selected(own,3,true);hidden(after);hidden(item(peer,foreign));
+                handle=after.getInt("handle");
+                check(after.getInt("quantity")==3&&item(peer,foreign).getInt("quantity")==4
+                        &&enemy(own,target).getInt("hp")<1000,"native rank1 hit, exact ammo");
+                int pre=enemy(own,target).getInt("hp");
+                action(a,b,seat,Kind.UPGRADE_TALENT,tid,1);action(a,b,seat,Kind.THROW_MISSILE,handle,target);
+                JsonValue identified=selected(own,2,true);handle=identified.getInt("handle");
+                check(identified.getBoolean("levelKnown")&&identified.getInt("displayedLevel")==2&&"Kunai".equals(identified.getString("knownType"))
+                        &&identified.getFloat("missileDurability")>=0&&identified.getInt("quantity")==2,"rank2 hit reveals actual private level");
+                hidden(item(peer,foreign));int hp=enemy(own,target).getInt("hp");float wear=identified.getFloat("missileDurability");
+                check(hp<pre&&enemy(peer,target).getInt("hp")==hp,"same native enemy world impact");
+                own.close();await(()->peer.f().getBoolean("paused"),peer);
+                try(Remote rejoin=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->seat==0?stable(rejoin,peer):stable(peer,rejoin),peer,rejoin);
+                    JsonValue x=selected(rejoin,2,true);
+                    check(x!=null&&x.getBoolean("levelKnown")&&x.getInt("displayedLevel")==2&&x.getInt("quantity")==2
+                            &&x.getFloat("missileDurability")==wear&&enemy(rejoin,target).getInt("hp")==hp
+                            &&rejoin.f().get("event").get("castTrace").size==0,"reconnect private ID/durability and no repeated damage");
+                    hidden(item(peer,foreign));
+                }
+                System.out.println("PASS Ninja HUNTING_INTUITION actual dual TCP seat="+seat+" rank1/2, unknown curse secrecy, private level, reconnect");
+            }finally{server.close();authority.join(5000);if(failure.get()!=null)throw new AssertionError("intuition authority",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
 }

@@ -23,6 +23,11 @@ final class CoopNativeSpriteCatalog {
         im.frame(index%columns*24,index/columns*17,24,17);
         return im;
     }
+    static Image drone(int index){
+        Image im=new Image(Assets.Sprites.DRONES);
+        int columns=im.texture.width/16;
+        im.frame(index%columns*16,index/columns*16,16,16);return im;
+    }
     static Image image(String name){
         if(name==null)return null;
         switch(name){
@@ -41,9 +46,15 @@ final class CoopNativeSpriteCatalog {
             case "DM100Sprite": return new Image(Assets.Sprites.DM100,0,0,16,14);
             case "DM200Sprite": return new Image(Assets.Sprites.DM200,0,0,21,18);
             case "DM201Sprite": return new Image(Assets.Sprites.DM200,0,0,21,18);
+            case "DecoymanSprite": return new Image(Assets.Sprites.DECOY,0,0,12,15);
             case "DiedTenguSprite": return new Image(Assets.Sprites.DIEDTENGU,0,0,14,16);
             case "DongyusangyuSprite": return new Image(Assets.Sprites.DONGYUSANGYU,0,0,16,16);
-            case "DroneSprite": case "DronesSprite": return new Image(Assets.Sprites.DRONES,0,0,16,16);
+            case "DroneSprite": case "DronesSprite": return drone(0);
+            case "FlashDroneSprite": return drone(36);
+            case "LaserDroneSprite": return drone(72);
+            case "AnesthesiaDroneSprite": return drone(108);
+            case "RaidDroneSprite": return drone(144);
+            case "ShockDroneSprite": return drone(180);
             case "EarthGuardianSprite": return new Image(Assets.Sprites.GUARDIAN,0,0,12,15);
             case "ElementalSprite": return new Image(Assets.Sprites.ELEMENTAL,0,0,12,14);
             case "EyeBossSprite": return new Image(Assets.Sprites.EYEBOSS,0,0,16,18);
@@ -108,6 +119,7 @@ final class CoopNativeSpriteCatalog {
             case "ShopkeeperSprite": return new Image(Assets.Sprites.KEEPER,0,0,14,14);
             case "SkeletonSprite": return new Image(Assets.Sprites.SKELETON,0,0,12,15);
             case "SlimeSprite": return new Image(Assets.Sprites.SLIME,0,0,14,12);
+            case "SlimeMucusSprite": return new Image(Assets.Sprites.SLIMEMUCUS,0,0,20,16);
             case "SnakeSprite": return new Image(Assets.Sprites.SNAKE,0,0,12,11);
             case "SpectralNecromancerSprite": return new Image(Assets.Sprites.NECRO,0,0,16,16);
             case "SpinnerSprite": return new Image(Assets.Sprites.SPINNER,0,0,16,16);

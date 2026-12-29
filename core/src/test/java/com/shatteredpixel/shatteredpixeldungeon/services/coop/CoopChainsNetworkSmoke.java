@@ -1196,4 +1196,78 @@ public final class CoopChainsNetworkSmoke {
             }
         }
     }
+
+    /** Real clients choose dynamic Decoy summon/command, owner entity
+     * identities and restart-free reconnect, including rejection of the
+     * other's control target or a duplicate free summon. */
+    public static final class DecoySmoke {
+        static java.util.Set<Integer> ids(Remote r,int seat,int hp){
+            java.util.Set<Integer> ids=new java.util.HashSet<>();
+            for(JsonValue e:r.f().get("entities"))if("DecoymanSprite".equals(e.getString("spriteType",""))
+                    &&e.getInt("summonOwnerSlot",-1)==seat){
+                check(e.getInt("maxHp")==hp&&!e.getBoolean("hostile")&&e.getInt("slot")==-1,"original native clone sprite and actual stats");
+                ids.add(e.getInt("id"));
+            }
+            return ids;
+        }
+        static void mode(Remote r,boolean targeted){
+            check(r.f().getInt("armorAbility")==1&&r.f().getBoolean("armorActionAllowed")
+                    &&r.f().getBoolean("armorTargeting")==targeted
+                    &&r.f().getFloat("armorChargeUse")== (targeted?0f:50f),"actual private dynamic Decoy mode");
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);boolean actual=args.length>1&&"actual".equals(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();int[] cell={-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-decoy-wire-"),"0.3.2fix1",1006);
+                    HeroClass type=actual?HeroClass.NINJA:HeroClass.ROGUE;
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.CoopNinjaSmoke.seed(),type,type)){
+                        cell[0]=CoopChainsSmoke.DecoySmoke.fixture(run,slot,actual,4);server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"decoy-authority");
+            authority.start();
+            try(Remote x=new Remote(server.port(),0,t0);Remote y=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?x:y,o=slot==0?y:x;
+                due(x,y,slot);mode(d,false);mode(o,false);
+                long invalid=d.client.submit(Kind.TARGET_ARMOR_ABILITY,cell[0],0);final long premature=invalid;await(()->d.rejected(premature),x,y);
+                float expected=d.f().getFloat("armorCharge")-50;
+                JsonValue spawned=BeaconNetworkSmoke.action(x,y,slot,Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
+                boolean paid=false;
+                for(JsonValue f:d.packets)if("frame".equals(f.getString("type"))&&f.get("event").getLong("actionId")==spawned.getLong("actionId")
+                        &&"ACTIVATE_ARMOR_ABILITY".equals(f.get("event").getString("kind","")))
+                    paid|=Math.abs(f.getFloat("armorCharge")-expected)<.01f;
+                check(paid,"native single committed 50 percent charge");
+                mode(d,true);mode(o,false);
+                java.util.Set<Integer> own=ids(d,slot,60);check(own.size()==3&&ids(o,slot,60).equals(own)&&ids(o,1-slot,40).isEmpty(),"actual three same native clone actor identities");
+                BeaconNetworkSmoke.action(x,y,1-slot,Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
+                mode(d,true);mode(o,true);
+                java.util.Set<Integer> other=ids(o,1-slot,40);
+                check(other.size()==1&&ids(d,1-slot,40).equals(other),"other owner has independent native clone");
+                due(x,y,slot);
+                invalid=d.client.submit(Kind.ACTIVATE_ARMOR_ABILITY,-1,0);final long duplicate=invalid;await(()->d.rejected(duplicate),x,y);
+                long wrong=d.client.submit(Kind.TARGET_ARMOR_ABILITY,player(o.f(),1-slot).getInt("cell"),0);
+                await(()->d.rejected(wrong),x,y);
+                float time=player(d.f(),slot).getFloat("nextTime"),peerTime=player(o.f(),1-slot).getFloat("nextTime"),charge=d.f().getFloat("armorCharge");
+                BeaconNetworkSmoke.action(x,y,slot,Kind.TARGET_ARMOR_ABILITY,player(d.f(),slot).getInt("cell"),0);
+                check(Math.abs(player(d.f(),slot).getFloat("nextTime")-time)<.001f&&Math.abs(player(o.f(),1-slot).getFloat("nextTime")-peerTime)<.001f
+                        &&d.f().getFloat("armorCharge")==charge,"zero-time zero-charge actual command in both frames");
+                d.close();await(()->o.f().getBoolean("paused"),o);
+                try(Remote again=new Remote(server.port(),slot,slot==0?t0:t1)){
+                    await(()->stable(o,again),o,again);
+                    mode(again,true);
+                    check(ids(again,slot,60).equals(own)&&ids(again,1-slot,40).equals(other)
+                            &&again.f().getFloat("armorCharge")==charge,"same actual owned clones and meter after reconnect");
+                }
+                System.out.println("PASS native two independent Decoy forms, charge, zero-time command, forged control denied and reconnect both clients seat="+slot+" actual="+actual);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
 }

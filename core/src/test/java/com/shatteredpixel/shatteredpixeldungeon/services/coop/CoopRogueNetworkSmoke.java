@@ -429,6 +429,75 @@ public final class CoopRogueNetworkSmoke {
         }
     }
 
+    public static final class CoopNinjaThrowNetworkSmoke {
+        private static JsonValue projectile(Remote owner,String source){
+            String type=source.equals("box")?"Shuriken_Box":source.equals("bow")?"SpiritBow":"ThrowingKnife";
+            for(JsonValue item:owner.f().get("inventory"))if(type.equals(item.getString("knownType","")))return item;
+            throw new AssertionError("missing own physical projectile "+type);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),mode=Integer.parseInt(args[1]);String source=args[2];
+            boolean actual=args.length>3&&args[3].equals("actual");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            int[] cell={-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ninja-throw-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopNinjaSmoke.seed(),actual&&seat==0?HeroClass.NINJA:HeroClass.ROGUE,
+                            actual&&seat==1?HeroClass.NINJA:HeroClass.ROGUE)){
+                        cell[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.CoopNinjaThrowSmoke.fixture(r,seat,mode,actual,3,source);
+                        Mob enemy=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.CoopNinjaTaijutsuSmoke.rat(r,cell[0],1000);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.affect(r.party.heroes()[seat],
+                                com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin.LuckyStrikeTracker.class,100);
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();ready.countDown();}
+            },"ninja-throw-native-authority");authority.start();
+            if(!ready.await(60,java.util.concurrent.TimeUnit.SECONDS)||failure.get()!=null){server.close();authority.join(5000);throw new AssertionError("throw fixture",failure.get());}
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                await(()->stable(a,b),a,b);Remote h=seat==0?a:b,p=seat==0?b:a;
+                check(h.f().getInt("ninjaTransportMode")==mode&&h.f().getFloat("ninjaEnergy")==5f&&h.f().getInt("ninjaThrowCost")==1
+                        &&h.f().getBoolean("ninjaThrowAllowed")&&!h.f().getBoolean("ninjaThrowPending")&&h.f().getBoolean("ninjaThrowGasSafe")
+                        &&p.f().getInt("ninjaThrowCost")==0&&!p.f().getBoolean("ninjaThrowAllowed")&&!p.f().getBoolean("ninjaThrowPending")
+                        &&!p.f().getBoolean("ninjaThrowGasSafe"),"private authorization and exact original cost");
+                CoopMissileNetworkSmoke.due(a,b,1-seat);
+                long forged=p.client.submit(Kind.NINJA_THROW_PREPARE,-1,mode);await(()->p.rejected(forged),a,b);
+                CoopMissileNetworkSmoke.due(a,b,seat);
+                long stale=h.client.submit(Kind.NINJA_THROW_PREPARE,-1,(mode+1)%3);await(()->h.rejected(stale),a,b);
+                int peerHp=player(p.f(),1-seat).getInt("hp"),hp=CoopMissileNetworkSmoke.enemy(h,cell[0]).getInt("hp");
+                CoopNinjaTransportNetworkSmoke.perform(a,b,seat,Kind.NINJA_THROW_PREPARE,-1,mode);
+                check(h.f().getFloat("ninjaEnergy")==4f&&h.f().getBoolean("ninjaThrowPending")&&!h.f().getBoolean("ninjaThrowAllowed")
+                        &&p.f().getFloat("ninjaEnergy")==0&&!p.f().getBoolean("ninjaThrowPending"),"only owner charge and pending state");
+                long duplicate=h.client.submit(Kind.NINJA_THROW_PREPARE,-1,mode);await(()->h.rejected(duplicate),a,b);
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    Remote x=seat==0?back:p,y=seat==0?p:back;
+                    await(()->stable(x,y),x,y);
+                    check(back.f().getFloat("ninjaEnergy")==4f&&back.f().getBoolean("ninjaThrowPending")
+                            &&!p.f().getBoolean("ninjaThrowPending"),"authenticated rejoin retains exact personal native state");
+                    CoopMissileNetworkSmoke.due(x,y,seat);
+                    JsonValue item=projectile(back,source);
+                    Kind kind=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.CoopNinjaThrowSmoke.kind(source);
+                    long ff=back.client.submit(kind,item.getInt("handle"),player(p.f(),1-seat).getInt("cell"));await(()->back.rejected(ff),x,y);
+                    check(back.f().getBoolean("ninjaThrowPending"),"denied peer target does not consume pending");
+                    int quantity=item.getInt("quantity");
+                    JsonValue receipt=CoopNinjaTransportNetworkSmoke.perform(x,y,seat,kind,item.getInt("handle"),cell[0]);
+                    check(receipt.getInt("targetCell")==cell[0]&&receipt.get("castTrace").size>=2,"real native missile trajectory");
+                    JsonValue own=CoopMissileNetworkSmoke.enemy(back,cell[0]),other=CoopMissileNetworkSmoke.enemy(p,cell[0]);
+                    check(own.getInt("hp")<hp&&other.getInt("hp")==own.getInt("hp")
+                            &&!back.f().getBoolean("ninjaThrowPending")&&!p.f().getBoolean("ninjaThrowPending")
+                            &&back.f().getFloat("ninjaEnergy")==4f&&player(p.f(),1-seat).getInt("hp")==peerHp,
+                            "both views agree true attack, personal marker once, peer unharmed");
+                    if(mode==0)check(CoopMissileNetworkSmoke.hasBuff(own,"Bleeding")&&CoopMissileNetworkSmoke.hasBuff(other,"Cripple"),
+                            "both views show real original normal terrain status");
+                    if(source.equals("knife"))check(projectile(back,source).getInt("quantity")==quantity-1,"physical original missile removed exactly once");
+                }
+                System.out.println("PASS native Ninja Throw dual TCP mode="+mode+" seat="+seat+" source="+source+" actual="+actual);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
     public static final class CoopNinjaNetworkSmoke {
         static JsonValue gun(Remote r){
             for(JsonValue item:r.f().get("inventory"))if("Tatteki".equals(item.getString("knownType","")))return item;

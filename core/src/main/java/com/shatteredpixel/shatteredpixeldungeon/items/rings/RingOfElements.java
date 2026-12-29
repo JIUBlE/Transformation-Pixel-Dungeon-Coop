@@ -25,6 +25,8 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.MagicFeather;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -76,7 +78,8 @@ public class RingOfElements extends Ring {
 
 	public static float resist( Char target, Class effect, boolean magical ){
 		float originalMonsterMultiplier = 1f;
-		if(hero !=null && target == hero && hero.pointsInTalent(Talent.ORIGINAL_MONSTER)>=2 && hero.buff(Sungrass.Health.class)!=null){
+		Hero recipient=CoopParty.active()==null?(target==hero?hero:null):target instanceof Hero?(Hero)target:null;
+		if(recipient!=null && recipient.pointsInTalent(Talent.ORIGINAL_MONSTER)>=2 && recipient.buff(Sungrass.Health.class)!=null){
 			originalMonsterMultiplier = 0.67f;
 		}
 

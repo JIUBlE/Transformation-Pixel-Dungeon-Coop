@@ -8,6 +8,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
@@ -71,12 +74,92 @@ public class Decoy extends ArmorAbility {
     }
     @Override
     public float chargeUse(Hero hero) {
-        if (getDecoymanAlly() == null) {
+        if (CoopParty.active()!=null?!hasCoopDecoys(hero):getDecoymanAlly() == null) {
             return super.chargeUse(hero);
         } else {
             return 0;
         }
     }
+    /** Native summon and command state belongs to one actual hero, not the
+     * current viewport or the process-global single-player character. */
+    public static ArrayList<Decoyman> coopDecoys(Hero owner){
+        ArrayList<Decoyman> result=new ArrayList<>();
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||Dungeon.level==null)return result;
+        for(Mob mob:Dungeon.level.mobs)if(mob.getClass()==Decoyman.class&&mob.isAlive()
+                &&mob.alignment==Char.Alignment.ALLY&&((Decoyman)mob).summonOwner()==owner&&Actor.findById(mob.id())==mob)
+            result.add((Decoyman)mob);
+        result.sort(java.util.Comparator.comparingInt(Actor::id));
+        return result;
+    }
+    public static boolean hasCoopDecoys(Hero owner){return !coopDecoys(owner).isEmpty();}
+    /** Persisted decoys are real native owned actors, including a retained
+     * source-floor actor if migration ever has no safe destination. */
+    public static void validateRestored(com.shatteredpixel.shatteredpixeldungeon.levels.Level floor,Hero first,Hero second){
+        for(Mob mob:floor.mobs)if(mob instanceof Decoyman){
+            Decoyman decoy=(Decoyman)mob;
+            Hero owner=decoy.coopOwnerId()==first.id()?first:decoy.coopOwnerId()==second.id()?second:null;
+            if(decoy.getClass()!=Decoyman.class||owner==null||owner.heroClass!=HeroClass.NINJA
+                    ||!(owner.armorAbility instanceof Decoy)||!decoy.isAlive()||decoy.alignment!=Char.Alignment.ALLY)
+                throw new IllegalArgumentException("Invalid saved native decoy owner");
+        }
+    }
+    private static ArrayList<Integer> coopSpawnCells(Hero owner){
+        ArrayList<Integer> result=new ArrayList<>();
+        if(owner==null||Dungeon.level==null)return result;
+        for(int offset:PathFinder.NEIGHBOURS8){
+            int cell=owner.pos+offset;
+            if(Dungeon.level.adjacent(owner.pos,cell)&&InstructionTool.safeDroneCell(Dungeon.level,cell)
+                    &&owner.fieldOfView!=null&&owner.fieldOfView[cell])result.add(cell);
+        }
+        return result;
+    }
+    public static boolean canUseForCoop(Hero owner){return hasCoopDecoys(owner)||!coopSpawnCells(owner).isEmpty();}
+    public static boolean canAimForCoop(Hero owner,int cell){
+        if(!hasCoopDecoys(owner)||!Dungeon.level.insideMap(cell)||owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
+        Char target=Actor.findChar(cell);
+        if(target==owner)return true;
+        if(target!=null)return target.isAlive()&&target.invisible==0&&!(target instanceof Hero)
+                &&(target.alignment==Char.Alignment.ENEMY||target.alignment==Char.Alignment.ALLY);
+        return Dungeon.level.passable[cell]&&!Dungeon.level.solid[cell]&&!Dungeon.level.pit[cell]
+                &&Dungeon.level.getTransition(cell)==null&&Dungeon.level.traps.get(cell)==null;
+    }
+    public boolean useForCoop(ClassArmor armor,Hero owner,int target){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||!Actor.isCurrentActor(owner)||owner.sprite!=null
+                ||owner.armorAbility!=this||owner.belongings.armor!=armor||!party.canActivateArmorAbility(owner))return false;
+        if(hasCoopDecoys(owner)){
+            if(!canAimForCoop(owner,target))return false;
+            for(Decoyman decoy:coopDecoys(owner))decoy.directTocell(target);
+            owner.commitCoopInstantAction();
+            return true;
+        }
+        if(target!=-1)return false;
+        ArrayList<Integer> cells=coopSpawnCells(owner);
+        if(cells.isEmpty())return false;
+        float cost=chargeUse(owner);
+        armor.charge-=cost;Talent.onArmorAbility(owner,cost);
+        armor.updateQuickslot();
+        int max=1+owner.pointsInTalent(Talent.DEVERSION)/2;
+        while(max-->0&&!cells.isEmpty()){
+            int index=Random.index(cells);
+            Decoyman decoy=new Decoyman();decoy.initializeCoopOwner(owner);
+            decoy.pos=cells.remove(index);
+            Dungeon.level.mobs.add(decoy);Actor.add(decoy);
+        }
+        party.refreshVision();Invisibility.dispel(owner);
+        owner.spendAndNext(Actor.TICK);return true;
+    }
+    /** The original lethal substitution consumes one existing native decoy;
+     * never sacrifice another authenticated player's body or clone. */
+    public static boolean substituteForCoop(Hero owner,Object src){
+        ArrayList<Decoyman> own=coopDecoys(owner);
+        if(own.isEmpty())return false;
+        Decoyman decoy=own.get(0);
+        decoy.damage(114514,src,DamageTag.PHYSICAL);
+        return !decoy.isAlive();
+    }
+
     @Override
     protected void activate(ClassArmor armor, Hero hero, Integer target) {
         ArrayList<Decoyman> ally = getDecoymanAlly();
@@ -147,7 +230,7 @@ public class Decoy extends ArmorAbility {
     }
 
 
-    public static class Decoyman extends DirectableAlly {
+    public static class Decoyman extends DirectableAlly implements CoopParty.OwnedSummon {
 
         {
             spriteClass = DecoymanSprite.class;
@@ -159,9 +242,28 @@ public class Decoy extends ArmorAbility {
             properties.add(Property.INORGANIC);
         }
 
+        private int coopOwnerId=-1;
+        public void initializeCoopOwner(Hero owner){
+            CoopParty party=CoopParty.active();
+            if(party==null||!party.contains(owner)||coopOwnerId!=-1||getClass()!=Decoyman.class)
+                throw new IllegalStateException("Invalid native decoy owner");
+            coopOwnerId=owner.id();
+            HP=HT=40+10*((1+owner.pointsInTalent(Talent.DEVERSION))/2);
+        }
+        @Override public Char summonOwner(){
+            Actor actor=coopOwnerId<0?null:Actor.findById(coopOwnerId);
+            CoopParty party=CoopParty.active();
+            return party!=null&&party.contains(actor instanceof Hero?(Hero)actor:null)?(Hero)actor:null;
+        }
+        @Override protected Hero directorHero(){return CoopParty.active()==null?hero:(Hero)summonOwner();}
+        @Override protected boolean hasPrivateDirectorVision(){return true;}
+        public int coopOwnerId(){return coopOwnerId;}
+        public int coopDefendingCell(){return defendingPos;}
+        public boolean coopMovingToHero(){return movingToHeroPos;}
+
         public Decoyman( ){
             super();
-            if(hero!=null){
+            if(CoopParty.active()==null&&hero!=null){
                 int hpBonus = 10*((int)((1+hero.pointsInTalent(Talent.DEVERSION))/2));
                 if (hpBonus > 0){
                     HT += hpBonus;
@@ -176,7 +278,7 @@ public class Decoy extends ArmorAbility {
             int oldPos = pos;
             boolean result = super.act();
             //partially simulates how the hero switches to idle animation
-            if ((pos == target || oldPos == pos) && sprite.looping()){
+            if (sprite!=null && (pos == target || oldPos == pos) && sprite.looping()){
                 sprite.idle();
             }
             return result;
@@ -208,18 +310,20 @@ public class Decoy extends ArmorAbility {
         @Override
         public int damageRoll() {
             int damage = Random.NormalIntRange(10, 15);
-            damage += 10*((int)((1+hero.pointsInTalent(Talent.DEVERSION))/2));
+            Hero owner=directorHero();
+            if(owner!=null)damage += 10*((1+owner.pointsInTalent(Talent.DEVERSION))/2);
             return damage;
         }
 
         @Override
         public int attackProc( Char enemy, int damage , DamageTag... damageTags) {
             damage = super.attackProc(enemy, damage, damageTags);
-            if(hero.hasTalent(Talent.ALLHUNTING)){
-                Buff.affect(enemy, ShadowMark.class,2*hero.pointsInTalent(Talent.ALLHUNTING));
-            }
-            if(enemy.buff(ShadowMark.class)!=null && hero.hasTalent(Talent.ALLHUNTING)){
-                damage=(int)(damage*(1+0.15*hero.pointsInTalent(Talent.ALLHUNTING)));
+            Hero owner=directorHero();
+            if(owner!=null&&owner.hasTalent(Talent.ALLHUNTING)){
+                if(CoopParty.active()==null)Buff.affect(enemy,ShadowMark.class,2*owner.pointsInTalent(Talent.ALLHUNTING));
+                else ShadowMark.markForCoop(enemy,owner,2*owner.pointsInTalent(Talent.ALLHUNTING));
+                if(ShadowMark.forHero(enemy,owner)!=null)
+                    damage=(int)(damage*(1+0.15*owner.pointsInTalent(Talent.ALLHUNTING)));
             }
             return damage;
         }
@@ -251,7 +355,8 @@ public class Decoy extends ArmorAbility {
         @Override
         public int drRoll() {
             int dr = super.drRoll();
-            dr += Random.NormalIntRange(1, 5)*((int)((1+hero.pointsInTalent(Talent.DEVERSION))/2));
+            Hero owner=directorHero();
+            if(owner!=null)dr += Random.NormalIntRange(1, 5)*((1+owner.pointsInTalent(Talent.DEVERSION))/2);
             return dr;
         }
 
@@ -263,8 +368,9 @@ public class Decoy extends ArmorAbility {
         @Override
         public int defenseProc(Char enemy, int damage, DamageTag... damageTags) {
             damage = super.defenseProc(enemy, damage, damageTags);
-            if(hero.pointsInTalent(Talent.SHINKAGE)>1){
-                Buff.affect(hero, Adrenaline.class,0.5f+0.5f*(int)(hero.pointsInTalent(Talent.SHINKAGE)/2));
+            Hero owner=directorHero();
+            if(owner!=null&&(CoopParty.active()==null||!CoopParty.active().incapacitated(owner))&&owner.pointsInTalent(Talent.SHINKAGE)>1){
+                Buff.affect(owner, Adrenaline.class,0.5f+0.5f*(owner.pointsInTalent(Talent.SHINKAGE)/2));
             }
             return damage;
         }
@@ -283,9 +389,10 @@ public class Decoy extends ArmorAbility {
             float speed = super.speed();
 
             //moves 2 tiles at a time when returning to the hero
+            Hero owner=directorHero();
             if (state == WANDERING
                     && defendingPos == -1
-                    && Dungeon.level.distance(pos, hero.pos) > 1){
+                    && owner!=null&&Dungeon.level.distance(pos, owner.pos) > 1){
                 speed *= 2;
             }
 
@@ -324,12 +431,14 @@ public class Decoy extends ArmorAbility {
         public void storeInBundle(Bundle bundle) {
             super.storeInBundle(bundle);
             bundle.put(DEF_SKILL, defenseSkill);
+            if(coopOwnerId>0)bundle.put("coop_owner",coopOwnerId);
         }
 
         @Override
         public void restoreFromBundle(Bundle bundle) {
             super.restoreFromBundle(bundle);
             defenseSkill = bundle.getInt(DEF_SKILL);
+            coopOwnerId=bundle.contains("coop_owner")?bundle.getInt("coop_owner"):-1;
         }
     }
 
@@ -368,15 +477,35 @@ public class Decoy extends ArmorAbility {
 
 
     public static class ShadowMark extends FlavourBuff {
+        private int casterId;
         public int icon() { return BuffIndicator.DECOY; }
+        public static ShadowMark forHero(Char target,Hero owner){
+            if(target==null||owner==null)return null;
+            if(CoopParty.active()==null)return target.buff(ShadowMark.class);
+            for(ShadowMark mark:target.buffs(ShadowMark.class))if(mark.casterId==owner.id())return mark;
+            return null;
+        }
+        public static boolean markForCoop(Char target,Hero owner,float duration){
+            CoopParty party=CoopParty.active();
+            if(party==null||!party.contains(owner)||party.incapacitated(owner)||target==null||!target.isAlive()
+                    ||party.blocksFriendlyEffect(owner,target)||target.isImmune(ShadowMark.class)||duration<=0||!Float.isFinite(duration))return false;
+            ShadowMark mark=forHero(target,owner);
+            if(mark==null){
+                mark=new ShadowMark();mark.casterId=owner.id();
+                if(!mark.attachTo(target))return false;
+            }
+            // Native Buff.affect extends the existing matching mark duration.
+            mark.spend(com.shatteredpixel.shatteredpixeldungeon.items.trinkets.BronzeWatch.adjustDuration(target,duration)*target.resist(ShadowMark.class));
+            return true;
+        }
+        @Override public void storeInBundle(Bundle bundle){super.storeInBundle(bundle);if(casterId>0)bundle.put("coop_caster",casterId);}
+        @Override public void restoreFromBundle(Bundle bundle){super.restoreFromBundle(bundle);casterId=bundle.getInt("coop_caster");}
         @Override
         public boolean attachTo( Char target ) {
-            if (super.attachTo( target )  && target.sprite != null) {
+            boolean attached=super.attachTo(target);
+            if(attached&&target.sprite!=null)
                 target.sprite.showStatusWithIcon(CharSprite.ORANGE, Messages.get(this,"name"), FloatingText.NO_ICON);
-                return true;
-            } else {
-                return false;
-            }
+            return attached&&(target.sprite!=null||CoopParty.active()!=null);
         }
 
     };

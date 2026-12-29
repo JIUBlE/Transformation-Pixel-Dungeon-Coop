@@ -786,6 +786,20 @@ public class Item implements Bundlable {
 		return identify(true);
 	}
 
+    /** Native use identification attributed to its actual actor, not the solo-global hero. */
+    protected void identifyForNativeUse(Hero owner) {
+        if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null) {
+            identify();
+            return;
+        }
+        if (owner != null && owner.isAlive()) {
+            Catalog.setSeen(getClass());
+            Statistics.itemTypesDiscovered.add(getClass());
+            if (!isIdentified()) Talent.onItemIdentified(owner,this);
+        }
+        identify(false);
+    }
+
 	public Item identify( boolean byHero ) {
 
 		if (byHero && hero != null && hero.isAlive()){
