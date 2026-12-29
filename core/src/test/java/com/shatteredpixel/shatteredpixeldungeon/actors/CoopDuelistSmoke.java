@@ -652,4 +652,115 @@ public final class CoopDuelistSmoke {
             }
         }
     }
+
+    /** Real native Hourglass freeze with actual Champion physical slot custody,
+     * private projection and fresh-process reconstruction. */
+    public static final class ChampionFreezeSmoke {
+        static com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass glass(Hero h){
+            return h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass.class);
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass.timeFreeze freeze(Hero h){
+            return h.buff(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass.timeFreeze.class);
+        }
+        static void swaps(CoopGeneratedRun r,Hero h,int main,int off){
+            int seat=r.party.slotOf(h);Hero peer=r.party.heroes()[1-seat];
+            ready(r,h);
+            float now=Actor.absoluteTime(),due=now+h.cooldown(),peerDue=now+peer.cooldown();
+            int charge=glass(h).coopCharge();float left=freeze(h).remainingTurns();
+            long action=h.actionSpendCount();
+            MeleeWeapon oldMain=(MeleeWeapon)h.belongings.weapon,oldOff=(MeleeWeapon)h.belongings.secondWep;
+            CoopEquipmentSmoke.act(r,h,Kind.CHAMPION_SWAP,main,off,true);
+            check(h.belongings.weapon==oldOff&&h.belongings.secondWep==oldMain&&h.actionSpendCount()==action+1
+                    &&Actor.absoluteTime()==now&&Actor.absoluteTime()+h.cooldown()==due&&Actor.absoluteTime()+peer.cooldown()==peerDue
+                    &&glass(h).coopCharge()==charge&&freeze(h).remainingTurns()==left
+                    &&r.driver.recovery(seat)==null,"real native zero-time swap inside conscious freeze without affecting either clock or sand");
+        }
+        static Bundle build(CoopGeneratedRun r,int seat){
+            ChampionSmoke.prepare(r,seat);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            MeleeWeapon peerRapier=(MeleeWeapon)peer.belongings.weapon;
+            check(peerRapier instanceof Rapier&&peer.belongings.secondWep==null,"native one-weapon peer");
+            CoopEquipmentSmoke.act(r,peer,Kind.CHAMPION_SWAP,handle(r,peer,peerRapier),0,true);
+            check(peer.belongings.weapon==null&&peer.belongings.secondWep==peerRapier&&peer.quickSlots().getItem(0)==peerRapier,
+                    "physical one-weapon exchange into empty primary");
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass g=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass();
+            g.upgrade(2);g.identify(false);g.fillBattleCharge();
+            check(g.collect(h.belongings.backpack),"physical Hourglass fixture");
+            CoopEquipmentSmoke.equip(r,h,g,CoopEquipment.ARTIFACT);
+            CoopTransitionSmoke.clearThreats(r);
+            ready(r,h);int sand=g.coopCharge();
+            CoopEquipmentSmoke.act(r,h,Kind.HOURGLASS_FREEZE,handle(r,h,g),0,true);
+            check(freeze(h)!=null&&freeze(peer)==null&&g.coopCharge()==sand-1&&g.coopStopAllowed(h)
+                    &&r.party.championSwapAllowed(h),"actual conscious native Hourglass only owner and exact activation cost");
+            MeleeWeapon main=(MeleeWeapon)h.belongings.weapon,off=(MeleeWeapon)h.belongings.secondWep;
+            swaps(r,h,handle(r,h,main),handle(r,h,off));
+            Bundle proof=new Bundle();
+            proof.put("owner",h.id());proof.put("companion",peer.id());
+            proof.put("sand",g.coopCharge());proof.put("duration",freeze(h).remainingTurns());
+            proof.put("time",Actor.absoluteTime());proof.put("ownDue",Actor.absoluteTime()+h.cooldown());
+            proof.put("peerDue",Actor.absoluteTime()+peer.cooldown());proof.put("charger",charger(h).id());
+            proof.put("mainLevel",h.belongings.weapon.level());proof.put("offLevel",h.belongings.secondWep.level());
+            return proof;
+        }
+        static void restoreProof(CoopGeneratedRun r,int seat,Bundle proof){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            check(h.id()==proof.getInt("owner")&&peer.id()==proof.getInt("companion")
+                    &&h.belongings.weapon instanceof Sword&&h.belongings.secondWep instanceof Rapier
+                    &&peer.belongings.weapon==null&&peer.belongings.secondWep instanceof Rapier
+                    &&h.belongings.weapon!=peer.belongings.secondWep&&h.belongings.secondWep!=peer.belongings.secondWep
+                    &&r.party.ownerOf(h.belongings.weapon)==h&&r.party.ownerOf(h.belongings.secondWep)==h
+                    &&r.party.ownerOf(peer.belongings.secondWep)==peer
+                    &&h.quickSlots().getItem(0)==h.belongings.secondWep&&peer.quickSlots().getItem(0)==peer.belongings.secondWep
+                    &&h.belongings.weapon.level()==proof.getInt("mainLevel")&&h.belongings.secondWep.level()==proof.getInt("offLevel"),
+                    "physical swapped slots, distinct owner items, quickslots and true native levels persisted");
+            check(glass(h)!=null&&freeze(h)!=null&&glass(h).coopStopAllowed(h)&&freeze(peer)==null
+                    &&glass(h).coopCharge()==proof.getInt("sand")
+                    &&freeze(h).remainingTurns()==proof.getFloat("duration")&&charger(h).id()==proof.getInt("charger")
+                    &&Math.abs(Actor.absoluteTime()-proof.getFloat("time"))<.001f
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-proof.getFloat("ownDue"))<.001f
+                    &&Math.abs(Actor.absoluteTime()+peer.cooldown()-proof.getFloat("peerDue"))<.001f,
+                    "same actual native Hourglass, recharge Actor and frozen scheduler reconstructed");
+            for(int i=0;i<2;i++){
+                CoopWorldJournal.Frame frame=r.driver.journal().snapshot(i);
+                com.badlogic.gdx.utils.JsonValue json=new com.badlogic.gdx.utils.JsonReader().parse(
+                        com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(frame,true,-1));
+                com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(json,i);
+                com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene.ChampionSwapPlan plan=
+                        com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene.ChampionSwapPlan.select(json,i);
+                check(plan!=null&&plan.primary==(i==seat?handle(r,h,h.belongings.weapon):0)
+                        &&plan.secondary==(i==seat?handle(r,h,h.belongings.secondWep):handle(r,peer,peer.belongings.secondWep)),
+                        "exact private action-tag projection after native room persistence");
+            }
+            swaps(r,h,handle(r,h,h.belongings.weapon),handle(r,h,h.belongings.secondWep));
+            check(h.belongings.weapon instanceof Rapier&&h.belongings.secondWep instanceof Sword,"resumed native zero-time swap");
+            CoopEquipmentSmoke.act(r,h,Kind.HOURGLASS_STOP,handle(r,h,glass(h)),0,true);
+            check(freeze(h)==null&&r.party.championSwapAllowed(h),"conscious freeze can exit normally");
+            ready(r,peer);
+            CoopEquipmentSmoke.act(r,peer,Kind.CHAMPION_SWAP,0,handle(r,peer,peer.belongings.secondWep),true);
+            check(peer.belongings.weapon instanceof Rapier&&peer.belongings.secondWep==null
+                    &&peer.quickSlots().getItem(0)==peer.belongings.weapon,"empty-primary restored physical peer can swap back");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1],path=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-champion-freeze-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                    Bundle root=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        restoreProof(r,seat,root.getBundle("champion_freeze_verify"));
+                    }
+                }
+                System.out.println("PASS fresh JVM Champion native Hourglass swap, physical empty slot ownership, private tag and resumed clock seat "+seat);return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopTenguSmoke.MasterySmoke.tenguSeed(),HeroClass.DUELIST,HeroClass.DUELIST)){
+                Bundle proof=build(r,seat),root=r.checkpoint();root.put("champion_freeze_verify",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+                restoreProof(r,seat,proof);
+            }
+            System.out.println("PASS actual conscious freeze swap and empty-slot native ownership/checkpoint seat "+seat);
+        }
+    }
 }

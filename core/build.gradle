@@ -3402,3 +3402,49 @@ tasks.register('runCoopDeathMarkSmoke') {
         }
     }
 }
+
+/** Original Champion private ActionIndicator and exact physical time-control compatibility. */
+tasks.register('runCoopChampionShortcutSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String smoke, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            def room=java.nio.file.Files.createTempDirectory('tpd-champion-freeze-room-').toFile()
+            try {
+                ['write','read'].each { mode ->
+                    run('actors.CoopDuelistSmoke$ChampionFreezeSmoke',[seat,mode,room.absolutePath])
+                }
+            } finally { room.deleteDir() }
+            run('services.coop.CoopDuelistNetworkSmoke$ChampionFreezeNetworkSmoke',[seat])
+        }
+    }
+}
+
+tasks.register('runCoopNativeWarEntrySmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def room = java.nio.file.Files.createTempDirectory('tpd-native-war-room-').toFile()
+        try {
+            ['write','read','exit'].each { phase ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$NativeWarEntrySmoke'
+                    workingDir = rootProject.projectDir
+                    args phase, room.absolutePath
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        } finally { delete room }
+    }
+}
+tasks.named('runCoopNaturesPowerSmoke') { dependsOn tasks.named('runCoopNativeWarEntrySmoke') }

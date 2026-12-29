@@ -1242,4 +1242,270 @@ public final class CoopConsumableSmoke {
         }
     }
 
+    /** Full original host path; branch remains unavailable in production. */
+    public static final class NativeWarEntrySmoke {
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];java.nio.file.Path path=Paths.get(args[1]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-war-entry-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){restoreAndFinish(path);return;}
+            boolean exit=mode.equals("exit");
+            com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=HeroClass.WARRIOR;
+            Dungeon.seed=exit?987654321L:123456789L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
+            Dungeon.init();com.watabou.utils.Random.initCoopBase();
+            Dungeon.challenges|=Challenges.TEST_MODE;
+            Dungeon.branch=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH;
+            Dungeon.depth=1;
+            int target=Dungeon.scheduleTowerBossOverride(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator.WAR_KNIGHT_ID);
+            check(target>0,"native test mode can select actual War Knight floor");
+            Dungeon.depth=target;
+            Hero companion=new Hero();companion.enableIndependentQuickSlots();companion.live();
+            HeroRandomizer.setupNewRun(companion,HeroClass.WARRIOR);HeroClass.WARRIOR.initHero(companion);
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=Dungeon.newLevel();
+            check(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel,"actual generated Tower boss floor");
+            com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower=
+                    (com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)floor;
+            Dungeon.installCoopInitialLevel(tower);
+            Hero primary=Dungeon.hero;int spawn=-1;
+            for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int cell=primary.pos+offset;
+                if(tower.insideMap(cell)&&tower.passable[cell]&&!tower.pit[cell]
+                        &&tower.traps.get(cell)==null&&Actor.findChar(cell)==null){spawn=cell;break;}
+            }
+            check(spawn>=0,"real entrance companion fixture cell");
+            companion.viewDistance=tower.viewDistance;
+            try(CoopParty party=CoopParty.attach(tower,primary,companion,spawn)){
+                if(!exit){
+                    Buff.affect(primary,MagicImmune.class,100f);
+                    Buff.affect(companion,MagicImmune.class,130f);
+                }
+                int arena=-1;
+                for(int cell=0;cell<tower.length();cell++)
+                    if(tower.isBossArenaCell(cell)&&tower.insideMap(cell)&&tower.passable[cell]
+                            &&tower.traps.get(cell)==null&&Actor.findChar(cell)==null){arena=cell;break;}
+                check(arena>=0,"actual open War arena cell");
+
+                // Controlled position only, then the full original occupancy
+                // path invokes actual encounter, seal, host and army deployment.
+                int originalCompanion=companion.pos;
+                primary.pos=arena;tower.occupyCell(primary);
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController battle=
+                        com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(primary);
+                check(battle!=null&&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.PREPARATION,
+                        "real native War entry must complete preparation");
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight boss=battle.liveOwner();
+                check(boss!=null&&Actor.findById(boss.id())==boss&&tower.mobs.contains(boss)
+                        &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(boss),
+                        "real original War boss registered and protected");
+                check(tower.locked&&primary.pos==battle.spectatorCells()[0]
+                        &&boss.pos==battle.spectatorCells()[1],"original seal and real spectator placement");
+                check(primary.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarSituation.class)!=null,
+                        "actual original War class status installed by host");
+                check(companion.pos!=originalCompanion&&tower.isBossArenaCell(companion.pos)
+                        &&companion.pos==battle.companionSeat()&&battle.companionId()==companion.id()
+                        &&battle.spectatorCells().length==2,"real separately saved companion spectator, original seat pair retained");
+                protectedBoth(party,battle);
+                check(battle.spectatorCells()[1]-battle.spectatorCells()[0]==6
+                        &&tower.distance(primary.pos,companion.pos)<=2,"original native hero/Boss seat distance and nearby companion");
+                if(exit){
+                    tower.onBeforeLevelLeave();
+                    check(battle.cleanupComplete(),"real native floor exit retires command battle");
+                    released(party,false);
+                    System.out.println("PASS real independently regenerated Tower entry and original floor exit clear both companion/commander leases seed="+Dungeon.seed);
+                    return;
+                }
+                java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero> army=new java.util.ArrayList<>();
+                java.util.Set<HeroClass> roles=new java.util.HashSet<>();
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:tower.mobs){
+                    check(Actor.findById(mob.id())==mob,"every real entry mob registered");
+                    if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero unit=
+                                (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero)mob;
+                        check(battle.controls(unit),"actual initial native unit has current token");
+                        int expected=unit.heroClass()==HeroClass.WARRIOR?primary.pos+3:
+                                unit.heroClass()==HeroClass.MAGE?primary.pos-3-3*tower.width():
+                                unit.heroClass()==HeroClass.ROGUE?primary.pos-3:primary.pos-3+3*tower.width();
+                        check(unit.pos==expected,"exact original four-role formation unchanged "+unit.heroClass());
+                        army.add(unit);roles.add(unit.heroClass());
+                    }
+                }
+                check(army.size()==4&&roles.contains(HeroClass.WARRIOR)&&roles.contains(HeroClass.MAGE)
+                        &&roles.contains(HeroClass.ROGUE)&&roles.contains(HeroClass.HUNTRESS),"actual full native 4 primordial army");
+                int hp=primary.HP,peerHp=companion.HP,oldBossHp=boss.HP,cell=primary.pos,peerCell=companion.pos;
+                primary.damage(100,boss,DamageTag.PHYSICAL);companion.damage(100,boss,DamageTag.PHYSICAL);
+                boss.damage(100,primary,DamageTag.PHYSICAL);
+                check(primary.HP==hp&&companion.HP==peerHp&&boss.HP==oldBossHp,"both actual native commanders and boss protected in preparation");
+                int move=-1;for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                    int near=cell+offset;if(tower.insideMap(near)&&tower.passable[near]&&Actor.findChar(near)==null){move=near;break;}
+                }
+                check(move>=0,"legal nearby arena cell");primary.move(move,false);check(primary.pos==cell,"actual chief cannot move out of seat");
+                int peerMove=-1;for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                    int near=peerCell+offset;if(tower.insideMap(near)&&tower.passable[near]&&Actor.findChar(near)==null){peerMove=near;break;}
+                }
+                check(peerMove>=0,"companion legal adjacent cell");
+                companion.move(peerMove,false);check(companion.pos==peerCell,"actual second chief cannot leave spectator seat");
+                Freezing.affect(peerCell,null);Freezing.freeze(peerCell,null);
+                check(companion.buff(Frost.class)==null&&companion.buff(Chill.class)==null,
+                        "companion War marker uses original native cold protection");
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero commander=army.get(0);
+                float timeBefore=Actor.absoluteTime();
+                check(battle.issueOrder(commander.id(),com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.OrderKind.HOLD,
+                        commander.pos,-1)&&commander.orderKind()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.OrderKind.HOLD
+                        &&Actor.absoluteTime()==timeBefore,"actual original native zero-time command on deployed unit");
+                check(!battle.issueOrder(primary.id(),com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.OrderKind.HOLD,
+                        primary.pos,-1),"original authority rejects non-unit command");
+                check(battle.startWave()&&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.COMMAND
+                        &&battle.waveIndex()==1&&battle.livingShadowCount()>0,"actual original native first wave published");
+                int eyes=0;com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye eye=null;
+                java.util.Set<Integer> occupied=new java.util.HashSet<>();
+                occupied.add(primary.pos);occupied.add(companion.pos);
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:tower.mobs){
+                    check(Actor.findById(mob.id())==mob&&occupied.add(mob.pos),"every actual first wave unit registered without overlap");
+                    if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye){eyes++;eye=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye)mob;}
+                }
+                check(eyes==1&&eye.reflectedShadowCount()==battle.livingShadowCount()
+                        &&eye.pos==boss.pos+5,"actual core and original eye offset/real living shadows");
+                protectedBoth(party,battle);
+                check(!primary.attack(eye,1f,0f,1f,DamageTag.PHYSICAL)
+                        &&!companion.attack(eye,1f,0f,1f,DamageTag.PHYSICAL),
+                        "both commanders rejected by original native direct attack gate");
+                CoopFloorDriver driver=new CoopFloorDriver(party);
+                long sequence=0;float start=Actor.absoluteTime();
+                boolean primaryWait=false,peerWait=false,armyAct=false;
+                for(int n=0;n<1400&&battle.elapsedWorldTime()<3f;n++){
+                    Actor due=driver.due();
+                    check(due!=null,"actual first wave scheduler remains live");
+                    if(due instanceof Hero&&driver.recovery(party.slotOf((Hero)due))==null){
+                        int slot=party.slotOf((Hero)due);
+                        check(party.inputs().submit(slot,++sequence,party.inputs().epoch(),Kind.WAIT,-1),"legitimate original wait input");
+                        if(slot==0)primaryWait=true;else peerWait=true;
+                    }
+                    if(due instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero)armyAct=true;
+                    CoopFloorDriver.Result result=driver.advanceOne();
+                    check(result==CoopFloorDriver.Result.ADVANCED,"real native first wave actor commit "+result+" due="+due.getClass().getSimpleName());
+                }
+                check(primaryWait&&peerWait&&armyAct&&Actor.absoluteTime()-start>=3f&&battle.elapsedWorldTime()>=3f,
+                        "real command clock advances through both player WAITs and native deployed army actors");
+                check(primary.pos==cell&&primary.HP==hp&&companion.pos==peerCell&&companion.HP==peerHp&&boss.HP==oldBossHp,
+                        "both native commanders/boss remain protected while first wave acts");
+                protectedBoth(party,battle);
+                // Controlled diagnostic receipt for this not-yet-admitted
+                // branch, using the exact native game/floor/party/scheduler
+                // serializers without relaxing CoopGeneratedRun's gate.
+                java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=
+                        new java.util.HashMap<>();visited.put(Dungeon.depth,tower);
+                long rng=com.watabou.utils.Random.coopBaseState();
+                com.watabou.utils.Bundle save=new com.watabou.utils.Bundle();
+                save.put("game",Dungeon.coopGameBundle());save.put("companion",companion);save.put("floor",tower);
+                save.put("party",party.checkpoint(visited));save.put("driver",driver.checkpoint());
+                save.put("schedule",Actor.coopSchedule());save.put("rng",rng);
+                save.put("hp",new int[]{primary.HP,companion.HP});
+                save.put("nativeWarSeat",peerCell);save.put("nativeWarOwner",boss.id());save.put("nativeWarToken",battle.encounterToken());
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                    store.write(save);
+                }
+                check(Dungeon.hero==party.heroes()[0],"original primary identity never impersonated");
+                System.out.println("PASS actual original generated Tower entry, separately seated protected companion, unchanged native army/eye, real dual WAIT scheduler and native bundle checkpoint");
+            }finally{Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
+        }
+        private static void protectedBoth(CoopParty party,com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController battle){
+            Hero a=party.heroes()[0],b=party.heroes()[1];
+            check(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(a)==battle
+                    &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(b)==battle
+                    &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(battle.liveOwner()),
+                    "real native matching two commander markers plus actual boss protection");
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightMagicLease first=
+                    a.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightMagicLease.class);
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightMagicLease second=
+                    b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightMagicLease.class);
+            check(first!=null&&second!=null&&first!=second
+                    &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightMagicLease.hasWar(a,battle.ownerId(),battle.encounterToken())
+                    &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightMagicLease.hasWar(b,battle.ownerId(),battle.encounterToken())
+                    &&a.buff(MagicImmune.class)!=b.buff(MagicImmune.class),"actual independent per-owner matching magic leases");
+        }
+        private static void released(CoopParty party,boolean earlierImmunity){
+            Hero a=party.heroes()[0],b=party.heroes()[1];
+            for(Hero h:party.heroes()){
+                check(!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(h)
+                        &&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.class)==null
+                        &&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightMagicLease.class)==null,
+                        "actual phase/exit removes both native protection markers and lease");
+                check((h.buff(MagicImmune.class)!=null)==earlierImmunity,"only legitimate preexisting immunity remains");
+            }
+            if(earlierImmunity)check(b.buff(MagicImmune.class).cooldown()-a.buff(MagicImmune.class).cooldown()>25f
+                    &&b.buff(MagicImmune.class).cooldown()-a.buff(MagicImmune.class).cooldown()<35f,
+                    "distinct preexisting magic durations restored to exact owners, no lease left");
+        }
+        private static void restoreAndFinish(java.nio.file.Path path)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                com.watabou.utils.Bundle saved=store.read();
+                Dungeon.restoreCoopGameBundle(saved.getBundle("game"));
+                Hero companion=(Hero)saved.get("companion");companion.enableIndependentQuickSlots();
+                int[] hp=saved.getIntArray("hp");Dungeon.hero.HP=hp[0];companion.HP=hp[1];
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower=
+                        (com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)saved.get("floor");
+                java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=
+                        new java.util.HashMap<>();visited.put(Dungeon.depth,tower);
+                Dungeon.installCoopRestoredLevel(tower,companion);
+                try(CoopParty party=CoopParty.restoreCheckpoint(tower,Dungeon.hero,companion,saved.getBundle("party"),saved.getBundle("schedule"),visited)){
+                    com.watabou.utils.Random.restoreCoopBase(saved.getLong("rng"));
+                    CoopFloorDriver driver=new CoopFloorDriver(party,null,saved.getBundle("driver"));
+                    com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController battle=
+                            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(companion);
+                    check(battle!=null&&battle.ownerId()==saved.getInt("nativeWarOwner")&&battle.encounterToken().equals(saved.getString("nativeWarToken"))
+                            &&battle.companionSeat()==saved.getInt("nativeWarSeat")&&battle.companionSeat()==companion.pos
+                            &&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.COMMAND
+                            &&battle.waveIndex()==1&&Actor.findById(battle.id())==battle,"exact native restored command actor and companion identity");
+                    protectedBoth(party,battle);
+                    Actor.validateCoopSchedule(saved.getBundle("schedule"));
+                    for(int i=0;i<2;i++)party.inputs().setConnected(i,true);
+                    long sequence=Math.max(party.inputs().lastSequence(0),party.inputs().lastSequence(1));
+                    // Controlled acceleration through actual native lethal core
+                    // damage and the actual scheduled resolution. Do not call
+                    // finishCommand, write phase, or inject a victory counter.
+                    for(int wave=1;wave<=3;wave++){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye objective=null;
+                        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero source=null;
+                        for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:tower.mobs){
+                            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye)
+                                objective=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye)mob;
+                            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero
+                                    &&battle.controls((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero)mob))
+                                source=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero)mob;
+                        }
+                        check(objective!=null&&source!=null&&battle.waveIndex()==wave,"actual live first/next wave core and native source");
+                        final com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye core=objective;
+                        final com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero unit=source;
+                        Actor.addDelayed(new Actor(){
+                            {actPriority=VFX_PRIO;}
+                            @Override protected boolean act(){
+                                core.damage(10000,unit,DamageTag.PHYSICAL);Actor.remove(this);return true;
+                            }
+                        },0);
+                        for(int n=0;n<400&&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.COMMAND;n++){
+                            Actor due=driver.due();check(due!=null,"native command resolution scheduler");
+                            if(due instanceof Hero&&driver.recovery(party.slotOf((Hero)due))==null)
+                                check(party.inputs().submit(party.slotOf((Hero)due),++sequence,party.inputs().epoch(),Kind.WAIT,-1),"real command resolution WAIT");
+                            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native wave resolution");
+                        }
+                        check(battle.wins()==wave,"actual native lethal core earned exactly one victory");
+                        if(wave<3){
+                            check(battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.WAVE_BREAK,
+                                    "actual original wave break");
+                            protectedBoth(party,battle);
+                            check(battle.startWave(),"real next wave honors protected companion reservation");
+                            protectedBoth(party,battle);
+                        }
+                    }
+                    check(battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.DUEL_READY
+                            &&battle.protectsBoss()&&!battle.protectsHero(),"native command completion, only Boss protected until duel");
+                    released(party,true);
+                    check(battle.startDuelFromInteraction()&&!battle.protectsBoss(),"actual original next duel phase releases boss");
+                    released(party,true);
+                    System.out.println("PASS fresh JVM exact native War actor/dual lease receipt, each real lethal core and wave break, original duel-ready/duel protection released");
+                }finally{Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
+            }
+        }
+
+    }
+
 }

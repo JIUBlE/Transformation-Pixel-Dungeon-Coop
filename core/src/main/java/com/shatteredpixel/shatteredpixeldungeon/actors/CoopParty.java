@@ -796,6 +796,12 @@ public final class CoopParty implements AutoCloseable {
             if(p.masteryUnlocked&&!p.ledger.defeatedAt(10,0))throw new IllegalArgumentException("Mastery without native boss receipt");
             p.combatStats.restoreCheckpoint(b.getBundle("combat"),visited);
             p.shopBook.restoreCheckpoint(b.getBundle("shops"),visited);
+            // Tower has a native controller stored by the level rather
+            // than by its mobs/buffs. Bind it on the restored actor graph
+            // at local time zero; then validate exact saved actor deadlines.
+            // The generated-run branch gate remains unchanged.
+            if(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)
+                floor.onBeforeActorInit();
             Actor.restoreCoopClock(schedule);
             Actor.validateCoopSchedule(schedule);
             if(p.won&&Math.abs(p.victoryTime-Actor.absoluteTime())>.0001f)throw new IllegalArgumentException("Victory clock changed");
@@ -1385,8 +1391,24 @@ public final class CoopParty implements AutoCloseable {
         return selected;
     }
     public boolean mayGroundThrow(Hero owner){return canTrade(owner)&&!hasPendingRead(owner);}
+    /** The original Champion swap is zero-time even during the conscious
+     * owner's native Hourglass freeze. Stasis and all other immobilizing
+     * controls retain the common strict trade/action gate. */
+    private boolean championPersonalFreeze(Hero h){
+        int slot=slotOf(h);
+        if(slot<0||active()!=this||won||life[slot]!=Life.ACTIVE||!h.isAlive()||h.paralysed>0
+                ||h.buff(TimekeepersHourglass.timeFreeze.class)==null
+                ||h.buff(TimekeepersHourglass.timeStasis.class)!=null||h.buff(Swiftthistle.TimeBubble.class)!=null
+                ||h.buff(TimeStasis.class)!=null)return false;
+        for(int equipment=CoopEquipment.RING;equipment<=CoopEquipment.ARTIFACT;equipment++){
+            Item item=CoopEquipment.at(h,equipment);
+            if(item!=null&&item.getClass()==TimekeepersHourglass.class
+                    &&((TimekeepersHourglass)item).coopStopAllowed(h))return true;
+        }
+        return false;
+    }
     public boolean championSwapAllowed(Hero h){
-        if(!canTrade(h)||hasPendingRead(h)||Dungeon.branch!=0||h.paralysed>0||WarCommander.protects(h)
+        if(!(canTrade(h)||championPersonalFreeze(h))||hasPendingRead(h)||Dungeon.branch!=0||h.paralysed>0||WarCommander.protects(h)
                 ||h.heroClass!=HeroClass.DUELIST||h.subClass!=HeroSubClass.CHAMPION||h.belongings.lostInventory()
                 ||h.belongings.abilityWeapon!=null||h.belongings.thrownWeapon!=null
                 ||h.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon.Charger.class)==null)return false;
@@ -1628,6 +1650,7 @@ public final class CoopParty implements AutoCloseable {
     }
 
     public boolean canUtility(Hero h, Kind kind, int cell, int quantity) {
+        if(kind==Kind.CHAMPION_SWAP)return championSwapMatches(h,cell,quantity);
         if(kind==Kind.HOURGLASS_STOP)return Dungeon.branch==0&&quantity==0&&contains(h)&&!incapacitated(h)
                 &&!hasPendingRead(h)&&CoopEquipment.hourglassCandidate(this,h,cell,true)!=null;
         if(kind.pendingScrollAction())return Dungeon.branch==0&&contains(h)&&!incapacitated(h)
@@ -1807,7 +1830,6 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.THROW_ITEM){Item item=quickSlotItem(h,cell);return item!=null&&item.coopCanGroundThrow(h,quantity);}
         if(kind==Kind.THROW_BOMB)return Dungeon.branch==0&&CoopMissiles.canThrowBomb(this,h,cell,quantity);
         if(kind.clericSpell())return Dungeon.branch==0&&CoopClericSpells.canCast(this,h,kind,cell,quantity);
-        if(kind==Kind.CHAMPION_SWAP)return championSwapMatches(h,cell,quantity);
         if(kind==Kind.WEAPON_ABILITY)return Dungeon.branch==0&&CoopMeleeAbilities.canUse(this,h,cell,quantity);
         if(kind==Kind.DRINK_POTION||kind.selectorPotionAction()||kind==Kind.THROW_POTION||kind==Kind.DRAGON_BREATH||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL)
             return Dungeon.branch==0 && CoopConsumables.canUse(this,h,kind,cell,quantity);

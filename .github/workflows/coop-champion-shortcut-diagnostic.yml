@@ -1,0 +1,24 @@
+name: Native Champion shortcut and time-control candidate (not release)
+on:
+  push:
+    branches:
+      - coop/v80-champion-shortcut-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  champion-shortcut-smokes:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy scan
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Native projected action tag, exact time controls and Champion regressions
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopNativeProjectionSmoke :core:runCoopChampionShortcutSmoke :core:runCoopChampionSmoke :core:runCoopFeintSmoke :core:runCoopHourglassNetworkSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon

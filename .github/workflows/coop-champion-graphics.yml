@@ -1,0 +1,34 @@
+name: Native Champion two-seat GL shortcut regression
+on:
+  push:
+    branches: [coop/v82-champion-gl-ci, coop/v80-remote-integration-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  champion-graphical:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Real Java authority and desktop graphical client classpath
+        run: bash ./gradlew :core:verifyMessageEncoding :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Real D11 Champion keyboard and pointer, both orientations and owner seats
+        run: |
+          xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --champion-fixture seat0 --screenshots build/champion-graphics/landscape
+          xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --champion-fixture seat1 --screenshots build/champion-graphics/portrait
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-champion-gl-frames
+          path: build/champion-graphics/**/*.png
+          if-no-files-found: warn
+          retention-days: 14

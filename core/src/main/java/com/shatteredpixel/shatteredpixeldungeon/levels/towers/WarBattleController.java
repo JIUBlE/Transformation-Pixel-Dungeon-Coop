@@ -22,9 +22,19 @@ public class WarBattleController extends Actor {
     public enum DeploymentFailure { GENERAL, SIGHT, EYE_PAD, ROUTE, TEMPORARY }
     public static final class Preparation {
         public final int heroCell, bossCell;
+        // The native two-seat geometry remains the hero/boss pair.
+        // Store the cooperative spectator separately.
+        public final int companionCell, companionId;
         public Preparation(int heroCell, int bossCell) {
-            if (heroCell < 0 || bossCell < 0 || heroCell == bossCell) throw new IllegalArgumentException("Invalid seats");
-            this.heroCell = heroCell; this.bossCell = bossCell;
+            this(heroCell,bossCell,-1,-1);
+        }
+        public Preparation(int heroCell,int bossCell,int companionCell,int companionId){
+            if(heroCell<0||bossCell<0||heroCell==bossCell
+                    ||(companionCell<0)!=(companionId<0)
+                    ||companionId==0||companionCell==heroCell||companionCell==bossCell)
+                throw new IllegalArgumentException("Invalid seats");
+            this.heroCell=heroCell;this.bossCell=bossCell;
+            this.companionCell=companionCell;this.companionId=companionId;
         }
     }
     public interface Host {
@@ -64,6 +74,7 @@ public class WarBattleController extends Actor {
     private int finalWaveSurvivors = -1;
     private final int ordinaryPriority = actPriority;
     private int[] seats = new int[0];
+    private int companionSeat=-1, companionId=-1;
     private boolean prepared, started, finished, cleanupOnly;
     private float elapsed;
     private WarBattleRules.Phase phase = PREPARATION;
@@ -117,6 +128,7 @@ public class WarBattleController extends Actor {
         try { accepted = entryHost.preflight(level, boss); } finally { changing = false; }
         if (accepted == null || !currentEntry(entryHost, entryToken, entryPhase)) return false;
         seats = new int[]{accepted.heroCell, accepted.bossCell};
+        companionSeat=accepted.companionCell;companionId=accepted.companionId;
         prepared = true;
         return true;
     }
@@ -502,6 +514,19 @@ public class WarBattleController extends Actor {
     public int wins() { return wins; }
     public int survivorClassMask() { return survivors; }
     public int[] spectatorCells() { return seats.clone(); }
+    public int companionSeat(){return companionSeat;}
+    public int companionId(){return companionId;}
+    public boolean hasCompanionSeat(){return companionSeat>=0&&companionId>0;}
+    /** No slot reassignment or fallback to another Hero: a saved token is
+     * valid for the exact native companion in the current party only. */
+    public com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero companionCommander(){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(!hasCompanionSeat()||party==null||party.heroes()[0]!=Dungeon.hero)return null;
+        com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero peer=party.heroes()[1];
+        return peer.diagnosticId()==companionId && peer.isAlive()&&!party.incapacitated(peer)?peer:null;
+    }
+    public boolean isCommander(Char ch){return ch!=null&&(ch==Dungeon.hero||ch==companionCommander());}
     public float elapsedWorldTime() { return elapsed; }
     public ExitReason exitReason() { return exitReason; }
     public boolean protectsHero() { return started && !finished && (phase == PREPARATION || phase == COMMAND || phase == WAVE_BREAK); }
@@ -555,6 +580,7 @@ public class WarBattleController extends Actor {
         b.put("war_resolution_pending", resolutionPending); b.put("war_resolution_wave", resolutionWave);
         if (finalWaveSurvivors >= 0) b.put("war_final_wave_survivors", finalWaveSurvivors);
         b.put("war_seats", seats); b.put("war_prepared", prepared); b.put("war_started", started);
+        if(hasCompanionSeat()){b.put("war_companion_seat",companionSeat);b.put("war_companion_id",companionId);}
         b.put("war_finished", finished); b.put("war_elapsed", elapsed);
         b.put(CLOCK_ANCHOR, lastWorldTime);
         if (phase == DUEL) {
@@ -582,6 +608,12 @@ public class WarBattleController extends Actor {
         finalWaveSurvivors = resolutionPending && phase == COMMAND && wins == 3 && b.contains("war_final_wave_survivors")
                 ? b.getInt("war_final_wave_survivors") : -1;
         seats = b.getIntArray("war_seats"); prepared = b.getBoolean("war_prepared");
+        if(b.contains("war_companion_seat")!=b.contains("war_companion_id"))throw new IllegalArgumentException("Incomplete War companion seat");
+        companionSeat=b.contains("war_companion_seat")?b.getInt("war_companion_seat"):-1;
+        companionId=b.contains("war_companion_id")?b.getInt("war_companion_id"):-1;
+        if(b.contains("war_companion_seat")&&(!prepared||companionSeat<0||companionId<=0||companionId==ownerId
+                ||seats==null||seats.length!=2||companionSeat>=seats[0]&&companionSeat<=seats[1]))
+            throw new IllegalArgumentException("Invalid saved War companion placement");
         started = b.getBoolean("war_started"); finished = b.getBoolean("war_finished");
         elapsed = b.getFloat("war_elapsed");
         lastStandDeadline = elapsed + WarBattleRules.LAST_STAND_PASSIVE_INTERVAL;

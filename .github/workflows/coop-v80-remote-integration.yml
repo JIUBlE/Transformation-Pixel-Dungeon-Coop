@@ -31,7 +31,8 @@ jobs:
           :core:runCoopNinjaCloudSmoke :core:runCoopNaturesPowerSmoke
           :core:runCoopBattlemageAttributionSmoke :core:runCoopRogueSmokeBombSmoke :core:runCoopFeintSmoke :core:runCoopSpectralBladesSmoke
           :core:runCoopChampionSmoke :core:runCoopExtraFractionalClockSmoke :core:runCoopExplorationPhaseSmoke
-          :core:runCoopDeathMarkSmoke
+          :core:runCoopDeathMarkSmoke :core:runCoopChampionShortcutSmoke :core:runCoopNativeProjectionSmoke :core:runCoopHourglassNetworkSmoke
+          :core:runCoopColdWarProtectionSmoke :core:runCoopNativeWarEntrySmoke
           --configure-on-demand --no-problems-report --console=plain --no-daemon
       - uses: actions/upload-artifact@v4
         if: always()

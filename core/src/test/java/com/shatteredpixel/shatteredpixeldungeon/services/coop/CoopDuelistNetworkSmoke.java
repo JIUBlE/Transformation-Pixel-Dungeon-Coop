@@ -392,4 +392,135 @@ public final class CoopDuelistNetworkSmoke {
             System.out.println("PASS real dual TCP Champion exact owner swap, zero-time, secondary native cast, shared charge and reconnect seat "+seat);
         }
     }
+
+    /** Actual same TCP entry used by the private action tag: conscious freeze
+     * accepts exact zero-time swap, involuntary stasis still rejects input. */
+    public static final class ChampionFreezeNetworkSmoke {
+        static JsonValue glass(Remote r){
+            for(JsonValue row:r.f().get("inventory"))if("TimekeepersHourglass".equals(row.getString("knownType","")))return row;
+            throw new AssertionError("physical owner Hourglass missing");
+        }
+        static boolean buff(Remote r,int seat,String name){return FeintNetworkSmoke.buff(player(r.f(),seat),name);}
+        static float remaining(Remote r){return remaining(r.f());}
+        static float remaining(JsonValue f){
+            for(JsonValue row:f.get("selfBuffDetails"))if(row.getInt("icon")==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.TIME)
+                return row.getFloat("turns");
+            return -1;
+        }
+        static JsonValue commit(Remote a,Remote b,Remote owner,Kind kind,int first,int second)throws Exception{
+            Remote peer=owner==a?b:a;int seat=owner.client.slot(),actor=player(owner.f(),seat).getInt("id");
+            long rev=owner.f().getLong("revision"),seq=owner.client.submit(kind,first,second);
+            await(()->owner.event(actor,kind.name(),rev)!=null&&peer.event(actor,kind.name(),rev)!=null,a,b);
+            JsonValue own=owner.event(actor,kind.name(),rev),other=peer.event(actor,kind.name(),rev);
+            check(own.getLong("inputSequence")==seq&&other.getLong("inputSequence")==-1
+                    &&own.getLong("actionId")==other.getLong("actionId")&&own.getInt("targetCell")==-1&&other.getInt("targetCell")==-1,
+                    "native same public receipt and private handle/sequence not leaked");
+            JsonValue frame=FeintNetworkSmoke.actionFrame(owner,own.getLong("actionId"));
+            await(()->stable(a,b),a,b);return frame;
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene.ChampionSwapPlan plan(Remote r){
+            return com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene.ChampionSwapPlan.select(r.f(),r.client.slot());
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-champion-freeze-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.MasterySmoke.tenguSeed(),HeroClass.DUELIST,HeroClass.DUELIST)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ChampionSmoke.prepare(r,seat);
+                        for(Mob m:r.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+                        com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass g=
+                                new com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass();
+                        g.upgrade(2);g.identify(false);g.fillBattleCharge();
+                        check(g.collect(r.party.heroes()[seat].belongings.backpack),"native physical artifact fixture");
+                        r.party.refreshVision();ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"champion-freeze-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native Champion fixture ready "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote owner=seat==0?a:b,peer=seat==0?b:a;
+                    CoopMissileNetworkSmoke.due(a,b,seat);
+                    commit(a,b,owner,Kind.EQUIP_ITEM,glass(owner).getInt("handle"),6);
+                    CoopMissileNetworkSmoke.due(a,b,seat);
+                    int initialSand=glass(owner).getInt("hourglassCharge");
+                    commit(a,b,owner,Kind.HOURGLASS_FREEZE,glass(owner).getInt("handle"),0);
+                    check(buff(owner,seat,"timeFreeze")&&buff(peer,seat,"timeFreeze")&&!buff(peer,1-seat,"timeFreeze")
+                            &&glass(owner).getInt("hourglassCharge")==initialSand-1&&glass(owner).getBoolean("hourglassStopAllowed"),
+                            "actual conscious owner freeze with exact native sand debit");
+                    com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene.ChampionSwapPlan swap=plan(owner);
+                    check(swap!=null&&swap.canSubmit(owner.f(),seat)&&swap.primary>0&&swap.secondary>0,"actual in-freeze one-touch tag available");
+                    float time=owner.f().getFloat("decisionTime"),mateTime=player(owner.f(),1-seat).getFloat("nextTime"),remain=remaining(owner);
+                    float charge=ChampionNetworkSmoke.charge(owner.f(),1);
+                    int sand=glass(owner).getInt("hourglassCharge"),pair=plan(peer).primary;
+                    long forged=owner.client.submit(Kind.CHAMPION_SWAP,pair,swap.secondary);
+                    await(()->owner.rejected(forged)||owner.ack(forged,false),a,b);
+                    JsonValue swapped=commit(a,b,owner,Kind.CHAMPION_SWAP,swap.primary,swap.secondary);
+                    check("Sword".equals(ChampionNetworkSmoke.gear(swapped,1).getString("knownType"))&&"Rapier".equals(ChampionNetworkSmoke.gear(swapped,2).getString("knownType"))
+                            &&owner.f().getFloat("decisionTime")==time&&player(owner.f(),1-seat).getFloat("nextTime")==mateTime
+                            &&remaining(owner)==remain&&glass(owner).getInt("hourglassCharge")==sand
+                            &&ChampionNetworkSmoke.charge(owner.f(),1)==charge&&ChampionNetworkSmoke.charge(owner.f(),2)==charge,
+                            "native owner swap during freeze spends neither world/mate time, sand nor weapon charge");
+                    check(!swap.matches(owner.f(),seat),"old action-tag displayed pair invalidated");
+                    long stale=owner.client.submit(Kind.CHAMPION_SWAP,swap.primary,swap.secondary);
+                    await(()->owner.rejected(stale)||owner.ack(stale,false),a,b);
+                    commit(a,b,owner,Kind.HOURGLASS_STOP,glass(owner).getInt("handle"),0);
+                    check(!buff(owner,seat,"timeFreeze")&&!glass(owner).getBoolean("hourglassStopAllowed"),"native conscious freeze exits");
+                    CoopMissileNetworkSmoke.due(a,b,seat);
+                    com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene.ChampionSwapPlan preStasis=plan(owner);
+                    check(glass(owner).getBoolean("hourglassStasisAllowed")&&preStasis!=null,"eligible real stasis");
+                    commit(a,b,owner,Kind.HOURGLASS_STASIS,glass(owner).getInt("handle"),0);
+                    check(buff(owner,seat,"timeStasis")&&buff(peer,seat,"timeStasis")&&!buff(peer,1-seat,"timeStasis")
+                            &&plan(owner)==null&&!preStasis.canSubmit(owner.f(),seat),"involuntary stasis has no actionable tag");
+                    long blocked=owner.client.submit(Kind.CHAMPION_SWAP,preStasis.primary,preStasis.secondary);
+                    check(blocked>=0,"real client attempted forged stasis action");
+                    await(()->owner.ack(blocked,false)||owner.rejected(blocked),a,b);
+                    CoopMissileNetworkSmoke.due(a,b,1-seat);
+                    com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene.ChampionSwapPlan peerSwap=plan(peer);
+                    check(peerSwap!=null&&peerSwap.primary>0&&peerSwap.secondary==0&&peerSwap.canSubmit(peer.f(),1-seat),"awake peer original one-slot swap available");
+                    float stasisTime=remaining(owner),beforeWorld=owner.f().getFloat("time"),
+                            peerClock=peer.f().getFloat("decisionTime"),ownerClock=player(peer.f(),seat).getFloat("nextTime");
+                    float stasisExpiry=beforeWorld+stasisTime;
+                    int stasisSand=glass(owner).getInt("hourglassCharge");
+                    JsonValue peerCommit=commit(a,b,peer,Kind.CHAMPION_SWAP,peerSwap.primary,0);
+                    JsonValue frozenCommit=FeintNetworkSmoke.actionFrame(owner,peerCommit.get("event").getLong("actionId"));
+                    com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene.ChampionSwapPlan peerBack=plan(peer);
+                    // A wire decision may be in the future relative to the
+                    // last committed world frame. Entering that scheduled
+                    // opportunity advances the world to peerClock before the
+                    // zero-time swap; do not confuse this pre-existing gap
+                    // with a swap consuming time. Stasis expiration is absolute.
+                    check(peerBack!=null&&peerBack.primary==0&&peerBack.secondary>0&&peerBack.canSubmit(peer.f(),1-seat)
+                            &&glass(owner).getInt("hourglassCharge")==stasisSand
+                            &&Math.abs(peerCommit.getFloat("time")-peerClock)<.001f
+                            &&Math.abs(peerCommit.getFloat("decisionTime")-peerClock)<.001f
+                            &&Math.abs(peer.f().getFloat("decisionTime")-peerClock)<.001f
+                            &&Math.abs(frozenCommit.getFloat("time")+remaining(frozenCommit)-stasisExpiry)<.001f
+                            &&Math.abs(owner.f().getFloat("time")+remaining(owner)-stasisExpiry)<.001f
+                            &&Math.abs(player(frozenCommit,seat).getFloat("nextTime")-Math.max(ownerClock,peerClock))<.001f,
+                            "awake peer swap preserves exact decision clock and absolute stasis expiration:"
+                            +" beforeWorld="+beforeWorld+" peerDecision="+peerClock+" committedWorld="+peerCommit.getFloat("time")
+                            +" absoluteExpiry="+stasisExpiry+"/"+(frozenCommit.getFloat("time")+remaining(frozenCommit))
+                            +" duration="+stasisTime+"/"+remaining(owner)+" sand="+stasisSand+"/"+glass(owner).getInt("hourglassCharge")
+                            +" revision="+peerCommit.getLong("revision")+"/"+peer.f().getLong("revision")
+                            +" committedAwakeClock="+peerCommit.getFloat("decisionTime")+" committedFrozenClock="+player(frozenCommit,seat).getFloat("nextTime"));
+                    JsonValue reverse=commit(a,b,peer,Kind.CHAMPION_SWAP,0,peerBack.secondary);
+                    check(plan(peer)!=null&&plan(peer).primary>0&&plan(peer).secondary==0&&buff(owner,seat,"timeStasis")
+                            &&Math.abs(reverse.getFloat("time")-peerClock)<.001f
+                            &&Math.abs(reverse.getFloat("decisionTime")-peerClock)<.001f
+                            &&Math.abs(owner.f().getFloat("time")+remaining(owner)-stasisExpiry)<.001f,
+                            "one-slot exact reverse and frozen native expiry unchanged");
+                    System.out.println("PASS zero-time swap consumed no part of stasis absolute expiry; pre-existing scheduler gap="+(peerClock-beforeWorld)+" seat "+seat);
+                }
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
+            System.out.println("PASS real dual TCP Champion native action-tag conscious-freeze swap, stasis rejection and awake peer empty-primary reversal seat "+seat);
+        }
+    }
 }
