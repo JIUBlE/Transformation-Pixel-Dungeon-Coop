@@ -478,6 +478,7 @@ public final class CoopNativeScene extends PixelScene {
     private String actorState(JsonValue e){
         if("DOWNED".equals(e.getString("life")))return "倒地 "+remaining(e.getFloat("bleedoutDeadline"))+"回合";
         if("LOST".equals(e.getString("life")))return "失落";
+        for(JsonValue b:e.get("buffs"))if("timeStasis".equals(b.asString()))return "时间停滞";
         if(e.getLong("rescueActionId",0)>0)return "救援 "+remaining(e.getFloat("rescueFinish"));
         if(!e.get("recoveryKind").isNull())return recoveryLabel(e.getString("recoveryKind"))+" "+remaining(e.getFloat("recoveryEnd"));
         if(e.getBoolean("standby",false))return "待命";
@@ -501,7 +502,9 @@ public final class CoopNativeScene extends PixelScene {
         else if(row.getBoolean("missileAllowed"))beginMissile(id);
         else if(row.getBoolean("cloakAllowed"))send(Kind.TOGGLE_CLOAK,id,0);
         else if(row.getBoolean("hourglassStopAllowed",false))send(Kind.HOURGLASS_STOP,id,0);
-        else if(row.getBoolean("hourglassFreezeAllowed",false))send(Kind.HOURGLASS_FREEZE,id,0);
+        else if(row.getBoolean("hourglassFreezeAllowed",false)||row.getBoolean("hourglassStasisAllowed",false)){
+            WndCoopNativeItems bag=new WndCoopNativeItems(this,"inventory",0);addToFront(bag);bag.openHandle(id);
+        }
         else if(row.getBoolean("capeReleaseAllowed",false))send(Kind.RELEASE_CAPE,id,0);
         else if(row.getBoolean("brawlerAllowed",false))castPersonalSpell(id,Kind.WEAPON_ABILITY);
         else if(row.getBoolean("abilityAllowed"))beginWeaponAbility(id);
@@ -667,6 +670,8 @@ public final class CoopNativeScene extends PixelScene {
     public boolean send(Kind kind,int target,int amount){zapHandle=-1;clearPath();return sendInternal(kind,target,amount);}
     private boolean sendInternal(Kind kind,int target,int amount){
         if(client==null||disconnected){notice="未连接";return false;}
+        JsonValue own=self();
+        if(own!=null)for(JsonValue b:own.get("buffs"))if("timeStasis".equals(b.asString())){notice="时间停滞中，等待自然结束";return false;}
         if(shown!=null&&(shown.getInt("pendingScrollToken",0)>0)!=kind.pendingScrollAction()){
             notice="请先完成当前卷轴选择";return false;
         }
@@ -721,6 +726,7 @@ public final class CoopNativeScene extends PixelScene {
         String mode=shown.getBoolean("partyWon",false)?"共同通关":shown.getBoolean("partyFailed")?"队伍失败":shown.getBoolean("spectator")?"观战":shown.getBoolean("paused")?"等待队友":shown.getString("mode").equals("COMBAT")?"战斗":"探索";
         if(self()!=null&&"DOWNED".equals(self().getString("life"))&&!shown.getBoolean("partyFailed"))
             mode="倒地 · 等待救援";
+        else if(self()!=null)for(JsonValue b:self().get("buffs"))if("timeStasis".equals(b.asString())){mode="时间停滞 · 等待结束";break;}
         if(!shown.getBoolean("paused")&&!shown.getBoolean("spectator")&&!shown.getBoolean("partyWon",false)&&!shown.getBoolean("partyFailed")){
             int due=shown.getInt("dueSlot");
             if(due>=0)mode+=due==session.slot?" · 轮到你":" · 轮到队友";

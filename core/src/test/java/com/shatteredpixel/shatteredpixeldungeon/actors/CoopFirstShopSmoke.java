@@ -337,12 +337,55 @@ public final class CoopFirstShopSmoke {
         check(retainedBuyback.equals(ids(offers(r,0,CoopShopBook.Category.SHARED_BUYBACK))),"buyback receipts persist on floor revisit");
         System.out.printf("PASS native shop: personal prices %d/%d, private and public purchase, no repeat/revisit refill, fixture funding %d%n",a.price,b.price,testTopUp);
     }
+    private static List<CoopShopBook.OfferView> sandOffers(CoopGeneratedRun r,int slot){
+        List<CoopShopBook.OfferView> out=new ArrayList<>();
+        for(CoopShopBook.OfferView o:offers(r,slot,CoopShopBook.Category.SHARED_ORIGINAL))
+            if("sandBag".equals(o.knownType))out.add(o);
+        return out;
+    }
+    private static void sandCommerce(CoopGeneratedRun r,Shopkeeper shop,int slot,
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass glass){
+        Hero[] h=r.party.heroes();
+        moveFixture(r,h[0],CoopTransitionSmoke.adjacent(r.floor,shop.pos));
+        moveFixture(r,h[1],CoopTransitionSmoke.adjacent(r.floor,shop.pos));
+        List<CoopShopBook.OfferView> own=sandOffers(r,slot),mate=sandOffers(r,1-slot);
+        check(own.size()==1&&mate.size()==1&&own.get(0).id==mate.get(0).id&&own.get(0).canBuyHere
+                &&!mate.get(0).canBuyHere&&glass.sandBags==1&&glass.level()==0,
+                "one physical native D6 sandbag for actual holder, not primary-only or doubled; quota="+glass.sandBags+" offers="+own.size());
+        int id=own.get(0).id,price=own.get(0).price,gold=Dungeon.gold,old=CoopItemTransferSmoke.handle(r,h[slot],glass);
+        rejected(r,h[1-slot],id);
+        act(r,h[slot],Kind.BUY_OFFER,id);
+        check(Dungeon.gold==gold-price&&glass.level()==1&&glass.coopChargeCap()==6&&glass.sandBags==1
+                &&CoopItemTransferSmoke.handle(r,h[slot],glass)!=old&&sandOffers(r,0).isEmpty()&&sandOffers(r,1).isEmpty(),
+                "native shop charge and consumed stock, actual owner's upgrade exactly once");
+        rejected(r,h[slot],id);
+        Level shopFloor=r.floor;
+        CoopTransitionSmoke.clearThreats(r);
+        LevelTransition entrance=CoopTransitionSmoke.stair(r.floor,LevelTransition.Type.REGULAR_ENTRANCE);
+        CoopTransitionSmoke.place(r,entrance);CoopTransitionSmoke.untilHero(r);CoopTransitionSmoke.vote(r,entrance);
+        check(r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==5,"return to boss floor");
+        CoopTransitionSmoke.clearThreats(r);descend(r);
+        check(r.floor==shopFloor&&Dungeon.depth==6,"retained physical merchant floor");
+        CoopTransitionSmoke.clearThreats(r);
+        moveFixture(r,h[0],CoopTransitionSmoke.adjacent(r.floor,shop.pos));
+        moveFixture(r,h[1],CoopTransitionSmoke.adjacent(r.floor,shop.pos));
+        check(sandOffers(r,0).isEmpty()&&sandOffers(r,1).isEmpty()&&glass.sandBags==1
+                &&glass.level()==1&&Dungeon.gold==gold-price,"revisit cannot refill native upgrade quota or wallet");
+        System.out.println("PASS actual generated D6 sandbag offer and purchase/revisit actor seat="+slot+" price="+price);
+    }
     public static void main(String[] args)throws Exception {
         long seed=Long.parseLong(args[0]);int lostSlot=Integer.parseInt(args[1]);
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-coop-firstshop-"),"0.3.2fix1",1006);
         try(CoopGeneratedRun r=CoopGeneratedRun.start(seed,HeroClass.WARRIOR,HeroClass.MAGE)){
             Hero[] heroes=r.party.heroes();Hero buyer=heroes[lostSlot==0?1:0];
             Item retained=lostSlot<0?null:heroes[lostSlot].belongings.weapon();
+            int sandSlot=args.length>3&&args[2].equals("sandbag")?Integer.parseInt(args[3]):-1;
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass glass=null;
+            if(sandSlot>=0){
+                check(lostSlot<0,"two alive sandbag fixture");
+                glass=new com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass();glass.identify(false);
+                check(glass.collect(heroes[sandSlot].belongings.backpack),"physical hourglass fixture before generation");
+            }
             for(int d=1;d<5;d++){
                 check(Dungeon.depth==d,"actual depth "+d);
                 CoopTransitionSmoke.clearThreats(r);
@@ -425,6 +468,7 @@ public final class CoopFirstShopSmoke {
                 r.party.inputs().setConnected(lostSlot,true);
             }else check(!r.party.canRecall(buyer,shop),"two live players cannot waste seal");
             if(args.length>2&&args[2].equals("commerce")){check(lostSlot<0,"both live commerce fixture");shopCommerce(r,shop);}
+            if(sandSlot>=0)sandCommerce(r,shop,sandSlot,glass);
             System.out.printf("PASS seed=%d boss=%s lostSlot=%d actual floors 1..6, natural gold=%d, test top-up=%d, remaining gold=%d%n",
                     seed,bossType,lostSlot,naturalGold,gold-naturalGold,Dungeon.gold);
         }

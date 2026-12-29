@@ -88,12 +88,14 @@ tasks.register('runCoopHourglassNetworkSmoke') {
     dependsOn testClasses
     doLast {
         ['0','1'].each { slot ->
-            javaexec {
-                classpath = sourceSets.test.runtimeClasspath
-                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHourglassNetworkSmoke'
-                workingDir = rootProject.projectDir
-                args slot
-                systemProperty 'file.encoding', 'UTF-8'
+            ['freeze','stasis'].each { mode ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHourglassNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, mode
+                    systemProperty 'file.encoding', 'UTF-8'
+                }
             }
         }
     }
@@ -380,6 +382,12 @@ tasks.register('runCoopCoreSmoke') {
                 run('CoopEquipmentSmoke',[slot,'brawl-write',brawlDir.absolutePath])
                 run('CoopEquipmentSmoke',[slot,'brawl-read',brawlDir.absolutePath])
             } finally {delete brawlDir}
+            run('CoopFirstShopSmoke',['123456789','-1','sandbag',slot])
+            def stasisDir=java.nio.file.Files.createTempDirectory('tpd-coop-stasis-').toFile()
+            try {
+                run('CoopEquipmentSmoke',[slot,'stasis-write',stasisDir.absolutePath])
+                run('CoopEquipmentSmoke',[slot,'stasis-read',stasisDir.absolutePath])
+            } finally {delete stasisDir}
             def hourglassDir=java.nio.file.Files.createTempDirectory('tpd-coop-hourglass-').toFile()
             try {
                 run('CoopEquipmentSmoke',[slot,'hourglass-write',hourglassDir.absolutePath])

@@ -65,6 +65,25 @@ public final class CoopGraphicalJourneySmoke {
         }
         return injured;
     }
+    /** Publicly identified/native legal targets only. Once a real non-cloth
+     * armor is equipped, keep its upgrade level within one of the weapon's.
+     * Previously every upgrade went to damage, leaving the front line brittle. */
+    static int upgradeScore(JsonValue f,JsonValue item){
+        int slot=item.getInt("equippedSlot",0),tier=item.getInt("equipmentTier",0);
+        if(slot==1)return 200+tier;
+        if(slot!=3)return tier;
+        int weaponLevel=0;
+        for(JsonValue worn:f.get("inventory"))if(worn.getInt("equippedSlot",0)==1)
+            weaponLevel=worn.getInt("displayedLevel",0);
+        return (tier>=2&&weaponLevel>item.getInt("displayedLevel",0)?250:150)+tier;
+    }
+    static JsonValue upgradeTarget(JsonValue f){
+        JsonValue best=null;
+        for(JsonValue item:f.get("inventory"))if(item.getBoolean("upgradeTargetAllowed",false)
+                &&(item.getInt("equippedSlot",0)==1||item.getInt("equippedSlot",0)==3)
+                &&(best==null||upgradeScore(f,item)>upgradeScore(f,best)))best=item;
+        return best;
+    }
     static int knownHealingStock(JsonValue f){
         int stock=0;
         JsonValue inventory=f.get("inventory");
@@ -609,6 +628,14 @@ public final class CoopGraphicalJourneySmoke {
         share.get("mode").set("COMBAT");
         check(donationStep(share,shareRoute,0,0)<0,"no donation during combat");
         System.out.println("PASS disclosed healing gift eligibility, reserve and combat refusal");
+        JsonValue gear=new com.badlogic.gdx.utils.JsonReader().parse("{inventory:[{equippedSlot:1,equipmentTier:2,displayedLevel:3,upgradeTargetAllowed:true},{equippedSlot:3,equipmentTier:2,displayedLevel:0,upgradeTargetAllowed:true}]}");
+        check(upgradeTarget(gear).getInt("equippedSlot")==3,"native legal armor gets a share when weapon ahead");
+        gear.get("inventory").get(1).get("displayedLevel").set(3L,null);
+        check(upgradeTarget(gear).getInt("equippedSlot")==1,"balanced armor and weapon continues output progression");
+        gear.get("inventory").get(1).get("equipmentTier").set(1L,null);
+        gear.get("inventory").get(1).get("displayedLevel").set(0L,null);
+        check(upgradeTarget(gear).getInt("equippedSlot")==1,"avoid piling upgrades into starting cloth");
+        System.out.println("PASS disclosed native balanced equipment upgrade planning");
 
         // The only safe tile requires crossing one warning tile alongside a
         // hostile, rather than moving away from the hostile into a dead end.
@@ -986,7 +1013,7 @@ public final class CoopGraphicalJourneySmoke {
                 int ordinal=0,best=-1,bestScore=Integer.MIN_VALUE,bestHandle=-1;
                 for(JsonValue item:f.get("inventory"))if(item.getBoolean(allowed,false)){
                     int score=-1000;
-                    if("ScrollOfUpgrade".equals(kind))score=(item.getInt("equippedSlot")==1?200:item.getInt("equippedSlot")==3?150:0)+item.getInt("equipmentTier",0);
+                    if("ScrollOfUpgrade".equals(kind))score=upgradeScore(f,item);
                     else if("ScrollOfIdentify".equals(kind))score=(item.getBoolean("drinkAllowed")?100:0)+item.getInt("quantity");
                     else if("ScrollOfRemoveCurse".equals(kind))score=item.getBoolean("cursed")?100:-1000;
                     else if(!item.getBoolean("equipped")&&!item.getBoolean("eatAllowed",false))score=0;
@@ -1349,7 +1376,8 @@ public final class CoopGraphicalJourneySmoke {
                         attempt(s,f,"strength",i.getInt("handle"));if(!s.send(Kind.DRINK_POTION,i.getInt("handle"),0))lastAttempt="";return;
                     }
                     for(JsonValue i:f.get("inventory"))if(i.getBoolean("targetScrollAllowed")&&"ScrollOfUpgrade".equals(i.getString("knownType",""))){
-                        for(JsonValue equipped:f.get("inventory"))if(equipped.getBoolean("upgradeTargetAllowed")&&equipped.getInt("equippedSlot")==1){
+                        JsonValue equipped=upgradeTarget(f);
+                        if(equipped!=null){
                             attempt(s,f,"upgrade",equipped.getInt("handle"));if(!s.send(Kind.READ_TARGET_SCROLL,i.getInt("handle"),equipped.getInt("handle")))lastAttempt="";return;
                         }
                     }

@@ -691,10 +691,111 @@ public final class CoopEquipmentSmoke {
             System.out.println("PASS actual native Hourglass owner-specific talent and watch, instant freeze, zero world-time movement and delayed trap seat="+who);
         }
     }
+    private static void advanceDuringStasis(CoopGeneratedRun r,Hero sleeping,Hero awake){
+        for(int i=0;i<2000;i++){
+            if(sleeping.buff(TimekeepersHourglass.timeStasis.class)==null)return;
+            Actor due=r.driver.due();
+            if(due==awake&&r.driver.recovery(r.party.slotOf(awake))==null){
+                CoopItemTransferSmoke.act(r,awake,Kind.WAIT,-1,0,true);
+                return;
+            }
+            // The stasis actor's original paralysis tick never needs input.
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"native automatic recovery/stasis tick");
+        }
+        throw new AssertionError("awake player's decision boundary");
+    }
+    private static void stasisMode(int who,String[] args)throws Exception{
+        if(args[1].equals("stasis-read")){
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                com.watabou.utils.Bundle saved=store.read();
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(saved)){
+                    for(int slot=0;slot<2;slot++)r.party.inputs().setConnected(slot,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+                    TimekeepersHourglass glass=(TimekeepersHourglass)a.belongings.artifact;
+                    TimekeepersHourglass.timeStasis stasis=a.buff(TimekeepersHourglass.timeStasis.class);
+                    check(stasis!=null&&a.paralysed==1&&a.invisible==1&&b.paralysed==0
+                            &&glass.coopCharge()==saved.getInt("test_charge")
+                            &&Math.abs(stasis.remainingTurns()-saved.getFloat("test_remaining"))<.001f
+                            &&Actor.absoluteTime()==saved.getFloat("test_time"),"exact restored schedule, stasis counters and charge without repaying");
+                    float end=Actor.absoluteTime()+stasis.remainingTurns();
+                    int pos=a.pos;long before=b.actionSpendCount();
+                    for(int i=0;a.buff(TimekeepersHourglass.timeStasis.class)!=null;i++){
+                        check(i<100,"original stasis expires");
+                        advanceDuringStasis(r,a,b);
+                    }
+                    check(a.pos==pos&&a.paralysed==0&&a.invisible==0&&Actor.absoluteTime()==end
+                            &&b.actionSpendCount()>before,"native expiration restores movement, partner acted, exact deadline");
+                    act(r,a,Kind.WAIT,-1,0,true);
+                    check(glass.coopFreezeAllowed(a),"original hourglass available after stasis");
+                    TimekeepersHourglass.sandBag last=new TimekeepersHourglass.sandBag();
+                    check(r.floor.heaps.get(a.pos)==null,"free upgrade fixture");
+                    r.floor.drop(last,a.pos);glass.cursed=true;
+                    act(r,a,Kind.PICKUP_ITEM,ground(r,a.pos),0,false);
+                    check(glass.level()==1&&r.floor.heaps.get(a.pos).peek()==last,"cursed glass cannot consume upgrade");
+                    glass.cursed=false;glass.upgrade(4);
+                    act(r,a,Kind.PICKUP_ITEM,ground(r,a.pos),0,false);
+                    check(glass.level()==5&&glass.coopChargeCap()==10&&r.floor.heaps.get(a.pos).peek()==last,"max-level glass cannot consume or exceed cap");
+                    System.out.println("PASS fresh JVM native stasis exact schedule and counters, no repeated cost, partner turns, expiry seat="+who);
+                }
+            }return;
+        }
+        try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+            TimekeepersHourglass glass=new TimekeepersHourglass();glass.identify(false);
+            check(glass.collect(a.belongings.backpack),"physical artifact fixture");
+            BronzeWatch watch=new BronzeWatch();watch.identify(false);
+            check(watch.collect(b.belongings.backpack),"partner watch fixture");
+            Talent replaced=a.talents.get(2).keySet().iterator().next();
+            a.metamorphedTalents.put(replaced,Talent.TIME_SAND);
+            a.talents.get(2).remove(replaced);a.talents.get(2).put(Talent.TIME_SAND,2);
+            // Actual ground upgrade, wrong holder blocked and source preserved.
+            int cell=b.pos;
+            check(r.floor.heaps.get(cell)==null,"initial ground free");
+            TimekeepersHourglass.sandBag sand=new TimekeepersHourglass.sandBag();
+            r.floor.drop(sand,cell);
+            int sandHandle=ground(r,cell);
+            act(r,b,Kind.PICKUP_ITEM,sandHandle,0,false);
+            check(r.floor.heaps.get(cell).peek()==sand&&glass.level()==0,"nonowner cannot consume sandbag");
+            CoopFirstShopSmoke.moveFixture(r,b,CoopContainerSmoke.emptyAdjacent(r,b));
+            CoopFirstShopSmoke.moveFixture(r,a,cell);
+            int old=handle(r,a,glass);
+            act(r,a,Kind.PICKUP_ITEM,ground(r,cell),0,true);
+            check(r.floor.heaps.get(cell)==null&&glass.level()==1&&glass.coopChargeCap()==6&&glass.coopCharge()==5
+                    &&glass.sandBags==1&&handle(r,a,glass)!=old,"actual native sandbag changes only same owner's artifact and cap");
+            act(r,a,Kind.HOURGLASS_STASIS,handle(r,a,glass),0,false);
+            equip(r,a,glass,CoopEquipment.ARTIFACT);
+            act(r,b,Kind.HOURGLASS_STASIS,handle(r,a,glass),0,false);
+            Buff immunity=Buff.affect(a,MagicImmune.class,10);
+            act(r,a,Kind.HOURGLASS_STASIS,handle(r,a,glass),0,false);immunity.detach();
+            CoopFirstShopSmoke.untilDue(r,a);
+            Buff.affect(a,Invisibility.class,40);Buff.affect(b,Invisibility.class,40);
+            float now=Actor.absoluteTime()+a.cooldown();int pos=a.pos,hp=a.HP,mateInvisible=b.invisible;
+            act(r,a,Kind.HOURGLASS_STASIS,handle(r,a,glass),0,true);
+            TimekeepersHourglass.timeStasis stasis=a.buff(TimekeepersHourglass.timeStasis.class);
+            check(stasis!=null&&stasis.remainingTurns()==20&&glass.coopCharge()==3&&a.paralysed==1&&a.invisible==1
+                    &&b.invisible==mateInvisible&&b.paralysed==0&&Actor.absoluteTime()==now
+                    &&r.party.inputs().mode()==com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Mode.COMBAT,
+                    "native owner talent, partner watch ignored, two charges, personal paralysis and zero activation cost");
+            a.damage(6,new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat(),DamageTag.PHYSICAL);
+            Buff.affect(a,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison.class);
+            check(a.HP==hp&&a.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison.class)==null,"native stasis damage and negative effects rejected");
+            check(!r.party.inputs().submit(who,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.WAIT,-1,0),"stasis owner input denied at boundary");
+            long count=b.actionSpendCount();
+            for(int i=0;i<4;i++)advanceDuringStasis(r,a,b);
+            check(b.actionSpendCount()>=count+4&&a.pos==pos&&Actor.absoluteTime()>now&&stasis.remainingTurns()<20
+                    &&stasis.remainingTurns()>0,"actual independent partner advancement while stasis remains");
+            com.watabou.utils.Bundle saved=r.checkpoint();
+            saved.put("test_charge",glass.coopCharge());saved.put("test_remaining",stasis.remainingTurns());saved.put("test_time",Actor.absoluteTime());
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(saved);}
+            System.out.println("PASS native stasis owner immunity and partner ticks, native sandbag pickup and private handle seat="+who);
+        }
+    }
     public static void main(String[] args)throws Exception {
         int who=Integer.parseInt(args[0]);
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-equip-"),"0.3.2fix1",1006);
-        if(args.length>1){if(args[1].startsWith("hourglass-"))hourglassMode(who,args);else if(args[1].startsWith("cape-"))capeMode(who,args);else if(args[1].startsWith("chalice-"))chaliceMode(who,args);else if(args[1].startsWith("wealth-"))wealthMode(who,args);else if(args[1].startsWith("rings-"))ringMode(who,args);else if(args[1].startsWith("brawl-"))brawlMode(who,args);else sealMode(who,args);return;}
+        if(args.length>1){if(args[1].startsWith("stasis-"))stasisMode(who,args);else if(args[1].startsWith("hourglass-"))hourglassMode(who,args);else if(args[1].startsWith("cape-"))capeMode(who,args);else if(args[1].startsWith("chalice-"))chaliceMode(who,args);else if(args[1].startsWith("wealth-"))wealthMode(who,args);else if(args[1].startsWith("rings-"))ringMode(who,args);else if(args[1].startsWith("brawl-"))brawlMode(who,args);else sealMode(who,args);return;}
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
             Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
             CoopTransitionSmoke.clearThreats(r);

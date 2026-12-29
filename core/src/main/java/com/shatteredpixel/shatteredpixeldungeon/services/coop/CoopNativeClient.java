@@ -355,14 +355,15 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue quick=item.get("quickSlot");
             if(quick==null||!quick.isLong()||quick.asLong()< -1||quick.asLong()>=6||quick.asInt()>=0&&!quickSlots.add(quick.asInt()))
                 throw new IllegalArgumentException("owner quickslot projection");
-            JsonValue glassCharge=item.get("hourglassCharge"),glassMax=item.get("hourglassMaxCharge"),glassStart=item.get("hourglassFreezeAllowed"),glassStop=item.get("hourglassStopAllowed");
+            JsonValue glassCharge=item.get("hourglassCharge"),glassMax=item.get("hourglassMaxCharge"),glassStart=item.get("hourglassFreezeAllowed"),glassStop=item.get("hourglassStopAllowed"),glassStasis=item.get("hourglassStasisAllowed");
             if(glassCharge==null||!glassCharge.isLong()||glassMax==null||!glassMax.isLong()
-                    ||glassStart==null||!glassStart.isBoolean()||glassStop==null||!glassStop.isBoolean()
+                    ||glassStart==null||!glassStart.isBoolean()||glassStop==null||!glassStop.isBoolean()||glassStasis==null||!glassStasis.isBoolean()
+                    ||glassStasis.asBoolean()&&glassStop.asBoolean()
                     ||glassStart.asBoolean()&&glassStop.asBoolean()
                     ||glassCharge.asLong()< -1||glassCharge.asLong()==-1&&glassMax.asLong()!=-1
                     ||glassCharge.asLong()>=0&&(glassMax.asLong()<5||glassMax.asLong()>10||glassCharge.asLong()>glassMax.asLong()
                         ||!"TimekeepersHourglass".equals(item.getString("knownType",""))||!item.getBoolean("curseKnown")||item.getBoolean("cursed"))
-                    ||glassStart.asBoolean()&&(glassCharge.asLong()<=0||!item.getBoolean("equipped"))
+                    ||(glassStart.asBoolean()||glassStasis.asBoolean())&&(glassCharge.asLong()<=0||!item.getBoolean("equipped"))
                     ||glassStop.asBoolean()&&(!"TimekeepersHourglass".equals(item.getString("knownType",""))||!item.getBoolean("equipped")))
                 throw new IllegalArgumentException("invalid private hourglass projection");
             JsonValue capeCharge=item.get("capeCharge"),capeRelease=item.get("capeReleaseAllowed");

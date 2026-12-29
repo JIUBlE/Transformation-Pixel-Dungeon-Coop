@@ -140,6 +140,9 @@ final class CoopItemAccess {
         if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown.class){
             CoopParty party=CoopParty.active();return party!=null&&party.canClaimCrown(owner,item);
         }
+        if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass.sandBag.class)
+            return item.quantity()==1&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()&&!Challenges.isItemBlocked(item)
+                    &&com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass.coopSandTarget(owner)!=null;
         if(!ordinary(item))return false;
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon)return true;
         // Forced auto-equipping invokes the legacy selector/equipment path.

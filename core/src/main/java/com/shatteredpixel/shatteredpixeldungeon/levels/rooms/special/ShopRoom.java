@@ -195,7 +195,7 @@ public class ShopRoom extends SpecialRoom {
 
 		// Append after the seeded stock so extras neither draw items nor move existing offers.
 		Hero hero = plannedStock ? Dungeon.hero : null;
-		TimekeepersHourglass hourglass = hero == null ? null : hero.belongings.getItem(TimekeepersHourglass.class);
+		TimekeepersHourglass hourglass = hero == null ? null : shopHourglass(hero);
 		int extraSand = 0;
 		Bag extraBag = null;
 		if (plannedStock) {
@@ -226,7 +226,7 @@ public class ShopRoom extends SpecialRoom {
 				});
 		if (extraSand > 0) {
 			int unplaced = (int) itemsToSpawn.stream().filter(TimekeepersHourglass.sandBag.class::isInstance).count();
-			hourglass.sandBags += extraSand - unplaced;
+			if(!com.shatteredpixel.shatteredpixeldungeon.items.CoopResourceBudget.generatingCoop())hourglass.sandBags += extraSand - unplaced;
 		}
 		if (extraBag != null && !itemsToSpawn.contains(extraBag)) BAG_DROPS.get(extraBag.getClass()).drop();
 		if (!itemsToSpawn.isEmpty()){
@@ -355,7 +355,7 @@ public class ShopRoom extends SpecialRoom {
 		ArrayList<Item> itemsToSpawn = new ArrayList<>();
 		int generationDepth = generationDepth();
 		if (Dungeon.generationVersion >= 4) {
-			TimekeepersHourglass hourglass = Dungeon.hero.belongings.getItem(TimekeepersHourglass.class);
+			TimekeepersHourglass hourglass = shopHourglass(Dungeon.hero);
 			int sandBags = sandBagsToSpawn(hourglass, generationDepth);
 			Bag bag = ChooseBag(Dungeon.hero.belongings);
 			int tinctures = tincturesToSpawn(Dungeon.hero);
@@ -366,7 +366,7 @@ public class ShopRoom extends SpecialRoom {
 			for (GenerationPlan.Drop drop : stock) {
 				itemsToSpawn.add(drop.create());
 			}
-			if (hourglass != null) hourglass.sandBags += sandBags;
+			if (hourglass != null&&!com.shatteredpixel.shatteredpixeldungeon.items.CoopResourceBudget.generatingCoop()) hourglass.sandBags += sandBags;
 			return itemsToSpawn;
 		}
 
@@ -461,13 +461,13 @@ public class ShopRoom extends SpecialRoom {
 		itemsToSpawn.add( new Ankh() );
 		itemsToSpawn.add( new StoneOfAugmentation() );
 
-		TimekeepersHourglass hourglass = Dungeon.hero.belongings.getItem(TimekeepersHourglass.class);
+		TimekeepersHourglass hourglass = shopHourglass(Dungeon.hero);
 		if (hourglass != null && hourglass.isIdentified() && !hourglass.cursed){
 			int bags = sandBagsToSpawn(hourglass, generationDepth);
 
 			for(int i = 1; i <= bags; i++){
 				itemsToSpawn.add( new TimekeepersHourglass.sandBag());
-				hourglass.sandBags ++;
+				if(!com.shatteredpixel.shatteredpixeldungeon.items.CoopResourceBudget.generatingCoop())hourglass.sandBags ++;
 			}
 		}
 
@@ -509,6 +509,13 @@ public class ShopRoom extends SpecialRoom {
 		return points > 0 ? points + 1 : 0;
 	}
 
+    private static TimekeepersHourglass shopHourglass(Hero hero){
+        // The floor builder runs after the party has been detached. This
+        // scoped object is still the real inventory artifact on either seat.
+        if(com.shatteredpixel.shatteredpixeldungeon.items.CoopResourceBudget.generatingCoop())
+            return com.shatteredpixel.shatteredpixeldungeon.items.CoopResourceBudget.shopHourglass();
+        return hero==null?null:hero.belongings.getItem(TimekeepersHourglass.class);
+    }
 	private static int sandBagsToSpawn(TimekeepersHourglass hourglass, int depth) {
 		return sandBagsToSpawn(hourglass != null && hourglass.isIdentified() && !hourglass.cursed,
 				hourglass == null ? 0 : hourglass.sandBags, depth);

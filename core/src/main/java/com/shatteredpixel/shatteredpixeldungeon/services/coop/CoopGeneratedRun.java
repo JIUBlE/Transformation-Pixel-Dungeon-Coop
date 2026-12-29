@@ -170,13 +170,27 @@ public final class CoopGeneratedRun implements AutoCloseable {
             throw new IllegalStateException("Invalid cooperative run transition");
         final int nextDepth = transition.destDepth;
         Level destination = visitedFloors.get(nextDepth);
+        com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass shopGlass=
+                destination==null?party.shopHourglass():null;
         try {
             // Preserve floor-owned native objects and their local deadlines in
             // this JVM. No legacy single-hero disk save is called.
             party.leaveForTransition(transition);
             Dungeon.depth = nextDepth;
             Dungeon.branch = transition.destBranch;
-            if (destination == null) destination = CoopResourceBudget.generate(party.resourceBudgetVersion(),Dungeon::newLevel);
+            if (destination == null){
+                destination=CoopResourceBudget.generate(party.resourceBudgetVersion(),shopGlass,Dungeon::newLevel);
+                // Count only stock actually present on the accepted generated
+                // floor. Failed layout attempts never alter the real quota.
+                int bags=0;
+                for(com.shatteredpixel.shatteredpixeldungeon.items.Heap heap:destination.heaps.valueList())
+                    if(heap.type==com.shatteredpixel.shatteredpixeldungeon.items.Heap.Type.FOR_SALE)
+                        for(Item item:heap.items)if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass.sandBag.class)bags+=item.quantity();
+                if(bags>0){
+                    if(shopGlass==null||shopGlass.sandBags+bags>5)throw new IllegalStateException("Invalid actual sandbag stock");
+                    shopGlass.sandBags+=bags;
+                }
+            }
             LevelTransition arrival = null;
             for (LevelTransition t : destination.transitions) {
                 if (t.type == transition.destType) { arrival = t; break; }

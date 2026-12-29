@@ -134,6 +134,12 @@ final class CoopEquipment {
         }
         return null;
     }
+    static TimekeepersHourglass stasisCandidate(CoopParty p,Hero h,int handle){
+        if(handle<=0)return null;
+        for(Item item:h.belongings)if(item.getClass()==TimekeepersHourglass.class&&p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle
+                &&((TimekeepersHourglass)item).coopStasisAllowed(h))return (TimekeepersHourglass)item;
+        return null;
+    }
     static CapeOfThorns capeCandidate(CoopParty p,Hero h,int handle){
         if(handle<=0)return null;
         for(Item item:h.belongings)if(item.getClass()==CapeOfThorns.class&&p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle

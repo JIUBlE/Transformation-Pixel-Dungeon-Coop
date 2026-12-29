@@ -14,12 +14,18 @@ import java.util.Map;
 public final class CoopResourceBudget {
     public static final int VERSION=3;
     private static final ThreadLocal<Integer> generation=new ThreadLocal<>();
+    private static final ThreadLocal<com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass> shopGlass=new ThreadLocal<>();
+    public static boolean generatingCoop(){return generation.get()!=null;}
+    public static com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass shopHourglass(){return shopGlass.get();}
     private CoopResourceBudget(){}
     public static boolean supported(int version){return version>=0&&version<=VERSION;}
-    public static <T> T generate(int version,Supplier<T> action){
+    public static <T> T generate(int version,Supplier<T> action){return generate(version,null,action);}
+    /** Carry the selected physical artifact through the detached generation
+     * boundary, without replacing Dungeon.hero or multiplying shop stock. */
+    public static <T> T generate(int version,com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass glass,Supplier<T> action){
         if(!supported(version)||generation.get()!=null)throw new IllegalStateException("Invalid native economy generation scope");
-        generation.set(version);
-        try{return action.get();}finally{generation.remove();}
+        generation.set(version);shopGlass.set(glass);
+        try{return action.get();}finally{generation.remove();shopGlass.remove();}
     }
     public static String sourceId(int generationVersion,long seed,int depth,String type){
         return generationVersion+"/"+seed+"/0/"+depth+"/supply/"+type+"/0";

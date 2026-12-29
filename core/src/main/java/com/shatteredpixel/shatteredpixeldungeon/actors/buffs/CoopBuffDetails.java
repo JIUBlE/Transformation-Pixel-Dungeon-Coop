@@ -31,7 +31,7 @@ public final class CoopBuffDetails {
             Hunger.class,Burning.class,Poison.class,Ooze.class,Corrosion.class,Bleeding.class,
             Barrier.class,Healing.class,Barkskin.class,AdrenalineSurge.class,
             ArtifactRecharge.class,Berserk.class,PrismaticGuard.class,
-            CloakOfShadows.cloakStealth.class,TimekeepersHourglass.timeFreeze.class));
+            CloakOfShadows.cloakStealth.class,TimekeepersHourglass.timeFreeze.class,TimekeepersHourglass.timeStasis.class));
     public static final class Row {
         public final int icon;
         public final String name, description, type, mode, metric;
@@ -81,6 +81,7 @@ public final class CoopBuffDetails {
         if(c==Corrosion.class||c==AdrenalineSurge.class||c==TimekeepersHourglass.timeFreeze.class)return new float[]{1,.5f,0};
         if(c==Levitation.class)return new float[]{1,2.1f,2.5f};
         if(c==MagicalSight.class)return new float[]{1,1.67f,1};
+        if(c==TimekeepersHourglass.timeStasis.class)return new float[]{.45f,.75f,1f};
         if(c==CloakOfShadows.cloakStealth.class)return new float[]{.6f,.6f,.6f};
         if(c==PrismaticGuard.class)return ((PrismaticGuard)b).isEmpowered()?new float[]{3,3,2}:new float[]{1,1,2};
         return new float[]{1,1,1};
@@ -98,6 +99,7 @@ public final class CoopBuffDetails {
         }else if(audited){
             name=b.name();
             if(timed)turns=remaining(Math.max(0,b.visualcooldown()));
+            else if(c==TimekeepersHourglass.timeStasis.class)turns=remaining(((TimekeepersHourglass.timeStasis)b).remainingTurns());
             else if(c==TimekeepersHourglass.timeFreeze.class)turns=remaining(((TimekeepersHourglass.timeFreeze)b).remainingTurns());
             if(c==HolyWeapon.HolyWepBuff.class||c==HolyWard.HolyArmBuff.class){
                 desc=Messages.get(c,owner.subClass.is(HeroSubClass.PALADIN)?"desc_paladin":"desc",Messages.decimalFormat("#.##",Math.max(0,b.visualcooldown())));

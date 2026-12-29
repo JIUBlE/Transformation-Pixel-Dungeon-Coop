@@ -166,11 +166,26 @@ public class TimekeepersHourglass extends Artifact {
     }
     public int coopCharge(){return charge;}
     public int coopChargeCap(){return chargeCap;}
-    public boolean coopFreezeAllowed(Hero owner){
+    private boolean coopTimeReady(Hero owner){
         return coopOwner(owner)&&owner.paralysed<=0&&!cursed&&owner.buff(MagicImmune.class)==null
-                &&activeBuff==null&&charge>0&&!owner.isImmune(timeFreeze.class)&&owner.buff(timeFreeze.class)==null
+                &&activeBuff==null&&charge>0&&owner.buff(timeFreeze.class)==null
                 &&owner.buff(timeStasis.class)==null&&owner.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.TimeBubble.class)==null
                 &&owner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TimeStasis.class)==null;
+    }
+    public boolean coopFreezeAllowed(Hero owner){return coopTimeReady(owner)&&!owner.isImmune(timeFreeze.class);}
+    public boolean coopStasisAllowed(Hero owner){
+        return coopTimeReady(owner)&&!owner.isImmune(timeStasis.class);
+    }
+    public boolean stasisForCoop(Hero owner){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopStasisAllowed(owner))return false;
+        timeStasis stasis=new timeStasis();
+        if(!stasis.attachTo(owner))return false;
+        activeBuff=stasis;
+        Talent.onArtifactUsed(owner);
+        CoopParty.active().inputs().interruptPlayer(CoopParty.active().slotOf(owner));
+        owner.commitCoopInstantAction();
+        owner.next();
+        return true;
     }
     public boolean coopStopAllowed(Hero owner){
         // Stopping is always possible for the actual conscious owner, even if a
@@ -213,10 +228,13 @@ public class TimekeepersHourglass extends Artifact {
         }else super.activate(ch);
         if(activeBuff!=null){
             if(coopActiveState!=null){
-                if(!(activeBuff instanceof timeFreeze)||!activeBuff.attachTo(ch))
-                    throw new IllegalStateException("Unsupported restored hourglass effect");
-                activeBuff.restoreFromBundle(coopActiveState);
-                ((timeFreeze)activeBuff).restored=false;
+                if(activeBuff instanceof timeStasis){
+                    if(!((timeStasis)activeBuff).restoreForCoop(ch,coopActiveState))
+                        throw new IllegalStateException("Cannot restore hourglass stasis");
+                }else if(activeBuff instanceof timeFreeze&&activeBuff.attachTo(ch)){
+                    activeBuff.restoreFromBundle(coopActiveState);
+                    ((timeFreeze)activeBuff).restored=false;
+                }else throw new IllegalStateException("Unsupported restored hourglass effect");
                 coopActiveState=null;
             }else activeBuff.attachTo(ch);
         }
@@ -375,12 +393,15 @@ public class TimekeepersHourglass extends Artifact {
 
 			if (super.attachTo(target)) {
 
-				Invisibility.dispel();
+                boolean cooperative=CoopParty.active()!=null;
+                Hero owner=cooperative?(Hero)target:hero;
+                if(cooperative)Invisibility.dispelForActor(owner);
+                else Invisibility.dispel();
 
 				int usedCharge = Math.min(charge, 2);
                 Hunger hunger = Buff.affect(target, Hunger.class);
                 int truns = 5;
-				if(hero!=null && hero.hasTalent(Talent.TIME_SAND)){
+				if(owner!=null && owner.hasTalent(Talent.TIME_SAND)){
                     truns=10;
 				}
 				int stasisTurns = BronzeWatch.adjustDuration(target, truns*usedCharge);
@@ -398,11 +419,12 @@ public class TimekeepersHourglass extends Artifact {
 
 				target.invisible++;
 				target.paralysed++;
-				target.next();
+                // The authority commits the activation receipt before yielding.
+				if(!cooperative)target.next();
 
 				updateQuickslot();
 
-				if (Dungeon.hero != null) {
+				if (!cooperative&&Dungeon.hero != null) {
 					Dungeon.observe();
 				}
 
@@ -411,6 +433,22 @@ public class TimekeepersHourglass extends Artifact {
 				return false;
 			}
 		}
+
+        /** Restore the actual scheduler state without spending charges, food or
+         * an action a second time. Char's derived counters are not serialized. */
+        private boolean restoreForCoop(Char owner,Bundle state){
+            if(!super.attachTo(owner))return false;
+            restoreFromBundle(state);
+            owner.invisible++;
+            owner.paralysed++;
+            return true;
+        }
+        public float remainingTurns(){return Math.max(0f,cooldown());}
+        @Override public int icon(){return CoopParty.active()!=null?BuffIndicator.TIME:super.icon();}
+        @Override public String desc(){
+            return CoopParty.active()!=null?Messages.get(this,"desc",Messages.decimalFormat("#.##",remainingTurns())):super.desc();
+        }
+        @Override public void tintIcon(Image icon){if(CoopParty.active()!=null)icon.hardlight(.45f,.75f,1f);}
 
 		@Override
 		public boolean act() {
@@ -424,7 +462,7 @@ public class TimekeepersHourglass extends Artifact {
 			if (target.paralysed > 0) target.paralysed--;
 			super.detach();
 			activeBuff = null;
-			Dungeon.observe();
+			if(CoopParty.active()==null)Dungeon.observe();
 		}
 
 		@Override
@@ -617,6 +655,21 @@ public class TimekeepersHourglass extends Artifact {
 		}
 	}
 
+    /** Sand bags are consumable upgrades, not backpack items. A valid physical
+     * owner can use one even with a full backpack. Never grant a second artifact. */
+    public static TimekeepersHourglass coopSandTarget(Hero owner){
+        CoopParty p=CoopParty.active();
+        if(p==null||owner==null||!p.contains(owner)||p.incapacitated(owner)||!owner.isAlive()
+                ||owner.belongings.lostInventory())return null;
+        for(Item i:owner.belongings){
+            if(i.getClass()!=TimekeepersHourglass.class||p.ownerOf(i)!=owner)continue;
+            TimekeepersHourglass glass=(TimekeepersHourglass)i;
+            if(glass.isIdentified()&&!glass.cursed&&glass.level()<glass.levelCap&&glass.quantity()==1
+                    &&glass.whaleOwner()==0&&!glass.isExtractionRaidLoot())return glass;
+        }
+        return null;
+    }
+
 	public static class sandBag extends Item {
 
 		{
@@ -625,9 +678,13 @@ public class TimekeepersHourglass extends Artifact {
 
 		@Override
 		public boolean doPickUp(Hero hero, int pos) {
+            boolean coop=CoopParty.active()!=null;
+            if(coop&&(!Actor.isCurrentActor(hero)||hero.sprite!=null||quantity()!=1))return false;
+            TimekeepersHourglass target=coop?coopSandTarget(hero):hero.belongings.getItem(TimekeepersHourglass.class);
+            if(coop&&target==null)return false;
 			Catalog.setSeen(getClass());
 			Statistics.itemTypesDiscovered.add(getClass());
-			TimekeepersHourglass hourglass = hero.belongings.getItem( TimekeepersHourglass.class );
+			TimekeepersHourglass hourglass = target;
 			if (hourglass != null && !hourglass.cursed) {
 				hourglass.upgrade();
 				Catalog.countUses(hourglass.getClass(), 2);
@@ -637,7 +694,8 @@ public class TimekeepersHourglass extends Artifact {
 				else
 					GLog.i( Messages.get(this, "levelup") );
 				GameScene.pickUp(this, pos);
-				hero.spendAndNext(pickupDelay());
+                if(coop)CoopParty.active().invalidateCoopItem(hourglass);
+				hero.spendAndNext(coop?pickupDelay(hero):pickupDelay());
 				return true;
 			} else {
 				GLog.w( Messages.get(this, "no_hourglass") );

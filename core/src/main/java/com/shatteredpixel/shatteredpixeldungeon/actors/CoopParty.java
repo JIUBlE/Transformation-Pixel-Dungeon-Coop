@@ -1043,6 +1043,21 @@ public final class CoopParty implements AutoCloseable {
         else floor.drop(new SoulEmberSeal(), chosen);
     }
 
+    public void invalidateCoopItem(Item item){
+        if(active()!=this||ownerOf(item)==null||!Actor.isCurrentActor(ownerOf(item)))
+            throw new IllegalStateException("Not a native owner action");
+        itemAccess.invalidate(item);
+    }
+
+    /** One native unique artifact's normal shop quota, not two per player. */
+    public TimekeepersHourglass shopHourglass(){
+        TimekeepersHourglass selected=null;
+        for(Hero h:heroes()){
+            TimekeepersHourglass glass=TimekeepersHourglass.coopSandTarget(h);
+            if(glass!=null&&glass.sandBags<5&&(selected==null||glass.sandBags<selected.sandBags))selected=glass;
+        }
+        return selected;
+    }
     boolean canTrade(Hero buyer) {
         int slot = slotOf(buyer);
         return slot >= 0 && active() == this && !won && life[slot] == Life.ACTIVE && buyer.isAlive() && !frozen(buyer);
@@ -1151,6 +1166,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.ZAP_WAND)return Dungeon.branch==0 && CoopWands.canZap(this,h,cell,quantity);
         if(kind==Kind.SHOOT_BOW)return Dungeon.branch==0 && CoopBows.canShoot(this,h,cell,quantity);
         if(kind==Kind.TOGGLE_CLOAK)return Dungeon.branch==0 && CoopCloaks.canToggle(this,h,cell);
+        if(kind==Kind.HOURGLASS_STASIS)return Dungeon.branch==0&&quantity==0&&CoopEquipment.stasisCandidate(this,h,cell)!=null;
         if(kind==Kind.HOURGLASS_FREEZE)return Dungeon.branch==0&&quantity==0&&CoopEquipment.hourglassCandidate(this,h,cell,false)!=null;
         if(kind==Kind.RELEASE_CAPE)return Dungeon.branch==0&&quantity==0&&CoopEquipment.capeCandidate(this,h,cell)!=null;
         if(kind==Kind.PRICK_CHALICE)return Dungeon.branch==0&&quantity==0&&CoopEquipment.prickCandidate(this,h,cell)!=null;
@@ -1234,6 +1250,12 @@ public final class CoopParty implements AutoCloseable {
         if (kind==Kind.ZAP_WAND)return CoopWands.zap(this,h,cell,quantity);
         if (kind==Kind.SHOOT_BOW)return CoopBows.shoot(this,h,cell,quantity);
         if (kind==Kind.TOGGLE_CLOAK)return CoopCloaks.toggle(this,h,cell);
+        if(kind==Kind.HOURGLASS_STASIS){
+            TimekeepersHourglass glass=CoopEquipment.stasisCandidate(this,h,cell);
+            if(glass==null||!glass.stasisForCoop(h))return false;
+            itemAccess.invalidate(glass);
+            return true;
+        }
         if(kind==Kind.HOURGLASS_STOP||kind==Kind.HOURGLASS_FREEZE){
             boolean stop=kind==Kind.HOURGLASS_STOP;
             TimekeepersHourglass glass=CoopEquipment.hourglassCandidate(this,h,cell,stop);
@@ -1371,7 +1393,9 @@ public final class CoopParty implements AutoCloseable {
         if (hasThreat()) lastThreat = Actor.absoluteTime();
         boolean combat = life[0] == Life.DOWNED || life[1] == Life.DOWNED || Actor.absoluteTime() - lastThreat < COMBAT_LINGER
                 || primary.isAlive()&&primary.buff(TimekeepersHourglass.timeFreeze.class)!=null
-                || companion.isAlive()&&companion.buff(TimekeepersHourglass.timeFreeze.class)!=null;
+                || companion.isAlive()&&companion.buff(TimekeepersHourglass.timeFreeze.class)!=null
+                || primary.isAlive()&&primary.buff(TimekeepersHourglass.timeStasis.class)!=null
+                || companion.isAlive()&&companion.buff(TimekeepersHourglass.timeStasis.class)!=null;
         CoopActorInputs.Mode next = combat ? CoopActorInputs.Mode.COMBAT : CoopActorInputs.Mode.EXPLORATION;
         if (next != inputs.mode()) inputs.changeMode(next);
         else if (newThreat) inputs.invalidateWorldInput();
@@ -1406,6 +1430,8 @@ public final class CoopParty implements AutoCloseable {
         for(Hero h:heroes()){
             TimekeepersHourglass.timeFreeze freeze=h.buff(TimekeepersHourglass.timeFreeze.class);
             if(freeze!=null)freeze.discardForCoopClose();
+            TimekeepersHourglass.timeStasis stasis=h.buff(TimekeepersHourglass.timeStasis.class);
+            if(stasis!=null)stasis.detach();
         }
         installed = null;
         if (Actor.findById(companion.id()) == companion) Actor.remove(companion);

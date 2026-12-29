@@ -152,8 +152,13 @@ public final class WndCoopNativeItems extends Window {
         if((tomeMask&8)!=0){labels.add("神圣祝福 · 1");actions.add(()->{scene.beginClericSpell(id,Kind.BLESS_SPELL);hide();});}
         if(item.getBoolean("hourglassStopAllowed",false)){
             labels.add("解除时间冻结");actions.add(()->submit(Kind.HOURGLASS_STOP,id,0));
-        }else if(item.getBoolean("hourglassFreezeAllowed",false)){
-            labels.add("时间冻结");actions.add(()->submit(Kind.HOURGLASS_FREEZE,id,0));
+        }else{
+            if(item.getBoolean("hourglassFreezeAllowed",false)){
+                labels.add("时间冻结");actions.add(()->submit(Kind.HOURGLASS_FREEZE,id,0));
+            }
+            if(item.getBoolean("hourglassStasisAllowed",false)){
+                labels.add("时间停滞");actions.add(()->submit(Kind.HOURGLASS_STASIS,id,0));
+            }
         }
         if(item.getBoolean("capeReleaseAllowed",false)){
             labels.add("释放荆棘");actions.add(()->submit(Kind.RELEASE_CAPE,id,0));

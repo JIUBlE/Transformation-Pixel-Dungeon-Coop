@@ -47,6 +47,49 @@ public final class CoopHourglassNetworkSmoke {
                 "shared receipt without private handle/sequence");
         await(()->stable(a,b),a,b);
     }
+    private static boolean stasis(Remote r,int slot){
+        for(JsonValue b:player(r.f(),slot).get("buffs"))if("timeStasis".equals(b.asString()))return true;
+        return false;
+    }
+    private static void testStasis(CoopNativeServer server,Remote a,Remote b,int slot,String token)throws Exception{
+        Remote d=slot==0?a:b,o=slot==0?b:a;
+        due(a,b,slot);
+        check(glass(d).getBoolean("hourglassStasisAllowed")&&glass(o).getBoolean("hourglassStasisAllowed"),"both privately eligible");
+        long foreign=d.client.submit(Kind.HOURGLASS_STASIS,glass(o).getInt("handle"),0);
+        await(()->d.rejected(foreign),a,b);
+        int pos=player(d.f(),slot).getInt("cell"),handle=glass(d).getInt("handle");
+        submit(a,b,slot,Kind.HOURGLASS_STASIS,handle,0);
+        check(glass(d).getInt("hourglassCharge")==slot+4&&glass(o).getInt("hourglassCharge")==7-slot
+                &&stasis(d,slot)&&stasis(o,slot)&&!stasis(o,1-slot)&&!glass(d).getBoolean("hourglassStasisAllowed")
+                &&!glass(d).getBoolean("hourglassStopAllowed")&&o.f().getInt("dueSlot")==1-slot
+                &&remaining(d)>0&&remaining(o)==-1,"shared stasis, only awake mate due, private duration and cost");
+        long forbidden=d.client.submit(Kind.CELL,safeAdjacent(d.f(),slot),0);
+        check(forbidden>=0,"wire input attempted while stasis");
+        await(()->d.ack(forbidden,false),a,b);
+        int cell=safeAdjacent(o.f(),1-slot);check(cell>=0,"awake mate can move");
+        int id=player(o.f(),1-slot).getInt("id");long rev=o.f().getLong("revision");float start=o.f().getFloat("time");
+        o.client.submit(Kind.CELL,cell,0);
+        await(()->d.event(id,"CELL",rev)!=null&&o.event(id,"CELL",rev)!=null,a,b);
+        await(()->stable(a,b),a,b);
+        check(player(o.f(),slot).getInt("cell")==pos&&player(d.f(),1-slot).getInt("cell")==cell
+                &&o.f().getFloat("time")>=start&&stasis(o,slot),"awake mate actual move, frozen character stays still");
+        float remain=remaining(d),time=d.f().getFloat("time");int charge=glass(d).getInt("hourglassCharge");
+        d.close();await(()->o.f().getBoolean("paused"),o);
+        try(Remote rejoin=new Remote(server.port(),slot,token)){
+            await(()->stable(rejoin,o),rejoin,o);
+            check(stasis(rejoin,slot)&&stasis(o,slot)&&remaining(rejoin)==remain&&glass(rejoin).getInt("hourglassCharge")==charge
+                    &&rejoin.f().getFloat("time")==time,"disconnect/reconnect preserves exact active stasis");
+            Remote r0=slot==0?rejoin:o,r1=slot==0?o:rejoin;
+            for(int i=0;stasis(o,slot);i++){
+                check(i<20,"stasis expires through awake mate native action time");
+                submit(r0,r1,1-slot,Kind.WAIT,-1,0);
+            }
+            check(!stasis(rejoin,slot)&&remaining(rejoin)==-1&&o.f().getFloat("time")>time,"both see native expiration");
+            due(r0,r1,slot);
+            submit(r0,r1,slot,Kind.WAIT,-1,0);
+        }
+        System.out.println("PASS dual TCP native stasis: private charge/time, forged/controlled rejection, awake moves, same-state reconnect and native expires seat="+slot);
+    }
     public static void main(String[] args)throws Exception{
         int slot=Integer.parseInt(args[0]);
         String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
@@ -75,6 +118,7 @@ public final class CoopHourglassNetworkSmoke {
             submit(a,b,slot,Kind.EQUIP_ITEM,glass(d).getInt("handle"),6);
             submit(a,b,1-slot,Kind.EQUIP_ITEM,glass(o).getInt("handle"),5);
             check(glass(d).getBoolean("hourglassFreezeAllowed")&&glass(o).getBoolean("hourglassFreezeAllowed"),"both equipped");
+            if(args.length>1&&args[1].equals("stasis")){testStasis(server,a,b,slot,slot==0?t0:t1);return;}
             due(a,b,slot);
             long foreign=d.client.submit(Kind.HOURGLASS_FREEZE,glass(o).getInt("handle"),0);
             await(()->d.rejected(foreign),a,b);
