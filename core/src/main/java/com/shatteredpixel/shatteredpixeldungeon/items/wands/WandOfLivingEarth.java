@@ -264,10 +264,12 @@ public class WandOfLivingEarth extends DamageWand {
 		int armor = Math.round(damage*0.33f*procChanceMultiplier(attacker));
 
 		if (guardian != null){
-			guardian.sprite.centerEmitter().burst(MagicMissile.EarthParticle.ATTRACT, 8 + buffedLvl() / 2);
-			guardian.setInfo(hero, buffedLvl(), armor);
+            if (guardian.sprite != null) guardian.sprite.centerEmitter().burst(MagicMissile.EarthParticle.ATTRACT, 8 + buffedLvl() / 2);
+            if (CoopParty.active() != null && attacker instanceof Hero)
+                guardian.setInfo((Hero)attacker,buffedLvl(),armor);
+            else guardian.setInfo(hero,buffedLvl(),armor);
 		} else {
-			attacker.sprite.centerEmitter().burst(MagicMissile.EarthParticle.ATTRACT, 8 + buffedLvl() / 2);
+			if (attacker.sprite != null) attacker.sprite.centerEmitter().burst(MagicMissile.EarthParticle.ATTRACT, 8 + buffedLvl() / 2);
 			Buff.affect(attacker, RockArmor.class).addArmor( buffedLvl(), armor);
 		}
 	}

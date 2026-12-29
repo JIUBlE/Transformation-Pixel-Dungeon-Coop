@@ -113,9 +113,26 @@ public final class CoopNativeClient implements AutoCloseable {
         JsonValue token=p.get("pendingScrollToken"),pendingType=p.get("pendingScrollType"),pendingName=p.get("pendingScrollName");
         if(token==null||!token.isLong()||token.asLong()<0||token.asLong()>Integer.MAX_VALUE||pendingType==null||pendingName==null
                 ||(token.asLong()==0?(!pendingType.isNull()||!pendingName.isNull()):
-                  (!pendingType.isString()||!pendingType.asString().matches("ScrollOf(Upgrade|Identify|RemoveCurse|Transmutation|Metamorphosis)")
+                  (!pendingType.isString()||!pendingType.asString().matches("ScrollOf(Upgrade|Identify|RemoveCurse|Transmutation|Metamorphosis)|StoneOfEnchantment")
                     ||!pendingName.isString()||pendingName.asString().isEmpty()||pendingName.asString().length()>128)))
             throw new IllegalArgumentException("pending read projection");
+        boolean stoneChoice=token.asLong()>0&&"StoneOfEnchantment".equals(pendingType.asString());
+        JsonValue stoneRank=p.get("stoneChoiceRank"),stoneTarget=p.get("stoneChoiceTarget"),stoneWeapon=p.get("stoneChoiceWeapon"),stoneChoices=p.get("stoneChoices");
+        if(stoneRank==null||!stoneRank.isLong()||stoneRank.asLong()<0||stoneRank.asLong()>3
+                ||stoneTarget==null||!stoneTarget.isLong()||stoneTarget.asLong()<-1||stoneTarget.asLong()==0||stoneTarget.asLong()>Integer.MAX_VALUE
+                ||stoneWeapon==null||!stoneWeapon.isBoolean()||stoneChoices==null||!stoneChoices.isArray()
+                ||(!stoneChoice&&(stoneRank.asLong()!=0||stoneTarget.asLong()!=-1||stoneWeapon.asBoolean()||stoneChoices.size!=0))
+                ||stoneChoice&&(stoneRank.asLong()==0||stoneChoices.size!=3))
+            throw new IllegalArgumentException("native stone candidate projection");
+        if(stoneChoice){
+            java.util.HashSet<String> seenStone=new java.util.HashSet<>();
+            for(JsonValue choice:stoneChoices)if(!choice.isString()||!seenStone.add(choice.asString())
+                    ||com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.coopEffect(stoneWeapon.asBoolean(),choice.asString())==null)
+                throw new IllegalArgumentException("native stone candidate type");
+            boolean found=stoneTarget.asLong()==-1;
+            for(JsonValue gear:p.get("inventory"))if(gear.getInt("handle")==stoneTarget.asInt()&&gear.getBoolean("stoneEnchantTarget",false))found=true;
+            if(!found)throw new IllegalArgumentException("native stone target ownership");
+        }
         JsonValue report=p.get("divinationSerial"),names=p.get("divinationNames"),images=p.get("divinationImages");
         if(report==null||!report.isLong()||report.asLong()<0||report.asLong()>=Integer.MAX_VALUE
                 ||names==null||!names.isArray()||images==null||!images.isArray()
@@ -378,6 +395,12 @@ public final class CoopNativeClient implements AutoCloseable {
                     throw new IllegalArgumentException("metamorph candidate");
             }
         }
+        if(stoneChoice){
+            boolean rankMatches=false;
+            int id=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.STR_RUNE.ordinal()+1;
+            for(JsonValue row:talents)if(row.getInt("id")==id&&row.getInt("rank")==stoneRank.asInt())rankMatches=true;
+            if(!rankMatches)throw new IllegalArgumentException("strong rune owner rank");
+        }
         JsonValue nativeIcons=p.get("selfBuffIcons");
         if(nativeIcons==null||!nativeIcons.isArray()||nativeIcons.size>255)throw new IllegalArgumentException("owner buff icons");
         java.util.HashSet<Integer> iconIds=new java.util.HashSet<>();
@@ -499,11 +522,12 @@ public final class CoopNativeClient implements AutoCloseable {
                 throw new IllegalArgumentException("royal stone transform quote");
             JsonValue spr=item.get("sprayCharge"),cap=item.get("sprayCap"),loaded=item.get("sprayLoaded"),
                     canSpray=item.get("sprayAllowed"),canEnergy=item.get("sprayEnergyAllowed"),
-                    canLoad=item.get("sprayPotionAllowed"),potionCandidate=item.get("sprayPotionCandidate");
+                    canLoad=item.get("sprayPotionAllowed"),potionCandidate=item.get("sprayPotionCandidate"),concentrated=item.get("sprayConcentrated");
             boolean sprayGun="SprayGun".equals(throwType);
             if(spr==null||!spr.isLong()||cap==null||!cap.isLong()||loaded==null||!loaded.isString()
                     ||canSpray==null||!canSpray.isBoolean()||canEnergy==null||!canEnergy.isBoolean()
                     ||canLoad==null||!canLoad.isBoolean()||potionCandidate==null||!potionCandidate.isBoolean()
+                    ||concentrated==null||!concentrated.isBoolean()||concentrated.asBoolean()&&(!sprayGun||spr.asLong()<=0)
                     ||sprayGun&&(spr.asLong()<0||spr.asLong()>12||cap.asLong()<6||cap.asLong()>12
                         ||!java.util.Arrays.asList("NONE","STRENGTH","LIQUID_FLAME","HASTE","HEALING","FROST","LEVITATION",
                         "TOXIC_GAS","PURITY","PARALYTIC_GAS","EXPERIENCE","MIND_VISION","INVISIBILITY").contains(loaded.asString()))

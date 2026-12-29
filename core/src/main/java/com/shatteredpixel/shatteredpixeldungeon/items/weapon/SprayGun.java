@@ -369,6 +369,12 @@ public class SprayGun extends Weapon {
 		return bolt;
 	}
 
+    public static ItemSprite.Glowing coopConcentratedGlow(){return CONCENTRATED_GLOW;}
+    public boolean coopConcentrated(){return concentratedPotion;}
+    public boolean coopConcentratedAllowed(Hero owner){
+        return owner!=null&&owner.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.friar.ConcentratedPotion
+                &&coopOwned(owner);
+    }
     public int coopMaxCharges(){return maxCharges();}
     public String coopLoaded(){return loaded.name();}
     private boolean coopOwned(Hero owner){
@@ -377,7 +383,8 @@ public class SprayGun extends Weapon {
                 &&!party.incapacitated(owner)&&owner.isAlive()&&owner.heroClass==HeroClass.FRIAR
                 &&(owner.subClass==HeroSubClass.NONE||owner.subClass==HeroSubClass.ALCHEMIST||owner.subClass==HeroSubClass.PIOUS)&&owner.paralysed==0&&!WarCommander.protects(owner)&&!owner.belongings.lostInventory()
                 &&owner.belongings.backpack.contains(this)&&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()
-                &&!cursed&&enchantment==null&&!concentratedPotion&&owner.buff(MagicImmune.class)==null;
+                &&!cursed&&enchantment==null&&(!concentratedPotion||owner.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.friar.ConcentratedPotion)
+                &&owner.buff(MagicImmune.class)==null;
     }
     public boolean coopEnergyAllowed(Hero owner){
         Reason r=owner==null?null:owner.buff(Reason.class);
@@ -726,6 +733,7 @@ public class SprayGun extends Weapon {
         }
         if(party!=null&&!ch.isAlive())return;
         for(Loaded effect:effects){
+            if(party!=null&&(!ch.isAlive()||party.incapacitated(ch)))break;
             // Without friendly fire the friendly recipient can still contribute
             // to the original supportive spray effects, but not receive a hostile proc.
             if(protectedFriend&&effect!=Loaded.HEALING&&effect!=Loaded.EXPERIENCE

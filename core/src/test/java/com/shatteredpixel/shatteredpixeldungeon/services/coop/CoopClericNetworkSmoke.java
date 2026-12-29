@@ -312,4 +312,185 @@ public final class CoopClericNetworkSmoke {
             }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
         }
     }
+    public static final class FriarPrayer {
+        static boolean blessing(Remote r){
+            for(JsonValue row:r.f().get("selfBuffDetails"))
+                if(row.getInt("icon")==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.HOLYPRAER)
+                    return row.getFloat("turns")>0;
+            return false;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-prayer-tcp-"),"0.3.2fix1",1006);
+                    HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarPrayer.fixture(r,seat,actual);
+                        server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);server.close();}
+            });auth.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;
+                CoopMissileNetworkSmoke.due(a,b,seat);
+                check(h.f().get("availableArmorChoices").size==3&&h.f().get("availableArmorChoices").getInt(0)==1&&h.f().get("availableArmorChoices").getInt(2)==3,"all verified native armor choices");
+                long forged=h.client.submit(Kind.ACTIVATE_ARMOR_ABILITY,-1,0);await(()->h.rejected(forged),a,b);
+                FriarSpray.perform(a,b,seat,Kind.CHOOSE_ARMOR_ABILITY,3,0);
+                check(h.f().getInt("armorAbility")==3&&p.f().getInt("armorAbility")==0&&!h.f().getBoolean("armorTargeting"),"personal native armor choice");
+                FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,Talent.PIOUS_FAITH.ordinal()+1,0);
+                FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,Talent.PIOUS_FAITH.ordinal()+1,1);
+                FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,Talent.SUPREME_BLESSING.ordinal()+1,0);
+                FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,Talent.HATRED_OF_EVIL.ordinal()+1,0);
+                FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,Talent.HATRED_OF_EVIL.ordinal()+1,1);
+                float charge=h.f().getFloat("armorCharge");
+                int expectedHP=Math.min(player(h.f(),seat).getInt("maxHp"),player(h.f(),seat).getInt("hp")+45);
+                FriarSpray.perform(a,b,seat,Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
+                check(player(h.f(),seat).getInt("hp")==expectedHP&&player(p.f(),seat).getInt("hp")==expectedHP
+                        &&player(h.f(),1-seat).getInt("hp")==70&&player(p.f(),1-seat).getInt("hp")==70
+                        &&Math.abs(h.f().getFloat("armorCharge")-(charge-50))<.001f&&p.f().getFloat("armorCharge")==0
+                        &&FriarSpray.reason(h).equals("100/100")&&FriarSpray.reason(p).equals("65/100")
+                        &&blessing(h)&&blessing(p),"actual private costs, benefits and dual-client native prayer projection");
+                CoopMissileNetworkSmoke.due(a,b,seat);
+                long empty=h.client.submit(Kind.ACTIVATE_ARMOR_ABILITY,-1,0);await(()->h.rejected(empty),a,b);
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote restored=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(p,restored),p,restored);
+                    check(blessing(restored)&&blessing(p)&&restored.f().getInt("armorAbility")==3&&restored.f().getFloat("armorCharge")<50
+                            &&FriarSpray.reason(restored).equals("100/100"),"reconnect actual blessing and native armor charge");
+                }
+                System.out.println("PASS dual TCP native Holy Prayer seat="+seat+" actual="+actual);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
+    public static final class FriarDose {
+        static boolean icon(Remote r,int icon){
+            for(JsonValue row:r.f().get("selfBuffDetails"))if(row.getInt("icon")==icon)return true;
+            return false;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-dose-tcp-"),"0.3.2fix1",1006);
+                    HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarDose.fixture(r,seat,actual);
+                        server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);server.close();}
+            });auth.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                check(h.f().get("availableArmorChoices").size==3&&h.f().get("availableArmorChoices").getInt(0)==1,"verified own armor choice");
+                FriarSpray.perform(a,b,seat,Kind.CHOOSE_ARMOR_ABILITY,1,0);
+                check(h.f().getInt("armorAbility")==1&&p.f().getInt("armorAbility")==0&&!h.f().getBoolean("armorTargeting"),"personal dose choice");
+                for(int i=0;i<2;i++)FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,Talent.HEART_DOSE.ordinal()+1,i);
+                for(int i=0;i<3;i++)FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,Talent.SHIELD_DOSE.ordinal()+1,i);
+                for(int i=0;i<3;i++)FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,Talent.CALM_DOSE.ordinal()+1,i);
+                FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,Talent.HEROIC_ENERGY.ordinal()+1,0);
+                CoopMissileNetworkSmoke.due(a,b,seat);
+                int maxHP=player(h.f(),seat).getInt("maxHp"),hp=player(h.f(),seat).getInt("hp"),peerHP=player(h.f(),1-seat).getInt("hp");
+                int shield=player(h.f(),seat).getInt("shield"),peerShield=player(h.f(),1-seat).getInt("shield");
+                float charge=h.f().getFloat("armorCharge"),cost=h.f().getFloat("armorChargeUse");
+                int expectedHP=Math.min(maxHP,hp+Math.round(maxHP*.15f));
+                String expectedReason=Math.min(100,Integer.parseInt(FriarSpray.reason(h).split("/")[0])+50)+"/100",peerReason=FriarSpray.reason(p);
+                FriarSpray.perform(a,b,seat,Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
+                check(FriarSpray.reason(h).equals(expectedReason)&&FriarSpray.reason(p).equals(peerReason)
+                        &&player(h.f(),seat).getInt("hp")==expectedHP&&player(p.f(),seat).getInt("hp")==expectedHP
+                        &&player(h.f(),seat).getInt("shield")==shield+40&&player(p.f(),seat).getInt("shield")==shield+40
+                        &&player(h.f(),1-seat).getInt("hp")==peerHP&&player(h.f(),1-seat).getInt("shield")==peerShield
+                        &&Math.abs(h.f().getFloat("armorCharge")-charge+cost)<.001f&&p.f().getFloat("armorCharge")==0,"original caster-only cost and effect observed on both clients");
+                int immunity=com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.IMMUNITY,panic=com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.TERROR;
+                check(icon(h,immunity)&&!icon(p,immunity)&&!icon(h,panic)&&icon(p,panic),"private actor immunity and peer panic unaffected");
+                long empty=h.client.submit(Kind.ACTIVATE_ARMOR_ABILITY,-1,0);await(()->h.rejected(empty),a,b);
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote restored=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(p,restored),p,restored);
+                    check(icon(restored,immunity)&&FriarSpray.reason(restored).equals(expectedReason)&&restored.f().getInt("armorAbility")==1
+                            &&player(restored.f(),seat).getInt("shield")==shield+40,"reconnect keeps exact native dose state");
+                }
+                System.out.println("PASS dual TCP native Reason Dose seat="+seat+" actual="+actual);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
+    public static final class FriarConcentrated {
+        static JsonValue gun(Remote r){return FriarSpray.item(r,"SprayGun");}
+        static void rejectProjection(Remote owner,int seat,int variant){
+            JsonValue frame=new com.badlogic.gdx.utils.JsonReader().parse(owner.f().toJson(com.badlogic.gdx.utils.JsonWriter.OutputType.json));
+            for(JsonValue row:frame.get("inventory")){
+                boolean gun="SprayGun".equals(row.getString("knownType",""));
+                if(variant==2?gun:!gun)continue;
+                row.remove("sprayConcentrated");
+                if(variant==1)row.addChild("sprayConcentrated",new JsonValue("true"));
+                if(variant==2)row.addChild("sprayConcentrated",new JsonValue(true));
+                break;
+            }
+            try{
+                CoopNativeClient.validateFrame(frame,seat);
+                throw new AssertionError("invalid concentrated projection accepted: "+variant);
+            }catch(IllegalArgumentException expected){
+                check(expected.getMessage().contains("native spray projection"),"exact concentrate schema rejection");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual"),cone=args.length>2&&args[2].equals("cone");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-concentrated-tcp-"),"0.3.2fix1",1006);
+                    HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){
+                        if(cone)com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarConcentrated.coneFixture(r,seat,actual);
+                        else com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarConcentrated.fixture(r,seat,actual);
+                        server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);server.close();}
+            });auth.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                check(h.f().get("availableArmorChoices").size==3&&h.f().get("availableArmorChoices").getInt(1)==2,"actual native armor eligibility");
+                FriarSpray.perform(a,b,seat,Kind.CHOOSE_ARMOR_ABILITY,2,0);
+                check(h.f().getInt("armorAbility")==2&&p.f().getInt("armorAbility")==0,"personal native choice");
+                for(int i=0;i<2;i++){
+                    FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,Talent.CONCENTRATED_ESSENCE.ordinal()+1,i);
+                    FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,Talent.REAGENT_ENHANCEMENT.ordinal()+1,i);
+                    FriarSpray.perform(a,b,seat,Kind.UPGRADE_TALENT,Talent.REUSE_REAGENT.ordinal()+1,i);
+                }
+                int id=gun(h).getInt("handle"),peer=gun(p).getInt("handle");
+                check(id!=peer&&!gun(h).getBoolean("sprayConcentrated")&&gun(h).getInt("sprayCharge")==6
+                        &&h.f().getFloat("armorChargeUse")==35f,"private original normal ammo and charge cost");
+                long forged=h.client.submit(Kind.SPRAY_GUN,peer,player(h.f(),1-seat).getInt("cell"));await(()->h.rejected(forged),a,b);
+                FriarSpray.perform(a,b,seat,Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
+                for(int variant=0;variant<3;variant++)rejectProjection(h,seat,variant);
+                check(gun(h).getBoolean("sprayConcentrated")&&gun(h).getInt("sprayCharge")==12
+                        &&!gun(p).getBoolean("sprayConcentrated")&&gun(p).getInt("sprayCharge")==6
+                        &&Math.abs(h.f().getFloat("armorChargeUse")-24.5f)<.001f&&p.f().getFloat("armorCharge")==0,"actual prep pending marker and private capped ammo");
+                FriarSpray.perform(a,b,seat,Kind.SPRAY_LOAD_POTION,id,FriarSpray.item(h,"PotionOfHealing").getInt("handle"));
+                check(gun(h).getBoolean("sprayConcentrated")&&gun(h).getString("sprayLoaded").equals("HEALING"),"physical potion load preserves pending shot");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote restored=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(p,restored),p,restored);
+                    check(gun(restored).getBoolean("sprayConcentrated")&&gun(restored).getInt("sprayCharge")==12
+                            &&gun(restored).getString("sprayLoaded").equals("HEALING")
+                            &&!gun(p).getBoolean("sprayConcentrated"),"reconnect preserves pending shot identity");
+                    Remote x=seat==0?restored:p,y=seat==0?p:restored;
+                    // A random native Purity cone may additionally satisfy hunger, granting the peer four Reason.
+                    int cell=cone?player(restored.f(),seat).getInt("cell")+3:player(restored.f(),1-seat).getInt("cell");
+                    FriarSpray.perform(x,y,seat,Kind.SPRAY_GUN,gun(restored).getInt("handle"),cell);
+                    check(player(restored.f(),1-seat).getInt("hp")== (cone?100:85)&&player(p.f(),1-seat).getInt("hp")== (cone?100:85)
+                            &&(!cone||player(restored.f(),1-seat).getInt("shield")==5)
+                            &&!gun(restored).getBoolean("sprayConcentrated")&&gun(restored).getInt("sprayCharge")==11
+                            &&gun(p).getInt("sprayCharge")==6&&FriarSpray.reason(restored).equals("80/100")
+                            &&(FriarSpray.reason(p).equals("65/100")||cone&&FriarSpray.reason(p).equals("69/100")),"real next-shot empowered effect and private resource conservation: HP="+player(restored.f(),1-seat).getInt("hp")+"/"+player(p.f(),1-seat).getInt("hp")+" shield="+player(restored.f(),1-seat).getInt("shield")+" flag="+gun(restored).getBoolean("sprayConcentrated")+" charges="+gun(restored).getInt("sprayCharge")+"/"+gun(p).getInt("sprayCharge")+" reasons="+FriarSpray.reason(restored)+"/"+FriarSpray.reason(p));
+                }
+                System.out.println("PASS dual TCP native Concentrated Potion seat="+seat+" actual="+actual+" cone="+cone);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
 }

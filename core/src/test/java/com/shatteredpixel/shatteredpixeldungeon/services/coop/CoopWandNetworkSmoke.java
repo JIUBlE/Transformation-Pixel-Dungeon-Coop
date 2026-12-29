@@ -87,4 +87,68 @@ public final class CoopWandNetworkSmoke {
             check(!authority.isAlive(),"authority stopped");
         }
     }
+    /** Closed-gate native specialization fixture; only the actual wire actions advance the engine. */
+    public static final class StaffTalentNetworkSmoke {
+        static JsonValue buff(Remote r,int icon){
+            for(JsonValue row:r.f().get("selfBuffDetails"))if(row.getInt("icon")==icon)return row;
+            return null;
+        }
+        static void commit(Remote a,Remote b,int slot,Kind kind,int source,int arg)throws Exception{
+            CoopFreerunnerNetworkSmoke.due(a,b,slot);
+            Remote h=slot==0?a:b,p=slot==0?b:a;
+            int id=player(h.f(),slot).getInt("id");
+            long rev=h.f().getLong("revision"),seq=h.client.submit(kind,source,arg);
+            await(()->h.event(id,kind.name(),rev)!=null&&p.event(id,kind.name(),rev)!=null,a,b);
+            JsonValue own=h.event(id,kind.name(),rev),other=p.event(id,kind.name(),rev);
+            check(own.getLong("actionId")==other.getLong("actionId")&&own.getLong("inputSequence")==seq
+                    &&other.getLong("inputSequence")==-1,"native authoritative action and private sequence");
+            if(kind==Kind.ZAP_WAND)check(own.getInt("targetCell")==arg&&other.getInt("targetCell")==arg
+                    &&own.getInt("targetId")==-1&&other.getInt("targetId")==-1,"one native cast, no private staff handle");
+            await(()->stable(a,b),a,b);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            String token0=CoopNativeServer.newToken(),token1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,token0,token1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-battlemage-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.StaffTalentSmoke.fixture(run,slot,true);
+                        server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"staff-talent-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,token0);Remote b=new Remote(server.port(),1,token1)){
+                CoopFreerunnerNetworkSmoke.due(a,b,slot);
+                Remote h=slot==0?a:b,p=slot==0?b:a;
+                int focus=com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.FOCUSED_CASTING,
+                        arcane=com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.ARCANE_CONFLUENCE;
+                int handle=staff(h.f()).getInt("handle"),other=staff(p.f()).getInt("handle"),cell=enemy(h.f()).getInt("cell");
+                int hp=enemy(h.f()).getInt("hp"),peerCharge=staff(p.f()).getInt("wandCharges");
+                long denied=h.client.submit(Kind.ZAP_WAND,other,cell);await(()->h.rejected(denied),a,b);
+                commit(a,b,slot,Kind.ZAP_WAND,handle,cell);
+                check("+1".equals(buff(h,focus).getString("metric"))&&buff(p,focus)==null
+                        &&staff(p.f()).getInt("wandCharges")==peerCharge&&enemy(h.f()).getInt("hp")<hp,"native personal focus, real HP and no foreign debit");
+                commit(a,b,slot,Kind.ZAP_WAND,staff(h.f()).getInt("handle"),cell);
+                check("+2".equals(buff(h,focus).getString("metric"))&&buff(p,focus)==null,"native half-price repeat cast increments owner focus");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),slot,slot==0?token0:token1)){
+                    Remote x=slot==0?back:p,y=slot==0?p:back;
+                    await(()->stable(x,y),x,y);
+                    check("+2".equals(buff(back,focus).getString("metric"))&&buff(p,focus)==null,"native focus state retained on reconnect");
+                    commit(x,y,slot,Kind.ATTACK,enemy(back.f()).getInt("id"),0);
+                    check(buff(back,focus)==null&&buff(back,arcane)!=null&&buff(p,arcane)==null,"real staff melee changes only owner's state to gathering");
+                    commit(x,y,slot,Kind.ZAP_WAND,staff(back.f()).getInt("handle"),cell);
+                    check(buff(back,arcane)==null&&"+1".equals(buff(back,focus).getString("metric"))&&buff(p,focus)==null,"authentic cast cancels gathering and starts focus again");
+                }
+            }finally {
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+            System.out.println("PASS closed-gate actual TCP staff focus/confluence, ownership and reconnect seat "+slot);
+        }
+    }
+
 }

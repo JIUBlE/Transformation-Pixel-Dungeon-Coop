@@ -812,6 +812,76 @@ public final class CoopNativeNetworkSmoke {
             }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority failure",failure.get());check(!authority.isAlive(),"authority stopped");}
         }
     }
+    public static final class StoneChoiceNetworkSmoke {
+        private static JsonValue item(Remote r,String type){return FreemanStarterNetworkSmoke.item(r,type);}
+        private static void due(Remote a,Remote b,int seat)throws Exception{FreemanStarterNetworkSmoke.due(a,b,seat);}
+        private static void commit(Remote a,Remote b,int seat,Kind kind,int source,int arg)throws Exception{
+            FreemanStarterNetworkSmoke.commit(a,b,seat,kind,source,arg);
+        }
+        private static void rejected(Remote owner,long seq,Remote a,Remote b)throws Exception{
+            check(seq>=0,"actual TCP invalid request sent");
+            await(()->owner.rejected(seq)||owner.ack(seq,false),a,b);
+        }
+        private static String[] choices(Remote owner){
+            ArrayList<String> list=new ArrayList<>();for(JsonValue v:owner.f().get("stoneChoices"))list.add(v.asString());
+            return list.toArray(new String[0]);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]);boolean random=Boolean.parseBoolean(args[2]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-stone-choice-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.StoneChoiceSmoke.fixture(r,seat,rank,random);
+                        server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"stone-choice-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote owner=seat==0?a:b,peer=seat==0?b:a;due(a,b,seat);
+                String stone="StoneOfEnchantment",gear=seat==0?"Shortsword":"LeatherArmor";
+                String old=item(owner,gear).getString("stoneEnchantDetails"),peerOld=item(peer,gear).getString("stoneEnchantDetails");
+                int source=item(owner,stone).getInt("handle"),target=item(owner,gear).getInt("handle");
+                commit(a,b,seat,Kind.STONE_ENCHANT,source,target);
+                check(item(owner,stone).getInt("quantity")==2&&item(peer,stone).getInt("quantity")==3,"exact one physical stone paid");
+                if(rank==0){
+                    check(owner.f().getInt("pendingScrollToken")==0&&!old.equals(item(owner,gear).getString("stoneEnchantDetails"))
+                            &&peerOld.equals(item(peer,gear).getString("stoneEnchantDetails")),"native seeded randomized instant branch");
+                }else{
+                    int token=owner.f().getInt("pendingScrollToken");
+                    String[] options=choices(owner);
+                    check(token>0&&owner.f().getString("pendingScrollType").equals(stone)&&owner.f().getInt("stoneChoiceRank")==rank&&options.length==3
+                            &&owner.f().getInt("stoneChoiceTarget")==item(owner,gear).getInt("handle")&&old.equals(item(owner,gear).getString("stoneEnchantDetails"))
+                            &&peer.f().getInt("pendingScrollToken")==0&&choices(peer).length==0&&peer.f().getInt("stoneChoiceTarget")==-1,"private real candidate stage and target");
+                    due(a,b,seat);
+                    int choice=rank==1?2:3,forbidden=rank==1?3:2;
+                    if(rank<3)rejected(owner,owner.client.submit(Kind.RESOLVE_PENDING_SCROLL,forbidden,token),a,b);
+                    rejected(owner,owner.client.submit(Kind.RESOLVE_PENDING_SCROLL,choice,token+1),a,b);
+                    rejected(owner,owner.client.submit(Kind.CANCEL_PENDING_SCROLL,-1,token),a,b);
+                    rejected(peer,peer.client.submit(Kind.RESOLVE_PENDING_SCROLL,choice,token),a,b);
+                    check(java.util.Arrays.equals(options,choices(owner))&&item(owner,stone).getInt("quantity")==2,"forged choice does not reroll or repay");
+                    owner.close();await(()->peer.f().getBoolean("paused"),peer);
+                    try(Remote resumed=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        Remote first=seat==0?resumed:peer,second=seat==0?peer:resumed;
+                        await(()->stable(resumed,peer),resumed,peer);
+                        check(resumed.f().getInt("pendingScrollToken")==token&&java.util.Arrays.equals(options,choices(resumed))
+                                &&item(resumed,stone).getInt("quantity")==2,"reconnect exact paid candidate stage");
+                        due(first,second,seat);
+                        float before=player(resumed.f(),seat).getFloat("nextTime");
+                        commit(first,second,seat,Kind.RESOLVE_PENDING_SCROLL,choice,token);
+                        check(resumed.f().getInt("pendingScrollToken")==0&&choices(resumed).length==0
+                                &&item(resumed,stone).getInt("quantity")==2&&item(peer,stone).getInt("quantity")==3
+                                &&player(resumed.f(),seat).getFloat("nextTime")==before
+                                &&com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.effectName(seat==0,options[choice-1]).equals(item(resumed,gear).getString("stoneEnchantDetails"))
+                                &&peerOld.equals(item(peer,gear).getString("stoneEnchantDetails")),"exact actual selected effect once, no extra time or peer change");
+                    }
+                }
+                System.out.println("PASS real dual TCP native stone choices rank="+rank+" random="+random+" seat="+seat);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority failure",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
     public static final class RatmogrifyNetworkSmoke {
         private static JsonValue entityAt(JsonValue f,int cell,String type){
             for(JsonValue e:f.get("entities"))if(e.getInt("cell")==cell&&type.equals(e.getString("type")))return e;

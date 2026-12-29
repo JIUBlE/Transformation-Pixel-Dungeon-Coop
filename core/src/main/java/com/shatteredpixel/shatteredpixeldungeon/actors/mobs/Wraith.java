@@ -60,6 +60,13 @@ public class Wraith extends Mob implements CoopParty.OwnedSummon {
 		return null;
 	}
 
+    public void bindCoopSummonOwner(Hero owner){
+        CoopParty p=CoopParty.active();
+        if(p==null||!p.contains(owner)||alignment!=Alignment.ALLY||soulMinionOwner!=0&&soulMinionOwner!=owner.id())
+            throw new IllegalStateException("Invalid native wraith owner");
+        soulMinionOwner=owner.id();
+    }
+
 	/** One native decaying corrupted wraith, no GUI callback or duplicated loot. */
 	public static Wraith spawnSoulMinionForCoop(int pos,Hero owner){
 		CoopParty party=CoopParty.active();

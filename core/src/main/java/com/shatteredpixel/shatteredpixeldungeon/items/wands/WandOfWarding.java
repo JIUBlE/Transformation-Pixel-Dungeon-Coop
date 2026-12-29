@@ -280,7 +280,7 @@ public class WandOfWarding extends Wand {
 			for (Char ch : Actor.chars()){
 				if (ch instanceof Ward && ((Ward)ch).ownedBy(attacker)){
 					((Ward) ch).wandHeal(staff.buffedLvl(), powerMulti);
-					ch.sprite.emitter().burst(MagicMissile.WardParticle.UP, ((Ward) ch).tier);
+					if (ch.sprite != null) ch.sprite.emitter().burst(MagicMissile.WardParticle.UP, ((Ward) ch).tier);
 				}
 			}
 		}

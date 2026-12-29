@@ -482,12 +482,14 @@ public abstract class Mob extends Char {
 			Buff.affect(enemy, Slow.class,1);
 			Buff.affect(enemy, Weakness.class,1);
 		}
-		if(canGrantSaleGold() && buff(SalesContract.SaleSelf.class)!=null && hero!=null && hero.hasTalent(Talent.PRIM_ACCU)){
-			int quantity = hero.pointsInTalent(Talent.PRIM_ACCU)*10;
+		Hero contractOwner=CoopParty.active()==null?hero:SalesContract.contractOwner(this);
+        if(canGrantSaleGold() && buff(SalesContract.SaleSelf.class)!=null && contractOwner!=null
+                && (CoopParty.active()==null||!CoopParty.active().incapacitated(contractOwner))&&contractOwner.hasTalent(Talent.PRIM_ACCU)){
+            int quantity = contractOwner.pointsInTalent(Talent.PRIM_ACCU)*10;
 			Dungeon.gold+= quantity;
 			Statistics.goldCollected += quantity;
 			Badges.validateGoldCollected();
-			hero.sprite.showStatusWithIcon( CharSprite.NEUTRAL, Integer.toString(quantity), FloatingText.GOLD );
+			if(contractOwner.sprite!=null)contractOwner.sprite.showStatusWithIcon( CharSprite.NEUTRAL, Integer.toString(quantity), FloatingText.GOLD );
 		}
         if(buff(KingBlade.Disarm.class)!=null && alignment!= Alignment.ALLY && enemy.alignment==Alignment.ALLY){
             if(properties.contains(BOSS)){
@@ -1447,6 +1449,7 @@ public abstract class Mob extends Char {
 		boolean soulMarked = buff(SoulMark.class) != null;
 		java.util.List<Hero> soulOwners = SoulMark.activeOwners(this);
 		boolean saleself = buff(SalesContract.SaleSelf.class) != null;
+        Hero contractOwner=CoopParty.active()==null?null:SalesContract.contractOwner(this);
 		boolean erodingSoul = ErodingSoul.shouldRaise(this);
 
 
@@ -1478,7 +1481,8 @@ public abstract class Mob extends Char {
 				}
 			}
 		}
-		if (hero!=null && hero.hasTalent(Talent.SOUL_CONTRACT) && !(this instanceof SalesContract.WorkerWraith)
+		if(CoopParty.active()!=null&&saleself)SalesContract.workerAfterCoopDeath(this,contractOwner);
+        if (CoopParty.active()==null&&hero!=null && hero.hasTalent(Talent.SOUL_CONTRACT) && !(this instanceof SalesContract.WorkerWraith)
 		&& saleself){
 
 			Wraith w = SalesContract.WorkerWraith.spawnAt(pos, SalesContract.WorkerWraith.class);
@@ -1582,13 +1586,18 @@ public abstract class Mob extends Char {
 			return lootChance * dropBonus;
 		}
 
-		Talent.BountyHunterTracker bhTracker = hero.buff(Talent.BountyHunterTracker.class);
+		Hero bountyOwner=hero;
+		if(CoopParty.active()!=null){
+			Char responsible=currentDeathResponsible();
+			bountyOwner=responsible instanceof Hero&&CoopParty.active().contains(responsible)?(Hero)responsible:null;
+		}
+		Talent.BountyHunterTracker bhTracker = bountyOwner==null?null:bountyOwner.buff(Talent.BountyHunterTracker.class);
 		if (bhTracker != null){
-			Preparation prep = hero.buff(Preparation.class);
+			Preparation prep = bountyOwner.buff(Preparation.class);
 			if (prep != null){
 				// 2/4/8/16% per prep level, multiplied by talent points
 				float bhBonus = 0.02f * (float)Math.pow(2, prep.attackLevel()-1);
-				bhBonus *= hero.pointsInTalent(Talent.BOUNTY_HUNTER);
+				bhBonus *= bountyOwner.pointsInTalent(Talent.BOUNTY_HUNTER);
 				dropBonus += bhBonus;
 			}
 		}

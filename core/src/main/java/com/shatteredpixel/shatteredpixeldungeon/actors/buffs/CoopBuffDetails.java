@@ -23,14 +23,14 @@ public final class CoopBuffDetails {
             Haste.class,Stamina.class,Slow.class,Cripple.class,Roots.class,Paralysis.class,
             Invisibility.class,Blindness.class,Weakness.class,Vulnerable.class,Hex.class,
             Vertigo.class,Chill.class,Frost.class,Recharging.class,Bless.class,Drowsy.class,
-            MagicImmune.class,Terror.class,Amok.class,MindVision.class,Light.class,
+            MagicImmune.class,FocusedCasting.class,ArcaneConfluence.class,Terror.class,Amok.class,Panic.class,com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing.Cleanse.class,MindVision.class,Light.class,
             MagicalSight.class,Levitation.class,Degrade.class,EnhancedRings.class,
             AnkhInvulnerability.class,BlobImmunity.class,Foresight.class,Charm.class,
-            Adrenaline.class,Talent.RewindTimeUsed.class,Talent.HeavyWound.class,HolyWeapon.HolyWepBuff.class,HolyWard.HolyArmBuff.class,CapeOfThorns.ThornsEffect.class));
+            Adrenaline.class,com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun.HasteSprayCooldown.class,com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.friar.HolyPrayer.HolyPrayerBlessing.class,Talent.RewindTimeUsed.class,Talent.HeavyWound.class,HolyWeapon.HolyWepBuff.class,HolyWard.HolyArmBuff.class,CapeOfThorns.ThornsEffect.class));
     private static final Set<Class<? extends Buff>> AUDITED=new HashSet<>(Arrays.asList(
             Hunger.class,Burning.class,Poison.class,Ooze.class,Corrosion.class,Bleeding.class,
             Barrier.class,Healing.class,Barkskin.class,AdrenalineSurge.class,
-            ArtifactRecharge.class,Berserk.class,Momentum.class,GreaterHaste.class,PrismaticGuard.class,Talent.AlchemyShield.class,com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.RitualTracker.class,
+            ArtifactRecharge.class,Preparation.class,Berserk.class,Momentum.class,GreaterHaste.class,PrismaticGuard.class,Talent.AlchemyShield.class,com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.RitualTracker.class,
             com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight.Foresight.class,com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye.MomentaryForesight.class,CloakOfShadows.cloakStealth.class,TimekeepersHourglass.timeFreeze.class,TimekeepersHourglass.timeStasis.class));
     public static final class Row {
         public final int icon;
@@ -70,6 +70,14 @@ public final class CoopBuffDetails {
     private static float[] tint(Buff b){
         Class<?> c=b.getClass();
         if(c==Reason.class){int n=((Reason)b).reason;return n<21?new float[]{1,0,0}:n<41?new float[]{1,.67f,0}:n<61?new float[]{1,1,0}:new float[]{0,1,0};}
+        if(c==Preparation.class){
+            switch(((Preparation)b).attackLevel()){
+                case 1:return new float[]{0,1,0};
+                case 2:return new float[]{1,1,0};
+                case 3:return new float[]{1,.6f,0};
+                default:return new float[]{1,0,0};
+            }
+        }
         if(c==Haste.class)return new float[]{1,.8f,0};
         if(c==Stamina.class)return new float[]{.5f,1,.5f};
         if(c==Slow.class)return new float[]{1,.33f,.2f};
@@ -113,7 +121,7 @@ public final class CoopBuffDetails {
                 float max=3f*owner.pointsInTalent(Talent.ENHANCED_RINGS);
                 fade=max>0?unit((max-b.visualcooldown())/max):0;
             }else fade=unit(b.iconFadePercent());
-            if(!timed)metric=b.iconTextDisplay();
+            if(!timed||c==FocusedCasting.class)metric=b.iconTextDisplay();
             if(usable(desc))mode=NATIVE;
         }
         if(!usable(name))name="状态";

@@ -5,6 +5,10 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
@@ -211,7 +215,7 @@ public class MetamorphosisPrism extends Spell {
 		LinkedHashMap<Talent, Integer> currentTier = hero.talents.get(tier - 1);
 		hero.talents.set(tier - 1, replaceInTier(currentTier, replacing, replacement));
 		recordMetamorphosis(hero.metamorphedTalents, replacing, replacement);
-		WndHero.lastIdx = 1;
+		if(CoopParty.active()==null)WndHero.lastIdx = 1;
 		return true;
 	}
 
@@ -230,6 +234,70 @@ public class MetamorphosisPrism extends Spell {
 		} else {
 			replacements.put(original, replacement);
 		}
+	}
+
+	/** The complete six-talent native pool must be owner-safe. Every remaining
+	 * candidate is included in the native three-option selection; no roll is
+	 * hidden, skipped or repeated by resolving the already known choice. */
+	public static List<Talent> coopPool(HeroSubClass cls){
+		if(!CoopParty.portedSubclass(cls))return java.util.Collections.emptyList();
+		List<Talent> pool=Talent.subclassTalentPool(cls);
+		if(pool.size()!=6)return java.util.Collections.emptyList();
+		for(Talent t:pool)if(!CoopParty.portedTalent(t)||Talent.forbiddenInCatalogOrMetamorphosis(t)||t.maxPoints()!=3)
+			return java.util.Collections.emptyList();
+		return pool;
+	}
+
+	private static Talent coopTalent(int id){
+		Talent[] all=Talent.values();return id>0&&id<=all.length?all[id-1]:null;
+	}
+	public static int coopChoiceCode(int old,int replacement,int expectedRank){
+		if(old<=0||old>=1024||replacement<0||replacement>=1024||expectedRank<0||expectedRank>3)return -1;
+		return old<<12|replacement<<2|expectedRank;
+	}
+	public boolean coopCanReplace(Hero owner,int code){
+		CoopParty party=CoopParty.active();
+		if(party==null||owner==null||!party.contains(owner)||party.incapacitated(owner)
+				||Dungeon.branch!=0||owner.paralysed>0||owner.buff(MagicImmune.class)!=null
+				||owner.belongings.lostInventory()||party.ownerOf(this)!=owner||!owner.belongings.backpack.contains(this)
+				||quantity()<=0||whaleOwner()!=0||isExtractionRaidLoot()
+				||com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(this)||owner.talents.size()<3||code<=0)return false;
+		int oldId=code>>>12,newId=code>>>2&1023,rank=code&3;
+		Talent old=coopTalent(oldId),replacement=coopTalent(newId);
+		List<Talent> pool=coopPool(owner.subClass);
+		if(old==null||!pool.contains(old)||newId!=0&&(replacement==null||replacement==old||!pool.contains(replacement)))return false;
+		Integer actual=owner.talents.get(2).get(old);
+		if(actual==null||actual!=rank)return false;
+		int owned=0;
+		for(Talent t:pool)for(int tier=0;tier<owner.talents.size();tier++)if(owner.talents.get(tier).containsKey(t)){
+			if(tier!=2||t==replacement)return false;
+			owned++;
+		}
+		return owned==3;
+	}
+	/** The native subclass replacement preserves point investment and mapping;
+	 * native cancel at the replacement stage consumes one Prism and one tick. */
+	public boolean replaceForCoop(Hero owner,int code){
+		if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopCanReplace(owner,code))return false;
+		Talent old=coopTalent(code>>>12),replacement=coopTalent(code>>>2&1023);
+		for(Talent candidate:eligibleSubclassTalents(old,ownedTalents(owner)))TalentCatalog.countAppearance(candidate);
+		if(replacement!=null){
+			if(!replaceSubclassTalent(owner,old,replacement))throw new IllegalStateException("verified subclass replacement");
+		}
+		Item unit=detach(owner.belongings.backpack);
+		if(unit==null||unit.quantity()!=1)throw new IllegalStateException("verified metamorphosis prism");
+		owner.spendAndNext(1f);
+		Catalog.countUse(MetamorphosisPrism.class);
+		if(replacement!=null){
+			Invisibility.dispelForActor(owner);
+			TalentCatalog.countUse(replacement);
+			Statistics.metamorphosis++;
+			Badges.validateFreemanUnlock();
+			Badges.validateTalent(replacement);
+			Talent.onTalentUpgraded(owner,replacement);
+			Talent.onScrollUsed(owner,owner.pos,talentFactor,MetamorphosisPrism.class);
+		}
+		updateQuickslot();return true;
 	}
 
 	private static boolean replaceTalent(Hero hero, Talent replacing, Talent replacement) {

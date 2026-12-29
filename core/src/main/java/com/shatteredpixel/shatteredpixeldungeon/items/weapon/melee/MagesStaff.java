@@ -187,7 +187,9 @@ public class MagesStaff extends MeleeWeapon {
 
 		Talent.EmpoweredStrikeTracker empoweredStrike = attacker.buff(Talent.EmpoweredStrikeTracker.class);
 		if (empoweredStrike != null){
-			damage = Math.round( damage * (1f + Dungeon.hero.pointsInTalent(Talent.EMPOWERED_STRIKE)/6f));
+			Hero owner = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() == null
+                    ? Dungeon.hero : attacker instanceof Hero ? (Hero) attacker : null;
+            if (owner != null) damage = Math.round(damage * (1f + owner.pointsInTalent(Talent.EMPOWERED_STRIKE)/6f));
 		}
 
 		if (wand != null &&

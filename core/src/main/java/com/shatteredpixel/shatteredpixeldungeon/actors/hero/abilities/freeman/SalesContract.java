@@ -7,6 +7,10 @@ import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.Statistics;
+import com.shatteredpixel.shatteredpixeldungeon.Badges;
+import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -49,6 +53,60 @@ public class SalesContract extends ArmorAbility {
     @Override
     public String targetingPrompt() {
         return Messages.get(this, "prompt");
+    }
+    /** Treat a contract as an ordinary native conversion; the caller must be
+     * the actual scheduled hero with a legal, visible hostile Mob. */
+    public static boolean canAimForCoop(Hero owner,int cell){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||Dungeon.depth<=0||cell<0||cell>=Dungeon.level.length()
+                ||owner.fieldOfView==null||!owner.fieldOfView[cell]||Dungeon.level.distance(owner.pos,cell)>1)return false;
+        Char c=Actor.findChar(cell);
+        return c instanceof Mob&&c.isAlive()&&c.alignment==Char.Alignment.ENEMY&&!(c instanceof DemonSpawner)
+                &&!c.properties().contains(Char.Property.BOSS)&&!c.properties().contains(Char.Property.MINIBOSS)
+                &&c.buffs(ChampionEnemy.class).isEmpty()&&!c.isImmune(SaleSelf.class)
+                &&c.buff(AllyBuff.class)==null;
+    }
+    public boolean useForCoop(ClassArmor armor,Hero owner,int cell){
+        CoopParty p=CoopParty.active();
+        if(p==null||!Actor.isCurrentActor(owner)||owner.sprite!=null||owner.armorAbility!=this
+                ||owner.belongings.armor!=armor||!p.canActivateArmorAbility(owner)||!canAimForCoop(owner,cell))return false;
+        Mob mob=(Mob)Actor.findChar(cell);
+        if(!AllyBuff.affectAndLoot(mob,owner,SaleSelf.class))return false;
+        SaleSelf sale=mob.buff(SaleSelf.class);sale.bind(owner);
+        int rank=owner.pointsInTalent(Talent.ELITE_RECRUIT),price=250-50*rank;
+        if(rank>0&&Dungeon.gold>=price){
+            ChampionEnemy.rollGiveChampion(mob);
+            Dungeon.gold-=price;
+        }
+        float charge=chargeUse(owner);
+        armor.charge-=charge;
+        Talent.onArmorAbility(owner,charge);
+        armor.updateQuickslot();
+        owner.spendAndNext(Actor.TICK);
+        p.refreshVision();
+        return true;
+    }
+    public static Hero contractOwner(Char target){
+        if(target==null||target.alignment!=Char.Alignment.ALLY)return null;
+        SaleSelf sale=target.buff(SaleSelf.class);
+        return sale==null?null:sale.owner();
+    }
+    public static void workerAfterCoopDeath(Mob dead,Hero owner){
+        CoopParty p=CoopParty.active();
+        if(p==null||owner==null||!p.contains(owner)||p.incapacitated(owner)||Dungeon.depth<=0
+                ||dead instanceof WorkerWraith||owner.pointsInTalent(Talent.SOUL_CONTRACT)<=0)return;
+        int rank=owner.pointsInTalent(Talent.SOUL_CONTRACT);
+        Wraith w=Wraith.spawnAt(dead.pos,WorkerWraith.class,Char.Alignment.ALLY);
+        if(w==null)return;
+        w.bindCoopSummonOwner(owner);
+        Dungeon.gold+=100;
+        Statistics.goldCollected+=100;
+        Badges.validateGoldCollected();
+        if(rank>1)Buff.affect(w,SaleSelf.class).bind(owner);
+        else Buff.affect(w,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corruption.class);
+        if(rank>2)ChampionEnemy.rollGiveChampion(w);
+        if(rank>3){w.HT=dead.HT;w.HP=w.HT;}
+        p.refreshVision();
     }
     @Override
     protected void activate(ClassArmor armor, Hero hero, Integer target) {
@@ -103,6 +161,21 @@ public class SalesContract extends ArmorAbility {
 
 
     public static class SaleSelf extends ScrollOfSirensSong.Enthralled {
+        private int ownerId;
+        private void bind(Hero owner){
+            CoopParty p=CoopParty.active();
+            if(p==null||!p.contains(owner)||target==null||target.alignment!=Char.Alignment.ALLY||ownerId!=0&&ownerId!=owner.id())
+                throw new IllegalStateException("Invalid contract owner");
+            ownerId=owner.id();
+        }
+        public Hero owner(){
+            CoopParty p=CoopParty.active();
+            if(p==null||ownerId<=0)return null;
+            for(Hero h:p.heroes())if(h.id()==ownerId)return h;
+            return null;
+        }
+        @Override public void storeInBundle(Bundle b){super.storeInBundle(b);if(ownerId!=0)b.put("coop_contract_owner",ownerId);}
+        @Override public void restoreFromBundle(Bundle b){super.restoreFromBundle(b);ownerId=b.getInt("coop_contract_owner");}
 
         {
             type = buffType.NEGATIVE;
@@ -111,6 +184,7 @@ public class SalesContract extends ArmorAbility {
 
         @Override
         public void fx(boolean on) {
+            if(target.sprite==null)return;
             if (on) target.sprite.add(CharSprite.State.COIN);
             else    target.sprite.remove(CharSprite.State.COIN);
         }

@@ -127,10 +127,12 @@ public class WandOfCursedFlame extends DamageWand {
         float remaining = burning.remaining();
         burning.detach();
         int level = Math.max(0, buffedLvl());
-        int extra = Math.round((1f + remaining) * Hero.heroDamageUniformIntRange(1 + level/3, 5 + level/3)
+        CoopParty party=CoopParty.active();
+        Hero owner=party==null?Dungeon.hero:attacker instanceof Hero?(Hero)attacker:null;
+        int extra = Math.round((1f + remaining) * Hero.heroDamageUniformIntRange(owner,1 + level/3, 5 + level/3)
                 * procChanceMultiplier(attacker));
         CursedFlameDamage.apply(defender, extra, this);
-        if (defender.isAlive()) CursedBurning.apply(defender, CursedBurning.DURATION);
+        if (defender.isAlive()) CursedBurning.applyFrom(defender,CursedBurning.DURATION,party==null?null:attacker);
         battlemageCooldowns.put(targetKey, now + BATTLEMAGE_COOLDOWN);
     }
 

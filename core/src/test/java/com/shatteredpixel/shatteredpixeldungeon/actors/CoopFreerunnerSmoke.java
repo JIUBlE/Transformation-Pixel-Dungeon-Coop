@@ -4,6 +4,8 @@ import com.badlogic.gdx.utils.JsonReader;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
+import com.shatteredpixel.shatteredpixeldungeon.items.spells.MetamorphosisPrism;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.*;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.watabou.utils.Bundle;
@@ -113,5 +115,83 @@ public final class CoopFreerunnerSmoke {
             }
         }
         System.out.println("PASS native Freerunner "+args[0]+" seat "+seat);
+    }
+
+    /** Legitimate rank layout, three physical recipes and native persisted replacement mapping. */
+    public static final class PrismSmoke {
+        public static final Talent[] OLD={Talent.EVASIVE_ARMOR,Talent.PROJECTILE_MOMENTUM,Talent.SPEEDY_STEALTH};
+        public static final Talent[] NEW={Talent.FREERUNNER_AFTERIMAGE,Talent.MOMENTUM_RESERVE,Talent.WARMUP_PREPARATION};
+        public static final int[] RANK={2,3,3};
+
+        public static MetamorphosisPrism fixture(CoopGeneratedRun r,int seat){
+            unlock(r,seat);
+            Hero h=r.party.heroes()[seat];
+            while(h.lvl<21)h.earnExp(h.maxExp(),null);
+            check(MetamorphosisPrism.coopPool(h.subClass).size()==6,"audited native six-choice pool");
+            for(int i=0;i<3;i++)for(int j=0;j<RANK[i];j++)
+                CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,OLD[i].ordinal()+1,j,true);
+            int c=CoopTransitionSmoke.adjacent(r.floor,h.pos),terrain=r.floor.map[c];
+            MetamorphosisPrism p=CoopRogueSmoke.AssassinSmoke.craft(r,h,c,3);
+            Level.set(c,terrain);
+            r.party.refreshVision();
+            check(h.talents.get(2).size()>=3,"native talent layout");
+            return p;
+        }
+        static void mapping(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            for(int i=0;i<3;i++)
+                check(h.pointsInTalent(OLD[i])==0&&!h.talents.get(2).containsKey(OLD[i])
+                        &&h.pointsInTalent(NEW[i])==RANK[i]&&h.metamorphedTalents.get(OLD[i])==NEW[i]
+                        &&peer.pointsInTalent(NEW[i])==0,"preserved exact owner rank, no stale or peer talent");
+            check(h.belongings.getItem(MetamorphosisPrism.class)==null,"three and only three physical prism uses");
+        }
+        private static Momentum run(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat];
+            startMomentum(r,seat);
+            CoopEquipmentSmoke.act(r,h,Kind.ACTIVATE_FREERUN,-1,0,true);
+            Momentum m=h.buff(Momentum.class);
+            check(m!=null&&m.freerunning()&&m.evasionBonus(h.lvl,2)==h.lvl/2,"replaced base evasion bonus absent");
+            return m;
+        }
+        private static void effects(CoopGeneratedRun r,int seat,Momentum m){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            for(int n=0;n<1200&&m.freerunning();n++)CoopWandAreaSmoke.next(r);
+            GreaterHaste haste=h.buff(GreaterHaste.class);
+            check(haste!=null&&m.recovering()&&m.wandChargeMultiplier()==2.5f
+                    &&peer.buff(GreaterHaste.class)==null,"actual Afterimage and Momentum Reserve after native expiry");
+            for(int n=0;n<1200&&m.recoveryTurns()>0;n++)CoopWandAreaSmoke.next(r);
+            check(m.recoveryTurns()==0&&m.stacks()==4&&h.buff(Stamina.class)!=null
+                    &&peer.buff(Stamina.class)==null&&m.wandChargeMultiplier()==1f,"actual native rank3 warmup belongs to owner");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[1]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-freerun-prism-"),"0.3.2fix1",1006);
+            if("read".equals(args[0])){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    Bundle root=store.read(),proof=root.getBundle("freerunPrismProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        mapping(r,seat);
+                        Momentum m=r.party.heroes()[seat].buff(Momentum.class);
+                        check(m!=null&&m.id()==proof.getInt("id")&&m.runningTurns()==proof.getInt("run")
+                                &&m.recoveryTurns()==proof.getInt("recovery"),"fresh JVM exact native active momentum actor");
+                        effects(r,seat,m);frame(r,seat);
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopTenguSmoke.MasterySmoke.tenguSeed(),
+                    seat==0?HeroClass.ROGUE:HeroClass.WARRIOR,seat==1?HeroClass.ROGUE:HeroClass.WARRIOR)){
+                Hero h=r.party.heroes()[seat];
+                MetamorphosisPrism p=fixture(r,seat);
+                for(int i=0;i<3;i++)CoopRogueSmoke.AssassinSmoke.replace(r,h,p,OLD[i],NEW[i],RANK[i]);
+                mapping(r,seat);
+                Momentum m=run(r,seat);
+                Bundle root=r.checkpoint(),proof=new Bundle();
+                proof.put("id",m.id());proof.put("run",m.runningTurns());proof.put("recovery",m.recoveryTurns());
+                root.put("freerunPrismProof",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(root);}
+            }
+            System.out.println("PASS native Freerunner legitimate three replacements "+args[0]+" seat "+seat);
+        }
     }
 }

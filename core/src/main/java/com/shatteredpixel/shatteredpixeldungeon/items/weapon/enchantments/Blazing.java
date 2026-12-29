@@ -50,7 +50,7 @@ public class Blazing extends Weapon.Enchantment {
 			float powerMulti = Math.max(1f, procChance);
 
 			if (defender.buff(Burning.class) == null){
-				Buff.affect(defender, Burning.class).reignite(defender, 8f);
+				Buff.affect(defender, Burning.class).reigniteFrom(defender, 8f, attacker);
 				powerMulti -= 1;
 			}
 
@@ -58,11 +58,14 @@ public class Blazing extends Weapon.Enchantment {
 				int burnDamage = Random.NormalIntRange( 1, 3 + Dungeon.scalingDepth()/4 );
 				burnDamage = Math.round(burnDamage * 0.67f * powerMulti);
 				if (burnDamage > 0) {
-					defender.damage(burnDamage, this, DamageTag.PHYSICAL);
+					if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null
+                            &&com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().contains(attacker))
+                        defender.damageFromHeroCast((com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero)attacker,burnDamage,this,DamageTag.PHYSICAL);
+                    else defender.damage(burnDamage, this, DamageTag.PHYSICAL);
 				}
 			}
 			
-			defender.sprite.emitter().burst( FlameParticle.FACTORY, level + 1 );
+			if(defender.sprite!=null)defender.sprite.emitter().burst( FlameParticle.FACTORY, level + 1 );
 			
 		}
 

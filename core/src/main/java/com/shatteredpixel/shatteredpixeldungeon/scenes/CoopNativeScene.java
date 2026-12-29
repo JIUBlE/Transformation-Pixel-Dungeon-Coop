@@ -320,9 +320,10 @@ public final class CoopNativeScene extends PixelScene {
             contents=img;if(img!=null)add(img);layout();
         }
         void item(JsonValue item){
-            String next=item==null?"":item.getInt("image")+":"+item.getInt("quantity")+":"+item.getInt("capeCharge",-1)+":"+item.getInt("hourglassCharge",-1)+":"+item.getInt("hourglassMaxCharge",-1)+":"+item.getInt("hornCharge",-1)+":"+item.getInt("hornMaxCharge",-1)+":"+item.getInt("chainsCharge",-1)+":"+item.getInt("chainsSoftCap",-1)+":"+item.getInt("talismanCharge",-1)+":"+item.getInt("armbandCharge",-1)+":"+item.getInt("armbandMaxCharge",-1)+":"+item.getInt("eyeCharge",-1)+":"+item.getInt("beaconCharge",-1)+":"+item.getInt("beaconCap",-1)+":"+item.getInt("keyCharge",-1)+":"+item.getInt("keyCap",-1)+":"+item.getInt("shurikenCharge",-1)+":"+item.getInt("sprayCharge",-1)+":"+item.getInt("sprayCap",-1)+":"+item.getInt("ritualRemaining",-1);
+            String next=item==null?"":item.getInt("image")+":"+item.getInt("quantity")+":"+item.getInt("capeCharge",-1)+":"+item.getInt("hourglassCharge",-1)+":"+item.getInt("hourglassMaxCharge",-1)+":"+item.getInt("hornCharge",-1)+":"+item.getInt("hornMaxCharge",-1)+":"+item.getInt("chainsCharge",-1)+":"+item.getInt("chainsSoftCap",-1)+":"+item.getInt("talismanCharge",-1)+":"+item.getInt("armbandCharge",-1)+":"+item.getInt("armbandMaxCharge",-1)+":"+item.getInt("eyeCharge",-1)+":"+item.getInt("beaconCharge",-1)+":"+item.getInt("beaconCap",-1)+":"+item.getInt("keyCharge",-1)+":"+item.getInt("keyCap",-1)+":"+item.getInt("shurikenCharge",-1)+":"+item.getInt("sprayCharge",-1)+":"+item.getInt("sprayCap",-1)+":"+item.getInt("ritualRemaining",-1)+":"+item.getBoolean("sprayConcentrated",false);
             if(signature.equals(next))return;
-            signature=next;setIcon(item==null?null:new ItemSprite(item.getInt("image")));
+            signature=next;setIcon(item==null?null:new ItemSprite(item.getInt("image"),item.getBoolean("sprayConcentrated",false)
+                    ?com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun.coopConcentratedGlow():null));
             if(count!=null){erase(count);count.destroy();count=null;}
             if(item!=null&&(item.getInt("quantity")>1||item.getInt("capeCharge",-1)>=0||item.getInt("hourglassCharge",-1)>=0||item.getInt("hornCharge",-1)>=0||item.getInt("chainsCharge",-1)>=0||item.getInt("talismanCharge",-1)>=0||item.getInt("armbandCharge",-1)>=0||item.getInt("eyeCharge",-1)>=0||item.getInt("beaconCharge",-1)>=0||item.getInt("keyCharge",-1)>=0||item.getInt("shurikenCharge",-1)>=0||item.getInt("sprayCharge",-1)>=0||item.getInt("ritualRemaining",-1)>=0)){
                 count=renderTextBlock(item.getInt("ritualRemaining",-1)>=0?(13-item.getInt("ritualRemaining"))+"/13":item.getInt("sprayCharge",-1)>=0?item.getInt("sprayCharge")+"/"+item.getInt("sprayCap"):item.getInt("shurikenCharge",-1)>=0?Integer.toString(item.getInt("shurikenCharge")):item.getInt("keyCharge",-1)>=0?item.getInt("keyCharge")+"/"+item.getInt("keyCap"):item.getInt("beaconCharge",-1)>=0?item.getInt("beaconCharge")+"/"+item.getInt("beaconCap"):item.getInt("eyeCharge",-1)>=0?item.getInt("eyeCharge")+"%":item.getInt("armbandCharge",-1)>=0?item.getInt("armbandCharge")+"/"+item.getInt("armbandMaxCharge"):item.getInt("talismanCharge",-1)>=0?item.getInt("talismanCharge")+"%":item.getInt("chainsCharge",-1)>=0?item.getInt("chainsCharge")+"/"+item.getInt("chainsSoftCap"):item.getInt("hornCharge",-1)>=0?item.getInt("hornCharge")+"/"+item.getInt("hornMaxCharge"):item.getInt("hourglassCharge",-1)>=0?item.getInt("hourglassCharge")+"/"+item.getInt("hourglassMaxCharge"):item.getInt("capeCharge",-1)>=0?item.getInt("capeCharge")+"%":Integer.toString(item.getInt("quantity")),6);
@@ -363,6 +364,11 @@ public final class CoopNativeScene extends PixelScene {
         int icon=buffIconAt(shown.get("selfBuffIcons"),x,y);
         if(icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.REASON){
             for(JsonValue row:shown.get("inventory"))if(row.getBoolean("ritualStabAllowed",false)){ritualMenu(row.getInt("handle"));return;}
+        }
+        if(icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.PREPARATION&&hasPreparation()){
+            addToFront(new WndOptions(com.shatteredpixel.shatteredpixeldungeon.messages.Messages.get(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Preparation.class,"action_name"),"选择刺杀目标或查看本人的蓄力详情。","刺杀","状态详情"){
+                @Override protected void onSelect(int i){if(i==0)beginPreparationAim();else showBuffDetails(icon);}
+            });return;
         }
         if(icon>=0)showBuffDetails(icon);else heroMenu();
     }
@@ -601,8 +607,13 @@ public final class CoopNativeScene extends PixelScene {
                         // The aimed armor event may contain a native leap.
                         // Never interpolate hidden endpoints or an uncommitted client target.
                         boolean leap="TARGET_ARMOR_ABILITY".equals(move.getString("kind",""))&&from!=to;
+                        boolean blink="PREPARED_ATTACK".equals(move.getString("kind",""))&&from!=to;
+                        if(blink&&actor>0&&from>=0&&to>=0&&from<vis.length()&&to<vis.length()&&vis.charAt(from)=='1'&&vis.charAt(to)=='1'){
+                            if(zapFlashes.size()>=256)zapFlashes.remove(0);
+                            zapFlashes.add(new ZapFlash(from,to,p.getLong("floorGeneration"),0xFFC1A3E7));
+                        }
                         if(actor>0&&from>=0&&to>=0&&from<vis.length()&&to<vis.length()&&from!=to
-                                &&vis.charAt(from)=='1'&&vis.charAt(to)=='1'&&(leap||near(from,to,p.getInt("width"))))
+                                &&vis.charAt(from)=='1'&&vis.charAt(to)=='1'&&!blink&&(leap||near(from,to,p.getInt("width"))))
                             motions.put(actor,leap?new Motion(from,to,.28f,true):new Motion(from,to));
                         // Weapon skills use the real authoritative landing/strike cells.
                         // Display a short cosmetic strike only if both endpoints were disclosed.
@@ -906,6 +917,8 @@ public final class CoopNativeScene extends PixelScene {
             case "EAT_RATION":case "HORN_SNACK":case "HORN_EAT":return "进食";
             case "HORN_FEED":return "献祭食物";
             case "CHOOSE_SUBCLASS":return "转职";
+            case "SUBCLASS_PRISM":return "职业蜕变";
+            case "PREPARED_ATTACK":return "刺杀";
             case "TRANSFER_CLASS_ARMOR":return "迁移护甲";
             case "CHOOSE_ARMOR_ABILITY":return "护甲觉醒";
             case "ACTIVATE_ARMOR_ABILITY":case "TARGET_ARMOR_ABILITY":return "护甲能力";
@@ -1304,6 +1317,16 @@ public final class CoopNativeScene extends PixelScene {
     public void beginChains(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.CAST_CHAINS;notice=shown!=null&&shown.getBoolean("friendlyFire",false)?"选择已探索的锚点、可见队友或敌人，取消键退出":"选择已探索的锚点或视野内敌人，取消键退出";
     }
+    private boolean hasPreparation(){
+        if(shown==null||shown.getBoolean("spectator")||!"ASSASSIN".equals(shown.getString("subclass")))return false;
+        for(JsonValue icon:shown.get("selfBuffIcons"))if(icon.asInt()==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.PREPARATION)return true;
+        return false;
+    }
+    public void beginPreparationAim(){
+        if(!hasPreparation())return;
+        beginZap(0,"ENEMY");aimedKind=Kind.PREPARED_ATTACK;
+        notice="选择本人视野内的刺杀目标，取消键退出";
+    }
     public void beginArmorAim(){
         if(shown==null||shown.getBoolean("spectator")||!shown.getBoolean("armorTargeting")||!shown.getBoolean("armorActionAllowed"))return;
         beginZap(0,"GROUND");
@@ -1324,6 +1347,14 @@ public final class CoopNativeScene extends PixelScene {
         if(zapHandle>=0){
             if(zapGeneration!=shown.getLong("floorGeneration")){zapHandle=-1;notice="楼层已变化";return;}
             if((aimedKind==Kind.KEY_INSERT||aimedKind==Kind.DRAGON_BREATH||aimedKind==Kind.THROW_SHURIKEN||aimedKind==Kind.SPRAY_GUN||aimedKind.ritualAction())&&!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
+            if(aimedKind==Kind.PREPARED_ATTACK){
+                if(!hasPreparation()){zapHandle=-1;notice="隐身蓄力已结束";return;}
+                if(cell!=my&&visibleToSelf(shown,cell))for(JsonValue e:shown.get("entities"))
+                    if(e.getInt("cell")==cell&&(e.getBoolean("hostile")||friendlyAim(e))){
+                        send(aimedKind,e.getInt("id"),0);return;
+                    }
+                notice="请选择本人视野内有效目标";return;
+            }
             if(aimedKind==Kind.DRONE_GUIDE||aimedKind==Kind.DRONE_RECYCLE){
                 if(!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
                 if(aimedKind==Kind.DRONE_GUIDE){send(aimedKind,zapHandle,cell);return;}
@@ -1924,6 +1955,43 @@ public final class CoopNativeScene extends PixelScene {
         if(token<=0)return;
         closePendingReadWindow();
         String kind=shown.getString("pendingScrollType","");
+        if("StoneOfEnchantment".equals(kind)){
+            final int target=shown.getInt("stoneChoiceTarget",-1);
+            if(target<0){
+                readSelectionWindow=new WndOptions("附魔选择","原目标已失效。符石已消耗，不能重新抽取。","结束选择","稍后处理"){
+                    @Override protected boolean optionCurrent(int index){return currentPendingRead(stream,gen,token);}
+                    @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token))hide();}
+                    @Override protected void onSelect(int index){if(index==0&&currentPendingRead(stream,gen,token))send(Kind.CANCEL_PENDING_SCROLL,-1,token);}
+                };addToFront(readSelectionWindow);return;
+            }
+            final boolean weapon=shown.getBoolean("stoneChoiceWeapon");
+            final int rank=shown.getInt("stoneChoiceRank"),mask=com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.choiceMask(rank);
+            final ArrayList<String> effects=new ArrayList<>(),names=new ArrayList<>();
+            for(JsonValue value:shown.get("stoneChoices")){
+                effects.add(value.asString());
+                names.add(com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.effectName(weapon,value.asString()));
+            }
+            names.add("稍后选择");
+            readSelectionWindow=new WndOptions("附魔选择","已消耗一枚符石及一次行动。候选与目标均已锁定，确认不会再次消耗。",names){
+                {for(int i=0;i<3;i++)setOptionEnabled(i,(mask&1<<i)!=0);}
+                @Override protected boolean optionCurrent(int index){return currentPendingRead(stream,gen,token)&&(index==3||(mask&1<<index)!=0);}
+                @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token)||shown.getInt("stoneChoiceTarget",-1)!=target)hide();}
+                @Override protected void onSelect(int index){
+                    if(index>=3||!optionCurrent(index))return;
+                    String type=effects.get(index);
+                    readSelectionWindow=new WndOptions(names.get(index),com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.effectDescription(weapon,type),"确认附魔","返回"){
+                        @Override protected boolean optionCurrent(int choice){return currentPendingRead(stream,gen,token);}
+                        @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token)||shown.getInt("stoneChoiceTarget",-1)!=target)hide();}
+                        @Override protected void onSelect(int choice){
+                            if(!currentPendingRead(stream,gen,token))return;
+                            if(choice==0){if(!send(Kind.RESOLVE_PENDING_SCROLL,index+1,token))pendingReadMenu();}
+                            else pendingReadMenu();
+                        }
+                    };CoopNativeScene.this.addToFront(readSelectionWindow);
+                }
+            };
+            addToFront(readSelectionWindow);return;
+        }
         if("ScrollOfMetamorphosis".equals(kind)){
             ArrayList<Integer> ids=new ArrayList<>();ArrayList<String> names=new ArrayList<>();
             for(JsonValue value:shown.get("metamorphChoices")){int id=value.asInt();ids.add(id);names.add(Talent.values()[id-1].title());}

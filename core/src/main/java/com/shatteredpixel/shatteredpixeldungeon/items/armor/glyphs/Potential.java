@@ -48,7 +48,7 @@ public class Potential extends Glyph {
 			float powerMulti = Math.max(1f, procChance);
 
 			int wands = ((Hero) defender).belongings.charge( powerMulti );
-			if (wands > 0) {
+			if (wands > 0 && defender.sprite!=null) {
 				defender.sprite.centerEmitter().burst(EnergyParticle.FACTORY, 10);
 			}
 		}

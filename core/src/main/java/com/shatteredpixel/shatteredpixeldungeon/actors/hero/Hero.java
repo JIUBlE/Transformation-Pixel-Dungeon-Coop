@@ -1531,7 +1531,11 @@ public class Hero extends Char {
 
 	// Preserves uniform rolls for effects which historically used Random.IntRange.
 	public static int heroDamageUniformIntRange(int min, int max ){
-		if (Random.Float() < ThirteenLeafClover.alterHeroDamageChance()){
+        return heroDamageUniformIntRange(Dungeon.hero,min,max);
+    }
+
+    public static int heroDamageUniformIntRange(Hero owner,int min,int max) {
+		if (Random.Float() < ThirteenLeafClover.alterHeroDamageChance(owner)){
 			return ThirteenLeafClover.alterDamageRoll(min, max);
 		} else {
 			return Random.IntRange(min, max);
@@ -1864,7 +1868,7 @@ public class Hero extends Char {
     public void queueCoopUtility(Kind kind, int cell, int quantity) {
         CoopParty party = CoopParty.active();
         if (party == null || !party.contains(this) || sprite != null
-                || (kind != Kind.OPEN_CHEST && kind != Kind.SEARCH && !kind.sharedPickup() && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.STEAL_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && !kind.freemanAction() && !kind.princessAction() && !kind.sprayAction() && !kind.ritualAction() && kind != Kind.DRINK_POTION && !kind.selectorPotionAction() && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && !kind.pendingScrollAction() && kind != Kind.ZAP_WAND && kind != Kind.CAST_CHAINS && kind != Kind.KEY_INSERT && kind != Kind.SCRY_TALISMAN && kind != Kind.STEAL_ENEMY && kind != Kind.SHOOT_BOW && kind != Kind.THROW_SHURIKEN && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.ACTIVATE_EYE && !kind.beaconAction() && kind != Kind.HOURGLASS_FREEZE && kind != Kind.HOURGLASS_STOP && kind != Kind.HOURGLASS_STASIS && !kind.hornAction() && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.ACTIVATE_BERSERK && kind != Kind.ACTIVATE_FREERUN && kind != Kind.THROW_MISSILE && kind != Kind.THROW_POTION && kind != Kind.DRAGON_BREATH && !kind.honeyAction() && !kind.droneAction() && !kind.slimeAction() && kind != Kind.WEAPON_ABILITY && kind != Kind.INTERACT_BOSS && !kind.clericSpell() && !kind.alchemyAction()))
+                || (kind != Kind.OPEN_CHEST && kind != Kind.SEARCH && !kind.sharedPickup() && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.STEAL_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && !kind.freemanAction() && !kind.princessAction() && !kind.sprayAction() && !kind.ritualAction() && kind != Kind.DRINK_POTION && !kind.selectorPotionAction() && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && !kind.pendingScrollAction() && kind != Kind.ZAP_WAND && kind != Kind.CAST_CHAINS && kind != Kind.KEY_INSERT && kind != Kind.SCRY_TALISMAN && kind != Kind.STEAL_ENEMY && kind != Kind.SHOOT_BOW && kind != Kind.THROW_SHURIKEN && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.ACTIVATE_EYE && !kind.beaconAction() && kind != Kind.HOURGLASS_FREEZE && kind != Kind.HOURGLASS_STOP && kind != Kind.HOURGLASS_STASIS && !kind.hornAction() && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.SUBCLASS_PRISM && kind != Kind.ACTIVATE_BERSERK && kind != Kind.ACTIVATE_FREERUN && kind != Kind.THROW_MISSILE && kind != Kind.THROW_POTION && kind != Kind.DRAGON_BREATH && !kind.honeyAction() && !kind.droneAction() && !kind.slimeAction() && kind != Kind.WEAPON_ABILITY && kind != Kind.INTERACT_BOSS && !kind.clericSpell() && !kind.alchemyAction()))
             throw new IllegalStateException("Invalid cooperative utility");
         curAction = lastAction = null;
         coopUtility = kind; coopUtilityCell = cell; coopUtilityQuantity=quantity;
@@ -2828,6 +2832,16 @@ public class Hero extends Char {
 	private boolean actAttack( HeroAction.Attack action ) {
 
 		enemy = action.target;
+		if(action instanceof HeroAction.PreparedAttack){
+			Preparation prep=buff(Preparation.class);
+			if(prep==null||!prep.coopBlinkForAttack(this,enemy)){ready();return false;}
+			if(CoopParty.active().incapacitated(this)||!enemy.isAlive()||paralysed>0||!canAttack(enemy)
+					||enemy.invisible!=0||isCharmedBy(enemy)||!CoopParty.attackTarget(this,enemy)){
+				// Movement has already settled (e.g. trap). Pay the normal attack delay, no second action.
+				if(!CoopParty.active().incapacitated(this))spend(attackDelay());
+				curAction=null;next();return true;
+			}
+		}
 		if(Dungeon.isChallenged(Challenges.NO_FOOD) && Dungeon.isChallenged(Challenges.EXTREME_ENVIRONMENT)){
 			buff(Hunger.class).affectHunger(-0.2f);
 		}

@@ -27,6 +27,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
@@ -161,6 +163,13 @@ public class WandOfFrost extends DamageWand {
 				float powerMulti = Math.max(1f, procChance);
 
 				//need to delay this through an actor so that the freezing isn't broken by taking damage from the staff hit.
+                if (CoopParty.active()!=null) {
+                    PendingStaffFreeze frozen = new PendingStaffFreeze();
+                    frozen.duration = Math.round(Frost.DURATION * powerMulti);
+                    frozen.attackerId = attacker.id();
+                    frozen.attachTo(defender);
+                    return;
+                }
 				new FlavourBuff() {
 					{
 						actPriority = VFX_PRIO;
@@ -174,6 +183,26 @@ public class WandOfFrost extends DamageWand {
 			}
 		}
 	}
+
+    /** Native post-hit actor must be serializable at a cooperative decision boundary. */
+    public static class PendingStaffFreeze extends FlavourBuff {
+        { actPriority = VFX_PRIO; }
+        int duration,attackerId;
+        @Override public boolean act(){
+            CoopParty party=CoopParty.active();
+            Actor actor=Actor.findById(attackerId);
+            if (target.isAlive()&&(party==null||actor instanceof Char
+                    && !party.blocksFriendlyEffect((Char)actor,target)))
+                Buff.affect(target,Frost.class,duration);
+            return super.act();
+        }
+        @Override public void storeInBundle(Bundle bundle){
+            super.storeInBundle(bundle);bundle.put("duration",duration);bundle.put("attacker",attackerId);
+        }
+        @Override public void restoreFromBundle(Bundle bundle){
+            super.restoreFromBundle(bundle);duration=bundle.getInt("duration");attackerId=bundle.getInt("attacker");
+        }
+    }
 
 	@Override
 	public void staffFx(MagesStaff.StaffParticle particle) {

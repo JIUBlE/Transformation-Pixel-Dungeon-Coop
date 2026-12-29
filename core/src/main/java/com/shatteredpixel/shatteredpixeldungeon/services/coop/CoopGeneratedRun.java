@@ -267,7 +267,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
     }
 
     private static boolean supported(HeroClass type) {
-        return type == HeroClass.WARRIOR || type == HeroClass.MAGE || type==HeroClass.HUNTRESS || type==HeroClass.ROGUE || type==HeroClass.DUELIST || type==HeroClass.CLERIC;
+        return type == HeroClass.WARRIOR || type == HeroClass.MAGE || type==HeroClass.HUNTRESS || type==HeroClass.ROGUE || type==HeroClass.DUELIST || type==HeroClass.CLERIC || type==HeroClass.FREEMAN;
     }
 
     private static int spawnBeside(Level floor, int primary) {

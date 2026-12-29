@@ -16,10 +16,19 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corruption;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FocusedCasting;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArcaneConfluence;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore;
+import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.*;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -749,4 +758,270 @@ public final class CoopWandAreaSmoke {
             System.out.printf("PASS slot=%d native %s authority and effects%n",slot,mode);
         }
     }
+    /** Closed-gate specialization diagnostics using the original authoritative staff attacks.
+     * Explicit fixture specialization and talents are not proof of legal mastery access. */
+    public static final class BattlemageSmoke {
+        static Hero owner,peer;
+        static com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff staff;
+        static int center;
+        static Wand create(String type){
+            switch(type){
+                case "missile":return new WandOfMagicMissile();
+                case "blastwave":return new WandOfBlastWave();
+                case "corrosion":return new WandOfCorrosion();
+                case "corruption":return new WandOfCorruption();
+                case "cursedflame":return new WandOfCursedFlame();
+                case "disintegration":return new WandOfDisintegration();
+                case "fireblast":return new WandOfFireblast();
+                case "frost":return new WandOfFrost();
+                case "lightning":return new WandOfLightning();
+                case "earth":return new WandOfLivingEarth();
+                case "prismatic":return new WandOfPrismaticLight();
+                case "regrowth":return new WandOfRegrowth();
+                case "transfusion":return new WandOfTransfusion();
+                case "warding":return new WandOfWarding();
+                default:throw new IllegalArgumentException(type);
+            }
+        }
+        static void fixture(CoopGeneratedRun r,int seat,String type){
+            owner=r.party.heroes()[seat];peer=r.party.heroes()[1-seat];
+            check(!CoopParty.portedSubclass(com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.BATTLEMAGE),"unverified full specialization gate stays closed");
+            CoopTransitionSmoke.clearThreats(r);
+            center=blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,owner,center-1);
+            CoopFirstShopSmoke.moveFixture(r,peer,center-r.floor.width());
+            owner.upLevel(20);
+            owner.subClass=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.BATTLEMAGE;
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.initSubclassTalents(owner);
+            owner.talents.get(2).put(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.EMPOWERED_STRIKE,3);
+            staff=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff(create(type));
+            staff.level(6);staff.updateWand(false);staff.identify(false);
+            check(staff.collect(owner.belongings.backpack),"physical controlled staff fixture");
+            CoopEquipmentSmoke.equip(r,owner,staff,CoopEquipment.PRIMARY);
+        }
+        static void ready(CoopGeneratedRun r,Rat enemy){
+            CoopFirstShopSmoke.untilDue(r,owner);
+            enemy.defenseSkill=0;
+            Wand w=staff.wand();w.curCharges=0;w.partialCharge=0;
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.EmpoweredStrikeTracker marker=
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.prolong(owner,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.EmpoweredStrikeTracker.class,10f);
+            check(marker.target==owner&&peer.buff(marker.getClass())==null,"owner-specific proc fixture");
+        }
+        static void staffEffect(CoopGeneratedRun r,String type){
+            Rat enemy=rat(r,center,5000,5000);
+            Wand another=collect(owner,new WandOfMagicMissile(),0),otherPeer=collect(peer,new WandOfMagicMissile(),0);
+            if("warding".equals(type)){
+                // Real native ward creation and repair ownership, then isolate the staff proc.
+                act(r,owner,Kind.ZAP_WAND,handle(r,owner,staff),center-2,true);
+                act(r,owner,Kind.ZAP_WAND,handle(r,owner,staff),center-2,true);
+                Wand q=collect(peer,new WandOfWarding(),3);
+                zap(r,peer,q,center-r.floor.width()*2,true);zap(r,peer,q,center-r.floor.width()*2,true);
+            }
+            ready(r,enemy);
+            another.curCharges=1;another.partialCharge=0;otherPeer.curCharges=1;otherPeer.partialCharge=0;
+            int beforeWard=0,beforePeerWard=0;
+            switch(type){
+                case "blastwave": Buff.prolong(enemy,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class,30f);break;
+                case "frost": Buff.prolong(enemy,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill.class,10f);break;
+                case "cursedflame": CursedBurning.applyFrom(enemy,8f,owner);break;
+                case "fireblast":
+                    GameScene.add(Blob.seed(center,8,Fire.class));
+                    Buff.affect(enemy,Burning.class).reigniteFrom(enemy,owner);
+                    Buff.affect(owner,Burning.class).reigniteFrom(owner,enemy);
+                    GameScene.add(Blob.seed(center+1,8,Fire.class));
+                    break;
+                case "regrowth":Level.set(owner.pos,Terrain.GRASS);break;
+                case "transfusion":
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm charm=Buff.prolong(enemy,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm.class,50f);
+                    charm.object=owner.id();break;
+                case "warding":
+                    ward(r,owner).totalZaps=1;ward(r,peer).totalZaps=1;
+                    beforeWard=ward(r,owner).totalZaps;beforePeerWard=ward(r,peer).totalZaps;break;
+            }
+            if("disintegration".equals(type))
+                check(staff.reachFactor(owner)==4&&staff.reachFactor(peer)==1,"native empowered reach before hit");
+            int hp=enemy.HP,peerHp=peer.HP;
+            long spent=owner.actionSpendCount();
+            act(r,owner,Kind.ATTACK,enemy.id(),0,true);
+            check(enemy.HP<hp&&staff.wand().partialCharge>=.499f
+                    &&owner.actionSpendCount()==spent+1&&peer.HP==peerHp,"actual staff damage, native half-charge, one attack, default FF off; hp="+hp+"->"+enemy.HP+" partial="+staff.wand().partialCharge+" spends="+(owner.actionSpendCount()-spent)+" peer="+peerHp+"->"+peer.HP);
+            switch(type){
+                case "missile": check(another.curCharges==2&&Math.abs(another.partialCharge-.25f)<.001f&&otherPeer.curCharges==1&&otherPeer.partialCharge==0,"native 1.25 other-wand recharge only actual owner");break;
+                case "blastwave":check(enemy.buff(WandOfBlastWave.BWaveOnHitTracker.class)!=null&&enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class)==null,"native blast consumes paralysis and applies immunity");break;
+                case "corrosion":check(enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze.class)!=null,"native acidic ooze");break;
+                case "corruption":check(enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok.class)!=null,"native amok");break;
+                case "cursedflame":check(enemy.buff(CursedBurning.class)!=null&&enemy.buff(CursedBurning.class).responsibleChar(enemy)==owner,"native ignition keeps actual owner");break;
+                case "disintegration":check(staff.reachFactor(owner)==2&&staff.reachFactor(peer)==1,"native unempowered reach only owner");break;
+                case "fireblast":check(enemy.buff(Burning.class)==null&&owner.buff(Burning.class)==null&&peer.buff(Burning.class)==null&&Fire.volumeAt(center,Fire.class)==0,"native blast extinguishes all");break;
+                case "frost":
+                    check(enemy.buff(WandOfFrost.PendingStaffFreeze.class)!=null&&enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class)==null,"post-hit native freeze scheduled");
+                    for(int i=0;i<100&&enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class)==null;i++)next(r);
+                    check(enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class)!=null,"native delayed freeze after damage");break;
+                case "lightning":check(owner.buff(WandOfLightning.LightningCharge.class)!=null&&peer.buff(WandOfLightning.LightningCharge.class)==null,"native self lightning charge");break;
+                case "earth":check(owner.buff(WandOfLivingEarth.RockArmor.class)!=null&&peer.buff(WandOfLivingEarth.RockArmor.class)==null,"native personal rock armor");break;
+                case "prismatic":check(enemy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple.class)!=null,"native cripple");break;
+                case "regrowth":check(owner.buff(Sungrass.Health.class)!=null&&peer.buff(Sungrass.Health.class)==null,"native personal grass heal");break;
+                case "transfusion":check(owner.buff(Barrier.class)!=null&&peer.buff(Barrier.class)==null,"native charmed target self shield");break;
+                case "warding":check(ward(r,owner).totalZaps<beforeWard&&ward(r,peer).totalZaps==beforePeerWard,"only owner's ward repaired");break;
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String type=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-staff-proc-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                fixture(r,seat,type);staffEffect(r,type);
+                check(Dungeon.hero==r.party.heroes()[0],"authority never swaps global primary");
+            }
+            System.out.println("PASS closed-gate native Battlemage staff proc "+type+" seat "+seat);
+        }
+    }
+
+    /** Native original/alternate talent effects with explicit closed-gate fixtures.
+     * These tests do not claim a selectable new subclass or legal metamorphosis. */
+    public static final class StaffTalentSmoke {
+        static Talent[] OLD={Talent.EMPOWERED_STRIKE,Talent.MYSTICAL_CHARGE,Talent.EXCESS_CHARGE};
+        static Talent[] NEW={Talent.FOCUSED_CASTING,Talent.ARCANE_CONFLUENCE,Talent.LONG_ARM};
+        private static float charge(Wand w){return w.curCharges+w.partialCharge;}
+        private static float meter(CloakOfShadows cloak){
+            Bundle b=new Bundle();cloak.storeInBundle(b);return cloak.coopCharge()+b.getFloat("partialcharge");
+        }
+        public static int fixture(CoopGeneratedRun r,int slot,boolean advanced){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[slot],p=r.party.heroes()[1-slot];
+            int c=blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);
+            CoopFirstShopSmoke.moveFixture(r,p,c+r.floor.width());
+            check(!CoopParty.portedSubclass(HeroSubClass.BATTLEMAGE),"closed gate");
+            h.upLevel(20);h.subClass=HeroSubClass.BATTLEMAGE;
+            if(advanced)for(int i=0;i<3;i++)h.metamorphedTalents.put(OLD[i],NEW[i]);
+            Talent.initSubclassTalents(h);
+            Talent[] talents=advanced?NEW:OLD;
+            for(int i=0;i<3;i++)h.talents.get(2).put(talents[i],i==2?2:3);
+            MagesStaff staff=h.belongings.getItem(MagesStaff.class);
+            staff.level(6);staff.updateWand(false);staff.wand().fillBattleCharge();
+            check(h.belongings.weapon()==staff&&staff.wand() instanceof WandOfMagicMissile,"real native starting staff");
+            for(Hero a:r.party.heroes()){
+                CloakOfShadows cloak=new CloakOfShadows();cloak.identify(false);
+                check(cloak.collect(a.belongings.backpack),"actual artifact fixture");
+                CoopEquipmentSmoke.equip(r,a,cloak,CoopEquipment.ARTIFACT);
+            }
+            rat(r,c,5000,5000).defenseSkill=0;
+            return c;
+        }
+        private static void zapStaff(CoopGeneratedRun r,Hero h,int c){
+            MagesStaff staff=h.belongings.getItem(MagesStaff.class);
+            act(r,h,Kind.ZAP_WAND,handle(r,h,staff),c,true);
+        }
+        private static void original(CoopGeneratedRun r,int seat,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            MagesStaff staff=h.belongings.getItem(MagesStaff.class);
+            Wand w=staff.wand();
+            CoopFirstShopSmoke.untilDue(r,h);w.fillBattleCharge();
+            float before=charge(w);int lvl=w.buffedLvl();
+            zapStaff(r,h,c);
+            check(charge(w)==before-1&&h.buff(Barrier.class)!=null
+                    &&h.shielding()==Math.round(lvl*.67f*2)
+                    &&h.buff(Talent.EmpoweredStrikeTracker.class)!=null
+                    &&p.buff(Talent.EmpoweredStrikeTracker.class)==null&&p.shielding()==0,"native full-staff shield and personal empowered cast");
+            CoopFirstShopSmoke.untilDue(r,h);
+            CloakOfShadows my=h.belongings.getItem(CloakOfShadows.class),other=p.belongings.getItem(CloakOfShadows.class);
+            my.clearBattleCharge();other.clearBattleCharge();
+            w.clearBattleCharge();
+            Char enemy=Actor.findChar(c);
+            int hp=enemy.HP;
+            check(Wand.procChanceMultiplier(h)==2.5f&&Wand.procChanceMultiplier(p)==1f,"owner multiplier only");
+            act(r,h,Kind.ATTACK,enemy.id(),0,true);
+            check(enemy.HP<hp&&w.partialCharge==.5f&&Math.abs(meter(my)-.375f)<.001f&&meter(other)==0
+                    &&h.buff(Talent.EmpoweredStrikeTracker.class)==null,"one real hit recharges only owner's artifact with rank3 (1.5 turns) and half wand charge");
+            // Deterministic isolated native damage-proc unit, in addition to the
+            // full actual scheduled attack above. Identical input damage, both seats.
+            Buff.prolong(h,Talent.EmpoweredStrikeTracker.class,10f);
+            check(staff.proc(h,enemy,100)==150,"rank3 empowers owner's exact native proc by 50%");
+        }
+        private static void detail(CoopGeneratedRun r,int seat,int icon,String metric){
+            for(int i=0;i<2;i++){
+                CoopWorldJournal.Frame frame=r.driver.journal().snapshot(i);
+                com.badlogic.gdx.utils.JsonValue parsed=new com.badlogic.gdx.utils.JsonReader().parse(
+                        com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(frame,true,-1));
+                com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(parsed,i);
+                boolean found=false;
+                for(com.badlogic.gdx.utils.JsonValue row:parsed.get("selfBuffDetails"))
+                    if(row.getInt("icon")==icon){
+                        found=true;
+                        check("NATIVE".equals(row.getString("mode"))&&row.getFloat("turns")>=0
+                                &&(metric==null||metric.equals(row.getString("metric"))),"native personal duration and stack detail");
+                    }
+                check(found==(i==seat),"private buff detail");
+            }
+        }
+        private static void focus(CoopGeneratedRun r,int seat,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            MagesStaff staff=h.belongings.getItem(MagesStaff.class);
+            Wand w=staff.wand();
+            Wand other=collect(h,new WandOfFrost(),2);
+            h.STR=staff.STRReq()+14; // explicit strength fixture, not earned advancement
+            int str=staff.STRReq(),excess=h.STR()-str;
+            check(staff.reachFactor(h)==1+MagesStaff.longArmReachBonus(Math.max(0,excess),2)&&staff.reachFactor(p)==1,"native strength-based reach only owner");
+            CoopFirstShopSmoke.untilDue(r,h);w.fillBattleCharge();
+            int lvl=w.buffedLvl();float full=charge(w);
+            zapStaff(r,h,c);
+            check(h.buff(FocusedCasting.class).levelBonus()==1&&charge(w)==full-1&&w.buffedLvl()==lvl+1
+                    &&p.buff(FocusedCasting.class)==null,"first native cast starts concentration");
+            CoopFirstShopSmoke.untilDue(r,h);w.curCharges=0;w.partialCharge=.5f;
+            check(w.hasChargeForCast(h)&&!w.hasChargeForCast(p),"only owner's focus permits real fractional cast");
+            zapStaff(r,h,c);
+            check(charge(w)==0&&h.buff(FocusedCasting.class).levelBonus()==2&&w.buffedLvl()==lvl+2,"zero integer charge half-cost cast increments native stack");
+            detail(r,seat,com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.FOCUSED_CASTING,"+2");
+            CoopFirstShopSmoke.untilDue(r,h);w.clearBattleCharge();
+            act(r,h,Kind.ATTACK,Actor.findChar(c).id(),0,true);
+            check(h.buff(FocusedCasting.class)==null&&h.buff(ArcaneConfluence.class)!=null
+                    &&p.buff(ArcaneConfluence.class)==null&&w.partialCharge==.5f,"actual melee cancels focus and starts native gathering");
+            detail(r,seat,com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.ARCANE_CONFLUENCE,null);
+            CoopFirstShopSmoke.untilDue(r,h);other.fillBattleCharge();
+            act(r,h,Kind.ZAP_WAND,handle(r,h,other),c,true);
+            check(h.buff(ArcaneConfluence.class)==null,"any physical wand interrupts gathering");
+            CoopFirstShopSmoke.untilDue(r,h);
+            act(r,h,Kind.ATTACK,Actor.findChar(c).id(),0,true);
+            check(h.buff(ArcaneConfluence.class)!=null,"actual melee starts fresh gathering");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-battlemage-talent-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    Bundle root=store.read(),proof=root.getBundle("staffTalentProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                        ArcaneConfluence ac=h.buff(ArcaneConfluence.class);
+                        check(ac!=null&&ac.id()==proof.getInt("ac")&&Math.abs(ac.cooldown()-proof.getFloat("cooldown"))<.001f
+                                &&p.buff(ArcaneConfluence.class)==null,"fresh JVM native gathering actor and timer");
+                        for(int i=0;i<3;i++)check(h.metamorphedTalents.get(OLD[i])==NEW[i]&&h.pointsInTalent(NEW[i])==(i==2?2:3),"fixture's native replacement mapping persisted");
+                        MagesStaff staff=h.belongings.getItem(MagesStaff.class);
+                        Wand own=h.belongings.getItem(WandOfFrost.class),other=p.belongings.getItem(MagesStaff.class).wand();
+                        for(int n=0;n<1000&&ac.cooldown()>0;n++)next(r);
+                        // Selection of the actual delayed actor is authoritative.
+                        for(int n=0;n<1000&&r.driver.due()!=ac&&h.buff(ArcaneConfluence.class)!=null;n++)next(r);
+                        check(h.buff(ArcaneConfluence.class)==ac,"native delayed deadline");
+                        staff.wand().fillBattleCharge();own.clearBattleCharge();other.clearBattleCharge();
+                        next(r);
+                        check(h.buff(ArcaneConfluence.class)==null&&charge(own)==3&&charge(other)==0,"rank3 overflow uses native 2*1.5, owner only: own="+charge(own)+" peer="+charge(other)+" pending="+(h.buff(ArcaneConfluence.class)!=null));
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                int c=fixture(r,seat,!"original".equals(mode));
+                if("original".equals(mode))original(r,seat,c);
+                else{
+                    focus(r,seat,c);
+                    ArcaneConfluence ac=r.party.heroes()[seat].buff(ArcaneConfluence.class);
+                    Bundle root=r.checkpoint(),proof=new Bundle();
+                    proof.put("ac",ac.id());proof.put("cooldown",ac.cooldown());root.put("staffTalentProof",proof);
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(root);}
+                }
+            }
+            System.out.println("PASS closed-gate native Battlemage staff talents "+mode+" seat "+seat);
+        }
+    }
+
 }

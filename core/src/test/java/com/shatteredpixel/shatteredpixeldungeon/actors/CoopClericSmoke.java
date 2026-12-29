@@ -11,6 +11,12 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.friar.HolyPrayer;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.friar.ReasonDose;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.friar.ConcentratedPotion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.FriarArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Cudgel;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
@@ -755,6 +761,323 @@ public final class CoopClericSmoke {
                         check(p.HP>hp&&gun.charges()==proof.getInt("charges")-1,"resumed native spray after restore");
                     }
                     System.out.println("PASS fresh JVM Pious promotion seat="+seat+" actual="+actual);
+                }
+            }
+        }
+    }
+    public static final class FriarPrayer {
+        public static void fixture(CoopGeneratedRun r,int seat,boolean actual)throws Exception{
+            FriarSpray.fixture(r,actual);
+            java.lang.reflect.Field field=CoopParty.class.getDeclaredField("crownUnlocked");
+            field.setAccessible(true);field.setBoolean(r.party,true);
+            r.party.ledger().registerBoss(20,0,100001);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            h.lvl=30;p.lvl=1;h.HT=100;h.HP=40;p.HT=100;p.HP=30;
+            FriarSpray.reason(h).reason=95;FriarSpray.reason(p).reason=65;
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,h,c);CoopFirstShopSmoke.moveFixture(r,p,c-r.floor.width());
+            Buff.affect(h,Virtue.Fearless.class,100f);
+            r.party.refreshVision();
+        }
+        static HolyPrayer.HolyPrayerBlessing blessing(Char h){return h.buff(HolyPrayer.HolyPrayerBlessing.class);}
+        static void run(CoopGeneratedRun r,int seat,boolean actual,String path)throws Exception{
+            fixture(r,seat,actual);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopEquipmentSmoke.act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,false);
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,3,0,true);
+            check(h.armorAbility instanceof HolyPrayer&&h.belongings.armor instanceof FriarArmor&&p.armorAbility==null,"one actual crown native armor selection");
+            ClassArmor armor=(ClassArmor)h.belongings.armor;
+            PiousPromotion.upgrade(r,h,Talent.PIOUS_FAITH,2);
+            PiousPromotion.upgrade(r,h,Talent.SUPREME_BLESSING,1);
+            PiousPromotion.upgrade(r,h,Talent.HATRED_OF_EVIL,2);
+            CoopDuelistSmoke.ready(r,h);
+            armor.charge=100;
+            // Deterministic damage inputs for the original attack resolver; native
+            // rat/skeleton properties, blessing and combat logic remain unchanged.
+            Rat ally=new Rat(){
+                @Override public int damageRoll(){return 10;}
+                @Override public int attackSkill(Char target){return INFINITE_ACCURACY;}
+            };
+            ally.alignment=Char.Alignment.ALLY;ally.state=ally.PASSIVE;ally.pos=h.pos+1;ally.HT=100;ally.HP=30;r.floor.mobs.add(ally);Actor.add(ally);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Skeleton target=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Skeleton(){
+                @Override public int drRoll(){return 0;}
+            };
+            target.pos=h.pos+2;target.state=target.PASSIVE;target.HT=target.HP=500;r.floor.mobs.add(target);Actor.add(target);
+            r.party.refreshVision();CoopDuelistSmoke.ready(r,h);armor.charge=100;
+            int hSkill=h.attackSkill(target),pSkill=p.attackSkill(target),expectedHP=Math.min(h.HT,h.HP+45);
+            float before=Actor.absoluteTime()+h.cooldown(),virtue=h.buff(Virtue.Fearless.class).cooldown();
+            CoopEquipmentSmoke.act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            check(h.HP==expectedHP&&p.HP==70&&ally.HP==70&&FriarSpray.reason(h).reason==100&&FriarSpray.reason(p).reason==65
+                    &&armor.charge==50&&Math.abs(Actor.absoluteTime()+h.cooldown()-before)<.001f&&r.driver.recovery(seat)==null,"native instantaneous owner charge, reason overflow and real ally heal: hp="+h.HP+"/"+p.HP+"/"+ally.HP+" HT="+h.HT+"/"+p.HT+" reason="+FriarSpray.reason(h).reason+"/"+FriarSpray.reason(p).reason+" charge="+armor.charge+" time="+(Actor.absoluteTime()+h.cooldown()-before)+" recovery="+r.driver.recovery(seat));
+            check(blessing(h).accuracyAndEvasionFactor()==1.5f&&blessing(p).accuracyAndEvasionFactor()==2f&&blessing(ally).accuracyAndEvasionFactor()==2f
+                    &&blessing(h).baneRank()==2&&blessing(p).baneRank()==2&&blessing(ally).baneRank()==2
+                    &&h.attackSkill(target)==Math.round(hSkill*1.5f)&&p.attackSkill(target)==pSkill*2
+                    &&Math.abs(h.buff(Virtue.Fearless.class).cooldown()-Math.min(Virtue.DURATION,virtue+75f))<.001f,"native owner-captured ranks, real accuracy and virtue duration: "+blessing(h).accuracyAndEvasionFactor()+"/"+blessing(p).accuracyAndEvasionFactor()+"/"+blessing(ally).accuracyAndEvasionFactor()+" ranks="+blessing(h).baneRank()+"/"+blessing(p).baneRank()+"/"+blessing(ally).baneRank()+" attack="+hSkill+"->"+h.attackSkill(target)+" "+pSkill+"->"+p.attackSkill(target)+" virtue="+virtue+"->"+h.buff(Virtue.Fearless.class).cooldown());
+            check(ally.attack(target,1f,0f,1f)&&target.HP==486,"actual original combat resolver: captured +40 percent bane damage");
+            ally.destroyWithoutRewards();target.destroyWithoutRewards();
+            r.party.refreshVision();
+            check(r.driver.journal().snapshot(seat).selfBuffDetails.stream().anyMatch(row->row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.HOLYPRAER&&row.turns>0)
+                    &&r.driver.journal().snapshot(1-seat).selfBuffDetails.stream().anyMatch(row->row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.HOLYPRAER&&row.turns>0),"private native blessing durations");
+            if(!actual)for(Hero owner:r.party.heroes()){
+                owner.heroClass=HeroClass.MAGE;owner.subClass=HeroSubClass.NONE;owner.talents.clear();Talent.initClassTalents(owner);
+            }
+            Bundle state=r.checkpoint(),proof=new Bundle();
+            proof.put("mine",blessing(h).id());proof.put("peer",blessing(p).id());
+            state.put("prayer_proof",proof);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(state);}
+            if(!actual){h.heroClass=HeroClass.FRIAR;Talent.initClassTalents(h);Talent.initArmorTalents(h);}
+            blessing(p).detach();p.damage(1000,new Rat(),DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
+            check(r.party.life(1-seat)==CoopParty.Life.DOWNED,"controlled native downing before second prayer");
+            armor.charge=100;
+            CoopEquipmentSmoke.act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            check(p.HP==0&&blessing(p)==null&&r.party.life(1-seat)==CoopParty.Life.DOWNED,"holy prayer cannot resurrect or bless a downed partner");
+            armor.charge=0;
+            CoopEquipmentSmoke.act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,false);
+            check(Dungeon.hero==r.party.heroes()[0],"no hero swap");
+            System.out.println("PASS native personal Holy Prayer seat="+seat+" actual="+actual);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>3&&args[3].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-friar-prayer-"),"0.3.2fix1",1006);
+            if(args[1].equals("write")){
+                HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){run(r,seat,actual,args[2]);}
+            }else try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                Bundle state=store.read(),proof=state.getBundle("prayer_proof");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    check(blessing(h).id()==proof.getInt("mine")&&blessing(p).id()==proof.getInt("peer")
+                            &&blessing(h).baneRank()==2&&blessing(p).baneRank()==2&&blessing(h).accuracyAndEvasionFactor()==1.5f
+                            &&blessing(p).accuracyAndEvasionFactor()==2f&&h.belongings.armor instanceof FriarArmor&&((ClassArmor)h.belongings.armor).charge==50
+                            &&h.armorAbility instanceof HolyPrayer,"fresh JVM native ability, caster-specific blessing and armor charge");
+                    if(actual){
+                        check(h.heroClass==HeroClass.FRIAR&&h.pointsInTalent(Talent.HATRED_OF_EVIL)==2&&p.heroClass==HeroClass.FRIAR,"actual native class and talent choices");
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        int hp=p.HP;
+                        CoopEquipmentSmoke.act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+                        check(p.HP>hp&&((ClassArmor)h.belongings.armor).charge<1,"actual cast after fresh restore");
+                    }
+                    System.out.println("PASS fresh JVM native prayer seat="+seat+" actual="+actual);
+                }
+            }
+        }
+    }
+    public static final class FriarDose {
+        public static void fixture(CoopGeneratedRun r,int seat,boolean actual)throws Exception{
+            FriarPrayer.fixture(r,seat,actual);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            FriarSpray.reason(h).reason=35;FriarSpray.reason(p).reason=45;
+            for(Hero hero:new Hero[]{h,p}){
+                Buff.affect(hero,Panic.class,100f);Buff.affect(hero,Weakness.class,100f);
+                hero.buff(Hunger.class).level=150f;
+            }
+            r.party.refreshVision();
+        }
+        static void run(CoopGeneratedRun r,int seat,boolean actual,String path)throws Exception{
+            fixture(r,seat,actual);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopEquipmentSmoke.act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,false);
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);
+            check(h.armorAbility instanceof ReasonDose&&h.belongings.armor instanceof FriarArmor&&p.armorAbility==null,"real owner armor choice");
+            CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,Talent.PIOUS_FAITH.ordinal()+1,0,false);
+            PiousPromotion.upgrade(r,h,Talent.HEART_DOSE,2);PiousPromotion.upgrade(r,h,Talent.SHIELD_DOSE,3);
+            PiousPromotion.upgrade(r,h,Talent.CALM_DOSE,3);PiousPromotion.upgrade(r,h,Talent.HEROIC_ENERGY,1);
+            CoopDuelistSmoke.ready(r,h);
+            ClassArmor armor=(ClassArmor)h.belongings.armor;armor.charge=100;
+            float before=Actor.absoluteTime()+h.cooldown(),hunger=h.buff(Hunger.class).level,peerHunger=p.buff(Hunger.class).level;
+            int hp=h.HP,peerHP=p.HP,shield=h.shielding(),peerShield=p.shielding();
+            int expectedReason=Math.min(100,FriarSpray.reason(h).reason+50),peerReason=FriarSpray.reason(p).reason;
+            float expectedCharge=100-h.armorAbility.chargeUse(h);
+            check(Math.abs(expectedCharge-56)<.001f,"native HEROIC_ENERGY cost reduction");
+            CoopEquipmentSmoke.act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            PotionOfCleansing.Cleanse cleanse=h.buff(PotionOfCleansing.Cleanse.class);
+            check(FriarSpray.reason(h).reason==expectedReason&&FriarSpray.reason(p).reason==peerReason&&h.buff(Panic.class)==null&&p.buff(Panic.class)!=null
+                    &&h.HP==Math.min(h.HT,hp+Math.round(h.HT*.15f))&&p.HP==peerHP
+                    &&h.shielding()==shield+40&&p.shielding()==peerShield,"actual owner-only reason, HP, shield and panic removal: reason="+FriarSpray.reason(h).reason+"/"+FriarSpray.reason(p).reason+" HP="+hp+"->"+h.HP+"/"+peerHP+"->"+p.HP+" HT="+h.HT+" shield="+shield+"->"+h.shielding()+"/"+peerShield+"->"+p.shielding()+" panic="+(h.buff(Panic.class)!=null)+"/"+(p.buff(Panic.class)!=null));
+            check(h.buff(Weakness.class)==null&&p.buff(Weakness.class)!=null&&cleanse!=null&&p.buff(PotionOfCleansing.Cleanse.class)==null
+                    &&Math.abs(cleanse.cooldown()-7)<.001f&&h.buff(Virtue.Fearless.class)!=null
+                    &&h.buff(Hunger.class).level==hunger&&p.buff(Hunger.class).level==peerHunger,"native calm immunity, no hunger restoration and peer unaffected");
+            Buff.affect(h,Weakness.class,5f);
+            check(h.buff(Weakness.class)==null&&Math.abs(armor.charge-expectedCharge)<.001f
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-before)<.001f&&r.driver.recovery(seat)==null,"actual immunity and zero-time personal cost");
+            r.party.refreshVision();
+            check(r.driver.journal().snapshot(seat).selfBuffDetails.stream().anyMatch(row->row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.IMMUNITY&&row.turns>0)
+                    &&r.driver.journal().snapshot(1-seat).selfBuffDetails.stream().noneMatch(row->row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.IMMUNITY),"private immunity details");
+            if(!actual)for(Hero owner:r.party.heroes()){
+                owner.heroClass=HeroClass.MAGE;owner.subClass=HeroSubClass.NONE;owner.talents.clear();Talent.initClassTalents(owner);
+            }
+            Bundle checkpoint=r.checkpoint(),proof=new Bundle();
+            proof.put("reason",FriarSpray.reason(h).id());proof.put("reasonValue",expectedReason);proof.put("peerReason",peerReason);proof.put("cleanse",cleanse.id());
+            proof.put("shield",h.buff(Barrier.class).id());proof.put("charge",armor.charge);
+            checkpoint.put("dose_proof",proof);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(checkpoint);}
+            check(Dungeon.hero==r.party.heroes()[0],"no hero swap");
+            System.out.println("PASS native personal Reason Dose seat="+seat+" actual="+actual);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>3&&args[3].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-friar-dose-"),"0.3.2fix1",1006);
+            if(args[1].equals("write")){
+                HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){run(r,seat,actual,args[2]);}
+            }else try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                Bundle state=store.read(),proof=state.getBundle("dose_proof");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];ClassArmor armor=(ClassArmor)h.belongings.armor;
+                    check(h.armorAbility instanceof ReasonDose&&FriarSpray.reason(h).id()==proof.getInt("reason")
+                            &&h.buff(PotionOfCleansing.Cleanse.class).id()==proof.getInt("cleanse")
+                            &&h.buff(Barrier.class).id()==proof.getInt("shield")&&h.shielding()==40
+                            &&Math.abs(armor.charge-proof.getFloat("charge"))<.001f&&FriarSpray.reason(h).reason==proof.getInt("reasonValue")
+                            &&FriarSpray.reason(p).reason==proof.getInt("peerReason")&&p.buff(PotionOfCleansing.Cleanse.class)==null,"fresh native ability, exact buff/Reason actor identity and resources");
+                    if(actual){
+                        check(h.heroClass==HeroClass.FRIAR&&h.pointsInTalent(Talent.HEART_DOSE)==2&&h.pointsInTalent(Talent.CALM_DOSE)==3,"real armor talent restoration");
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        CoopDuelistSmoke.ready(r,h);
+                        int hp=h.HP,shield=h.shielding();float cost=h.armorAbility.chargeUse(h),before=armor.charge;
+                        CoopEquipmentSmoke.act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+                        check(FriarSpray.reason(h).reason==100&&h.HP==Math.min(h.HT,hp+Math.round(h.HT*.15f))
+                                &&h.shielding()==shield+40&&Math.abs(armor.charge-before+cost)<.001f,"second native dose after restoration");
+                        CoopEquipmentSmoke.act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,false);
+                    }
+                    System.out.println("PASS fresh JVM native dose seat="+seat+" actual="+actual);
+                }
+            }
+        }
+    }
+    public static final class FriarConcentrated {
+        public static void fixture(CoopGeneratedRun r,int seat,boolean actual)throws Exception{
+            FriarPrayer.fixture(r,seat,actual);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            p.HP=5;FriarSpray.potion(h,new PotionOfHealing());FriarSpray.potion(h,new PotionOfToxicGas());
+            FriarSpray.reason(h).reason=80;FriarSpray.reason(p).reason=65;
+            Dungeon.energy=0;r.party.refreshVision();
+        }
+        public static void coneFixture(CoopGeneratedRun r,int seat,boolean actual)throws Exception{
+            fixture(r,seat,actual);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            // Controlled subclass fixture; production Alchemist admission stays closed.
+            h.subClass=HeroSubClass.ALCHEMIST;Talent.initSubclassTalents(h);h.ensureSubclassBuffs();
+            int c=h.pos,w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,p,c+2+w);
+            CoopWandAreaSmoke.rat(r,c+1,2000,2000);CoopWandAreaSmoke.rat(r,c+2-w,2000,2000);
+            r.party.refreshVision();
+        }
+        static void cone(CoopGeneratedRun r,int seat,boolean actual)throws Exception{
+            coneFixture(r,seat,actual);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];SprayGun gun=FriarSpray.gun(h);
+            Rat a=(Rat)Actor.findChar(h.pos+1),b=(Rat)Actor.findChar(h.pos+2-r.floor.width());
+            choose(r,h);prepare(r,h,true);
+            PotionOfHealing heal=h.belongings.getItem(PotionOfHealing.class);
+            FriarSpray.act(r,h,Kind.SPRAY_LOAD_POTION,handle(r,h,gun),handle(r,h,heal),true);
+            p.HP=5;
+            seededSpray(r,h,gun,h.pos+3,99L);
+            check(p.HP==100&&p.shielding()==5&&p.buff(Corrosion.class)==null&&p.buff(Weakness.class)==null
+                    &&a.buff(Corrosion.class)!=null&&b.buff(Corrosion.class)!=null&&a.buff(Weakness.class)!=null&&b.buff(Weakness.class)!=null
+                    &&a.buff(Corrosion.class).responsibleChar(a)==h&&b.buff(Corrosion.class).responsibleChar(b)==h
+                    &&a.HP<2000&&b.HP<2000&&r.party.combatStats().run(seat).dealt==4000-a.HP-b.HP
+                    &&r.driver.journal().snapshot(seat).event.castTrace().length>6&&!gun.coopConcentrated()&&gun.charges()==11,
+                    "native concentration and same random compatible effects affect both cone enemies; enhanced ally heal and overflow shield without friendly harm: ally="+p.HP+"/"+p.shielding()+" enemy="+a.HP+"/"+b.HP+" dealt="+r.party.combatStats().run(seat).dealt+" corrosions="+(a.buff(Corrosion.class)!=null)+"/"+(b.buff(Corrosion.class)!=null));
+            System.out.println("PASS native concentrated Alchemist cone seat="+seat+" actual="+actual);
+        }
+        static void choose(CoopGeneratedRun r,Hero h){
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,2,0,true);
+            check(h.armorAbility instanceof ConcentratedPotion&&h.belongings.armor instanceof FriarArmor,"native concentrated armor choice");
+            PiousPromotion.upgrade(r,h,Talent.CONCENTRATED_ESSENCE,2);PiousPromotion.upgrade(r,h,Talent.REAGENT_ENHANCEMENT,2);
+            PiousPromotion.upgrade(r,h,Talent.REUSE_REAGENT,2);
+        }
+        static void prepare(CoopGeneratedRun r,Hero h,boolean valid){
+            CoopEquipmentSmoke.act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,valid);
+        }
+        static void seededSpray(CoopGeneratedRun r,Hero h,SprayGun gun,int cell,long seed){
+            CoopDuelistSmoke.ready(r,h);
+            com.watabou.utils.Random.pushGenerator(seed);
+            try{FriarSpray.act(r,h,Kind.SPRAY_GUN,handle(r,h,gun),cell,true);}
+            finally{com.watabou.utils.Random.popGenerator();}
+        }
+        static void run(CoopGeneratedRun r,int seat,boolean actual,String path)throws Exception{
+            fixture(r,seat,actual);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            SprayGun gun=FriarSpray.gun(h),peerGun=FriarSpray.gun(p);
+            choose(r,h);ClassArmor armor=(ClassArmor)h.belongings.armor;
+            check(gun.charges()==6&&gun.coopMaxCharges()==12&&h.armorAbility.chargeUse(h)==35,"native low-ammo full price");
+            gun.detachAll(h.belongings.backpack);
+            prepare(r,h,false);
+            check(!gun.coopConcentrated()&&peerGun.charges()==6,"cannot use peer gun or charge armor with own gun absent");
+            check(gun.collect(h.belongings.backpack),"restore physical test gun");h.quickSlots().setSlot(0,gun);
+            CoopDuelistSmoke.ready(r,h);armor.charge=100;float before=Actor.absoluteTime()+h.cooldown();
+            prepare(r,h,true);
+            check(gun.coopConcentrated()&&gun.charges()==12&&gun.coopLoaded().equals("NONE")&&peerGun.charges()==6&&!peerGun.coopConcentrated()
+                    &&gun.buffedLvl()==10&&Math.abs(armor.charge-65f)<.001f
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-before-1)<.001f&&r.driver.recovery(seat)!=null,"native +6 capped refill, +4 potency, full cost, one turn and one marker");
+            PotionOfHealing healing=h.belongings.getItem(PotionOfHealing.class);
+            FriarSpray.act(r,h,Kind.SPRAY_LOAD_POTION,handle(r,h,gun),handle(r,h,healing),true);
+            check(gun.coopConcentrated()&&gun.coopLoaded().equals("HEALING")&&!h.belongings.backpack.contains(healing),"normal physical potion load preserves concentration");
+            CoopDuelistSmoke.ready(r,h);float charge=armor.charge;
+            check(Math.abs(h.armorAbility.chargeUse(h)-24.5f)<.001f,"native Reuse Reagent discount at >6 rounds");
+            prepare(r,h,true);
+            check(gun.charges()==12&&gun.coopConcentrated()&&Math.abs(armor.charge-charge+24.5f)<.001f,"native capped second prep cannot bank extra enhanced shots");
+            p.HP=5;
+            // Fixed seed in this isolated fixture gives TOXIC_GAS and STRENGTH
+            // as the original two additional effects. Friendly support remains safe.
+            seededSpray(r,h,gun,p.pos,99L);
+            check(p.HP==85&&p.buff(Poison.class)==null&&p.buff(Weakness.class)==null&&!gun.coopConcentrated()
+                    &&gun.charges()==11&&gun.buffedLvl()==6,"native one-shot +20 heal and allied protection");
+            p.HP=5;FriarSpray.act(r,h,Kind.SPRAY_GUN,handle(r,h,gun),p.pos,true);
+            check(p.HP==65&&gun.charges()==10&&!gun.coopConcentrated(),"next ordinary shot restores native normal potency and cost");
+            PotionOfToxicGas toxic=h.belongings.getItem(PotionOfToxicGas.class);
+            FriarSpray.act(r,h,Kind.SPRAY_LOAD_POTION,handle(r,h,gun),handle(r,h,toxic),true);
+            CoopDuelistSmoke.ready(r,h);prepare(r,h,true);
+            Rat rat=CoopWandAreaSmoke.rat(r,h.pos+1,2000,2000);
+            r.party.refreshVision();CoopDuelistSmoke.ready(r,h);before=Actor.absoluteTime()+h.cooldown();
+            // This seed gives native HASTE + STRENGTH alongside TOXIC_GAS.
+            seededSpray(r,h,gun,rat.pos,32L);
+            check(rat.buff(Weakness.class)!=null&&rat.buff(Cripple.class)!=null&&rat.buff(Poison.class)!=null
+                    &&rat.buff(Poison.class).responsibleChar(rat)==h&&h.buff(SprayGun.HasteSprayCooldown.class)!=null
+                    &&Math.round(h.buff(SprayGun.HasteSprayCooldown.class).cooldown())==29&&p.buff(SprayGun.HasteSprayCooldown.class)==null
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-before)<.001f&&r.driver.recovery(seat)==null
+                    &&!gun.coopConcentrated()&&gun.charges()==11,"actual compatible random effects, original rare haste zero-time cooldown and exact owner attribution");
+            check(Math.round(rat.buff(Weakness.class).cooldown())==14&&Math.round(rat.buff(Cripple.class).cooldown())==7,"native enhanced effect durations");
+            rat.destroyWithoutRewards();r.party.refreshVision();CoopDuelistSmoke.ready(r,h);
+            armor.charge=40;prepare(r,h,true);
+            check(gun.coopConcentrated()&&gun.charges()==12&&gun.coopLoaded().equals("TOXIC_GAS")
+                    &&FriarSpray.reason(h).reason==80&&FriarSpray.reason(p).reason==65&&Dungeon.energy==0,"pending concentration costs armor only");
+            check(r.driver.journal().snapshot(seat).inventory.stream().anyMatch(row->"SprayGun".equals(row.knownType)&&row.sprayConcentrated)
+                    &&r.driver.journal().snapshot(1-seat).inventory.stream().noneMatch(row->row.sprayConcentrated),"private pending marker");
+            if(!actual)for(Hero owner:r.party.heroes()){
+                owner.heroClass=HeroClass.MAGE;owner.subClass=HeroSubClass.NONE;owner.talents.clear();Talent.initClassTalents(owner);
+            }
+            Bundle state=r.checkpoint(),proof=new Bundle();proof.put("charge",armor.charge);state.put("concentrated_proof",proof);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(state);}
+            check(Dungeon.hero==r.party.heroes()[0],"no authority hero swap");
+            System.out.println("PASS native Concentrated Potion seat="+seat+" actual="+actual);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>3&&args[3].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-friar-concentrated-"),"0.3.2fix1",1006);
+            if(args[1].equals("cone")){
+                HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){cone(r,seat,actual);}
+            }else if(args[1].equals("write")){
+                HeroClass type=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,type,type)){run(r,seat,actual,args[2]);}
+            }else try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                Bundle state=store.read(),proof=state.getBundle("concentrated_proof");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];SprayGun gun=FriarSpray.gun(h);
+                    check(h.armorAbility instanceof ConcentratedPotion&&gun.coopConcentrated()&&gun.charges()==12
+                            &&gun.coopLoaded().equals("TOXIC_GAS")&&!FriarSpray.gun(p).coopConcentrated()
+                            &&Math.abs(((ClassArmor)h.belongings.armor).charge-proof.getFloat("charge"))<.001f,"fresh JVM exact pending physical charge and native armor");
+                    if(actual){
+                        check(h.heroClass==HeroClass.FRIAR&&h.pointsInTalent(Talent.REAGENT_ENHANCEMENT)==2&&gun.buffedLvl()==10,"actual class and talent ranks");
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        Rat rat=CoopWandAreaSmoke.rat(r,h.pos+1,2000,2000);r.party.refreshVision();
+                        seededSpray(r,h,gun,rat.pos,32L);
+                        check(!gun.coopConcentrated()&&gun.charges()==11&&rat.buff(Poison.class)!=null,"actual restored next-shot effect consumed once");
+                    }
+                    System.out.println("PASS fresh JVM native Concentrated Potion seat="+seat+" actual="+actual);
                 }
             }
         }

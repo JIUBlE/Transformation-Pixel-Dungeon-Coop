@@ -50,7 +50,8 @@ public final class WndCoopNativeItems extends Window {
         if(list.size==0){text(bag?"背包暂无物品":"靠近商人查看商品",0,y,W,7,0xBBBBBB);y+=18;}
         for(int i=page*PAGE;i<Math.min(list.size,(page+1)*PAGE);i++){
             JsonValue row=list.get(i);
-            ItemSprite icon=new ItemSprite(row.getInt("image"));icon.x=1;icon.y=y+2;add(icon);
+            ItemSprite icon=new ItemSprite(row.getInt("image"),row.getBoolean("sprayConcentrated",false)
+                    ?com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun.coopConcentratedGlow():null);icon.x=1;icon.y=y+2;add(icon);
             String name=row.getString("displayName")+" ×"+row.getInt("quantity");
             if(bag){
                 if(row.getBoolean("equipped"))name+=" [装备]";
@@ -65,6 +66,7 @@ public final class WndCoopNativeItems extends Window {
                 if(row.getInt("eyeCharge",-1)>=0)name+=" · "+row.getInt("eyeCharge")+"%"+(row.getInt("eyeDodges",-1)>=0?" · "+row.getInt("eyeDodges")+"/"+row.getInt("eyeCapacity"):"");
                 if(row.getInt("armbandCharge",-1)>=0)name+=" · "+row.getInt("armbandCharge")+"/"+row.getInt("armbandMaxCharge");
                 if(row.getInt("shurikenCharge",-1)>=0)name+=" · "+row.getInt("shurikenCharge")+"枚";
+                if(row.getInt("sprayCharge",-1)>=0)name+=" · "+row.getInt("sprayCharge")+"/"+row.getInt("sprayCap");
                 if(row.getInt("talismanCharge",-1)>=0)name+=" · "+row.getInt("talismanCharge")+"%";
                 if(row.getInt("toolkitCharge",-1)>=0)name+=" · "+row.getInt("toolkitCharge")+"能量"
                         +(row.getInt("toolkitWarmup",-1)>=0&&row.getInt("toolkitWarmup")<100?" · 预热"+row.getInt("toolkitWarmup")+"%":"");
@@ -355,12 +357,17 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("directScrollAllowed",false)){
             labels.add("阅读卷轴");actions.add(()->submit(Kind.READ_SCROLL,id,0));
         }
+        if("MetamorphosisPrism".equals(item.getString("knownType",""))&&!prismPool().isEmpty()){
+            labels.add("替换职业天赋");actions.add(()->prismSources(id));
+        }
         if(item.getBoolean("targetScrollAllowed")){
             labels.add("阅读并选择目标");actions.add(()->scrollTargets(id,item.getString("knownType","")));
         }
         labels.add("返回");actions.add(()->{});
         String details=item.getString("stoneEnchantDetails","");
         if(details.isEmpty())details=item.getString("royalRuneDetails","");
+        if(item.getBoolean("sprayConcentrated",false))
+            details=Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun.class,"concentrated");
         scene.addToFront(new WndOptions(item.getString("displayName"),details.isEmpty()?"选择物品操作":details,labels){
             @Override protected void onSelect(int i){actions.get(i).run();}
         });
@@ -435,7 +442,7 @@ public final class WndCoopNativeItems extends Window {
         }
         if(handles.isEmpty()){scene.addToFront(new WndMessage("没有可附魔的普通装备"));return;}
         names.add("取消");
-        scene.addToFront(new WndOptions("附魔装备","选择自己的普通武器或护甲。随机获得一种已适配联机的原版效果，替换旧附魔或刻印，消耗一枚符石及一次行动。",names){
+        scene.addToFront(new WndOptions("附魔装备","选择自己的普通武器或护甲。按你的天赋随机附魔或选择候选，替换旧附魔或刻印，消耗一枚符石及一次行动。",names){
             @Override protected void onSelect(int i){
                 if(i>=handles.size())return;
                 JsonValue s=live("inventory",source),t=live("inventory",handles.get(i));
@@ -550,6 +557,44 @@ public final class WndCoopNativeItems extends Window {
         names.add("取消");
         scene.addToFront(new WndOptions("选择目标","卷轴只作用于自己的物品。",names){
             @Override protected void onSelect(int i){if(i<handles.size())submit(Kind.READ_TARGET_SCROLL,source,handles.get(i));}
+        });
+    }
+    private java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent> prismPool(){
+        JsonValue f=scene.frame();return f==null?java.util.Collections.emptyList():
+                com.shatteredpixel.shatteredpixeldungeon.items.spells.MetamorphosisPrism.coopPool(
+                        com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.valueOf(f.getString("subclass")));
+    }
+    private void prismSources(int source){
+        JsonValue f=scene.frame();if(f==null||live("inventory",source)==null)return;
+        java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent> pool=prismPool();
+        com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] all=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.values();
+        ArrayList<JsonValue> owned=new ArrayList<>();ArrayList<String> names=new ArrayList<>();
+        for(JsonValue row:f.get("talents"))if(row.getInt("tier")==3&&pool.contains(all[row.getInt("id")-1])){
+            owned.add(row);names.add(all[row.getInt("id")-1].title()+" · "+row.getInt("rank")+"级");
+        }
+        if(owned.size()!=3)return;
+        names.add("取消");
+        scene.addToFront(new WndOptions("蜕变棱镜","选择本人的职业天赋。替换保留原点数。",names){
+            @Override protected void onSelect(int index){if(index<owned.size())prismCandidates(source,owned.get(index),owned,pool);}
+        });
+    }
+    private void prismCandidates(int source,JsonValue old,ArrayList<JsonValue> owned,
+                                 java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent> pool){
+        ArrayList<com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent> candidates=new ArrayList<>(pool);
+        for(JsonValue row:owned)candidates.remove(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.values()[row.getInt("id")-1]);
+        if(candidates.size()!=3)return;
+        ArrayList<String> names=new ArrayList<>();for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent t:candidates)names.add(t.title());
+        names.add("放弃替换");
+        scene.addToFront(new WndOptions("选择职业天赋","三个未拥有的原生候选。确认替换或放弃均消耗一枚棱镜。",names){
+            @Override protected void onSelect(int index){
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent chosen=index<candidates.size()?candidates.get(index):null;
+                final int code=com.shatteredpixel.shatteredpixeldungeon.items.spells.MetamorphosisPrism.coopChoiceCode(
+                        old.getInt("id"),chosen==null?0:chosen.ordinal()+1,old.getInt("rank"));
+                scene.addToFront(new WndOptions(chosen==null?"放弃替换":chosen.title(),chosen==null?"仍消耗一枚棱镜和一回合。":chosen.desc(true),"确认","返回"){
+                    @Override protected void onSelect(int choice){if(choice==0)submit(Kind.SUBCLASS_PRISM,source,code);else prismCandidates(source,old,owned,pool);}
+                });
+            }
+            @Override public void onBackPressed(){onSelect(candidates.size());}
         });
     }
     private void metamorphSource(int source,int requested){

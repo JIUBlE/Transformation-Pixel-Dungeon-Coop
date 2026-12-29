@@ -364,7 +364,7 @@ public final class CoopShopBook {
 
     private boolean theftEligible(Level level,Hero hero,Offer o,int slot){
         if(o.category==Category.SHARED_BUYBACK||!present(level,o,slot)||!near(level,hero,o.shop)
-                ||party.pendingRead(hero)!=null||hero.belongings.lostInventory()||o.item.value()<=0
+                ||party.hasPendingRead(hero)||hero.belongings.lostInventory()||o.item.value()<=0
                 ||Challenges.isItemBlocked(o.item))return false;
         // The physical item must have a supported native owner pickup. Bag
         // quota is still per player; a failed or full inventory cannot reroll.

@@ -111,4 +111,9 @@ public class HeroAction {
 			this.allowApproach = allowApproach;
 		}
 	}
+	/** Owner-selected native Preparation strike; never approaches by walking. */
+	public static final class PreparedAttack extends Attack {
+		public PreparedAttack(Char target){super(target,false);}
+	}
+
 }

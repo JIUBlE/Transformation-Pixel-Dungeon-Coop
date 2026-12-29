@@ -116,7 +116,7 @@ public class WandOfCorrosion extends Wand {
 			float powerMulti = Math.max(1f, procChance);
 			
 			Buff.affect( defender, Ooze.class ).set( Ooze.DURATION * powerMulti );
-			CellEmitter.center(defender.pos).burst( CorrosionParticle.SPLASH, 5 );
+			if (defender.sprite != null) CellEmitter.center(defender.pos).burst( CorrosionParticle.SPLASH, 5 );
 			
 		}
 	}

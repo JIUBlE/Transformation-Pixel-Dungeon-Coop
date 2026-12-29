@@ -1,6 +1,8 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.friar;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Panic;
@@ -18,6 +20,17 @@ import com.watabou.noosa.audio.Sample;
 public class ReasonDose  extends ArmorAbility {
     {
         baseChargeUse = 50f;
+    }
+
+    public boolean useForCoop(ClassArmor armor,Hero hero){
+        CoopParty party=CoopParty.active();
+        if(party==null||!Actor.isCurrentActor(hero)||hero.sprite!=null||hero.armorAbility!=this
+                ||hero.belongings.armor!=armor||hero.buff(Reason.class)==null||!party.canActivateArmorAbility(hero))return false;
+        activate(armor,hero,null);
+        // The original dose consumes armor charge but no elapsed hero time.
+        hero.commitCoopInstantAction();
+        hero.next();
+        return true;
     }
 
     @Override
@@ -47,7 +60,7 @@ public class ReasonDose  extends ArmorAbility {
         armor.updateQuickslot();
 
         GLog.p(Messages.get(this, "cast"));
-        hero.sprite.operate(hero.pos);
+        if(hero.sprite!=null)hero.sprite.operate(hero.pos);
         Sample.INSTANCE.play(Assets.Sounds.DRINK);
     }
 

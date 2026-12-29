@@ -40,7 +40,8 @@ public class Eldritch extends Weapon.Enchantment {
                         || !canSeeAttack(ch, attacker, defender)) {
                     continue;
                 }
-                if (ch == Dungeon.hero) {
+                if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?ch==Dungeon.hero:
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().contains(ch)) {
                     //The witness is the hero; do not apply the effect to the primary target.
                     Buff.affect(ch, Vertigo.class, 5f);
                 } else {

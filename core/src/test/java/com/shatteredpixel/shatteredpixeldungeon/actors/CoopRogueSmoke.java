@@ -163,8 +163,7 @@ public final class CoopRogueSmoke {
         }
     }
 
-    /** Starter choices and progression. The public class gate stays closed;
-     * this explicit fixture enables native Freeman class state for the tested owner. */
+    /** Starter choices and progression, including the actual native Freeman class now admitted. */
     public static final class FreemanStarterSmoke {
         public static void fixture(CoopGeneratedRun r,int slot,boolean both){
             CoopTransitionSmoke.clearThreats(r);
@@ -641,6 +640,221 @@ public final class CoopRogueSmoke {
                     Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];cancel(r,h,item(h));
                     check(stealth(peer)!=null&&peer.invisible==1&&item(peer).coopCloaked(),"post-restart cancellation affects only actual owner");
                     System.out.println("PASS fresh JVM native active/passive backpack cloak exact timers, charge and own cancellation seat="+seat);
+                }
+            }
+        }
+    }
+
+    /** Native class choice at the authority, actual preparation actor and precise
+     * subclass Prism recipe/selection; fixtures supply boss receipt and materials. */
+    public static final class AssassinSmoke {
+        private static final Talent LETHAL=Talent.ENHANCED_LETHALITY, REACH=Talent.ASSASSINS_REACH,
+                BOUNTY=Talent.BOUNTY_HUNTER, SURPRISE=Talent.UNEXPECTED_STRIKE,
+                HASTE=Talent.CLOSING_STAGE, FINALE=Talent.PERFECT_FINALE;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.spells.MetamorphosisPrism> PRISM=
+                com.shatteredpixel.shatteredpixeldungeon.items.spells.MetamorphosisPrism.class;
+        static com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Preparation prep(Hero h){
+            return h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Preparation.class);
+        }
+        static void act(CoopGeneratedRun r,Hero h,Kind k,int id,int qty,boolean ok){CoopEquipmentSmoke.act(r,h,k,id,qty,ok);}
+        public static int code(Talent old,Talent next,int rank){
+            return com.shatteredpixel.shatteredpixeldungeon.items.spells.MetamorphosisPrism.coopChoiceCode(old.ordinal()+1,next==null?0:next.ordinal()+1,rank);
+        }
+        private static void rank(CoopGeneratedRun r,Hero h,Talent t,int count){
+            for(int n=0;n<count;n++)act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,n,true);
+        }
+        public static int fixture(CoopGeneratedRun r,int slot){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[slot],peer=r.party.heroes()[1-slot];
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,peer,c-w);
+            // Explicit D10 receipt fixture; real physical pickup and per-seat
+            // CHOOSE_SUBCLASS, not direct subclass assignment.
+            int depth=com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth;
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=10;
+            r.party.ledger().registerBoss(10,0,9001);
+            com.shatteredpixel.shatteredpixeldungeon.items.TengusMask mask=new com.shatteredpixel.shatteredpixeldungeon.items.TengusMask();
+            r.floor.drop(mask,h.pos);
+            try{act(r,h,Kind.PICKUP_ITEM,ground(r,h.pos),0,true);}
+            finally{com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=depth;}
+            check(r.party.masteryUnlocked(),"physical mastery unlocked");
+            for(Hero a:r.party.heroes()){
+                a.upLevel(20);
+                act(r,a,Kind.CHOOSE_SUBCLASS,HeroSubClass.ASSASSIN.ordinal()+1,0,true);
+                check(a.subClass==HeroSubClass.ASSASSIN&&a.talents.get(2).get(LETHAL)==0,"actual native subclass and talent layout");
+            }
+            rank(r,h,LETHAL,3);rank(r,h,REACH,2);rank(r,h,BOUNTY,3);
+            check(peer.pointsInTalent(LETHAL)==0&&peer.pointsInTalent(REACH)==0&&peer.pointsInTalent(BOUNTY)==0,"personal talent investment");
+            check(com.shatteredpixel.shatteredpixeldungeon.items.spells.MetamorphosisPrism.coopPool(HeroSubClass.ASSASSIN).size()==6,"all original and extended talents");
+            return c;
+        }
+        private static void prepare(CoopGeneratedRun r,Hero h,int ticks){
+            com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfInvisibility pot=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfInvisibility();
+            pot.identify(false);check(pot.collect(h.belongings.backpack),"physical potion fixture");
+            act(r,h,Kind.DRINK_POTION,handle(r,h,pot),0,true);
+            check(prep(h)!=null&&prep(h).target==h&&h.invisible>0,"actual native invisibility creates preparation");
+            for(int n=0;n<1800&&prep(h)!=null&&prep(h).turnsPrepared()<ticks;n++)CoopWandAreaSmoke.next(r);
+            check(prep(h)!=null&&prep(h).turnsPrepared()>=ticks,"native actor accumulated actual elapsed ticks");
+            CoopFirstShopSmoke.untilDue(r,h);
+        }
+        static final class LootProbe extends Rat {
+            float chance=-1;
+            @Override public void rollToDropLoot(){chance=adjustedLootChance(.5f);}
+        }
+        private static LootProbe probe(CoopGeneratedRun r,int pos,int hp,int ht){
+            LootProbe m=new LootProbe();m.pos=pos;m.HP=hp;m.HT=ht;m.state=m.PASSIVE;
+            r.floor.mobs.add(m);Actor.add(m);r.party.refreshVision();return m;
+        }
+        private static void oldTalents(CoopGeneratedRun r,int slot,int c){
+            Hero h=r.party.heroes()[slot],peer=r.party.heroes()[1-slot];int w=r.floor.width();
+            prepare(r,h,9);
+            check(prep(h).attackLevel()==4&&prep(h).blinkDistance()==8&&prep(h).executionThreshold()==1f
+                    &&prep(peer)==null,"native fourth stage/range/threshold only owner");
+            LootProbe m=probe(r,c+2,500,1000);
+            m.properties.add(Char.Property.MINIBOSS);check(!prep(h).canKO(m),"native one-fifth boss threshold");
+            m.properties.remove(Char.Property.MINIBOSS);check(prep(h).canKO(m),"native owner execution threshold");
+            act(r,peer,Kind.PREPARED_ATTACK,m.id(),0,false);
+            act(r,h,Kind.PREPARED_ATTACK,peer.id(),0,false);
+            Buff.affect(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class,5f);
+            act(r,h,Kind.PREPARED_ATTACK,m.id(),0,false);
+            Buff.detach(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class);
+            CoopFirstShopSmoke.untilDue(r,h);
+            int p=h.pos,dest=prep(h).coopLanding(h,m);float delay=h.peekAttackDelay();
+            long spent=h.actionSpendCount();check(dest!=p&&dest>=0,"native non-adjacent strike has safe landing");
+            act(r,h,Kind.PREPARED_ATTACK,m.id(),0,true);
+            check(h.pos==dest&&h.actionSpendCount()==spent+1&&Math.abs(h.cooldown()-delay)<.001f
+                    &&!m.isAlive()&&Actor.findById(m.id())==null,"native blink, exactly one attack delay and KO execution");
+            check(Math.abs(m.chance-.74f)<.001f,"actual killer's Bounty Hunter adjusted drop chance, never peer");
+            check(h.invisible==0&&prep(h)==null&&prep(peer)==null,"only attacker dispelled");
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,peer,c-w);
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.items.spells.MetamorphosisPrism craft(CoopGeneratedRun r,Hero h,int c,int amount){
+            com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis scroll=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis();
+            scroll.identify(false);scroll.quantity(3*amount);
+            check(scroll.collect(h.belongings.backpack),"native materials fixture");
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(c,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.ALCHEMY);
+            r.party.refreshVision();
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.energy=3*amount;
+            for(int t=0;t<1000&&!CoopAlchemy.available(r.party,h);t++)CoopWandAreaSmoke.next(r);
+            // As in a real frame, publish exact owned material handle first.
+            check(handle(r,h,scroll)>0&&CoopAlchemy.available(r.party,h),"native station and private scroll stack");
+            for(int i=0;i<amount;i++){
+                CoopAlchemy.Plan plan=null;for(CoopAlchemy.Plan row:CoopAlchemy.plans(r.party,h))if(row.recipe.getClass()==
+                        com.shatteredpixel.shatteredpixeldungeon.items.spells.MetamorphosisPrism.Recipe.class)plan=row;
+                check(plan!=null&&plan.cost==3&&plan.materialHandles.length==3,"real native 3-scroll prism alchemy offer; mode="+r.party.inputs().mode()+" avail="+CoopAlchemy.available(r.party,h)+" actual="+(plan==null?"none":plan.cost)+"/"+(plan==null?"none":plan.materialHandles.length)+" scrolls="+count(h,scroll.getClass())+" plans="+CoopAlchemy.plans(r.party,h).size()+" fov="+h.fieldOfView[c]);
+                act(r,h,Kind.ALCHEMY_PLAN,plan.id,plan.cost+1,true);
+            }
+            check(count(h,scroll.getClass())==0&&com.shatteredpixel.shatteredpixeldungeon.Dungeon.energy==0&&count(h,PRISM)==amount,"native recipe consumes exact scroll and energy stock");
+            return h.belongings.getItem(PRISM);
+        }
+        static void replace(CoopGeneratedRun r,Hero h,com.shatteredpixel.shatteredpixeldungeon.items.spells.MetamorphosisPrism p,Talent old,Talent next,int rank){
+            int n=count(h,PRISM),id=handle(r,h,p);float before=com.shatteredpixel.shatteredpixeldungeon.Statistics.metamorphosis;
+            act(r,h,Kind.SUBCLASS_PRISM,id,code(old,next,rank),true);
+            check(count(h,PRISM)==n-1&&h.cooldown()==1f,"one physical prism and native turn");
+            if(next!=null)check(h.pointsInTalent(next)==rank&&!h.talents.get(2).containsKey(old)
+                    &&h.metamorphedTalents.get(old)==next&&com.shatteredpixel.shatteredpixeldungeon.Statistics.metamorphosis==before+1,"native preserved rank and mapping");
+            else check(h.pointsInTalent(old)==rank&&com.shatteredpixel.shatteredpixeldungeon.Statistics.metamorphosis==before,"native confirmed cancel consumes without replacement");
+        }
+        private static void advanced(CoopGeneratedRun r,int slot,int c,boolean network){
+            Hero h=r.party.heroes()[slot],peer=r.party.heroes()[1-slot];
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);
+            com.shatteredpixel.shatteredpixeldungeon.items.spells.MetamorphosisPrism prism=craft(r,h,c,network?1:4);
+            if(network)return;
+            int id=handle(r,h,prism);
+            act(r,peer,Kind.SUBCLASS_PRISM,id,code(LETHAL,SURPRISE,3),false);
+            act(r,h,Kind.SUBCLASS_PRISM,id,code(LETHAL,HASTE,1),false);
+            act(r,h,Kind.SUBCLASS_PRISM,id,code(LETHAL,Talent.LIGHT_CLOAK,3),false);
+            replace(r,h,prism,LETHAL,null,3);
+            replace(r,h,prism,LETHAL,SURPRISE,3);
+            replace(r,h,prism,REACH,HASTE,2);
+            replace(r,h,prism,BOUNTY,FINALE,3);
+            check(count(h,PRISM)==0&&peer.pointsInTalent(SURPRISE)==0&&peer.pointsInTalent(HASTE)==0&&peer.pointsInTalent(FINALE)==0,"independent advanced skills");
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(c,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY);
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);
+            prepare(r,h,9);
+            check(prep(h).attackLevel()==4&&prep(h).blinkDistance()==4&&prep(h).executionThreshold()==.5f,
+                    "original reach/lethality gone after native replacements");
+            com.watabou.utils.Random.pushGenerator(9991L);
+            int expected;
+            try{expected=Math.round(Math.max(h.damageRoll(),Math.max(h.damageRoll(),h.damageRoll()))*1.8f);}
+            finally{com.watabou.utils.Random.popGenerator();}
+            com.watabou.utils.Random.pushGenerator(9991L);
+            try{check(prep(h).damageRoll(h)==expected,"Unexpected Strike uses native 3-roll maximum and +80% bonus");}
+            finally{com.watabou.utils.Random.popGenerator();}
+        }
+        public static void networkFixture(CoopGeneratedRun r,int slot){
+            int c=fixture(r,slot);advanced(r,slot,c,true);
+            // Eligible physical prism remains for an authenticated wire action.
+            Hero h=r.party.heroes()[slot],peer=r.party.heroes()[1-slot];
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(c,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY);
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,peer,c-r.floor.width());
+            // Actual rat is remote but in the owner's personal vision.
+            CoopWandAreaSmoke.rat(r,c+2,100,100);
+            cloak(h).fillBattleCharge();r.party.refreshVision();
+        }
+        private static void finalStrike(CoopGeneratedRun r,Hero h,Hero peer,int c){
+            LootProbe m=probe(r,c+2,1,500);
+            CoopFirstShopSmoke.untilDue(r,h);
+            CloakOfShadows cloak=h.belongings.getItem(CloakOfShadows.class);
+            cloak.clearBattleCharge();
+            int peerCharge=peer.belongings.getItem(CloakOfShadows.class).coopCharge();
+            int lvl=prep(h).attackLevel();check(lvl==4,"restored fourth stage");
+            act(r,h,Kind.PREPARED_ATTACK,m.id(),0,true);
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste haste=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste.class);
+            check(!m.isAlive()&&Math.abs(m.chance-.5f)<.001f&&haste!=null&&Math.abs(haste.getturns()-7f)<.001f
+                    &&peer.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste.class)==null,"native closing-stage rank2 seven-turn haste, no obsolete bounty");
+            Bundle meter=new Bundle();cloak.storeInBundle(meter);
+            check(cloak.coopCharge()==1&&Math.abs(meter.getFloat("partialcharge")-.375f)<.001f
+                    &&peer.belongings.getItem(CloakOfShadows.class).coopCharge()==peerCharge,"native perfect finale 5.5 charge time, exactly owner");
+            check(prep(h)==null&&h.invisible==0,"strike consumes invisibility");
+        }
+        private static void friendlyAndManualCancel(CoopGeneratedRun r,Hero h,Hero peer,int c){
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,peer,c+2);
+            prepare(r,h,5);
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            Buff.affect(peer,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class,5f);
+            int hp=peer.HP;
+            act(r,h,Kind.PREPARED_ATTACK,peer.id(),0,true);
+            check(peer.HP<hp&&peer.HP>0&&!r.party.incapacitated(peer)&&prep(h)==null&&peer.buff(Talent.BountyHunterTracker.class)==null,
+                    "opt-in native friendly damage, never same-alignment execution");
+            Buff.detach(peer,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class);
+            CoopTransitionSmoke.submit(r,r.party.slotOf(h),Kind.FRIENDLY_FIRE_OFF,-1);
+            check(!r.party.friendlyFire(),"friendly fire revoked");
+            CloakOfShadows own=h.belongings.getItem(CloakOfShadows.class);
+            own.fillBattleCharge();toggle(r,h,own,true);
+            for(int n=0;n<1000&&prep(h)!=null&&prep(h).turnsPrepared()<3;n++)CoopWandAreaSmoke.next(r);
+            CoopFirstShopSmoke.untilDue(r,h);check(prep(h)!=null&&prep(h).turnsPrepared()>=3,"native cloak preparation");
+            toggle(r,h,own,true);
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste haste=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste.class);
+            check(prep(h)==null&&h.invisible==0&&h.cooldown()==0&&haste!=null&&haste.getturns()<=7.001f&&haste.getturns()>0
+                    &&peer.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste.class)==null,"manual cloak stop, native capped Closing Stage on actual owner only");
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-assassin-"),"0.3.2fix1",1006);
+            if("write".equals(args[1]))try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                int c=fixture(r,slot);oldTalents(r,slot,c);advanced(r,slot,c,false);
+                Hero h=r.party.heroes()[slot];
+                Bundle root=r.checkpoint(),proof=new Bundle();
+                proof.put("cell",c);proof.put("prepId",prep(h).id());proof.put("turns",prep(h).turnsPrepared());
+                proof.put("deadline",prep(h).cooldown());root.put("assassinProof",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(root);}
+                System.out.println("PASS native assassin old+new talents, physical prism recipes, blink/KO/loot & active native save seat="+slot);
+            }else try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                Bundle root=store.read(),proof=root.getBundle("assassinProof");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    Hero h=r.party.heroes()[slot],peer=r.party.heroes()[1-slot];
+                    check(h.subClass==HeroSubClass.ASSASSIN&&h.pointsInTalent(SURPRISE)==3&&h.pointsInTalent(HASTE)==2
+                            &&h.pointsInTalent(FINALE)==3&&prep(h).id()==proof.getInt("prepId")
+                            &&prep(h).turnsPrepared()==proof.getInt("turns")&&Math.abs(prep(h).cooldown()-proof.getFloat("deadline"))<.001f
+                            &&h.metamorphedTalents.get(LETHAL)==SURPRISE&&h.metamorphedTalents.get(REACH)==HASTE
+                            &&h.metamorphedTalents.get(BOUNTY)==FINALE,"exact native prep actor, rank and replacement mappings in fresh JVM");
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    finalStrike(r,h,peer,proof.getInt("cell"));
+                    friendlyAndManualCancel(r,h,peer,proof.getInt("cell"));
+                    System.out.println("PASS fresh JVM assassin exact restored Preparation and advanced talent effects seat="+slot);
                 }
             }
         }

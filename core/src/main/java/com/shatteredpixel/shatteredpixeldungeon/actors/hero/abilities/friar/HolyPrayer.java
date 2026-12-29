@@ -5,6 +5,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason;
@@ -38,6 +39,17 @@ public class HolyPrayer extends ArmorAbility {
         return new Talent[]{Talent.PIOUS_FAITH, Talent.SUPREME_BLESSING, Talent.HATRED_OF_EVIL, Talent.HEROIC_ENERGY};
     }
 
+    public boolean useForCoop(ClassArmor armor,Hero hero){
+        CoopParty party=CoopParty.active();
+        if(party==null||!Actor.isCurrentActor(hero)||hero.sprite!=null||hero.armorAbility!=this
+                ||hero.belongings.armor!=armor||!party.canActivateArmorAbility(hero))return false;
+        activate(armor,hero,null);
+        // Native prayer is an instantaneous armor ability, not an attack turn.
+        hero.commitCoopInstantAction();
+        hero.next();
+        return true;
+    }
+
     @Override
     protected void activate(ClassArmor armor, Hero hero, Integer target) {
         float chargeUse = chargeUse(hero);
@@ -49,8 +61,10 @@ public class HolyPrayer extends ArmorAbility {
         int allyHealPercent = hero.hasTalent(Talent.SUPREME_BLESSING) ? 20 + 20 * hero.pointsInTalent(Talent.SUPREME_BLESSING) : 20;
 
         applyBlessing(hero, hero, virtueExtension, allyHealPercent);
+        CoopParty party=CoopParty.active();
         for (Char ch : Actor.chars()) {
-            if (ch != hero && ch.alignment == Char.Alignment.ALLY) {
+            if (ch != hero && ch.alignment == Char.Alignment.ALLY
+                    &&(party==null||ch.isAlive()&&!party.incapacitated(ch))) {
                 applyBlessing(ch, hero, virtueExtension, allyHealPercent);
             }
         }
@@ -60,7 +74,7 @@ public class HolyPrayer extends ArmorAbility {
         }
 
         GLog.p(Messages.get(this, "cast"));
-        hero.sprite.operate(hero.pos);
+        if(hero.sprite!=null)hero.sprite.operate(hero.pos);
         Sample.INSTANCE.play(Assets.Sounds.READ);
     }
 
@@ -107,6 +121,8 @@ public class HolyPrayer extends ArmorAbility {
 
 
         private boolean heroBlessing;
+        private int evilBonus;
+        private static final String EVIL_BONUS="evil_bonus";
 
 
         {
@@ -116,7 +132,13 @@ public class HolyPrayer extends ArmorAbility {
 
         public void set(boolean heroBlessing, int evilBonus) {
             this.heroBlessing = heroBlessing;
+            this.evilBonus=Math.max(0,Math.min(4,evilBonus));
+        }
 
+        public int baneRank(){
+            // Preserve the original live solo talent lookup. A cooperative recipient
+            // instead retains the actual caster's rank captured when blessed.
+            return CoopParty.active()==null?(hero==null?0:hero.pointsInTalent(Talent.HATRED_OF_EVIL)):evilBonus;
         }
 
         public float accuracyAndEvasionFactor() {
@@ -138,14 +160,15 @@ public class HolyPrayer extends ArmorAbility {
 
         @Override
         public void fx(boolean on) {
+            if(target.sprite==null)return;
             if (on) target.sprite.aura( 0xFFFF00, rays );
             else target.sprite.clearAura();
         }
 
         @Override
         public String desc() {
-            if (hero!=null && hero.hasTalent(Talent.HATRED_OF_EVIL)) {
-                return Messages.get(this, "desc_bane", 20 + 10 * hero.pointsInTalent(Talent.HATRED_OF_EVIL), dispTurns());
+            if (baneRank()>0) {
+                return Messages.get(this, "desc_bane", 20 + 10 * baneRank(), dispTurns());
             }
             return Messages.get(this, "desc", dispTurns());
         }
@@ -154,6 +177,7 @@ public class HolyPrayer extends ArmorAbility {
         public void storeInBundle(com.watabou.utils.Bundle bundle) {
             super.storeInBundle(bundle);
             bundle.put(HERO_BLESSING, heroBlessing);
+            bundle.put(EVIL_BONUS,evilBonus);
 
         }
 
@@ -161,6 +185,7 @@ public class HolyPrayer extends ArmorAbility {
         public void restoreFromBundle(com.watabou.utils.Bundle bundle) {
             super.restoreFromBundle(bundle);
             heroBlessing = bundle.getBoolean(HERO_BLESSING);
+            evilBonus=Math.max(0,Math.min(4,bundle.getInt(EVIL_BONUS)));
 
         }
     }

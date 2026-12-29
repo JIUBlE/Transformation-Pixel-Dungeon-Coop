@@ -144,12 +144,15 @@ final class CoopConsumables {
     static boolean canUse(CoopParty p,Hero h,Kind kind,int source,int target) {
         Scroll pending=p.pendingRead(h);
         if(kind.pendingScrollAction()){
+            com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.Selection stone=p.pendingStone(h);
+            if(stone!=null)return target==p.pendingReadToken(h)&&!p.incapacitated(h)
+                    &&(kind==Kind.CANCEL_PENDING_SCROLL?source==-1&&stone.currentTarget(p,h)==null:stone.canChoose(p,h,source));
             if(pending==null||target!=p.pendingReadToken(h)||p.incapacitated(h))return false;
             if(kind==Kind.CANCEL_PENDING_SCROLL)return source==-1;
             if(p.pendingMetamorph(h)!=null)return !WarCommander.protects(h)&&CoopMetamorph.canChoose(p,h,source);
             return !WarCommander.protects(h)&&targetAllowed(h,pending,find(p,h,source));
         }
-        if(pending!=null)return false;
+        if(p.hasPendingRead(h))return false;
         Item from=find(p,h,source);
         if(kind==Kind.USE_MASTERY)return masteryPotionAllowed(h,from)&&masteryTargetAllowed(h,find(p,h,target));
         if(kind==Kind.USE_INSPIRATION)return target>=1&&target<=4&&(inspirationTierMask(h,from)&(1<<(target-1)))!=0;
@@ -173,6 +176,16 @@ final class CoopConsumables {
     static boolean execute(CoopParty p,Hero h,Kind kind,int source,int target) {
         if(!Actor.isCurrentActor(h)||!canUse(p,h,kind,source,target))return false;
         if(kind.pendingScrollAction()){
+            com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.Selection stone=p.pendingStone(h);
+            if(stone!=null){
+                Item changed=kind==Kind.RESOLVE_PENDING_SCROLL?stone.choose(p,h,source):null;
+                if(kind==Kind.RESOLVE_PENDING_SCROLL&&changed==null)return false;
+                p.clearPendingRead(p.slotOf(h));
+                if(changed!=null)p.itemAccess().invalidate(changed);
+                // The original stone spent its one turn when opening the
+                // mandatory chooser; selecting the native effect is instant.
+                h.spendFixedActionTime(0f);return true;
+            }
             Scroll used=p.pendingRead(h);
             if(p.pendingMetamorph(h)!=null&&kind==Kind.RESOLVE_PENDING_SCROLL)return CoopMetamorph.choose(p,h,used,source);
             Item to=kind==Kind.RESOLVE_PENDING_SCROLL?find(p,h,source):null;

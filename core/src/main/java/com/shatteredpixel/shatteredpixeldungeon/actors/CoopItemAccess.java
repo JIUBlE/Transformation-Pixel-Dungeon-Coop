@@ -137,6 +137,7 @@ final class CoopItemAccess {
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.quest.GooBlob.class
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.class
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot.class
+                ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.spells.MetamorphosisPrism.class
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal.class
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff.class
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow.class

@@ -25,6 +25,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopFloorDriver;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -86,7 +89,11 @@ public class Preparation extends Buff implements ActionIndicator.Action {
 		};
 
 		public float KOThreshold(){
-			return KOThresholds[ordinal()][Dungeon.hero.pointsInTalent(Talent.ENHANCED_LETHALITY)];
+			return KOThreshold(Dungeon.hero);
+		}
+
+		public float KOThreshold(Hero owner){
+			return KOThresholds[ordinal()][owner==null?0:Math.max(0,Math.min(3,owner.pointsInTalent(Talent.ENHANCED_LETHALITY)))];
 		}
 
 		//1st index is prep level, 2nd is talent level
@@ -98,15 +105,23 @@ public class Preparation extends Buff implements ActionIndicator.Action {
 		};
 
 		public int blinkDistance(){
-			return blinkRanges[ordinal()][Dungeon.hero.pointsInTalent(Talent.ASSASSINS_REACH)];
+			return blinkDistance(Dungeon.hero);
+		}
+
+		public int blinkDistance(Hero owner){
+			return blinkRanges[ordinal()][owner==null?0:Math.max(0,Math.min(3,owner.pointsInTalent(Talent.ASSASSINS_REACH)))];
 		}
 		
 		public boolean canKO(Char defender){
+			return canKO(defender,Dungeon.hero);
+		}
+
+		public boolean canKO(Char defender, Hero owner){
 			if (defender.properties().contains(Char.Property.MINIBOSS)
 					|| defender.properties().contains(Char.Property.BOSS)){
-				return (defender.HP/(float)defender.HT) < (KOThreshold()/5f);
+				return (defender.HP/(float)defender.HT) < (KOThreshold(owner)/5f);
 			} else {
-				return (defender.HP/(float)defender.HT) < KOThreshold();
+				return (defender.HP/(float)defender.HT) < KOThreshold(owner);
 			}
 		}
 		
@@ -185,7 +200,7 @@ public class Preparation extends Buff implements ActionIndicator.Action {
 	public boolean act() {
 		if (target.invisible > 0){
 			turnsInvis++;
-			if (AttackLevel.getLvl(turnsInvis).blinkDistance() > 0 && target == Dungeon.hero){
+			if (CoopParty.active()==null && AttackLevel.getLvl(turnsInvis).blinkDistance() > 0 && target == Dungeon.hero){
 				ActionIndicator.setAction(this);
 			}
 			spend(TICK);
@@ -197,7 +212,7 @@ public class Preparation extends Buff implements ActionIndicator.Action {
 	
 	@Override
 	public void detach() {
-		if (target instanceof Hero && turnsInvis > 0) {
+		if (target instanceof Hero && turnsInvis > 0 && (CoopParty.active()==null || target.buff(Preparation.class)==this)) {
 			Hero hero = (Hero) target;
 			int points = hero.pointsInTalent(Talent.CLOSING_STAGE);
 			int duration = finishingHasteDurationFor(hero, attackLevel(), points);
@@ -207,19 +222,67 @@ public class Preparation extends Buff implements ActionIndicator.Action {
 			}
 		}
 		super.detach();
-		ActionIndicator.clearAction(this);
+		if(CoopParty.active()==null)ActionIndicator.clearAction(this);
 	}
 
 	public int attackLevel(){
 		return AttackLevel.getLvl(turnsInvis).ordinal()+1;
 	}
 	
+	private Hero effectOwner(){
+		return CoopParty.active()==null?Dungeon.hero:target instanceof Hero?(Hero)target:null;
+	}
+
+	public int turnsPrepared(){return turnsInvis;}
+	public int blinkDistance(){return AttackLevel.getLvl(turnsInvis).blinkDistance(effectOwner());}
+	public float executionThreshold(){return AttackLevel.getLvl(turnsInvis).KOThreshold(effectOwner());}
+
+	@Override public String iconTextDisplay(){return CoopParty.active()==null?super.iconTextDisplay():Integer.toString(Math.min(9,turnsInvis));}
+
+	/** Destination only, no action, no visibility discovery and no foreign owner alias. */
+	public int coopLanding(Hero owner,Char enemy){
+		CoopParty party=CoopParty.active();
+		if(party==null||owner==null||target!=owner||owner.buff(Preparation.class)!=this||!party.contains(owner)
+				||party.incapacitated(owner)||!owner.subClass.is(HeroSubClass.ASSASSIN)||owner.invisible<=0
+				||owner.paralysed>0||Dungeon.branch!=0||Dungeon.level==null
+				||enemy==null||enemy==owner||enemy instanceof NPC||!enemy.isAlive()||enemy.invisible!=0
+				||!Actor.chars().contains(enemy)||!CoopParty.attackTarget(owner,enemy)||owner.isCharmedBy(enemy)
+				||owner.fieldOfView==null||!Dungeon.level.insideMap(enemy.pos)
+				||enemy.pos>=owner.fieldOfView.length||!owner.fieldOfView[enemy.pos])return -1;
+		if(owner.canAttack(enemy))return owner.pos;
+		if(owner.rooted)return -1;
+		PathFinder.buildDistanceMap(owner.pos,BArray.or(Dungeon.level.passable,Dungeon.level.avoid,null),blinkDistance());
+		int dest=-1;
+		for(int offset:PathFinder.NEIGHBOURS8){
+			int cell=enemy.pos+offset;
+			if(!Dungeon.level.insideMap(cell)||!CoopFloorDriver.safeAbilityLanding(owner,cell)
+					||!Dungeon.level.passable[cell]&&!(owner.flying&&Dungeon.level.avoid[cell]))continue;
+			if(dest==-1||PathFinder.distance[dest]>PathFinder.distance[cell]
+					||PathFinder.distance[dest]==PathFinder.distance[cell]
+					&&Dungeon.level.trueDistance(owner.pos,dest)>Dungeon.level.trueDistance(owner.pos,cell))dest=cell;
+		}
+		return dest!=-1&&PathFinder.distance[dest]!=Integer.MAX_VALUE?dest:-1;
+	}
+
+	/** Native blink does not spend movement time; the native attack pays once. */
+	public boolean coopBlinkForAttack(Hero owner,Char enemy){
+		if(!Actor.isCurrentActor(owner)||owner.sprite!=null)return false;
+		int dest=coopLanding(owner,enemy);
+		if(dest<0)return false;
+		if(dest!=owner.pos){
+			owner.pos=dest;
+			Dungeon.level.occupyCell(owner);
+			CoopParty.active().refreshVision();
+		}
+		return true;
+	}
+
 	public int damageRoll( Char attacker ){
 		return AttackLevel.getLvl(turnsInvis).damageRoll(attacker);
 	}
 
 	public boolean canKO( Char defender ){
-		return !defender.isInvulnerable(target.getClass()) && AttackLevel.getLvl(turnsInvis).canKO(defender);
+		return !defender.isInvulnerable(target.getClass()) && AttackLevel.getLvl(turnsInvis).canKO(defender, effectOwner());
 	}
 
 	public void onAssassinationKill() {
@@ -267,15 +330,15 @@ public class Preparation extends Buff implements ActionIndicator.Action {
 				: 0;
 		desc += "\n\n" + Messages.get(this, "desc_dmg",
 				(int)(damageBonus(lvl, surprisePoints)*100),
-				(int)(lvl.KOThreshold()*100),
-				(int)(lvl.KOThreshold()*20));
+				(int)(executionThreshold()*100),
+				(int)(executionThreshold()*20));
 		
 		if (lvl.damageRolls > 1){
 			desc += " " + Messages.get(this, "desc_dmg_likely");
 		}
 		
-		if (lvl.blinkDistance() > 0){
-			desc += "\n\n" + Messages.get(this, "desc_blink", lvl.blinkDistance());
+		if (blinkDistance() > 0){
+			desc += "\n\n" + Messages.get(this, "desc_blink", blinkDistance());
 		}
 		
 		desc += "\n\n" + Messages.get(this, "desc_invis_time", turnsInvis);

@@ -278,7 +278,7 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
 
     public void reigniteFrom(Char ch,Char caster) { reigniteFrom(ch,DURATION,caster); }
 
-    private void reigniteFrom(Char ch,float duration,Char caster) {
+    public void reigniteFrom(Char ch,float duration,Char caster) {
         int nextCaster=CoopParty.active()!=null&&CoopParty.active().contains(caster)?caster.id():0;
         if(left<=0)provenCasterId=nextCaster;
         else if(provenCasterId!=nextCaster)provenCasterId=0;

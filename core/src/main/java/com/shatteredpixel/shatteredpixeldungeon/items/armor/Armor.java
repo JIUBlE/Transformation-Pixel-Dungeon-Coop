@@ -1230,6 +1230,13 @@ public class Armor extends EquipableItem {
 		
 		public abstract ItemSprite.Glowing glowing();
 
+        /** Explicit run-owner pool, identical to the solo seed partition. */
+        public static Class<?>[] qualityPool(boolean randomMode,long seed,int quality){
+            Class<?>[] original=quality==0?common:quality==1?uncommon:quality==2?rare:quality==3?curses:null;
+            if(original==null)throw new IllegalArgumentException("invalid inscription quality");
+            return randomMode?poolForSeed(original,quality,seed):original.clone();
+        }
+
 		private static Class<?>[] pool(Class<?>[] original, int poolIndex) {
 			if (Dungeon.hero == null || !Dungeon.hero.randomMode) {
 				return original;

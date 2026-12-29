@@ -29,7 +29,9 @@ public class CorrosionEnchanted extends Weapon.Enchantment {
             float powerMulti = Math.max(1f, procChance);
 
             if (defender.buff(Corrosion.class) == null){
-                Buff.affect(defender, Corrosion.class).set(3f, (int)((1+level/2)*powerMulti), null);
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+                int id=party!=null&&party.contains(attacker)?attacker.id():0;
+                Buff.affect(defender, Corrosion.class).set(3f, (int)((1+level/2)*powerMulti), null,0,false,id);
             }
         }
         return damage;

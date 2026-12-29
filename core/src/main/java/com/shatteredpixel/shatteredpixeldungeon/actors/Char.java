@@ -620,8 +620,10 @@ public abstract class Char extends Actor {
 			Preparation prep = buff(Preparation.class);
 			if (prep != null){
 				dmg = prep.damageRoll(this);
-				if (this == hero && hero.hasTalent(Talent.BOUNTY_HUNTER)) {
-					Buff.affect(hero, Talent.BountyHunterTracker.class, 0.0f);
+				Hero bountyOwner=CoopParty.active()==null?(this==hero?hero:null)
+						:(this instanceof Hero&&CoopParty.active().contains(this)?(Hero)this:null);
+				if (bountyOwner!=null && bountyOwner.hasTalent(Talent.BOUNTY_HUNTER)) {
+					Buff.affect(bountyOwner, Talent.BountyHunterTracker.class, 0.0f);
 				}
 			} else {
 				dmg = missileExecution != null ? missileExecution.damageRoll() : damageRoll();
@@ -718,11 +720,10 @@ public abstract class Char extends Actor {
             if ( buff( Suffering.Fear.class ) != null) dmg*=0.75f;
 			if ( buff( Suffering.Ecstasy.class ) != null) dmg*=1.3f;
 			if ( buff( Talent.HeavyWound.class ) != null) dmg*=0.5f;
-			if (buff(HolyPrayer.HolyPrayerBlessing.class) != null
-					&& (Char.hasProp(enemy, Property.UNDEAD) || Char.hasProp(enemy, Property.DEMONIC))
-            && hero!=null && hero.hasTalent(Talent.HATRED_OF_EVIL)) {
-				dmg *= 1f+0.2f+0.1f*hero.pointsInTalent(Talent.HATRED_OF_EVIL);
-			}
+            HolyPrayer.HolyPrayerBlessing blessing=buff(HolyPrayer.HolyPrayerBlessing.class);
+            if(blessing!=null&&blessing.baneRank()>0&&(Char.hasProp(enemy,Property.UNDEAD)||Char.hasProp(enemy,Property.DEMONIC))){
+                dmg *= 1f+0.2f+0.1f*blessing.baneRank();
+            }
 			
 			DamageTag[] resolvedAttackTags = attackTags.toArray(new DamageTag[0]);
 			int ankhsUsedBeforeHit = Statistics.ankhsUsed;
@@ -2247,6 +2248,11 @@ public abstract class Char extends Actor {
 	}
 
 	private transient DeathOrigin pendingDeathOrigin;
+
+	/** Actual responsible actor during the native synchronous death lifecycle. */
+	protected final Char currentDeathResponsible(){
+		return pendingDeathOrigin==null||!pendingDeathOrigin.combat?null:pendingDeathOrigin.responsibleChar();
+	}
 	private transient boolean finalizingDeath;
 
 	protected final DeathOrigin combatDeathOrigin(Object cause) {

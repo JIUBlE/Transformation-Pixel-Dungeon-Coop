@@ -31,7 +31,7 @@ import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 final class CoopAlchemy {
     private CoopAlchemy(){}
     private static boolean safe(CoopParty party,Hero owner){
-        return party.canTrade(owner)&&party.pendingRead(owner)==null&&!owner.belongings.lostInventory()&&Dungeon.branch==0
+        return party.canTrade(owner)&&!party.hasPendingRead(owner)&&!owner.belongings.lostInventory()&&Dungeon.branch==0
                 &&party.inputs().mode()==Mode.EXPLORATION&&owner.paralysed<=0&&Dungeon.level!=null;
     }
     private static AlchemistsToolkit equippedToolkit(Hero owner){
@@ -148,7 +148,7 @@ final class CoopAlchemy {
             new BlizzardBrew.Recipe(),new InfernalBrew.Recipe(),new AquaBrew.Recipe(),new ShockingBrew.Recipe(),
             new ElixirOfDragonsBlood.Recipe(),new ElixirOfIcyTouch.Recipe(),new ElixirOfToxicEssence.Recipe(),
             new ElixirOfMight.Recipe(),new ElixirOfFeatherFall.Recipe(),new CausticBrew.Recipe(),
-            new ElixirOfArcaneArmor.Recipe(),new ElixirOfAquaticRejuvenation.Recipe(),new ElixirOfHoneyedHealing.Recipe()
+            new com.shatteredpixel.shatteredpixeldungeon.items.spells.MetamorphosisPrism.Recipe(),new ElixirOfArcaneArmor.Recipe(),new ElixirOfAquaticRejuvenation.Recipe(),new ElixirOfHoneyedHealing.Recipe()
     };
     private static ArrayList<Item> units(Map<Class<?>,ArrayList<Item>> owned,Class<?> type,int qty){
         ArrayList<Item> out=new ArrayList<>();List<Item> list=owned.get(type);

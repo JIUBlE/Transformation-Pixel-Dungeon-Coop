@@ -89,7 +89,7 @@ public class Viscosity extends Glyph {
 				DeferedDamage deferred = Buff.affect( target, DeferedDamage.class );
 				deferred.prolong( amount );
 
-				target.sprite.showStatus( CharSprite.WARNING, Messages.get(Viscosity.class, "deferred", amount) );
+				if(target.sprite!=null)target.sprite.showStatus( CharSprite.WARNING, Messages.get(Viscosity.class, "deferred", amount) );
 			}
 
 			return dmg - amount;
@@ -160,7 +160,7 @@ public class Viscosity extends Glyph {
 
 				int damageThisTick = Math.max(1, (int)(damage*0.1f));
 				target.damage( damageThisTick, this , DamageTag.PHYSICAL, DamageTag.DEFERRED);
-				if (target == Dungeon.hero && !target.isAlive()) {
+				if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null && target == Dungeon.hero && !target.isAlive()) {
 
 					Badges.validateDeathFromFriendlyMagic();
 

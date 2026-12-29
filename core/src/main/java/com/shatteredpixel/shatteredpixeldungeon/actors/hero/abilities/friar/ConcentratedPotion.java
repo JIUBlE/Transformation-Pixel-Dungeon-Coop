@@ -1,6 +1,8 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.friar;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
@@ -44,6 +46,19 @@ public class ConcentratedPotion extends ArmorAbility {
         return chargeUse;
     }
 
+    public static boolean hasCoopGun(Hero owner){
+        SprayGun gun=owner==null?null:owner.belongings.getItem(SprayGun.class);
+        return gun!=null&&gun.getClass()==SprayGun.class&&gun.coopConcentratedAllowed(owner);
+    }
+
+    public boolean useForCoop(ClassArmor armor,Hero hero){
+        CoopParty party=CoopParty.active();
+        if(party==null||!Actor.isCurrentActor(hero)||hero.sprite!=null||hero.armorAbility!=this
+                ||hero.belongings.armor!=armor||!hasCoopGun(hero)||!party.canActivateArmorAbility(hero))return false;
+        activate(armor,hero,null);
+        return true;
+    }
+
     @Override
     protected void activate(ClassArmor armor, Hero hero, Integer target) {
         SprayGun sprayGun = hero.belongings.getItem(SprayGun.class);
@@ -59,7 +74,7 @@ public class ConcentratedPotion extends ArmorAbility {
         armor.updateQuickslot();
 
         hero.spendAndNext(1f);
-        hero.sprite.operate(hero.pos);
+        if(hero.sprite!=null)hero.sprite.operate(hero.pos);
         Sample.INSTANCE.play(Assets.Sounds.DRINK);
     }
 

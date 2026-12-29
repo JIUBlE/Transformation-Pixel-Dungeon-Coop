@@ -38,7 +38,7 @@ public final class CoopMetamorph {
             case INSCRIBED_STEALTH: case WIDE_SEARCH: case FOLLOWUP_STRIKE: case INVIGORATING_MEAL:
             case HEIGHTENED_SENSES: case STRENGTHENING_MEAL: case AGGRESSIVE_BARRIER: case FOCUSED_MEAL:
             case LIQUID_AGILITY: case WEAPON_RECHARGING: case SATIATED_SPELLS: case ENLIGHTENING_MEAL:
-            case SLIME_GREENHOUSE: case LIQUID_ARMOR: case ENERGY_ABSORPTION: case LIGHT_BOX: case RUNE_EXPERT: case LIGHT_CLOAK:return true;
+            case SLIME_GREENHOUSE: case LIQUID_ARMOR: case ENERGY_ABSORPTION: case LIGHT_BOX: case RUNE_EXPERT: case LIGHT_CLOAK: case STR_RUNE:return true;
             default:return false;
         }
     }
@@ -70,7 +70,7 @@ public final class CoopMetamorph {
     }
     static boolean readable(Hero h,Item item){
         CoopParty p=CoopParty.active();
-        if(p==null||h==null||!p.canTrade(h)||p.pendingRead(h)!=null||Dungeon.branch!=0||h.paralysed>0||!CoopConsumables.readable(h,item)
+        if(p==null||h==null||!p.canTrade(h)||p.hasPendingRead(h)||Dungeon.branch!=0||h.paralysed>0||!CoopConsumables.readable(h,item)
                 ||h.belongings.lostInventory()||item==null||item.getClass()!=ScrollOfMetamorphosis.class||item.quantity()<=0
                 ||item.whaleOwner()!=0||item.isExtractionRaidLoot()||p.ownerOf(item)!=h||!h.belongings.backpack.contains(item))return false;
         for(int i=0;i<h.talents.size();i++)for(Talent t:h.talents.get(i).keySet())if(typeMask(h,i+1,t)!=0)return true;

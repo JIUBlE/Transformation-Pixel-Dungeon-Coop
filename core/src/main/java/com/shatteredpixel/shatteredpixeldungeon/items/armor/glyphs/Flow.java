@@ -52,7 +52,8 @@ public class Flow extends Armor.Glyph {
 
 	public static void onStep(Char owner) {
 		if (!active(owner)) return;
-		if (owner == Dungeon.hero) {
+		if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?owner==Dungeon.hero:
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().contains(owner)) {
 			Armor armor = ((Hero) owner).belongings.armor();
 			if (armor == null || !armor.appliesMovementGlyphs()) return;
 		}

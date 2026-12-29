@@ -40,6 +40,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.*;
 import com.watabou.utils.Random;
 import com.watabou.utils.Reflection;
+import com.watabou.utils.Bundle;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.ArrayList;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -121,24 +124,32 @@ public class StoneOfEnchantment extends InventoryStone {
 		
 	}
 	
-    /** Ordinary native inscription. Keep the original 50/40/10 quality
-     * roll, but only offer effects whose owner and cooperative damage paths
-     * are already supported. This is deliberately not a full random-mode,
-     * strong-rune choice, curse or all-enchantments implementation. */
-    private static final Class<?>[][] COOP_ENCHANTS={
-        {Chilling.class,Kinetic.class},
-        {Blocking.class,Blooming.class,Projecting.class},
-        {Grim.class,Vampiric.class,Crystal.class,Sweeping.class}
+    /** Native quality pools, with reviewed companion-safe candidates. Random
+     * mode uses the same seeded partition as solo, never a synthetic tier. */
+    private static final Class<?>[] COOP_ENCHANTS={
+        Blazing.class,Chilling.class,Kinetic.class,Venomous.class,
+        Blocking.class,Blooming.class,Eldritch.class,Lucky.class,Projecting.class,CorrosionEnchanted.class,
+        Grim.class,Vampiric.class,Crystal.class,Sweeping.class,
+        com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Heavy.class,
+        com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Polarized.class,
+        com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Friendly.class,
+        com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Wayward.class,
+        com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Sacrificial.class
     };
-    private static final Class<?>[][] COOP_GLYPHS={
-        {Obfuscation.class,Swiftness.class,Potential.class},
-        {Brimstone.class,Entanglement.class,Camouflage.class},
-        {Affection.class,AntiMagic.class}
+    private static final Class<?>[] COOP_GLYPHS={
+        Obfuscation.class,Swiftness.class,Potential.class,Viscosity.class,
+        Brimstone.class,Entanglement.class,Camouflage.class,Flow.class,
+        Affection.class,AntiMagic.class,
+        com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Bulk.class,
+        com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Leaden.class,
+        com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Metabolism.class
     };
 
     public boolean coopOrdinaryRuneAllowed(Hero owner){
         CoopParty party=CoopParty.active();
-        return coopSourceAllowed(party,owner)&&!owner.randomMode&&owner.pointsInTalent(Talent.KEBI)<2;
+        // The solo mixed negative/strong window has an independent curse
+        // overwrite before selection. Keep that unreviewed combination closed.
+        return coopSourceAllowed(party,owner)&&!(owner.hasTalent(Talent.STR_RUNE)&&owner.pointsNegative(Talent.CURSEDMAN)>0);
     }
 
     private boolean coopSourceAllowed(CoopParty party,Hero owner){
@@ -146,35 +157,162 @@ public class StoneOfEnchantment extends InventoryStone {
                 &&owner.paralysed==0&&com.shatteredpixel.shatteredpixeldungeon.Dungeon.branch==0
                 &&owner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune.class)==null
                 &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
-                &&!owner.hasTalent(Talent.STR_RUNE)&&owner.pointsNegative(Talent.CURSEDMAN)==0
                 &&party.ownerOf(this)==owner&&owner.belongings.backpack.contains(this)&&!owner.belongings.lostInventory()
                 &&!anonymous&&quantity()>0&&isIdentified()&&whaleOwner()==0&&!isExtractionRaidLoot();
     }
 
-    private static Object rollCoopEffect(Class<?>[][] pool,float[] chances,Class<?> old){
-        // Every reviewed tier contains at least two native alternatives, so
-        // excluding the old effect never changes the quality probabilities.
-        ArrayList<Class<?>> choices=new ArrayList<>();
-        for(Class<?> c:pool[Random.chances(chances)])if(c!=old)choices.add(c);
-        return Reflection.newInstance(Random.element(choices));
+    private static Class<?>[] quality(boolean weapon,boolean random,int quality){
+        long seed=com.shatteredpixel.shatteredpixeldungeon.Dungeon.seed;
+        return weapon?Weapon.Enchantment.qualityPool(random,seed,quality):Armor.Glyph.qualityPool(random,seed,quality);
+    }
+    private static ArrayList<Class<?>> pool(boolean weapon,boolean random,int quality,Class<?>... exclude){
+        ArrayList<Class<?>> out=new ArrayList<>();
+        if(quality<0)for(int q=0;q<3;q++)out.addAll(Arrays.asList(quality(weapon,random,q)));
+        else out.addAll(Arrays.asList(quality(weapon,random,quality)));
+        out.retainAll(Arrays.asList(weapon?COOP_ENCHANTS:COOP_GLYPHS));
+        out.removeAll(Arrays.asList(exclude));
+        return out;
+    }
+    private static Class<?> roll(boolean weapon,boolean random,int quality,Class<?>... excluded){
+        if(quality<0&&!random){
+            float[] weights=(weapon?Weapon.Enchantment.typeChances:Armor.Glyph.typeChances).clone();
+            for(int q=0;q<3;q++)if(pool(weapon,false,q,excluded).isEmpty())weights[q]=0;
+            if(weights[0]+weights[1]+weights[2]==0)return null;
+            quality=Random.chances(weights);
+        }
+        ArrayList<Class<?>> choices=pool(weapon,random,quality,excluded);
+        // Match native quality fallback, while still excluding old and
+        // already offered types and never falling back to unaudited effects.
+        if(choices.isEmpty()&&quality>=0&&quality!=3)return roll(weapon,random,-1,excluded);
+        return choices.isEmpty()?null:Random.element(choices);
+    }
+    public static int choiceMask(int rank){return rank==1?3:rank==2?5:rank==3?7:0;}
+    private static Class<?> effectClass(Item target){
+        Object effect=target instanceof Weapon?((Weapon)target).enchantment:((Armor)target).glyph;
+        return effect==null?null:effect.getClass();
+    }
+    private static String key(Class<?> effect){return effect==null?"":effect.getSimpleName();}
+    public static Class<?> coopEffect(boolean weapon,String name){
+        for(Class<?> c:weapon?COOP_ENCHANTS:COOP_GLYPHS)if(c.getSimpleName().equals(name))return c;
+        return null;
+    }
+    public static String effectName(boolean weapon,String name){
+        Class<?> c=coopEffect(weapon,name);
+        if(c==null)return "";
+        Object e=Reflection.newInstance(c);
+        return weapon?((Weapon.Enchantment)e).name():((Armor.Glyph)e).name();
+    }
+    public static String effectDescription(boolean weapon,String name){
+        Class<?> c=coopEffect(weapon,name);
+        if(c==null)return "";
+        Object e=Reflection.newInstance(c);
+        return weapon?((Weapon.Enchantment)e).desc():((Armor.Glyph)e).desc();
+    }
+
+    public boolean coopCanInscribe(Hero owner,Item target){
+        CoopParty party=CoopParty.active();
+        if(!coopOrdinaryRuneAllowed(owner)||!party.stoneEnchantTarget(owner,target)||party.activeStoneTargetToken(target.coopStoneTargetToken()))return false;
+        boolean weapon=target instanceof Weapon;
+        Class<?> old=effectClass(target);
+        int rank=owner.pointsInTalent(Talent.STR_RUNE);
+        if(rank>0)return choiceMask(rank)!=0&&pool(weapon,owner.randomMode,-1,old).size()>=3;
+        if(owner.pointsNegative(Talent.CURSEDMAN)>0)return !pool(weapon,owner.randomMode,3).isEmpty();
+        return !pool(weapon,owner.randomMode,-1,old).isEmpty();
+    }
+
+    private static void apply(Item target,Class<?> effect){
+        Object nativeEffect=Reflection.newInstance(effect);
+        if(target instanceof Weapon)((Weapon)target).enchant((Weapon.Enchantment)nativeEffect);
+        else ((Armor)target).inscribe((Armor.Glyph)nativeEffect);
+    }
+    /** Committed choice: exact target object in memory and exact reservation
+     * marker on disk. No mutable inventory index or client handle is saved. */
+    public static final class Selection {
+        public final boolean weapon,random;
+        public final int rank;
+        private final String old,targetType;
+        private final String[] choices;
+        private Item target;
+        private int token;
+        private Selection(Item target,boolean weapon,boolean random,int rank,String old,String targetType,String[] choices){
+            this.target=target;this.weapon=weapon;this.random=random;this.rank=rank;
+            this.old=old;this.targetType=targetType;this.choices=choices.clone();
+        }
+        public String[] choices(){return choices.clone();}
+        public void reserve(int token){
+            if(this.token!=0||token<=0||target==null||target.coopStoneTargetToken()!=0)throw new IllegalStateException("invalid stone reservation");
+            this.token=token;target.setCoopStoneTargetToken(token);
+        }
+        public Item currentTarget(CoopParty party,Hero owner){
+            return target!=null&&target.coopStoneTargetToken()==token&&party.stoneEnchantTarget(owner,target)
+                    &&key(effectClass(target)).equals(old)?target:null;
+        }
+        public boolean canChoose(CoopParty party,Hero owner,int choice){
+            return choice>=1&&choice<=3&&(choiceMask(rank)&1<<(choice-1))!=0&&currentTarget(party,owner)!=null;
+        }
+        public Item choose(CoopParty party,Hero owner,int choice){
+            if(!Actor.isCurrentActor(owner)||!canChoose(party,owner,choice))return null;
+            Item item=target;
+            apply(item,coopEffect(weapon,choices[choice-1]));
+            return item;
+        }
+        public void clear(){if(target!=null&&target.coopStoneTargetToken()==token)target.setCoopStoneTargetToken(0);target=null;}
+        public Bundle bundle(){
+            Bundle b=new Bundle();b.put("weapon",weapon);b.put("random",random);b.put("rank",rank);b.put("old",old);
+            b.put("target_type",targetType);b.put("choices",choices);return b;
+        }
+        public static Selection load(Bundle b,CoopParty party,Hero owner,int token){
+            boolean weapon=b.getBoolean("weapon"),random=b.getBoolean("random");int rank=b.getInt("rank");
+            String old=b.getString("old"),targetType=b.getString("target_type");String[] choices=b.getStringArray("choices");
+            if(choiceMask(rank)==0||owner.pointsInTalent(Talent.STR_RUNE)!=rank||owner.randomMode!=random
+                    ||choices==null||choices.length!=3||targetType==null||targetType.isEmpty()||old==null)
+                throw new IllegalArgumentException("invalid saved native stone choices");
+            HashSet<String> seen=new HashSet<>();
+            ArrayList<Class<?>> nativePool=pool(weapon,random,-1);
+            for(String name:choices)if(name==null||name.equals(old)||!seen.add(name)||!nativePool.contains(coopEffect(weapon,name)))
+                throw new IllegalArgumentException("invalid saved native stone candidate");
+            Item found=null;
+            for(Item item:owner.belongings)if(item.coopStoneTargetToken()==token){
+                if(found!=null||!item.getClass().getName().equals(targetType)||weapon!=(item instanceof Weapon)
+                        ||!(item instanceof Weapon||item instanceof Armor))throw new IllegalArgumentException("ambiguous saved native stone target");
+                found=item;
+            }
+            Selection selection=new Selection(found,weapon,random,rank,old,targetType,choices);selection.token=token;
+            return selection;
+        }
     }
 
     public boolean inscribeEquipmentForCoop(Hero owner,Item target){
         CoopParty party=CoopParty.active();
-        if(!Actor.isCurrentActor(owner)||!coopOrdinaryRuneAllowed(owner)||!party.stoneEnchantTarget(owner,target))return false;
-        Object effect;
-        if(target instanceof Weapon){
-            Weapon.Enchantment old=((Weapon)target).enchantment;
-            effect=rollCoopEffect(COOP_ENCHANTS,Weapon.Enchantment.typeChances,old==null?null:old.getClass());
+        if(!Actor.isCurrentActor(owner)||!coopCanInscribe(owner,target))return false;
+        boolean weapon=target instanceof Weapon,random=owner.randomMode;
+        Class<?> old=effectClass(target);
+        int rank=owner.pointsInTalent(Talent.STR_RUNE);
+        Selection selection=null;
+        Class<?> effect=null;
+        if(rank>0){
+            Class<?> common=roll(weapon,random,0,old);
+            Class<?> uncommon=roll(weapon,random,1,old,common);
+            Class<?> any=roll(weapon,random,-1,old,common,uncommon);
+            if(common==null||uncommon==null||any==null)return false;
+            selection=new Selection(target,weapon,random,rank,key(old),target.getClass().getName(),
+                    new String[]{key(any),key(common),key(uncommon)});
         }else{
-            Armor.Glyph old=((Armor)target).glyph;
-            effect=rollCoopEffect(COOP_GLYPHS,Armor.Glyph.typeChances,old==null?null:old.getClass());
+            effect=roll(weapon,random,-1,old);
+            if(owner.pointsInTalent(Talent.KEBI)>1&&Random.Int(5)==1)effect=roll(weapon,random,2,effect);
+            if(owner.pointsNegative(Talent.CURSEDMAN)>0)effect=roll(weapon,random,3);
+            if(effect==null)return false;
         }
-        if(effect==null||detach(owner.belongings.backpack)==null)return false;
+        Item paid=detach(owner.belongings.backpack);
+        if(paid==null)return false;
         Catalog.countUse(getClass());
         Talent.onRunestoneUsed(owner,owner.pos,getClass());
-        if(target instanceof Weapon)((Weapon)target).enchant((Weapon.Enchantment)effect);
-        else ((Armor)target).inscribe((Armor.Glyph)effect);
+        if(selection!=null){target.setCoopStoneTargetToken(0);party.beginPendingStone(owner,(StoneOfEnchantment)paid,selection);}
+        else{
+            target.setCoopStoneTargetToken(0);
+            apply(target,effect);
+            if(owner.pointsNegative(Talent.CURSEDMAN)>0)target.cursed=true;
+        }
         owner.spend(1f);owner.busy();
         Invisibility.dispel(owner);
         updateQuickslot();
@@ -185,7 +323,7 @@ public class StoneOfEnchantment extends InventoryStone {
      * ring branch. Strong-rune choice and other equipment selectors remain separate. */
     public boolean coopRingRuneAllowed(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner){
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
-        return coopSourceAllowed(party,owner)
+        return coopSourceAllowed(party,owner)&&!owner.hasTalent(Talent.STR_RUNE)&&owner.pointsNegative(Talent.CURSEDMAN)==0
                 &&owner.heroClass==com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.PRINCESS;
     }
 

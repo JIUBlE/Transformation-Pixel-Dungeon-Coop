@@ -253,7 +253,7 @@ public class HolyTome extends Artifact {
     public boolean coopCastAllowed(Hero owner,ClericSpell spell){
         CoopParty party=CoopParty.active();
         return party!=null&&owner!=null&&party.contains(owner)&&party.ownerOf(this)==owner
-                &&(owner.heroClass==HeroClass.CLERIC||owner.heroClass==HeroClass.FREEMAN&&owner.coopPackageChoice()==com.shatteredpixel.shatteredpixeldungeon.items.SpecialPackageChoice.HOLY_TOME.code())&&owner.subClass==HeroSubClass.NONE
+                &&(owner.heroClass==HeroClass.CLERIC||owner.heroClass==HeroClass.FREEMAN&&owner.coopPackageChoice()==com.shatteredpixel.shatteredpixeldungeon.items.SpecialPackageChoice.HOLY_TOME.code())&&(owner.subClass==HeroSubClass.NONE||owner.heroClass==HeroClass.FREEMAN&&owner.subClass==HeroSubClass.FREEMAN)
                 &&owner.isAlive()&&!party.incapacitated(owner)&&owner.paralysed==0&&!WarCommander.protects(owner)
                 &&isEquipped(owner)&&!owner.belongings.lostInventory()&&isIdentified()&&!cursed
                 &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()

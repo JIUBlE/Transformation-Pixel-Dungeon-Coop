@@ -83,9 +83,14 @@ public class Poison extends Buff implements Hero.Doom, Buff.TotalDamage, Char.De
 		left = shortenedDuration(left, turns);
 	}
 
-	public void extend( float duration ) {
-		this.left += BronzeWatch.adjustDuration(target, duration);
-	}
+	public void extend( float duration ) { this.left+=BronzeWatch.adjustDuration(target,duration); }
+    public void extendFromCast(float duration,Char caster){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty p=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        int id=p!=null&&p.contains(caster)?caster.id():0;
+        if(left<=0)provenCasterId=id;
+        else if(duration>0&&provenCasterId!=id)provenCasterId=0;
+        this.left+=BronzeWatch.adjustDuration(target,duration);
+    }
 
 	/** Delays the first poison tick without changing its stored duration. */
 	public void delay( float duration ) {

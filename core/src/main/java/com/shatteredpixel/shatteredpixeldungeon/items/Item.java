@@ -113,6 +113,15 @@ public class Item implements Bundlable {
 	private long whaleOwner;
 	private int whaleAssetId;
 	private List<GenerationSource> generationSources = Collections.emptyList();
+    // Reservation only for a consumed, pending native STR_RUNE stone choice.
+    // No inventory handle is persisted or reconstructed by position.
+    private int coopStoneTargetToken;
+    public final int coopStoneTargetToken(){return coopStoneTargetToken;}
+    public final void setCoopStoneTargetToken(int token){
+        if(token<0||token>0&&quantity()!=1)throw new IllegalArgumentException("invalid stone reservation");
+        coopStoneTargetToken=token;
+    }
+
 
 	/** Immutable generated-unit ranges; merging stacks does not merge their origins. */
 	public static final class GenerationSource {
@@ -881,6 +890,7 @@ public class Item implements Bundlable {
 	@Override
 	public void storeInBundle( Bundle bundle ) {
 		bundle.put( QUANTITY, quantity );
+        if(coopStoneTargetToken>0)bundle.put("coop_stone_target_token",coopStoneTargetToken);
 		bundle.put( LEVEL, level );
 		bundle.put( UPGRADE_SCROLL_USES, upgradeScrollUses );
 		if (extractionRaidId != 0L) bundle.put(EXTRACTION_RAID_ID, extractionRaidId);
@@ -915,6 +925,7 @@ public class Item implements Bundlable {
 	@Override
 	public void restoreFromBundle( Bundle bundle ) {
 		quantity	= bundle.getInt( QUANTITY );
+        setCoopStoneTargetToken(bundle.getInt("coop_stone_target_token"));
 		generationSources = Collections.emptyList();
 		if (bundle.contains(GENERATION_SOURCES)) {
 			String[] ids = bundle.getStringArray(GENERATION_SOURCES);

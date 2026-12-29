@@ -211,10 +211,13 @@ public class WandOfFireblast extends DamageWand {
 			Blob fire = Dungeon.level.blobs.get(Fire.class);
 
 			//explode, dealing damage to enemies in 3x3, and clearing all fire
-			CellEmitter.center(defender.pos).burst(BlastParticle.FACTORY, 30);
+            CoopParty party=CoopParty.active();
+            Hero owner=party==null?hero:attacker instanceof Hero?(Hero)attacker:null;
+			if (defender.sprite!=null) CellEmitter.center(defender.pos).burst(BlastParticle.FACTORY, 30);
 			if (fire != null) {
 				for (int i : PathFinder.NEIGHBOURS9) {
-					CellEmitter.get(defender.pos + i).burst(SmokeParticle.FACTORY, 4);
+                    if (!Dungeon.level.insideMap(defender.pos+i)) continue;
+					if (defender.sprite!=null) CellEmitter.get(defender.pos + i).burst(SmokeParticle.FACTORY, 4);
 					if (Fire.volumeAt(defender.pos+i, Fire.class) > 0){
 						Dungeon.level.destroy(defender.pos + i);
 						GameScene.updateMap(defender.pos + i);
@@ -226,9 +229,9 @@ public class WandOfFireblast extends DamageWand {
 						if (ch.buff(Burning.class) != null) {
 							ch.buff(Burning.class).detach();
 						}
-						if (ch.alignment == Char.Alignment.ENEMY) {
+						if (ch.alignment == Char.Alignment.ENEMY || party!=null&&party.friendlyTarget(attacker,ch)) {
 							//damage of a 2-charge zap
-							ch.damage(Math.round(powerMulti*Hero.heroDamageIntRange(2 + 2*buffedLvl(), 8 + 4*buffedLvl())), this, DamageTag.MAGICAL);
+							ch.damage(Math.round(powerMulti*Hero.heroDamageIntRange(owner,2 + 2*buffedLvl(),8 + 4*buffedLvl())), this, DamageTag.MAGICAL);
 						}
 					}
 				}

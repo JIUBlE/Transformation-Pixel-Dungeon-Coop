@@ -98,8 +98,8 @@ public final class CoopCombatStats {
     /** Preserve actual native attack/effect classes, but attribute both
      * melee and typed projectile deliveries from owned summons to their owner. */
     private Char creditSummon(Char target,Char actor){
-        if(actor instanceof CoopParty.OwnedSummon&&actor!=target){
-            Char owner=((CoopParty.OwnedSummon)actor).summonOwner();
+        if(actor!=null&&actor!=target){
+            Char owner=CoopParty.summonOwner(actor);
             if(party.contains(owner))return owner;
         }
         return actor;

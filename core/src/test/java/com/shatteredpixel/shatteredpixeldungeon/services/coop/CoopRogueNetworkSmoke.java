@@ -216,4 +216,87 @@ public final class CoopRogueNetworkSmoke {
         }
     }
 
+    public static final class AssassinNetworkSmoke {
+        private static JsonValue item(Remote r,String type){
+            for(JsonValue row:r.f().get("inventory"))if(type.equals(row.getString("knownType","")))return row;
+            return null;
+        }
+        private static JsonValue talent(Remote r,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent t){
+            for(JsonValue row:r.f().get("talents"))if(row.getInt("id")==t.ordinal()+1)return row;return null;
+        }
+        private static int prep(Remote r){
+            for(JsonValue row:r.f().get("selfBuffDetails"))if(row.getInt("icon")==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.PREPARATION){
+                check("NATIVE".equals(row.getString("mode")),"owner-safe native preparation tooltip");
+                return Integer.parseInt(row.getString("metric"));
+            }
+            return -1;
+        }
+        private static void commit(Remote a,Remote b,int slot,Kind kind,int target,int qty,boolean privateTarget)throws Exception{
+            due(a,b,slot);Remote d=slot==0?a:b,o=slot==0?b:a;int id=player(d.f(),slot).getInt("id");
+            long rev=d.f().getLong("revision"),seq=d.client.submit(kind,target,qty);
+            await(()->d.event(id,kind.name(),rev)!=null&&o.event(id,kind.name(),rev)!=null,a,b);
+            JsonValue own=d.event(id,kind.name(),rev),other=o.event(id,kind.name(),rev);
+            check(own.getLong("actionId")==other.getLong("actionId")&&own.getLong("inputSequence")==seq&&other.getLong("inputSequence")==-1,"shared action/private sequence");
+            if(privateTarget)check(own.getInt("targetId")==-1&&other.getInt("targetId")==-1,"private selection never published");
+            if(kind==Kind.PREPARED_ATTACK)check(own.getInt("from")!=own.getInt("to")&&own.getInt("to")==other.getInt("to"),"shared exact native blink landing");
+            await(()->stable(a,b),a,b);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent lethal=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.ENHANCED_LETHALITY,
+                    surprise=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.UNEXPECTED_STRIKE;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-assassin-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.AssassinSmoke.networkFixture(r,slot);server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"assassin-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;
+                await(()->stable(a,b),a,b);
+                check("ASSASSIN".equals(d.f().getString("subclass"))&&"ASSASSIN".equals(o.f().getString("subclass"))
+                        &&talent(d,lethal).getInt("rank")==3&&talent(o,lethal).getInt("rank")==0,"both native selected subclasses, only owner talent");
+                int handle=item(d,"MetamorphosisPrism").getInt("handle"),code=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.AssassinSmoke.code(lethal,surprise,3);
+                due(a,b,1-slot);long forged=o.client.submit(Kind.SUBCLASS_PRISM,handle,code);await(()->o.rejected(forged),a,b);
+                commit(a,b,slot,Kind.SUBCLASS_PRISM,handle,code,true);
+                check(item(d,"MetamorphosisPrism")==null&&talent(d,lethal)==null&&talent(d,surprise).getInt("rank")==3
+                        &&talent(o,lethal).getInt("rank")==0&&talent(o,surprise)==null,"physical prism and owner-only advanced semantic layout");
+                toggle(a,b,slot);
+                for(int n=0;n<30&&prep(d)<3;n++){
+                    int current=d.f().getInt("dueSlot");check(current==0||current==1,"real native decision");
+                    Remote who=current==slot?d:o;int id=player(who.f(),current).getInt("id");long rev=who.f().getLong("revision");
+                    who.client.submit(Kind.WAIT,-1,0);
+                    await(()->who.event(id,"WAIT",rev)!=null,a,b);await(()->stable(a,b),a,b);
+                }
+                check(prep(d)>=3&&prep(o)==-1,"personal native elapsed preparation, no peer private metric");
+                due(a,b,slot);
+                int target=-1,health=-1;
+                for(JsonValue e:d.f().get("entities"))if(e.getBoolean("hostile")){target=e.getInt("id");health=e.getInt("hp");break;}
+                check(target>0,"actual visible rat");
+                int peerId=player(d.f(),1-slot).getInt("id");
+                long denied=d.client.submit(Kind.PREPARED_ATTACK,peerId,0);await(()->d.rejected(denied),a,b);
+                int saved=prep(d);
+                d.close();await(()->o.f().getBoolean("paused"),o);
+                try(Remote again=new Remote(server.port(),slot,slot==0?t0:t1)){
+                    Remote x=slot==0?again:o,y=slot==0?o:again;
+                    await(()->stable(x,y),x,y);
+                    check(prep(again)==saved&&talent(again,surprise).getInt("rank")==3,"authenticated rejoin exact private preparation and replaced talent");
+                    commit(x,y,slot,Kind.PREPARED_ATTACK,target,0,false);
+                    check(prep(again)==-1&&prep(o)==-1&&!stealth(again,slot),"native strike consumes only actual stealth");
+                    int hp=-1;for(JsonValue e:again.f().get("entities"))if(e.getInt("id")==target)hp=e.getInt("hp");
+                    check(hp<health,"actual native melee damage to committed enemy");
+                }
+                System.out.println("PASS actual TCP assassin prism source/ownership, preparation visibility, FF default, rejoin and authoritative blink strike seat="+slot);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
 }

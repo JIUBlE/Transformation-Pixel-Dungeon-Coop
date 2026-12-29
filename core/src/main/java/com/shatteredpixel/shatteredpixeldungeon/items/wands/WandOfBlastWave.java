@@ -458,9 +458,10 @@ public class WandOfBlastWave extends DamageWand {
 
 		if (defender.buff(Paralysis.class) != null && defender.buff(BWaveOnHitTracker.class) == null){
 			defender.buff(Paralysis.class).detach();
-			int dmg = Hero.heroDamageIntRange(8+2*buffedLvl(), 12+3*buffedLvl());
+            Hero owner = CoopParty.active() == null ? Dungeon.hero : attacker instanceof Hero ? (Hero)attacker : null;
+            int dmg = Hero.heroDamageIntRange(owner,8+2*buffedLvl(),12+3*buffedLvl());
 			defender.damage(Math.round(procChanceMultiplier(attacker) * dmg), this, DamageTag.MAGICAL);
-			BlastWave.blast(defender.pos);
+			if (attacker.sprite != null) BlastWave.blast(defender.pos);
 			Sample.INSTANCE.play( Assets.Sounds.BLAST );
 
 			//brief immunity, to prevent stacking absurd damage with it with things like para gas
