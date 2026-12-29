@@ -1813,6 +1813,20 @@ public abstract class Level implements Bundlable {
 		GameScene.updateMap(pos);
 	}
 
+    /** Credit an explicitly identified discoverer once, without borrowing the
+     * single-player global hero for shared cooperative map changes. */
+    public void discover( int cell, Char discoverer ) {
+        int old = map[cell];
+        discover(cell);
+        CoopParty party = CoopParty.active();
+        if (party != null && discoverer instanceof Hero && party.contains(discoverer) && old != map[cell]) {
+            if (old == Terrain.SECRET_DOOR && map[cell] == Terrain.DOOR)
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason.gainReason(discoverer,5);
+            else if (old == Terrain.SECRET_TRAP && map[cell] == Terrain.TRAP)
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason.gainReason(discoverer,2);
+        }
+    }
+
 	public void discover( int cell ) {
 		Trap trap = traps.get( cell );
 		if (trap != null && trap.preservesTerrain()) {
@@ -2037,12 +2051,12 @@ public abstract class Level implements Bundlable {
 		if (trap != null) {
 			if (bubble != null){
 				Sample.INSTANCE.play(Assets.Sounds.TRAP);
-				discover(cell);
+				discover(cell, pressure);
 				bubble.setDelayedPress(cell);
 				
 			} else if (timeFreeze != null){
 				Sample.INSTANCE.play(Assets.Sounds.TRAP);
-				discover(cell);
+				discover(cell, pressure);
 				timeFreeze.setDelayedPress(cell);
 				
 			} else {

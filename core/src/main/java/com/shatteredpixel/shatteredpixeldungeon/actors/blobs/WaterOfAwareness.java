@@ -56,7 +56,7 @@ public class WaterOfAwareness extends WellWater {
             int terr = Dungeon.level.map[i];
             if ((Terrain.flags[terr] & Terrain.SECRET) != 0) {
 
-                Dungeon.level.discover( i );
+                Dungeon.level.discover( i, hero );
 
                 if (CoopParty.active()==null && Dungeon.level.heroFOV[i]) {
                     GameScene.discoverTile( i, terr );
@@ -88,7 +88,7 @@ public class WaterOfAwareness extends WellWater {
 			int terr = Dungeon.level.map[i];
 			if ((Terrain.flags[terr] & Terrain.SECRET) != 0) {
 				
-				Dungeon.level.discover( i );
+				Dungeon.level.discover( i, hero );
 				
 				if (CoopParty.active()==null && Dungeon.level.heroFOV[i]) {
 					GameScene.discoverTile( i, terr );

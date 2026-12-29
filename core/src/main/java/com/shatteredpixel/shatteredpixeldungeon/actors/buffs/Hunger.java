@@ -82,7 +82,7 @@ public class Hunger extends Buff implements Hero.Doom {
 		if (Dungeon.level.locked
 				|| target.buff(WellFed.class) != null
 				|| target.buff(NewCycleHungerProtection.class) != null
-				|| SPDSettings.intro()
+				|| (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null && SPDSettings.intro())
 				|| target.buff(ScrollOfChallenge.ChallengeArena.class) != null){
 			spend(TICK);
 			return true;

@@ -99,7 +99,7 @@ public final class CoopClericNetworkSmoke {
             await(()->owner.event(id,kind.name(),rev)!=null&&other.event(id,kind.name(),rev)!=null,a,b);
             JsonValue e=owner.event(id,kind.name(),rev),peer=other.event(id,kind.name(),rev);
             check(e.getLong("inputSequence")==seq&&peer.getLong("inputSequence")==-1&&e.getLong("actionId")==peer.getLong("actionId"),"owner sequence and identical real effect");
-            if(kind==Kind.SPRAY_GUN)check(e.getInt("targetCell")==q&&peer.getInt("targetCell")==q&&e.get("castTrace").size>0,"shared visible spray trace");
+            if(kind==Kind.SPRAY_GUN||kind==Kind.SHOOT_TATTEKI)check(e.getInt("targetCell")==q&&peer.getInt("targetCell")==q&&e.get("castTrace").size>0,"shared visible ranged trace");
             else check(e.getInt("targetCell")==-1&&e.getInt("targetId")==-1,"no inventory handles in action");
             await(()->stable(a,b),a,b);return e;
         }
@@ -263,8 +263,9 @@ public final class CoopClericNetworkSmoke {
         }
     }
     public static final class PiousPromotion {
+        private static boolean hasSubclass(JsonValue choices,int id){for(JsonValue value:choices)if(value.asInt()==id)return true;return false;}
         public static void main(String[] args)throws Exception{
-            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            int seat=Integer.parseInt(args[0]);boolean actual=true; // Production admission regression.
             String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
             AtomicReference<Throwable> failure=new AtomicReference<>();
             Thread auth=new Thread(()->{
@@ -282,8 +283,9 @@ public final class CoopClericNetworkSmoke {
                 int gun=FriarSpray.item(h,"SprayGun").getInt("handle"),peer=FriarSpray.item(p,"SprayGun").getInt("handle");
                 int ally=player(h.f(),1-seat).getInt("cell");
                 int choice=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.PIOUS.ordinal()+1;
-                if(actual)check(h.f().getString("subclass").equals("NONE")&&h.f().get("availableSubclasses").size==1
-                        &&h.f().get("availableSubclasses").getInt(0)==choice,"real selected owner eligible");
+                if(actual)check(h.f().getString("subclass").equals("NONE")&&h.f().get("availableSubclasses").size==2
+                        &&hasSubclass(h.f().get("availableSubclasses"),choice)
+                        &&hasSubclass(h.f().get("availableSubclasses"),com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.ALCHEMIST.ordinal()+1),"real selected owner eligible");
                 FriarSpray.perform(a,b,seat,Kind.SPRAY_LOAD_POTION,gun,FriarSpray.item(h,"PotionOfHealing").getInt("handle"));
                 if(actual)FriarSpray.perform(a,b,seat,Kind.CHOOSE_SUBCLASS,choice,0);
                 check(h.f().getString("subclass").equals("PIOUS")&&p.f().getString("subclass").equals("NONE")
@@ -502,7 +504,7 @@ public final class CoopClericNetworkSmoke {
             return CoopMissileNetworkSmoke.hasBuff(player(r.f(),slot),name);
         }
         public static void main(String[] args)throws Exception{
-            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            int seat=Integer.parseInt(args[0]);boolean actual=true; // Production admission regression.
             String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
             AtomicReference<Throwable> failure=new AtomicReference<>();
             Thread auth=new Thread(()->{
@@ -650,6 +652,19 @@ public final class CoopClericNetworkSmoke {
             int total=0;for(JsonValue row:r.f().get("inventory"))if("Tincture".equals(row.getString("knownType","")))total+=row.getInt("quantity");
             return total;
         }
+        static void checkRecoveryProjection(Remote remote){
+            boolean sawRecovery=false;
+            for(JsonValue frame:remote.packets){
+                String type=frame.getString("type");
+                if(!"frame".equals(type)&&!"snapshot".equals(type))continue;
+                int due=frame.getInt("dueSlot");
+                for(int slot=0;slot<2;slot++)if(!player(frame,slot).get("recoveryKind").isNull()){
+                    sawRecovery=true;
+                    check(due!=slot,"automatic native recovery must never be advertised as an input turn");
+                }
+            }
+            check(sawRecovery,"actual physical equipment/food recovery frames exercised");
+        }
         static void badProjection(Remote owner,int seat){
             JsonValue copy=new com.badlogic.gdx.utils.JsonReader().parse(owner.f().toJson(com.badlogic.gdx.utils.JsonWriter.OutputType.json));
             for(JsonValue row:copy.get("shopOffers"))if("PERSONAL_TINCTURE".equals(row.getString("category",""))){
@@ -687,6 +702,7 @@ public final class CoopClericNetworkSmoke {
                 check(peer.equals(ids(p))&&mine.equals(ids(h))&&h.f().getInt("gold")==400&&p.f().getInt("gold")==400,"shared wallet both receipts");
                 FriarSpray.perform(a,b,seat,Kind.EAT_RATION,FriarSpray.item(h,"Tincture").getInt("handle"),0);
                 check(count(h)==0&&count(p)==1&&FriarSpray.reason(h).equals("71/100")&&FriarSpray.reason(p).equals("65/100"),"real native bought food consumed by its owner");
+                checkRecoveryProjection(h);checkRecoveryProjection(p);
                 h.close();await(()->p.f().getBoolean("paused"),p);
                 try(Remote restored=new Remote(server.port(),seat,seat==0?t0:t1)){
                     await(()->stable(p,restored),p,restored);
@@ -936,7 +952,7 @@ public final class CoopClericNetworkSmoke {
     }
     /** Fresh authority JVM restored from a natural boss drop before entitlement.
      * The two real TCP seats claim one physical reward and choose independently.
-     * Run only against an actual-FRIAR candidate, not the production closed gate. */
+     * Run against the actual admitted FRIAR profession. */
     public static final class FriarAdmission {
         static String subclass(int slot,int reverse){return slot==reverse?"ALCHEMIST":"PIOUS";}
         static int choice(int slot,int reverse){return reverse==0?(slot==0?1:2):(slot==0?3:2);}
@@ -1003,6 +1019,57 @@ public final class CoopClericNetworkSmoke {
                     System.out.println("PASS true dual TCP native "+(crown?"D20 crown":"D10 mask")+" actual Friar both seats reverse="+reverse);
                 }
             }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+    public static final class FriarEnvironment {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            int[] cells=new int[3],extra={0};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-friar-env-tcp-"),"0.3.2fix1",1006);
+                    HeroClass f=actual?HeroClass.FRIAR:HeroClass.MAGE;
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?f:HeroClass.WARRIOR,seat==1?f:HeroClass.WARRIOR)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarEnvironment.fixture(r,seat,actual);
+                        Hero h=r.party.heroes()[seat];int c=h.pos,w=r.floor.width();
+                        cells[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarEnvironment.concealed(r,c+1,true);
+                        cells[1]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarEnvironment.concealed(r,c+w,false);
+                        cells[2]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarEnvironment.concealed(r,c+3,true);
+                        extra[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarEnvironment.remaining(r)-7;
+                        check(extra[0]>=5,"mapping has further actual hidden geometry");
+                        h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason.class).reason=30;
+                        com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping map=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping();map.identify();check(map.collect(h.belongings.backpack),"actual physical mapping scroll");
+                        r.party.refreshVision();ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            });authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual mixed environment fixture ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                    check(FriarWell.reason(h)==30,"actual owner private Reason");
+                    for(JsonValue row:p.f().get("selfBuffDetails"))check(row.getInt("icon")!=com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.REASON,"other class has no Reason HUD");
+                    FriarWell.perform(a,b,seat,Kind.SEARCH,-1);
+                    check(FriarWell.reason(h)==37&&h.f().get("terrain").getInt(cells[0])==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.DOOR
+                            &&p.f().get("terrain").getInt(cells[1])==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.TRAP,"actual shared terrain but owner-only search Reason");
+                    FriarWell.perform(a,b,seat,Kind.SEARCH,-1);check(FriarWell.reason(h)==37,"same native secret cannot reward twice");
+                    CoopMissileNetworkSmoke.due(a,b,1-seat);
+                    long forged=p.client.submit(Kind.READ_SCROLL,FriarSpray.item(h,"ScrollOfMagicMapping").getInt("handle"),0);
+                    await(()->p.rejected(forged),a,b);check(FriarWell.reason(h)==37,"foreign handle no reward");
+                    FriarSpray.perform(a,b,seat,Kind.READ_SCROLL,FriarSpray.item(h,"ScrollOfMagicMapping").getInt("handle"),0);
+                    int expected=Math.min(100,37+extra[0]);
+                    check(FriarWell.reason(h)==expected&&p.f().get("terrain").getInt(cells[2])==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.DOOR,"actual physical mapping credit to reader and shared map");
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote restored=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        await(()->stable(restored,p),restored,p);
+                        check(FriarWell.reason(restored)==expected&&restored.f().get("terrain").getInt(cells[2])==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.DOOR,"owner Reason and shared discovery reconnect");
+                    }
+                    System.out.println("PASS actual dual TCP mixed Friar personal discovery and Reason seat="+seat+" actual="+actual);
+                }
+            }finally{server.close();authority.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!authority.isAlive(),"authority stopped");}
         }
     }
 }

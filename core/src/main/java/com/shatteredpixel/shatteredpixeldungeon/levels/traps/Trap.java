@@ -153,7 +153,7 @@ public abstract class Trap implements Bundlable {
 				Sample.INSTANCE.play(Assets.Sounds.TRAP);
 			}
 			if (disarmedByActivation) disarm();
-			Dungeon.level.discover(pos);
+			Dungeon.level.discover(pos, Actor.findChar(pos));
 			Bestiary.setSeen(getClass());
 			Bestiary.countEncounter(getClass());
             Char c= Actor.findChar(pos);

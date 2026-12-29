@@ -206,7 +206,7 @@ public class TalismanOfForesight extends Artifact {
             if(discoveredSecret){
                 int oldValue=floor.map[cell];
                 if(!cooperative)GameScene.discoverTile(cell,oldValue);
-                floor.discover(cell);
+                floor.discover(cell,owner);
                 if(!cooperative)ScrollOfMagicMapping.discover(cell);
                 noticed=true;
                 if(hiddenTrap||oldValue==Terrain.SECRET_TRAP)

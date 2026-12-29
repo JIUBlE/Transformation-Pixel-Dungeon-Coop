@@ -663,4 +663,228 @@ public final class CoopWandNetworkSmoke {
         }
     }
 
+    public static final class CursedCloudNetworkSmoke{
+        static boolean effect(JsonValue e,String type){
+            if(e==null)return false;
+            return "Toxic".equals(type)?e.getInt("hp")<1000:CursedAreaNetworkSmoke.buff(e,
+                    "Confusion".equals(type)?"Vertigo":"Paralytic".equals(type)?"Paralysis":"Burning");
+        }
+        static boolean hazard(JsonValue f,int cell,int bit){
+            JsonValue hazards=f.get("hazards");
+            for(int i=0;i<hazards.size;i+=2)if(hazards.getInt(i)==cell&&(hazards.getInt(i+1)&bit)!=0)return true;
+            return false;
+        }
+        static JsonValue sameRevision(Remote r,long revision){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")==revision)return f;
+            return null;
+        }
+        // Find the real common committed tick (not two asynchronous latest
+        // packets), while asserting no hostile delivery to the protected seat.
+        static JsonValue affectedFrame(Remote h,Remote p,int seat,int enemy,int witness,long after,String type,boolean ff,int grass){
+            for(JsonValue hf:h.packets)if("frame".equals(hf.getString("type"))&&hf.getLong("revision")>after){
+                JsonValue pf=sameRevision(p,hf.getLong("revision"));if(pf==null)continue;
+                JsonValue own=player(hf,seat),peer=player(hf,1-seat),first=CursedAreaNetworkSmoke.entity(hf,enemy),second=CursedAreaNetworkSmoke.entity(hf,witness);
+                CursedAreaNetworkSmoke.same(own,player(pf,seat));CursedAreaNetworkSmoke.same(peer,player(pf,1-seat));
+                if(!ff)check(!effect(peer,type)&&peer.getInt("hp")==1000,"peer protected across every disclosed committed cloud tick");
+                if(first==null||second==null)continue;
+                JsonValue x=CursedAreaNetworkSmoke.entity(pf,enemy),y=CursedAreaNetworkSmoke.entity(pf,witness);
+                if(x==null||y==null)continue;
+                CursedAreaNetworkSmoke.same(first,x);CursedAreaNetworkSmoke.same(second,y);
+                if("FireBall".equals(type)){
+                    if(hf.get("terrain").getInt(grass)!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMBERS)continue;
+                    check(pf.get("terrain").getInt(grass)==hf.get("terrain").getInt(grass),"shared native fire terrain evolution");
+                    if(own.getInt("hp")<1000&&first.getInt("hp")<1000&&second.getInt("hp")<1000&&(peer.getInt("hp")<1000)==ff)return hf;
+                }else if(effect(own,type)&&effect(first,type)&&effect(second,type)&&effect(peer,type)==ff){
+                    check(effect(player(pf,seat),type)&&effect(player(pf,1-seat),type)==ff&&effect(x,type)&&effect(y,type),"shared native status delivery");
+                    return hf;
+                }
+            }
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String scenario=args[1];
+            boolean ff=scenario.endsWith("FF");String type=ff?scenario.substring(0,scenario.length()-2):scenario;
+            boolean fire="FireBall".equals(type);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-cursed-cloud-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedCloudSmoke.Fixture f=
+                            new com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedCloudSmoke.Fixture(r,seat,scenario);
+                        com.watabou.utils.Random.pushGenerator(f.seed);
+                        try{ready.countDown();server.serve(r);}finally{com.watabou.utils.Random.popGenerator();}
+                        if(fire||"Toxic".equals(type))check(f.h.HP<1000&&f.enemy.HP<1000&&f.witness.HP<1000
+                            &&(f.p.HP<1000)==ff&&r.party.combatStats().run(seat).dealt==2000-f.enemy.HP-f.witness.HP,
+                            "actual delivered native self/hostile damage and owner-only PvE output at authority");
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"cursed-cloud-authority");
+            authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"authority fixture ready");
+                if(failure.get()!=null)throw new AssertionError("authority fixture failed",failure.get());
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;
+                CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                JsonValue row=StaffImbueNetworkSmoke.item(h,"WandOfFireblast");
+                check(row.getBoolean("cursed")&&row.getBoolean("zapAllowed"),"real private physical curse offered");
+                int id=row.getInt("handle"),charge=row.getInt("wandCharges"),c=player(h.f(),seat).getInt("cell")+1,
+                    grass=c+h.f().getInt("width"),enemy=-1,witness=-1;
+                for(JsonValue e:h.f().get("entities"))if(e.getBoolean("hostile")){
+                    if(e.getInt("cell")==c)enemy=e.getInt("id");
+                    if(e.getInt("cell")==grass)witness=e.getInt("id");
+                }
+                check(enemy>0&&witness>0&&charge==3&&StaffImbueNetworkSmoke.item(p,"WandOfFireblast")==null,"native visible targets and own exact item");
+                long denied=h.client.submit(Kind.ZAP_WAND,id,player(h.f(),1-seat).getInt("cell"));await(()->h.rejected(denied),a,b);
+                if(ff){
+                    long vote=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(vote,true),a,b);
+                    check(!h.f().getBoolean("friendlyFire"),"one vote insufficient");
+                    long consent=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                    await(()->p.ack(consent,true)&&a.f().getBoolean("friendlyFire")&&b.f().getBoolean("friendlyFire"),a,b);
+                }
+                long rev=h.f().getLong("revision");int actor=player(h.f(),seat).getInt("id");
+                long seq=h.client.submit(Kind.ZAP_WAND,id,c);
+                await(()->CursedAreaNetworkSmoke.actionFrame(h,actor,rev)!=null&&CursedAreaNetworkSmoke.actionFrame(p,actor,rev)!=null,a,b);
+                JsonValue hf=CursedAreaNetworkSmoke.actionFrame(h,actor,rev),pf=CursedAreaNetworkSmoke.actionFrame(p,actor,rev);
+                JsonValue he=hf.get("event"),pe=pf.get("event");
+                check(he.getLong("actionId")==pe.getLong("actionId")&&he.getLong("inputSequence")==seq&&pe.getLong("inputSequence")==-1
+                        &&he.getInt("targetId")==-1&&pe.getInt("targetId")==-1,"same actual cast, no private handle disclosure");
+                check(CursedAreaNetworkSmoke.item(hf,"WandOfFireblast").getInt("wandCharges")==charge-1,
+                        "exactly one charge in the committed native cast frame");
+                int bit=fire?2:"Confusion".equals(type)?2097152:"Toxic".equals(type)?4:8,seedCell=fire?grass:c;
+                check(hazard(hf,seedCell,bit)&&hazard(pf,seedCell,bit),"both recipients see original seeded hazard type");
+                if(!ff)check(player(hf,1-seat).getInt("hp")==1000&&!effect(player(hf,1-seat),type),"initial peer safety");
+                long started=hf.getLong("revision");JsonValue result=null;
+                for(int i=0;i<18;i++){
+                    await(()->stable(a,b),a,b);
+                    result=affectedFrame(h,p,seat,enemy,witness,started,type,ff,grass);
+                    if(result!=null)break;
+                    int due=a.f().getInt("dueSlot");Remote next=due==0?a:b;
+                    int who=player(next.f(),due).getInt("id");long before=next.f().getLong("revision");
+                    long wait=next.client.submit(Kind.WAIT,-1,0);
+                    await(()->next.ack(wait,true)&&next.event(who,"WAIT",before)!=null,a,b);
+                }
+                check(result!=null,"actual native scheduled diffusion or burning never reached expected shared effect");
+                if(fire||"Toxic".equals(type)){
+                    int first=CursedAreaNetworkSmoke.entity(result,enemy).getInt("hp"),second=CursedAreaNetworkSmoke.entity(result,witness).getInt("hp");
+                    check(player(result,seat).get("runCombat").getLong("dealt")==2000-first-second
+                            &&player(result,1-seat).get("runCombat").getLong("dealt")==0,"wire reports exact owner-only toxic/fire output");
+                }
+                await(()->stable(a,b),a,b);
+                int hp=player(h.f(),seat).getInt("hp"),pHp=player(p.f(),1-seat).getInt("hp");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    Remote x=seat==0?back:p,y=seat==0?p:back;
+                    await(()->stable(x,y),x,y);
+                    check(player(back.f(),seat).getInt("hp")==hp&&player(back.f(),1-seat).getInt("hp")==pHp
+                        &&StaffImbueNetworkSmoke.item(back,"WandOfFireblast").getBoolean("cursed"),
+                        "actual HP, owner and cloud outcome remain synchronized on reconnect");
+                }
+            }
+            }catch(Throwable t){t.printStackTrace(System.err);throw t;}
+            finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+            System.out.println("PASS actual native curse cloud TCP "+scenario+" seat "+seat);
+        }
+    }
+
+    public static final class CursedExplosionNetworkSmoke{
+        static JsonValue heap(JsonValue f,int cell){
+            for(JsonValue h:f.get("heaps"))if(h.getInt("cell")==cell)return h;
+            return null;
+        }
+        static void terrain(JsonValue frame,int c,int width){
+            check(frame.get("terrain").getInt(c+width)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMBERS
+                    &&heap(frame,c+1)==null&&"HEAP".equals(heap(frame,c+width+1).getString("type"))
+                    &&heap(frame,c-width+1).getInt("itemQuantity")==1,
+                    "same native blast terrain/actual heaps");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String scenario=args[1];
+            boolean ff=scenario.endsWith("FF"),armored="ArmorFF".equals(scenario);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-cursed-bomb-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedExplosionSmoke.Fixture f=
+                            new com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedExplosionSmoke.Fixture(r,seat,scenario);
+                        com.watabou.utils.Random.pushGenerator(f.seed);
+                        try{ready.countDown();server.serve(r);}finally{com.watabou.utils.Random.popGenerator();}
+                        f.effects();
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"cursed-bomb-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"authority fixture ready");
+                if(failure.get()!=null)throw new AssertionError("authority fixture failed",failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                    JsonValue row=StaffImbueNetworkSmoke.item(h,"WandOfFireblast");
+                    check(row.getBoolean("cursed")&&row.getBoolean("zapAllowed")&&StaffImbueNetworkSmoke.item(p,"WandOfFireblast")==null,
+                            "private known cursed physical wand");
+                    int id=row.getInt("handle"),charge=row.getInt("wandCharges"),c=player(h.f(),seat).getInt("cell")+1,width=h.f().getInt("width"),
+                        enemy=-1,witness=-1,outside=-1;
+                    for(JsonValue e:h.f().get("entities"))if(e.getBoolean("hostile")){
+                        if(e.getInt("cell")==c)enemy=e.getInt("id");if(e.getInt("cell")==c+width)witness=e.getInt("id");if(e.getInt("cell")==c+2)outside=e.getInt("id");
+                    }
+                    check(enemy>0&&witness>0&&outside>0&&charge==3&&heap(h.f(),c+1)!=null
+                            &&"CHEST".equals(heap(h.f(),c+width+1).getString("type")),"real visible targets and physical pre-blast heaps");
+                    long denied=h.client.submit(Kind.ZAP_WAND,id,player(h.f(),1-seat).getInt("cell"));
+                    await(()->h.rejected(denied),a,b);
+                    if(ff){
+                        long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(first,true),a,b);
+                        check(!h.f().getBoolean("friendlyFire"),"one vote insufficient");
+                        long consent=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                        await(()->p.ack(consent,true)&&a.f().getBoolean("friendlyFire")&&b.f().getBoolean("friendlyFire"),a,b);
+                    }
+                    int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.ZAP_WAND,id,c);
+                    await(()->CursedAreaNetworkSmoke.actionFrame(h,actor,rev)!=null&&CursedAreaNetworkSmoke.actionFrame(p,actor,rev)!=null,a,b);
+                    JsonValue hf=CursedAreaNetworkSmoke.actionFrame(h,actor,rev),pf=CursedAreaNetworkSmoke.actionFrame(p,actor,rev),he=hf.get("event"),pe=pf.get("event");
+                    check(hf.getLong("revision")==pf.getLong("revision")&&he.getLong("actionId")==pe.getLong("actionId")&&he.getLong("inputSequence")==seq
+                            &&pe.getLong("inputSequence")==-1&&he.getInt("targetId")==-1&&pe.getInt("targetId")==-1,
+                            "same native committed cast without private handle disclosure");
+                    check(CursedAreaNetworkSmoke.item(hf,"WandOfFireblast").getInt("wandCharges")==charge-1
+                            &&CursedAreaNetworkSmoke.item(pf,"WandOfFireblast")==null,"exact one private charge, not disclosed to peer");
+                    int own=player(hf,seat).getInt("hp"),peer=player(hf,1-seat).getInt("hp");
+                    CursedAreaNetworkSmoke.same(player(hf,seat),player(pf,seat));CursedAreaNetworkSmoke.same(player(hf,1-seat),player(pf,1-seat));
+                    int first=CursedAreaNetworkSmoke.entity(hf,enemy).getInt("hp"),second=CursedAreaNetworkSmoke.entity(hf,witness).getInt("hp");
+                    for(int n:new int[]{enemy,witness,outside})CursedAreaNetworkSmoke.same(CursedAreaNetworkSmoke.entity(hf,n),CursedAreaNetworkSmoke.entity(pf,n));
+                    check(own<1000&&(peer<1000)==(ff&&!armored)&&first<1000&&second<1000&&CursedAreaNetworkSmoke.entity(hf,outside).getInt("hp")==1000,
+                            "actual self/hostile blast damage range and both settings of friendly damage with armor DR");
+                    check(player(hf,seat).get("runCombat").getLong("dealt")==2000-first-second
+                            &&player(hf,1-seat).get("runCombat").getLong("dealt")==0,"exact owner-only PvE output");
+                    terrain(hf,c,width);terrain(pf,c,width);
+                    await(()->stable(a,b),a,b);
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        Remote x=seat==0?back:p,y=seat==0?p:back;
+                        await(()->stable(x,y),x,y);terrain(back.f(),c,width);
+                        check(player(back.f(),seat).getInt("hp")==own&&player(back.f(),1-seat).getInt("hp")==peer
+                                &&StaffImbueNetworkSmoke.item(back,"WandOfFireblast").getBoolean("cursed"),
+                                "same physical state on reconnect");
+                    }
+                }
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+            System.out.println("PASS native cursed Explosion TCP "+scenario+" seat "+seat);
+        }
+    }
+
 }

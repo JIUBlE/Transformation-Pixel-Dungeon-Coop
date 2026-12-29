@@ -286,6 +286,23 @@ public class WandOfBlastWave extends DamageWand {
         for(int i=1;i<=dist;i++)if(!auditedCell(trajectory.path.get(i),true,victim))return;
         throwChar(victim,trajectory,power,true,true,new LeapImpact(owner),null,null,false,true);
     }
+    /** Reactive armor glyph: the armour owner is defending, so the
+     * attacking actor (not the defender) owns the current actor time.
+     * Use the same native collision and landing logic without a sprite callback. */
+    public static void throwCharForRepulsion(Char defender,Char attacker,Ballistica trajectory,int power,Object source){
+        CoopParty party=CoopParty.active();
+        if(party==null||defender==null||attacker==null||!defender.isAlive()||!attacker.isAlive()
+                ||party.incapacitated(defender)||party.incapacitated(attacker)||!CoopParty.attackTarget(defender,attacker)
+                ||WarCommander.protects(attacker)||trajectory.sourcePos!=attacker.pos)return;
+        int dist=Math.min(trajectory.dist,Char.hasProp(attacker,Char.Property.BOSS)?(power+1)/2:power);
+        for(int i=1;i<=dist;i++)if(!auditedCell(trajectory.path.get(i),true,attacker))return;
+        throwChar(attacker,trajectory,power,true,true,new ReactiveImpact(defender,source),null,null,false,true);
+    }
+    private static final class ReactiveImpact {
+        final Char owner;final Object source;
+        ReactiveImpact(Char owner,Object source){this.owner=owner;this.source=source;}
+    }
+
     private static final class LeapImpact {
         final Hero owner;
         LeapImpact(Hero owner){this.owner=owner;}
@@ -365,7 +382,8 @@ public class WandOfBlastWave extends DamageWand {
 		final int initialpos = ch.pos;
 		final CharSprite pushingSprite = ch.sprite;
         final Char coopCaster=cause instanceof WandOfBlastWave && ((WandOfBlastWave)cause).cooperativePhysicalCast()
-                ? ((WandOfBlastWave)cause).caster():cause instanceof LeapImpact?((LeapImpact)cause).owner:cause instanceof GeyserImpact?((GeyserImpact)cause).owner:null;
+                ? ((WandOfBlastWave)cause).caster():cause instanceof LeapImpact?((LeapImpact)cause).owner:cause instanceof GeyserImpact?((GeyserImpact)cause).owner:
+                cause instanceof ReactiveImpact?((ReactiveImpact)cause).owner:null;
         if(coopCaster!=null&&!auditedCell(newPos,true,ch)){
             // Exceptional movement callbacks may change a landing after preflight.
             completeKnockback(callback,knockbackCallback,false,0);return;
@@ -405,7 +423,7 @@ public class WandOfBlastWave extends DamageWand {
 							Badges.validateDeathFromFriendlyMagic();
 						}
 						GLog.n(Messages.get(WandOfBlastWave.class, "knockback_ondeath"));
-						Dungeon.fail(cause instanceof GeyserImpact?((GeyserImpact)cause).source:cause);
+						Dungeon.fail(cause instanceof GeyserImpact?((GeyserImpact)cause).source:cause instanceof ReactiveImpact?((ReactiveImpact)cause).source:cause);
 					}
 				}
 				if (closeDoors && Dungeon.level.map[oldPos] == Terrain.OPEN_DOOR){

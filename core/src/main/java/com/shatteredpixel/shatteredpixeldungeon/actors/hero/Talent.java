@@ -3841,7 +3841,8 @@ public enum Talent {
 				if(plant instanceof Icecap){
 					Buff.affect(hero, FrostImbue.class, 1f);
 				}
-                plant.activate( enemy.isAlive() ? enemy : null );
+                if(CoopParty.active()!=null)plant.activateFromCombatMaster(enemy.isAlive()?enemy:null,hero);
+                else plant.activate( enemy.isAlive() ? enemy : null );
 
             }
         }
@@ -3852,7 +3853,8 @@ public enum Talent {
             }
         }
         if(hero.glyphLevel(Thorns.class)>=0 && hero.subClass.is(HeroSubClass.COMBATMASTER)){
-            Buff.affect(enemy, Bleeding.class).set((int)(dmg*0.3f));
+            if(CoopParty.active()!=null)Buff.affect(enemy,Bleeding.class).setFromCast((int)(dmg*0.3f),null,hero);
+            else Buff.affect(enemy, Bleeding.class).set((int)(dmg*0.3f));
         }
 
         if(hero.hasTalent(THUNDER_STRIKE)){

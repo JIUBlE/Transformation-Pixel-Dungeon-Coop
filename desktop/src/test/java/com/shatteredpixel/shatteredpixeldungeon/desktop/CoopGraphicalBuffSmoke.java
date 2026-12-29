@@ -104,4 +104,123 @@ public final class CoopGraphicalBuffSmoke {
             }
         },config);
     }
+
+    /**
+     * Actual mixed generated-floor clients exercise owner-only Reason HUD,
+     * physical potion selector, quickslot aim, and synchronized native ally heal.
+     * Only placement/health are controlled; no test API on the authority.
+     */
+    public static final class FriarGraphicalSmoke {
+        static JsonValue item(JsonValue frame,String type){
+            for(JsonValue row:frame.get("inventory"))if(type.equals(row.getString("knownType","")))return row;
+            return null;
+        }
+        static void authority(Path room,int friarSeat)throws Exception{
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room,"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,
+                    friarSeat==0?HeroClass.FRIAR:HeroClass.WARRIOR,friarSeat==1?HeroClass.FRIAR:HeroClass.WARRIOR);
+                CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarEnvironment.fixture(r,friarSeat,true);
+                Hero h=r.party.heroes()[friarSeat],peer=r.party.heroes()[1-friarSeat];
+                peer.HP=40;
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke.FriarSpray.potion(h,
+                        new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing());
+                r.party.refreshVision();
+                System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                server.serve(r);
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){authority(Paths.get(args[1]),Integer.parseInt(args[2]));return;}
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),friarSeat=Integer.parseInt(args[3]);
+            Path root=Paths.get(args[2]),profile=root.resolve("profile-"+slot);
+            java.nio.file.Files.createDirectories(profile);
+            boolean owner=slot==friarSeat;
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral test token");
+            String base=profile.toAbsolutePath()+File.separator;
+            Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();
+            config.setTitle("Native Friar seat "+slot);
+            if("1".equals(System.getenv("TPD_GRAPHICAL_PORTRAIT")))config.setWindowedMode(360,720);else config.setWindowedMode(900,600);
+            config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Method status=CoopNativeScene.class.getDeclaredMethod("statusTap",float.class,float.class);status.setAccessible(true);
+            Method tap=CoopNativeScene.class.getDeclaredMethod("tap",int.class);tap.setAccessible(true);
+            Method quick=CoopNativeScene.class.getDeclaredMethod("useQuickSlot",int.class);quick.setAccessible(true);
+            java.lang.reflect.Field pending=field("pending");
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+65_000_000_000L;
+                int phase=0,frames=0,tracePhase=-1;String potionLabel;int hpBefore=40;
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                void finish(JsonValue f,CoopNativeClient client)throws Exception{
+                    check(client.rttMillis()>=0,"live authority latency receipt");
+                    marker(root,"seat-"+slot+".done",f.getString("stream")+" "+hero(f,0).getInt("cell")+" "
+                            +hero(f,1).getInt("cell")+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                    phase=6;
+                }
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"Friar UI timeout phase="+phase);
+                        if(phase==6){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();
+                        if(f==null||f.getBoolean("paused"))return;
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        boolean ready=client.ready()&&pending.getLong(scene)<0&&client.latest().getLong("revision")==f.getLong("revision")
+                                &&client.latest().getLong("inputEpoch")==f.getLong("inputEpoch");
+                        int idx=-1,n=0,own=0;
+                        for(JsonValue row:f.get("selfBuffDetails"))if(row.getInt("icon")==BuffIndicator.REASON){own++;check(row.getString("metric").endsWith("/100"),"native personal Reason metric");}
+                        for(JsonValue i:f.get("selfBuffIcons")){if(i.asInt()==BuffIndicator.REASON)idx=n;n++;}
+                        JsonValue gun=item(f,"SprayGun");
+                        check(own==(owner?1:0)&&(gun!=null)==owner,"no teammate's sanity or spray device in private projection");
+                        if(tracePhase!=phase){tracePhase=phase;System.out.println("Friar graphical phase="+phase+" due="+f.getInt("dueSlot")
+                                +" ready="+ready+" loaded="+(gun==null?"-":gun.getString("sprayLoaded"))+" hp="+hero(f,1-friarSeat).getInt("hp"));}
+                        if(phase==0){
+                            if(owner){check(idx>=0&&idx<12,"Reason HUD visible");status.invoke(scene,32f+8*(idx%6),16f+8*(idx/6));}
+                            else scene.showBuffDetails(-1);
+                            phase=1;frames=0;return;
+                        }
+                        if(phase==1){
+                            CoopNativeScene.BuffDetailsWindow w=window(scene,CoopNativeScene.BuffDetailsWindow.class);
+                            check(w.displayedRows()==(owner?1:f.get("selfBuffDetails").size),"private native status popup rows");
+                            if(++frames<3)return;
+                            check(rendered(),"status popup actual GL render");capture(root,"game-D1-friar-status-seat-"+slot);
+                            gesture(button(w,"关闭"),"onClick");marker(root,"status-"+slot,"ok");phase=2;frames=0;return;
+                        }
+                        if(!both(root,"status"))return;
+                        if(owner){
+                            if(phase==2&&ready&&f.getInt("dueSlot")==slot){
+                                JsonValue heal=item(f,"PotionOfHealing");check(heal!=null&&heal.getBoolean("sprayPotionCandidate"),"physical identified material");
+                                potionLabel=heal.getString("displayName")+" ×"+heal.getInt("quantity");
+                                gesture(button(scene,"背包"),"onClick");
+                                window(scene,com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeItems.class).openHandle(gun.getInt("handle"));
+                                CoopGraphicalBrawlerSmoke.choose(scene,"装填已辨识药剂");phase=3;frames=0;return;
+                            }
+                            if(phase==3){
+                                if(++frames<3)return;
+                                check(rendered(),"native selector actual GL render");capture(root,"game-D1-friar-load-seat-"+slot);
+                                CoopGraphicalBrawlerSmoke.choose(scene,potionLabel);phase=4;return;
+                            }
+                            if(phase==4&&ready&&f.getInt("dueSlot")==slot&&"HEALING".equals(gun.getString("sprayLoaded"))){
+                                check(gun.getInt("sprayCharge")==6&&gun.getInt("quickSlot")==0&&item(f,"PotionOfHealing")==null,"physical single potion and actual native charge");
+                                hpBefore=hero(f,1-friarSeat).getInt("hp");
+                                quick.invoke(scene,0);tap.invoke(scene,hero(f,1-friarSeat).getInt("cell"));phase=5;frames=0;return;
+                            }
+                            if(phase==5&&gun.getInt("sprayCharge")==5&&hero(f,1-friarSeat).getInt("hp")>=hpBefore+30){
+                                if(++frames<3||client.rttMillis()<0)return;
+                                capture(root,"game-D1-friar-heal-seat-"+slot);finish(f,client);System.out.println("PASS actual Friar portrait HUD, potion selector, quickslot aim, native ally heal seat="+slot);
+                            }
+                        }else{
+                            if(hero(f,slot).getInt("hp")>=70&&phase==2){
+                                if(++frames<3||client.rttMillis()<0)return;
+                                capture(root,"game-D1-friar-heal-seat-"+slot);finish(f,client);System.out.println("PASS actual peer portrait private HUD and synchronized native Friar heal seat="+slot);
+                            }else if(phase==2&&ready&&f.getInt("dueSlot")==slot)gesture(button(scene,"等待"),"onClick");
+                        }
+                    }catch(Throwable e){e.printStackTrace();System.exit(1);}
+                }
+            },config);
+        }
+    }
 }

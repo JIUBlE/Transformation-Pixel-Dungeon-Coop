@@ -792,11 +792,16 @@ public final class CoopNativeScene extends PixelScene {
         else if(self()!=null)for(JsonValue b:self().get("buffs"))if("timeStasis".equals(b.asString())){mode="时间停滞 · 等待结束";break;}
         if(!shown.getBoolean("paused")&&!shown.getBoolean("spectator")&&!shown.getBoolean("partyWon",false)&&!shown.getBoolean("partyFailed")){
             int due=shown.getInt("dueSlot");
-            if(due>=0){
-                JsonValue next=player(shown,due);
-                boolean recovering=next!=null&&!next.get("recoveryKind").isNull();
-                mode+=recovering?(due==session.slot?" · 你恢复中":" · 队友恢复中")
-                        :(due==session.slot?" · 轮到你":" · 轮到队友");
+            if(due>=0) mode+=due==session.slot?" · 轮到你":" · 轮到队友";
+            else {
+                // A recovery boundary is not a turn, but it still has
+                // native personal recovery metadata for both HUDs.
+                JsonValue own=self();
+                boolean ownRecovery=own!=null&&!own.get("recoveryKind").isNull();
+                boolean mateRecovery=mate!=null&&!mate.get("recoveryKind").isNull();
+                if(ownRecovery&&mateRecovery)mode+=" · 你和队友恢复中";
+                else if(ownRecovery)mode+=" · 你恢复中";
+                else if(mateRecovery)mode+=" · 队友恢复中";
             }
         }
         if(shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false))mode+=" · 诅咒 "+shown.getFloat("ascentPressure")+" · 返程 "+shown.getInt("ascentDepth")+" 层";
@@ -914,7 +919,9 @@ public final class CoopNativeScene extends PixelScene {
                 &&mate.getFloat("bleedoutDeadline")==deadline;
     }
     private String remaining(float end){
-        return String.valueOf(Math.max(0,Math.round((end-shown.getFloat("time"))*10))/10f);
+        float left=Math.max(0,end-shown.getFloat("time"));
+        if(left>0&&left<.005f)return "不足0.01";
+        return String.valueOf(Math.round(left*100)/100f);
     }
     private static String recoveryLabel(String kind){
         switch(kind){

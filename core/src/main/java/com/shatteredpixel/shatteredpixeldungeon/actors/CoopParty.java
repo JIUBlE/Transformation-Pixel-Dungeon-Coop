@@ -284,7 +284,7 @@ public final class CoopParty implements AutoCloseable {
         return true;
     }
     public static boolean portedSubclass(HeroSubClass subclass){
-        return subclass==HeroSubClass.WARLOCK||subclass==HeroSubClass.CHAMPION||subclass==HeroSubClass.BERSERKER||subclass==HeroSubClass.FREERUNNER||subclass==HeroSubClass.ASSASSIN||subclass==HeroSubClass.FREEMAN||subclass==HeroSubClass.COMBATMASTER||subclass==HeroSubClass.RUNEMAGE||subclass==HeroSubClass.TATTEKI_NINJA;
+        return subclass==HeroSubClass.WARLOCK||subclass==HeroSubClass.CHAMPION||subclass==HeroSubClass.BERSERKER||subclass==HeroSubClass.FREERUNNER||subclass==HeroSubClass.ASSASSIN||subclass==HeroSubClass.FREEMAN||subclass==HeroSubClass.COMBATMASTER||subclass==HeroSubClass.RUNEMAGE||subclass==HeroSubClass.TATTEKI_NINJA||subclass==HeroSubClass.PIOUS||subclass==HeroSubClass.ALCHEMIST;
     }
     public boolean canChooseSubclass(Hero h,HeroSubClass subclass){
         if(!masteryUnlocked||!canTrade(h)||hasPendingRead(h)||Dungeon.branch!=0
@@ -1394,7 +1394,7 @@ public final class CoopParty implements AutoCloseable {
             case ROYAL_MEAL: case MORE_RING: case LIGHT_BOX: case QUICK_TOOL: case RUNE_EXPERT: case LIGHT_CLOAK: case STR_RUNE:
             case RING_BOND:
             case ELEMENT_CURSE: case AFFLICTED_ILLNESS: case SPREAD_PAIN: case KING_GAZE: case KING_POWER: case KING_MIGHT:
-            case SOKO: case KONO_FUKUSA:
+            case SOKO: case KONO_FUKUSA: case KUNIKUCHI:
             case DARKMARK: case RUNE_BLAST: case RUNE_SURGE:
             case FLUENT: case STANCE_MASTERY: case INELEMENT:
             case ENCHANT_MEAL: case RUNE_BLADE: case SPEEDUP: case RUN_ATTACK: case DELAY_TACTIC:
@@ -1431,7 +1431,7 @@ public final class CoopParty implements AutoCloseable {
                 ||(talent==Talent.KING_GAZE||talent==Talent.KING_POWER||talent==Talent.KING_MIGHT)
                     &&!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.KingBlade)
                 ||talent==Talent.RING_BOND&&h.heroClass!=HeroClass.PRINCESS
-                ||(talent==Talent.SOKO||talent==Talent.KONO_FUKUSA)&&(h.heroClass!=HeroClass.NINJA||h.subClass!=HeroSubClass.TATTEKI_NINJA)
+                ||(talent==Talent.SOKO||talent==Talent.KONO_FUKUSA||talent==Talent.KUNIKUCHI)&&(h.heroClass!=HeroClass.NINJA||h.subClass!=HeroSubClass.TATTEKI_NINJA)
                 ||(talent==Talent.DARKMARK||talent==Talent.RUNE_BLAST||talent==Talent.RUNE_SURGE)&&(h.heroClass!=HeroClass.PRINCESS||h.subClass!=HeroSubClass.RUNEMAGE)
                 ||(talent==Talent.FLUENT||talent==Talent.STANCE_MASTERY||talent==Talent.INELEMENT)&&(h.heroClass!=HeroClass.PRINCESS||h.subClass!=HeroSubClass.COMBATMASTER)
                 ||(talent==Talent.TRANQUIL_TINCTURE||talent==Talent.RAVENS_EYE||talent==Talent.WHISPERING_MEAL||talent==Talent.LIQUID_BARRIER||talent==Talent.FAST_RELOAD||talent==Talent.HUMAN_GLORY||talent==Talent.REWIND_TIME||talent==Talent.BRIGHT_WARRIOR||talent==Talent.NEVER_COMPROMISE)&&h.heroClass!=HeroClass.FRIAR
@@ -1485,6 +1485,12 @@ public final class CoopParty implements AutoCloseable {
         if(kind.alchemyAction())return CoopAlchemy.canUse(this,h,kind,cell,quantity);
         if(kind==Kind.RAVENS_INSPECT)return quantity==0&&ravenInspectCost(h,quickSlotItem(h,cell))>0;
         if(kind==Kind.LIGHT_TORCH)return quantity==0&&torchAllowed(h,quickSlotItem(h,cell));
+        if(kind==Kind.LOAD_TATTEKI){
+            Item gun=quickSlotItem(h,cell);
+            return Dungeon.branch==0&&gun instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki
+                    &&((com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki)gun).coopLoadAllowed(h)
+                    &&com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.coopBombCandidate(h,quickSlotItem(h,quantity));
+        }
         if(kind.ritualAction()){
             Item item=quickSlotItem(h,cell);
             return Dungeon.branch==0&&item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.class
@@ -1654,6 +1660,13 @@ public final class CoopParty implements AutoCloseable {
             Item item=quickSlotItem(h,cell);
             if(item==null||!((Torch)item).lightForCoop(h))return false;
             itemAccess.invalidate(item);
+            return true;
+        }
+        if(kind==Kind.LOAD_TATTEKI){
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki gun=(com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki)quickSlotItem(h,cell);
+            Item payload=quickSlotItem(h,quantity);
+            if(!gun.loadBombForCoop(h,payload))return false;
+            itemAccess.invalidate(payload);
             return true;
         }
         if(kind==Kind.RAVENS_INSPECT){

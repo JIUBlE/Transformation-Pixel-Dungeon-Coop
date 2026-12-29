@@ -396,12 +396,40 @@ public class Tatteki extends Weapon {
         }
     }
 
+    /** Native load keeps one detached physical bomb and the original rank-based shot count. */
+    public boolean coopLoadAllowed(Hero owner){
+        CoopParty p=CoopParty.active();
+        return p!=null&&owner!=null&&p.contains(owner)&&p.ownerOf(this)==owner
+                &&owner.heroClass==com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.NINJA
+                &&owner.subClass==HeroSubClass.TATTEKI_NINJA&&owner.pointsInTalent(Talent.KUNIKUCHI)>0
+                &&owner.isAlive()&&!p.incapacitated(owner)&&owner.paralysed==0&&!owner.belongings.lostInventory()
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
+                &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot();
+    }
+    public static boolean coopBombCandidate(Hero owner,Item item){
+        return owner!=null&&item!=null&&item.getClass()==Bomb.class
+                &&((Bomb)item).fuse==null&&item.quantity()>0&&item.whaleOwner()==0
+                &&!item.isExtractionRaidLoot()&&owner.belongings.backpack.contains(item);
+    }
+    public boolean loadBombForCoop(Hero owner,Item item){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopLoadAllowed(owner)||!coopBombCandidate(owner,item))return false;
+        Item detached=item.detach(owner.belongings.backpack);
+        if(!(detached instanceof Bomb)||detached.quantity()!=1)throw new IllegalStateException("Native bomb split failed");
+        bomb=(Bomb)detached;
+        bombnumber=owner.pointsInTalent(Talent.KUNIKUCHI)*2-1;
+        owner.spend(Actor.TICK);
+        return true;
+    }
+    private boolean coopPayloadValid(){
+        return bomb==null?bombnumber==0:bomb.getClass()==Bomb.class&&bombnumber>=1&&bombnumber<=5
+                &&bomb.coopExplosionTypeAllowed()&&bomb.quantity()==1;
+    }
     public boolean coopAimAllowed(Hero owner){
         CoopParty party=CoopParty.active();
         return party!=null&&owner!=null&&party.contains(owner)&&party.ownerOf(this)==owner
                 &&owner.subClass==HeroSubClass.TATTEKI_NINJA&&owner.belongings.secondWep()==this
                 &&!owner.belongings.lostInventory()&&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()
-                &&owner.buff(LoadCooldown.class)==null&&bomb==null&&bombnumber==0
+                &&owner.buff(LoadCooldown.class)==null&&coopPayloadValid()
                 &&enchantment==null&&augment!=Augment.MAGIC
                 &&owner.pointsInTalent(Talent.QIANFA_THROWING)==0&&owner.pointsInTalent(Talent.PHANTOM_SHOOTER)==0
                 &&owner.pointsInTalent(Talent.SHARED_ENCHANTMENT)==0
@@ -416,7 +444,7 @@ public class Tatteki extends Weapon {
                 ||!CoopParty.attackTarget(owner,victim)||!victim.isAlive()||victim.invisible!=0
                 ||victim.rejectsAttackDelivery(owner)||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(victim)
                 ||RuneMark.hasUnportedMark(victim)))return false;
-        return knockTamaru().throwPos(owner,cell)==cell;
+        return knockTamaru().throwPos(owner,cell)==cell&&(bomb==null||Bomb.coopBlastAllowed(cell));
     }
     public boolean shootForCoop(Hero owner,int cell){
         if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopCanShoot(owner,cell))return false;
@@ -428,6 +456,18 @@ public class Tatteki extends Weapon {
         int dist=Math.min(256,path.path.indexOf(cell));int[] edges=new int[Math.max(0,dist)*2];
         for(int i=0;i<dist;i++){edges[2*i]=path.path.get(i);edges[2*i+1]=path.path.get(i+1);}
         terrify(owner);
+        // Original onThrow explodes the payload before re-resolving the occupant.
+        if(bomb!=null){
+            Bomb charge=new Bomb();
+            if(!charge.explodeForCoop(owner,cell))throw new IllegalStateException("Validated Tatteki blast failed");
+            if(--bombnumber<=0){bombnumber=0;bomb=null;}
+            enemy=Actor.findChar(cell);
+        }
+        if(CoopParty.active().incapacitated(owner)||!owner.isAlive()){
+            // Blast may down its own shooter. Do not deliver a second attack from a downed hero.
+            CoopParty.active().recordWandTrace(owner,edges,0xFFF0D2A6);
+            return true;
+        }
         if(enemy==null){
             if(owner.hasTalent(Talent.SEER_SHOT)&&owner.buff(Talent.SeerShotCooldown.class)==null){
                 RevealedArea area=Buff.affect(owner,RevealedArea.class,5*owner.pointsInTalent(Talent.SEER_SHOT));

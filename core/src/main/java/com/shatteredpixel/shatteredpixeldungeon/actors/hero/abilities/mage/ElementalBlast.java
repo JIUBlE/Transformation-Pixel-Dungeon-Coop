@@ -300,7 +300,7 @@ public class ElementalBlast extends ArmorAbility {
 									int terr = Dungeon.level.map[c];
 									if ((Terrain.flags[terr] & Terrain.SECRET) != 0) {
 
-										Dungeon.level.discover(c);
+										Dungeon.level.discover(c,hero);
 
 										GameScene.discoverTile(c, terr);
 										ScrollOfMagicMapping.discover(c);

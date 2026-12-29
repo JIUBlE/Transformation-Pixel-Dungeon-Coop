@@ -158,4 +158,243 @@ public final class CoopRecoverySyncSmoke {
                     eaterSlot, start, Actor.absoluteTime(), intervening, nativeWorld, clients[eaterSlot].frame().revision);
         }
     }
+
+    /**
+     * Original physical equipment and buff scaling through actual player input.
+     * Test-only safe positions and generous target HP isolate the clock, not
+     * combat balance. Never set an actor's cooldown or replace its spend method.
+     */
+    public static final class FractionalClock {
+        static final float EPS=.0002f;
+        static float next(Actor a){return Actor.absoluteTime()+a.cooldown();}
+        static void close(float a,float b,String what){require(Math.abs(a-b)<EPS,what+" expected="+b+" actual="+a);}
+        static void exactly(float a,float b,String what){require(Float.floatToIntBits(a)==Float.floatToIntBits(b),what+" expected="+b+" actual="+a);}
+        static boolean open(CoopGeneratedRun r,int c){
+            return r.floor.insideMap(c)&&r.floor.passable[c]&&!r.floor.pit[c]
+                    &&r.floor.traps.get(c)==null&&r.floor.heaps.get(c)==null&&r.floor.plants.get(c)==null
+                    &&r.floor.getTransition(c)==null&&Actor.findChar(c)==null;
+        }
+        static int setup(CoopGeneratedRun r,int seat,String mode){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopTransitionSmoke.clearThreats(r);
+            for(Hero owner:r.party.heroes()){owner.HP=owner.HT=1000;owner.buff(Hunger.class).level=0;}
+            if("haste".equals(mode)){
+                RingOfHaste ring=new RingOfHaste();ring.level(12);ring.identify();
+                require(ring.collect(h.belongings.backpack),"physical high haste ring");
+                CoopEquipmentSmoke.equip(r,h,ring,4);
+            }else{
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon weapon=
+                        "overweight".equals(mode)?new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Greatsword():
+                        new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Gloves();
+                weapon.identify();
+                h.STR="overweight".equals(mode)?weapon.STRReq()-2:weapon.STRReq();
+                require(weapon.collect(h.belongings.backpack),"physical original weapon");
+                CoopEquipmentSmoke.equip(r,h,weapon,1);
+                require(h.belongings.weapon==weapon&&weapon.effectiveEncumbrance(h)==("overweight".equals(mode)?2:0),"actual equipped weapon weight");
+            }
+            for(int i=0;r.driver.recovery(0)!=null||r.driver.recovery(1)!=null;i++){
+                require(i<100,"original physical equip recovery");CoopWandAreaSmoke.next(r);
+            }
+            int a=-1,w=r.floor.width();
+            for(int c=0;c<r.floor.length();c++)if(c%w>1&&c%w<w-3&&open(r,c)&&open(r,c+1)&&open(r,c-1)&&open(r,c+w)){
+                a=c;break;
+            }
+            require(a>=0,"real safe generated room geometry");
+            CoopFirstShopSmoke.moveFixture(r,h,a);CoopFirstShopSmoke.moveFixture(r,p,a-1);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=CoopWandAreaSmoke.rat(r,a+w,1000,1000);
+            rat.defenseSkill=0; // only a controlled stationary target, enemy native actor still takes opportunities
+            if("quarter".equals(mode))com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.affect(h,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Speed.class,40f);
+            r.party.refreshVision();
+            require(r.party.inputs().mode()==Mode.COMBAT,"visible actual native hostile puts both in combat");
+            require(Dungeon.hero==r.party.heroes()[0],"fixed global hero");
+            return rat.id();
+        }
+        static float cost(Hero h,String mode){
+            if("haste".equals(mode)){
+                float c=1f/h.speed();
+                require(c>0&&c<.15f&&Math.abs(c*4-Math.round(c*4))>.01f,"real non-quarter RingOfHaste movement cost "+c);
+                return c;
+            }
+            float nativeDelay=h.peekAttackDelay();
+            if("overweight".equals(mode)){close(nativeDelay,1.44f,"actual strength deficit 2 attack factor");return 1.44f;}
+            close(nativeDelay,.5f,"native gloves attack factor");
+            if("quarter".equals(mode)){
+                require(h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Speed.class)!=null,"real personal speed buff");
+                return .25f;
+            }
+            return .5f;
+        }
+        static void sameWire(CoopGeneratedRun r){
+            Frame a=r.driver.journal().snapshot(0),b=r.driver.journal().snapshot(1);sameWorld(a,b);
+            com.badlogic.gdx.utils.JsonReader parser=new com.badlogic.gdx.utils.JsonReader();
+            for(int view=0;view<2;view++){
+                Frame f=view==0?a:b;
+                com.badlogic.gdx.utils.JsonValue wire=parser.parse(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(f,false,r.party.inputs().lastSequence(view)));
+                com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(wire,view);
+                exactly(wire.getFloat("time"),f.time,"native wire float event timestamp");
+                exactly(wire.getFloat("decisionTime"),f.decisionTime,"native wire float decision timestamp");
+                require(wire.getInt("dueSlot")==f.dueSlot,"same native due seat");
+                for(int slot=0;slot<2;slot++){
+                    for(com.badlogic.gdx.utils.JsonValue e:wire.get("entities"))if(e.getInt("slot",-1)==slot){
+                        exactly(e.getFloat("nextTime"),f.player(slot).nextTime,"native wire exact fractional time for both seats");
+                        if(!e.get("recoveryKind").isNull())require(f.dueSlot!=slot,"automatic scheduled recovery must not advertise input");
+                    }
+                }
+            }
+        }
+        static void step(CoopGeneratedRun r,Kind kind,int target){
+            Actor due=r.driver.due();require(due==Actor.earliestScheduledActor(),"actual scheduler earliest actor");
+            if(kind!=null){
+                require(due instanceof Hero,"original Hero input");
+                int slot=r.party.slotOf((Hero)due);
+                require(r.driver.recovery(slot)==null,"not input during recovery");
+                CoopTransitionSmoke.submit(r,slot,kind,target);
+            }else require(!(due instanceof Hero)||r.driver.recovery(r.party.slotOf((Hero)due))!=null,"no unapproved artificial Hero work");
+            require(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual original scheduler advance");
+            sameWire(r);
+        }
+        static float action(CoopGeneratedRun r,Hero h,int ratId,String mode){
+            Hero p=r.party.heroes()[1-r.party.slotOf(h)];
+            require(r.driver.due()==h&&r.party.inputs().mode()==Mode.COMBAT,"owner combat decision");
+            float start=next(h),peerBefore=next(p),expected=cost(h,mode);
+            int cell=h.pos;Kind kind="haste".equals(mode)?Kind.CELL:Kind.ATTACK;
+            // The target stays in the generated room adjacent to both movement cells.
+            int target=ratId;
+            if(kind==Kind.CELL){
+                Actor rat=Actor.findById(ratId);int a=((Char)rat).pos-r.floor.width();
+                target=h.pos==a?a+1:a;
+            }
+            long actions=h.actionSpendCount(),peerActions=p.actionSpendCount();
+            step(r,kind,target);
+            Frame f=r.driver.journal().snapshot(r.party.slotOf(h));
+            require(f.event.kind==kind&&f.event.actorId==h.id()&&h.actionSpendCount()>actions
+                    &&p.actionSpendCount()==peerActions,"one physical action only, no teammate operation");
+            require(kind!=Kind.CELL||h.pos!=cell&&h.pos==target,"real actual movement");
+            close(next(h)-start,expected,"native action duration");
+            exactly(next(p),peerBefore,"other player's native debt did not advance");
+            exactly(f.player(r.party.slotOf(h)).nextTime,next(h),"authoritative action nextTime");
+            return expected;
+        }
+        static boolean decision(CoopGeneratedRun r,Actor actor){return actor instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)actor))==null;}
+        static void reach(CoopGeneratedRun r,Hero h){
+            for(int i=0;i<500;i++){
+                Actor actor=r.driver.due();
+                if(actor==h&&decision(r,actor))return;
+                step(r,decision(r,actor)?Kind.WAIT:null,-1);
+            }
+            throw new AssertionError("native owner decision");
+        }
+        static void window(CoopGeneratedRun r,Hero h,int target,String mode){
+            Hero p=r.party.heroes()[1-r.party.slotOf(h)];
+            reach(r,p);
+            float start=next(p);step(r,Kind.WAIT,-1);
+            float until=next(p);close(until-start,1,"real ordinary peer wait is one turn");
+            int count=0,world=0;
+            for(int i=0;i<600;i++){
+                Actor actor=r.driver.due();
+                if(actor==p&&decision(r,actor))break;
+                require(next(actor)<=until+EPS,"no actor past the next manual peer opportunity");
+                if(actor==h&&decision(r,actor)){action(r,h,target,mode);count++;}
+                else {step(r,null,-1);world++;}
+                require(i<599,"finite native interval");
+            }
+            require(r.driver.due()==p&&decision(r,p),"scheduled slower peer is never skipped");
+            if("quarter".equals(mode))require(count>=3&&count<=5,"roughly four quarter actions in one real peer turn "+count);
+            else if("half".equals(mode))require(count>=1&&count<=3,"roughly two half actions in one real peer turn "+count);
+            else if("haste".equals(mode))require(count>=6,"several high-haste native steps per peer turn "+count);
+            else require(count<=1,"heavy attacker cannot skip the earlier native peer opportunity");
+            require(world>0,"actual native Rat/buff world events interleave");
+            System.out.println("PASS native combat clock mode="+mode+" owner="+r.party.slotOf(h)+" actions during one peer turn="+count+" original world events="+world);
+        }
+        static void save(CoopGeneratedRun r,int seat,String mode,int rat,String path)throws Exception{
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            reach(r,h);float c=action(r,h,rat,mode);
+            System.out.println("ACTUAL native mode="+mode+" seat="+seat+" exact formula="+c+" committed debt="+h.cooldown());
+            com.watabou.utils.Bundle b=r.checkpoint(),proof=new com.watabou.utils.Bundle();
+            proof.put("time",Actor.absoluteTime());proof.put("owner",next(h));proof.put("peer",next(p));
+            proof.put("ownerDebt",h.cooldown());proof.put("peerDebt",p.cooldown());proof.put("cost",c);
+            proof.put("rat",rat);proof.put("nextActor",r.driver.due().id());proof.put("cell",h.pos);proof.put("heroId",h.id());
+            b.put("fractionalProof",proof);
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path))){store.write(b);}
+        }
+        static void finishFractionalRecovery(CoopGeneratedRun r,int seat,long actionId){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int mateActions=0;
+            for(int i=0;i<600;i++){
+                Actor actor=r.driver.due();
+                if(actor==h&&r.driver.recovery(seat)!=null){
+                    require(r.driver.journal().snapshot(0).dueSlot!=seat&&r.driver.journal().snapshot(1).dueSlot!=seat,
+                            "scheduled fractional native recovery cannot advertise a manual turn");
+                }
+                boolean manual=decision(r,actor);
+                require(!manual||actor==p,"owner cannot take another action before recovery");
+                step(r,manual?Kind.WAIT:null,-1);
+                if(manual)mateActions++;
+                if(r.driver.recovery(seat)==null){
+                    Frame f=r.driver.journal().snapshot(seat);
+                    require(f.event.type==EventType.RECOVERY_COMPLETE&&f.event.actionId==actionId&&mateActions>=1,
+                            "actual fractional recovery completes only once while mate acts");
+                    return;
+                }
+            }
+            throw new AssertionError("bounded fractional native food recovery");
+        }
+        static void recoveryWrite(CoopGeneratedRun r,int seat,String path)throws Exception{
+            Hero h=r.party.heroes()[seat];
+            reach(r,h);float start=next(h);require(h.belongings.getItem(Food.class)!=null,"physical ration");
+            step(r,Kind.EAT_RATION,-1);
+            Frame f=r.driver.journal().snapshot(seat);
+            long actionId=f.event.actionId;
+            require(r.driver.recovery(seat)!=null&&f.player(seat).recoveryKind==Kind.EAT_RATION,"actual multi-turn recovery");
+            close(next(h)-start,1.5f,"native speed-scaled three-turn food recovery");
+            close(f.player(seat).recoveryEnd-start,1.5f,"same actual fractional projected recovery");
+            require(h.belongings.getItem(Food.class)==null,"native single physical food consumed");
+            com.watabou.utils.Bundle b=r.checkpoint(),proof=new com.watabou.utils.Bundle();
+            proof.put("recoveryAction",actionId);proof.put("time",Actor.absoluteTime());proof.put("owner",next(h));
+            proof.put("debt",h.cooldown());
+            b.put("fractionalProof",proof);
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path))){store.write(b);}
+            finishFractionalRecovery(r,seat,actionId);
+            System.out.println("PASS real native 1.5 turn Speed food recovery seat="+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1],phase=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-fraction-"),"0.3.2fix1",1006);
+            if("write".equals(phase)){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    int rat=setup(r,seat,mode);save(r,seat,mode,rat,path);
+                    window(r,r.party.heroes()[seat],rat,mode);
+                    if("quarter".equals(mode))recoveryWrite(r,seat,path+"-recovery");
+                }
+            }else{
+                com.watabou.utils.Bundle b;
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get("recovery-read".equals(phase)?path+"-recovery":path))){b=store.read();}
+                com.watabou.utils.Bundle proof=b.getBundle("fractionalProof");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(b)){
+                    for(int slot=0;slot<2;slot++)r.party.inputs().setConnected(slot,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    if("recovery-read".equals(phase)){
+                        exactly(Actor.absoluteTime(),proof.getFloat("time"),"fresh JVM native recovery timestamp");
+                        exactly(next(h),proof.getFloat("owner"),"fresh JVM fractional recovery finish time");
+                        exactly(h.cooldown(),proof.getFloat("debt"),"fresh JVM fractional recovery debt");
+                        require(r.driver.recovery(seat)!=null&&r.driver.recovery(seat).actionId==proof.getLong("recoveryAction")
+                                &&h.belongings.getItem(Food.class)==null,"persist original one-time native recovery and spent ration");
+                        sameWire(r);finishFractionalRecovery(r,seat,proof.getLong("recoveryAction"));
+                        System.out.println("PASS fresh JVM exact 1.5 turn food recovery and truthful due seat="+seat);return;
+                    }
+                    exactly(Actor.absoluteTime(),proof.getFloat("time"),"fresh JVM absolute clock");
+                    exactly(next(h),proof.getFloat("owner"),"fresh JVM owner absolute fractional next time");
+                    exactly(next(p),proof.getFloat("peer"),"fresh JVM teammate next time");
+                    exactly(h.cooldown(),proof.getFloat("ownerDebt"),"fresh JVM exact fractional debt");
+                    exactly(p.cooldown(),proof.getFloat("peerDebt"),"fresh JVM teammate exact debt");
+                    require(h.pos==proof.getInt("cell")&&h.id()==proof.getInt("heroId")&&r.driver.due().id()==proof.getInt("nextActor")
+                            &&Actor.findById(proof.getInt("rat"))!=null,"fresh JVM native IDs and earliest scheduled actor");
+                    exactly(cost(h,mode),proof.getFloat("cost"),"native equipment and buff restored");
+                    sameWire(r);window(r,h,proof.getInt("rat"),mode);
+                    System.out.println("PASS fresh JVM exact native fractional debt mode="+mode+" seat="+seat);
+                }
+            }
+        }
+    }
 }

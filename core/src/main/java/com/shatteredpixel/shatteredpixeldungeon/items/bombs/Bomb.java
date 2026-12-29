@@ -32,8 +32,11 @@ import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.BlacksmithWebAnchor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
@@ -41,8 +44,11 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.BlastParticle;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SmokeParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
+import com.shatteredpixel.shatteredpixeldungeon.items.Honeypot;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Recipe;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfInvisibility;
@@ -53,6 +59,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMirrorImag
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRage;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRecharging;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
@@ -185,6 +192,88 @@ public class Bomb extends Item {
 		}
 		return super.doPickUp(hero, pos);
 	}
+
+    /** Audited synchronous range-one blasts share the original geometry.
+     * Enhanced/armed bombs have distinct callbacks or actor ownership and
+     * must not enter through this boundary. A stack can be inspected for
+     * loading; the effect itself requires an already detached unit. */
+    private transient boolean coopBlastResolved;
+    public final boolean coopExplosionTypeAllowed() {
+        Class<?> type=getClass();
+        return !coopBlastResolved&&fuse==null&&(type==Bomb.class||type==ConjuredBomb.class
+                ||type==Explosive.ExplosiveCurseBomb.class);
+    }
+
+    private static ArrayList<Integer> auditedBlastCells(int center){
+        Level l=Dungeon.level;
+        if(l==null||!l.insideMap(center))return null;
+        boolean[] explodable=BArray.not(l.solid,null);
+        BArray.or(l.flamable,explodable,explodable);
+        PathFinder.buildDistanceMap(center,explodable,1);
+        ArrayList<Integer> cells=new ArrayList<>();
+        for(int c=0;c<l.length();c++)if(PathFinder.distance[c]!=Integer.MAX_VALUE){
+            if(!l.insideMap(c)||BlacksmithWebAnchor.existsAt(c))return null;
+            if(l.flamable[c]){
+                int t=l.map[c];
+                if(l.traps.get(c)!=null||l.plants.get(c)!=null
+                        ||(t!=Terrain.GRASS&&t!=Terrain.HIGH_GRASS&&t!=Terrain.DOOR
+                        &&t!=Terrain.OPEN_DOOR&&t!=Terrain.BARRICADE))return null;
+            }
+            Heap heap=l.heaps.get(c);
+            if(heap!=null&&heap.type==Heap.Type.HEAP)for(Item i:heap.items){
+                if(i.unique||i.isUpgradable()||i instanceof EquipableItem)continue;
+                // Native heap callbacks could shatter a potion, transform
+                // a honeypot or chain into a different explosive. Do not
+                // silently remove those items or lose their provenance.
+                if(i instanceof Potion||i instanceof Bomb||i instanceof Honeypot.ShatteredPot)return null;
+            }
+            cells.add(c);
+        }
+        return cells;
+    }
+
+    /** Pure geometry/item safety preflight (apart from PathFinder scratch).
+     * Callers validate the relevant exact physical input before spending. */
+    public static boolean coopBlastAllowed(int center){
+        return CoopParty.active()!=null&&auditedBlastCells(center)!=null;
+    }
+
+    /** Resolve one real native blast synchronously. No implicit item,
+     * charge, ammunition or time consumption: the due owner's native
+     * physical action validates and commits those exactly once itself.
+     * This source may be a detached normal bomb or a transient conjuration,
+     * never an inventory/heap bomb or an unexamined bomb subclass. */
+    public final boolean explodeForCoop(Hero owner,int center){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||!party.contains(owner)||!owner.isAlive()
+                ||party.incapacitated(owner)||!Actor.isCurrentActor(owner)||!coopExplosionTypeAllowed()
+                ||quantity()!=1||party.ownerOf(this)!=null)return false;
+        Level l=Dungeon.level;
+        for(Heap heap:l.heaps.valueList())if(heap.items.contains(this))return false;
+        ArrayList<Integer> cells=auditedBlastCells(center);
+        if(cells==null)return false;
+        coopBlastResolved=true;
+        ArrayList<Char> victims=new ArrayList<>();
+        for(int c:cells){Char ch=Actor.findChar(c);if(ch!=null)victims.add(ch);}
+        for(int c:cells){
+            if(l.flamable[c])l.destroy(c);
+            Heap heap=l.heaps.get(c);if(heap!=null)heap.explode();
+        }
+        // The original damage ordering is map-cell order and DR is
+        // applied after the actual caster's native talent multiplier.
+        for(Char ch:victims){
+            if(!ch.isAlive()||party.incapacitated(ch)||party.blocksFriendlyEffect(owner,ch)||WarCommander.protects(ch))continue;
+            int dmg=damageWithBombTalents(this,owner,Random.NormalIntRange(4+Dungeon.scalingDepth(),12+3*Dungeon.scalingDepth()))-ch.drRoll();
+            final int hit=dmg;
+            if(hit>0)party.combatStats().withActorEffect(owner,ch,this,()->ch.damage(hit,this,DamageTag.PHYSICAL));
+            if(ch.isAlive()&&!party.incapacitated(ch))applyShockBomb(this,owner,ch);
+        }
+        // All three exact admitted classes have an empty completion hook.
+        onExplosionComplete(victims);
+        for(int k:PathFinder.NEIGHBOURS9)l.destroyRegionDeco(center+k);
+        party.refreshVision();
+        return true;
+    }
 
 	public void explode(int cell){
 		//We're blowing up, so no need for a fuse anymore.
@@ -412,7 +501,7 @@ public class Bomb extends Item {
 			bomb.quantity(2);
 			if (bomb.doPickUp(hero, pos)) {
 				//isaaaaac.... (don't bother doing this when not in english)
-				if (SPDSettings.language() == Languages.ENGLISH)
+				if (hero.sprite != null && SPDSettings.language() == Languages.ENGLISH)
 					hero.sprite.showStatus(CharSprite.NEUTRAL, "1+1 free!");
 				return true;
 			}

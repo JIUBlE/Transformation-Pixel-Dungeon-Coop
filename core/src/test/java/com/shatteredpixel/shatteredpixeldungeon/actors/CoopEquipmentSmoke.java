@@ -1794,6 +1794,196 @@ public final class CoopEquipmentSmoke {
         }
     }
 
+    public static final class CombatmasterGlyphSmoke {
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Armor> EARTH=
+                com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Armor.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire> FIRE=
+                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding> BLEED=
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison> POISON=
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison.class;
+        private static void hit(Char from,Char to){
+            Buff.affect(from,com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin.LuckyStrikeTracker.class);
+            check(from.attack(to,1f,0f,1f,DamageTag.PHYSICAL,DamageTag.MELEE),"actual native successful hit");
+        }
+        private static Armor.Glyph glyph(String type){
+            return type.equals("earth")?new Entanglement():type.equals("thorn")?new Thorns():new Repulsion();
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,String type,boolean pvp){
+            int cell=CombatmasterSmoke.fixture(r,seat,false);
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            act(r,owner,Kind.CHOOSE_SUBCLASS,HeroSubClass.COMBATMASTER.ordinal()+1,0,true);
+            check(owner.subClass==HeroSubClass.COMBATMASTER&&peer.subClass!=HeroSubClass.COMBATMASTER,"physical mask and actual subclass");
+            // Genuine native armor and Arcana, high enough in this fixture to
+            // make the native defensive proc deterministic without replacing it.
+            owner.belongings.armor.level(10);
+            owner.belongings.armor.inscribe(glyph(type));
+            if(type.equals("thorn"))owner.belongings.weapon.level(5);
+            RingOfArcana arcana=(RingOfArcana)new RingOfArcana().identify(false);
+            arcana.level(type.equals("earth")?10:3);
+            check(arcana.collect(owner.belongings.backpack),"physical native Arcana");
+            equip(r,owner,arcana,CoopEquipment.MISC);
+            owner.HP=owner.HT=1000;peer.HP=peer.HT=1000;
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)Actor.findChar(cell);
+            check(mob!=null,"actual native target");
+            if(type.equals("earth"))mob.HP=mob.HT=1000;
+            if(type.equals("repel")||pvp){
+                int[] line=CoopWandAreaSmoke.line(r);
+                CoopFirstShopSmoke.moveFixture(r,owner,line[0]);
+                if(pvp){
+                    mob.destroyWithoutRewards();CoopFirstShopSmoke.moveFixture(r,peer,line[1]);cell=line[1];
+                }else{
+                    mob.pos=line[1];cell=mob.pos;
+                }
+            }
+            r.party.refreshVision();
+            check(com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.coopEffect(false,glyph(type).getClass().getSimpleName())==glyph(type).getClass(),
+                    "actual audited ordinary and royal inscription pool");
+            return cell;
+        }
+        /** All five original random Entanglement plants, on real attack procs.
+         * Only test RNG is fixed per native attack; no alternate plant pool. */
+        private static int earth(CoopGeneratedRun r,int seat,Char mob){
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int[] seen={0};
+            CoopDM300Smoke.event(r,()->{
+                for(long seed=0;seed<150;seed++){
+                    Buff.detach(owner,EARTH);Buff.detach(owner,FrostImbue.class);
+                    Buff.detach(mob,Blindness.class);Buff.detach(mob,Cripple.class);
+                    Buff.detach(mob,Frost.class);Buff.detach(mob,Chill.class);
+                    Buff.detach(mob,Vertigo.class);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire flame=
+                            (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire)r.floor.blobs.get(FIRE);
+                    hit(mob,owner);
+                    check(owner.buff(EARTH)!=null&&owner.buff(EARTH).getLevel()>20&&peer.buff(EARTH)==null,
+                            "native defensive Entanglement creates personal earthroot armor");
+                    int shield=owner.buff(EARTH).getLevel();
+                    com.watabou.utils.Random.pushGenerator(seed);
+                    try{hit(owner,mob);}finally{com.watabou.utils.Random.popGenerator();}
+                    check(owner.buff(EARTH)!=null&&owner.buff(EARTH).getLevel()==shield-(5+com.shatteredpixel.shatteredpixeldungeon.Dungeon.scalingDepth())/2,
+                            "actual native combatmaster plant proc consumes original shield amount");
+                    if(mob.buff(Blindness.class)!=null&&mob.buff(Cripple.class)!=null)seen[0]|=1;
+                    flame=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire)r.floor.blobs.get(FIRE);
+                    if(flame!=null&&flame.provenOwnerAt(mob.pos)==owner)seen[0]|=2;
+                    if(owner.buff(FrostImbue.class)!=null){
+                        check(peer.buff(Frost.class)==null&&peer.buff(Chill.class)==null,"other seat protected from owner's native Icecap");
+                        seen[0]|=4;
+                    }
+                    if(mob.buff(POISON)!=null){
+                        check(mob.buff(POISON).responsibleChar(mob)==owner,"native Sorrowmoss poison owner");
+                        seen[0]|=8;
+                    }
+                    if(mob.buff(Vertigo.class)!=null)seen[0]|=16;
+                    check(mob.isAlive(),"native target survives fixture");
+                    if(seen[0]==31&&flame!=null&&flame.provenOwnerAt(mob.pos)==owner
+                            &&mob.buff(POISON)!=null&&mob.buff(POISON).responsibleChar(mob)==owner)break;
+                }
+            });
+            check(seen[0]==31,"all five native random plants from actual attacks: "+seen[0]);
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire flame=
+                    (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire)r.floor.blobs.get(FIRE);
+            check(flame!=null&&flame.provenOwnerAt(mob.pos)==owner&&mob.buff(POISON)!=null
+                    &&mob.buff(POISON).responsibleChar(mob)==owner,"native fire and poison both settled before persistence");
+            return seen[0];
+        }
+        public static void guaranteeNextHit(Char from){
+            Buff.prolong(from,com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin.LuckyStrikeTracker.class,100f);
+        }
+        public static void precharge(CoopGeneratedRun r,int seat,int cell){
+            Hero owner=r.party.heroes()[seat];Char mob=Actor.findChar(cell);
+            CoopDM300Smoke.event(r,()->{hit(mob,owner);check(owner.buff(EARTH)!=null&&owner.buff(EARTH).getLevel()>20,"native defensive shield fixture");});
+        }
+        private static void thorn(CoopGeneratedRun r,int seat,Char mob){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            CoopDM300Smoke.event(r,()->{
+                hit(mob,h);
+                check(mob.buff(BLEED)!=null&&mob.buff(BLEED).responsibleChar(mob)==h&&peer.buff(BLEED)==null,
+                        "defensive Thorns bleed actual defender, not acting monster/primary");
+                float defense=mob.buff(BLEED).level();
+                check(defense>=14,"native level-scaled defensive bleeding");
+                Buff.detach(mob,BLEED);
+                hit(h,mob);
+                check(mob.buff(BLEED)!=null&&mob.buff(BLEED).level()>0&&mob.buff(BLEED).responsibleChar(mob)==h,
+                        "actual combatmaster offensive bleed owner");
+            });
+        }
+        private static void repel(CoopGeneratedRun r,int seat,Char mob){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            CoopDM300Smoke.event(r,()->{
+                int hp=mob.HP,oldPos=mob.pos,peerPos=peer.pos;
+                long before=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+                hit(mob,h);
+                check(mob.pos!=oldPos&&mob.HP<=hp-h.lvl/2&&peer.pos==peerPos,
+                        "original reactive native displacement and combatmaster half-level non-armor damage");
+                check(r.party.combatStats().run(seat).dealt-before==hp-mob.HP&&r.party.combatStats().run(1-seat).dealt==other,
+                        "reactive native damage credited to actual defending owner");
+            });
+        }
+        private static void pvp(CoopGeneratedRun r,int seat,String type){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int start=peer.pos,hp=peer.HP,own=h.HP;
+            act(r,peer,Kind.ATTACK,h.id(),0,false);
+            check(peer.pos==start&&peer.HP==hp&&h.HP==own,"default friendly attack cannot trigger reactive glyph");
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            CoopDM300Smoke.event(r,()->hit(peer,h));
+            if(type.equals("thorn")){
+                check(peer.buff(BLEED)!=null&&peer.buff(BLEED).responsibleChar(peer)==h,"consented native defensive bleed own source");
+                int old=peer.HP;
+                CoopWandAreaSmoke.disableFriendlyFire(r,h);
+                for(int i=0;i<100&&peer.buff(BLEED)!=null;i++)CoopWandAreaSmoke.next(r);
+                check(peer.buff(BLEED)==null&&peer.HP==old,"withdrawal suppresses stored glyph bleeding");
+            }else check(peer.pos!=start&&peer.HP<=hp-h.lvl/2,"consented physical repulsion and native subclass damage");
+            StoneChoiceSmoke.frames(r);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String type=args[1],mode=args[2];boolean actual=args.length>4&&args[4].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-combatmaster-glyph-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                    com.watabou.utils.Bundle b=store.read();int target=b.getInt("glyphProofTarget");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(b)){
+                        Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                        Char mob=(Char)Actor.findById(target);
+                        check(actual&&h.heroClass==HeroClass.PRINCESS&&h.subClass==HeroSubClass.COMBATMASTER&&mob!=null
+                                &&h.belongings.armor.glyph.getClass()==glyph(type).getClass()&&mob.pos==b.getInt("glyphProofCell"),
+                                "fresh JVM original class glyph and settled displacement");
+                        if(type.equals("earth")){
+                            check(h.buff(EARTH)!=null&&h.buff(EARTH).getLevel()==b.getInt("glyphProofShield")&&peer.buff(EARTH)==null,"native personal earthroot capacity restored");
+                            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire flame=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire)r.floor.blobs.get(FIRE);
+                            check(flame!=null&&flame.provenOwnerAt(mob.pos)==h&&mob.buff(POISON)!=null&&mob.buff(POISON).responsibleChar(mob)==h,"restored native planted fire and poison caster");
+                        }
+                        if(type.equals("thorn")){
+                            check(mob.buff(BLEED)!=null&&mob.buff(BLEED).responsibleChar(mob)==h,"restored native bleed owner");
+                            int hp=mob.HP;long total=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+                            for(int i=0;i<100&&hp==mob.HP;i++)CoopWandAreaSmoke.next(r);
+                            check(mob.HP<hp&&r.party.combatStats().run(seat).dealt-total==hp-mob.HP&&r.party.combatStats().run(1-seat).dealt==other,
+                                    "actual restored bleed damages monster only credited to owner");
+                        }
+                        StoneChoiceSmoke.frames(r);
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual&&seat==0?HeroClass.PRINCESS:HeroClass.WARRIOR,
+                    actual&&seat==1?HeroClass.PRINCESS:HeroClass.MAGE)){
+                int cell=fixture(r,seat,type,mode.equals("pvp"));
+                Char mob=Actor.findChar(cell);Hero h=r.party.heroes()[seat];
+                if(mode.equals("pvp"))pvp(r,seat,type);
+                else if(type.equals("earth"))earth(r,seat,mob);
+                else if(type.equals("thorn"))thorn(r,seat,mob);
+                else repel(r,seat,mob);
+                StoneChoiceSmoke.frames(r);
+                if(mode.equals("write")){
+                    com.watabou.utils.Bundle b=r.checkpoint();b.put("glyphProofTarget",mob.id());b.put("glyphProofCell",mob.pos);
+                    b.put("glyphProofShield",h.buff(EARTH)==null?0:h.buff(EARTH).getLevel());
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(b);}
+                }
+            }
+            System.out.println("PASS native Combatmaster glyph "+type+" "+mode+" seat="+seat+" actual="+actual);
+        }
+    }
+
     public static final class CombatmasterSmoke {
         public static int fixture(CoopGeneratedRun r,int slot,boolean audit){
             int cell=PrincessStarterSmoke.fixture(r,slot,false,false,audit);

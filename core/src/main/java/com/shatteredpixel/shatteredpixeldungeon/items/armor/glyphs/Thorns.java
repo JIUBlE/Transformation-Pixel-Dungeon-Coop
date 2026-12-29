@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
@@ -41,11 +42,18 @@ public class Thorns extends Armor.Glyph {
 		// lvl 1 - 23.1%
 		// lvl 2 - 28.5%
 		float procChance = (level+2f)/(level+12f) * procChanceMultiplier(defender);
-		if ( attacker.alignment != defender.alignment && Random.Float() < procChance ) {
+        CoopParty party=CoopParty.active();
+        boolean hostile=party==null?attacker.alignment!=defender.alignment:
+                (attacker.alignment!=defender.alignment&&!party.blocksFriendlyEffect(defender,attacker)
+                    ||party.friendlyTarget(defender,attacker))&&!party.incapacitated(attacker)&&!party.incapacitated(defender)
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(attacker);
+		if (hostile && Random.Float() < procChance ) {
 
 			float powerMulti = Math.max(1f, procChance);
-
-			Buff.affect( attacker, Bleeding.class).set( Math.round((4 + level)*powerMulti) );
+            if(party!=null){
+                Char owner=party.contains(defender)?defender:defender instanceof CoopParty.OwnedSummon?((CoopParty.OwnedSummon)defender).summonOwner():null;
+                Buff.affect(attacker,Bleeding.class).setFromCast(Math.round((4+level)*powerMulti),null,owner);
+            }else Buff.affect( attacker, Bleeding.class).set( Math.round((4 + level)*powerMulti) );
 
 		}
 

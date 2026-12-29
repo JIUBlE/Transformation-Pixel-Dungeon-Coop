@@ -184,6 +184,10 @@ class CandidatePackageTest(unittest.TestCase):
         self.assertFalse(plan["releaseReady"])
         self.assertFalse(plan["deploymentAllowed"])
         self.assertIn("StrictHostKeyChecking=yes", plan["sshPreflightArgvAfterApproval"])
+        for seat in ("hero0", "hero1"):
+            friar_plan = make_plan(dict(config, **{seat: "FRIAR"}), self.commit)
+            self.assertFalse(friar_plan["releaseReady"])
+            self.assertFalse(friar_plan["deploymentAllowed"])
         for change in ({"sshPort": 0}, {"gameInternalPort": 22}, {"sshUser": "-unsafe"},
                        {"sshHost": "bad host"}, {"rootPassword": "synthetic-secret"}):
             with self.assertRaises(ValueError):

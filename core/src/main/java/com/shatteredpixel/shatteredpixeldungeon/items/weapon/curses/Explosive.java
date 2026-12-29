@@ -25,18 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
-import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
-import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.BlacksmithWebAnchor;
-import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
-import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
-import com.shatteredpixel.shatteredpixeldungeon.items.Honeypot;
-import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
-import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
-import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
-import com.watabou.utils.BArray;
-import java.util.ArrayList;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.BlastParticle;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SmokeParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -91,34 +80,6 @@ public class Explosive extends Weapon.Enchantment {
         return center==-1?defender.pos:center;
     }
 
-    /** Null means unported terrain/item callbacks could run. Ordinary
-     * nonunique supplies are destroyed and normal chest opening stays native. */
-    private static ArrayList<Integer> auditedBlastCells(int center){
-        Level l=Dungeon.level;
-        if(!l.insideMap(center))return null;
-        boolean[] explodable=BArray.not(l.solid,null);
-        BArray.or(l.flamable,explodable,explodable);
-        PathFinder.buildDistanceMap(center,explodable,1);
-        ArrayList<Integer> cells=new ArrayList<>();
-        for(int c=0;c<l.length();c++)if(PathFinder.distance[c]!=Integer.MAX_VALUE){
-            if(!l.insideMap(c)||BlacksmithWebAnchor.existsAt(c))return null;
-            if(l.flamable[c]){
-                int t=l.map[c];
-                if(l.traps.get(c)!=null||l.plants.get(c)!=null
-                        ||(t!=Terrain.GRASS&&t!=Terrain.HIGH_GRASS&&t!=Terrain.DOOR&&t!=Terrain.OPEN_DOOR&&t!=Terrain.BARRICADE))return null;
-            }
-            Heap heap=l.heaps.get(c);
-            if(heap!=null&&heap.type==Heap.Type.HEAP)for(Item i:heap.items){
-                if(i.unique||i.isUpgradable()||i instanceof EquipableItem)continue;
-                // Native callbacks on shattering/chain detonations are not
-                // all owner-safe; never silently delete these objects.
-                if(i instanceof Potion||i instanceof Bomb||i instanceof Honeypot.ShatteredPot)return null;
-            }
-            cells.add(c);
-        }
-        return cells;
-    }
-
     /** Same qualitative warning thresholds as native sprite glow; never
      * project the exact hidden fuse to either client. */
     public String coopHeatLabel(){
@@ -126,29 +87,9 @@ public class Explosive extends Weapon.Enchantment {
     }
 
     public static boolean coopBlastAllowed(Char attacker,Char defender){
-        return attacker!=null&&defender!=null&&auditedBlastCells(explosionCenter(attacker,defender))!=null;
+        return attacker!=null&&defender!=null&&Bomb.coopBlastAllowed(explosionCenter(attacker,defender));
     }
 
-    private static void explodeForCoop(Hero owner,int center,ArrayList<Integer> cells){
-        CoopParty party=CoopParty.active();Level l=Dungeon.level;
-        ExplosiveCurseBomb source=new ExplosiveCurseBomb();
-        ArrayList<Char> victims=new ArrayList<>();
-        for(int c:cells){Char ch=Actor.findChar(c);if(ch!=null)victims.add(ch);}
-        for(int c:cells){
-            if(l.flamable[c])l.destroy(c);
-            Heap heap=l.heaps.get(c);if(heap!=null)heap.explode();
-        }
-        for(Char ch:victims){
-            if(!ch.isAlive()||party.incapacitated(ch)||party.blocksFriendlyEffect(owner,ch)||WarCommander.protects(ch))continue;
-            int dmg=Random.NormalIntRange(4+Dungeon.scalingDepth(),12+3*Dungeon.scalingDepth());
-            dmg=Bomb.damageWithBombTalents(source,owner,dmg)-ch.drRoll();
-            final int hit=dmg;
-            if(hit>0)party.combatStats().withActorEffect(owner,ch,source,()->ch.damage(hit,source,DamageTag.PHYSICAL));
-            if(ch.isAlive()&&!party.incapacitated(ch))Bomb.applyShockBomb(source,owner,ch);
-        }
-        for(int k:PathFinder.NEIGHBOURS9)l.destroyRegionDeco(center+k);
-        party.refreshVision();
-    }
 
 	@Override
 	public int proc( Weapon weapon, Char attacker, Char defender, int damage ) {
@@ -156,10 +97,9 @@ public class Explosive extends Weapon.Enchantment {
         CoopParty party=CoopParty.active();
         boolean cooperative=party!=null&&party.contains(attacker)&&attacker instanceof Hero;
         int coopCenter=cooperative?explosionCenter(attacker,defender):-1;
-        ArrayList<Integer> cells=cooperative?auditedBlastCells(coopCenter):null;
         // If an earlier native on-hit changed the terrain after input
         // validation, retain this fuse without entering an unsafe callback.
-        if(cooperative&&cells==null)return damage;
+        if(cooperative&&(!Actor.isCurrentActor(attacker)||!Bomb.coopBlastAllowed(coopCenter)))return damage;
 
 		//average value of 5, or 20 hits to an explosion
 		int durToReduce = Math.round(Random.IntRange(0, 10) * procChanceMultiplier(attacker));
@@ -192,8 +132,12 @@ public class Explosive extends Weapon.Enchantment {
 				explosionPos = defender.pos;
 			}
 
-            if(cooperative)explodeForCoop((Hero)attacker,coopCenter,cells);
-            else new ExplosiveCurseBomb().explode(explosionPos);
+            if(cooperative){
+                if(!new ExplosiveCurseBomb().explodeForCoop((Hero)attacker,coopCenter)){
+                    currentDurability(currentDurability);
+                    return damage;
+                }
+            }else new ExplosiveCurseBomb().explode(explosionPos);
 
 			currentDurability(100);
 			Item.updateQuickslot();

@@ -1252,6 +1252,9 @@ public final class CoopWandAreaSmoke {
 
     public static final class CursedCastSmoke {
         public static long seed(Wand w,Hero h,int target,String type,int direction)throws Exception{
+            return seed(w,h,target,type,direction,2);
+        }
+        public static long seed(Wand w,Hero h,int target,String type,int direction,int choices)throws Exception{
             java.lang.reflect.Method m=CursedWand.class.getDeclaredMethod("randomCoopEffect",com.shatteredpixel.shatteredpixeldungeon.items.Item.class,Hero.class,Ballistica.class);
             m.setAccessible(true);
             Ballistica bolt=new Ballistica(h.pos,target,Ballistica.MAGIC_BOLT);
@@ -1260,7 +1263,7 @@ public final class CoopWandAreaSmoke {
                 com.watabou.utils.Random.pushGenerator(seed);
                 try{
                     Object e=m.invoke(null,w,h,bolt);
-                    if(e.getClass().getSimpleName().equals(type)&&(direction<0||com.watabou.utils.Random.Int(2)==direction))return seed;
+                    if(e.getClass().getSimpleName().equals(type)&&(direction<0||com.watabou.utils.Random.Int(choices)==direction))return seed;
                 }finally{com.watabou.utils.Random.popGenerator();}
             }
             throw new AssertionError("no valid native random effect "+type);
@@ -1896,6 +1899,309 @@ public final class CoopWandAreaSmoke {
                 }
             }
             System.out.println("PASS native curse "+scenario+" "+phase+" seat "+seat);
+        }
+    }
+
+    public static final class CursedCloudSmoke{
+        public static final class Fixture{
+            public final CoopGeneratedRun r;
+            public final Hero h,p;
+            public final Char enemy,witness;
+            public final Wand w;
+            public final int seat,c,grass,charge;
+            public final String type;
+            public final boolean ff,fire;
+            public final long seed,spent,out,other;
+            public Fixture(CoopGeneratedRun r,int seat,String scenario)throws Exception{
+                this.r=r;this.seat=seat;
+                ff=scenario.endsWith("FF");type=ff?scenario.substring(0,scenario.length()-2):scenario;
+                fire="FireBall".equals(type);
+                c=CursedCastSmoke.fixture(r,seat);h=r.party.heroes()[seat];p=r.party.heroes()[1-seat];
+                enemy=Actor.findChar(c);enemy.HP=enemy.HT=1000;
+                grass=c+r.floor.width();
+                witness=rat(r,grass,1000,1000);
+                if(fire){
+                    Level.set(grass,Terrain.GRASS);
+                    Level.set(p.pos,Terrain.GRASS);
+                }
+                h.HP=h.HT=1000;p.HP=p.HT=1000;
+                w=collect(h,new WandOfFireblast(),5);w.cursed=w.cursedKnown=true;
+                CursedAreaSmoke.align(r,h);
+                w.curCharges=3;w.partialCharge=0;charge=w.curCharges;
+                spent=h.actionSpendCount();out=r.party.combatStats().run(seat).dealt;other=r.party.combatStats().run(1-seat).dealt;
+                seed=CursedCastSmoke.seed(w,h,c,fire?"FireBall":"RandomGas",fire?-1:"Confusion".equals(type)?0:"Toxic".equals(type)?1:2,3);
+            }
+            public Blob cloud(){
+                return CursedCloudSmoke.cloud(r,type);
+            }
+            public void immediate(){
+                check(w.curCharges==charge-1&&h.actionSpendCount()==spent+1,"exactly one physical cursed wand action");
+                Blob b=cloud();
+                int cell=fire?grass:c;
+                check(b!=null&&b.cur[cell]==initialVolume(type)&&source(b,cell)==h,"native exact seeded volume and physical owner");
+                if(fire){
+                    int min=5+Dungeon.scalingDepth(),max=10+Dungeon.scalingDepth()*2;
+                    for(Char ch:new Char[]{h,enemy,witness}){
+                        int loss=1000-ch.HP;
+                        check(loss>=min&&loss<=max&&ch.buff(Burning.class)!=null
+                                &&ch.buff(Burning.class).responsibleChar(ch)==h,"one native fireball hit and attributed burning");
+                    }
+                    int loss=1000-p.HP;
+                    check(ff?loss>=min&&loss<=max&&p.buff(Burning.class)!=null:loss==0&&p.buff(Burning.class)==null,
+                            "only mutual consent enables fireball harm");
+                    check(r.party.combatStats().run(seat).dealt-out==2000-enemy.HP-witness.HP
+                            &&r.party.combatStats().run(1-seat).dealt==other,"actual attributed native initial HP loss");
+                }else{
+                    check(h.HP==1000&&p.HP==1000&&enemy.HP==1000&&witness.HP==1000,
+                            "gas cast itself seeds but does not jump a scheduled native cloud tick");
+                    check(!affected(h,type)&&!affected(p,type)&&!affected(enemy,type),"no premature native gas effects");
+                }
+            }
+        }
+        static Blob cloud(CoopGeneratedRun r,String type){
+            return r.floor.blobs.get("FireBall".equals(type)?Fire.class:"Confusion".equals(type)?
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ConfusionGas.class:"Toxic".equals(type)?
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.class:
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas.class);
+        }
+        static Hero source(Blob b,int cell){
+            if(b instanceof Fire)return ((Fire)b).provenOwnerAt(cell);
+            if(b instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ConfusionGas)
+                return ((com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ConfusionGas)b).provenOwnerAt(cell);
+            if(b instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas)
+                return ((com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas)b).provenOwnerAt(cell);
+            return ((com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas)b).provenOwnerAt(cell);
+        }
+        static int initialVolume(String type){
+            return "FireBall".equals(type)?4:"Confusion".equals(type)?800:"Toxic".equals(type)?500:200;
+        }
+        static boolean affected(Char ch,String type){
+            return "FireBall".equals(type)?ch.buff(Burning.class)!=null:"Confusion".equals(type)?
+                   ch.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo.class)!=null:"Toxic".equals(type)?
+                   ch.HP<1000:ch.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class)!=null;
+        }
+        static Bundle write(CoopGeneratedRun r,int seat,String scenario)throws Exception{
+            Fixture f=new Fixture(r,seat,scenario);
+            int id=handle(r,f.h,f.w);
+            act(r,f.h,Kind.ZAP_WAND,id,f.p.pos,false);
+            check(f.w.curCharges==f.charge,"nonconsented direct peer cast cannot spend charge");
+            if(f.ff)allowFriendlyFire(r);
+            com.watabou.utils.Random.pushGenerator(f.seed);
+            try{act(r,f.h,Kind.ZAP_WAND,id,f.c,true);}
+            finally{com.watabou.utils.Random.popGenerator();}
+            f.immediate();
+            Bundle proof=new Bundle();Blob b=f.cloud();
+            proof.put("cloudId",b.id());proof.put("cloudTime",b.cooldown());proof.put("volume",b.volume);
+            proof.put("cells",b.cur);proof.put("center",f.c);proof.put("grass",f.grass);proof.put("charge",f.w.curCharges);
+            proof.put("enemy",f.enemy.id());proof.put("witness",f.witness.id());proof.put("ownerHP",f.h.HP);
+            proof.put("peerHP",f.p.HP);proof.put("enemyHP",f.enemy.HP);proof.put("witnessHP",f.witness.HP);
+            proof.put("out",r.party.combatStats().run(seat).dealt);proof.put("other",f.other);
+            Bundle root=r.checkpoint();root.put("cursedCloudProof",proof);return root;
+        }
+        static void read(CoopGeneratedRun r,int seat,String scenario,Bundle proof){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+            boolean ff=scenario.endsWith("FF");String type=ff?scenario.substring(0,scenario.length()-2):scenario;
+            boolean fire="FireBall".equals(type);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Char enemy=(Char)Actor.findById(proof.getInt("enemy")),witness=(Char)Actor.findById(proof.getInt("witness"));
+            int c=proof.getInt("center"),grass=proof.getInt("grass");Blob b=cloud(r,type);
+            check(b!=null&&b.id()==proof.getInt("cloudId")&&Math.abs(b.cooldown()-proof.getFloat("cloudTime"))<0.001f
+                    &&b.volume==proof.getInt("volume")&&java.util.Arrays.equals(b.cur,proof.getIntArray("cells"))
+                    &&source(b,fire?grass:c)==h,"exact native cloud cells, volume, actor timing and source survive new JVM");
+            check(r.party.friendlyFire()==ff&&h.belongings.getItem(WandOfFireblast.class).curCharges==proof.getInt("charge")
+                    &&h.HP==proof.getInt("ownerHP")&&p.HP==proof.getInt("peerHP")&&enemy.HP==proof.getInt("enemyHP")
+                    &&witness.HP==proof.getInt("witnessHP"),"native immediate character state and physical cost restored");
+            long out=proof.getLong("out");
+            if(fire){
+                check(enemy.buff(Burning.class).responsibleChar(enemy)==h&&witness.buff(Burning.class).responsibleChar(witness)==h,
+                        "native scheduled burning owner restored");
+                for(int i=0;i<1000&&(r.floor.map[grass]!=Terrain.EMBERS||enemy.HP==proof.getInt("enemyHP"));i++)next(r);
+                check(r.floor.map[grass]==Terrain.EMBERS&&enemy.HP<proof.getInt("enemyHP")
+                        &&(p.HP<1000)==ff&&r.party.combatStats().run(seat).dealt>out,
+                        "restored ordinary flame burns real terrain and inflicts owner-attributed native delayed damage");
+            }else{
+                // Observe actual blob turns after restoration, not an invoked
+                // evolve() or direct synthetic delivery. Stop while both
+                // affected native statuses are still present.
+                for(int i=0;i<2000&&!(affected(h,type)&&affected(enemy,type)&&affected(witness,type)&&(!ff||affected(p,type)));i++)next(r);
+                check(affected(h,type)&&affected(enemy,type)&&affected(witness,type)&&affected(p,type)==ff,
+                        "diffused native self/hostile effects and current FF protection after restore");
+                check(source(b,h.pos)==h&&source(b,witness.pos)==h,"native diffusion preserves source into multiple cells");
+                if("Toxic".equals(type)){
+                    check(r.party.combatStats().run(seat).dealt-out==2000-enemy.HP-witness.HP
+                            &&r.party.combatStats().run(1-seat).dealt==proof.getLong("other"),"exact delayed toxic output credited only to owner");
+                    // A legacy unmixed checkpoint used one proven_caster_id.
+                    Bundle old=new Bundle();b.storeInBundle(old);old.put("fire_casters",new int[0]);old.put("proven_caster_id",h.id());
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas legacy=new com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas();
+                    legacy.restoreFromBundle(old);
+                    check(source(legacy,h.pos)==h&&source(legacy,witness.pos)==h,"legacy whole-cloud ownership upgraded without changing cell volume");
+                    // Independent later casts can now coexist on a shared
+                    // floor. A real native diffusion overlap is deliberately
+                    // unproven, never falsely attributed to either seat.
+                    b.fullyClear();
+                    int left=c-2,right=c+2;
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.seedFromCast(left,500,h);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.seedFromCast(right,500,p);
+                    check(source(b,left)==h&&source(b,right)==p,"distinct physical owner proofs on same cloud actor");
+                    for(int i=0;i<1000&&b.cur[c]==0;i++)next(r);
+                    check(b.cur[c]>0&&source(b,c)==null&&source(b,left)==h&&source(b,right)==p,
+                            "mixed actual diffusion cell unproven while separate source regions retain ownership");
+                    Bundle mixed=new Bundle();b.storeInBundle(mixed);
+                    check(mixed.getInt("proven_caster_id")==0,"mixed owner map never serialized as one legacy owner");
+                }
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String scenario=args[1],phase=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-cursed-cloud-"),"0.3.2fix1",1006);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                if("write".equals(phase)){
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){store.write(write(r,seat,scenario));}
+                }else{
+                    Bundle root=store.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){read(r,seat,scenario,root.getBundle("cursedCloudProof"));}
+                }
+            }
+            System.out.println("PASS native cursed cloud "+scenario+" "+phase+" seat "+seat);
+        }
+    }
+
+    public static final class CursedExplosionSmoke{
+        public static final class Fixture{
+            public final CoopGeneratedRun r;
+            public final Hero h,p;
+            public final Char enemy,witness,outside;
+            public final Wand w;
+            public final int seat,c,grass,gold,chest,retained,charge;
+            public final boolean ff,armored;
+            public final long seed,spent,out,other;
+            public Fixture(CoopGeneratedRun r,int seat,String scenario)throws Exception{
+                this.r=r;this.seat=seat;ff=scenario.endsWith("FF");armored="ArmorFF".equals(scenario);
+                c=CursedCastSmoke.fixture(r,seat);h=r.party.heroes()[seat];p=r.party.heroes()[1-seat];
+                int width=r.floor.width();
+                enemy=Actor.findChar(c);enemy.HP=enemy.HT=1000;
+                grass=c+width;witness=rat(r,grass,1000,1000);
+                outside=rat(r,c+2,1000,1000);
+                h.HP=h.HT=1000;p.HP=p.HT=1000;
+                if(armored){
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor plate=
+                            new com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor();
+                    plate.level(30);plate.identify(false);p.STR=100;
+                    check(plate.collect(p.belongings.backpack),"strong native armor fixture");
+                    CursedAreaSmoke.align(r,p);CoopEquipmentSmoke.equip(r,p,plate,CoopEquipment.ARMOR);
+                    check(p.belongings.armor()==plate&&plate.DRMin()>12+3*Dungeon.scalingDepth(),"real native armor min DR exceeds blast maximum");
+                    // Equip recomputes HT from the hero's real level. Reset
+                    // the diagnostic HP fixture after the real equip action.
+                    h.HP=h.HT=1000;p.HP=p.HT=1000;
+                }
+                gold=c+1;chest=c+width+1;retained=c-width+1;
+                Level.set(grass,Terrain.GRASS);
+                // These three volatile open heaps are rejected before any
+                // geometry/item/HP changes, rather than silently deleted.
+                for(com.shatteredpixel.shatteredpixeldungeon.items.Item item:new com.shatteredpixel.shatteredpixeldungeon.items.Item[]{
+                        new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing(),
+                        new com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb(),
+                        new com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot()}){
+                    Heap unsafe=r.floor.drop(item,gold);
+                    check(!com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.coopBlastAllowed(c)
+                            &&unsafe.items.contains(item)&&r.floor.map[grass]==Terrain.GRASS
+                            &&h.HP==1000&&p.HP==1000,"volatile heap blast rejected without mutation");
+                    unsafe.destroy();
+                }
+                r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.Gold().quantity(13),gold);
+                Heap container=r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing(),chest);
+                container.type=Heap.Type.CHEST;
+                r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.food.Food(),retained);
+                r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger(),retained);
+                com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb normal=new com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb();
+                check(normal.coopExplosionTypeAllowed()&&normal.quantity(3)==normal&&normal.coopExplosionTypeAllowed()
+                        &&!new com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.DoubleBomb().coopExplosionTypeAllowed()
+                        &&!new com.shatteredpixel.shatteredpixeldungeon.items.bombs.RegrowthBomb().coopExplosionTypeAllowed()
+                        &&com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.coopBlastAllowed(c),"only audited native blast types and geometry");
+                check(!normal.explodeForCoop(h,c)&&h.HP==1000&&r.floor.heaps.get(gold)!=null,"no off-turn/multi-unit blast");
+                w=collect(h,new WandOfFireblast(),5);w.cursed=w.cursedKnown=true;
+                CursedAreaSmoke.align(r,h);w.curCharges=3;w.partialCharge=0;charge=w.curCharges;
+                spent=h.actionSpendCount();out=r.party.combatStats().run(seat).dealt;other=r.party.combatStats().run(1-seat).dealt;
+                seed=CursedCastSmoke.seed(w,h,c,"Explosion",-1);
+                // The exact same native selection cannot admit Explosion if
+                // an open volatile heap has appeared before the actual cast.
+                Heap unsafe=r.floor.heaps.get(gold);
+                com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb volatileBomb=new com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb();
+                unsafe.items.add(volatileBomb);
+                java.lang.reflect.Method selector=CursedWand.class.getDeclaredMethod("randomCoopEffect",
+                    com.shatteredpixel.shatteredpixeldungeon.items.Item.class,Hero.class,Ballistica.class);
+                selector.setAccessible(true);
+                com.watabou.utils.Random.pushGenerator(seed);
+                try{
+                    check(!"Explosion".equals(selector.invoke(null,w,h,new Ballistica(h.pos,c,Ballistica.MAGIC_BOLT)).getClass().getSimpleName()),
+                            "unsafe blast cannot be selected in native cursed table");
+                }finally{
+                    com.watabou.utils.Random.popGenerator();unsafe.items.remove(volatileBomb);
+                }
+            }
+            public void effects(){
+                int max=12+3*Dungeon.scalingDepth(),min=4+Dungeon.scalingDepth();
+                check(h.HP<1000&&h.HP>=1000-max&&enemy.HP<=1000-min+1&&enemy.HP>=1000-max
+                        &&witness.HP<=1000-min+1&&witness.HP>=1000-max&&outside.HP==1000,
+                        "native range-one self/hostile physical blast and DR range");
+                check((p.HP<1000)==(ff&&!armored)&&p.HP>=1000-max,"mutual FF, with native DR reducing the physical hit to zero");
+                check(r.party.combatStats().run(seat).dealt-out==2000-enemy.HP-witness.HP
+                        &&r.party.combatStats().run(1-seat).dealt==other,"exact owner output and not self/peer damage");
+                check(r.floor.map[grass]==Terrain.EMBERS&&r.floor.heaps.get(gold)==null
+                        &&r.floor.heaps.get(chest).type==Heap.Type.HEAP
+                        &&r.floor.heaps.get(chest).peek() instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing,
+                        "native grass burn, ordinary gold destroyed and unopened potion chest safely opened");
+                Heap saved=r.floor.heaps.get(retained);
+                check(saved!=null&&saved.items.size()==1&&saved.peek() instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger,
+                        "native ordinary food destroyed but equipment preserved");
+            }
+            public void immediate(){
+                check(w.curCharges==charge-1&&h.actionSpendCount()==spent+1,"one real cursed charge and native hero action");
+                effects();
+            }
+        }
+        static Bundle write(CoopGeneratedRun r,int seat,String scenario)throws Exception{
+            Fixture f=new Fixture(r,seat,scenario);
+            int id=handle(r,f.h,f.w);
+            act(r,f.h,Kind.ZAP_WAND,id,f.p.pos,false);
+            check(f.w.curCharges==f.charge,"default direct peer cannot spend charge");
+            if(f.ff)allowFriendlyFire(r);
+            com.watabou.utils.Random.pushGenerator(f.seed);
+            try{act(r,f.h,Kind.ZAP_WAND,id,f.c,true);}
+            finally{com.watabou.utils.Random.popGenerator();}
+            f.immediate();
+            Bundle proof=new Bundle();
+            proof.put("center",f.c);proof.put("charge",f.w.curCharges);proof.put("ownerHP",f.h.HP);proof.put("peerHP",f.p.HP);
+            proof.put("enemy",f.enemy.id());proof.put("enemyHP",f.enemy.HP);proof.put("witness",f.witness.id());proof.put("witnessHP",f.witness.HP);
+            proof.put("outside",f.outside.id());proof.put("out",r.party.combatStats().run(seat).dealt);proof.put("other",f.other);
+            Bundle root=r.checkpoint();root.put("cursedExplosionProof",proof);return root;
+        }
+        static void read(CoopGeneratedRun r,int seat,String scenario,Bundle proof){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Char enemy=(Char)Actor.findById(proof.getInt("enemy")),witness=(Char)Actor.findById(proof.getInt("witness")),outside=(Char)Actor.findById(proof.getInt("outside"));
+            int c=proof.getInt("center"),width=r.floor.width();
+            check(r.party.friendlyFire()==scenario.endsWith("FF")&&h.belongings.getItem(WandOfFireblast.class).curCharges==proof.getInt("charge")
+                    &&h.HP==proof.getInt("ownerHP")&&p.HP==proof.getInt("peerHP")&&enemy.HP==proof.getInt("enemyHP")
+                    &&witness.HP==proof.getInt("witnessHP")&&outside.HP==1000
+                    &&r.party.combatStats().run(seat).dealt==proof.getLong("out")&&r.party.combatStats().run(1-seat).dealt==proof.getLong("other"),
+                    "exact HP, physical charge, actual owner-only output and friendly consent after separate JVM");
+            check(r.floor.map[c+width]==Terrain.EMBERS&&r.floor.heaps.get(c+1)==null&&r.floor.heaps.get(c+width+1).type==Heap.Type.HEAP
+                    &&r.floor.heaps.get(c+width+1).peek() instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing
+                    &&r.floor.heaps.get(c-width+1).items.size()==1
+                    &&r.floor.heaps.get(c-width+1).peek() instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger,
+                    "native map and actual surviving heap records restored without another blast");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String scenario=args[1],phase=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-cursed-explosion-"),"0.3.2fix1",1006);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                if("write".equals(phase)){
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){store.write(write(r,seat,scenario));}
+                }else{
+                    Bundle root=store.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){read(r,seat,scenario,root.getBundle("cursedExplosionProof"));}
+                }
+            }
+            System.out.println("PASS native cursed Explosion "+scenario+" "+phase+" seat "+seat);
         }
     }
 

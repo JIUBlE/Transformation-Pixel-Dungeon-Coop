@@ -23,10 +23,11 @@ package com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
-import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LifeLink;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
@@ -48,20 +49,22 @@ public class Repulsion extends Armor.Glyph {
 		// lvl 1 - 33%
 		// lvl 2 - 43%
 		float procChance = (level+1f)/(level+5f) * procChanceMultiplier(defender);
+        CoopParty party=CoopParty.active();
+        if(party!=null&&(!CoopParty.attackTarget(defender,attacker)||party.incapacitated(attacker)
+                ||party.incapacitated(defender)||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(attacker)))return damage;
 		if (Dungeon.level.adjacent(attacker.pos, defender.pos) && Random.Float() < procChance){
 
 			float powerMulti = Math.max(1f, procChance);
 
 			int oppositeHero = attacker.pos + (attacker.pos - defender.pos);
 			Ballistica trajectory = new Ballistica(attacker.pos, oppositeHero, Ballistica.MAGIC_BOLT);
-			WandOfBlastWave.throwChar(attacker,
-					trajectory,
-					Math.round(2 * powerMulti),
-					true,
-					true,
-					this);
-            if(defender==hero && hero.subClass.is(HeroSubClass.COMBATMASTER)){
-                attacker.damage(hero.lvl/2, new LifeLink(), DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
+            if(party!=null)WandOfBlastWave.throwCharForRepulsion(defender,attacker,trajectory,Math.round(2*powerMulti),this);
+            else WandOfBlastWave.throwChar(attacker,trajectory,Math.round(2*powerMulti),true,true,this);
+            if(defender instanceof Hero&&(party!=null?party.contains(defender):defender==Dungeon.hero)
+                    &&((Hero)defender).subClass.is(HeroSubClass.COMBATMASTER)){
+                Hero owner=(Hero)defender;
+                if(party!=null)attacker.damageFromHeroCast(owner,owner.lvl/2,new LifeLink(),DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
+                else attacker.damage(owner.lvl/2, new LifeLink(), DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
             }
 		}
 		

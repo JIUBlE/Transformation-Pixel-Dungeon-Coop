@@ -649,6 +649,13 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue gun=item.get("tattekiAllowed");
             if(gun==null||!gun.isBoolean()||gun.asBoolean()&&(!"Tatteki".equals(throwType)||item.getInt("equippedSlot")!=2||item.getInt("quantity")!=1))
                 throw new IllegalArgumentException("native tatteki permission");
+            JsonValue payload=item.get("tattekiBombs"),loadGun=item.get("tattekiLoadAllowed"),loadBomb=item.get("tattekiBombCandidate");
+            if(payload==null||!payload.isLong()||payload.asLong()< -1||payload.asLong()>5
+                    ||loadGun==null||!loadGun.isBoolean()||loadBomb==null||!loadBomb.isBoolean()
+                    ||"Tatteki".equals(throwType)!=(payload.asLong()>=0)
+                    ||loadGun.asBoolean()&&(!"Tatteki".equals(throwType)||item.getInt("quantity")!=1)
+                    ||loadBomb.asBoolean()&&(!"Bomb".equals(throwType)||item.getInt("quantity")<=0||item.getBoolean("equipped")))
+                throw new IllegalArgumentException("native Tatteki payload projection");
             JsonValue sc=item.get("shurikenCharge"),ss=item.get("shurikenSoftCap"),sa=item.get("shurikenThrowAllowed");
             if(sc==null||!sc.isLong()||sc.asLong()<-1||sc.asLong()>Integer.MAX_VALUE
                     ||ss==null||!ss.isLong()||sa==null||!sa.isBoolean()

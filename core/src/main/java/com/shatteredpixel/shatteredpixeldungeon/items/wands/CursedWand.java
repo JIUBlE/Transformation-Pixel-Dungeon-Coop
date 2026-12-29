@@ -176,6 +176,8 @@ public class CursedWand {
                     ||effect instanceof HealthTransfer||effect instanceof Levitate
                     ||effect instanceof Alarm||effect instanceof MassInvuln
                     ||effect instanceof RandomTeleport||effect instanceof Geyser||effect instanceof LightningBolt
+                    ||effect instanceof RandomGas||effect instanceof FireBall
+                    ||effect instanceof Explosion&&Bomb.coopBlastAllowed(bolt.collisionPos)
                     ||effect instanceof BurnAndFreeze&&coopFreezeSafe(owner)&&coopFreezeSafe(target);
                 if(safe&&effect.valid(origin,owner,bolt,false))valid.add(effect);
             }
@@ -394,6 +396,18 @@ public class CursedWand {
 	public static class RandomGas extends CursedEffect {
 		@Override
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
+            if(cooperativePhysical(origin,user)){
+                Hero owner=(Hero)user;
+                tryCoopWandProc(Actor.findChar(bolt.collisionPos),origin,owner);
+                // The accepted cursed cast always targets a real character.
+                // All three native rolls, volumes and diffusion timings survive.
+                switch(Random.Int(3)){
+                    default:case 0:GameScene.add(ConfusionGas.seedFromCast(bolt.collisionPos,800,owner));break;
+                    case 1:GameScene.add(ToxicGas.seedFromCast(bolt.collisionPos,500,owner));break;
+                    case 2:GameScene.add(ParalyticGas.seedFromCast(bolt.collisionPos,200,owner));break;
+                }
+                return true;
+            }
 			Sample.INSTANCE.play( Assets.Sounds.GAS );
 			tryForWandProc(Actor.findChar(bolt.collisionPos), origin);
 			if (Actor.findChar(bolt.collisionPos) == null){
@@ -659,6 +673,13 @@ public class CursedWand {
 	public static class Explosion extends CursedEffect {
 		@Override
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
+            if(cooperativePhysical(origin,user)){
+                Hero owner=(Hero)user;
+                boolean resolved=new Bomb.ConjuredBomb().explodeForCoop(owner,bolt.collisionPos);
+                if(resolved&&owner.isAlive()&&!CoopParty.active().incapacitated(owner))
+                    tryCoopWandProc(Actor.findChar(bolt.collisionPos),origin,owner);
+                return resolved;
+            }
 			new Bomb.ConjuredBomb().explode(bolt.collisionPos);
 			tryForWandProc(Actor.findChar(bolt.collisionPos), origin);
 			return true;
@@ -998,6 +1019,28 @@ public class CursedWand {
 			boolean[] fieldOfView = new boolean[Dungeon.level.length()];
 			ShadowCaster.castShadow(c.x, c.y, Dungeon.level.width(), fieldOfView, Dungeon.level.solid, 3);
 
+            if(cooperativePhysical(origin,user)){
+                Hero owner=(Hero)user;
+                CoopParty party=CoopParty.active();
+                tryCoopWandProc(Actor.findChar(bolt.collisionPos),origin,owner);
+                // Original shadow-cast radius, exact damage scale and four-turn
+                // fire seeds. FF protects a teammate from harmful delivery, not
+                // the common terrain/fire changes or the caster's own risk.
+                for(int i=0;i<fieldOfView.length;i++)if(fieldOfView[i]&&Dungeon.level.insideMap(i)&&!Dungeon.level.solid[i]){
+                    Char ch=Actor.findChar(i);
+                    if(ch!=null&&ch.isAlive()&&!party.incapacitated(ch)&&!party.blocksFriendlyEffect(owner,ch)
+                            &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)){
+                        Burning burning=Buff.affect(ch,Burning.class);
+                        burning.reigniteFrom(ch,owner);
+                        int damage=Random.NormalIntRange(5+Dungeon.scalingDepth(),10+Dungeon.scalingDepth()*2);
+                        party.combatStats().withActorEffect(owner,ch,burning,
+                                ()->ch.damage(damage,burning,DamageTag.PHYSICAL,DamageTag.FIRE));
+                        party.noteFriendlyAction(owner,ch);
+                    }
+                    if(Dungeon.level.flamable[i])GameScene.add(Fire.seedFromCast(i,4,owner));
+                }
+                return false;
+            }
 			tryForWandProc(Actor.findChar(bolt.collisionPos), origin);
 
 			for (int i = 0; i < Dungeon.level.length(); i++){

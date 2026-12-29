@@ -102,6 +102,22 @@ public abstract class Plant implements Bundlable {
     /** A deliberate consumed body seed has an owner; a ground plant's
      * trigger is not proof of who created the environmental hazard. */
     protected void activateBodyForCoop(Hero owner){activate(owner);}
+
+    /** Combatmaster's Entanglement attack awakens a native harmful plant
+     * directly (there is no planted tile to trigger or wither). The holder,
+     * rather than the floor's primary hero or the struck enemy, cast it. */
+    public final void activateFromCombatMaster(Char target,Hero owner){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||party.incapacitated(owner)
+                ||!owner.subClass.is(HeroSubClass.COMBATMASTER)
+                ||(target!=null&&(target.pos!=pos||!CoopParty.attackTarget(owner,target)
+                    ||party.incapacitated(target)||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target))))return;
+        if(target!=null)party.noteFriendlyAction(owner,target);
+        activateCombatForCoop(target,owner);
+    }
+
+    protected void activateCombatForCoop(Char target,Hero owner){activate(target);}
+
 	
 	public void wither() { wither(null); }
 

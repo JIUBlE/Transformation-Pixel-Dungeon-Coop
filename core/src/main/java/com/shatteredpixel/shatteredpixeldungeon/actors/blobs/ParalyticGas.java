@@ -24,13 +24,19 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.blobs;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 
-public class ParalyticGas extends Blob {
+public class ParalyticGas extends OwnedCloud {
+    public static ParalyticGas seedFromCast(int cell,int amount,Hero caster){
+        return seedOwned(cell,amount,ParalyticGas.class,caster);
+    }
+
 	
 	{
 		//acts after mobs, to give them a chance to resist paralysis
@@ -48,8 +54,14 @@ public class ParalyticGas extends Blob {
 			for (int j = area.top; j < area.bottom; j++) {
 				cell = i + j * Dungeon.level.width();
 				if (cur[cell] > 0 && (ch = Actor.findChar(cell)) != null) {
-					if (!ch.isImmune(this.getClass()))
-						Buff.prolong(ch, Paralysis.class, Paralysis.DURATION);
+					CoopParty party=CoopParty.active();
+                    Hero caster=owner(casterAt(cell));
+                    if(!ch.isImmune(getClass())&&(party==null||!party.incapacitated(ch)
+                            &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)
+                            &&!party.blocksFriendlyEffect(caster,ch))){
+                        Buff.prolong(ch,Paralysis.class,Paralysis.DURATION);
+                        if(party!=null)party.noteFriendlyAction(caster,ch);
+                    }
 				}
 			}
 		}

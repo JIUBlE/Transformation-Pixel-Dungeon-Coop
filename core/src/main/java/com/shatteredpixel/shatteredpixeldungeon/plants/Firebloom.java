@@ -47,6 +47,7 @@ public class Firebloom extends Plant {
 	public void activate( Char ch ) {activate(ch,null);}
 
     @Override protected void activateBodyForCoop(Hero owner){activate(owner,owner);}
+    @Override protected void activateCombatForCoop(Char target,Hero owner){activate(target,owner);}
 
     private void activate(Char ch,Hero caster){
 		

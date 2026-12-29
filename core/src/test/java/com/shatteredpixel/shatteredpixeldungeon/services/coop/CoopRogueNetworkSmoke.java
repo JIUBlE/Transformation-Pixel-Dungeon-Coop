@@ -312,6 +312,53 @@ public final class CoopRogueNetworkSmoke {
             throw new AssertionError("actual Tatteki inventory");
         }
         static boolean validGun(Remote r){return gun(r).getBoolean("tattekiAllowed");}
+        static JsonValue bomb(Remote r){
+            for(JsonValue item:r.f().get("inventory"))if(item.getBoolean("tattekiBombCandidate",false))return item;
+            throw new AssertionError("missing own bomb");
+        }
+        static void payload(int seat)throws Exception{
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger cell=new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-tatteki-load-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopNinjaSmoke.seed(),HeroClass.ROGUE,HeroClass.ROGUE)){
+                        cell.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopTattekiLoadSmoke.fixture(r,seat));
+                        for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero h:r.party.heroes())h.HP=h.HT=1000;
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();ready.countDown();}
+            },"tatteki-payload-authority");
+            authority.start();
+            if(!ready.await(60,java.util.concurrent.TimeUnit.SECONDS)||failure.get()!=null){server.close();authority.join(5000);throw new AssertionError("payload setup",failure.get());}
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                await(()->stable(a,b),a,b);
+                Remote h=seat==0?a:b,p=seat==0?b:a;
+                check(gun(h).getBoolean("tattekiLoadAllowed")&&gun(p).getBoolean("tattekiLoadAllowed")
+                        &&bomb(h).getInt("quantity")==2&&bomb(p).getInt("quantity")==1,"private original load choices");
+                reachTurn(a,b,seat);
+                long forged=h.client.submit(Kind.LOAD_TATTEKI,gun(h).getInt("handle"),bomb(p).getInt("handle"));
+                await(()->h.rejected(forged),a,b);
+                CoopClericNetworkSmoke.FriarSpray.perform(a,b,seat,Kind.LOAD_TATTEKI,gun(h).getInt("handle"),bomb(h).getInt("handle"));
+                check(gun(h).getInt("tattekiBombs")==3&&gun(p).getInt("tattekiBombs")==0&&bomb(h).getInt("quantity")==1,"private physical load and rank count");
+                CoopClericNetworkSmoke.FriarSpray.perform(a,b,1-seat,Kind.LOAD_TATTEKI,gun(p).getInt("handle"),bomb(p).getInt("handle"));
+                check(gun(p).getInt("tattekiBombs")==1&&gun(h).getInt("tattekiBombs")==3,"both independent native payloads");
+                int peerHp=player(h.f(),1-seat).getInt("hp"),before=CoopMissileNetworkSmoke.enemy(h,cell.get()).getInt("hp");
+                CoopClericNetworkSmoke.FriarSpray.perform(a,b,seat,Kind.SHOOT_TATTEKI,gun(h).getInt("handle"),cell.get());
+                check(gun(h).getInt("tattekiBombs")==2&&gun(p).getInt("tattekiBombs")==1
+                        &&CoopMissileNetworkSmoke.enemy(h,cell.get()).getInt("hp")<before
+                        &&player(h.f(),1-seat).getInt("hp")==peerHp&&player(p.f(),1-seat).getInt("hp")==peerHp,"real blast and private count, default peer protection");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(seat==0?back:p,seat==0?p:back),back,p);
+                    check(gun(back).getInt("tattekiBombs")==2&&gun(p).getInt("tattekiBombs")==1,"native remaining payload reconnect");
+                }
+                System.out.println("PASS dual TCP Tatteki original bomb load, shot, reconnect seat "+seat);
+            }finally{server.close();authority.join(5000);if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
         static void tatteki(int seat)throws Exception{
             String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);
@@ -403,7 +450,7 @@ public final class CoopRogueNetworkSmoke {
             return null;
         }
         public static void main(String[] args)throws Exception{
-            int seat=Integer.parseInt(args[0]);if(args.length>1&&args[1].equals("tatteki")){tatteki(seat);return;}if(args.length>1&&args[1].equals("feint")){feint(seat);return;}boolean actual=args.length>1&&args[1].equals("actual");
+            int seat=Integer.parseInt(args[0]);if(args.length>1&&args[1].equals("payload")){payload(seat);return;}if(args.length>1&&args[1].equals("tatteki")){tatteki(seat);return;}if(args.length>1&&args[1].equals("feint")){feint(seat);return;}boolean actual=args.length>1&&args[1].equals("actual");
             String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);
             AtomicReference<Throwable> failure=new AtomicReference<>();

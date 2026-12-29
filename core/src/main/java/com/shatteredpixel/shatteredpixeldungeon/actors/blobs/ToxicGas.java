@@ -33,40 +33,42 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 
-public class ToxicGas extends Blob implements Hero.Doom {
+public class ToxicGas extends OwnedCloud implements Hero.Doom {
 
-    // Conservatively attribute only an unmixed native cloud. Overlap with an
-    // ordinary seed or a different caster is environmental (not false credit).
-    private int provenCasterId;
     public static ToxicGas seedFromCast(int cell,int amount,Hero caster){
-        ToxicGas previous=(ToxicGas)Dungeon.level.blobs.get(ToxicGas.class);
-        int id=caster==null?0:caster.id();
-        boolean unmixed=previous==null||previous.volume==0||previous.provenCasterId==id;
-        ToxicGas gas=Blob.seed(cell,amount,ToxicGas.class);
-        if(amount>0&&unmixed)gas.provenCasterId=id;
-        return gas;
-    }
-    @Override public void seed(com.shatteredpixel.shatteredpixeldungeon.levels.Level level,int cell,int amount){
-        super.seed(level,cell,amount);
-        if(amount>0)provenCasterId=0;
+        return seedOwned(cell,amount,ToxicGas.class,caster);
     }
     @Override public void storeInBundle(com.watabou.utils.Bundle bundle){
         super.storeInBundle(bundle);
-        bundle.put("proven_caster_id",provenCasterId);
+        // Keep the older field only when exactly representable. A mixed or
+        // multi-owner map must never masquerade as one player's whole cloud.
+        if(casters!=null&&volume>0&&cur!=null){
+            int legacy=-1;
+            for(int i=0;i<cur.length;i++)if(cur[i]>0){
+                int source=casterAt(i);
+                if(legacy==-1)legacy=source;
+                else if(legacy!=source){legacy=0;break;}
+            }
+            if(legacy>0)bundle.put("proven_caster_id",legacy);
+        }
     }
     @Override public void restoreFromBundle(com.watabou.utils.Bundle bundle){
         super.restoreFromBundle(bundle);
-        provenCasterId=bundle.getInt("proven_caster_id");
+        // Earlier cooperative checkpoints recorded one proven caster for the
+        // entire (unmixed) cloud, not a per-cell map. Restore only that proof.
+        int legacy=bundle.getInt("proven_caster_id");
+        if(casters==null&&legacy>0&&volume>0&&cur!=null){
+            casters=new int[cur.length];
+            for(int i=0;i<cur.length;i++)if(cur[i]>0)casters[i]=legacy;
+        }
     }
 
 	@Override
 	protected void evolve() {
 		super.evolve();
 
-		if(volume==0)provenCasterId=0;
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
                 com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
-        Actor origin=party==null||provenCasterId<=0?null:Actor.findById(provenCasterId);
         int damage = 1 + Dungeon.scalingDepth()/5;
 
 		Char ch;
@@ -78,10 +80,13 @@ public class ToxicGas extends Blob implements Hero.Doom {
 				if (cur[cell] > 0 && (ch = Actor.findChar( cell )) != null) {
 					if (!ch.isImmune(this.getClass())) {
 						if(this.getClass()== ToxicGas.class){
-							if(origin instanceof Hero&&party.contains((Hero)origin)){
-                                Char victim=ch;
-                                party.combatStats().withActorEffect((Hero)origin,victim,this,
-                                        ()->victim.damage(damage,this,DamageTag.PHYSICAL,DamageTag.TOXIC));
+							Hero caster=owner(casterAt(cell));
+                            if(caster!=null){
+                                if(!party.blocksFriendlyEffect(caster,ch)){
+                                    Char victim=ch;
+                                    party.combatStats().withActorEffect(caster,victim,this,
+                                            ()->victim.damage(damage,this,DamageTag.PHYSICAL,DamageTag.TOXIC));
+                                }
                             }else ch.damage(damage, this, DamageTag.PHYSICAL, DamageTag.TOXIC);
 						}
 

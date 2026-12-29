@@ -35,6 +35,7 @@ REQUIRED_STEPS = {
     "two-real-desktop-clients", "assisted-full-dungeon", "native-solo-graphical-save",
     "native-friendly-fire-seat0", "native-friendly-fire-seat1", "native-alchemy-seat0",
     "native-alchemy-seat1", "native-alchemy-toolkit0", "native-alchemy-toolkit1",
+    "native-friar-admission", "native-friar-seat0", "native-friar-seat1",
 }
 DOCS = (
     "START_HERE.md", "AGENT_PROMPT.md", "LOCAL_BUILD_HANDOFF.md",
@@ -46,6 +47,7 @@ CI_CHECKS = {
     "two-real-desktop-clients", "assisted-full-dungeon", "native-solo-graphical-save",
     "native-friendly-fire-seat0", "native-friendly-fire-seat1", "native-alchemy-seat0",
     "native-alchemy-seat1", "native-alchemy-toolkit0", "native-alchemy-toolkit1",
+    "native-friar-admission", "native-friar-seat0", "native-friar-seat1",
 }
 SHA = re.compile(r"[a-f0-9]{40}")
 HASH = re.compile(r"[a-f0-9]{64}")

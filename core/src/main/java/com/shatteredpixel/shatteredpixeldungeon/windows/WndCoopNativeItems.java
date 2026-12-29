@@ -66,6 +66,7 @@ public final class WndCoopNativeItems extends Window {
                 if(row.getInt("eyeCharge",-1)>=0)name+=" · "+row.getInt("eyeCharge")+"%"+(row.getInt("eyeDodges",-1)>=0?" · "+row.getInt("eyeDodges")+"/"+row.getInt("eyeCapacity"):"");
                 if(row.getInt("armbandCharge",-1)>=0)name+=" · "+row.getInt("armbandCharge")+"/"+row.getInt("armbandMaxCharge");
                 if(row.getInt("shurikenCharge",-1)>=0)name+=" · "+row.getInt("shurikenCharge")+"枚";
+                if(row.getInt("tattekiBombs",-1)>0)name+=" · "+row.getInt("tattekiBombs")+" 发";
                 if(row.getInt("sprayCharge",-1)>=0)name+=" · "+row.getInt("sprayCharge")+"/"+row.getInt("sprayCap");
                 if(row.getInt("talismanCharge",-1)>=0)name+=" · "+row.getInt("talismanCharge")+"%";
                 if(row.getInt("toolkitCharge",-1)>=0)name+=" · "+row.getInt("toolkitCharge")+"能量"
@@ -364,6 +365,7 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("sprayEnergyAllowed",false)){labels.add("装填能量或理智");actions.add(()->submit(Kind.SPRAY_LOAD_ENERGY,id,0));}
         if(item.getBoolean("sprayPotionAllowed",false)){labels.add("装填已辨识药剂");actions.add(()->sprayPotions(id));}
         if(item.getBoolean("shurikenThrowAllowed",false)){labels.add("瞄准投掷手里剑 · 1枚");actions.add(()->{scene.beginShuriken(id);hide();});}
+        if(item.getBoolean("tattekiLoadAllowed",false)){labels.add("装填炸弹");actions.add(()->tattekiBombs(id));}
         if(item.getBoolean("tattekiAllowed",false)){labels.add("铁炮瞄准");actions.add(()->{scene.beginTatteki(id);hide();});}
         if(item.getBoolean("bowAllowed",false)){labels.add("拉弓瞄准");actions.add(()->{scene.beginBow(id);hide();});}
         if(item.get("staffImbueOffers")!=null&&item.get("staffImbueOffers").size>0){
@@ -530,6 +532,20 @@ public final class WndCoopNativeItems extends Window {
                 "注入附魔","注入刻印","取消"){
             @Override protected void onSelect(int i){if(i<2&&live("inventory",source)!=null&&live("inventory",target)!=null)
                 submit(i==0?Kind.ROYAL_RUNE_ENCHANT:Kind.ROYAL_RUNE_GLYPH,source,target);}
+        });
+    }
+    private void tattekiBombs(int source){
+        JsonValue f=scene.frame(),gun=live("inventory",source);
+        if(f==null||gun==null||!gun.getBoolean("tattekiLoadAllowed",false))return;
+        ArrayList<String> names=new ArrayList<>();ArrayList<Integer> handles=new ArrayList<>();
+        for(JsonValue row:f.get("inventory"))if(row.getBoolean("tattekiBombCandidate",false)){
+            names.add(row.getString("displayName")+" ×"+row.getInt("quantity"));handles.add(row.getInt("handle"));
+        }
+        if(handles.isEmpty()){scene.addToFront(new WndMessage("没有可装填的普通炸弹"));return;}
+        names.add("取消");
+        scene.addToFront(new WndOptions("铁炮装填","消耗一枚原版普通炸弹和一次行动，按个人天赋获得弹数；重新装填将替换剩余弹数。",names){
+            @Override protected void onSelect(int i){if(i<handles.size()&&live("inventory",source)!=null&&live("inventory",handles.get(i))!=null)
+                submit(Kind.LOAD_TATTEKI,source,handles.get(i));}
         });
     }
     private void sprayPotions(int source){

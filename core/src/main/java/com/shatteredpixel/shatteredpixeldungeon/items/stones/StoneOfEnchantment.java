@@ -139,8 +139,8 @@ public class StoneOfEnchantment extends InventoryStone {
     };
     private static final Class<?>[] COOP_GLYPHS={
         Obfuscation.class,Swiftness.class,Potential.class,Viscosity.class,
-        Brimstone.class,Entanglement.class,Camouflage.class,Flow.class,
-        Affection.class,AntiMagic.class,
+        Brimstone.class,Entanglement.class,Camouflage.class,Flow.class,Repulsion.class,
+        Affection.class,AntiMagic.class,Thorns.class,
         com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Bulk.class,
         com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Leaden.class,
         com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Metabolism.class

@@ -195,6 +195,12 @@ final class CoopItemAccess {
     int inventoryHandle(Item item,Hero owner,int slot){return id(item,inventoryLocation(slot),item.isEquipped(owner));}
     int groundHandle(Item item,int cell){return id(item,cell,false);}
 
+    private static boolean inertBomb(Item item){
+        return item instanceof com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb
+                &&(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.class
+                ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.DoubleBomb.class&&item.quantity()==1)
+                &&((com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb)item).fuse==null;
+    }
     static boolean ordinary(Item item) {
         return item!=null&&item.quantity()>0&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()
                 &&!Challenges.isItemBlocked(item)
@@ -204,6 +210,7 @@ final class CoopItemAccess {
                 ||item instanceof com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed
                 ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.quest.GooBlob.class
+                ||inertBomb(item)
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.class
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot.class
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.spells.MetamorphosisPrism.class
@@ -237,6 +244,7 @@ final class CoopItemAccess {
                 &&owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.class)!=null)return false;
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows.class
                 &&owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows.class)!=null)return false;
+        if(inertBomb(item))return true;
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot.class)return true;
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon)return true;
         // Forced auto-equipping invokes the legacy selector/equipment path.
@@ -248,6 +256,7 @@ final class CoopItemAccess {
     }
     static boolean supportsDrop(Item item,Hero owner) {
         if(!ordinary(item)||item.isEquipped(owner)||!owner.belongings.backpack.contains(item))return false;
+        if(inertBomb(item))return true;
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot.class)return true;
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon){
             com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon missile=(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon)item;
