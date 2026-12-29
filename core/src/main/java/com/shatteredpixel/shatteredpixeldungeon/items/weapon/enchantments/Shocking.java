@@ -27,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Lightning;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SparkParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
@@ -58,13 +59,22 @@ public class Shocking extends Weapon.Enchantment {
 			arc(attacker, defender, 2, affected, arcs);
 			
 			affected.remove(defender); //defender isn't hurt by lightning
+            CoopParty party=CoopParty.active();
 			for (Char ch : affected) {
-				if (ch.alignment != attacker.alignment) {
-					ch.damage(Math.round(damage * 0.5f * powerMulti), this, DamageTag.PHYSICAL);
-				}
+                boolean allowed=party==null?ch.alignment!=attacker.alignment:
+                        ch.isAlive()&&!party.incapacitated(ch)&&!party.blocksFriendlyEffect(attacker,ch)
+                                &&(ch.alignment!=attacker.alignment||party.friendlyTarget(attacker,ch));
+                if(allowed){
+                    int splash=Math.round(damage*0.5f*powerMulti);
+                    if(party!=null){
+                        party.noteFriendlyAction(attacker,ch);
+                        party.combatStats().withActorEffect(attacker,ch,this,()->ch.damage(splash,this,DamageTag.PHYSICAL));
+                    }else ch.damage(splash,this,DamageTag.PHYSICAL);
+                }
 			}
 
-			attacker.sprite.parent.addToFront( new Lightning( arcs, null ) );
+			if(attacker.sprite!=null&&attacker.sprite.parent!=null&&!arcs.isEmpty())
+                attacker.sprite.parent.addToFront( new Lightning( arcs, null ) );
 			Sample.INSTANCE.play( Assets.Sounds.LIGHTNING );
 			
 		}
@@ -84,8 +94,10 @@ public class Shocking extends Weapon.Enchantment {
 	
 	public static void arc( Char attacker, Char defender, int dist, ArrayList<Char> affected, ArrayList<Lightning.Arc> arcs ) {
 
-		defender.sprite.centerEmitter().burst(SparkParticle.FACTORY, 3);
-		defender.sprite.flash();
+        if(defender.sprite!=null&&defender.sprite.parent!=null){
+            defender.sprite.centerEmitter().burst(SparkParticle.FACTORY,3);
+            defender.sprite.flash();
+        }
 
 		ArrayList<Char> hitThisArc = new ArrayList<>();
 		PathFinder.buildDistanceMap( defender.pos, BArray.not( Dungeon.level.solid, null ), dist );
@@ -100,15 +112,17 @@ public class Shocking extends Weapon.Enchantment {
 
 		affected.addAll(hitThisArc);
 		for (Char hit : hitThisArc){
-			arcs.add(new Lightning.Arc(defender.sprite.center(), hit.sprite.center()));
+			if(defender.sprite!=null&&hit.sprite!=null)arcs.add(new Lightning.Arc(defender.sprite.center(), hit.sprite.center()));
 			arc(attacker, hit, (Dungeon.level.water[hit.pos] && !hit.flying) ? 2 : 1, affected, arcs);
 		}
 
 	}
     public static void arc1( Char attacker, Char defender, int dist, ArrayList<Char> affected, ArrayList<Lightning.Arc> arcs ) {
 
-        defender.sprite.centerEmitter().burst(SparkParticle.FACTORY, 3);
-        defender.sprite.flash();
+        if(defender.sprite!=null&&defender.sprite.parent!=null){
+            defender.sprite.centerEmitter().burst(SparkParticle.FACTORY,3);
+            defender.sprite.flash();
+        }
 
         ArrayList<Char> hitThisArc = new ArrayList<>();
         PathFinder.buildDistanceMap( defender.pos, BArray.not( Dungeon.level.solid, null ), dist );
@@ -123,7 +137,7 @@ public class Shocking extends Weapon.Enchantment {
 
         affected.addAll(hitThisArc);
         for (Char hit : hitThisArc){
-            arcs.add(new Lightning.Arc(defender.sprite.center(), hit.sprite.center()));
+            if(defender.sprite!=null&&hit.sprite!=null)arcs.add(new Lightning.Arc(defender.sprite.center(), hit.sprite.center()));
             arc1(attacker, hit, (Dungeon.level.water[hit.pos] && !hit.flying) ? dist+1 : dist, affected, arcs);
         }
 

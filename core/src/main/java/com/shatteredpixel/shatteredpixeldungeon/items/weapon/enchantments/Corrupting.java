@@ -23,6 +23,9 @@ package com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -50,8 +53,17 @@ public class Corrupting extends Weapon.Enchantment {
 				&& defender.buff(Corruption.class) == null
 				&& defender instanceof Mob
 				&& defender.isAlive()){
+            CoopParty party=CoopParty.active();
+            Char owner=party==null?(attacker instanceof Hero?attacker:Dungeon.hero):
+                    party.contains(attacker)?attacker:CoopParty.summonOwner(attacker);
+            if(party!=null&&(!(owner instanceof Hero)||!party.contains(owner)||party.incapacitated(owner)
+                    ||!(CoopParty.attackTarget(attacker,defender)
+                    ||defender instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic&&defender.alignment==Char.Alignment.NEUTRAL)))return damage;
 			CorruptingTracker tracker = Buff.affect(defender, CorruptingTracker.class);
-			tracker.hero = (attacker instanceof Hero) ? (Hero) attacker : Dungeon.hero;
+            if(tracker==null||tracker.target!=defender)return damage;
+			tracker.hero = owner instanceof Hero?(Hero)owner:null;
+            tracker.ownerId=party!=null&&owner!=null?owner.id():0;
+            tracker.attackSourceId=party!=null?attacker.id():0;
 			tracker.powerMulti = Math.max(1f, procChance);
 		}
 
@@ -71,14 +83,39 @@ public class Corrupting extends Weapon.Enchantment {
 
 		private Hero hero;
 		private float powerMulti = 1f;
+        private int ownerId,attackSourceId;
 
-		public boolean resolveLethalHit() {
+        @Override public void storeInBundle(Bundle bundle){
+            super.storeInBundle(bundle);
+            bundle.put("owner_id",ownerId);bundle.put("attack_source_id",attackSourceId);bundle.put("power_multi",powerMulti);
+        }
+        @Override public void restoreFromBundle(Bundle bundle){
+            super.restoreFromBundle(bundle);
+            ownerId=bundle.getInt("owner_id");attackSourceId=bundle.getInt("attack_source_id");
+            powerMulti=bundle.contains("power_multi")?bundle.getFloat("power_multi"):1f;
+        }
+
+        public boolean resolveLethalHit(){return resolveLethalHit(null);}
+
+		public boolean resolveLethalHit(Object source) {
 			if (!target.isAlive() || !(target instanceof Mob)) {
 				detach();
 				return false;
 			}
 			Mob enemy = (Mob) target;
+            CoopParty party=CoopParty.active();
 			Hero owner = hero != null ? hero : Dungeon.hero;
+            if(party!=null){
+                Actor resolved=ownerId>0?Actor.findById(ownerId):null;
+                // Only the actual attack source can settle this short-lived
+                // lethal conversion. Another seat's damage cannot steal it.
+                if(!(resolved instanceof Hero)||!party.contains((Hero)resolved)
+                        ||!(source instanceof Char)||attackSourceId<=0||Actor.findById(attackSourceId)!=source
+                        ||party.incapacitated((Hero)resolved)){
+                    detach();return false;
+                }
+                owner=(Hero)resolved;
+            }
 			if (!AllyBuff.affectAndLoot(enemy, owner, Corruption.class)) {
 				detach();
 				return false;

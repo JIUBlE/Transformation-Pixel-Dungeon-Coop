@@ -24,6 +24,12 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.traps;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.BlacksmithWebAnchor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Web;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep;
@@ -45,9 +51,31 @@ public class FlockTrap extends Trap {
 	}
 
 
-	@Override
-	public void activate() {
-		PathFinder.buildDistanceMap( pos, BArray.not( Dungeon.level.solid, null ), 2 );
+    /** Native cursed flock shares exactly the trap's geometry. Skip the
+     * entire random candidate when a would-be sheep could trigger an
+     * unaudited pressure/cross-encounter callback, rather than spawning a
+     * smaller or selectively placed flock. */
+    public static boolean coopCastAllowed(int center){
+        Level floor=Dungeon.level;
+        if(floor==null||center<0||center>=floor.length()||!floor.insideMap(center)
+                ||Dungeon.branch!=0||Dungeon.bossLevel()||floor.locked)return false;
+        for(int i:spawnPoints(center)){
+            // The preceding native proc can kill the collision target
+            // (e.g. illuminated Priest target), leaving center free.
+            if(!floor.insideMap(i)||i!=center&&Actor.findChar(i)!=null||floor.pit[i])continue;
+            int terrain=floor.map[i];
+            if(floor.traps.get(i)!=null||floor.plants.get(i)!=null||floor.getTransition(i)!=null
+                    ||Blob.volumeAt(i,Web.class)>0||BlacksmithWebAnchor.existsAt(i)
+                    ||Blob.volumeAt(i,SacrificialFire.class)>0)return false;
+            // No grass trample, wells, doors or specialized floor tiles.
+            if(terrain!=Terrain.EMPTY&&terrain!=Terrain.EMPTY_DECO&&terrain!=Terrain.EMBERS
+                    &&terrain!=Terrain.GRASS&&terrain!=Terrain.WATER)return false;
+        }
+        return true;
+    }
+
+    private static ArrayList<Integer> spawnPoints(int center){
+		PathFinder.buildDistanceMap( center, BArray.not( Dungeon.level.solid, null ), 2 );
 		ArrayList<Integer> spawnPoints = new ArrayList<>();
 		for (int i = 0; i < PathFinder.distance.length; i++) {
 			if (PathFinder.distance[i] < Integer.MAX_VALUE) {
@@ -55,7 +83,12 @@ public class FlockTrap extends Trap {
 			}
 		}
 
-		for (int i : spawnPoints){
+        return spawnPoints;
+    }
+
+	@Override
+	public void activate() {
+		for (int i : spawnPoints(pos)){
 			Trap t;
 			if (Dungeon.level.insideMap(i)
 					&& Actor.findChar(i) == null

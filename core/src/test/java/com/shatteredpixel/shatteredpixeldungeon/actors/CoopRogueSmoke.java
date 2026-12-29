@@ -1188,4 +1188,58 @@ public final class CoopRogueSmoke {
             }
         }
     }
+    /** Native subclass energy diagnostics. The class and subclass are test-only
+     * transplants until all active skills, class admission and real client UI pass. */
+    public static final class NinjaEnergyOwnerSmoke {
+        static void kill(CoopGeneratedRun r,Hero owner){
+            int cell=CoopTransitionSmoke.adjacent(r.floor,owner.pos);
+            Rat enemy=new Rat();enemy.pos=cell;enemy.HP=1;enemy.defenseSkill=0;enemy.state=enemy.SLEEPING;
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(enemy,70f);
+            r.party.refreshVision();
+            act(r,owner,Kind.ATTACK,enemy.id(),0,true);
+            check(!enemy.isAlive(),"real native attack and reward lifecycle");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ninja-energy-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopNinjaSmoke.seed(),HeroClass.ROGUE,HeroClass.ROGUE)){
+                for(int n=0;n<2;n++){
+                    CoopNinjaSmoke.initializeFixture(r,n,false);
+                    Hero owner=r.party.heroes()[n];
+                    owner.upLevel(13);owner.subClass=HeroSubClass.NINJA_MASTER;
+                    Talent.initSubclassTalents(owner);owner.ensureSubclassBuffs();
+                    CoopNinjaSmoke.rank(r,owner,Talent.SOUL_HUNTING,n==seat?3:1);
+                    owner.belongings.weapon().level(10);
+                }
+                Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                Ninja_Energy a=h.buff(Ninja_Energy.class),b=p.buff(Ninja_Energy.class);
+                check(a!=null&&b!=null&&a!=b&&Actor.findById(a.id())==a&&Actor.findById(b.id())==b,
+                        "two independent native buff actors");
+                r.floor.seal();
+                LockedFloor la=h.buff(LockedFloor.class),lb=p.buff(LockedFloor.class);
+                lb.removeTime(1000);
+                a.energy=b.energy=5f;a.partenergy=b.partenergy=.25f;
+                for(int n=0;n<1000&&a.partenergy==.25f;n++)CoopWandAreaSmoke.next(r);
+                CoopNinjaSmoke.near(a.partenergy,.275f,"one actual native fractional recharge tick");
+                CoopNinjaSmoke.near(b.partenergy,.25f,"partner locked-floor allowance exhausted");
+                kill(r,h);
+                check(a.energy==6f&&a.partenergy>=.75f&&a.partenergy<1f
+                        &&b.energy==5f&&b.partenergy==.25f,"rank3 native shared reward only where regen allows");
+                la.removeTime(1000);lb.addTime(2000);
+                float aDebt=a.partenergy;
+                kill(r,p);
+                check(a.energy==6f&&a.partenergy==aDebt&&b.energy==5f
+                        &&b.partenergy>=.75f&&b.partenergy<1f,"opposite seat rank1 reward and independent lock");
+                // Native bundle field round-trip for the precise fractional state.
+                Bundle proof=new Bundle();b.storeInBundle(proof);
+                Ninja_Energy restored=new Ninja_Energy();restored.restoreFromBundle(proof);
+                check(Float.floatToIntBits(restored.energy)==Float.floatToIntBits(b.energy)
+                        &&Float.floatToIntBits(restored.partenergy)==Float.floatToIntBits(b.partenergy),
+                        "exact original fractional energy persistence");
+                r.floor.unseal();
+            }
+            System.out.println("PASS native Ninja subclass energy owners and locked floor allowances seat="+seat);
+        }
+    }
+
 }

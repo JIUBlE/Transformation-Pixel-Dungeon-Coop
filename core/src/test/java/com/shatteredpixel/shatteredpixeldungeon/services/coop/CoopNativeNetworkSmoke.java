@@ -1101,6 +1101,73 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+    public static final class RunemageAdvancedNetworkSmoke {
+        private static JsonValue entity(Remote r,int id){
+            for(JsonValue e:r.f().get("entities"))if(e.getInt("id")==id)return e;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String type=args[1];boolean actual=args.length>2&&args[2].equals("actual"),convert=type.equals("convert");
+            String effect=convert?"corrupting":type;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            int[] ids={-1,-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-advanced-rune-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual?HeroClass.PRINCESS:HeroClass.WARRIOR,actual?HeroClass.PRINCESS:HeroClass.MAGE)){
+                        int cell=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.RunemageAdvancedSmoke.fixture(r,seat,effect,convert);
+                        ids[0]=com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(cell).id();
+                        for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
+                            if(m.id()!=ids[0]&&m.getClass().getSimpleName().equals("RuneAuditGnoll"))ids[1]=m.id();
+                        if(ids[1]<0)throw new AssertionError("native area target missing");
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();ready.countDown();}
+            },"advanced-rune-authority");authority.start();
+            if(!ready.await(60,java.util.concurrent.TimeUnit.SECONDS)||failure.get()!=null){
+                server.close();authority.join(10000);throw new AssertionError("native rune fixture failed",failure.get());
+            }
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote owner=seat==0?a:b,peer=seat==0?b:a;
+                FreemanStarterNetworkSmoke.due(a,b,seat);
+                JsonValue original=entity(owner,ids[0]);check(original!=null,"actual visible attack target");
+                int hp=original.getInt("hp"),start=original.getInt("cell"),peerHP=player(peer.f(),1-seat).getInt("hp");
+                JsonValue secondary=entity(owner,ids[1]);int secondaryHP=secondary==null?-1:secondary.getInt("hp");
+                PrincessStarterNetworkSmoke.publicAction(a,b,seat,Kind.ATTACK,ids[0]);
+                JsonValue target=entity(owner,ids[0]),targetOther=entity(peer,ids[0]);
+                check(target!=null,"actual attack target remains visible");
+                if(convert){
+                    check(target.getInt("summonOwnerSlot")==seat&&!target.getBoolean("hostile")
+                            &&targetOther!=null&&targetOther.getInt("summonOwnerSlot")==seat&&!targetOther.getBoolean("hostile"),
+                            "actual native converted owner on both TCP participants");
+                    check(target.getInt("hp")==targetOther.getInt("hp")&&target.getInt("hp")>=target.getInt("maxHp")-Math.max(1,target.getInt("maxHp")/100)
+                            &&PrincessArmorNetworkSmoke.buff(target,"Corruption"),
+                            "native full healing followed only by at most one actual corruption tick: "+target.getInt("hp"));
+                }else{
+                    check(target.getInt("runeMarkOwners")==1<<seat&&(targetOther==null||targetOther.getInt("runeMarkOwners")==1<<seat),
+                            "actual native special enchant owner mark; no leaked unseen actor");
+                    if(effect.equals("elastic"))check(target.getInt("cell")!=start,"actual native enchant displacement");
+                    if(effect.equals("vorpal"))check(target.getInt("hp")<=hp&&PrincessArmorNetworkSmoke.buff(target,"Bleeding"),"actual delayed bleeding from original Vorpal");
+                    if(effect.equals("shocking"))check(secondaryHP>0&&entity(owner,ids[1]).getInt("hp")<secondaryHP
+                            &&player(peer.f(),1-seat).getInt("hp")==peerHP,"actual native chain secondary damage, partner safe");
+                    int surge=com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.UPGRADE;
+                    FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.ZAP_WAND,RunemageNetworkSmoke.wand(owner,0),target.getInt("cell"));
+                    target=entity(owner,ids[0]);targetOther=entity(peer,ids[0]);
+                    check(target!=null&&target.getInt("runeMarkOwners")==1<<seat
+                            &&(targetOther==null||target.getInt("hp")==targetOther.getInt("hp"))
+                            &&PrincessStarterNetworkSmoke.row(owner,surge)!=null&&PrincessStarterNetworkSmoke.row(peer,surge)==null,
+                            "actual first special rune detonation, private owner surge and shared hp when visible");
+                    check(player(peer.f(),1-seat).getInt("hp")==peerHP,"actual default safe area");
+                    if(effect.equals("vorpal"))check(PrincessArmorNetworkSmoke.buff(entity(owner,ids[1]),"Bleeding"),"native area rune bleeding visible");
+                    if(effect.equals("shocking"))check(CoopSlimeHazardsNetworkSmoke.hazard(owner.f(),target.getInt("cell"),1048576),"native rune electricity field visible");
+                }
+                System.out.println("PASS advanced native rune dual TCP "+type+" seat="+seat+" actual="+actual);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority failure",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
     public static final class RunemageNetworkSmoke {
         private static JsonValue mob(Remote r,int center){
             for(JsonValue e:r.f().get("entities"))if(e.getInt("cell")==center&&"RuneAuditGnoll".equals(e.getString("type")))return e;

@@ -4,7 +4,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 
 /** Track the exact contributors of the native diffusion step. A mixture
  * with environmental or differently owned effects is unproven, never
- * attributed to the wrong player. Effects this tick still read cur. */
+ * attributed to the wrong player. Native effects may read cur or off. */
 abstract class OwnedCloud extends OwnedFlame {
     private int[] nextCasters;
 
@@ -22,6 +22,10 @@ abstract class OwnedCloud extends OwnedFlame {
             else if(source!=id)return;
         }
         if(source>0)nextCasters[cell]=source;
+    }
+    /** Proven source of the newly diffused off cell during evolve(). */
+    protected final int nextCasterAt(int cell){
+        return nextCasters==null||cell<0||cell>=nextCasters.length?0:nextCasters[cell];
     }
     @Override public boolean act(){
         nextCasters=null;

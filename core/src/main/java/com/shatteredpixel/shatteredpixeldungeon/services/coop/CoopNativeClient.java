@@ -301,6 +301,11 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||closed&&!localHandles.add(container.asInt()))
                 throw new IllegalArgumentException("closed container handle");
             for(int handle:localHandles)if(!groundHandles.add(handle))throw new IllegalArgumentException("duplicate ground handle");
+            JsonValue bombLit=heap.get("bombLit");
+            if(bombLit==null||!bombLit.isBoolean()||bombLit.asBoolean()
+                    &&(!"HEAP".equals(type.asString())||heap.getInt("itemQuantity")!=1
+                    ||heap.getInt("image")!=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.BOMB))
+                throw new IllegalArgumentException("invalid visible lit bomb");
             JsonValue pickup=heap.get("pickupSlotMask");
             if(pickup==null||!pickup.isLong()||pickup.asLong()<0||pickup.asLong()>3
                     ||pickup.asLong()>0&&heap.getInt("itemHandle")<=0)throw new IllegalArgumentException("heap pickup permission");
@@ -610,6 +615,10 @@ public final class CoopNativeClient implements AutoCloseable {
                     &&!"ShockingBrew".equals(throwType)&&!"CausticBrew".equals(throwType)&&!"AquaBrew".equals(throwType)
                     &&!"PotionOfCorrosiveGas".equals(throwType)&&!"PotionOfSnapFreeze".equals(throwType)
                     &&!"PotionOfShroudingFog".equals(throwType)&&!"PotionOfStormClouds".equals(throwType))throw new IllegalArgumentException("potion throw permission");
+            JsonValue bombThrow=item.get("bombThrowAllowed");
+            if(bombThrow==null||!bombThrow.isBoolean()||bombThrow.asBoolean()
+                    &&(!"Bomb".equals(item.getString("knownType",""))||item.getBoolean("equipped")||item.getInt("quantity")<=0))
+                throw new IllegalArgumentException("bomb throw permission");
             JsonValue honeyShatter=item.get("honeyShatterAllowed"),honeyThrow=item.get("honeyThrowAllowed"),honeyEat=item.get("honeyEatAllowed");
             if(honeyShatter==null||!honeyShatter.isBoolean()||honeyThrow==null||!honeyThrow.isBoolean()||honeyEat==null||!honeyEat.isBoolean()
                     ||honeyShatter.asBoolean()&&!"Honeypot".equals(throwType)

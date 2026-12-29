@@ -592,6 +592,48 @@ tasks.register('runCoopWandAreaSmoke') {
                     systemProperty 'file.encoding','UTF-8'
                 }
             }
+            ['Explosion','ExplosionFF','Defuse','LateUnsafe','DownedOwner'].each { scenario ->
+                def bombRoom = java.nio.file.Files.createTempDirectory('tpd-bomb-fuse-').toFile()
+                try {
+                    ['write','read'].each { phase ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke$BombFuseSmoke'
+                            workingDir = rootProject.projectDir
+                            args slot, scenario, phase, bombRoom.absolutePath
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { delete bombRoom }
+                if(scenario!='DownedOwner')javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopWandNetworkSmoke$BombFuseNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, scenario
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+            ['SummonSheep','SpawnRegrowth','SpawnRegrowthFF'].each { scenario ->
+                def growthRoom = java.nio.file.Files.createTempDirectory('tpd-cursed-growth-').toFile()
+                try {
+                    ['write','read'].each { phase ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke$CursedGrowthSmoke'
+                            workingDir = rootProject.projectDir
+                            args slot, scenario, phase, growthRoom.absolutePath
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { delete growthRoom }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopWandNetworkSmoke$CursedGrowthNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, scenario
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
             ['Confusion','ConfusionFF','Toxic','ToxicFF','Paralytic','ParalyticFF','FireBall','FireBallFF'].each { scenario ->
                 def cloudRoom = java.nio.file.Files.createTempDirectory('tpd-cursed-cloud-').toFile()
                 try {
@@ -946,6 +988,13 @@ tasks.register('runCoopRogueSmoke') {
                 args slot
                 systemProperty 'file.encoding','UTF-8'
             }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$NinjaEnergyOwnerSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding','UTF-8'
+            }
             ['armor','feint','tatteki','payload'].each { scenario ->
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
@@ -1086,7 +1135,8 @@ tasks.register('prepareCoopShopTheftFixtures') {
 tasks.register('runCoopFractionalClockSmoke') {
     group = 'verification'
     description = 'Both actual hero seats: fractional native action, recovery, fresh restart and exact TCP reconnect'
-    dependsOn testClasses
+    // Dynamic javaexec does not infer build dependencies of project runtime JARs.
+    dependsOn testClasses, configurations.testRuntimeClasspath
     doLast {
         [0,1].each { seat ->
             ['half','quarter','overweight','haste'].each { mode ->
@@ -1258,6 +1308,23 @@ tasks.register('runCoopCoreSmoke') {
             }
             [false,true].each { different ->
                 run('CoopEquipmentSmoke$RunemageSmoke',[slot,different.toString(),'live'])
+            }
+            ['ordinary','rune'].each { table ->
+                run('CoopEquipmentSmoke$UnstableSmoke',[slot,table,'all'])
+            }
+            [0,1,13,14,15].each { branch ->
+                run('CoopEquipmentSmoke$UnstableSmoke',[slot,'pvp',branch.toString()])
+            }
+            ['vorpal','elastic','shocking','corrupting','convert','unstable'].each { runeType ->
+                run('CoopEquipmentSmoke$RunemageAdvancedSmoke',[slot,runeType,'live'])
+                if(runeType in ['vorpal','elastic','shocking'])run('CoopEquipmentSmoke$RunemageAdvancedSmoke',[slot,runeType,'pvp'])
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$RunemageAdvancedNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot,runeType
+                    systemProperty 'file.encoding','UTF-8'
+                }
             }
             run('CoopEquipmentSmoke$RunemageSmoke',[slot,'true','hazards'])
             javaexec {
@@ -1800,7 +1867,8 @@ tasks.register('runCoopClericSmoke') {
 tasks.register('runCoopFriarAdmissionSmoke') {
     group = 'verification'
     description = 'Actual two-Friar D1 to D21 native boss rewards, both subclass/armor choices, fresh JVM and TCP claims'
-    dependsOn testClasses
+    // Dynamic javaexec does not infer build dependencies of project runtime JARs.
+    dependsOn testClasses, configurations.testRuntimeClasspath
     doLast {
         def actor = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke$FriarAdmission'
         def tcp = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopClericNetworkSmoke$FriarAdmission'
@@ -1826,7 +1894,8 @@ tasks.register('runCoopFriarAdmissionSmoke') {
 tasks.register('runCoopFriarTerminalSmoke') {
     group = 'verification'
     description = 'Actual Friar/Warrior D1-D25 Yog, D26 terminal and D1 ascent, fresh JVM and terminal TCP'
-    dependsOn testClasses
+    // Dynamic javaexec does not infer build dependencies of project runtime JARs.
+    dependsOn testClasses, configurations.testRuntimeClasspath
     doLast {
         def actor = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopYogBossSmoke$FriarTerminal'
         def tcp = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopEndgameNetworkSmoke'

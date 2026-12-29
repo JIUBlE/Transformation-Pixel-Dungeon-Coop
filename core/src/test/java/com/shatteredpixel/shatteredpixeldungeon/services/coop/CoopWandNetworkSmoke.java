@@ -796,6 +796,123 @@ public final class CoopWandNetworkSmoke {
         }
     }
 
+    public static final class CursedGrowthNetworkSmoke{
+        static java.util.Map<Integer,Integer> sheep(JsonValue f){
+            java.util.Map<Integer,Integer> result=new java.util.HashMap<>();
+            for(JsonValue e:f.get("entities"))if("Sheep".equals(e.getString("type"))){
+                check(!e.getBoolean("hostile")&&"NEUTRAL".equals(e.getString("alignment"))&&"SheepSprite".equals(e.getString("spriteType"))
+                        &&e.getInt("summonOwnerSlot")==-1,"native neutral sheep projected, not controllable or hostile actor");
+                result.put(e.getInt("id"),e.getInt("cell"));
+            }
+            return result;
+        }
+        static JsonValue growthFrame(Remote h,Remote p,int seat,int enemy,int grass,long after,boolean ff){
+            for(JsonValue hf:h.packets)if("frame".equals(hf.getString("type"))&&hf.getLong("revision")>after){
+                JsonValue pf=CursedCloudNetworkSmoke.sameRevision(p,hf.getLong("revision"));if(pf==null)continue;
+                JsonValue own=player(hf,seat),peer=player(hf,1-seat);
+                CursedAreaNetworkSmoke.same(own,player(pf,seat));CursedAreaNetworkSmoke.same(peer,player(pf,1-seat));
+                if(!ff)check(!CursedAreaNetworkSmoke.buff(peer,"Roots"),"protected peer never rooted by proved caster");
+                if(hf.get("terrain").getInt(grass)!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS)continue;
+                JsonValue e1=CursedAreaNetworkSmoke.entity(hf,enemy),e2=CursedAreaNetworkSmoke.entity(pf,enemy);
+                if(e1==null||e2==null)continue;
+                if(CursedAreaNetworkSmoke.buff(own,"Roots")&&CursedAreaNetworkSmoke.buff(e1,"Roots")
+                        &&CursedAreaNetworkSmoke.buff(peer,"Roots")==ff){
+                    check(pf.get("terrain").getInt(grass)==hf.get("terrain").getInt(grass)
+                        &&CursedAreaNetworkSmoke.buff(player(pf,seat),"Roots")&&CursedAreaNetworkSmoke.buff(e2,"Roots")
+                        &&CursedAreaNetworkSmoke.buff(player(pf,1-seat),"Roots")==ff,"same real shared growth/roots on both views");
+                    return hf;
+                }
+            }
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String scenario=args[1];
+            boolean flock="SummonSheep".equals(scenario),ff=scenario.endsWith("FF");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-cursed-growth-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedGrowthSmoke.Fixture f=
+                            new com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedGrowthSmoke.Fixture(r,seat,scenario);
+                        com.watabou.utils.Random.pushGenerator(f.seed);
+                        try{ready.countDown();server.serve(r);}finally{com.watabou.utils.Random.popGenerator();}
+                        if(flock)check(com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedGrowthSmoke.sheep(r).isEmpty(),
+                            "native sheep actually expired at authority, not merely out of FOV");
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"cursed-growth-authority");
+            authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"authority fixture ready");
+                if(failure.get()!=null)throw new AssertionError("authority fixture failed",failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                    JsonValue row=StaffImbueNetworkSmoke.item(h,"WandOfFireblast");
+                    int id=row.getInt("handle"),charge=row.getInt("wandCharges"),c=player(h.f(),seat).getInt("cell")+1,grass=c+1,enemy=-1;
+                    for(JsonValue e:h.f().get("entities"))if(e.getBoolean("hostile")&&e.getInt("cell")==c)enemy=e.getInt("id");
+                    check(charge==3&&row.getBoolean("cursed")&&enemy>0&&StaffImbueNetworkSmoke.item(p,"WandOfFireblast")==null,
+                            "private physical curse and actual visible victim");
+                    long denied=h.client.submit(Kind.ZAP_WAND,id,player(h.f(),1-seat).getInt("cell"));
+                    await(()->h.rejected(denied),a,b);
+                    if(ff){
+                        long vote=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(vote,true),a,b);
+                        check(!h.f().getBoolean("friendlyFire"),"single consent insufficient");
+                        long consent=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                        await(()->p.ack(consent,true)&&a.f().getBoolean("friendlyFire")&&b.f().getBoolean("friendlyFire"),a,b);
+                    }
+                    long rev=h.f().getLong("revision");int actor=player(h.f(),seat).getInt("id");
+                    long seq=h.client.submit(Kind.ZAP_WAND,id,c);
+                    await(()->CursedAreaNetworkSmoke.actionFrame(h,actor,rev)!=null&&CursedAreaNetworkSmoke.actionFrame(p,actor,rev)!=null,a,b);
+                    JsonValue hf=CursedAreaNetworkSmoke.actionFrame(h,actor,rev),pf=CursedAreaNetworkSmoke.actionFrame(p,actor,rev);
+                    JsonValue he=hf.get("event"),pe=pf.get("event");
+                    check(he.getLong("actionId")==pe.getLong("actionId")&&he.getLong("inputSequence")==seq&&pe.getLong("inputSequence")==-1
+                        &&he.getInt("targetId")==-1&&pe.getInt("targetId")==-1,"one common native action; physical handle and peer input sequence private");
+                    check(CursedAreaNetworkSmoke.item(hf,"WandOfFireblast").getInt("wandCharges")==charge-1,
+                        "one physical charge on committed action");
+                    if(flock){
+                        check(sheep(hf).size()==22&&sheep(hf).equals(sheep(pf)),"both seats see full same native flock in open geometry");
+                    }else{
+                        check(hf.get("terrain").getInt(grass)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY
+                            &&!CursedAreaNetworkSmoke.buff(player(hf,seat),"Roots"),"no premature growth or rooting before real scheduled blob tick");
+                    }
+                    long started=hf.getLong("revision");boolean reached=false;
+                    for(int i=0;i<30;i++){
+                        await(()->stable(a,b),a,b);
+                        if(flock? sheep(a.f()).isEmpty()&&sheep(b.f()).isEmpty():growthFrame(h,p,seat,enemy,grass,started,ff)!=null){
+                            reached=true;break;
+                        }
+                        int due=a.f().getInt("dueSlot");Remote n=due==0?a:b;
+                        int who=player(n.f(),due).getInt("id");long before=n.f().getLong("revision");
+                        long wait=n.client.submit(Kind.WAIT,-1,0);
+                        await(()->n.ack(wait,true)&&n.event(who,"WAIT",before)!=null,a,b);
+                    }
+                    check(reached,"actual native expiry or growth never reached committed shared outcome");
+                    int terrain=h.f().get("terrain").getInt(grass);
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        Remote x=seat==0?back:p,y=seat==0?p:back;
+                        await(()->stable(x,y),x,y);
+                        check(StaffImbueNetworkSmoke.item(back,"WandOfFireblast").getBoolean("cursed")
+                            &&(flock?sheep(back.f()).isEmpty():back.f().get("terrain").getInt(grass)==terrain),
+                            "native physical ownership and expired flock/shared terrain survive reconnect");
+                    }
+                }
+            }catch(Throwable t){t.printStackTrace(System.err);throw t;}
+            finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+            System.out.println("PASS actual native cursed growth TCP "+scenario+" seat "+seat);
+        }
+    }
+
     public static final class CursedExplosionNetworkSmoke{
         static JsonValue heap(JsonValue f,int cell){
             for(JsonValue h:f.get("heaps"))if(h.getInt("cell")==cell)return h;
@@ -884,6 +1001,151 @@ public final class CoopWandNetworkSmoke {
                 check(!authority.isAlive(),"authority stopped");
             }
             System.out.println("PASS native cursed Explosion TCP "+scenario+" seat "+seat);
+        }
+    }
+
+    public static final class BombFuseNetworkSmoke{
+        static JsonValue actionFrame(Remote r,int actor,long after,String kind){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")>after){
+                JsonValue e=f.get("event");
+                if(e.getInt("actorId")==actor&&kind.equals(e.getString("kind",""))&&"HERO".equals(e.getString("type")))return f;
+            }
+            return null;
+        }
+        static boolean warning(JsonValue frame,int c){return CursedCloudNetworkSmoke.hazard(frame,c,1024);}
+        static JsonValue matching(Remote remote,long rev){return CursedCloudNetworkSmoke.sameRevision(remote,rev);}
+        static void settle(Remote h,Remote p,int seat,String scenario,int c,int target,int enemy,int witness,float deadline)throws Exception{
+            boolean ff="ExplosionFF".equals(scenario),defuse="Defuse".equals(scenario),late="LateUnsafe".equals(scenario);
+            Remote a=seat==0?h:p,b=seat==0?p:h;
+            if(defuse||late){
+                CoopFreerunnerNetworkSmoke.due(a,b,1-seat);
+                int actor=player(p.f(),1-seat).getInt("id");long rev=p.f().getLong("revision");
+                if(defuse){
+                    JsonValue heap=CursedExplosionNetworkSmoke.heap(p.f(),target);
+                    check(heap!=null&&heap.getInt("itemQuantity")==1&&(heap.getInt("pickupSlotMask")&(1<<(1-seat)))!=0,
+                            "actual recipient can pick up and defuse native ground item");
+                    long seq=p.client.submit(Kind.PICKUP_ITEM,heap.getInt("itemHandle"),0);
+                    await(()->p.ack(seq,true)&&actionFrame(p,actor,rev,"PICKUP_ITEM")!=null&&actionFrame(h,actor,rev,"PICKUP_ITEM")!=null,a,b);
+                    JsonValue hp=actionFrame(p,actor,rev,"PICKUP_ITEM"),hh=actionFrame(h,actor,rev,"PICKUP_ITEM");
+                    check(CursedAreaNetworkSmoke.item(hp,"Bomb").getInt("quantity")==2&&!warning(hp,target)&&!warning(hh,target)
+                            &&CursedExplosionNetworkSmoke.heap(hp,target)==null,"real teammate pickup extinguishes and transfers exact one unit on both frames");
+                }else{
+                    JsonValue potion=StaffImbueNetworkSmoke.item(p,"PotionOfHealing");
+                    long seq=p.client.submit(Kind.DROP_ITEM,potion.getInt("handle"),1);
+                    await(()->p.ack(seq,true)&&actionFrame(p,actor,rev,"DROP_ITEM")!=null&&actionFrame(h,actor,rev,"DROP_ITEM")!=null,a,b);
+                    check(warning(actionFrame(p,actor,rev,"DROP_ITEM"),target),"late real drop does not prematurely resolve bomb");
+                }
+            }
+            JsonValue hit=null;
+            for(int turn=0;turn<12;turn++){
+                await(()->stable(a,b),a,b);
+                for(JsonValue frame:h.packets)if("frame".equals(frame.getString("type"))&&frame.getFloat("time")>=deadline-.0001f){
+                    JsonValue other=matching(p,frame.getLong("revision"));if(other==null)continue;
+                    JsonValue e=CursedAreaNetworkSmoke.entity(frame,enemy),w=CursedAreaNetworkSmoke.entity(frame,witness);
+                    if(e==null||w==null)continue;
+                    CursedAreaNetworkSmoke.same(e,CursedAreaNetworkSmoke.entity(other,enemy));CursedAreaNetworkSmoke.same(w,CursedAreaNetworkSmoke.entity(other,witness));
+                    CursedAreaNetworkSmoke.same(player(frame,seat),player(other,seat));CursedAreaNetworkSmoke.same(player(frame,1-seat),player(other,1-seat));
+                    if(warning(frame,target)||warning(other,target))continue;
+                    if(defuse||late){
+                        check(e.getInt("hp")==1000&&w.getInt("hp")==1000&&player(frame,seat).getInt("hp")==1000
+                                &&player(frame,1-seat).getInt("hp")==1000,"no blast after actual pickup/late volatile drop");
+                        hit=frame;break;
+                    }else if(e.getInt("hp")<1000&&w.getInt("hp")<1000){
+                        check(Math.abs(frame.getFloat("time")-deadline)<.0001f,"fuse detonates exactly at its native two-unit deadline");
+                        check(player(frame,seat).getInt("hp")<1000&&(player(frame,1-seat).getInt("hp")<1000)==ff
+                                &&player(frame,seat).get("runCombat").getLong("dealt")==2000-e.getInt("hp")-w.getInt("hp")
+                                &&player(frame,1-seat).get("runCombat").getLong("dealt")==0,"actual timely blast owner and mutual friendly damage");
+                        check(frame.get("terrain").getInt(c+frame.getInt("width"))==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMBERS
+                                &&CursedExplosionNetworkSmoke.heap(frame,c)==null&&CursedExplosionNetworkSmoke.heap(frame,c+1)==null
+                                &&CursedExplosionNetworkSmoke.heap(other,c)==null&&CursedExplosionNetworkSmoke.heap(other,c+1)==null,"both clients share native burned terrain and ground-unit consumption");
+                        hit=frame;break;
+                    }
+                }
+                if(hit!=null)break;
+                JsonValue current=h.f();
+                if(current.getFloat("time")<deadline-.0001f)
+                    check(CursedAreaNetworkSmoke.entity(current,enemy).getInt("hp")==1000,"no early native blast");
+                int due=a.f().getInt("dueSlot");Remote next=due==0?a:b;
+                int who=player(next.f(),due).getInt("id");long before=next.f().getLong("revision");
+                long wait=next.client.submit(Kind.WAIT,-1,0);
+                await(()->next.ack(wait,true)&&next.event(who,"WAIT",before)!=null,a,b);
+            }
+            check(hit!=null,"native fuse completion not reached on both TCP clients");
+            if(late){
+                JsonValue bomb=CursedExplosionNetworkSmoke.heap(hit,target);
+                check(bomb!=null&&bomb.getInt("itemQuantity")==1&&!bomb.getBoolean("bombLit")&&CursedExplosionNetworkSmoke.heap(hit,c+1)!=null,
+                        "late unexamined blast callback extinguishes without deletion/chain");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String scenario=args[1];
+            boolean ff="ExplosionFF".equals(scenario),defuse="Defuse".equals(scenario),late="LateUnsafe".equals(scenario);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-bomb-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.BombFuseSmoke.Fixture f=
+                            new com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.BombFuseSmoke.Fixture(r,seat,scenario);
+                        ready.countDown();server.serve(r);
+                        check(f.stack.quantity()==1&&f.foreign.quantity()==(defuse?2:1),"one actual source item spent and correct receiving stack");
+                        check((f.enemy.HP<1000)==(!defuse&&!late),"actual authority result");
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"native-bomb-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"authority fixture ready");
+                if(failure.get()!=null)throw new AssertionError("authority fixture failed",failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                    JsonValue row=StaffImbueNetworkSmoke.item(h,"Bomb"),foreign=StaffImbueNetworkSmoke.item(p,"Bomb");
+                    check(row.getBoolean("bombThrowAllowed")&&foreign.getBoolean("bombThrowAllowed")&&row.getInt("quantity")==2&&foreign.getInt("quantity")==1,
+                            "both private physical native bomb stacks and action offers");
+                    int id=row.getInt("handle"),c=player(h.f(),seat).getInt("cell")+1,width=h.f().getInt("width"),
+                        target=defuse?player(h.f(),1-seat).getInt("cell"):c,enemy=-1,witness=-1;
+                    for(JsonValue e:h.f().get("entities"))if(e.getBoolean("hostile")){
+                        if(e.getInt("cell")==c)enemy=e.getInt("id");if(e.getInt("cell")==c+width)witness=e.getInt("id");
+                    }
+                    check(enemy>0&&witness>0&&id!=foreign.getInt("handle"),"actual visible targets and different private handles");
+                    long denied=h.client.submit(Kind.THROW_BOMB,foreign.getInt("handle"),target);await(()->h.rejected(denied),a,b);
+                    if(ff){
+                        long vote=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(vote,true),a,b);
+                        check(!h.f().getBoolean("friendlyFire"),"one vote insufficient");
+                        long consent=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                        await(()->p.ack(consent,true)&&a.f().getBoolean("friendlyFire")&&b.f().getBoolean("friendlyFire"),a,b);
+                    }
+                    int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.THROW_BOMB,id,target);
+                    await(()->actionFrame(h,actor,rev,"THROW_BOMB")!=null&&actionFrame(p,actor,rev,"THROW_BOMB")!=null,a,b);
+                    JsonValue hf=actionFrame(h,actor,rev,"THROW_BOMB"),pf=actionFrame(p,actor,rev,"THROW_BOMB"),he=hf.get("event"),pe=pf.get("event");
+                    check(hf.getLong("revision")==pf.getLong("revision")&&he.getLong("actionId")==pe.getLong("actionId")&&he.getLong("inputSequence")==seq
+                            &&pe.getLong("inputSequence")==-1&&he.getInt("targetId")==-1&&pe.getInt("targetId")==-1
+                            &&he.getInt("targetCell")==target&&pe.getInt("targetCell")==target&&he.get("castTrace").size>=2,
+                            "shared native physical throw visual receipt, not the private item handle");
+                    check(CursedAreaNetworkSmoke.item(hf,"Bomb").getInt("quantity")==1&&CursedAreaNetworkSmoke.item(pf,"Bomb").getInt("quantity")==1
+                            &&CursedExplosionNetworkSmoke.heap(hf,target).getInt("itemQuantity")==1&&CursedExplosionNetworkSmoke.heap(pf,target).getInt("itemQuantity")==1
+                            &&CursedExplosionNetworkSmoke.heap(hf,target).getBoolean("bombLit")&&CursedExplosionNetworkSmoke.heap(pf,target).getBoolean("bombLit")
+                            &&CursedAreaNetworkSmoke.entity(hf,enemy).getInt("hp")==1000&&CursedAreaNetworkSmoke.entity(pf,enemy).getInt("hp")==1000
+                            &&warning(hf,target)&&warning(pf,target),"actual one lit ground unit and visible timed hazard, no immediate damage");
+                    float deadline=hf.getFloat("time")+2f;
+                    await(()->stable(a,b),a,b);h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote restored=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        Remote x=seat==0?restored:p,y=seat==0?p:restored;
+                        await(()->stable(x,y),x,y);
+                        check(warning(restored.f(),target)&&warning(p.f(),target)&&restored.f().getFloat("time")<deadline
+                                &&StaffImbueNetworkSmoke.item(restored,"Bomb").getInt("quantity")==1,"reconnect preserves pending ground fuse and stack; disconnect cannot jump clock");
+                        settle(restored,p,seat,scenario,c,target,enemy,witness,deadline);
+                    }
+                }
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+            System.out.println("PASS actual normal physical fuse TCP "+scenario+" seat "+seat);
         }
     }
 

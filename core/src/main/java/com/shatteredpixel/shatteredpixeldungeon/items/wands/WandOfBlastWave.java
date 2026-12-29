@@ -290,13 +290,19 @@ public class WandOfBlastWave extends DamageWand {
      * attacking actor (not the defender) owns the current actor time.
      * Use the same native collision and landing logic without a sprite callback. */
     public static void throwCharForRepulsion(Char defender,Char attacker,Ballistica trajectory,int power,Object source){
+        throwCharForEnchantment(defender,attacker,trajectory,power,true,source);
+    }
+
+    /** Native attack and rune knockback: retain power, trajectory, collision
+     * damage and door behavior, but settle on the authority with proven origin. */
+    public static void throwCharForEnchantment(Char source,Char victim,Ballistica trajectory,int power,boolean closeDoors,Object cause){
         CoopParty party=CoopParty.active();
-        if(party==null||defender==null||attacker==null||!defender.isAlive()||!attacker.isAlive()
-                ||party.incapacitated(defender)||party.incapacitated(attacker)||!CoopParty.attackTarget(defender,attacker)
-                ||WarCommander.protects(attacker)||trajectory.sourcePos!=attacker.pos)return;
-        int dist=Math.min(trajectory.dist,Char.hasProp(attacker,Char.Property.BOSS)?(power+1)/2:power);
-        for(int i=1;i<=dist;i++)if(!auditedCell(trajectory.path.get(i),true,attacker))return;
-        throwChar(attacker,trajectory,power,true,true,new ReactiveImpact(defender,source),null,null,false,true);
+        if(party==null||source==null||victim==null||!source.isAlive()||!victim.isAlive()
+                ||party.incapacitated(source)||party.incapacitated(victim)||!CoopParty.attackTarget(source,victim)
+                ||WarCommander.protects(victim)||trajectory.sourcePos!=victim.pos)return;
+        int dist=Math.min(trajectory.dist,Char.hasProp(victim,Char.Property.BOSS)?(power+1)/2:power);
+        for(int i=1;i<=dist;i++)if(!auditedCell(trajectory.path.get(i),true,victim))return;
+        throwChar(victim,trajectory,power,closeDoors,true,new ReactiveImpact(source,cause),null,null,false,true);
     }
     private static final class ReactiveImpact {
         final Char owner;final Object source;

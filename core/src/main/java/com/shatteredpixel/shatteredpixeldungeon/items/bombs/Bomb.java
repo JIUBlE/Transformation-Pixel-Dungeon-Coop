@@ -28,6 +28,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
@@ -35,6 +36,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.BlacksmithWebAnchor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -66,6 +68,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Languages;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.AlchemyScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
@@ -186,6 +189,14 @@ public class Bomb extends Item {
 
 	@Override
 	public boolean doPickUp(Hero hero, int pos) {
+        if(CoopParty.active()!=null&&fuse instanceof CoopFuse){
+            // A successful native pickup defuses the exact ground unit.
+            // With a full bag an invalid input may not mutate the fuse.
+            Fuse prior=fuse;fuse=null;
+            if(!super.doPickUp(hero,pos)){fuse=prior;return false;}
+            prior.snuff();GLog.w(Messages.get(this,"snuff_fuse"));
+            return true;
+        }
 		if (fuse != null) {
 			GLog.w( Messages.get(this, "snuff_fuse") );
 			fuse = null;
@@ -204,7 +215,8 @@ public class Bomb extends Item {
                 ||type==Explosive.ExplosiveCurseBomb.class);
     }
 
-    private static ArrayList<Integer> auditedBlastCells(int center){
+    private static ArrayList<Integer> auditedBlastCells(int center){return auditedBlastCells(center,null);}
+    private static ArrayList<Integer> auditedBlastCells(int center,Bomb ignore){
         Level l=Dungeon.level;
         if(l==null||!l.insideMap(center))return null;
         boolean[] explodable=BArray.not(l.solid,null);
@@ -221,7 +233,7 @@ public class Bomb extends Item {
             }
             Heap heap=l.heaps.get(c);
             if(heap!=null&&heap.type==Heap.Type.HEAP)for(Item i:heap.items){
-                if(i.unique||i.isUpgradable()||i instanceof EquipableItem)continue;
+                if(i==ignore||i.unique||i.isUpgradable()||i instanceof EquipableItem)continue;
                 // Native heap callbacks could shatter a potion, transform
                 // a honeypot or chain into a different explosive. Do not
                 // silently remove those items or lose their provenance.
@@ -246,7 +258,15 @@ public class Bomb extends Item {
     public final boolean explodeForCoop(Hero owner,int center){
         CoopParty party=CoopParty.active();
         if(party==null||owner==null||!party.contains(owner)||!owner.isAlive()
-                ||party.incapacitated(owner)||!Actor.isCurrentActor(owner)||!coopExplosionTypeAllowed()
+                ||party.incapacitated(owner)||!Actor.isCurrentActor(owner))return false;
+        return resolveCoopBlast(party,owner,center);
+    }
+
+    /** Internal only: dispatched by the due, already verified detached fuse
+     * as well as a due active owner. The original fuse persists even when
+     * its thrower is subsequently downed or lost. */
+    private boolean resolveCoopBlast(CoopParty party,Hero owner,int center){
+        if(CoopParty.active()!=party||!party.contains(owner)||!coopExplosionTypeAllowed()
                 ||quantity()!=1||party.ownerOf(this)!=null)return false;
         Level l=Dungeon.level;
         for(Heap heap:l.heaps.valueList())if(heap.items.contains(this))return false;
@@ -273,6 +293,134 @@ public class Bomb extends Item {
         for(int k:PathFinder.NEIGHBOURS9)l.destroyRegionDeco(center+k);
         party.refreshVision();
         return true;
+    }
+
+    /** Private inventory offer for LIGHT & THROW. No enhanced bomb/armed
+     * stack, unidentified subclass, raid item or borrowed handle is admitted. */
+    public final boolean coopThrowAllowed(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&owner.isAlive()&&!party.incapacitated(owner)
+                &&getClass()==Bomb.class&&coopExplosionTypeAllowed()&&quantity()>0
+                &&whaleOwner()==0&&!isExtractionRaidLoot()&&!Challenges.isItemBlocked(this)
+                &&!owner.belongings.lostInventory()&&owner.belongings.backpack.contains(this)
+                &&party.ownerOf(this)==owner&&Dungeon.branch==0&&!WarCommander.protects(owner);
+    }
+
+    public final boolean coopCanThrow(Hero owner,int cell){
+        if(!coopThrowAllowed(owner))return false;
+        Level l=Dungeon.level;
+        if(!l.insideMap(cell)||owner.fieldOfView==null||!owner.fieldOfView[cell]
+                ||l.pit[cell]||l.solid[cell]||!l.passable[cell]||l.map[cell]==Terrain.WELL
+                ||l.getTransition(cell)!=null||l.plants.get(cell)!=null||l.traps.get(cell)!=null
+                ||(cell!=owner.pos&&throwPos(owner,cell)!=cell))return false;
+        Heap heap=l.heaps.get(cell);
+        // No redirected drop into a locked chest, hidden container or sale.
+        return (heap==null||heap.type==Heap.Type.HEAP)&&coopBlastAllowed(cell);
+    }
+
+    public final boolean throwForCoop(Hero owner,int cell){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopCanThrow(owner,cell))return false;
+        CoopParty party=CoopParty.active();
+        Hero previous=curUser;Item previousItem=curItem;
+        try{
+            curUser=owner;curItem=this;
+            Char victim=Actor.findChar(cell);
+            owner.beginRangedAction();
+            float delay=castDelay(owner,cell);
+            Ballistica shot=new Ballistica(owner.pos,cell,Ballistica.WONT_STOP);
+            int dist=Math.min(256,shot.path.indexOf(cell));int[] edges=new int[Math.max(0,dist)*2];
+            for(int i=0;i<dist;i++){edges[2*i]=shot.path.get(i);edges[2*i+1]=shot.path.get(i+1);}
+            Item detached=detach(owner.belongings.backpack);
+            if(detached==null||detached.getClass()!=Bomb.class||detached.quantity()!=1)
+                throw new IllegalStateException("Verified bomb could not detach");
+            Bomb physical=(Bomb)detached;curItem=physical;
+            if(victim==null)owner.spend(delay);
+            physical.fuse=new CoopFuse(owner.id()).ignite(physical);
+            Actor.addDelayed(physical.fuse,2f);
+            // Native Item landing (including the scoped owner's FEINT)
+            // without the solo Bomb.lightingFuse global or sprite selector.
+            physical.onThrow(physical,cell);
+            Heap landing=Dungeon.level.heaps.get(cell);
+            if(landing==null||!landing.items.contains(physical))throw new IllegalStateException("Physical lit bomb did not land");
+            if(victim!=null){
+                if(victim.isAlive()&&!WarCommander.protects(victim)&&Actor.isHostile(owner,victim)
+                        &&owner.hasTalent(Talent.IMPROVISED_PROJECTILES)&&owner.buff(Talent.ImprovisedProjectileCooldown.class)==null){
+                    Buff.affect(victim,Blindness.class,1f+owner.pointsInTalent(Talent.IMPROVISED_PROJECTILES));
+                    Buff.affect(owner,Talent.ImprovisedProjectileCooldown.class,20f);
+                }
+                if(owner.buff(Talent.LethalMomentumTracker.class)!=null){
+                    owner.buff(Talent.LethalMomentumTracker.class).detach();delay=0;
+                }
+                owner.spend(delay);
+            }
+            party.recordWandTrace(owner,edges,0xFFE0A05A,new int[0]);owner.next();
+            return true;
+        }finally{curUser=previous;curItem=previousItem;}
+    }
+
+    /** Only an actual registered, exact normal ground fuse may be defused
+     * through the normal pickup interaction. It is not portable/market stock. */
+    public final boolean coopLitPickupAllowed(){
+        return getClass()==Bomb.class&&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()
+                &&!Challenges.isItemBlocked(this)&&fuse instanceof CoopFuse&&Actor.findById(fuse.id())==fuse;
+    }
+
+    private static Heap coopHeap(Fuse fuse,Level level){
+        if(level==null||fuse==null||fuse.bomb==null||fuse.bomb.fuse!=fuse)return null;
+        for(Heap heap:level.heaps.valueList())if(heap.type==Heap.Type.HEAP&&heap.items.contains(fuse.bomb))return heap;
+        return null;
+    }
+
+    /** Stop missing heap actors before any checkpoint/next floor can retain
+     * an orphan timer (e.g. an unrelated native heap destruction). */
+    public static void reconcileCoopFuses(Level level){
+        for(Actor a:Actor.all())if(a instanceof CoopFuse&&!Actor.isCurrentActor(a)){
+            CoopFuse fuse=(CoopFuse)a;
+            if(coopHeap(fuse,level)==null)fuse.cancel();
+        }
+    }
+
+    public static boolean hasCoopFuse(Level level){
+        for(Actor a:Actor.all())if(a instanceof CoopFuse&&coopHeap((CoopFuse)a,level)!=null)return true;
+        return false;
+    }
+
+    /** The normal fuse appears as the same visible bomb-area warning used by
+     * native bomb hazards. Neither identity nor fogged cells are published. */
+    public static int[] coopWarningCells(Level level){
+        java.util.BitSet warning=new java.util.BitSet(level.length());
+        for(Actor a:Actor.all())if(a instanceof CoopFuse){
+            Heap heap=coopHeap((CoopFuse)a,level);
+            if(heap==null)continue;
+            boolean[] explodable=BArray.not(level.solid,null);
+            BArray.or(level.flamable,explodable,explodable);
+            PathFinder.buildDistanceMap(heap.pos,explodable,1);
+            for(int c=0;c<level.length();c++)if(level.insideMap(c)&&PathFinder.distance[c]!=Integer.MAX_VALUE)warning.set(c);
+        }
+        return warning.stream().toArray();
+    }
+
+    /** A live fuse disallows shared transitions, so only the active floor
+     * can legitimately contain one. Reject corrupted retained floor data. */
+    public static void validateCoopRetainedFloor(Level level){
+        for(Heap heap:level.heaps.valueList())for(Item item:heap.items)
+            if(item instanceof Bomb&&((Bomb)item).fuse!=null)
+                throw new IllegalStateException("A cooperative retained floor cannot have an active bomb fuse");
+    }
+
+    /** Decode the heap without registering its fuse until both heroes and
+     * the other actors have their original IDs at local time zero. */
+    public static void registerCoopRestoredFuses(Level level,Hero first,Hero second){
+        for(Heap heap:level.heaps.valueList())for(Item item:heap.items)if(item instanceof Bomb&&((Bomb)item).fuse!=null){
+            Bomb physical=(Bomb)item;
+            if(physical.getClass()!=Bomb.class||physical.quantity()!=1||heap.type!=Heap.Type.HEAP
+                    ||!(physical.fuse instanceof CoopFuse))throw new IllegalStateException("Invalid native cooperative fuse item");
+            CoopFuse fuse=(CoopFuse)physical.fuse;
+            if(fuse.bomb!=physical||fuse.ownerId!=first.id()&&fuse.ownerId!=second.id()
+                    ||Actor.findById(fuse.id())!=null||!Float.isFinite(fuse.cooldown())||fuse.cooldown()<0)
+                throw new IllegalStateException("Invalid native cooperative fuse actor");
+            Actor.add(fuse);
+        }
     }
 
 	public void explode(int cell){
@@ -425,8 +573,10 @@ public class Bomb extends Item {
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
-		if (bundle.contains( FUSE ))
-			Actor.add( fuse = ((Fuse)bundle.get(FUSE)).ignite(this) );
+		if (bundle.contains( FUSE )){
+            fuse=((Fuse)bundle.get(FUSE)).ignite(this);
+            if(!(fuse instanceof CoopFuse))Actor.add(fuse);
+        }
 	}
 
 	//used to track the death from friendly magic badge, if an explosion was conjured by magic
@@ -487,6 +637,39 @@ public class Bomb extends Item {
 		}
 	}
 
+
+    /** Same native 2-turn Fuse priority, exact ground-unit identity and
+     * explicit persisted owner; never runs the global Dungeon.hero blast. */
+    public static final class CoopFuse extends Fuse{
+        private int ownerId;
+        public CoopFuse(){}
+        private CoopFuse(int ownerId){this.ownerId=ownerId;}
+        public int ownerId(){return ownerId;}
+        private void cancel(){
+            if(bomb!=null&&bomb.fuse==this)bomb.fuse=null;
+            snuff();
+        }
+        @Override protected boolean act(){
+            CoopParty party=CoopParty.active();
+            Heap heap=coopHeap(this,Dungeon.level);
+            Actor actor=Actor.findById(ownerId);
+            // Terrain/heaps may have changed during the two actual turns.
+            // Unsafe late chain or lost source: extinguish, preserve the
+            // physical normal bomb if it is still an actual ground item.
+            if(party==null||!(actor instanceof Hero)||!party.contains((Hero)actor)||heap==null
+                    ||bomb.getClass()!=Bomb.class||bomb.quantity()!=1
+                    ||auditedBlastCells(heap.pos,bomb)==null){cancel();return true;}
+            if(!Actor.isCurrentActor(this))throw new IllegalStateException("Out-of-turn cooperative fuse");
+            int center=heap.pos;
+            bomb.fuse=null;heap.remove(bomb);
+            Catalog.countUse(bomb.getClass());
+            if(!bomb.resolveCoopBlast(party,(Hero)actor,center))throw new IllegalStateException("Verified bomb blast could not resolve");
+            snuff();return true;
+        }
+        @Override public boolean freeze(){cancel();return true;}
+        @Override public void storeInBundle(Bundle b){super.storeInBundle(b);b.put("coop_owner",ownerId);}
+        @Override public void restoreFromBundle(Bundle b){super.restoreFromBundle(b);ownerId=b.getInt("coop_owner");}
+    }
 
 	public static class DoubleBomb extends Bomb{
 

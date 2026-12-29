@@ -94,14 +94,13 @@ public class RuneMark extends Buff {
         for(RuneMark mark:target.buffs(RuneMark.class))if(mark.ownerId==owner.id())return mark;
         return null;
     }
-    /** Rune effects for the complete currently audited normal rune selection pool.
-     * The unreviewed random Unstable, forced-movement Elastic and Vorpal variants
-     * are not allowed to acquire an unsafe cooperative mark. */
+    /** Reviewed native rune effects, including the complete random Unstable table. */
     private static boolean coopRune(Weapon.Enchantment e){
         return e instanceof Blazing||e instanceof Chilling||e instanceof Kinetic||e instanceof Venomous
                 ||e instanceof Blocking||e instanceof Blooming||e instanceof Eldritch||e instanceof Lucky
                 ||e instanceof Projecting||e instanceof CorrosionEnchanted||e instanceof Grim||e instanceof Vampiric
-                ||e instanceof Crystal||e instanceof Sweeping;
+                ||e instanceof Crystal||e instanceof Sweeping||e instanceof Vorpal
+                ||e instanceof Shocking||e instanceof Elastic||e instanceof Corrupting||e instanceof Unstable;
     }
     private boolean validCoopMark(){
         if(ownerId<=0||enchantments.isEmpty()||times<1||times>2)return false;
@@ -260,10 +259,10 @@ public class RuneMark extends Buff {
         for (int i : affectedCells){
             Char ch = Actor.findChar(i);
             if(enchantments.containsKey(Shocking.class) && ch !=null && affected(ch,owner,coop) ){
-                GameScene.add( Blob.seed( i, 3, Electricity.class ) );
+                GameScene.add(coop?Electricity.seedFromCast(i,3,owner):Blob.seed(i,3,Electricity.class));
             }
             if(unable==0){
-                GameScene.add( Blob.seed( i, 3, Electricity.class ) );
+                GameScene.add(coop?Electricity.seedFromCast(i,3,owner):Blob.seed(i,3,Electricity.class));
             }
         }
         int sheild=0;
@@ -310,7 +309,8 @@ public class RuneMark extends Buff {
             }
             if(vorpal && enemyAffected(ch,owner,coop)
                     && !ch.isImmune(Bleeding.class)){
-                Buff.affect(ch, Bleeding.class).set(4f + 2f * num, Vorpal.class);
+                if(coop)Buff.affect(ch,Bleeding.class).setFromCast(4f+2f*num,Vorpal.class,owner);
+                else Buff.affect(ch, Bleeding.class).set(4f + 2f * num, Vorpal.class);
             }
             if(enchantments.containsKey(Corrupting.class) && affected(ch,owner,coop) && num>Random.Int(20)){
                 Buff.affect(ch, Doom.class);
@@ -319,7 +319,7 @@ public class RuneMark extends Buff {
                 Buff.affect(ch, Doom.class);
             }
 
-            if(enchantments.containsKey(Elastic.class) && affected(ch,owner,coop)){
+            if(enchantments.containsKey(Elastic.class) && affected(ch,owner,coop)&&(!coop||ch.pos!=cell)){
                 int dis =2;
                 if(ch.properties().contains(Char.Property.BOSS)){
                     dis = 1;
@@ -328,14 +328,10 @@ public class RuneMark extends Buff {
                 //trim it to just be the part that goes past them
                 trajectory = new Ballistica(trajectory.collisionPos, trajectory.path.get(trajectory.path.size()-1), Ballistica.PROJECTILE);
                 //knock them back along that ballistica
-                WandOfBlastWave.throwChar(ch,
-                        trajectory,
-                        dis,
-                        false,
-                        true,
-                        this);
+                if(coop)WandOfBlastWave.throwCharForEnchantment(owner,ch,trajectory,dis,false,this);
+                else WandOfBlastWave.throwChar(ch,trajectory,dis,false,true,this);
             }
-            if(unable==7 && affected(ch,owner,coop) ){
+            if(unable==7 && affected(ch,owner,coop)&&(!coop||ch.pos!=cell)){
                 int dis =2;
                 if(ch.properties().contains(Char.Property.BOSS)){
                     dis = 1;
@@ -344,12 +340,8 @@ public class RuneMark extends Buff {
                 //trim it to just be the part that goes past them
                 trajectory = new Ballistica(trajectory.collisionPos, trajectory.path.get(trajectory.path.size()-1), Ballistica.PROJECTILE);
                 //knock them back along that ballistica
-                WandOfBlastWave.throwChar(ch,
-                        trajectory,
-                        dis,
-                        false,
-                        true,
-                        this);
+                if(coop)WandOfBlastWave.throwCharForEnchantment(owner,ch,trajectory,dis,false,this);
+                else WandOfBlastWave.throwChar(ch,trajectory,dis,false,true,this);
             }
             if(enchantments.containsKey(Lucky.class) && affected(ch,owner,coop) && num>Random.Int(10)){
                 Buff.affect(ch, Lucky.LuckProc.class).ringLevel = num;

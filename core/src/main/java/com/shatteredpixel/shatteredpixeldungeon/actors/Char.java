@@ -1979,7 +1979,7 @@ public abstract class Char extends Actor {
 		dmg = Math.max(0, modifyFinalDamage(dmg, src, damageTags));
 		shielded = absorbed;
 		if (dmg >= HP && buff(Corrupting.CorruptingTracker.class) != null
-				&& buff(Corrupting.CorruptingTracker.class).resolveLethalHit()) {
+				&& buff(Corrupting.CorruptingTracker.class).resolveLethalHit(src)) {
 			dmg = 0;
 		}
 		int hpBeforeDamage = Math.max(0, HP);

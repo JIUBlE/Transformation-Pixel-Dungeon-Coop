@@ -334,6 +334,10 @@ public class Heap implements Bundlable {
 					((Honeypot.ShatteredPot) item).destroyPot(pos);
 
 				} else if (item instanceof Bomb) {
+                    // Cooperative blasts with audited geometry preflight
+                    // their heaps. Other native area callbacks may not
+                    // chain through bombs or lose the independent fuse owner.
+                    if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null)continue;
 					items.remove( item );
 					((Bomb) item).explode(pos);
 					if (((Bomb) item).explodesDestructively()) {

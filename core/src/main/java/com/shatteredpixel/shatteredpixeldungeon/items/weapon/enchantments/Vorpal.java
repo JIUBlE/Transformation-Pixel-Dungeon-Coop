@@ -92,7 +92,11 @@ public class Vorpal extends Weapon.Enchantment {
             bleeding = new Bleeding();
         }
         bleeding.announced = false;
-        bleeding.set(tracker.powerMulti * (2f + damage / 2f), Vorpal.class);
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        Char owner=party==null?null:party.contains(tracker.target)?tracker.target:
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.summonOwner(tracker.target);
+        if(party!=null)bleeding.setFromCast(tracker.powerMulti*(2f+damage/2f),Vorpal.class,owner);
+        else bleeding.set(tracker.powerMulti * (2f + damage / 2f), Vorpal.class);
         if (bleeding.target == null) {
             bleeding.attachTo(defender);
         }

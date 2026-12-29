@@ -130,7 +130,7 @@ public class StoneOfEnchantment extends InventoryStone {
     private static final Class<?>[] COOP_ENCHANTS={
         Blazing.class,Chilling.class,Kinetic.class,Venomous.class,
         Blocking.class,Blooming.class,Eldritch.class,Lucky.class,Projecting.class,CorrosionEnchanted.class,
-        Grim.class,Vampiric.class,Crystal.class,Sweeping.class,
+        Grim.class,Vampiric.class,Crystal.class,Sweeping.class,Vorpal.class,Elastic.class,Shocking.class,Corrupting.class,Unstable.class,
         com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Heavy.class,
         com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Polarized.class,
         com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Friendly.class,

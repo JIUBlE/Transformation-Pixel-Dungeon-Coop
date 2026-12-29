@@ -6,8 +6,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.T
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.KingBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.EnhancedRings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Degrade;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
@@ -2101,6 +2100,466 @@ public final class CoopEquipmentSmoke {
         }
     }
 
+
+    /** A fixed seed selects each ORIGINAL native random branch; no filtered
+     * replacement effect pool, fake victim buffs, or replayed RNG result. */
+    public static final class UnstableSmoke {
+        private static long seed(int count,int branch,boolean rare){
+            for(long n=1;n<10000;n++){
+                long seed=n*1234567L;
+                com.watabou.utils.Random.pushGenerator(seed);
+                try{
+                    if(com.watabou.utils.Random.Int(count)==branch&&(!rare||com.watabou.utils.Random.Int(20)==0))return seed;
+                }finally{com.watabou.utils.Random.popGenerator();}
+            }
+            throw new AssertionError("native random branch seed "+branch);
+        }
+        private static int grass(CoopGeneratedRun r){
+            int n=0;
+            for(int cell:r.floor.map)
+                if(cell==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.HIGH_GRASS||
+                        cell==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.FURROWED_GRASS)n++;
+            return n;
+        }
+        private static void assertOwned(Char mob,Hero h,Class<? extends Buff> type){
+            Buff buff=mob.buff(type);
+            check(buff instanceof Char.DeathAttribution&&((Char.DeathAttribution)buff).responsibleChar(mob)==h,
+                    "actual native owned "+type.getSimpleName()+" effect");
+        }
+        private static void ordinary(CoopGeneratedRun r,int seat,Char mob,Char edge,int branch){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            Weapon weapon=(Weapon)h.belongings.weapon;
+            Unstable unstable=(Unstable)weapon.enchantment;
+            int hp=peer.HP,enemyHP=mob.HP,edgeHP=edge.HP,pos=mob.pos,oldGrass=grass(r);
+            int selfHP=h.HP=h.HT/2;
+            if(branch==2){
+                // Native Blooming needs a genuinely plantable cell.
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(mob.pos,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY);
+            }
+            if(branch==14){
+                // Sleeping enemy witnesses still have an actual native FOV.
+                edge.fieldOfView=new boolean[r.floor.length()];
+                r.floor.updateFieldOfView(edge,edge.fieldOfView);
+                check(edge.fieldOfView[mob.pos]||edge.fieldOfView[h.pos],"native enemy witness sees attack");
+            }
+            if(branch==5)mob.HP=1;
+            if(branch==4)Buff.affect(h,Kinetic.ConservedDamage.class).setBonus(7);
+            long own=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            com.watabou.utils.Random.pushGenerator(seed(16,branch,false));
+            int result;
+            Weapon.Enchantment.forceProc(unstable);
+            try{result=unstable.proc(weapon,h,mob,20);}
+            finally {
+                Weapon.Enchantment.clearForcedProc(unstable);
+                com.watabou.utils.Random.popGenerator();
+            }
+            switch(branch){
+                case 0:assertOwned(mob,h,Burning.class);break;
+                case 1:check(h.buff(Blocking.BlockBuff.class)!=null&&h.shielding()>0,"native random Blocking owner barrier");break;
+                case 2:check(grass(r)>oldGrass,"native random Blooming plants actual terrain");break;
+                case 3:check(mob.buff(Chill.class)!=null,"native random Chilling");break;
+                case 4:check(result==27&&h.buff(Kinetic.KineticTracker.class)!=null&&h.buff(Kinetic.ConservedDamage.class)==null,
+                        "native random Kinetic spends conserved damage exactly once");break;
+                case 5:
+                    check(mob.buff(Corrupting.CorruptingTracker.class)!=null,"native random Corrupting tracker");
+                    mob.damage(result,h,DamageTag.PHYSICAL,DamageTag.MELEE);
+                    check(Corruption.ownerFor(mob)==h&&CoopParty.summonOwner(mob)==h,"native random lethal conversion owner");
+                    break;
+                case 6:check(mob.pos!=pos,"native random Elastic actual displacement");break;
+                case 7:check(h.buff(Grim.GrimTracker.class)!=null,"native random Grim attacker tracker");break;
+                case 8:check(mob.buff(Lucky.LuckProc.class)!=null,"native random Lucky target tracker");break;
+                case 9:check(edge.HP<edgeHP,"native random Shocking conductive target");break;
+                case 10:check(h.HP>selfHP,"native random Vampiric heals actual attacker");break;
+                case 11:check(edge.HP<edgeHP,"native random Sweeping secondary target");break;
+                case 12:assertOwned(mob,h,Poison.class);break;
+                case 13:
+                    check(h.buff(Vorpal.VorpalTracker.class)!=null,"native random Vorpal damage tracker");
+                    mob.damage(result,h,DamageTag.PHYSICAL,DamageTag.MELEE);
+                    assertOwned(mob,h,Bleeding.class);break;
+                case 14:check(edge.buff(Terror.class)!=null&&edge.buff(Terror.class).object==h.id(),"native random Eldritch actual witness fear");break;
+                case 15:check(mob.HP<enemyHP&&weapon.enchantment==unstable&&!weapon.hasCrystalEnchantment(),"native random Crystal bonus without changing physical Unstable source");break;
+                default:throw new AssertionError("ordinary branch "+branch);
+            }
+            check(peer.HP==hp&&peer.buff(Terror.class)==null&&peer.buff(Vertigo.class)==null&&peer.buff(Burning.class)==null
+                    &&peer.buff(Poison.class)==null&&peer.buff(Blocking.BlockBuff.class)==null&&r.party.combatStats().run(1-seat).dealt==other
+                    &&r.party.combatStats().run(seat).dealt>=own,"actual random proc default protects peer and preserves owner accounting");
+        }
+        private static void rune(CoopGeneratedRun r,int seat,Char mob,Char edge,int branch){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            Weapon weapon=(Weapon)h.belongings.weapon;
+            int hp=peer.HP,edgeHP=edge.HP,pos=edge.pos;
+            int selfHP=h.HP=h.HT/2;
+            // Real native weapon mark hook. Each random branch is isolated,
+            // then true ATTACK/ZAP tested independently through the authority.
+            RuneMark.markAttack(h,mob,false,weapon.enchantment);
+            RuneMark mark=RuneMark.forHero(mob,h);
+            check(mark!=null&&mark.times==2&&mark.enchantments.containsKey(Unstable.class),"actual native Unstable mark and physical source");
+            if(branch==5)edge.HP=1;
+            int depth=com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth;
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=6;
+            com.watabou.utils.Random.pushGenerator(seed(18,branch,branch==6||branch==9||branch==11));
+            try { RuneMark.exploreForCoop(h,mob,RunemageSmoke.wand(h,0)); }
+            finally {
+                com.watabou.utils.Random.popGenerator();
+                com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=depth;
+            }
+            switch(branch){
+                case 0:
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity field=
+                            (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity.class);
+                    check(field!=null&&field.provenOwnerAt(mob.pos)==h&&field.provenOwnerAt(edge.pos)==h&&field.provenOwnerAt(peer.pos)==h,
+                            "native random electrical field on ALL original cells with caster provenance, even where ally is safe");break;
+                case 1:assertOwned(mob,h,Burning.class);assertOwned(edge,h,Burning.class);break;
+                case 2:check(h.buff(Barrier.class)!=null&&h.shielding()==12,"native random shield six per affected enemy");break;
+                case 3:check(mob.buff(Roots.class)!=null&&edge.buff(Roots.class)!=null,"native random roots radius2");break;
+                case 4:check(mob.buff(Chill.class)!=null&&edge.buff(Chill.class)!=null,"native random chill radius2");break;
+                case 5:check(!edge.isAlive()&&h.buff(Kinetic.ConservedDamage.class)!=null&&h.buff(Kinetic.ConservedDamage.class).damageBonus()==6,"native random kill stores six damage only for owner");break;
+                case 6:check(mob.buff(Doom.class)!=null||edge.buff(Doom.class)!=null,"native random 1/20 Doom");break;
+                case 7:check(edge.pos!=pos,"native random rune displacement");break;
+                case 8:check(mob.buff(Grim.GrimTracker.class)!=null&&edge.buff(Grim.GrimTracker.class)!=null,"native random Grim application");break;
+                case 9:check(mob.buff(Lucky.LuckProc.class)!=null||edge.buff(Lucky.LuckProc.class)!=null,"native random 1/10 Luck");break;
+                case 10:
+                    check(h.buffs(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight.CharAwareness.class).size()==2,
+                            "native random owner awareness per enemy");break;
+                case 11:check(h.HP>=selfHP+6,"native random 1/10 owner healing");break;
+                case 12:check(edge.HP==edgeHP-9,"native random six physical plus three magical damage");break;
+                case 13:assertOwned(mob,h,Corrosion.class);assertOwned(edge,h,Corrosion.class);break;
+                case 14:assertOwned(mob,h,Poison.class);assertOwned(edge,h,Poison.class);break;
+                case 15:assertOwned(mob,h,Bleeding.class);assertOwned(edge,h,Bleeding.class);break;
+                case 16:check(mob.buff(Vertigo.class)!=null&&edge.buff(Vertigo.class)!=null,"native random Eldritch direct fear");break;
+                case 17:check(((RunemageSmoke.RuneAuditGnoll)edge).lastRune==4&&edge.HP==edgeHP-4,"native random Crystal rounds original 33% bonus");break;
+                default:throw new AssertionError("rune branch "+branch);
+            }
+            check(mark.times==1&&peer.HP==hp&&peer.buff(Roots.class)==null&&peer.buff(Chill.class)==null
+                    &&peer.buff(Bleeding.class)==null&&peer.buff(Burning.class)==null&&peer.buff(Poison.class)==null&&peer.buff(Vertigo.class)==null
+                    &&peer.buff(Doom.class)==null&&peer.buff(Barrier.class)==null&&peer.buff(Kinetic.ConservedDamage.class)==null
+                    &&h.buff(RuneMark.RuneSurge.class)!=null&&peer.buff(RuneMark.RuneSurge.class)==null,
+                    "actual full random rune default protection and personal activation");
+        }
+        private static void pvp(CoopGeneratedRun r,int seat,Char mob,int branch){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            int peerHP=peer.HP;
+            CoopDM300Smoke.event(r,()->{
+                RuneMark.markAttack(h,mob,false,((Weapon)h.belongings.weapon).enchantment);
+                com.watabou.utils.Random.pushGenerator(seed(18,branch,false));
+                try{RuneMark.exploreForCoop(h,mob,RunemageSmoke.wand(h,0));}
+                finally{com.watabou.utils.Random.popGenerator();}
+            });
+            Class<? extends Buff> type=branch==1?Burning.class:branch==13?Corrosion.class:branch==14?Poison.class:Bleeding.class;
+            if(branch==0){
+                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity field=
+                        (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity)r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity.class);
+                check(field!=null&&field.provenOwnerAt(peer.pos)==h,"native consented Unstable electricity source");
+                // At least one actual native field tick must apply paralysis or
+                // damage before consent is withdrawn.
+                for(int n=0;n<100&&peer.buff(Paralysis.class)==null&&peer.HP==peerHP;n++)CoopWandAreaSmoke.next(r);
+                check(peer.HP<peerHP||peer.buff(Paralysis.class)!=null,"actual consented random field contacts partner");
+            }else assertOwned(peer,h,type);
+            CoopWandAreaSmoke.disableFriendlyFire(r,peer);
+            peerHP=peer.HP;
+            for(int n=0;n<100&&(branch==0||peer.buff(type)!=null);n++)CoopWandAreaSmoke.next(r);
+            check(peer.HP==peerHP&&(branch==0||peer.buff(type)==null),"revoked permission blocks continuing owned random rune hazard");
+            StoneChoiceSmoke.frames(r);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            boolean rune=args[1].equals("rune");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-unstable-"),"0.3.2fix1",1006);
+            if(args[1].equals("pvp")){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    int branch=Integer.parseInt(args[2]),cell=RunemageAdvancedSmoke.fixture(r,seat,"unstable",false);
+                    pvp(r,seat,Actor.findChar(cell),branch);
+                    System.out.println("PASS native Unstable consent/revocation seat="+seat+" branch="+branch);
+                }
+            }else if(args[2].equals("all"))for(int branch=0;branch<(rune?18:16);branch++)run(seat,rune,branch);
+            else run(seat,rune,Integer.parseInt(args[2]));
+        }
+        private static void run(int seat,boolean rune,int branch)throws Exception{
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                int cell=RunemageAdvancedSmoke.fixture(r,seat,"unstable",false);
+                Hero h=r.party.heroes()[seat];
+                Char mob=Actor.findChar(cell),edge=RunemageSmoke.edge(r,cell);
+                if(rune&&branch==7)RunemageAdvancedSmoke.prepareElasticRune(r,seat,mob,edge);
+                else if(!rune&&branch==6){
+                    int[] line=CoopWandAreaSmoke.line(r);
+                    CoopFirstShopSmoke.moveFixture(r,h,line[0]);mob.pos=line[1];r.party.refreshVision();
+                }else if(!rune&&branch==11){
+                    edge.pos=CoopTransitionSmoke.adjacent(r.floor,h.pos);r.party.refreshVision();
+                }
+                else if(!rune&&(branch==9||branch==14)){
+                    int near=mob.pos+1;
+                    check(r.floor.passable[near]&&Actor.findChar(near)==null,"adjacent conductive or sweeping target");
+                    edge.pos=near;r.party.refreshVision();
+                }
+                CoopDM300Smoke.event(r,()->{
+                    if(rune)rune(r,seat,mob,edge,branch);else ordinary(r,seat,mob,edge,branch);
+                });
+                StoneChoiceSmoke.frames(r);
+            }
+            System.out.println("PASS native full Unstable "+(rune?"rune":"ordinary")+" branch="+branch+" seat="+seat);
+        }
+    }
+
+    public static final class RunemageAdvancedSmoke {
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity> ELECTRIC=
+                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity.class;
+        private static final Class<Bleeding> BLEED=Bleeding.class;
+        private static final Class<Corruption> CONVERT=Corruption.class;
+        private static Weapon.Enchantment enchant(String e){
+            switch(e){
+                case "vorpal":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vorpal();
+                case "elastic":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Elastic();
+                case "shocking":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking();
+                case "corrupting":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Corrupting();
+                case "unstable":return new Unstable();
+                default:throw new AssertionError("test effect "+e);
+            }
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,String type,boolean kill){
+            int cell=RunemageSmoke.fixture(r,seat);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            RunemageSmoke.prepare(r,h);
+            h.belongings.weapon.level(5);
+            ((Weapon)h.belongings.weapon).enchant(enchant(type));
+            h.belongings.getItem(RingOfKing.class).applyEnchantment(null);
+            RingOfArcana arcana=(RingOfArcana)new RingOfArcana().identify(false);
+            arcana.level(type.equals("elastic")||type.equals("unstable")?3:10);
+            check(arcana.collect(h.belongings.backpack),"physical native Arcana");
+            equip(r,h,arcana,CoopEquipment.MISC);
+            h.HP=h.HT=1000;peer.HP=peer.HT=1000;
+            RunemageSmoke.RuneAuditGnoll mob=(RunemageSmoke.RuneAuditGnoll)Actor.findChar(cell);
+            RunemageSmoke.RuneAuditGnoll edge=RunemageSmoke.edge(r,cell);
+            if(type.equals("elastic")){
+                int[] line=CoopWandAreaSmoke.line(r);
+                CoopFirstShopSmoke.moveFixture(r,h,line[0]);
+                mob.pos=line[1];cell=line[1];
+            }
+            if(type.equals("shocking")){
+                // Genuine visible adjoining secondary target, in the native arc
+                // range even before its rank-three Rune Blast.
+                int width=r.floor.width(),near=cell+1;
+                check(r.floor.passable[near]&&Actor.findChar(near)==null,"adjoining native target cell");
+                edge.pos=near;
+            }
+            if(kill)mob.HP=1;
+            else if(type.equals("corrupting")||type.equals("unstable"))mob.HP=mob.HT=1500;
+            r.party.refreshVision();
+            check(com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.coopEffect(true,enchant(type).getClass().getSimpleName())==enchant(type).getClass(),
+                    "reviewed original rune available in actual pool");
+            Buff.prolong(h,com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin.LuckyStrikeTracker.class,100f);
+            return cell;
+        }
+        private static void mark(CoopGeneratedRun r,int seat,Char mob,String type){
+            Hero h=r.party.heroes()[seat];
+            int before=mob.HP,oldPos=mob.pos;long dealt=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            Char edge=RunemageSmoke.edge(r,mob.pos);int edgeHP=edge.HP;
+            act(r,h,Kind.ATTACK,mob.id(),0,true);
+            RuneMark mark=RuneMark.forHero(mob,h);
+            check(mark!=null&&mark.times==2&&mark.enchantments.size()==1&&mark.enchantments.containsKey(enchant(type).getClass()),
+                    "actual native weapon attack, original owner-specific rune");
+            if(type.equals("vorpal")){
+                check(mob.HP==before&&mob.buff(BLEED)!=null&&mob.buff(BLEED).level()>0&&mob.buff(BLEED).responsibleChar(mob)==h,
+                        "native Vorpal replaces immediate hit with delayed owner bleed");
+            }else if(type.equals("elastic"))check(mob.pos!=oldPos,"normal native enchantment physically pushes");
+            else if(type.equals("shocking"))check(edge.HP<edgeHP&&r.party.combatStats().run(seat).dealt-dealt==before-mob.HP+edgeHP-edge.HP
+                    &&r.party.combatStats().run(1-seat).dealt==other,"original secondary lightning from real attack and owner accounting");
+            else if(type.equals("unstable"))check(mob.isAlive()&&mob.alignment==Char.Alignment.ENEMY,"native random ordinary hit remains live for follow-up");
+            else check(mob.HP<before&&mob.alignment==Char.Alignment.ENEMY,"nonlethal Corrupting hit remains native enemy");
+        }
+        public static int prepareElasticRune(CoopGeneratedRun r,int seat,Char mob,Char edge){
+            Hero h=r.party.heroes()[seat];
+            int[] line=CoopWandAreaSmoke.line(r);
+            CoopFirstShopSmoke.moveFixture(r,h,line[0]);
+            mob.pos=line[2];edge.pos=line[3];r.party.refreshVision();
+            return edge.pos;
+        }
+        private static void blast(CoopGeneratedRun r,int seat,Char mob,Char edge,String type){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int hp=peer.HP,oldPos=edge.pos;
+            if(type.equals("elastic"))oldPos=prepareElasticRune(r,seat,mob,edge);
+            int charge=RunemageSmoke.wand(h,0).curCharges;
+            RunemageSmoke.zap(r,h,0,mob.pos);
+            check(RuneMark.forHero(mob,h)!=null&&RuneMark.forHero(mob,h).times==1
+                    &&RunemageSmoke.wand(h,0).curCharges+RunemageSmoke.wand(h,0).partialCharge<=charge-.5f,
+                    "real native zap consumes one mark activation and charges minus actual refund");
+            if(type.equals("vorpal")){
+                check(edge.buff(BLEED)!=null&&edge.buff(BLEED).level()==6f&&edge.buff(BLEED).responsibleChar(edge)==h
+                        &&peer.buff(BLEED)==null&&peer.HP==hp,
+                        "native rune bleeding exact 4+2n and owner, no peer effect");
+            }else if(type.equals("shocking")){
+                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity electricity=
+                        (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity)r.floor.blobs.get(ELECTRIC);
+                check(electricity!=null&&electricity.provenOwnerAt(edge.pos)==h&&electricity.provenOwnerAt(mob.pos)==h&&peer.HP==hp,
+                        "original native electrical field on enemies, caster provenance and no friendly damage");
+            }else if(type.equals("unstable")){
+                check(h.buff(RuneMark.RuneSurge.class)!=null&&peer.buff(RuneMark.RuneSurge.class)==null&&peer.HP==hp,
+                        "native random rune activates personal surge and protects peer");
+            }else if(type.equals("elastic")){
+                check(edge.pos!=oldPos&&peer.HP==hp&&mob instanceof RunemageSmoke.RuneAuditGnoll
+                        &&((RunemageSmoke.RuneAuditGnoll)mob).ownerId==h.id(),
+                        "real RuneMark pushes secondary enemy, center native wand packet and peer protected");
+            }
+        }
+        private static void doom(CoopGeneratedRun r,int seat,Char mob,Char edge){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int hp=peer.HP;
+            // Probe actual native mark explosions with isolated random scopes,
+            // preserving the 1/20 Doom roll rather than forcing the buff.
+            // Attacks create each mark through the original weapon.
+            for(int seed=0;seed<100&&edge.buff(Doom.class)==null;seed++){
+                if(RuneMark.forHero(mob,h)==null){
+                    Buff.prolong(h,com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin.LuckyStrikeTracker.class,100f);
+                    act(r,h,Kind.ATTACK,mob.id(),0,true);
+                }
+                CoopConsumableSmoke.waitDue(r,h);
+                Wand wand=RunemageSmoke.wand(h,0);
+                // Isolated fixture replenishes only when empty to let each
+                // deterministic probe pay the original actual wand cost.
+                if(wand.curCharges<=0){wand.curCharges=wand.maxCharges;wand.partialCharge=0;}
+                int charge=wand.curCharges;long spent=h.actionSpendCount();
+                com.watabou.utils.Random.pushGenerator(seed);
+                try{RunemageSmoke.zap(r,h,0,mob.pos);}
+                finally{com.watabou.utils.Random.popGenerator();}
+                check(h.actionSpendCount()>spent&&wand.curCharges+wand.partialCharge<=charge-.5f,
+                        "native scheduled wand action and original net charge on Doom probe");
+                check(mob.isAlive()&&edge.isAlive(),"native low-level fixture survives repeated mark explosions");
+            }
+            check(edge.buff(Doom.class)!=null&&peer.buff(Doom.class)==null&&peer.HP==hp,
+                    "original random Corrupting rune Doom on native area target, never an ally by default");
+        }
+        private static void convertedAttack(CoopGeneratedRun r,int seat,Char ally,Char enemy){
+            int initial=enemy.HP;
+            for(int seed=0;seed<16&&enemy.HP==initial;seed++){
+                int hp=enemy.HP;long before=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+                com.watabou.utils.Random.pushGenerator(seed);
+                try{
+                    Buff.affect(ally,com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin.LuckyStrikeTracker.class);
+                    check(ally.attack(enemy,1f,0f,1f,DamageTag.PHYSICAL,DamageTag.MELEE),"true converted mob attacks real enemy");
+                }finally{com.watabou.utils.Random.popGenerator();}
+                check(r.party.combatStats().run(seat).dealt-before==hp-enemy.HP&&r.party.combatStats().run(1-seat).dealt==other,
+                        "actual settled damage, including native armor absorption, credits owner");
+            }
+            check(enemy.HP<initial,"genuine converted attack penetrates native enemy armor");
+        }
+        private static void convert(CoopGeneratedRun r,int seat,Char mob,Char edge){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            act(r,h,Kind.ATTACK,mob.id(),0,true);
+            check(mob.alignment==Char.Alignment.ALLY&&mob.buff(CONVERT)!=null&&Corruption.ownerFor(mob)==h
+                    &&CoopParty.summonOwner(mob)==h&&mob.HP==mob.HT,"native lethal Corrupting conversion and full healing actual owner");
+            check(r.driver.journal().snapshot(seat).entity(mob.id()).summonOwnerSlot==seat,"public actual converted owner");
+            CoopDM300Smoke.event(r,()->{
+                convertedAttack(r,seat,mob,edge);
+                Buff.affect(h,com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin.LuckyStrikeTracker.class);
+                check(h.attack(edge,1f,0f,1f,DamageTag.PHYSICAL,DamageTag.MELEE),"actual nonlethal Corrupting attack");
+                check(edge.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Corrupting.CorruptingTracker.class)!=null,"native temporary lethal tracker");
+                edge.damage(100000,peer,DamageTag.PHYSICAL,DamageTag.MELEE);
+                check(!edge.isAlive()&&edge.buff(CONVERT)==null,"another seat's unrelated lethal hit cannot hijack pending Corrupting conversion");
+            });
+        }
+        private static void pvp(CoopGeneratedRun r,int seat,Char mob,Char edge,String type){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            if(type.equals("elastic")){
+                int[] line=CoopWandAreaSmoke.line(r);
+                CoopFirstShopSmoke.moveFixture(r,h,line[0]);CoopFirstShopSmoke.moveFixture(r,peer,line[1]);r.party.refreshVision();
+                int pos=peer.pos,hp=peer.HP;
+                act(r,h,Kind.ATTACK,peer.id(),0,false);
+                check(peer.pos==pos&&peer.HP==hp,"default no hostile peer displacement");
+                CoopWandAreaSmoke.allowFriendlyFire(r);
+                act(r,h,Kind.ATTACK,peer.id(),0,true);
+                check(peer.pos!=pos&&RuneMark.forHero(peer,h)!=null,"consented actual native Elastic push and own mark");
+                CoopWandAreaSmoke.disableFriendlyFire(r,peer);
+                hp=peer.HP;
+                act(r,h,Kind.ZAP_WAND,handle(r,h,RunemageSmoke.wand(h,0)),peer.pos,false);
+                check(peer.HP==hp,"revoked friendly target cannot trigger marked enemy cast");
+                return;
+            }
+            mark(r,seat,mob,type);blast(r,seat,mob,edge,type);
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            if(type.equals("shocking")){
+                int hp=peer.HP;
+                Buff.prolong(h,com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.LuckyCoin.LuckyStrikeTracker.class,100f);
+                act(r,h,Kind.ATTACK,mob.id(),0,true);
+                check(peer.HP<hp,"consented native chain connects to peer");
+            }
+            RunemageSmoke.zap(r,h,1,mob.pos);
+            if(type.equals("vorpal"))check(peer.buff(BLEED)!=null&&peer.buff(BLEED).responsibleChar(peer)==h,"consented native rune bleed owner");
+            else{
+                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity field=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity)r.floor.blobs.get(ELECTRIC);
+                check(field!=null&&field.provenOwnerAt(peer.pos)==h,"consented native electrical field at peer");
+            }
+            CoopWandAreaSmoke.disableFriendlyFire(r,peer);int hp=peer.HP;
+            for(int n=0;n<35;n++)CoopWandAreaSmoke.next(r);
+            check(peer.HP==hp&&(type.equals("shocking")||peer.buff(BLEED)==null),
+                    "revoked consent blocks ongoing native owner field or bleed");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String type=args[1],mode=args[2];boolean actual=args.length>4&&args[4].equals("actual"),convertMode=type.equals("convert");
+            String effect=convertMode?"corrupting":type;
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-advanced-runes-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                    com.watabou.utils.Bundle b=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(b)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        Hero h=r.party.heroes()[seat];Char mob=(Char)Actor.findById(b.getInt("proof_mob")),edge=(Char)Actor.findById(b.getInt("proof_edge"));
+                        check(actual&&h.heroClass==HeroClass.PRINCESS&&h.subClass==HeroSubClass.RUNEMAGE&&mob!=null,"fresh native owner class");
+                        if(convertMode){
+                            check(Corruption.ownerFor(mob)==h&&CoopParty.summonOwner(mob)==h
+                                    &&r.driver.journal().snapshot(seat).entity(mob.id()).summonOwnerSlot==seat,"restored true corrupted actor owner");
+                            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll fresh=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll();
+                            fresh.pos=CoopTransitionSmoke.adjacent(r.floor,mob.pos);fresh.HP=fresh.HT=500;fresh.defenseSkill=0;
+                            fresh.state=fresh.SLEEPING;com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(fresh,90f);
+                            CoopDM300Smoke.event(r,()->convertedAttack(r,seat,mob,fresh));
+                        }else{
+                            check(edge!=null&&edge.pos==b.getInt("proof_edge_pos"),"restored real area target or displacement");
+                            if(type.equals("vorpal"))check(edge.buff(BLEED)!=null&&edge.buff(BLEED).responsibleChar(edge)==h,"fresh native rune bleed source");
+                            if(type.equals("shocking")){
+                                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity field=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity)r.floor.blobs.get(ELECTRIC);
+                                check(field!=null&&field.provenOwnerAt(edge.pos)==h,"restored native electric field provenance");
+                            }
+                            if(type.equals("unstable")){
+                                RuneMark restored=RuneMark.forHero(mob,h);
+                                check(h.belongings.weapon instanceof Weapon&&((Weapon)h.belongings.weapon).enchantment instanceof Unstable
+                                        &&restored!=null&&restored.times==1&&restored.enchantments.containsKey(Unstable.class),
+                                        "fresh JVM exact physical random enchant and remaining owner rune");
+                                int hp=r.party.heroes()[1-seat].HP;
+                                RunemageSmoke.zap(r,h,1,mob.pos);
+                                check(RuneMark.forHero(mob,h)==null&&r.party.heroes()[1-seat].HP==hp,
+                                        "restored random mark actually detonates with owner isolation");
+                            }
+                            if(type.equals("corrupting"))check(edge.buff(Doom.class)!=null,"restored actual native rune Doom");
+                            if(type.equals("vorpal")||type.equals("shocking")){
+                                int hp=edge.HP,combined=mob.HP+edge.HP;
+                                long before=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+                                for(int n=0;n<100&&edge.HP==hp;n++)CoopWandAreaSmoke.next(r);
+                                check(edge.HP<hp&&r.party.combatStats().run(seat).dealt-before==combined-mob.HP-edge.HP
+                                        &&r.party.combatStats().run(1-seat).dealt==other,"native saved effect ticks on actual enemies credit only old owner");
+                            }
+                        }
+                        StoneChoiceSmoke.frames(r);
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual?HeroClass.PRINCESS:HeroClass.WARRIOR,actual?HeroClass.PRINCESS:HeroClass.MAGE)){
+                int cell=fixture(r,seat,effect,convertMode);
+                Char mob=Actor.findChar(cell),edge=RunemageSmoke.edge(r,cell);
+                if(convertMode)convert(r,seat,mob,edge);
+                else if(mode.equals("pvp"))pvp(r,seat,mob,edge,effect);
+                else{
+                    mark(r,seat,mob,effect);blast(r,seat,mob,edge,effect);
+                    if(effect.equals("corrupting"))doom(r,seat,mob,edge);
+                }
+                StoneChoiceSmoke.frames(r);
+                if(mode.equals("write")){
+                    com.watabou.utils.Bundle b=r.checkpoint();b.put("proof_mob",mob.id());b.put("proof_edge",edge.id());b.put("proof_edge_pos",edge.pos);
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(b);}
+                }
+            }
+            System.out.println("PASS native advanced rune "+type+" "+mode+" seat="+seat+" actual="+actual);
+        }
+    }
+
     public static final class RunemageSmoke {
         public static final class RuneAuditGnoll extends com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll {
             public int packets,lastRune,ownerId;
@@ -2297,6 +2756,10 @@ public final class CoopEquipmentSmoke {
         public static int fixture(CoopGeneratedRun r,int seat,boolean taboo,boolean killOnly){
             int cell=PrincessStarterSmoke.fixture(r,seat,true,false,false);
             Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            // Controlled native damage fixture: infinite accuracy is not armor bypass.
+            // A real upgraded bracer prevents low random damage minus Gnoll DR from
+            // falsely failing the guaranteed-kill/refund test (including TCP).
+            if(!taboo) owner.belongings.weapon().level(10);
             CoopTransitionSmoke.clearThreats(r);
             int depth=com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth;
             com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=10;

@@ -521,6 +521,7 @@ public final class CoopNativeScene extends PixelScene {
         else if(row.getBoolean("bowAllowed"))beginBow(id);
         else if(row.getBoolean("zapAllowed"))beginZap(id,row.getString("zapAim","ENEMY"));
         else if(row.getBoolean("missileAllowed"))beginMissile(id);
+        else if(row.getBoolean("bombThrowAllowed",false))beginBomb(id);
         else if(row.getBoolean("cloakAllowed"))send(Kind.TOGGLE_CLOAK,id,0);
         else if(row.getBoolean("keyInsertAllowed",false))beginKey(id);
         else if(row.getBoolean("beaconZapAllowed",false))beginBeacon(id);
@@ -948,6 +949,7 @@ public final class CoopNativeScene extends PixelScene {
             case "RELEASE_CAPE":return "释放荆棘";
             case "THROW_POTION":return "投掷药水";
             case "THROW_ITEM":return "投掷物品";
+            case "THROW_BOMB":return Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.class,"ac_lightthrow");
             case "HONEY_SHATTER":return "打碎蜂蜜罐";
             case "HONEY_THROW":return "投掷蜂蜜罐";
             case "HONEY_EAT":return "食用碎罐";
@@ -1090,7 +1092,11 @@ public final class CoopNativeScene extends PixelScene {
         }
         for(JsonValue heap:shown.get("heaps")){
             int at=heap.getInt("cell");
-            if(visible(at,w,seen)){ItemSprite im=new ItemSprite(heap.getInt("image"));place(im,at,w);map.add(im);}
+            if(visible(at,w,seen)){
+                ItemSprite im=new ItemSprite(heap.getInt("image"),heap.getBoolean("bombLit",false)
+                        ?new ItemSprite.Glowing(0xFF0000,0.6f):null);
+                place(im,at,w);map.add(im);
+            }
         }
         for(JsonValue e:shown.get("entities")){
             int at=e.getInt("cell"),slot=e.getInt("slot");
@@ -1298,6 +1304,10 @@ public final class CoopNativeScene extends PixelScene {
         }
         beginZap(handle,"ENEMY");aimedKind=Kind.WEAPON_ABILITY;notice="选择视野内敌人施展武器技，取消键退出";
     }
+    public void beginBomb(int handle){
+        beginZap(handle,"GROUND");aimedKind=Kind.THROW_BOMB;
+        notice="选择视野内落点 · 引信两回合 · 注意爆炸范围";
+    }
     public void beginPotion(int handle){beginPotion(handle,false);}
     public void beginPotion(int handle,boolean brew){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_POTION;
@@ -1432,7 +1442,7 @@ public final class CoopNativeScene extends PixelScene {
                 for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell&&e.getInt("slot",-1)>=0&&"ACTIVE".equals(e.getString("life",""))){
                     send(aimedKind,zapHandle,cell);return;
                 }
-            }else if((cell!=my||aimedKind==Kind.THROW_POTION)&&shown.getString("renderFov").charAt(cell)=='1'){
+            }else if((cell!=my||aimedKind==Kind.THROW_POTION||aimedKind==Kind.THROW_BOMB)&&shown.getString("renderFov").charAt(cell)=='1'){
                 if("GROUND".equals(zapAim)){
                     if(aimedKind==Kind.TARGET_ARMOR_ABILITY)send(aimedKind,cell,0);
                     else send(aimedKind,zapHandle,cell);

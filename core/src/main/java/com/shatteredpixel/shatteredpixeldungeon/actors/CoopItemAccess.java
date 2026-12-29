@@ -236,6 +236,10 @@ final class CoopItemAccess {
         if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass.sandBag.class)
             return item.quantity()==1&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()&&!Challenges.isItemBlocked(item)
                     &&com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass.coopSandTarget(owner)!=null;
+        // A naturally burning, registered normal ground bomb is handled
+        // only by native pickup/defusing, not ordinary stock/drop pathways.
+        if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb
+                &&((com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb)item).coopLitPickupAllowed())return true;
         if(!ordinary(item))return false;
         // No second persistent recharge actor of the same native unique artifact on one hero.
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box.class

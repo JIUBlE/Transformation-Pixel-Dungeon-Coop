@@ -108,7 +108,8 @@ public class Blooming extends Weapon.Enchantment {
 				Level.set(cell, Terrain.HIGH_GRASS);
 			}
 			GameScene.updateMap(cell);
-			CellEmitter.get( cell ).burst( LeafParticle.LEVEL_SPECIFIC, 4 );
+			if (com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon.scene() instanceof GameScene)
+                CellEmitter.get( cell ).burst( LeafParticle.LEVEL_SPECIFIC, 4 );
 			return true;
 		}
 		return false;

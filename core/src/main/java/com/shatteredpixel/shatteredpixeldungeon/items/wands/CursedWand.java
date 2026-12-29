@@ -177,6 +177,8 @@ public class CursedWand {
                     ||effect instanceof Alarm||effect instanceof MassInvuln
                     ||effect instanceof RandomTeleport||effect instanceof Geyser||effect instanceof LightningBolt
                     ||effect instanceof RandomGas||effect instanceof FireBall
+                    ||effect instanceof SpawnRegrowth&&target!=null
+                    ||effect instanceof SummonSheep&&FlockTrap.coopCastAllowed(bolt.collisionPos)
                     ||effect instanceof Explosion&&Bomb.coopBlastAllowed(bolt.collisionPos)
                     ||effect instanceof BurnAndFreeze&&coopFreezeSafe(owner)&&coopFreezeSafe(target);
                 if(safe&&effect.valid(origin,owner,bolt,false))valid.add(effect);
@@ -346,6 +348,14 @@ public class CursedWand {
 	public static class SpawnRegrowth extends CursedEffect {
 		@Override
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean postiveOnly) {
+            if(cooperativePhysical(origin,user)){
+                // The admitted physical curse requires an actual character,
+                // so this native conditional ground press cannot trigger.
+                Char target=Actor.findChar(bolt.collisionPos);
+                GameScene.add(Regrowth.seedFromCast(bolt.collisionPos,30,(Hero)user));
+                tryCoopWandProc(target,origin,(Hero)user);
+                return true;
+            }
 			if (Actor.findChar(bolt.collisionPos) == null){
 				Dungeon.level.pressCell(bolt.collisionPos);
 			}
@@ -813,7 +823,8 @@ public class CursedWand {
 	public static class SummonSheep extends CursedEffect{
 		@Override
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
-			tryForWandProc(Actor.findChar(bolt.collisionPos), origin);
+            if(cooperativePhysical(origin,user))tryCoopWandProc(Actor.findChar(bolt.collisionPos),origin,(Hero)user);
+            else tryForWandProc(Actor.findChar(bolt.collisionPos),origin);
 			new FlockTrap().set(bolt.collisionPos).activate();
 			return true;
 		}

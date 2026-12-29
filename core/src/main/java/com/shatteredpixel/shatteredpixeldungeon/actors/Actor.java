@@ -273,6 +273,7 @@ public abstract class Actor implements Bundlable {
         for (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot record : Dungeon.level.sweeperReboots)
             if (record.isPending()) add(record);
         for (Blob blob : Dungeon.level.blobs.values()) add(blob);
+        com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.registerCoopRestoredFuses(Dungeon.level,Dungeon.hero,companion);
         current=null;
     }
 

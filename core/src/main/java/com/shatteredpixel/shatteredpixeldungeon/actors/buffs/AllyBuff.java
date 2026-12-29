@@ -82,8 +82,10 @@ public abstract class AllyBuff extends Buff {
 	}
 
 	public static boolean affectAndLoot(Mob enemy, Char caster, Class<?extends AllyBuff> buffCls){
-		Hero beneficiary = caster instanceof Hero ? (Hero)caster
-				: caster.alignment == Char.Alignment.ALLY ? Dungeon.hero : null;
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        Char credited=party==null?(caster instanceof Hero?caster:caster.alignment==Char.Alignment.ALLY?Dungeon.hero:null)
+                :party.contains(caster)?caster:com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.summonOwner(caster);
+        Hero beneficiary=credited instanceof Hero?(Hero)credited:null;
 		return affectAndLoot(enemy, beneficiary, caster.alignment, buffCls);
 	}
 
@@ -91,6 +93,7 @@ public abstract class AllyBuff extends Buff {
 		// A target may die while its conversion pre-processing is running (for example,
 		// Corpse turns positive healing into damage). Do not convert or reward it again.
 		if (enemy == null || !enemy.isAlive()) return false;
+        boolean newCorruption=buffCls==Corruption.class&&enemy.buff(Corruption.class)==null&&enemy.alignment!=Char.Alignment.ALLY;
 		boolean wasEnemy = isConversionRewardEligible(enemy)
 				&& (enemy.alignment == Char.Alignment.ENEMY || enemy instanceof Mimic);
 		if (alignment == Char.Alignment.ALLY) Buff.affect(enemy, buffCls);
@@ -100,6 +103,8 @@ public abstract class AllyBuff extends Buff {
 			conversion.attachTo(enemy);
 		}
 
+        if(newCorruption&&hero!=null&&alignment==Char.Alignment.ALLY&&enemy.buff(Corruption.class)!=null)
+            enemy.buff(Corruption.class).bindCoopOwner(hero);
 		if (hero != null && enemy.buff(buffCls) != null && wasEnemy){
 			enemy.resolveLootDrops();
 

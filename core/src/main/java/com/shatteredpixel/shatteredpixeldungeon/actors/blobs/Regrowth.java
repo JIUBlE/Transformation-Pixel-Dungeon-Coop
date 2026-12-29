@@ -24,6 +24,8 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.blobs;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
@@ -32,7 +34,10 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 
-public class Regrowth extends Blob {
+public class Regrowth extends OwnedCloud {
+    public static Regrowth seedFromCast(int cell,int amount,Hero caster){
+        return seedOwned(cell,amount,Regrowth.class,caster);
+    }
 	
 	@Override
 	protected void evolve() {
@@ -60,15 +65,24 @@ public class Regrowth extends Blob {
 						}
 
 						Char ch = Actor.findChar( cell );
+                        CoopParty party=CoopParty.active();
+                        // Regrowth, unlike ordinary gas, roots from off (the
+                        // freshly diffused volume), not the preceding cur.
+                        Hero caster=owner(nextCasterAt(cell));
 						if (ch != null
 								&& !ch.isImmune(this.getClass())
-								&& off[cell] > 1) {
+								&& off[cell] > 1
+                                && (party==null||!party.incapacitated(ch)
+                                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)
+                                &&!party.blocksFriendlyEffect(caster,ch))) {
 							Buff.prolong( ch, Roots.class, TICK );
+                            if(party!=null)party.noteFriendlyAction(caster,ch);
 						}
 					}
 				}
 			}
-			Dungeon.observe();
+			if(CoopParty.active()==null)Dungeon.observe();
+            else CoopParty.active().refreshVision();
 		}
 	}
 	

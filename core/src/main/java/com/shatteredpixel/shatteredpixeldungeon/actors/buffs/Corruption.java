@@ -38,6 +38,24 @@ public class Corruption extends AllyBuff implements Buff.TotalDamage {
 
 	private float buildToDamage = 0f;
 
+    /** Conversion came from this actual party hero. Older or environmental
+     * corruptions intentionally retain no claimed owner. */
+    private int coopOwnerId;
+    void bindCoopOwner(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(coopOwnerId==0&&party!=null&&party.contains(owner))coopOwnerId=owner.id();
+    }
+    public static com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero ownerFor(Char actor){
+        if(actor==null||actor.alignment!=Char.Alignment.ALLY)return null;
+        Corruption buff=actor.buff(Corruption.class);
+        if(buff==null||buff.coopOwnerId<=0)return null;
+        com.shatteredpixel.shatteredpixeldungeon.actors.Actor found=com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(buff.coopOwnerId);
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        return party!=null&&found instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero
+                &&party.contains((com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero)found)
+                ?(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero)found:null;
+    }
+
 	@Override public Buff.DamageEvent[] totalDamage() {
 		return target == null || !target.isAlive() ? new Buff.DamageEvent[0]
 				: new Buff.DamageEvent[]{new Buff.DamageEvent(target.HT, this, DamageTag.PHYSICAL, DamageTag.CORRUPTION)};
@@ -91,12 +109,14 @@ public class Corruption extends AllyBuff implements Buff.TotalDamage {
 	public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
 		bundle.put(BUILD_TO_DAMAGE, buildToDamage);
+        if(coopOwnerId>0)bundle.put("coop_owner",coopOwnerId);
 	}
 
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
 		buildToDamage = bundle.getFloat(BUILD_TO_DAMAGE);
+        coopOwnerId=bundle.getInt("coop_owner");
 	}
 
 }

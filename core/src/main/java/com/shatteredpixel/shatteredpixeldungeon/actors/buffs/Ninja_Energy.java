@@ -2,11 +2,11 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
-import static com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration.regenOn;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
@@ -69,7 +69,7 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
 
     @Override
     public boolean act() {
-        if(regenOn()) partenergy+=0.025f;
+        if(target instanceof Hero && Regeneration.regenOn((Hero)target)) partenergy+=0.025f;
 
         if(partenergy>0){
             if(energy<10){
@@ -79,7 +79,7 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
                 partenergy=0;
             }
         }
-        ActionIndicator.setAction(this);
+        if(CoopParty.active()==null)ActionIndicator.setAction(this);
         spend(TICK);
         return true;
     }
@@ -107,14 +107,14 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
     }
 
     public void gainEnergy(Mob enemy ){
-        if (target == null) return;
-
-        if (!regenOn()){
+        if (!(target instanceof Hero)) return;
+        Hero owner=(Hero)target;
+        if (!Regeneration.regenOn(owner)){
             return; //to prevent farming boss minions
         }
         float GainEnergy=0;
-        if(hero.hasTalent(Talent.SOUL_HUNTING)){
-            GainEnergy+=0.5f*hero.pointsInTalent(Talent.SOUL_HUNTING);
+        if(owner.hasTalent(Talent.SOUL_HUNTING)){
+            GainEnergy+=0.5f*owner.pointsInTalent(Talent.SOUL_HUNTING);
         }
         partenergy+=GainEnergy;
         if(partenergy>0){
@@ -125,21 +125,20 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
                 partenergy=0;
             }
         }
-        if (energy >= 1){
-            ActionIndicator.setAction(this);
+        if(CoopParty.active()==null){
+            if (energy >= 1) ActionIndicator.setAction(this);
+            BuffIndicator.refreshHero();
         }
-        BuffIndicator.refreshHero();
     }
 
     public void abilityUsed( NinjaAbility abil ){
         energy -= abil.energyCost(this);
 
-        if (energy < 1){
-            ActionIndicator.clearAction(this);
-        } else {
-            ActionIndicator.refresh();
+        if(CoopParty.active()==null){
+            if (energy < 1) ActionIndicator.clearAction(this);
+            else ActionIndicator.refresh();
+            BuffIndicator.refreshHero();
         }
-        BuffIndicator.refreshHero();
     }
 
     @Override

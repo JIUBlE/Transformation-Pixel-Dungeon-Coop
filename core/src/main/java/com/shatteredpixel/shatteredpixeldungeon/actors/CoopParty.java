@@ -67,6 +67,8 @@ public final class CoopParty implements AutoCloseable {
             Char owner=((OwnedSummon)actor).summonOwner();
             if(owner!=null)return owner;
         }
+        Char corrupted=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corruption.ownerFor(actor);
+        if(corrupted!=null)return corrupted;
         return com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract.contractOwner(actor);
     }
     public interface OwnedSummon {
@@ -585,6 +587,7 @@ public final class CoopParty implements AutoCloseable {
     /** Snapshot of room-owned state, not network connections or queued user inputs. */
     public Bundle checkpoint(Map<Integer,Level> visited){
         if(active()!=this||Actor.processing())throw new IllegalStateException("Busy cooperative room");
+        for(Level other:visited.values())if(other!=floor)com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.validateCoopRetainedFloor(other);
         validateEndgame();
         Bundle b=new Bundle();b.put("generation",floorGeneration);b.put("inputs",inputs.checkpoint());
         b.put("mastery_unlocked",masteryUnlocked);
@@ -643,6 +646,7 @@ public final class CoopParty implements AutoCloseable {
         if(installed!=null||floor!=Dungeon.level||primary!=Dungeon.hero||primary==companion
                 ||!Actor.chars().contains(primary)||!Actor.chars().contains(companion)||Actor.processing())
             throw new IllegalArgumentException("Invalid restored party");
+        for(Level other:visited.values())if(other!=floor)com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.validateCoopRetainedFloor(other);
         CoopParty p=new CoopParty(floor,primary,companion);
         String[] states=b.getStringArray("life");float[] guard=b.getFloatArray("guard");int[] view=b.getIntArray("view");
         long generation=b.getLong("generation");
@@ -1394,7 +1398,7 @@ public final class CoopParty implements AutoCloseable {
             case ROYAL_MEAL: case MORE_RING: case LIGHT_BOX: case QUICK_TOOL: case RUNE_EXPERT: case LIGHT_CLOAK: case STR_RUNE:
             case RING_BOND:
             case ELEMENT_CURSE: case AFFLICTED_ILLNESS: case SPREAD_PAIN: case KING_GAZE: case KING_POWER: case KING_MIGHT:
-            case SOKO: case KONO_FUKUSA: case KUNIKUCHI:
+            case SOKO: case KONO_FUKUSA: case KUNIKUCHI: case SOUL_HUNTING:
             case DARKMARK: case RUNE_BLAST: case RUNE_SURGE:
             case FLUENT: case STANCE_MASTERY: case INELEMENT:
             case ENCHANT_MEAL: case RUNE_BLADE: case SPEEDUP: case RUN_ATTACK: case DELAY_TACTIC:
@@ -1432,6 +1436,7 @@ public final class CoopParty implements AutoCloseable {
                     &&!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.KingBlade)
                 ||talent==Talent.RING_BOND&&h.heroClass!=HeroClass.PRINCESS
                 ||(talent==Talent.SOKO||talent==Talent.KONO_FUKUSA||talent==Talent.KUNIKUCHI)&&(h.heroClass!=HeroClass.NINJA||h.subClass!=HeroSubClass.TATTEKI_NINJA)
+                ||talent==Talent.SOUL_HUNTING&&(h.heroClass!=HeroClass.NINJA||h.subClass!=HeroSubClass.NINJA_MASTER)
                 ||(talent==Talent.DARKMARK||talent==Talent.RUNE_BLAST||talent==Talent.RUNE_SURGE)&&(h.heroClass!=HeroClass.PRINCESS||h.subClass!=HeroSubClass.RUNEMAGE)
                 ||(talent==Talent.FLUENT||talent==Talent.STANCE_MASTERY||talent==Talent.INELEMENT)&&(h.heroClass!=HeroClass.PRINCESS||h.subClass!=HeroSubClass.COMBATMASTER)
                 ||(talent==Talent.TRANQUIL_TINCTURE||talent==Talent.RAVENS_EYE||talent==Talent.WHISPERING_MEAL||talent==Talent.LIQUID_BARRIER||talent==Talent.FAST_RELOAD||talent==Talent.HUMAN_GLORY||talent==Talent.REWIND_TIME||talent==Talent.BRIGHT_WARRIOR||talent==Talent.NEVER_COMPROMISE)&&h.heroClass!=HeroClass.FRIAR
@@ -1628,6 +1633,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.PRICK_CHALICE)return Dungeon.branch==0&&quantity==0&&CoopEquipment.prickCandidate(this,h,cell)!=null;
         if(kind==Kind.THROW_MISSILE)return Dungeon.branch==0&&CoopMissiles.canThrow(this,h,cell,quantity);
         if(kind==Kind.THROW_ITEM){Item item=quickSlotItem(h,cell);return item!=null&&item.coopCanGroundThrow(h,quantity);}
+        if(kind==Kind.THROW_BOMB)return Dungeon.branch==0&&CoopMissiles.canThrowBomb(this,h,cell,quantity);
         if(kind.clericSpell())return Dungeon.branch==0&&CoopClericSpells.canCast(this,h,kind,cell,quantity);
         if(kind==Kind.WEAPON_ABILITY)return Dungeon.branch==0&&CoopMeleeAbilities.canUse(this,h,cell,quantity);
         if(kind==Kind.DRINK_POTION||kind.selectorPotionAction()||kind==Kind.THROW_POTION||kind==Kind.DRAGON_BREATH||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL)
@@ -1902,6 +1908,7 @@ public final class CoopParty implements AutoCloseable {
         }
         if (kind==Kind.THROW_MISSILE)return CoopMissiles.throwItem(this,h,cell,quantity);
         if (kind==Kind.THROW_ITEM){Item item=quickSlotItem(h,cell);return item!=null&&item.coopGroundThrow(h,quantity);}
+        if (kind==Kind.THROW_BOMB)return CoopMissiles.throwBomb(this,h,cell,quantity);
         if (kind.clericSpell())return CoopClericSpells.cast(this,h,kind,cell,quantity);
         if (kind==Kind.WEAPON_ABILITY)return CoopMeleeAbilities.use(this,h,cell,quantity);
         if (kind==Kind.DRINK_POTION||kind.selectorPotionAction()||kind==Kind.THROW_POTION||kind==Kind.DRAGON_BREATH||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL||kind.pendingScrollAction())
@@ -2041,6 +2048,7 @@ public final class CoopParty implements AutoCloseable {
 
     public void refreshVision() {
         if (active() != this) throw new IllegalStateException("Party no longer occupies this floor");
+        com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.reconcileCoopFuses(floor);
         // Never let a character's personal visibility alias the shared rendering mask.
         for (Hero h : heroes()) {
             if (h.fieldOfView == null || h.fieldOfView.length != floor.length()
@@ -2091,6 +2099,9 @@ public final class CoopParty implements AutoCloseable {
     }
 
     public boolean hasThreat() {
+        // A live physical bomb is a timed hazard, not a free transition or
+        // exploration alignment opportunity before its native detonation.
+        if(com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.hasCoopFuse(floor))return true;
         for (Mob mob : floor.mobs.toArray(new Mob[0])) {
             if (visibleThreat(mob)) return true;
             if (!mob.isAlive() || mob.alignment != Char.Alignment.ENEMY) continue;
