@@ -25,6 +25,11 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopFloorDriver;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -201,6 +206,158 @@ public class Challenge extends ArmorAbility {
 		}
 	}
 
+    /** One native challenge freezes the shared floor; simultaneous overlapping
+     * challenges would double-book the same spectator's delayed clock. */
+    public static boolean canStartForCoop(Hero owner){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||party.incapacitated(owner)||owner.heroClass!=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.DUELIST
+                ||!(owner.armorAbility instanceof Challenge)||owner.sprite!=null)return false;
+        for(Char ch:Actor.chars()){
+            if(ch.buff(DuelParticipant.class)!=null||ch.buff(SpectatorFreeze.class)!=null)return false;
+            // Boss phase/time and externally scheduled boss minions require their
+            // own audit. Do not accidentally freeze them during a regular duel.
+            if(ch.isAlive()&&ch.alignment!=Char.Alignment.ALLY
+                    &&(Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION)))return false;
+        }
+        return true;
+    }
+
+    private static boolean coopRival(Char ch){
+        return ch instanceof Mob&&!(ch instanceof NPC)&&ch.isAlive()&&ch.invisible==0
+                &&(ch.alignment==Char.Alignment.ENEMY||ch instanceof Mimic&&ch.alignment==Char.Alignment.NEUTRAL);
+    }
+
+    private static boolean spectator(Char ch,Char rival){
+        return ch!=rival&&ch instanceof Mob&&!(ch instanceof NPC)&&ch.isAlive()&&ch.alignment!=Char.Alignment.ALLY;
+    }
+
+    /** Preserve the original reachable-distance and closest landing calculation.
+     * Refuse a dangerous callback rather than silently choose another cell. */
+    private static int coopLanding(Hero owner,int target){
+        Level floor=Dungeon.level;
+        if(!canStartForCoop(owner)||floor==null||target<0||target>=floor.length()||!floor.insideMap(target)
+                ||owner.fieldOfView==null||target>=owner.fieldOfView.length||!owner.fieldOfView[target])return -1;
+        Char rival=Actor.findChar(target);
+        if(!coopRival(rival)||rival.isInvulnerable(Challenge.class)||rival.isImmune(DuelParticipant.class)
+                ||owner.isImmune(DuelParticipant.class))return -1;
+        for(Char ch:Actor.chars())if(spectator(ch,rival)&&ch.isImmune(SpectatorFreeze.class))return -1;
+        boolean[] passable=BArray.or(floor.passable,floor.avoid,null);
+        for(Char c:Actor.chars())if(c!=owner&&c.pos>=0&&c.pos<passable.length)passable[c.pos]=false;
+        PathFinder.buildDistanceMap(target,passable);
+        int[] reachable=PathFinder.distance.clone();
+        int blink=owner.pos;
+        if(owner.hasTalent(Talent.CLOSE_THE_GAP)&&!owner.rooted){
+            PathFinder.buildDistanceMap(owner.pos,BArray.or(floor.passable,floor.avoid,null),1+owner.pointsInTalent(Talent.CLOSE_THE_GAP));
+            for(int i=0;i<PathFinder.distance.length;i++){
+                if(PathFinder.distance[i]==Integer.MAX_VALUE||reachable[i]==Integer.MAX_VALUE
+                        ||(!floor.passable[i]&&!(owner.flying&&floor.avoid[i]))||i==target)continue;
+                if(floor.distance(i,target)<floor.distance(blink,target)
+                        ||floor.distance(i,target)==floor.distance(blink,target)
+                        &&floor.trueDistance(i,owner.pos)<floor.trueDistance(blink,owner.pos))blink=i;
+            }
+        }
+        if(reachable[blink]==Integer.MAX_VALUE||floor.distance(blink,target)>5)return -1;
+        if(blink!=owner.pos){
+            Trap trap=floor.traps.get(blink);
+            if(!CoopFloorDriver.safeAbilityLanding(owner,blink)||floor.invalidHeroPos(blink)
+                    ||trap!=null&&trap.active||floor.plants.get(blink)!=null)return -1;
+        }
+        return blink;
+    }
+    public static boolean canAimForCoop(Hero owner,int target){return coopLanding(owner,target)>=0;}
+
+    public boolean useForCoop(ClassArmor armor,Hero owner,int target){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||!Actor.isCurrentActor(owner)||owner.sprite!=null
+                ||owner.armorAbility!=this||owner.belongings.armor!=armor||!party.canActivateArmorAbility(owner))return false;
+        int blink=coopLanding(owner,target);
+        if(blink<0)return false;
+        Char rival=Actor.findChar(target);
+        DuelParticipant own=new DuelParticipant(),other=new DuelParticipant();
+        own.setCoopPair(owner,rival);other.setCoopPair(owner,rival);
+        ArrayList<SpectatorFreeze> spectators=new ArrayList<>();
+        // Native add() may decline a buff (e.g. an immune/atypical actor).
+        // Attach everything before any delay, movement or charge is committed.
+        if(!other.attachTo(rival))return false;
+        if(!own.attachTo(owner)){other.detachOnly();return false;}
+        for(Char ch:Actor.chars())if(spectator(ch,rival)){
+            SpectatorFreeze freeze=new SpectatorFreeze();freeze.setCoopPair(owner,rival);
+            if(!freeze.attachTo(ch)){
+                for(SpectatorFreeze claimed:spectators)claimed.detachOnly();
+                own.detachOnly();other.detachOnly();return false;
+            }
+            spectators.add(freeze);
+        }
+        for(SpectatorFreeze freeze:spectators){
+            // Native delay affects the character and all of its old buffs,
+            // but not the newly-created freeze token itself.
+            Actor.delayChar(freeze.target,DuelParticipant.DURATION);
+            freeze.compensateNewBuffDelay();
+            Buff.affect(freeze.target,SpectatorFreeze.class,DuelParticipant.DURATION);
+        }
+        int old=owner.pos;
+        if(blink!=old){
+            if(Dungeon.level.map[old]==Terrain.OPEN_DOOR)com.shatteredpixel.shatteredpixeldungeon.levels.features.Door.leave(old);
+            owner.pos=blink;
+            Dungeon.level.occupyCell(owner);
+            party.onMove(owner,old);
+        }
+        if(!party.incapacitated(owner)){
+            ((Mob)rival).aggro(owner);
+            float cost=chargeUse(owner);
+            armor.charge-=cost;
+            Talent.onArmorAbility(owner,cost);
+            armor.updateQuickslot();
+            Invisibility.dispel(owner);
+            if(owner.buff(EliminationMatchTracker.class)!=null)owner.buff(EliminationMatchTracker.class).detach();
+            owner.commitCoopInstantAction();
+            party.refreshVision();
+            owner.next();
+        }
+        return true;
+    }
+
+    /** Closing a floor or defeating one member cannot leave a retained frozen
+     * enemy or revive the defeated owner via a talent reward. */
+    public static void finishForCoop(Hero owner,boolean reward){
+        DuelParticipant b=owner.buff(DuelParticipant.class);
+        if(b!=null&&b.coopOwnerId==owner.id())b.finishCoop(reward);
+    }
+
+    public static void validateRestored(Level floor,Hero first,Hero second,boolean current){
+        // Existing room schema stores actor IDs and each buff's remaining
+        // scheduler debt, so the linkage can be checked before installation.
+        ArrayList<Char> chars=new ArrayList<>();
+        chars.addAll(floor.mobs);if(current){chars.add(first);chars.add(second);}
+        DuelParticipant active=null;Hero owner=null;Char rival=null;
+        for(Char ch:chars){
+            DuelParticipant p=ch.buff(DuelParticipant.class);
+            if(p==null)continue;
+            if(!current||p.left<1||p.left>(int)DuelParticipant.DURATION||p.takenDmg<0
+                    ||ch.buffs(DuelParticipant.class).size()!=1)throw new IllegalArgumentException("Invalid saved challenge participant");
+            Hero actual=p.coopOwnerId==first.id()?first:p.coopOwnerId==second.id()?second:null;
+            if(actual==null||actual.HP<=0||!(actual.armorAbility instanceof Challenge)
+                    ||actual.heroClass!=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.DUELIST)
+                throw new IllegalArgumentException("Invalid saved challenge owner");
+            if(active==null){active=p;owner=actual;}
+            else if(active.coopOwnerId!=p.coopOwnerId||active.coopRivalId!=p.coopRivalId)
+                throw new IllegalArgumentException("Overlapping saved challenges");
+            if(ch!=actual){
+                if(ch.id()!=p.coopRivalId||!(ch instanceof Mob)||ch instanceof NPC||!ch.isAlive()||rival!=null)
+                    throw new IllegalArgumentException("Invalid saved challenge rival");
+                rival=ch;
+            }
+        }
+        if(active!=null&&(rival==null||owner.buff(DuelParticipant.class)==null))
+            throw new IllegalArgumentException("Orphaned saved challenge participant");
+        for(Char ch:chars){
+            SpectatorFreeze f=ch.buff(SpectatorFreeze.class);
+            if(f!=null&&(!current||active==null||f.coopOwnerId!=active.coopOwnerId||f.coopRivalId!=active.coopRivalId
+                    ||!spectator(ch,rival)||ch.buffs(SpectatorFreeze.class).size()!=1))
+                throw new IllegalArgumentException("Invalid saved challenge spectator");
+        }
+    }
+
 	@Override
 	public Talent[] talents() {
 		return new Talent[]{Talent.CLOSE_THE_GAP, Talent.INVIGORATING_VICTORY, Talent.ELIMINATION_MATCH, Talent.HEROIC_ENERGY};
@@ -214,6 +371,35 @@ public class Challenge extends ArmorAbility {
 
 		private int left = (int)DURATION;
 		private int takenDmg = 0;
+        private int coopOwnerId=-1,coopRivalId=-1;
+        private void setCoopPair(Hero owner,Char rival){coopOwnerId=owner.id();coopRivalId=rival.id();}
+        private void detachOnly(){super.detach();}
+        private Char paired(){
+            return target==null?null:Actor.findCharById(target.id()==coopOwnerId?coopRivalId:coopOwnerId);
+        }
+        private void finishCoop(boolean reward){
+            if(target==null||target.buff(DuelParticipant.class)!=this)return;
+            Char ownerChar=Actor.findCharById(coopOwnerId);
+            Hero owner=ownerChar instanceof Hero?(Hero)ownerChar:null;
+            Char rival=target.id()==coopRivalId?target:Actor.findCharById(coopRivalId);
+            CoopParty party=CoopParty.active();
+            DuelParticipant own=owner==null?null:owner.buff(DuelParticipant.class);
+            int received=own==null?0:own.takenDmg;
+            Char pair=paired();DuelParticipant counterpart=pair==null?null:pair.buff(DuelParticipant.class);
+            detachOnly();
+            if(counterpart!=null&&counterpart.coopOwnerId==coopOwnerId&&counterpart.coopRivalId==coopRivalId)counterpart.detachOnly();
+            for(Char ch:Actor.chars()){
+                SpectatorFreeze f=ch.buff(SpectatorFreeze.class);
+                if(f!=null&&f.coopOwnerId==coopOwnerId&&f.coopRivalId==coopRivalId)f.detach();
+            }
+            if(reward&&party!=null&&owner!=null&&party.contains(owner)&&!party.incapacitated(owner)&&owner.isAlive()){
+                if(rival!=null&&(!rival.isAlive()||rival.alignment==owner.alignment)&&owner.hasTalent(Talent.INVIGORATING_VICTORY)){
+                    int rank=owner.pointsInTalent(Talent.INVIGORATING_VICTORY);
+                    owner.heal((int)Math.round(received*(1f-Math.pow(0.707f,rank)))+5*rank);
+                }
+                if(owner.hasTalent(Talent.ELIMINATION_MATCH))Buff.affect(owner,EliminationMatchTracker.class,3f);
+            }
+        }
 
 		@Override
 		public int icon() {
@@ -238,6 +424,14 @@ public class Challenge extends ArmorAbility {
 		public boolean act() {
 
 			left--;
+            if(coopOwnerId>=0){
+                Char other=paired();
+                DuelParticipant partner=other==null?null:other.buff(DuelParticipant.class);
+                if(left<=0||partner==null||partner.coopOwnerId!=coopOwnerId||partner.coopRivalId!=coopRivalId
+                        ||!target.isAlive()||!other.isAlive()||target.alignment==other.alignment
+                        ||Dungeon.level.distance(target.pos,other.pos)>5)detach();
+                spend(TICK);return true;
+            }
 			if (left == 0) {
 				detach();
 			} else {
@@ -261,6 +455,7 @@ public class Challenge extends ArmorAbility {
 
 		@Override
 		public void detach() {
+            if(coopOwnerId>=0){finishCoop(true);return;}
 			super.detach();
 			if (target != Dungeon.hero){
 				if (!target.isAlive() || target.alignment == Dungeon.hero.alignment){
@@ -315,6 +510,7 @@ public class Challenge extends ArmorAbility {
 			super.storeInBundle(bundle);
 			bundle.put(LEFT, left);
 			bundle.put(TAKEN_DMG, takenDmg);
+            if(coopOwnerId>=0){bundle.put("coop_owner",coopOwnerId);bundle.put("coop_rival",coopRivalId);}
 		}
 
 		@Override
@@ -322,13 +518,29 @@ public class Challenge extends ArmorAbility {
 			super.restoreFromBundle(bundle);
 			left = bundle.getInt(LEFT);
 			takenDmg = bundle.getInt(TAKEN_DMG);
+            coopOwnerId=bundle.contains("coop_owner")?bundle.getInt("coop_owner"):-1;
+            coopRivalId=bundle.contains("coop_rival")?bundle.getInt("coop_rival"):-1;
 		}
 	}
 
 	public static class SpectatorFreeze extends FlavourBuff {
+        private int coopOwnerId=-1,coopRivalId=-1;
+        private void setCoopPair(Hero owner,Char rival){coopOwnerId=owner.id();coopRivalId=rival.id();}
+        private void detachOnly(){super.detach();}
+        private void compensateNewBuffDelay(){spendConstant(-DuelParticipant.DURATION);}
+        @Override public void storeInBundle(Bundle b){
+            super.storeInBundle(b);
+            if(coopOwnerId>=0){b.put("coop_owner",coopOwnerId);b.put("coop_rival",coopRivalId);}
+        }
+        @Override public void restoreFromBundle(Bundle b){
+            super.restoreFromBundle(b);
+            coopOwnerId=b.contains("coop_owner")?b.getInt("coop_owner"):-1;
+            coopRivalId=b.contains("coop_rival")?b.getInt("coop_rival"):-1;
+        }
 
 		@Override
 		public void fx(boolean on) {
+            if(target.sprite==null)return;
 			if (on) {
 				target.sprite.add(CharSprite.State.DARKENED);
 				target.sprite.add(CharSprite.State.PARALYSED);

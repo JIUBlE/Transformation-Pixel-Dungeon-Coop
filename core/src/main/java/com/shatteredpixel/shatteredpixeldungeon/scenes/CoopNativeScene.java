@@ -1257,7 +1257,10 @@ public final class CoopNativeScene extends PixelScene {
                 drawDowned(e,im,at,w);
                 continue;
             }
-            if(im!=null){place(im,at,w);map.add(im);drawn.put(e.getInt("id"),im);}
+            if(im!=null){
+                for(JsonValue b:e.get("buffs"))if("SpectatorFreeze".equals(b.asString())){im.tint(0x3F3F3F,.65f);break;}
+                place(im,at,w);map.add(im);drawn.put(e.getInt("id"),im);
+            }
             else {
                 ColorBlock mark=new ColorBlock(8,8,e.getBoolean("hostile")?0xFFC87B5A:0xFF82A7B9);
                 mark.x=originX+(at%w-left)*TILE+4;mark.y=originY+(at/w-top)*TILE+4;map.add(mark);
@@ -2017,6 +2020,8 @@ public final class CoopNativeScene extends PixelScene {
                             ?"\n点击可见方向释放震波；复合震波天赋暂未适配。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap
                             ?"\n选择可见落点；无法落入深渊或尚未适配的危险地形。":
+                    ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Challenge
+                            ?"\n选择自己可见且可达的近处敌人；其他普通怪物暂时冻结，队友照常行动。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint
                             ?"\n选择相邻可见空格，原位置留下短暂残影；敌人攻击残影时触发你的天赋。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify

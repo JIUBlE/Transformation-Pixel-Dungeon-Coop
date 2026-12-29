@@ -9,6 +9,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Challenge;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfFuror;
@@ -761,6 +763,169 @@ public final class CoopDuelistSmoke {
                 restoreProof(r,seat,proof);
             }
             System.out.println("PASS actual conscious freeze swap and empty-slot native ownership/checkpoint seat "+seat);
+        }
+    }
+
+    /** Controlled map geometry, real crown pickup and native zero-time duel.
+     * No synthetic combat implementation or global hero switch. */
+    public static final class ChallengeSmoke {
+        public static final Talent[] TRAIN={Talent.CLOSE_THE_GAP,Talent.INVIGORATING_VICTORY,Talent.ELIMINATION_MATCH};
+        static ClassArmor armor(Hero h){return (ClassArmor)h.belongings.armor;}
+        public static HeroClass hero(int slot,int seat){return seat==slot?HeroClass.DUELIST:HeroClass.WARRIOR;}
+        public static void prepare(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            check(owner.heroClass==HeroClass.DUELIST&&peer.heroClass==HeroClass.WARRIOR&&rapier(owner)!=null,"actual Duelist and ordinary Warrior starters");
+            check(!r.party.canChooseArmorAbility(owner,1),"early Challenge choice closed");
+            while(owner.lvl<30)owner.earnExp(owner.maxExp(),null);
+            int depth=Dungeon.depth;
+            try{
+                Dungeon.depth=20;
+                check(r.party.ledger().registerBoss(20,0,54323),"controlled boss receipt for native crown");
+                com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown crown=new com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown();
+                r.floor.drop(crown,owner.pos);r.party.refreshVision();
+                int id=-1;
+                for(CoopWorldJournal.HeapView row:r.driver.journal().snapshot(seat).visibleHeaps)
+                    if(row.cell==owner.pos&&row.image==crown.image())id=row.itemHandle;
+                check(id>0,"real physical crown");
+                CoopEquipmentSmoke.act(r,owner,Kind.PICKUP_ITEM,id,0,true);
+                CoopEquipmentSmoke.act(r,owner,Kind.PICKUP_ITEM,id,0,false);
+            }finally{Dungeon.depth=depth;}
+            CoopEquipmentSmoke.act(r,owner,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);
+            check(owner.armorAbility instanceof Challenge&&peer.armorAbility==null,"only native Duelist chooses Challenge");
+            CoopEquipmentSmoke.act(r,owner,Kind.CHOOSE_ARMOR_ABILITY,1,0,false);
+            int budget=owner.talentPointsAvailable(4);check(budget>=9,"native earned talent budget");
+            for(Talent talent:TRAIN){
+                int id=talent.ordinal()+1;
+                CoopEquipmentSmoke.act(r,peer,Kind.UPGRADE_TALENT,id,0,false);
+                for(int rank=0;rank<3;rank++)CoopEquipmentSmoke.act(r,owner,Kind.UPGRADE_TALENT,id,rank,true);
+                check(owner.rawTalentPoints(talent)==3&&peer.rawTalentPoints(talent)==0,"three actual owner ranks");
+            }
+            check(owner.talentPointsAvailable(4)==budget-9,"exact lawful spending");
+        }
+        static Rat rat(int cell){
+            Rat mob=new Rat();mob.pos=cell;mob.HP=mob.HT=500;mob.defenseSkill=0;mob.state=mob.PASSIVE;
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(mob,90f);
+            return mob;
+        }
+        public static int geometry(CoopGeneratedRun r,int seat,boolean rejected){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width(),old=c-3;
+            CoopFirstShopSmoke.moveFixture(r,h,old);CoopFirstShopSmoke.moveFixture(r,p,c+1+w);
+            Rat rival=rat(c+1),spectator=rat(c+2+w);
+            armor(h).charge=100;
+            h.HP=h.HT=100;p.HP=p.HT=100;
+            r.party.refreshVision();
+            if(rejected){
+                CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,h.pos,0,false);
+                CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,p.pos,0,false);
+                CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-w,0,false);
+                check(armor(h).charge==100&&h.pos==old&&h.buff(Challenge.DuelParticipant.class)==null,"invalid empty/ally/self no movement or debit");
+            }
+            ready(r,h);
+            float due=Math.max(0,h.cooldown());
+            Actor.rebaseCoopActor(p,due+.125f);
+            Actor.rebaseCoopActor(rival,due+30f);
+            Actor.rebaseCoopActor(spectator,due+31f);
+            Buff.affect(spectator,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness.class,25f);
+            Buff.affect(h,Invisibility.class,20f);
+            r.party.refreshVision();
+            return c;
+        }
+        static float deadline(Actor actor){return Actor.absoluteTime()+actor.cooldown();}
+        static Bundle cast(CoopGeneratedRun r,int seat,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int w=r.floor.width();
+            Rat rival=(Rat)Actor.findChar(c+1),spectator=(Rat)Actor.findChar(c+2+w);
+            float ownDue=deadline(h),peerDue=deadline(p),rivalDue=deadline(rival),spectatorDue=deadline(spectator),
+                    oldWeak=deadline(spectator.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness.class));
+            int peerHP=p.HP;long peerSpends=p.actionSpendCount();
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,rival.pos,0,true);
+            check(h.pos==c&&h.invisible==0&&Math.abs(armor(h).charge-65f)<.001f
+                    &&Math.abs(deadline(h)-ownDue)<.001f&&Math.abs(deadline(p)-peerDue)<.001f
+                    &&p.HP==peerHP&&p.actionSpendCount()==peerSpends,"native nearest blink, personal 35 charge, zero time");
+            check(h.buff(Challenge.DuelParticipant.class)!=null&&rival.buff(Challenge.DuelParticipant.class)!=null
+                    &&p.buff(Challenge.DuelParticipant.class)==null&&p.buff(Challenge.SpectatorFreeze.class)==null
+                    &&spectator.buff(Challenge.SpectatorFreeze.class)!=null&&!rival.isInvulnerable(Challenge.class)
+                    &&spectator.isInvulnerable(Challenge.class)&&!p.isInvulnerable(Challenge.class)
+                    &&rival.isTargeting(h),"paired native duel and only actual enemy spectator protected");
+            check(Math.abs(deadline(rival)-rivalDue)<.001f&&Math.abs(deadline(spectator)-spectatorDue-10f)<.001f
+                    &&Math.abs(deadline(spectator.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness.class))-oldWeak-10f)<.001f,
+                    "native whole-ten-turn character and existing buff delay, not rival/player time");
+            check(!r.party.canActivateArmorAbility(h),"no overlapping session");
+            long ownSpends=h.actionSpendCount();
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,rival.pos,0,false);
+            check(h.actionSpendCount()==ownSpends,"no second cast of active challenge");
+            // Native actual protection rejects ordinary damage and further buffs.
+            int old=spectator.HP;
+            spectator.damage(12,p);
+            Buff.affect(spectator,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable.class,3f);
+            check(spectator.HP==old&&spectator.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable.class)==null,
+                    "real frozen enemy immunity to damage and new buff, not peer invulnerability");
+            h.damage(12,rival);int taken=100-h.HP;
+            check(taken>0&&h.HP>0,"actual native Hero.damage records duel wounds");
+            Bundle proof=new Bundle();proof.put("owner",h.id());proof.put("rival",rival.id());proof.put("spectator",spectator.id());
+            proof.put("taken",taken);proof.put("delay",spectatorDue);proof.put("weak",oldWeak);proof.put("cell",c);return proof;
+        }
+        static void finish(CoopGeneratedRun r,int seat,Bundle proof){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Char rival=Actor.findCharById(proof.getInt("rival")),spectator=Actor.findCharById(proof.getInt("spectator"));
+            check(h.id()==proof.getInt("owner")&&h.buff(Challenge.DuelParticipant.class)!=null&&rival!=null&&spectator!=null
+                    &&spectator.buff(Challenge.SpectatorFreeze.class)!=null&&p.buff(Challenge.DuelParticipant.class)==null,
+                    "same owner/rival/spectator active native session");
+            int peerHP=p.HP,before=rival.HP;long spends=p.actionSpendCount();
+            CoopEquipmentSmoke.act(r,p,Kind.ATTACK,rival.id(),0,true);
+            check(rival.HP<before&&p.actionSpendCount()>spends&&!p.isInvulnerable(Challenge.class),"ordinary unchallenged Warrior still attacks actual rival");
+            float remaining=spectator.buff(Challenge.SpectatorFreeze.class).cooldown(),delayed=deadline(spectator);
+            int hp=h.HP;
+            rival.damage(rival.HP+100,p,DamageTag.UNAVOIDABLE);
+            int rank=h.pointsInTalent(Talent.INVIGORATING_VICTORY);
+            int heal=(int)Math.round(proof.getInt("taken")*(1f-Math.pow(.707f,rank)))+5*rank;
+            check(Actor.findCharById(rival.id())==null&&h.HP==Math.min(h.HT,hp+heal)&&p.HP==peerHP
+                    &&h.buff(Challenge.DuelParticipant.class)==null&&spectator.buff(Challenge.SpectatorFreeze.class)==null
+                    &&h.buff(Challenge.EliminationMatchTracker.class)!=null&&p.buff(Challenge.EliminationMatchTracker.class)==null,
+                    "real death settles owner-only original wound recovery and discount, releases all spectators");
+            check(Math.abs(deadline(spectator)-delayed+remaining)<.001f&&!spectator.isInvulnerable(Challenge.class),
+                    "refund exactly outstanding native spectator delay");
+            float discount=h.armorAbility.chargeUse(h);
+            check(Math.abs(discount-35f*Math.pow(.84f,3))<.001f,"original rank-three elimination discount");
+            // The previous spectator is an actual now-active enemy. Rechallenge
+            // promptly, then allow the new native duel to expire naturally.
+            ready(r,h);
+            float charge=armor(h).charge,cost=h.armorAbility.chargeUse(h);
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,spectator.pos,0,true);
+            check(Math.abs(armor(h).charge-charge+cost)<.001f&&h.buff(Challenge.EliminationMatchTracker.class)==null,
+                    "rechallenge debits exact discounted charge and consumes personal tracker");
+            for(int i=0;h.buff(Challenge.DuelParticipant.class)!=null;i++){
+                check(i<500,"native challenge timer expires");
+                CoopWandAreaSmoke.next(r);
+            }
+            check(spectator.buff(Challenge.DuelParticipant.class)==null&&h.buff(Challenge.EliminationMatchTracker.class)!=null,
+                    "native timeout releases paired target and grants elimination window");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1],path=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-challenge-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                    Bundle root=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        check(r.party.crownUnlocked()&&r.party.armorAbilityIndex(r.party.heroes()[seat])==1,"native restored crown choice");
+                        for(Talent t:TRAIN)check(r.party.heroes()[seat].rawTalentPoints(t)==3,"native restored talent rank");
+                        finish(r,seat,root.getBundle("challenge_verify"));
+                        System.out.println("PASS fresh JVM actual Challenge session and native owner settlement seat "+seat);
+                    }
+                }
+                return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,hero(0,seat),hero(1,seat))){
+                prepare(r,seat);int c=geometry(r,seat,true);Bundle proof=cast(r,seat,c);
+                Bundle root=r.checkpoint();root.put("challenge_verify",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+                finish(r,seat,proof);
+                System.out.println("PASS native Challenge zero-time blink/freeze/three talents/mixed class actor and save seat "+seat);
+            }
         }
     }
 }
