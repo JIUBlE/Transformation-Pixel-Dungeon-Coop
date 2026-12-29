@@ -44,6 +44,7 @@ public final class WndCoopNativeItems extends Window {
                 if(row.getBoolean("wandChargesKnown",false))name+=" "+row.getInt("wandCharges")+"/"+row.getInt("wandMaxCharges");
                 if(row.getBoolean("levelKnown")&&row.getInt("displayedLevel")!=0)name+=" ("+(row.getInt("displayedLevel")>0?"+":"")+row.getInt("displayedLevel")+")";
                 if(row.getBoolean("curseKnown")&&row.getBoolean("cursed"))name+=" [诅咒]";
+                if(row.getInt("strengthRequirement",-1)>=0)name+=" · 力量"+(row.getBoolean("levelKnown")?"需求":"估计")+" "+row.getInt("strengthRequirement");
             }else if(!sales&&"PERSONAL_BAG".equals(row.getString("category")))name+=" [个人]";
             RenderedTextBlock desc=text(name,20,y+2,74,7,0xF2DABA);
             int rh=Math.max(24,(int)Math.ceil(desc.height())+5);

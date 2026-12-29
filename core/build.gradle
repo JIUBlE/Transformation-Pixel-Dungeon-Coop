@@ -751,7 +751,7 @@ tasks.register('runCoopPrisonSmoke') {
     group='verification'
     dependsOn testClasses
     doLast {
-        ['burning','gripping','geyser','guard','dm100','skeleton'].each { mode ->
+        ['burning','gripping','geyser','guard','dm100','skeleton','thief','thief-pot'].each { mode ->
             javaexec {
                 classpath=sourceSets.test.runtimeClasspath
                 mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopSewerHazardsSmoke'

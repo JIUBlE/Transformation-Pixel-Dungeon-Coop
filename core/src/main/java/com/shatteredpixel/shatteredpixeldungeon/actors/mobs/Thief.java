@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
@@ -150,7 +151,7 @@ public class Thief extends Mob {
 		item = null;
 		if (Dungeon.level == null) return;
 
-		Dungeon.level.drop(carried, pos).sprite.drop();
+		Dungeon.level.dropAndAnimate(carried, pos);
 		if (carried instanceof Honeypot.ShatteredPot) {
 			((Honeypot.ShatteredPot) carried).dropPot(this, pos);
 		}
@@ -187,7 +188,7 @@ public class Thief extends Mob {
 	@Override
 	public int defenseProc(Char enemy, int damage, DamageTag... damageTags) {
 		if (state == FLEEING && !isWarBattleMinion()) {
-			Dungeon.level.drop( new Gold(), pos ).sprite.drop();
+			Dungeon.level.dropAndAnimate(new Gold(),pos);
 		}
 
 		return super.defenseProc(enemy, damage, damageTags);
@@ -201,13 +202,13 @@ public class Thief extends Mob {
 
 			GLog.w( Messages.get(theftMessageClass(), "stole", toSteal.name()) );
 			if (!toSteal.stackable) {
-				Dungeon.quickslot.convertToPlaceholder(toSteal);
+				(CoopParty.active()==null?Dungeon.quickslot:hero.quickSlots()).convertToPlaceholder(toSteal);
 			}
 			Item.updateQuickslot();
 
 			item = toSteal.detach( hero.belongings.backpack );
 			if (item instanceof Honeypot){
-				item = ((Honeypot)item).shatter(this, this.pos);
+				item = ((Honeypot)item).shatterForHero(this,this.pos,hero);
 			} else if (item instanceof Honeypot.ShatteredPot) {
 				((Honeypot.ShatteredPot)item).pickupPot(this);
 			}
@@ -244,12 +245,20 @@ public class Thief extends Mob {
 		}
 	}
 
+    private boolean farFromEveryHero(){
+        CoopParty party=CoopParty.active();
+        if(party==null)return Dungeon.level.distance(Dungeon.hero.pos,pos)>=6;
+        for(Hero member:party.heroes())
+            if(member.isAlive()&&!party.incapacitated(member)&&Dungeon.level.distance(member.pos,pos)<6)return false;
+        return true;
+    }
+
 	private class Fleeing extends Mob.Fleeing {
 		@Override
 		protected void escaped() {
 			if (item != null
 					&& !Dungeon.level.heroFOV[pos]
-					&& Dungeon.level.distance(Dungeon.hero.pos, pos) >= 6) {
+					&& farFromEveryHero()) {
 
 				int count = 32;
 				int newPos;
@@ -263,13 +272,16 @@ public class Thief extends Mob {
 				if (newPos != -1) {
 
 					pos = newPos;
-					sprite.place( pos );
-					sprite.visible = Dungeon.level.heroFOV[pos];
-					if (Dungeon.level.heroFOV[pos]) CellEmitter.get(pos).burst(Speck.factory(Speck.WOOL), 6);
+                    if(sprite!=null){
+                        sprite.place(pos);sprite.visible=Dungeon.level.heroFOV[pos];
+                        if(Dungeon.level.heroFOV[pos])CellEmitter.get(pos).burst(Speck.factory(Speck.WOOL),6);
+                    }
+                    if(CoopParty.active()!=null)CoopParty.active().refreshVision();
 
 				}
 
 				if (item != null) GLog.n( Messages.get(theftMessageClass(), "escapes", item.name()));
+                if(CoopParty.active()!=null&&item instanceof Honeypot.ShatteredPot)((Honeypot.ShatteredPot)item).dropPot(Thief.this,-1);
 				item = null;
 				state = WANDERING;
 			} else {

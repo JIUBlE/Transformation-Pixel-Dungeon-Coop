@@ -194,8 +194,9 @@ public final class CoopGraphicalJourneySmoke {
             long floorStartDamage=0;
             long generation=-1,priorSequence=-1,issuedRevision=-1;
             String originalStream,priorInventory="";
-            String lastAttempt="";
+            String lastAttempt="",lastLife="";
             boolean complete=false,arrived=false,bossSeen=false,bossDefeated=false;
+            Set<Integer> rejectedEquipment=new HashSet<>();
             Set<Long> rejected=new HashSet<>();
             Set<Integer> refusedLoot=new HashSet<>(),refusedWand=new HashSet<>();
             @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
@@ -285,6 +286,7 @@ public final class CoopGraphicalJourneySmoke {
                     if(heap!=null&&f.getLong("revision")==issuedRevision)refusedLoot.add(attemptFrom);
                     else loots++;
                 }else if("zap".equals(lastAttempt)&&f.getLong("revision")==issuedRevision)refusedWand.add(attemptTarget);
+                else if("equip".equals(lastAttempt)&&f.getLong("revision")==issuedRevision)rejectedEquipment.add(attemptTarget);
                 else if("attack".equals(lastAttempt)&&f.getLong("revision")>issuedRevision)attacks++;
                 lastAttempt="";
             }
@@ -320,10 +322,21 @@ public final class CoopGraphicalJourneySmoke {
                 if(!actReady(s,f))return;
                 check(!"LOST".equals(me.getString("life"))&&!"LOST".equals(mate.getString("life")),"journey lost hero");
                 if(!"ACTIVE".equals(me.getString("life")))return;
-                if(me.getInt("hp")*3<me.getInt("maxHp")*2){
+                boolean healing=false;for(JsonValue buff:me.get("buffs"))if("Healing".equals(buff.asString()))healing=true;
+                if(!healing&&me.getInt("hp")*4<me.getInt("maxHp")*3){
                     for(JsonValue i:f.get("inventory"))if(i.getBoolean("drinkAllowed")&&"PotionOfHealing".equals(i.getString("knownType",""))){
                         attempt(s,f,"heal",i.getInt("handle"));check(s.send(Kind.DRINK_POTION,i.getInt("handle"),0),"owned identified healing input");return;
                     }
+                }
+                // Escape locally disclosed dangerous ground and wash off native ooze.
+                boolean ooze=false;for(JsonValue buff:me.get("buffs"))if("Ooze".equals(buff.asString()))ooze=true;
+                if(destination>=6&&(ooze||route.unsafe[pos])){
+                    int best=-1,score=Integer.MIN_VALUE;
+                    for(int c=0;c<route.terrain.length;c++)if(dist(pos,c,w)==1&&!route.occupied[c]&&!route.unsafe[c]&&passable(route.terrain[c])&&!stair(route.terrain[c])&&!container(heapAt(f,c))&&!rejected.contains(edge(pos,c))){
+                        int value=(ooze&&route.terrain[c]==Terrain.WATER?100:0)-dist(c,other,w)*3;
+                        if((route.unsafe[pos]||value>=90)&&value>score){score=value;best=c;}
+                    }
+                    if(best>=0){move(s,f,best);return;}
                 }
                 // React only to native disclosed boss warning cells. A pumped Goo
                 // may require more than one movement step to leave its radius.
@@ -341,6 +354,11 @@ public final class CoopGraphicalJourneySmoke {
                             if(chosen>=0){move(s,f,chosen);return;}
                         }
                     }
+                }
+                // Never abandon a downed partner when a rescue can begin safely.
+                if("DOWNED".equals(mate.getString("life"))&&enemy(f,slot,true)==null&&dist(pos,other,w)==1){
+                    attempt(s,f,"rescue",other);tap.invoke(s,other);
+                    check(window(s,WndOptions.class).agentMinSelectOption(0),"actual rescue menu");return;
                 }
                 JsonValue adjacent=enemy(f,slot,true);
                 if(adjacent!=null){
@@ -373,10 +391,38 @@ public final class CoopGraphicalJourneySmoke {
                         ||pile.getInt("itemHandle")>0&&(pile.getInt("pickupSlotMask")&(1<<slot))!=0)){
                     attempt(s,f,"loot",pos);gesture(button(s,"拾取"),"onClick");return;
                 }
-                if(me.getInt("hunger",0)>280&&food(f)>0){
+                if(me.getInt("hunger",0)>(destination>=6?240:280)&&food(f)>0){
                     attempt(s,f,"eat",-1);gesture(button(s,"进食"),"onClick");return;
                 }
                 if(destination>=6&&floorDepth>=3){
+                    // Inspect only native disclosed +0 estimates/identified levels, never
+                    // read hidden item data. Do not replace the mage's rechargeable staff.
+                    for(int gearSlot:new int[]{1,3}){
+                        JsonValue equipped=null,better=null;
+                        for(JsonValue i:f.get("inventory"))if(i.getInt("equippedSlot")==gearSlot)equipped=i;
+                        if(equipped!=null&&"MagesStaff".equals(equipped.getString("knownType","")))continue;
+                        int old=equipped==null?0:equipped.getInt("equipmentTier",-1)*4+equipped.getInt("displayedLevel",0);
+                        for(JsonValue i:f.get("inventory")){
+                            int strength=i.getInt("strengthRequirement",-1),tier=i.getInt("equipmentTier",-1);
+                            if(strength<0||tier<1||strength>me.getInt("heroStrength",0)||i.getBoolean("cursed")
+                                    ||(i.getInt("equipSlotMask")&(1<<(gearSlot-1)))==0||rejectedEquipment.contains(i.getInt("handle")))continue;
+                            int score=tier*4+i.getInt("displayedLevel",0);
+                            if(score>old&&(better==null||score>better.getInt("equipmentTier")*4+better.getInt("displayedLevel",0)))better=i;
+                        }
+                        if(better!=null){
+                            attempt(s,f,"equip",better.getInt("handle"));
+                            if(!s.send(Kind.EQUIP_ITEM,better.getInt("handle"),gearSlot)){rejectedEquipment.add(better.getInt("handle"));lastAttempt="";}
+                            return;
+                        }
+                    }
+                    // Use identification on a disclosed unknown potion stack; known
+                    // healing/strength and ownership are real information, not fixtures.
+                    for(JsonValue i:f.get("inventory"))if(i.getBoolean("targetScrollAllowed")&&"ScrollOfIdentify".equals(i.getString("knownType",""))){
+                        JsonValue best=null;
+                        for(JsonValue potion:f.get("inventory"))if(potion.getBoolean("drinkAllowed")&&potion.getBoolean("identifyTargetAllowed")
+                                &&(best==null||potion.getInt("quantity")>best.getInt("quantity")))best=potion;
+                        if(best!=null){attempt(s,f,"identify",best.getInt("handle"));if(!s.send(Kind.READ_TARGET_SCROLL,i.getInt("handle"),best.getInt("handle")))lastAttempt="";return;}
+                    }
                     // Use only identified resources and actual legal target handles.
                     for(JsonValue i:f.get("inventory"))if(i.getBoolean("drinkAllowed")&&"PotionOfStrength".equals(i.getString("knownType",""))){
                         attempt(s,f,"strength",i.getInt("handle"));if(!s.send(Kind.DRINK_POTION,i.getInt("handle"),0))lastAttempt="";return;
@@ -386,6 +432,10 @@ public final class CoopGraphicalJourneySmoke {
                             attempt(s,f,"upgrade",equipped.getInt("handle"));if(!s.send(Kind.READ_TARGET_SCROLL,i.getInt("handle"),equipped.getInt("handle")))lastAttempt="";return;
                         }
                     }
+                }
+                if(destination>=6&&me.getInt("hp")*2<me.getInt("maxHp")&&me.getInt("hunger",0)<230&&food(f)>0
+                        &&"EXPLORATION".equals(f.getString("mode"))&&dist(pos,other,w)<=1&&!route.unsafe[pos]){
+                    waitTurn(s,f);return;
                 }
                 if(slot==1){
                     if(leaderLast==other)leaderStill++;else{leaderStill=0;leaderLast=other;}
@@ -522,7 +572,13 @@ public final class CoopGraphicalJourneySmoke {
                     if(!(Game.scene() instanceof CoopNativeScene))return;
                     CoopNativeScene s=(CoopNativeScene)Game.scene();
                     f=(JsonValue)shown.get(s);if(f==null||f.getBoolean("paused"))return;
-                    check(f.getInt("slot")==slot&&!f.getBoolean("partyFailed"),"authenticated live party");
+                    String life=hero(f,0).getString("life")+":"+hero(f,1).getString("life");
+                    if(!life.equals(lastLife)){
+                        System.out.println("seat "+slot+" D"+f.getInt("depth")+" life="+life+" A="+hero(f,0).getInt("hp")+" hunger="+hero(f,0).getInt("hunger")+" buffs="+hero(f,0).get("buffs")
+                            +" B="+hero(f,1).getInt("hp")+" hunger="+hero(f,1).getInt("hunger")+" buffs="+hero(f,1).get("buffs")+" recent="+lastAttempt+" personal food="+food(f));
+                        lastLife=life;
+                    }
+                    check(f.getInt("slot")==slot&&!f.getBoolean("partyFailed"),"authenticated live party (native life "+life+")");
                     if(visits==null){
                         check(f.getInt("depth")==1,"starts on generated D1");
                         ids=new int[]{hero(f,0).getInt("id"),hero(f,1).getInt("id")};

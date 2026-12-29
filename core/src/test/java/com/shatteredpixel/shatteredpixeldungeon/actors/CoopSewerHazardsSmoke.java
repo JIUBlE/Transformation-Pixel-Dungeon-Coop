@@ -7,6 +7,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.*;
 import com.shatteredpixel.shatteredpixeldungeon.levels.PrisonLevel;
+import com.shatteredpixel.shatteredpixeldungeon.items.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopFirstShopSmoke.moveFixture;
 import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopFirstShopSmoke.descend;
@@ -180,7 +182,7 @@ public final class CoopSewerHazardsSmoke {
             if(args[0].equals("burning")||args[0].equals("gripping")||args[0].equals("geyser")) {
                 PrisonActors.travel(r);
             }
-            if(args[0].equals("guard")||args[0].equals("dm100")||args[0].equals("skeleton")){
+            if(args[0].equals("guard")||args[0].equals("dm100")||args[0].equals("skeleton")||args[0].equals("thief")||args[0].equals("thief-pot")){
                 PrisonActors.travel(r);PrisonActors.fixture(r,args[0]);
             }else scenario(r,args[0]);
         }
@@ -198,9 +200,23 @@ public final class CoopSewerHazardsSmoke {
         }
         static void fixture(CoopGeneratedRun r,String kind){
             Hero a=r.party.heroes()[0],b=r.party.heroes()[1];Level l=r.floor;
-            Mob enemy=kind.equals("guard")?new Guard():kind.equals("dm100")?new DM100():new Skeleton();
+            // Native item-info strength estimate must not reveal an unidentified +3.
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor unknown=new com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor();
+            unknown.upgrade(3);unknown.levelKnown=false;
+            check(unknown.collect(b.belongings.backpack),"unidentified equipment projection fixture");
+            CoopSewerBossSmoke.tick(r);
+            int estimateHandle=r.party.itemAccess().inventoryHandle(unknown,b,1);boolean found=false;
+            for(CoopWorldJournal.InventoryItem i:r.driver.journal().snapshot(1).inventory)if(i.handle==estimateHandle){
+                check(i.equipmentTier==unknown.tier&&i.strengthRequirement==unknown.STRReq(0)&&i.displayedLevel==0&&!i.levelKnown,"native +0 estimate does not reveal hidden level");
+                found=true;
+            }
+            check(found,"own equipment estimate present");
+            check(r.driver.journal().snapshot(0).inventory.stream().noneMatch(i->i.handle==estimateHandle),"other recipient never gets private item handle");
+            unknown.detachAll(b.belongings.backpack);
+            boolean theft=kind.startsWith("thief");
+            Mob enemy=theft?new Thief():kind.equals("guard")?new Guard():kind.equals("dm100")?new DM100():new Skeleton();
             int pos=-1,victim=-1;
-            int range=kind.equals("skeleton")?1:3;
+            int range=theft||kind.equals("skeleton")?1:3;
             for(int c=0;c<l.length()&&pos<0;c++){
                 if(!l.insideMap(c)||!l.passable[c]||l.pit[c]||l.traps.get(c)!=null||l.distance(a.pos,c)<7||Actor.findChar(c)!=null||a.fieldOfView[c])continue;
                 for(int d=0;d<l.length();d++){
@@ -212,10 +228,37 @@ public final class CoopSewerHazardsSmoke {
             }
             check(pos>=0,"legal isolated prison actor position");
             moveFixture(r,b,victim);
+            Item theftStack=null;int primaryFood=CoopItemTransferSmoke.count(a,Food.class);
+            if(theft){
+                // Isolate the victim's actual randomUnequipped selection, not the
+                // thief's hit, detachment, physical drop or ownership logic.
+                for(Item i:new java.util.ArrayList<>(b.belongings.backpack.items))i.detachAll(b.belongings.backpack);
+                theftStack=kind.equals("thief")?new Food():new Honeypot();
+                theftStack.quantity(3);check(theftStack.collect(b.belongings.backpack),"victim fixture stack");
+            }
             enemy.pos=pos;enemy.state=enemy.HUNTING;l.mobs.add(enemy);Actor.addDelayed(enemy,0);
             enemy.beckon(b.pos);r.party.refreshVision();
             int hp=b.HP,partner=a.HP;long taken=r.party.combatStats().run(1).taken,spend=a.actionSpendCount();
-            if(kind.equals("skeleton")){
+            if(theft){
+                Thief thief=(Thief)enemy;
+                for(int i=0;i<300&&thief.item==null;i++)CoopSewerBossSmoke.tick(r);
+                Item carried=thief.item;
+                check(carried!=null&&carried.quantity()==1&&theftStack.quantity()==2&&thief.state==thief.FLEEING,"native thief steals one secondary unit then flees");
+                check(CoopItemTransferSmoke.count(a,Food.class)==primaryFood,"primary inventory unmodified");
+                if(kind.equals("thief-pot"))check(carried instanceof Honeypot.ShatteredPot&&l.mobs.stream().anyMatch(m->m instanceof Bee&&((Bee)m).potHolderID()==thief.id()&&Actor.findById(m.id())==m),"stolen pot spawns real bee linked to thief");
+                int drop=thief.pos;damageBoss(r,thief,b,10000);
+                check(thief.item==null&&!thief.isAlive(),"thief killed and carried unit released");
+                Heap heap=l.heaps.get(drop);check(heap!=null&&heap.items.stream().anyMatch(i->i==carried),"stolen original object in physical heap exactly once");
+                if(kind.equals("thief-pot"))check(l.mobs.stream().anyMatch(m->m instanceof Bee&&((Bee)m).potPos()==drop&&((Bee)m).potHolderID()==-1),"bee linked to dropped pot");
+                else{
+                    moveFixture(r,b,drop);int handle=-1;
+                    for(CoopWorldJournal.HeapView hv:r.driver.journal().snapshot(1).visibleHeaps)if(hv.cell==drop)handle=hv.itemHandle;
+                    if(handle<=0){CoopDartSearchSmoke.send(r,b,Kind.PICKUP_GOLD,-1);for(CoopWorldJournal.HeapView hv:r.driver.journal().snapshot(1).visibleHeaps)if(hv.cell==drop)handle=hv.itemHandle;}
+                    check(handle>0,"published actual stolen item pickup handle");
+                    CoopItemTransferSmoke.act(r,b,Kind.PICKUP_ITEM,handle,0,true);
+                    check(CoopItemTransferSmoke.count(b,Food.class)==3,"one stolen food unit recovered with no inflation");
+                }
+            } else if(kind.equals("skeleton")){
                 damageBoss(r,enemy,b,10000);
                 check(!enemy.isAlive()&&b.HP<hp,"native skeleton bone explosion hits secondary victim");
             } else {

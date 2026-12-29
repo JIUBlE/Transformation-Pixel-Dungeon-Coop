@@ -49,7 +49,7 @@ public final class CoopWorldJournal {
     }
 
     public static final class Entity {
-        public final int id, cell, hp, maxHp, slot, hunger, heroLevel, armorTier, summonOwnerSlot, summonTier;
+        public final int id, cell, hp, maxHp, slot, hunger, heroLevel, heroStrength, armorTier, summonOwnerSlot, summonTier;
         public final String type, spriteType, alignment;
         public final boolean hostile, standby, following;
         public final float nextTime, recoveryStarted, recoveryEnd, bleedoutDeadline, guardUntil;
@@ -64,6 +64,7 @@ public final class CoopWorldJournal {
             id = ch.id(); cell = ch.pos; hp = ch.HP; maxHp = ch.HT; this.slot = slot;
             type = ch instanceof Hero ? ((Hero) ch).heroClass.name() : ch.getClass().getSimpleName();
             heroLevel = ch instanceof Hero ? ((Hero)ch).lvl : -1;
+            heroStrength = slot>=0&&ch instanceof Hero?((Hero)ch).STR():-1;
             armorTier = ch instanceof Hero ? ((Hero)ch).tier() : -1;
             spriteType = ch instanceof Mob && ((Mob)ch).spriteClass != null ? ((Mob)ch).spriteClass.getSimpleName() : null;
             alignment = ch.alignment.name();
@@ -101,7 +102,7 @@ public final class CoopWorldJournal {
 
     public static final class InventoryItem {
         public final String knownType, displayName;
-        public final int image, quantity, quickSlot, handle, displayedLevel;
+        public final int image, quantity, quickSlot, handle, displayedLevel, equipmentTier, strengthRequirement;
         public final boolean levelKnown, curseKnown, cursed;
         public final boolean equipped, dropAllowed, unequipAllowed, drinkAllowed, eatAllowed, targetScrollAllowed, upgradeTargetAllowed, identifyTargetAllowed;
         public final int equippedSlot, equipSlotMask, wandCharges, wandMaxCharges;
@@ -121,6 +122,15 @@ public final class CoopWorldJournal {
             displayName = item.name();
             levelKnown = item.levelKnown;
             displayedLevel = levelKnown ? item.level() : 0;
+            // Native item info displays base tier and a +0 estimate when level
+            // is unidentified. Never project the actual unidentified level.
+            if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon){
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon gear=(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon)item;
+                equipmentTier=gear.tier;strengthRequirement=gear.STRReq(displayedLevel);
+            }else if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor){
+                com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor gear=(com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor)item;
+                equipmentTier=gear.tier;strengthRequirement=gear.STRReq(displayedLevel);
+            }else{equipmentTier=-1;strengthRequirement=-1;}
             curseKnown = item.cursedKnown;
             cursed = curseKnown && item.cursed;
             image = item.image; quantity = item.quantity();

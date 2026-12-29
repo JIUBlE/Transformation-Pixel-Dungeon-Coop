@@ -26,6 +26,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -148,12 +150,15 @@ public class Bee extends Mob {
 	@Override
 	protected Char chooseEnemy() {
 		//if the pot is no longer present, default to regular AI behaviour
-		if (alignment == Alignment.ALLY || (potHolder == -1 && potPos == -1)){
+		if (alignment == Alignment.ALLY || (potHolder == -1 && potPos == -1)
+                || CoopParty.active()!=null&&potPos<0&&!(Actor.findById(potHolder) instanceof Char)){
 			return super.chooseEnemy();
 		
 		//if something is holding the pot, target that
-		}else if (Actor.findById(potHolder) != null){
-			return (Char) Actor.findById(potHolder);
+		}else if (Actor.findById(potHolder) instanceof Char){
+            Char holder=(Char)Actor.findById(potHolder);
+            if(CoopParty.active()!=null&&(!holder.isAlive()||CoopParty.active().incapacitated(holder)))return super.chooseEnemy();
+            return holder;
 			
 		//if the pot is on the ground
 		} else {
@@ -198,6 +203,14 @@ public class Bee extends Mob {
 				if (closest != null){
 					return closest;
 				} else {
+                    if(CoopParty.active()!=null){
+                        Hero nearest=null;
+                        if(alignment!=Alignment.ALLY)for(Hero member:CoopParty.active().heroes()){
+                            if(!member.isAlive()||CoopParty.active().incapacitated(member)||Dungeon.level.distance(member.pos,potPos)>3)continue;
+                            if(nearest==null||Dungeon.level.distance(pos,member.pos)<Dungeon.level.distance(pos,nearest.pos))nearest=member;
+                        }
+                        return nearest;
+                    }
 					if (alignment != Alignment.ALLY && Dungeon.level.distance(Dungeon.hero.pos, potPos) <= 3){
 						return Dungeon.hero;
 					} else {

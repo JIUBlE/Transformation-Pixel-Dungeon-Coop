@@ -55,7 +55,7 @@ public final class CoopNativeProtocol {
         JsonValue es=array(),inv=array(),heaps=array(),offers=array(),sales=array();
         for(CoopWorldJournal.Entity e:f.entities)es.addChild(object(
                 "id",e.id,"slot",e.slot,"cell",e.cell,"hp",e.hp,"maxHp",e.maxHp,"hunger",e.hunger,"type",e.type,
-                "heroLevel",e.heroLevel,"armorTier",e.armorTier,"summonOwnerSlot",e.summonOwnerSlot,"summonTier",e.summonTier,"spriteType",e.spriteType,"alignment",e.alignment,"hostile",e.hostile,
+                "heroLevel",e.heroLevel,"heroStrength",e.heroStrength,"armorTier",e.armorTier,"summonOwnerSlot",e.summonOwnerSlot,"summonTier",e.summonTier,"spriteType",e.spriteType,"alignment",e.alignment,"hostile",e.hostile,
                 "life",e.life,"nextTime",e.nextTime,"bleedoutDeadline",e.bleedoutDeadline,"guardUntil",e.guardUntil,
                 "standby",e.standby,"following",e.following,
                 "recoveryKind",e.recoveryKind,"recoveryActionId",e.recoveryActionId,"recoveryStarted",e.recoveryStarted,"recoveryEnd",e.recoveryEnd,
@@ -63,7 +63,7 @@ public final class CoopNativeProtocol {
                 "buffs",e.buffs,"runCombat",totals(e.runCombat),"floorCombat",totals(e.floorCombat)));
         for(CoopWorldJournal.InventoryItem i:f.inventory)inv.addChild(object(
                 "handle",i.handle,"image",i.image,"quantity",i.quantity,"quickSlot",i.quickSlot,"knownType",i.knownType,
-                "displayName",i.displayName,"levelKnown",i.levelKnown,"displayedLevel",i.displayedLevel,"curseKnown",i.curseKnown,"cursed",i.cursed,
+                "displayName",i.displayName,"levelKnown",i.levelKnown,"displayedLevel",i.displayedLevel,"equipmentTier",i.equipmentTier,"strengthRequirement",i.strengthRequirement,"curseKnown",i.curseKnown,"cursed",i.cursed,
                 "equipped",i.equipped,"equippedSlot",i.equippedSlot,"equipSlotMask",i.equipSlotMask,"unequipAllowed",i.unequipAllowed,
                 "dropAllowed",i.dropAllowed,"drinkAllowed",i.drinkAllowed,"eatAllowed",i.eatAllowed,"targetScrollAllowed",i.targetScrollAllowed,
                 "upgradeTargetAllowed",i.upgradeTargetAllowed,"identifyTargetAllowed",i.identifyTargetAllowed,

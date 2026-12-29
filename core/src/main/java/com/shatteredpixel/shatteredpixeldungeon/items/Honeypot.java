@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
@@ -110,10 +111,17 @@ public class Honeypot extends Item {
 	}
 	
 	public Item shatter( Char owner, int pos ) {
-		
+        Hero source=CoopParty.active()==null?hero:owner instanceof Hero?(Hero)owner:null;
+        return shatterForHero(owner,pos,source);
+    }
+
+    /** Source hero owns the native talent; pot holder may instead be a thief. */
+    public Item shatterForHero(Char owner,int pos,Hero source){
+        CoopParty party=CoopParty.active();
+        Hero talentHero=party==null?hero:source;
 		if (Dungeon.level.heroFOV[pos]) {
 			Sample.INSTANCE.play( Assets.Sounds.SHATTER );
-			Splash.at( pos, 0xffd500, 5 );
+			if(party==null)Splash.at( pos, 0xffd500, 5 );
 		}
 		
 		int newPos = pos;
@@ -131,15 +139,16 @@ public class Honeypot extends Item {
 		}
 		
 		if (newPos != -1) {
-			if(hero.hasTalent(Talent.HONEY_FISH)){
-				if(hero.pointsInTalent(Talent.HONEY_FISH)==2){
+			if(talentHero!=null&&talentHero.hasTalent(Talent.HONEY_FISH)){
+				if(talentHero.pointsInTalent(Talent.HONEY_FISH)==2){
 					new AquaBrew().shatter(newPos);
 				}
 				Dungeon.level.setCellToWater(true, newPos);
 				Mob piranha = Piranha.random();
 				Buff.affect(piranha,Amok.class,50);
 				piranha.pos=newPos;
-				GameScene.add(piranha);
+				if(party==null)GameScene.add(piranha);
+                else {Dungeon.level.mobs.add(piranha);Actor.addDelayed(piranha,1f);}
 			}else {
 				Bee bee = new Bee();
 				bee.spawn(Dungeon.scalingDepth());
@@ -147,11 +156,14 @@ public class Honeypot extends Item {
 				bee.HP = bee.HT;
 				bee.pos = newPos;
 
-				GameScene.add(bee);
-				if (newPos != pos) Actor.add(new Pushing(bee, pos, newPos));
-
-				bee.sprite.alpha(0);
-				bee.sprite.parent.add(new AlphaTweener(bee.sprite, 1, 0.15f));
+                if(party==null){
+                    GameScene.add(bee);
+                    if(newPos!=pos)Actor.add(new Pushing(bee,pos,newPos));
+                    bee.sprite.alpha(0);
+                    bee.sprite.parent.add(new AlphaTweener(bee.sprite,1,0.15f));
+                }else{
+                    Dungeon.level.mobs.add(bee);Actor.addDelayed(bee,1f);
+                }
 			}
 			Sample.INSTANCE.play( Assets.Sounds.BEE );
 			return new ShatteredPot();
