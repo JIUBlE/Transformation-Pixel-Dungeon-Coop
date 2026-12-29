@@ -31,7 +31,7 @@ python scripts/coop_build_verify.py --commit <同一个完整公开提交SHA> --
 
 脚本拒绝非固定提交、非干净工作区；执行强制编码校验、JUnit、原版核心救援/经济/战斗/角色/持久化场景、双 TCP/TLS 测试、Android debug、桌面 debug、独立 Java 服务端 ZIP 构建。独立 ZIP 还会解压至临时目录、启动回环随机端口、用两个客户端完成真实房间握手。输出在 `build/coop-handoff/<提交>-<时间>/`，包含原始日志、APK、JAR、Java 服务端 ZIP、SHA-256 与 `build-report.json`。
 
-`--graphics` 可在本地有图形桌面的环境中额外打开两个真实联机窗口及两个顺序独立的原版单机存档测试 JVM；Linux 无桌面时由本地 agent 提供 Xvfb，仍需人工完整两人通关和 Android 实机。只做无图形构建时可省略此选项。
+`--graphics` 可在本地有图形桌面的环境中额外打开两个真实联机窗口、执行连续 D1→D3 自然跨层图形回归及两个顺序独立的原版单机存档测试 JVM；Linux 无桌面时由本地 agent 提供 Xvfb，仍需人工完整两人通关和 Android 实机。只做无图形构建时可省略此选项。
 
 脚本不会登录服务器，也不会从构建成功推断游戏完整可玩；报告固定标记 `releaseReady=false`、`deploymentAllowed=false`，等待人工真实双机、单机兼容及完整玩法验收。一旦有失败立即停止，不跳过检查。经确认的最终正式发布包仍应在完整验收后另外生成。若需要本地测试候选的无秘密离线交接包，在上述带 `--graphics` 的构建报告全部通过后执行：
 
@@ -95,4 +95,4 @@ adb -s <设备B序列号> reverse tcp:27182 tcp:27182
 
 ### CI 离线候选（不用先在本地重新构建即可进行本机测试）
 
-绿色的统一 Actions 工作流会尝试生成名为 `local-test-handoff-CANDIDATE-<完整SHA>` 的 artifact。外层由 GitHub Actions 打包，内有 `TPD-coop-CANDIDATE-<SHA前12位>.zip` 与 `SHA256SUMS.txt`。CI 收据使用 schema 2，记录实际 CI run ID 和九项检查结果；它不是 schema 1 的本地构建报告，也不是发布证明。请核对固定 SHA、该工作流完整成功及包内 MANIFEST，并逐项落实实机和完整通关验收。不要将公开候选与用户私密服务器配置合并上传。
+绿色的统一 Actions 工作流会尝试生成名为 `local-test-handoff-CANDIDATE-<完整SHA>` 的 artifact。外层由 GitHub Actions 打包，内有 `TPD-coop-CANDIDATE-<SHA前12位>.zip` 与 `SHA256SUMS.txt`。CI 收据使用 schema 2，记录实际 CI run ID 和十项检查结果；它不是 schema 1 的本地构建报告，也不是发布证明。请核对固定 SHA、该工作流完整成功及包内 MANIFEST，并逐项落实实机和完整通关验收。不要将公开候选与用户私密服务器配置合并上传。

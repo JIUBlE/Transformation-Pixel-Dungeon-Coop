@@ -93,7 +93,7 @@ jobs:
       matrix:
         include:
           - group: core-and-persistence
-            tasks: ":core:runCoopDartSearchSmoke :core:runCoopCoreSmoke :core:runCoopNativeNetworkSmoke :core:runCoopNativeProjectionSmoke :core:runCoopNativeRestartSmoke :core:runCoopRoomPersistenceSmoke :core:runCoopNativeTlsSmoke :core:runCoopLatencySmoke"
+            tasks: ":core:runCoopDartSearchSmoke :core:runCoopContainerSmoke :core:runCoopCoreSmoke :core:runCoopNativeNetworkSmoke :core:runCoopNativeProjectionSmoke :core:runCoopNativeRestartSmoke :core:runCoopRoomPersistenceSmoke :core:runCoopNativeTlsSmoke :core:runCoopLatencySmoke"
           - group: classes-and-missile
             tasks: ":core:runCoopHuntressSmoke :core:runCoopHuntressNetworkSmoke :core:runCoopRogueSmoke :core:runCoopRogueNetworkSmoke :core:runCoopMissileSmoke :core:runCoopMissileNetworkSmoke :core:runCoopDuelistSmoke :core:runCoopDuelistNetworkSmoke :core:runCoopClericSmoke :core:runCoopClericNetworkSmoke"
           - group: wands
@@ -143,9 +143,9 @@ jobs:
       - name: Two real desktop GL clients against packaged authority
         id: coop_graphics
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt
-      - name: Natural two-player graphical journey from D1 to D2
+      - name: Natural two-player graphical journey from D1 through D3
         id: journey_graphics
-        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --journey --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --journey --journey-depth 3 --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt
       - name: Original single-player GL save and separate JVM reload
         id: solo_graphics
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_solo_graphical_smoke.py --classpath desktop/build/coop-graphics/classpath.txt
