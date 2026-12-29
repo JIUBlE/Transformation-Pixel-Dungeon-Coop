@@ -7,6 +7,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopFloorDriver;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
@@ -231,6 +234,81 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
 
         public abstract void doAbility(Hero hero, Integer target );
         public static class Transported extends NinjaAbility {
+            public static final int NORMAL=0,GRASS=1,WATER=2;
+            public static int coopMode(Hero owner){
+                if(owner==null||Dungeon.level==null||owner.heroClass!=HeroClass.NINJA
+                        ||owner.subClass!=HeroSubClass.NINJA_MASTER||owner.buff(Ninja_Energy.class)==null)return -1;
+                if(owner.pos<0||owner.pos>=Dungeon.level.length())return -1;
+                int terrain=Dungeon.level.map[owner.pos];
+                if(terrain==Terrain.GRASS||terrain==Terrain.EMBERS||terrain==Terrain.HIGH_GRASS||terrain==Terrain.FURROWED_GRASS)return GRASS;
+                return Dungeon.level.water[owner.pos]?WATER:NORMAL;
+            }
+            private static ArrayList<Integer> coopSummonCells(Hero owner){
+                ArrayList<Integer> spots=new ArrayList<>();
+                for(int offset:PathFinder.NEIGHBOURS9){
+                    int p=owner.pos+offset;
+                    // Avoid solo trap/plant callbacks on a newly created mob.
+                    if(Dungeon.level.insideMap(p)&&Dungeon.level.passable[p]&&!Dungeon.level.pit[p]
+                            &&Actor.findChar(p)==null&&Dungeon.level.traps.get(p)==null&&Dungeon.level.plants.get(p)==null)
+                        spots.add(p);
+                }
+                return spots;
+            }
+            public static boolean coopAvailable(Hero owner){
+                CoopParty party=CoopParty.active();
+                int mode=coopMode(owner);
+                return party!=null&&owner!=null&&party.contains(owner)&&party.mayGroundThrow(owner)&&Dungeon.branch==0&&mode>=0
+                        &&owner.paralysed==0&&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
+                        &&new Transported().usable(owner.buff(Ninja_Energy.class))
+                        &&(mode!=NORMAL||!owner.rooted)
+                        &&(mode!=GRASS||!coopSummonCells(owner).isEmpty());
+            }
+            public static boolean coopCanUse(Hero owner,int aim,int expectedMode){
+                if(!coopAvailable(owner)||coopMode(owner)!=expectedMode)return false;
+                if(expectedMode!=NORMAL)return aim==-1;
+                if(aim<0||aim>=Dungeon.level.length()||owner.fieldOfView==null||!owner.fieldOfView[aim])return false;
+                int landing=new Ballistica(owner.pos,aim,Ballistica.STOP_TARGET|Ballistica.STOP_SOLID).collisionPos;
+                return landing==owner.pos||Dungeon.level.distance(owner.pos,landing)<3
+                        &&CoopFloorDriver.safeAbilityLanding(owner,landing);
+            }
+            public static boolean coopUse(Hero owner,int aim,int expectedMode){
+                if(!Actor.isCurrentActor(owner)||!coopCanUse(owner,aim,expectedMode))return false;
+                Ninja_Energy energy=owner.buff(Ninja_Energy.class);
+                Transported ability=new Transported();
+                if(expectedMode==GRASS){
+                    ArrayList<Integer> spots=coopSummonCells(owner);
+                    int max=1;
+                    if(Random.Int(10)<4){max++;if(Random.Int(4)<1)max++;}
+                    for(int spawned=0;spawned<max&&!spots.isEmpty();spawned++){
+                        RotLasher lasher=new RotLasher();
+                        int pos=spots.remove(Random.index(spots)).intValue();
+                        lasher.pos=pos;
+                        Buff.affect(lasher,ScrollOfSirensSong.Enthralled.class);
+                        lasher.bindTransportOwner(owner);
+                        GameScene.add(lasher);
+                        Dungeon.level.occupyCell(lasher);
+                    }
+                    energy.abilityUsed(ability);
+                    if(owner.hasTalent(Talent.USE_ENVIRONMENT))Use_Environmet(owner);
+                    owner.commitCoopInstantAction();
+                }else if(expectedMode==WATER){
+                    Buff.affect(owner,WaterSmooth.class,8);
+                    energy.abilityUsed(ability);
+                    if(owner.hasTalent(Talent.USE_ENVIRONMENT))Use_Environmet(owner);
+                    owner.commitCoopInstantAction();
+                }else{
+                    int landing=new Ballistica(owner.pos,aim,Ballistica.STOP_TARGET|Ballistica.STOP_SOLID).collisionPos;
+                    energy.abilityUsed(ability);
+                    // Native solo starts the jump animation before invoking the
+                    // environment talent; its callback moves afterwards.
+                    if(owner.hasTalent(Talent.USE_ENVIRONMENT))Use_Environmet(owner);
+                    owner.move(landing);
+                    owner.spend(Actor.TICK);
+                    Buff.affect(owner,Invisibility.class,5);
+                }
+                CoopParty.active().refreshVision();
+                return true;
+            }
             @Override
             public int energyCost(Ninja_Energy buff) {
                 if(buff.target instanceof Hero){
@@ -357,8 +435,9 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
                 }
             }
         }
-        public static void Use_Environmet(){
-            PathFinder.buildDistanceMap( hero.pos, BArray.not( Dungeon.level.solid, null ), 1 );
+        public static void Use_Environmet(){ Use_Environmet(hero); }
+        protected static void Use_Environmet(Hero owner){
+            PathFinder.buildDistanceMap( owner.pos, BArray.not( Dungeon.level.solid, null ), 1 );
             ArrayList<Blob> blobs = new ArrayList<>();
             for (Class c :new BlobImmunity().immunities()){
             //for (Class c :PotionOfPurity.affectedBlobs){
@@ -369,18 +448,18 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
             }
             int fire = 0;
             int ele = 0;
-            if(hero.pointsInTalent(Talent.USE_ENVIRONMENT)>1 && hero.buff(Gas_Storage.class)==null){
-                Buff.affect(hero,Gas_Storage.class);
+            if(owner.pointsInTalent(Talent.USE_ENVIRONMENT)>1 && owner.buff(Gas_Storage.class)==null){
+                Buff.affect(owner,Gas_Storage.class);
             }
-            Gas_Storage gas = hero.buff(Gas_Storage.class);
+            Gas_Storage gas = owner.buff(Gas_Storage.class);
             for (int i=0; i < Dungeon.level.length(); i++) {
                 if (PathFinder.distance[i] < Integer.MAX_VALUE) {
                     for (Blob blob : blobs) {
-                        if(hero.pointsInTalent(Talent.USE_ENVIRONMENT)>0 && blob instanceof Fire && blob.get(i)){
+                        if(owner.pointsInTalent(Talent.USE_ENVIRONMENT)>0 && blob instanceof Fire && blob.get(i)){
                             blob.clear(i);
                             fire++;
                         }
-                        if(hero.pointsInTalent(Talent.USE_ENVIRONMENT)>2 && blob instanceof Electricity && blob.get(i)){
+                        if(owner.pointsInTalent(Talent.USE_ENVIRONMENT)>2 && blob instanceof Electricity && blob.get(i)){
                             blob.clear(i);
                             ele++;
                         }
@@ -395,11 +474,11 @@ public class Ninja_Energy extends Buff implements ActionIndicator.Action {
                 }
             }
             if(fire>0){
-                Buff.affect(hero, FireImbue.class).set(3);
+                Buff.affect(owner, FireImbue.class).set(3);
             }
             if(ele>0){
-                Buff.affect(hero, Recharging.class,ele);
-                Buff.affect(hero, ArtifactRecharge.class).extend(ele);
+                Buff.affect(owner, Recharging.class,ele);
+                Buff.affect(owner, ArtifactRecharge.class).extend(ele);
             }
             if(gas!=null && gas.blobs.isEmpty()){
                 gas.detach();

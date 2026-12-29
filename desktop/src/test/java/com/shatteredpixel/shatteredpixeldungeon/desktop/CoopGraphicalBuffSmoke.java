@@ -223,4 +223,118 @@ public final class CoopGraphicalBuffSmoke {
             },config);
         }
     }
+
+    /** Genuine physical D20 checkpoint produced by PrincessAdmission actor
+     * route; two independent original renderer windows and live TCP. */
+    public static final class PrincessGraphicalSmoke {
+        static JsonValue item(JsonValue frame,String type){return FriarGraphicalSmoke.item(frame,type);}
+        static void authority(Path room,int princessSeat)throws Exception{
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room,"0.3.2fix1",1006);
+            Path checkpoint=Paths.get(System.getenv("TPD_PRINCESS_CHECKPOINT"));
+            try(CoopGeneratedRun r=com.shatteredpixel.shatteredpixeldungeon.actors.CoopYogBossSmoke.restore(checkpoint);
+                CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                check(r.party.heroes()[princessSeat].heroClass==HeroClass.PRINCESS,"actual original route checkpoint and class");
+                System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                server.serve(r);
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){authority(Paths.get(args[1]),Integer.parseInt(args[2]));return;}
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),princessSeat=Integer.parseInt(args[3]);
+            Path root=Paths.get(args[2]),profile=root.resolve("profile-"+slot);java.nio.file.Files.createDirectories(profile);
+            boolean owner=slot==princessSeat,combatmaster=owner&&princessSeat==1;
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral test token");
+            String base=profile.toAbsolutePath()+File.separator;Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();config.setTitle("Native Princess seat "+slot);
+            if("1".equals(System.getenv("TPD_GRAPHICAL_PORTRAIT")))config.setWindowedMode(360,720);else config.setWindowedMode(900,600);
+            config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Method status=CoopNativeScene.class.getDeclaredMethod("statusTap",float.class,float.class);status.setAccessible(true);
+            java.lang.reflect.Field pending=field("pending");
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+65_000_000_000L;
+                int phase=0,frames=0,tracePhase=-1;String originalDetails;
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                void finish(JsonValue f,CoopNativeClient client)throws Exception{
+                    marker(root,"seat-"+slot+".done",f.getString("stream")+" "+hero(f,0).getInt("cell")+" "
+                            +hero(f,1).getInt("cell")+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());phase=8;
+                }
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"Princess portrait UI timeout phase="+phase);
+                        if(phase==8){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();if(f==null||f.getBoolean("paused"))return;
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        boolean ready=client.ready()&&pending.getLong(scene)<0&&client.latest().getLong("revision")==f.getLong("revision")
+                                &&client.latest().getLong("inputEpoch")==f.getLong("inputEpoch");
+                        JsonValue ring=item(f,"RingOfKing"),rune=item(f,"RuneString");
+                        int stance=f.getInt("fightStance"),idx=-1,n=0;
+                        for(JsonValue i:f.get("selfBuffIcons")){if(i.asInt()==BuffIndicator.BALANCE)idx=n;n++;}
+                        check((ring!=null)==owner&&(stance>=0)==combatmaster&&(!owner?rune==null:true),"actual Princess private royal inventory and subclass HUD");
+                        if(tracePhase!=phase){tracePhase=phase;System.out.println("Princess graphical phase="+phase+" stance="+stance+" due="+f.getInt("dueSlot")+" ready="+ready);}
+                        if(phase==0){
+                            if(combatmaster){
+                                if(!ready||!f.getBoolean("fightStanceAllowed")||f.getInt("dueSlot")!=slot)return;
+                                check(idx>=0&&idx<12,"native Combatmaster balance icon rendered");
+                                status.invoke(scene,32f+8*(idx%6),16f+8*(idx/6));phase=1;return;
+                            }
+                            if(owner){check(rune!=null&&rune.getInt("quickSlot")==0&&ring.getBoolean("royalRuneTarget")&&ring.getBoolean("equipped"),"native equipped ring and physical quickslot rune");}
+                            capture(root,"game-D20-princess-status-seat-"+slot);marker(root,"status-"+slot,"ok");phase=3;return;
+                        }
+                        if(phase==1){
+                            if(++frames<3)return;
+                            check(rendered(),"actual original stance selector GL pixel");
+                            capture(root,"game-D20-princess-stance-seat-"+slot);
+                            CoopGraphicalBrawlerSmoke.choose(scene,com.shatteredpixel.shatteredpixeldungeon.messages.Messages.get(FightStance.class,"invasion_name"));
+                            phase=2;return;
+                        }
+                        if(phase==2){
+                            if(!ready||stance!=1)return;
+                            capture(root,"game-D20-princess-status-seat-"+slot);marker(root,"status-"+slot,"ok");phase=3;return;
+                        }
+                        if(!both(root,"status")){
+                            if(!owner&&phase==3&&ready&&f.getInt("dueSlot")==slot)gesture(button(scene,"等待"),"onClick");
+                            return;
+                        }
+                        if(owner){
+                            if(phase==3&&ready&&f.getInt("dueSlot")==slot){
+                                check(rune!=null&&rune.getBoolean("royalRuneAllowed"),"physical rune native selector available");
+                                originalDetails=ring.getString("royalRuneDetails");
+                                gesture(button(scene,"背包"),"onClick");
+                                window(scene,com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeItems.class).openHandle(rune.getInt("handle"));
+                                CoopGraphicalBrawlerSmoke.choose(scene,"为王储之戒注入符文");phase=4;frames=0;return;
+                            }
+                            if(phase==4){
+                                if(++frames<3)return;
+                                check(rendered(),"actual native owner royal ring selection GL");
+                                capture(root,"game-D20-princess-ring-target-seat-"+slot);
+                                CoopGraphicalBrawlerSmoke.choose(scene,ring.getString("displayName")+"（已装备）");phase=5;frames=0;return;
+                            }
+                            if(phase==5){
+                                if(++frames<3)return;
+                                check(rendered(),"actual native inscription branch GL");
+                                capture(root,"game-D20-princess-rune-choice-seat-"+slot);
+                                CoopGraphicalBrawlerSmoke.choose(scene,"注入附魔");phase=6;return;
+                            }
+                            if(phase==6&&rune==null&&ready){
+                                check(!ring.getString("royalRuneDetails").equals(originalDetails)&&item(f,"RuneString1")!=null&&client.rttMillis()>=0,
+                                        "actual one original physical rune consumed into spent item and ring native enchant changed");
+                                marker(root,"inscribed","ok");
+                                capture(root,"game-D20-princess-ring-receipt-seat-"+slot);finish(f,client);
+                                System.out.println("PASS real Princess portrait ring inventory, original inscription and "+(combatmaster?"Combatmaster stance HUD":"Runemage private HUD")+" seat="+slot);
+                            }
+                        }else if(phase==3){
+                            if(java.nio.file.Files.exists(root.resolve("inscribed"))&&client.rttMillis()>=0){
+                                capture(root,"game-D20-princess-ring-receipt-seat-"+slot);finish(f,client);
+                                System.out.println("PASS peer real private HUD and native synchronized inscription seat="+slot);
+                            }else if(ready&&f.getInt("dueSlot")==slot)gesture(button(scene,"等待"),"onClick");
+                        }
+                    }catch(Throwable e){e.printStackTrace();System.exit(1);}
+                }
+            },config);
+        }
+    }
 }

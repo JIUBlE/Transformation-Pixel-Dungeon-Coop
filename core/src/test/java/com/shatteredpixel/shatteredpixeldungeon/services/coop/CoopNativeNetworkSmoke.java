@@ -638,7 +638,7 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
-    /** Native owner ring, exact physical rune and real TCP on both seats; class gate remains closed. */
+    /** Native owner ring, exact physical rune and real TCP on both seats; actual class startup when requested. */
     public static final class PrincessRingNetworkSmoke {
         private static JsonValue item(Remote r,String name){return FreemanStarterNetworkSmoke.item(r,name);}
         private static void due(Remote a,Remote b,int slot)throws Exception{FreemanStarterNetworkSmoke.due(a,b,slot);}
@@ -698,12 +698,12 @@ public final class CoopNativeNetworkSmoke {
             FreemanStarterNetworkSmoke.commit(a,b,seat,kind,source,arg);
         }
         public static void main(String[] args)throws Exception{
-            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&"actual".equals(args[1]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
             Thread authority=new Thread(()->{
                 try{
                     CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-rune-expert-wire-"),"0.3.2fix1",1006);
-                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual?HeroClass.PRINCESS:HeroClass.WARRIOR,actual?HeroClass.PRINCESS:HeroClass.MAGE)){
                         com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.PrincessRuneExpertSmoke.fixture(r,seat);
                         server.serve(r);
                     }
@@ -751,7 +751,7 @@ public final class CoopNativeNetworkSmoke {
                             &&item(resumed,stone).getInt("royalStoneCost")==4&&item(resumed,result)==null
                             &&detail.equals(item(resumed,"RingOfKing").getString("royalRuneDetails")),"reconnect retains exact cost rank sources and ring effect");
                 }
-                System.out.println("PASS owning dual TCP Rune Expert rank/quote/debit/output/use/reconnect seat="+seat);
+                System.out.println("PASS owning dual TCP Rune Expert rank/quote/debit/output/use/reconnect seat="+seat+" actual="+actual);
             }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority failure",failure.get());check(!authority.isAlive(),"authority stopped");}
         }
     }

@@ -41,6 +41,7 @@ STEPS = [
     ("native-network", [":core:" + task for task in NETWORK_TASKS]),
     ("assisted-full-dungeon", [":core:runCoopAssistedEndToEndSmoke"]),
     ("native-friar-admission", [":core:runCoopFriarAdmissionSmoke", ":core:runCoopFriarTerminalSmoke"]),
+    ("native-princess-admission", [":core:runCoopPrincessAdmissionSmoke"]),
     ("build-artifacts", [":android:assembleDebug", ":desktop:debugJar", ":core:coopNativeServerDist"]),
 ]
 
@@ -305,6 +306,8 @@ def main() -> int:
                 execute("native-alchemy-"+fixture, [sys.executable, str(ROOT / "scripts" / "coop_graphical_smoke.py"), "--alchemy-fixture", fixture, "--server", str(paths[-1][1]), "--classpath", str(cp)])
             for seat in ("seat0","seat1"):
                 execute("native-friar-"+seat, [sys.executable, str(ROOT / "scripts" / "coop_graphical_smoke.py"), "--friar-fixture", seat, "--server", str(paths[-1][1]), "--classpath", str(cp)])
+            for seat in ("seat0","seat1"):
+                execute("native-princess-"+seat, [sys.executable, str(ROOT / "scripts" / "coop_graphical_smoke.py"), "--princess-fixture", seat, "--server", str(paths[-1][1]), "--classpath", str(cp)])
             execute("native-solo-graphical-save", [sys.executable, str(ROOT / "scripts" / "coop_solo_graphical_smoke.py"), "--classpath", str(cp)])
             report["manualAcceptance"] = "Scripted D1 co-op GL, assisted generated D1-to-D26/return functional suite and original solo save/reload passed; physical Android and remaining functional compatibility still need acceptance. Natural unassisted journey is optional stress evidence."
             save()

@@ -27,6 +27,10 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
@@ -46,7 +50,35 @@ import com.watabou.noosa.Game;
 import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
 
-public class RotLasher extends Mob {
+public class RotLasher extends Mob implements CoopParty.OwnedSummon {
+    private int transportOwnerId;
+    public void bindTransportOwner(Hero owner){
+        if(CoopParty.active()==null||owner==null||!CoopParty.active().contains(owner)
+                ||buff(ScrollOfSirensSong.Enthralled.class)==null)throw new IllegalStateException("invalid native Lasher owner");
+        transportOwnerId=owner.id();
+    }
+    @Override public Char summonOwner(){
+        Actor owner=transportOwnerId<=0?null:Actor.findById(transportOwnerId);
+        return owner instanceof Hero&&alignment==Alignment.ALLY&&buff(ScrollOfSirensSong.Enthralled.class)!=null
+                &&CoopParty.active()!=null&&CoopParty.active().contains((Hero)owner)?(Hero)owner:null;
+    }
+    public boolean canDismissForCoop(Hero owner){
+        return summonOwner()==owner&&isAlive()&&Dungeon.level.mobs.contains(this)
+                &&Dungeon.level.adjacent(owner.pos,pos)&&owner.fieldOfView!=null&&owner.fieldOfView[pos];
+    }
+    public boolean dismissForCoop(Hero owner){
+        if(!Actor.isCurrentActor(owner)||!canDismissForCoop(owner))return false;
+        damage(114514,this,DamageTag.PHYSICAL);
+        owner.commitCoopInstantAction();
+        return !isAlive();
+    }
+    @Override public void storeInBundle(Bundle b){
+        super.storeInBundle(b);b.put("transport_owner",transportOwnerId);
+    }
+    @Override public void restoreFromBundle(Bundle b){
+        super.restoreFromBundle(b);transportOwnerId=b.getInt("transport_owner");
+    }
+
 
 	{
 		spriteClass = RotLasherSprite.class;
@@ -136,7 +168,7 @@ public class RotLasher extends Mob {
 	}
 	@Override
 	public boolean interact(Char c) {
-
+        if(CoopParty.active()!=null)return true; // authenticated native dismiss is routed by CoopParty
 		sprite.turnTo( pos, hero.pos );
 
 		if (c != hero){

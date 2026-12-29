@@ -179,6 +179,7 @@ public class CursedWand {
                     ||effect instanceof RandomGas||effect instanceof FireBall
                     ||effect instanceof SpawnRegrowth&&target!=null
                     ||effect instanceof SummonSheep&&FlockTrap.coopCastAllowed(bolt.collisionPos)
+                    ||effect instanceof ConeOfColors&&ConeOfColors.coopAllowed(owner,bolt)
                     ||effect instanceof Explosion&&Bomb.coopBlastAllowed(bolt.collisionPos)
                     ||effect instanceof BurnAndFreeze&&coopFreezeSafe(owner)&&coopFreezeSafe(target);
                 if(safe&&effect.valid(origin,owner,bolt,false))valid.add(effect);
@@ -201,11 +202,19 @@ public class CursedWand {
         return true;
     }
 
-    static void zapForCoop(Wand origin, Hero owner, Ballistica bolt) {
+    static int[] zapForCoop(Wand origin, Hero owner, Ballistica bolt) {
         // Wondrous Resin is intentionally rejected by the physical wand
         // validator; positive-only and additional chaos cannot enter this path.
         CursedEffect effect=randomCoopEffect(origin,owner,bolt);
+        if(effect instanceof ConeOfColors){
+            ConeAOE cone=ConeOfColors.geometry(bolt);
+            int[] trace=origin.coopConeTrace(cone);
+            ConeOfColors.coopEffect(origin,owner,bolt,cone);
+            return trace;
+        }
+        int[] trace=origin.coopPathTrace(bolt,bolt.dist);
         effect.effect(origin,owner,bolt,false);
+        return trace;
     }
 
     private static boolean cooperativePhysical(Item origin,Char user){
@@ -1086,6 +1095,64 @@ public class CursedWand {
 	public static class ConeOfColors extends CursedEffect {
 
 		private ConeAOE cone = null;
+
+        private static ConeAOE geometry(Ballistica bolt){
+            return new ConeAOE(new Ballistica(bolt.sourcePos,bolt.collisionPos,Ballistica.STOP_SOLID),
+                    8,90,Ballistica.STOP_SOLID);
+        }
+        private static ArrayList<Char> coopTargets(Hero owner,ConeAOE cone){
+            CoopParty party=CoopParty.active();
+            ArrayList<Char> targets=new ArrayList<>();
+            // Same native cone.cells ordering and caster exclusion as the
+            // graphical curse's FX/effect. No FOV-based damage clipping:
+            // visibility filtering applies only to the published trace.
+            for(int cell:cone.cells)if(cell!=owner.pos){
+                Char ch=Actor.findChar(cell);
+                if(ch!=null&&ch.isAlive()&&!party.incapacitated(ch)
+                        &&!party.blocksFriendlyEffect(owner,ch)
+                        &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch))targets.add(ch);
+            }
+            return targets;
+        }
+        static boolean coopAllowed(Hero owner,Ballistica bolt){
+            // Any target may roll Frost. Do not silently substitute another
+            // element or allow an unaudited native inventory-destruction path.
+            for(Char ch:coopTargets(owner,geometry(bolt)))
+                if(!coopFreezeSafe(ch)||ch.rejectsAttackDelivery(owner)
+                        ||ch.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.class)!=null)return false;
+            return true;
+        }
+        static void coopEffect(Wand origin,Hero owner,Ballistica bolt,ConeAOE cone){
+            CoopParty party=CoopParty.active();
+            ArrayList<Char> targets=coopTargets(owner,cone);
+            tryCoopWandProc(Actor.findChar(bolt.collisionPos),origin,owner);
+            for(Char ch:targets){
+                if(!ch.isAlive()||party.incapacitated(ch))continue;
+                final int dmg=Random.NormalIntRange(5+Dungeon.scalingDepth(),10+Dungeon.scalingDepth()*2);
+                final Object source;
+                final DamageTag tag;
+                int element=Random.Int(5);
+                switch(element){
+                    case 0:default:
+                        Burning burning=Buff.affect(ch,Burning.class);
+                        burning.reigniteFrom(ch,owner);source=burning;tag=DamageTag.FIRE;break;
+                    case 1:source=new Frost();tag=DamageTag.FROST;break;
+                    case 2:
+                        Poison poison=Buff.affect(ch,Poison.class);
+                        poison.setFromCast(3+Dungeon.scalingDepth()/2,owner);source=poison;tag=DamageTag.POISON;break;
+                    case 3:
+                        Ooze ooze=Buff.affect(ch,Ooze.class);
+                        ooze.setFrom(Ooze.DURATION,owner);source=ooze;tag=DamageTag.OOZE;break;
+                    case 4:source=new Electricity();tag=DamageTag.ELECTRIC;break;
+                }
+                party.combatStats().withActorEffect(owner,ch,source,()->ch.damage(dmg,source,DamageTag.PHYSICAL,tag));
+                if(ch.isAlive()&&!party.incapacitated(ch)){
+                    if(element==1)Buff.affect(ch,Frost.class,Frost.DURATION);
+                    else if(element==4)Buff.affect(ch,Paralysis.class,Paralysis.DURATION);
+                }
+                party.noteFriendlyAction(owner,ch);
+            }
+        }
 
 		@Override
 		public void FX(Item origin, Char user, Ballistica bolt, Callback callback) {

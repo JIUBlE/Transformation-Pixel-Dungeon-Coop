@@ -326,4 +326,174 @@ public final class CoopYogBossSmoke {
             }
         }
     }
+
+    /** Native Princess admission diagnostics under a separately compiled
+     * startup whitelist, never by converting a different hero or bypassing
+     * actual original boss rewards. All positions, HP and supplied levels are
+     * controlled test inputs; no production balance is modified. */
+    public static final class PrincessAdmission {
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing> RING=com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing.class;
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString> RUNE=com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString.class;
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FightStance> STANCE=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FightStance.class;
+        static final com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass PRINCESS=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.PRINCESS,
+                WARRIOR=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.WARRIOR;
+        static com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass specialization(int seat){
+            return seat==0?com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.RUNEMAGE:
+                    com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.COMBATMASTER;
+        }
+        static void save(CoopGeneratedRun r,String path)throws Exception{FriarTerminal.save(r,path);}
+        public static void starter(CoopGeneratedRun r,int seat){
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            check(owner.heroClass==PRINCESS&&peer.heroClass==WARRIOR&&owner.belongings.weapon instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Bracer
+                    &&owner.belongings.ring instanceof com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing
+                    &&owner.belongings.getItem(RUNE)!=null&&owner.quickSlots().getItem(0)==owner.belongings.getItem(RUNE)
+                    &&owner.belongings.ring.isIdentified()&&peer.belongings.getItem(RING)==null&&peer.belongings.getItem(RUNE)==null,
+                    "actual generated native Princess starter, Bracer and identified equipped royal ring and own physical rune");
+            int ring=CoopItemTransferSmoke.handle(r,owner,owner.belongings.ring),rune=CoopItemTransferSmoke.handle(r,owner,owner.belongings.getItem(RUNE));
+            boolean ownRing=false,ownRune=false;
+            for(CoopWorldJournal.InventoryItem row:r.driver.journal().snapshot(seat).inventory){
+                if(row.handle==ring){ownRing=row.royalRuneTarget&&!row.royalRuneDetails.isEmpty();}
+                if(row.handle==rune){ownRune=row.royalRuneAllowed&&row.quickSlot==0;}
+            }
+            check(ownRing&&ownRune,"native starter ring and rune actual UI permissions");
+            for(CoopWorldJournal.InventoryItem row:r.driver.journal().snapshot(1-seat).inventory)
+                check(!"RingOfKing".equals(row.knownType)&&!"RuneString".equals(row.knownType),"no foreign kit in peer private inventory");
+            System.out.println("PASS actual native mixed Princess startup royal ring and rune seat="+seat);
+        }
+        static void supply(CoopGeneratedRun r){FriarTerminal.supply(r);}
+        static void recover(CoopGeneratedRun r){CoopDwarfKingRecoverySmoke.waitFor(r,()->r.driver.recovery(0)==null&&r.driver.recovery(1)==null,"actual native owner recovery");}
+        static void talent(CoopGeneratedRun r,Hero h,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent t){
+            CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,h.pointsInTalent(t),true);
+            check(h.pointsInTalent(t)>0,"actual owner native talent choice "+t);
+        }
+        static void route(CoopGeneratedRun r,int seat,String path)throws Exception{
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];starter(r,seat);
+            Object bracer=h.belongings.weapon,ring=h.belongings.ring,rune=h.belongings.getItem(RUNE);
+            for(Hero owner:r.party.heroes())while(owner.lvl<25)owner.earnExp(owner.maxExp(),com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat.class);
+            supply(r);
+            java.util.function.Consumer<CoopGeneratedRun> promote=run->{
+                supply(run);CoopFirstShopSmoke.moveFixture(run,h,findDrop(run,com.shatteredpixel.shatteredpixeldungeon.items.TengusMask.class));
+                try{save(run,path+"-before-mask");}catch(Exception e){throw new AssertionError("real physical mastery checkpoint",e);}
+                CoopTenguSmoke.MasterySmoke.claim(run,seat);
+                CoopEquipmentSmoke.act(run,h,Kind.CHOOSE_SUBCLASS,specialization(seat).ordinal()+1,0,true);
+                CoopEquipmentSmoke.act(run,p,Kind.CHOOSE_SUBCLASS,com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.BERSERKER.ordinal()+1,0,true);
+                check(h.subClass==specialization(seat)&&p.subClass==com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.BERSERKER
+                        &&h.belongings.weapon==bracer&&h.belongings.ring==ring&&h.belongings.getItem(RUNE)==rune,"actual native D10 choices preserve all original physical class gear");
+                recover(run);
+                if(seat==0)talent(run,h,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RUNE_BLAST);
+                else {
+                    check(h.buff(STANCE)!=null&&h.buff(STANCE).stance==0&&p.buff(STANCE)==null,"actual Combatmaster original stance actor and no peer stance");
+                    talent(run,h,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.STANCE_MASTERY);
+                    CoopEquipmentSmoke.act(run,h,Kind.CHOOSE_FIGHT_STANCE,1,0,true);
+                    check(h.buff(STANCE).stance==1&&run.driver.journal().snapshot(seat).fightStance==1
+                            &&run.driver.journal().snapshot(1-seat).fightStance==-1,"native stance change with private HUD");
+                    // Keep native neutral stance for the controlled scripted boss fixture.
+                    CoopEquipmentSmoke.act(run,h,Kind.CHOOSE_FIGHT_STANCE,0,1,true);
+                }
+                System.out.println("PASS genuine native Princess D10 mastery "+h.subClass+" seat="+seat);
+            };
+            if(seat==0){CoopRogueBossSmoke.enter(r,false);CoopRogueBossSmoke.finish(r,false,promote);}
+            else{CoopTenguSmoke.arrive(r);int id=CoopTenguSmoke.firstPhase(r);CoopTenguSmoke.enterArena(r,id);CoopTenguSmoke.finish(r,false,promote);}
+            for(int d=11;d<15;d++){check(Dungeon.depth==d,"real caves");supply(r);CoopTransitionSmoke.clearThreats(r);descend(r);}
+            supply(r);
+            if(seat==0){CoopDM300Smoke.enter(r);CoopDM300Smoke.finish(r,false);}
+            else{CoopHuntressBossSmoke.enter(r);CoopHuntressBossSmoke.warden(r);CoopHuntressBossSmoke.mark(r);CoopHuntressBossSmoke.claim(r);CoopHuntressBossSmoke.teleport(r);CoopHuntressBossSmoke.finish(r,false);}
+            for(int d=16;d<20;d++){check(Dungeon.depth==d,"real city");supply(r);CoopTransitionSmoke.clearThreats(r);descend(r);}
+            supply(r);CoopDwarfKingRecoverySmoke.enter(r);com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing king=CoopDwarfKingRecoverySmoke.boss(r);
+            CoopDwarfKingRecoverySmoke.phase2(r,king,false);CoopDwarfKingRecoverySmoke.clearBoss(r,king);
+            CoopTransitionSmoke.clearThreats(r);supply(r);
+            moveFixture(r,h,findDrop(r,com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown.class));
+            save(r,path+"-before-crown");
+        }
+        static void takeCrown(CoopGeneratedRun r,int seat,int choice){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int cell=findDrop(r,com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown.class);moveFixture(r,h,cell);
+            int handle=-1;
+            for(CoopWorldJournal.HeapView row:r.driver.journal().snapshot(seat).visibleHeaps)
+                if(row.cell==cell){check(row.pickupSlotMask==3,"single shared crown entitlement");handle=row.itemHandle;}
+            check(handle>0&&!r.party.crownUnlocked(),"actual crown physical shared item");
+            CoopEquipmentSmoke.act(r,h,Kind.PICKUP_ITEM,handle,0,true);
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,choice,0,true);
+            CoopEquipmentSmoke.act(r,p,Kind.CHOOSE_ARMOR_ABILITY,3,0,true);
+            check(r.party.crownUnlocked()&&h.belongings.armor instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.PrincessArmor
+                    &&p.belongings.armor instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.WarriorArmor
+                    &&r.party.armorAbilityIndex(h)==choice&&r.party.armorAbilityIndex(p)==3,"real native independent Princess and Warrior crown selections");
+            recover(r);
+            System.out.println("PASS genuine native physical D20 crown seat="+seat+" ability="+h.armorAbility.getClass().getSimpleName());
+        }
+        static void activate(CoopGeneratedRun r,int seat,int choice){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing ring=h.belongings.getItem(RING);
+            com.shatteredpixel.shatteredpixeldungeon.items.Item rune=h.belongings.getItem(RUNE);
+            check(rune!=null&&ring!=null&&ring.isEquipped(h),"native physical starter preserved until crown");
+            CoopEquipmentSmoke.act(r,h,Kind.ROYAL_RUNE_ENCHANT,CoopItemTransferSmoke.handle(r,h,rune),
+                    CoopItemTransferSmoke.handle(r,h,ring),true);
+            check(h.belongings.getItem(RUNE)==null&&ring.enchantment!=null&&h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString.RuneString1.class)!=null
+                    &&p.belongings.getItem(RING)==null,"actual native physical starter inscription only owner");
+            recover(r);CoopTransitionSmoke.clearThreats(r);
+            int c=CoopWandAreaSmoke.blastCenter(r);moveFixture(r,h,c-1);moveFixture(r,p,c-r.floor.width()-1);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=CoopWandAreaSmoke.rat(r,c,1500,1500);rat.defenseSkill=0;
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor armor=(com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor)h.belongings.armor;
+            int before=rat.HP,peerHP=p.HP;
+            if(choice==1)talent(r,h,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.DELAY_TACTIC);
+            armor.charge=100f;float cost=h.armorAbility.chargeUse(h);
+            if(choice==1){
+                CoopEquipmentSmoke.act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+                check(h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.MarchForward.Forward.class)!=null
+                        &&p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.MarchForward.Forward.class)==null,"native active March exclusively owner");
+            }else{
+                CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c,0,true);
+                if(choice==2)check(rat.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness.class)!=null
+                        &&rat.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable.class)!=null
+                        &&rat.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hex.class)!=null,"native Taboo actual enemy debuffs");
+                else check(rat.HP<before,"native actual King Blade strike damage");
+            }
+            check(Math.abs(armor.charge-(100f-cost))<.001&&p.HP==peerHP,"actual one native charge debit and other class player unaffected");
+            recover(r);CoopTransitionSmoke.clearThreats(r);
+            System.out.println("PASS native physical owner royal rune "+ring.enchantment.getClass().getSimpleName()+" plus "+h.armorAbility.getClass().getSimpleName()+" seat="+seat);
+        }
+        static void state(CoopGeneratedRun r,int seat,int choice){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            check(h.heroClass==PRINCESS&&h.subClass==specialization(seat)&&p.heroClass==WARRIOR
+                    &&h.belongings.armor instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.PrincessArmor
+                    &&r.party.armorAbilityIndex(h)==choice&&h.belongings.getItem(RING)!=null&&h.belongings.getItem(RING).enchantment!=null
+                    &&p.belongings.getItem(RING)==null&&r.party.masteryUnlocked()&&r.party.crownUnlocked(),"native persisted mixed Princess class, ring inscription, subclass and crown");
+            if(seat==1)check(h.buff(STANCE)!=null&&p.buff(STANCE)==null,"native private Combatmaster persistent stance");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),choice=seat==0?2:3;String mode=args[1],path=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-princess-route-"),"0.3.2fix1",1006);
+            if("write".equals(mode)){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopClericSmoke.FriarAdmission.seed(seat),seat==0?PRINCESS:WARRIOR,seat==1?PRINCESS:WARRIOR)){
+                    route(r,seat,path);takeCrown(r,seat,choice);activate(r,seat,choice);state(r,seat,choice);
+                    descend(r);
+                    for(int d=21;d<24;d++){check(Dungeon.depth==d,"real halls");supply(r);CoopTransitionSmoke.clearThreats(r);descend(r);}
+                    save(r,path+"-d24");descendFromCheckpoint(r,0);enter(r);aim(r);finishWarning(r);phases(r);
+                    state(r,seat,choice);recover(r);save(r,path+"-cleared");
+                    System.out.println("PASS actual mixed Princess D1-D25 original Yog route seat="+seat);
+                }
+            }else if("finish".equals(mode)){
+                try(CoopGeneratedRun r=restore(Paths.get(path+"-cleared"))){
+                    state(r,seat,choice);supply(r);
+                    if(seat==0){CoopEndgameSmoke.prepare(r);CoopEndgameSmoke.victory(r);}
+                    else{CoopAscentSmoke.enter(r);CoopAscentSmoke.killReceipt(r);CoopAscentSmoke.returnSurface(r);}
+                    state(r,seat,choice);save(r,path);
+                    System.out.println("PASS genuine mixed Princess "+(seat==0?"D26 settlement":"D1 ascension")+" seat="+seat);
+                }
+            }else if("march".equals(mode)){
+                try(CoopGeneratedRun r=restore(Paths.get(path+"-before-crown"))){
+                    takeCrown(r,seat,1);activate(r,seat,1);state(r,seat,1);save(r,path+"-march");
+                    System.out.println("PASS genuine alternate physical crown March in original D20 seat="+seat);
+                }
+            }else if("march-read".equals(mode)){
+                try(CoopGeneratedRun r=restore(Paths.get(path+"-march"))){
+                    state(r,seat,1);
+                    System.out.println("PASS fresh JVM genuine original March crown seat="+seat);
+                }
+            }else try(CoopGeneratedRun r=restore(Paths.get(path))){
+                if(seat==0)CoopEndgameSmoke.verifyWon(r);else CoopAscentSmoke.verifyWon(r);
+                state(r,seat,choice);System.out.println("PASS fresh JVM mixed Princess terminal settlement seat="+seat);
+            }
+        }
+    }
 }

@@ -1399,6 +1399,7 @@ public final class CoopParty implements AutoCloseable {
             case RING_BOND:
             case ELEMENT_CURSE: case AFFLICTED_ILLNESS: case SPREAD_PAIN: case KING_GAZE: case KING_POWER: case KING_MIGHT:
             case SOKO: case KONO_FUKUSA: case KUNIKUCHI: case SOUL_HUNTING:
+            case MIND_WATER: case USE_ENVIRONMENT:
             case DARKMARK: case RUNE_BLAST: case RUNE_SURGE:
             case FLUENT: case STANCE_MASTERY: case INELEMENT:
             case ENCHANT_MEAL: case RUNE_BLADE: case SPEEDUP: case RUN_ATTACK: case DELAY_TACTIC:
@@ -1435,6 +1436,7 @@ public final class CoopParty implements AutoCloseable {
                 ||(talent==Talent.KING_GAZE||talent==Talent.KING_POWER||talent==Talent.KING_MIGHT)
                     &&!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.KingBlade)
                 ||talent==Talent.RING_BOND&&h.heroClass!=HeroClass.PRINCESS
+                ||(talent==Talent.MIND_WATER||talent==Talent.USE_ENVIRONMENT)&&(h.heroClass!=HeroClass.NINJA||h.subClass!=HeroSubClass.NINJA_MASTER)
                 ||(talent==Talent.SOKO||talent==Talent.KONO_FUKUSA||talent==Talent.KUNIKUCHI)&&(h.heroClass!=HeroClass.NINJA||h.subClass!=HeroSubClass.TATTEKI_NINJA)
                 ||talent==Talent.SOUL_HUNTING&&(h.heroClass!=HeroClass.NINJA||h.subClass!=HeroSubClass.NINJA_MASTER)
                 ||(talent==Talent.DARKMARK||talent==Talent.RUNE_BLAST||talent==Talent.RUNE_SURGE)&&(h.heroClass!=HeroClass.PRINCESS||h.subClass!=HeroSubClass.RUNEMAGE)
@@ -1487,6 +1489,13 @@ public final class CoopParty implements AutoCloseable {
         if(kind.pendingScrollAction())return Dungeon.branch==0&&contains(h)&&!incapacitated(h)
                 &&CoopConsumables.canUse(this,h,kind,cell,quantity);
         if (!canTrade(h)||hasPendingRead(h)) return false;
+        if(kind==Kind.NINJA_TRANSPORT)return com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Transported.coopCanUse(h,cell,quantity);
+        if(kind==Kind.NINJA_DISMISS){
+            Char target=Actor.findCharById(cell);
+            return Dungeon.branch==0&&quantity==0&&h.paralysed==0
+                    &&target instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RotLasher
+                    &&((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RotLasher)target).canDismissForCoop(h);
+        }
         if(kind.alchemyAction())return CoopAlchemy.canUse(this,h,kind,cell,quantity);
         if(kind==Kind.RAVENS_INSPECT)return quantity==0&&ravenInspectCost(h,quickSlotItem(h,cell))>0;
         if(kind==Kind.LIGHT_TORCH)return quantity==0&&torchAllowed(h,quickSlotItem(h,cell));
@@ -1661,6 +1670,9 @@ public final class CoopParty implements AutoCloseable {
 
     public boolean executeUtility(Hero h, Kind kind, int cell, int quantity) {
         if (!Actor.isCurrentActor(h) || !canUtility(h, kind, cell, quantity)) return false;
+        if(kind==Kind.NINJA_TRANSPORT)return com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Transported.coopUse(h,cell,quantity);
+        if(kind==Kind.NINJA_DISMISS)return ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RotLasher)Actor.findCharById(cell)).dismissForCoop(h);
+
         if(kind.alchemyAction())return CoopAlchemy.execute(this,h,kind,cell,quantity);
         if(kind==Kind.LIGHT_TORCH){
             Item item=quickSlotItem(h,cell);

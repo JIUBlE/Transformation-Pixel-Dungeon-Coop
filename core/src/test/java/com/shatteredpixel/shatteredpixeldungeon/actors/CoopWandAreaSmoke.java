@@ -2066,6 +2066,165 @@ public final class CoopWandAreaSmoke {
         }
     }
 
+    public static final class CursedConeSmoke{
+        public static final String[] STATUS={"Burning","Frost","Poison","Ooze","Paralysis"};
+        static Class<? extends Buff> status(int n){
+            return n==0?Burning.class:n==1?com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost.class:
+                n==2?com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison.class:
+                n==3?com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze.class:
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class;
+        }
+        public static final class Fixture{
+            public final CoopGeneratedRun r;public final Hero h,p;
+            public final Char enemy,victim;public final Wand w;
+            public final int seat,c,charge,element;public final boolean ff;
+            public final long seed,spent;
+            public Fixture(CoopGeneratedRun r,int seat,String scenario)throws Exception{
+                this.r=r;this.seat=seat;ff=scenario.endsWith("FF");element=Integer.parseInt(scenario.substring(0,1));
+                c=CursedCastSmoke.fixture(r,seat);h=r.party.heroes()[seat];p=r.party.heroes()[1-seat];
+                enemy=Actor.findChar(c);enemy.HP=enemy.HT=1000;h.HP=h.HT=1000;p.HP=p.HT=1000;
+                if(ff){
+                    enemy.pos=c-3;
+                    CoopFirstShopSmoke.moveFixture(r,p,c);victim=p;
+                }else{
+                    CoopFirstShopSmoke.moveFixture(r,p,c+2);victim=enemy;
+                }
+                r.party.refreshVision();
+                w=collect(h,new WandOfFireblast(),5);w.cursed=w.cursedKnown=true;
+                CursedAreaSmoke.align(r,h);w.curCharges=3;w.partialCharge=0;charge=w.curCharges;spent=h.actionSpendCount();
+                Ballistica bolt=new Ballistica(h.pos,c,Ballistica.MAGIC_BOLT);
+                com.shatteredpixel.shatteredpixeldungeon.mechanics.ConeAOE cone=
+                    new com.shatteredpixel.shatteredpixeldungeon.mechanics.ConeAOE(new Ballistica(h.pos,bolt.collisionPos,Ballistica.STOP_SOLID),8,90,Ballistica.STOP_SOLID);
+                check(cone.cells.contains(p.pos)&&cone.cells.contains(c)&&(!ff||!cone.cells.contains(enemy.pos)),
+                        "native cone geometry includes peer as area or actual consented target");
+                java.lang.reflect.Method m=CursedWand.class.getDeclaredMethod("randomCoopEffect",com.shatteredpixel.shatteredpixeldungeon.items.Item.class,Hero.class,Ballistica.class);
+                m.setAccessible(true);
+                long selected=0;
+                for(long i=0;i<50000;i++){
+                    long roll=i*918151L+731;
+                    com.watabou.utils.Random.pushGenerator(roll);
+                    try{
+                        Object e=m.invoke(null,w,h,bolt);
+                        if(!"ConeOfColors".equals(e.getClass().getSimpleName()))continue;
+                        com.watabou.utils.Random.NormalIntRange(5+Dungeon.scalingDepth(),10+Dungeon.scalingDepth()*2);
+                        if(com.watabou.utils.Random.Int(5)==element){selected=roll;break;}
+                    }finally{com.watabou.utils.Random.popGenerator();}
+                }
+                check(selected!=0,"actual native cone and element RNG seed found");seed=selected;
+            }
+            public void immediate(){
+                check(w.curCharges==charge-1&&h.actionSpendCount()==spent+1&&h.HP==1000,
+                        "one actual physical cursed cone action; caster excluded");
+                int loss=1000-victim.HP,min=5+Dungeon.scalingDepth(),max=10+Dungeon.scalingDepth()*2;
+                check(loss>=min&&loss<=max&&victim.buff(status(element))!=null,"one native elemental hit and chosen status "+STATUS[element]);
+                for(int i=0;i<STATUS.length;i++)if(i!=element)check(victim.buff(status(i))==null,"not another elemental status");
+                Char spared=ff?enemy:p;check(spared.HP==1000,"no out-of-cone or protected friendly hit");
+                for(int i=0;i<STATUS.length;i++)check(spared.buff(status(i))==null,"no out-of-cone or protected friendly status");
+                if(element==0)check(victim.buff(Burning.class).responsibleChar(victim)==h,"actual burning owner");
+                if(element==2)check(victim.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison.class).responsibleChar(victim)==h,"actual poison owner");
+                if(element==3)check(victim.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze.class).provenOwner()==h,"actual ooze owner");
+                check(r.party.combatStats().run(seat).dealt==(ff?0:loss)&&r.party.combatStats().run(1-seat).dealt==0,"actual caster-only PvE output; PvP excluded");
+                for(int i=0;i<2;i++){
+                    CoopWorldJournal.Frame frame=r.driver.journal().snapshot(i);
+                    int[] trace=frame.event.castTrace();
+                    check(trace.length>2,"native cone ray geometry, not a single target-only visual");
+                    for(int cell:trace)check(frame.renderFov()[cell],"native cone trace never exposes hidden cell");
+                }
+            }
+        }
+        static Bundle write(CoopGeneratedRun r,int seat,String scenario)throws Exception{
+            Fixture f=new Fixture(r,seat,scenario);
+            int id=handle(r,f.h,f.w);act(r,f.h,Kind.ZAP_WAND,id,f.p.pos,false);
+            check(f.w.curCharges==f.charge,"unauthorized peer action cannot consume charge");
+            if(f.ff)allowFriendlyFire(r);
+            if(f.ff&&f.element==1){
+                // Every native cone victim may roll Frost; no unsafe
+                // candidate when a freezable potion sits in its backpack.
+                com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing potion=
+                        new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing();
+                check(potion.collect(f.p.belongings.backpack)&&f.p.belongings.backpack.items.contains(potion),"physical potion fixture");
+                java.lang.reflect.Method select=CursedWand.class.getDeclaredMethod("randomCoopEffect",
+                        com.shatteredpixel.shatteredpixeldungeon.items.Item.class,Hero.class,Ballistica.class);
+                select.setAccessible(true);com.watabou.utils.Random.pushGenerator(f.seed);
+                try{Object e=select.invoke(null,f.w,f.h,new Ballistica(f.h.pos,f.c,Ballistica.MAGIC_BOLT));
+                    check(!"ConeOfColors".equals(e.getClass().getSimpleName())&&f.w.curCharges==f.charge
+                        &&f.p.belongings.backpack.items.contains(potion),"unsafe candidate omitted before any inventory/charge mutation");
+                }finally{com.watabou.utils.Random.popGenerator();}
+                potion.detach(f.p.belongings.backpack);
+            }
+            com.watabou.utils.Random.pushGenerator(f.seed);
+            try{act(r,f.h,Kind.ZAP_WAND,id,f.c,true);}
+            finally{com.watabou.utils.Random.popGenerator();}
+            f.immediate();
+            Bundle proof=new Bundle();proof.put("charge",f.w.curCharges);proof.put("victim",f.victim.id());proof.put("hp",f.victim.HP);
+            proof.put("statusTime",f.victim.buff(status(f.element)).cooldown());proof.put("enemy",f.enemy.id());
+            Bundle root=r.checkpoint();root.put("cursedConeProof",proof);return root;
+        }
+        static void read(CoopGeneratedRun r,int seat,String scenario,Bundle proof){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int element=Integer.parseInt(scenario.substring(0,1));
+            Char victim=Actor.findCharById(proof.getInt("victim")),enemy=Actor.findCharById(proof.getInt("enemy"));
+            boolean ff=scenario.endsWith("FF");
+            check(r.party.friendlyFire()==ff&&victim!=null&&victim.HP==proof.getInt("hp")
+                &&victim.buff(status(element))!=null&&Math.abs(victim.buff(status(element)).cooldown()-proof.getFloat("statusTime"))<0.001f
+                &&h.belongings.getItem(WandOfFireblast.class).curCharges==proof.getInt("charge")
+                &&(ff?enemy:p).HP==1000,"exact native immediate curse, virtual status deadline and one physical charge after JVM restore");
+            if(element==0||element==2||element==3){
+                if(element==0)check(victim.buff(Burning.class).responsibleChar(victim)==h,"restored burning owner");
+                if(element==2)check(victim.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison.class).responsibleChar(victim)==h,"restored poison owner");
+                if(element==3)check(victim.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze.class).provenOwner()==h,"restored ooze owner");
+                for(int i=0;i<500&&victim.HP==proof.getInt("hp");i++)next(r);
+                check(victim.HP<proof.getInt("hp")&&(ff?enemy:p).HP==1000&&r.party.combatStats().run(seat).dealt==(ff?0:1000-victim.HP),
+                    "actual restored delayed elemental damage and exact owner accounting");
+            }else{
+                for(int i=0;i<1000&&victim.buff(status(element))!=null;i++)next(r);
+                check(victim.buff(status(element))==null,"restored native freeze/stun expires without fabricated turns");
+            }
+            check(Dungeon.hero==r.party.heroes()[0],"global hero unchanged");
+        }
+        static void multiple(CoopGeneratedRun r,int seat)throws Exception{
+            Fixture f=new Fixture(r,seat,"0");
+            int cell=f.c+r.floor.width()+1;
+            Char witness=rat(r,cell,1000,1000);
+            com.shatteredpixel.shatteredpixeldungeon.mechanics.ConeAOE cone=
+                new com.shatteredpixel.shatteredpixeldungeon.mechanics.ConeAOE(new Ballistica(f.h.pos,f.c,Ballistica.STOP_SOLID),8,90,Ballistica.STOP_SOLID);
+            check(cone.cells.contains(cell),"off-axis victim is within actual native cone");
+            long roll=CursedCastSmoke.seed(f.w,f.h,f.c,"ConeOfColors",-1);
+            com.watabou.utils.Random.pushGenerator(roll);
+            try{act(r,f.h,Kind.ZAP_WAND,handle(r,f.h,f.w),f.c,true);}
+            finally{com.watabou.utils.Random.popGenerator();}
+            int loss=2000-f.enemy.HP-witness.HP;
+            for(Char victim:new Char[]{f.enemy,witness}){
+                check(1000-victim.HP>=5+Dungeon.scalingDepth()&&1000-victim.HP<=10+2*Dungeon.scalingDepth(),
+                    "both independent real victims in full cone receive native damage");
+                int n=0;
+                for(int i=0;i<STATUS.length;i++)if(victim.buff(status(i))!=null)n++;
+                check(n==1,"one original random element for each actual victim");
+            }
+            check(f.p.HP==1000&&f.h.HP==1000&&f.w.curCharges==2&&f.h.actionSpendCount()==f.spent+1
+                    &&r.party.combatStats().run(seat).dealt==loss&&r.party.combatStats().run(1-seat).dealt==0,
+                    "actual multi-target hit, no default friendly damage, one physical charge and one native action");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String scenario=args[1],phase=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-cursed-cone-"),"0.3.2fix1",1006);
+            if("Multi".equals(scenario)){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){multiple(r,seat);}
+                System.out.println("PASS native multi-target cursed cone seat "+seat);
+                return;
+            }
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                if("write".equals(phase)){
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE)){store.write(write(r,seat,scenario));}
+                }else{
+                    Bundle root=store.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){read(r,seat,scenario,root.getBundle("cursedConeProof"));}
+                }
+            }
+            System.out.println("PASS native cursed cone "+scenario+" "+phase+" seat "+seat);
+        }
+    }
+
     public static final class CursedGrowthSmoke{
         public static final class Fixture{
             public final CoopGeneratedRun r;

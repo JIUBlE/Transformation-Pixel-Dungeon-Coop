@@ -370,6 +370,9 @@ public final class CoopNativeScene extends PixelScene {
                 @Override protected void onSelect(int i){if(i==0)beginPreparationAim();else showBuffDetails(icon);}
             });return;
         }
+        if(icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.THROW_SKILL&&shown.getInt("ninjaTransportMode",-1)>=0){
+            showNinjaTransport();return;
+        }
         int stance=shown.getInt("fightStance");
         if(stance>=0&&icon==fightStanceIcon(stance))showFightStance();
         else if(icon>=0)showBuffDetails(icon);else heroMenu();
@@ -611,7 +614,7 @@ public final class CoopNativeScene extends PixelScene {
                         String vis=p.getString("renderFov");
                         // The aimed armor event may contain a native leap.
                         // Never interpolate hidden endpoints or an uncommitted client target.
-                        boolean leap="TARGET_ARMOR_ABILITY".equals(move.getString("kind",""))&&from!=to;
+                        boolean leap=("TARGET_ARMOR_ABILITY".equals(move.getString("kind",""))||"NINJA_TRANSPORT".equals(move.getString("kind","")))&&from!=to;
                         boolean blink="PREPARED_ATTACK".equals(move.getString("kind",""))&&from!=to;
                         if(blink&&actor>0&&from>=0&&to>=0&&from<vis.length()&&to<vis.length()&&vis.charAt(from)=='1'&&vis.charAt(to)=='1'){
                             if(zapFlashes.size()>=256)zapFlashes.remove(0);
@@ -933,6 +936,8 @@ public final class CoopNativeScene extends PixelScene {
             case "STAFF_IMBUE":return "法杖注入";
             case "PREPARED_ATTACK":return "刺杀";
             case "CHOOSE_FIGHT_STANCE":return "切换姿态";
+            case "NINJA_TRANSPORT":return "忍术";
+            case "NINJA_DISMISS":return "解除召唤";
             case "TRANSFER_CLASS_ARMOR":return "迁移护甲";
             case "CHOOSE_ARMOR_ABILITY":return "护甲觉醒";
             case "ACTIVATE_ARMOR_ABILITY":case "TARGET_ARMOR_ABILITY":return "护甲能力";
@@ -1411,6 +1416,12 @@ public final class CoopNativeScene extends PixelScene {
         if(zapHandle>=0){
             if(zapGeneration!=shown.getLong("floorGeneration")){zapHandle=-1;notice="楼层已变化";return;}
             if((aimedKind==Kind.KEY_INSERT||aimedKind==Kind.DRAGON_BREATH||aimedKind==Kind.THROW_SHURIKEN||aimedKind==Kind.SHOOT_TATTEKI||aimedKind==Kind.SPRAY_GUN||aimedKind.ritualAction())&&!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
+            if(aimedKind==Kind.NINJA_TRANSPORT){
+                if(shown.getInt("ninjaTransportMode")==0&&shown.getBoolean("ninjaTransportAllowed")&&visibleToSelf(shown,cell)){
+                    send(aimedKind,cell,0);return;
+                }
+                notice="请选择本人视野内安全落点";return;
+            }
             if(aimedKind==Kind.PREPARED_ATTACK){
                 if(!hasPreparation()){zapHandle=-1;notice="隐身蓄力已结束";return;}
                 if(cell!=my&&visibleToSelf(shown,cell))for(JsonValue e:shown.get("entities"))
@@ -1474,6 +1485,15 @@ public final class CoopNativeScene extends PixelScene {
                 }else if(friendlyAim(e)&&visibleToSelf(shown,cell))send(Kind.ATTACK,e.getInt("id"),0);
                 else partyMenu();
                 return;
+            }
+            if("RotLasher".equals(e.getString("type"))&&e.getInt("summonOwnerSlot",-1)==me.getInt("slot")&&near(my,cell,w)&&visibleToSelf(shown,cell)){
+                int id=e.getInt("id");
+                long generation=shown.getLong("floorGeneration");
+                addToFront(new WndOptions("解除召唤","解除自己的藤蔓召唤，不消耗忍术能量。","解除","返回"){
+                    @Override protected void onSelect(int index){
+                        if(index==0&&shown!=null&&generation==shown.getLong("floorGeneration"))send(Kind.NINJA_DISMISS,id,0);
+                    }
+                });return;
             }
             if(e.getString("type").contains("Shopkeeper")){itemMenu("shopOffers");return;}
             if("DiedTengu".equals(e.getString("type"))&&near(my,cell,w)){
@@ -1793,6 +1813,8 @@ public final class CoopNativeScene extends PixelScene {
         if(freerunner)labels.add("疾奔 · "+shown.getInt("momentumStacks")+"/10");
         boolean stanceUser=chosen==HeroSubClass.COMBATMASTER&&shown.getInt("fightStance")>=0;
         if(stanceUser)labels.add(fightStanceName(shown.getInt("fightStance"))+" · "+(int)shown.getFloat("fightStanceDuration"));
+        boolean ninjaUser=chosen==HeroSubClass.NINJA_MASTER&&shown.getInt("ninjaTransportMode",-1)>=0;
+        if(ninjaUser)labels.add("忍术 · "+(int)shown.getFloat("ninjaEnergy")+"/10");
         labels.add(shown.getInt("armorAbility")==0?"个人护甲能力":"护甲能力 · "+(int)shown.getFloat("armorCharge")+"%");
         labels.add("返回");
         addToFront(new WndOptions("个人天赋","仅使用自己的原版天赋点数，加点不消耗世界回合。",labels){
@@ -1802,7 +1824,8 @@ public final class CoopNativeScene extends PixelScene {
                 else if(index==5&&berserker)showBerserkAction();
                 else if(index==5&&freerunner)showFreerunAction();
                 else if(index==5&&stanceUser)showFightStance();
-                else if(index==(berserker||freerunner||stanceUser?6:5))showArmorChoices();
+                else if(index==5&&ninjaUser)showNinjaTransport();
+                else if(index==(berserker||freerunner||stanceUser||ninjaUser?6:5))showArmorChoices();
             }
         });
     }
@@ -1915,6 +1938,26 @@ public final class CoopNativeScene extends PixelScene {
                 if(index==0&&allowed&&shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")
                         &&availableSubclass(id)){send(Kind.CHOOSE_SUBCLASS,id,0);return;}
                 showSubclassChoices();
+            }
+        });
+    }
+    private void showNinjaTransport(){
+        if(shown==null||disconnected||shown.getInt("ninjaTransportMode",-1)<0)return;
+        clearPath();
+        final long generation=shown.getLong("floorGeneration");
+        final int mode=shown.getInt("ninjaTransportMode");
+        final boolean allowed=shown.getBoolean("ninjaTransportAllowed");
+        String suffix=mode==1?"grass":mode==2?"water":"normal";
+        Class<?> ability=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Transported.class;
+        String name=com.shatteredpixel.shatteredpixeldungeon.messages.Messages.get(ability,"name_"+suffix),
+                desc=com.shatteredpixel.shatteredpixeldungeon.messages.Messages.get(ability,"desc_"+suffix);
+        desc+="\n\n能量 "+(int)shown.getFloat("ninjaEnergy")+"/10，消耗 "+shown.getInt("ninjaTransportCost")+"。";
+        addToFront(new WndOptions(name,desc,allowed?"施展":"无法施展","返回"){
+            @Override protected void onSelect(int index){
+                if(index!=0||!allowed||shown==null||generation!=shown.getLong("floorGeneration")
+                        ||shown.getInt("ninjaTransportMode")!=mode||!shown.getBoolean("ninjaTransportAllowed"))return;
+                if(mode==0){beginZap(0,"GROUND");aimedKind=Kind.NINJA_TRANSPORT;notice="选择本人视野内两格跳跃落点或自身";}
+                else send(Kind.NINJA_TRANSPORT,-1,mode);
             }
         });
     }

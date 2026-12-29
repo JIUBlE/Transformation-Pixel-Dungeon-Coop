@@ -342,6 +342,15 @@ public final class CoopNativeClient implements AutoCloseable {
                 ||stanceAllowed==null||!stanceAllowed.isBoolean()||stance.asInt()==-1&&(stanceAllowed.asBoolean()||stanceDuration.asFloat()!=0)
                 ||stance.asInt()>=0&&!"COMBATMASTER".equals(chosen.name()))
             throw new IllegalArgumentException("fight stance authorization");
+        JsonValue ninja=p.get("ninjaEnergy"),transportMode=p.get("ninjaTransportMode"),transportCost=p.get("ninjaTransportCost"),transportAllowed=p.get("ninjaTransportAllowed");
+        if(ninja==null||!ninja.isNumber()||!Float.isFinite(ninja.asFloat())||ninja.asFloat()<0||ninja.asFloat()>10
+                ||transportMode==null||!transportMode.isLong()||transportMode.asInt() < -1||transportMode.asInt()>2
+                ||transportCost==null||!transportCost.isLong()||transportCost.asInt()<0||transportCost.asInt()>2
+                ||transportAllowed==null||!transportAllowed.isBoolean()
+                ||transportMode.asInt()==-1&&(ninja.asFloat()!=0||transportCost.asInt()!=0||transportAllowed.asBoolean())
+                ||transportMode.asInt()>=0&&(!"NINJA_MASTER".equals(chosen.name())||transportCost.asInt()<1)
+                ||transportAllowed.asBoolean()&&ninja.asFloat()<transportCost.asInt())
+            throw new IllegalArgumentException("ninja transport authorization");
         JsonValue crown=p.get("crownUnlocked"),ability=p.get("armorAbility"),charge=p.get("armorCharge"),
                 cost=p.get("armorChargeUse"),armorAllowed=p.get("armorActionAllowed"),armorChoices=p.get("availableArmorChoices"),armorTarget=p.get("armorTargeting");
         if(crown==null||!crown.isBoolean()||ability==null||!ability.isLong()||ability.asLong()<0||ability.asLong()>3

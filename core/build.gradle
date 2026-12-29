@@ -613,6 +613,34 @@ tasks.register('runCoopWandAreaSmoke') {
                     systemProperty 'file.encoding','UTF-8'
                 }
             }
+            ['0','1','2','3','4','0FF','1FF','2FF','3FF','4FF'].each { scenario ->
+                def coneRoom = java.nio.file.Files.createTempDirectory('tpd-cursed-cone-').toFile()
+                try {
+                    ['write','read'].each { phase ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke$CursedConeSmoke'
+                            workingDir = rootProject.projectDir
+                            args slot, scenario, phase, coneRoom.absolutePath
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { delete coneRoom }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopWandNetworkSmoke$CursedConeNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, scenario
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke$CursedConeSmoke'
+                workingDir = rootProject.projectDir
+                args slot, 'Multi', 'run'
+                systemProperty 'file.encoding','UTF-8'
+            }
             ['SummonSheep','SpawnRegrowth','SpawnRegrowthFF'].each { scenario ->
                 def growthRoom = java.nio.file.Files.createTempDirectory('tpd-cursed-growth-').toFile()
                 try {
@@ -995,6 +1023,24 @@ tasks.register('runCoopRogueSmoke') {
                 args slot
                 systemProperty 'file.encoding','UTF-8'
             }
+            ['0','1','2'].each { terrain ->
+                [false,true].each { ranked ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$CoopNinjaTransportSmoke'
+                        workingDir = rootProject.projectDir
+                        args slot, terrain, 'live', '_', 'fixture', ranked.toString()
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$CoopNinjaTransportNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, terrain
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
             ['armor','feint','tatteki','payload'].each { scenario ->
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
@@ -1211,22 +1257,22 @@ tasks.register('runCoopCoreSmoke') {
             ['glyph','enchant'].each { mode ->
                 def princessDir=java.nio.file.Files.createTempDirectory('tpd-princess-ring-').toFile()
                 try {
-                    run('CoopEquipmentSmoke$PrincessRingSmoke',[slot,mode,'write',princessDir.absolutePath])
-                    run('CoopEquipmentSmoke$PrincessRingSmoke',[slot,mode,'read',princessDir.absolutePath])
+                    run('CoopEquipmentSmoke$PrincessRingSmoke',[slot,mode,'write',princessDir.absolutePath,'actual'])
+                    run('CoopEquipmentSmoke$PrincessRingSmoke',[slot,mode,'read',princessDir.absolutePath,'actual'])
                 } finally {delete princessDir}
             }
             javaexec {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$PrincessRingNetworkSmoke'
                 workingDir = rootProject.projectDir
-                args slot
+                args slot,'actual'
                 systemProperty 'file.encoding','UTF-8'
             }
-            ['0','1','2'].each { rank -> run('CoopEquipmentSmoke$PrincessRuneExpertSmoke',[slot,'live',rank]) }
+            ['0','1','2'].each { rank -> run('CoopEquipmentSmoke$PrincessRuneExpertSmoke',[slot,'live',rank,'-','actual']) }
             def runeExpertDir=java.nio.file.Files.createTempDirectory('tpd-rune-expert-').toFile()
             try {
                 ['write','read'].each { phase ->
-                    run('CoopEquipmentSmoke$PrincessRuneExpertSmoke',[slot,phase,'2',new File(runeExpertDir,'convert').absolutePath])
+                    run('CoopEquipmentSmoke$PrincessRuneExpertSmoke',[slot,phase,'2',new File(runeExpertDir,'convert').absolutePath,'actual'])
                 }
                 ['meta-write','meta-read'].each { phase ->
                     run('CoopEquipmentSmoke$PrincessRuneExpertSmoke',[slot,phase,'2',new File(runeExpertDir,'meta').absolutePath])
@@ -1236,7 +1282,7 @@ tasks.register('runCoopCoreSmoke') {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$PrincessRuneExpertNetworkSmoke'
                 workingDir = rootProject.projectDir
-                args slot
+                args slot,'actual'
                 systemProperty 'file.encoding','UTF-8'
             }
             def stoneEnchantDir=java.nio.file.Files.createTempDirectory('tpd-stone-enchant-').toFile()
@@ -1278,36 +1324,36 @@ tasks.register('runCoopCoreSmoke') {
                 }
             }
             [false,true].each { march ->
-                run('CoopEquipmentSmoke$PrincessStarterSmoke',[slot,march.toString(),(slot=='1').toString(),'live'])
+                run('CoopEquipmentSmoke$PrincessStarterSmoke',[slot,march.toString(),(slot=='1').toString(),'live','-','actual'])
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$PrincessStarterNetworkSmoke'
                     workingDir = rootProject.projectDir
-                    args([slot,march.toString(),(slot=='1').toString()])
+                    args([slot,march.toString(),(slot=='1').toString(),'actual'])
                     systemProperty 'file.encoding','UTF-8'
                 }
             }
             ['earth','thorn','repel'].each { glyphType ->
-                run('CoopEquipmentSmoke$CombatmasterGlyphSmoke',[slot,glyphType,'live'])
+                run('CoopEquipmentSmoke$CombatmasterGlyphSmoke',[slot,glyphType,'live','-','actual'])
                 if(glyphType!='earth') run('CoopEquipmentSmoke$CombatmasterGlyphSmoke',[slot,glyphType,'pvp'])
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$CombatmasterGlyphNetworkSmoke'
                     workingDir = rootProject.projectDir
-                    args slot,glyphType
+                    args slot,glyphType,'actual'
                     systemProperty 'file.encoding','UTF-8'
                 }
             }
-            run('CoopEquipmentSmoke$CombatmasterSmoke',[slot,'live'])
+            run('CoopEquipmentSmoke$CombatmasterSmoke',[slot,'live','-','actual'])
             javaexec {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$CombatmasterNetworkSmoke'
                 workingDir = rootProject.projectDir
-                args([slot])
+                args([slot,'actual'])
                 systemProperty 'file.encoding','UTF-8'
             }
             [false,true].each { different ->
-                run('CoopEquipmentSmoke$RunemageSmoke',[slot,different.toString(),'live'])
+                run('CoopEquipmentSmoke$RunemageSmoke',[slot,different.toString(),'live','-','actual'])
             }
             ['ordinary','rune'].each { table ->
                 run('CoopEquipmentSmoke$UnstableSmoke',[slot,table,'all'])
@@ -1316,31 +1362,31 @@ tasks.register('runCoopCoreSmoke') {
                 run('CoopEquipmentSmoke$UnstableSmoke',[slot,'pvp',branch.toString()])
             }
             ['vorpal','elastic','shocking','corrupting','convert','unstable'].each { runeType ->
-                run('CoopEquipmentSmoke$RunemageAdvancedSmoke',[slot,runeType,'live'])
+                run('CoopEquipmentSmoke$RunemageAdvancedSmoke',[slot,runeType,'live','-','actual'])
                 if(runeType in ['vorpal','elastic','shocking'])run('CoopEquipmentSmoke$RunemageAdvancedSmoke',[slot,runeType,'pvp'])
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$RunemageAdvancedNetworkSmoke'
                     workingDir = rootProject.projectDir
-                    args slot,runeType
+                    args slot,runeType,'actual'
                     systemProperty 'file.encoding','UTF-8'
                 }
             }
-            run('CoopEquipmentSmoke$RunemageSmoke',[slot,'true','hazards'])
+            run('CoopEquipmentSmoke$RunemageSmoke',[slot,'true','hazards','-','actual'])
             javaexec {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$RunemageNetworkSmoke'
                 workingDir = rootProject.projectDir
-                args([slot])
+                args([slot,'actual'])
                 systemProperty 'file.encoding','UTF-8'
             }
             [false,true].each { taboo ->
-                run('CoopEquipmentSmoke$PrincessArmorSmoke',[slot,taboo.toString(),'live'])
+                run('CoopEquipmentSmoke$PrincessArmorSmoke',[slot,taboo.toString(),'live','-','actual'])
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$PrincessArmorNetworkSmoke'
                     workingDir = rootProject.projectDir
-                    args([slot,taboo.toString()])
+                    args([slot,taboo.toString(),'actual'])
                     systemProperty 'file.encoding','UTF-8'
                 }
             }
@@ -1351,8 +1397,7 @@ tasks.register('runCoopCoreSmoke') {
                 args([slot,'true','fixture','charged'])
                 systemProperty 'file.encoding','UTF-8'
             }
-            // Native diagnostic royal class plus physical rune-string and stone
-            // choices. Production class acceptance is deliberately unchanged.
+            // Native royal class plus physical rune-string and stone-choice regressions.
             [['1','true','true','true','false'],['2','true','false','true','false'],
              ['1','true','false','false','false']].each { spec ->
                 run('CoopEquipmentSmoke$RoyalStoneChoiceSmoke',[slot]+spec+['live'])
@@ -1912,6 +1957,44 @@ tasks.register('runCoopFriarTerminalSmoke') {
             try {
                 ['write','finish','read'].each { phase -> run(actor,[seat.toString(),phase,path]) }
                 run(tcp,[path+'-cleared'])
+            } finally { delete dir }
+        }
+    }
+}
+
+// Actual production-class admission and authentic original boss progression.
+tasks.register('runCoopPrincessAdmissionSmoke') {
+    group = 'verification'
+    description = 'Actual mixed Princess D1-D25 native bosses, both subclasses, all three crowns, victory/ascent, fresh JVM and TCP'
+    dependsOn testClasses
+    dependsOn configurations.testRuntimeClasspath
+    doLast {
+        def actor = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopYogBossSmoke$PrincessAdmission'
+        def tcp = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopClericNetworkSmoke$PrincessAdmission'
+        def terminal = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopEndgameNetworkSmoke'
+        def run = { String entry, List arguments -> javaexec {
+            classpath = sourceSets.test.runtimeClasspath
+            mainClass = entry
+            workingDir = rootProject.projectDir
+            args arguments
+            systemProperty 'file.encoding', 'UTF-8'
+        } }
+        [0,1].each { seat ->
+            def dir = java.nio.file.Files.createTempDirectory('tpd-princess-admission-').toFile()
+            def path = new File(dir,'checkpoint').absolutePath
+            try {
+                ['write','finish','read','march','march-read'].each { phase -> run(actor,[seat.toString(),phase,path]) }
+                ['mask','crown'].each { phase -> run(tcp,[seat.toString(),phase,path]) }
+                run(terminal,[path+'-cleared'])
+                def base = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$'
+                ['write','read'].each { phase ->
+                    run(base+'PrincessStarterSmoke',[seat.toString(),'true','false',phase,path+'-forward','actual'])
+                    run(base+'CombatmasterSmoke',[seat.toString(),phase,path+'-stance','actual'])
+                    run(base+'RunemageSmoke',[seat.toString(),'true',phase,path+'-rune','actual'])
+                    ['true','false'].each { taboo ->
+                        run(base+'PrincessArmorSmoke',[seat.toString(),taboo,phase,path+'-armor-'+taboo,'actual'])
+                    }
+                }
             } finally { delete dir }
         }
     }

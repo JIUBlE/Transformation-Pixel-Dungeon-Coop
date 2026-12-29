@@ -623,8 +623,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
                 new EffectState(),null,null);
         try {
             if(cursed){
-                int[] trace=coopPathTrace(shot,shot.dist);
-                CursedWand.zapForCoop(this,owner,shot);
+                int[] trace=CursedWand.zapForCoop(this,owner,shot);
                 CoopParty.active().recordWandTrace(owner,trace,0xFFE49CEB,new int[0]);
             }else{
                 // fx computes original chain/cone target state before onZap. In

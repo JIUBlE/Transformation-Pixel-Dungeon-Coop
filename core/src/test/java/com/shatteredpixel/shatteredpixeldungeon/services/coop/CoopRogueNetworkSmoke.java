@@ -306,6 +306,76 @@ public final class CoopRogueNetworkSmoke {
 
     /** Native armor from the genuine D20 crown; role-gated fixture vs actual-class
      * diagnostic. No fake sockets or simulated damage/time engines. */
+
+    public static final class CoopNinjaTransportNetworkSmoke {
+        private static JsonValue ownLasher(Remote owner,int seat){
+            for(JsonValue e:owner.f().get("entities"))if("RotLasher".equals(e.getString("type"))&&e.getInt("summonOwnerSlot")==seat)return e;
+            return null;
+        }
+        private static JsonValue perform(Remote a,Remote b,int seat,Kind kind,int cell,int q)throws Exception{
+            CoopMissileNetworkSmoke.due(a,b,seat);
+            Remote owner=seat==0?a:b,peer=seat==0?b:a;
+            int id=player(owner.f(),seat).getInt("id");long rev=owner.f().getLong("revision");
+            long seq=owner.client.submit(kind,cell,q);
+            await(()->owner.event(id,kind.name(),rev)!=null&&peer.event(id,kind.name(),rev)!=null,a,b);
+            JsonValue e=owner.event(id,kind.name(),rev),p=peer.event(id,kind.name(),rev);
+            check(e.getLong("inputSequence")==seq&&p.getLong("inputSequence")==-1&&e.getLong("actionId")==p.getLong("actionId")
+                    &&e.getInt("targetId")==-1&&p.getInt("targetId")==-1,"real shared action with private authenticated sequence; no target handle leakage");
+            await(()->stable(a,b),a,b);
+            return e;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),mode=Integer.parseInt(args[1]);boolean actual=args.length>2&&args[2].equals("actual");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            int[][] line={null};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ninja-transport-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopNinjaSmoke.seed(),actual&&seat==0?HeroClass.NINJA:HeroClass.ROGUE,
+                            actual&&seat==1?HeroClass.NINJA:HeroClass.ROGUE)){
+                        line[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.CoopNinjaTransportSmoke.fixture(r,seat,mode,actual,true);
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();ready.countDown();}
+            },"ninja-transport-authority");authority.start();
+            if(!ready.await(60,java.util.concurrent.TimeUnit.SECONDS)||failure.get()!=null){server.close();authority.join(5000);throw new AssertionError("native transport fixture",failure.get());}
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                await(()->stable(a,b),a,b);Remote h=seat==0?a:b,p=seat==0?b:a;
+                check(h.f().getInt("ninjaTransportMode")==mode&&h.f().getFloat("ninjaEnergy")==5f&&h.f().getInt("ninjaTransportCost")==1
+                        &&h.f().getBoolean("ninjaTransportAllowed")&&p.f().getInt("ninjaTransportMode")==-1
+                        &&p.f().getFloat("ninjaEnergy")==0&&!p.f().getBoolean("ninjaTransportAllowed"),"private original Ninja energy/cost/mode");
+                CoopMissileNetworkSmoke.due(a,b,1-seat);
+                long forgery=p.client.submit(Kind.NINJA_TRANSPORT,mode==0?line[0][2]:-1,mode);
+                await(()->p.rejected(forgery),a,b);
+                int peerHP=player(p.f(),1-seat).getInt("hp"),start=player(h.f(),seat).getInt("cell");
+                JsonValue receipt=perform(a,b,seat,Kind.NINJA_TRANSPORT,mode==0?line[0][2]:-1,mode);
+                check(h.f().getFloat("ninjaEnergy")==4f&&p.f().getFloat("ninjaEnergy")==0&&player(p.f(),1-seat).getInt("hp")==peerHP,
+                        "exact native transport resource, peer untouched");
+                int end=player(h.f(),seat).getInt("cell");
+                check(end==(mode==0?line[0][2]:start)&&player(p.f(),seat).getInt("cell")==end,"both native clients agree actual actor location");
+                if(mode==0)check(receipt.getInt("targetCell")==line[0][2],"native normal movement receipt target");
+                if(mode==2)check(player(h.f(),seat).get("buffs").toString().contains("WaterSmooth"),"native water buff appears on owner's actual actor");
+                if(mode==1){
+                    JsonValue lasher=ownLasher(h,seat);
+                    check(lasher!=null,"real native owned Lasher appears");
+                    int id=lasher.getInt("id");
+                    CoopMissileNetworkSmoke.due(a,b,1-seat);
+                    long wrong=p.client.submit(Kind.NINJA_DISMISS,id,0);await(()->p.rejected(wrong),a,b);
+                    perform(a,b,seat,Kind.NINJA_DISMISS,id,0);
+                    for(JsonValue entity:h.f().get("entities"))check(entity.getInt("id")!=id,"actual owner dismisses exact native summon");
+                    check(h.f().getFloat("ninjaEnergy")==4f,"native dismiss costs no energy");
+                }
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(seat==0?back:p,seat==0?p:back),back,p);
+                    check(back.f().getFloat("ninjaEnergy")==4f&&p.f().getFloat("ninjaEnergy")==0,"actual private energy after reconnect");
+                }
+                System.out.println("PASS native Ninja Transported dual TCP mode="+mode+" seat="+seat+" actual="+actual);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
     public static final class CoopNinjaNetworkSmoke {
         static JsonValue gun(Remote r){
             for(JsonValue item:r.f().get("inventory"))if("Tatteki".equals(item.getString("knownType","")))return item;

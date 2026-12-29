@@ -1071,7 +1071,7 @@ public final class CoopEquipmentSmoke {
         }
     }
 
-    /** Future PRINCESS class native starter rune/ring fixture, without enabling the public class gate. */
+    /** Native Princess ring fixture; production tests also start the original class. */
     public static final class PrincessRingSmoke {
         public static void fixture(CoopGeneratedRun r,int slot){
             CoopTransitionSmoke.clearThreats(r);
@@ -1181,7 +1181,7 @@ public final class CoopEquipmentSmoke {
         }
     }
     /** The complete native conversion and consumption chain, without making
-     * the gated princess class available through production room startup. */
+     * the original Princess class in focused fixtures. */
     public static final class PrincessRuneExpertSmoke {
         private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfBlink> BLINK=com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfBlink.class;
         private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment> ENCHANT=com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.class;
@@ -1293,7 +1293,7 @@ public final class CoopEquipmentSmoke {
             frames(r);
         }
         public static void main(String[] args)throws Exception{
-            int slot=Integer.parseInt(args[0]);String mode=args[1];int rank=Integer.parseInt(args[2]);
+            int slot=Integer.parseInt(args[0]);String mode=args[1];int rank=Integer.parseInt(args[2]);boolean actual=args.length>4&&"actual".equals(args[4]);
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-rune-expert-"),"0.3.2fix1",1006);
             if(mode.equals("read")||mode.equals("meta-read")){
                 try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
@@ -1304,22 +1304,23 @@ public final class CoopEquipmentSmoke {
                     }else{
                         check(count(h,BLINK)==1&&count(mate,BLINK)==3&&count(h,ENCHANT)==1&&count(mate,ENCHANT)==0
                                 &&com.shatteredpixel.shatteredpixeldungeon.Dungeon.energy==1
+                                &&(!actual||h.heroClass==HeroClass.PRINCESS&&mate.heroClass==HeroClass.PRINCESS&&h.pointsInTalent(Talent.RUNE_EXPERT)==rank&&mate.pointsInTalent(Talent.RUNE_EXPERT)==0)
                                 &&h.belongings.getItem(RingOfKing.class).enchantment!=null&&mate.belongings.getItem(RingOfKing.class).enchantment==null,
-                                "restored exact physical conversion, ring effect and shared cost without unsupported class save");
+                                "restored exact physical conversion, ring effect and shared cost with exact native owner progression");
                     }
                     frames(r);
                 }
-            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual&&!mode.startsWith("meta")?HeroClass.PRINCESS:HeroClass.WARRIOR,actual&&!mode.startsWith("meta")?HeroClass.PRINCESS:HeroClass.MAGE)){
                 if(mode.equals("meta")||mode.equals("meta-write"))metaRecipe(r,slot);
                 else transform(r,slot,rank,mode.equals("write"));
                 if(mode.equals("write")||mode.equals("meta-write")){
-                    if(mode.equals("write"))for(Hero h:r.party.heroes()){
+                    if(mode.equals("write")&&!actual)for(Hero h:r.party.heroes()){
                         h.heroClass=HeroClass.MAGE;h.talents.clear();Talent.initClassTalents(h);
                     }
                     try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}
                 }
             }
-            System.out.println("PASS native Rune Expert "+mode+" seat="+slot+" rank="+rank);
+            System.out.println("PASS native Rune Expert "+mode+" seat="+slot+" rank="+rank+" actual="+actual);
         }
     }
 
@@ -2955,7 +2956,7 @@ public final class CoopEquipmentSmoke {
                 check(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString().quantity(3).identify(false).collect(h.belongings.backpack),"actual physical rune strings");
                 if(royal){
                     // Native item and STR_RUNE were acquired before switching the
-                    // diagnostic class. The public PRINCESS gate stays closed.
+                    // diagnostic fixture. This legacy metamorph test starts other classes.
                     h.heroClass=HeroClass.PRINCESS;
                     RingOfKing ring=(RingOfKing)new RingOfKing().identify(false);
                     h.belongings.ring=ring;ring.activate(h);
@@ -3077,8 +3078,8 @@ public final class CoopEquipmentSmoke {
                     com.watabou.utils.Bundle proof=new com.watabou.utils.Bundle();
                     if(rank>0)proof.put("choices",r.party.pendingStone(h).choices());
                     else proof.put("effect",effect(target(h,royal,weapon),weapon));
-                    // Normalize only diagnostic class identity to the original
-                    // supported classes. Preserve exact ring, paid unit, target
+                    // Restore the initial classes of this legacy metamorph fixture.
+                    // Preserve exact ring, paid unit, target
                     // marker, STR_RUNE rank and actual original talent tree.
                     if(royal){r.party.heroes()[0].heroClass=HeroClass.WARRIOR;r.party.heroes()[1].heroClass=HeroClass.MAGE;}
                     com.watabou.utils.Bundle b=r.checkpoint();b.put("royalChoiceProof",proof);

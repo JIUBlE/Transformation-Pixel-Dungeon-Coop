@@ -176,6 +176,7 @@ public class ScrollOfSirensSong extends ExoticScroll {
 
 		@Override
 		public void fx(boolean on) {
+            if (target.sprite==null)return;
             if (on) target.sprite.add(CharSprite.State.HEARTS);
             else    target.sprite.remove(CharSprite.State.HEARTS);
 

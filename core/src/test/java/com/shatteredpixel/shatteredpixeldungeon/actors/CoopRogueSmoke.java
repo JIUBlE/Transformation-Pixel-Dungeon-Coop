@@ -880,6 +880,151 @@ public final class CoopRogueSmoke {
     /** Native Ninja diagnostic fixtures, with separate locally gated actual-class mode.
      * Production profession admission remains closed. Test-only positioning and HP
      * support coverage; all item, armor, hit and talent actions use authority. */
+
+    public static final class CoopNinjaTransportSmoke {
+        private static final Class<Ninja_Energy> ENERGY=Ninja_Energy.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire> FIRE=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity> ELECTRIC=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas> GAS=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.class;
+        public static int[] fixture(CoopGeneratedRun r,int seat,int mode,boolean actual,boolean rank){
+            CoopNinjaSmoke.initializeFixture(r,seat,actual);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            h.upLevel(13);
+            if(actual){
+                int depth=Dungeon.depth;Dungeon.depth=10;
+                check(r.party.ledger().registerBoss(10,0,98231),"native mask receipt");
+                r.floor.drop(new TengusMask(),h.pos);
+                int id=-1;
+                for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(seat).visibleHeaps)if(heap.cell==h.pos)id=heap.itemHandle;
+                act(r,h,Kind.PICKUP_ITEM,id,0,true);Dungeon.depth=depth;
+                act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.NINJA_MASTER.ordinal()+1,0,true);
+            }else{
+                // Scope-only gate-off fixture; genuine mask path tested in a
+                // non-published class-admission overlay.
+                check(!CoopParty.portedSubclass(HeroSubClass.NINJA_MASTER),"public incomplete class gate closed");
+                h.subClass=HeroSubClass.NINJA_MASTER;Talent.initSubclassTalents(h);h.ensureSubclassBuffs();
+            }
+            check(h.buff(ENERGY)!=null&&peer.buff(ENERGY)==null,"real owner subclass energy only");
+            if(rank){
+                CoopNinjaSmoke.rank(r,h,Talent.MIND_WATER,3);
+                CoopNinjaSmoke.rank(r,h,Talent.USE_ENVIRONMENT,3);
+            }
+            int[] line=CoopWandAreaSmoke.line(r);
+            CoopFirstShopSmoke.moveFixture(r,h,line[0]);CoopFirstShopSmoke.moveFixture(r,peer,line[4]);
+            int terrain=mode==1?com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS:
+                    mode==2?com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WATER:com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY;
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(h.pos,terrain);
+            CoopConsumableSmoke.waitDue(r,h);
+            h.buff(ENERGY).energy=5;h.buff(ENERGY).partenergy=0; // precise initial energy fixture
+            r.party.refreshVision();
+            check(r.driver.journal().snapshot(seat).ninjaTransportMode==mode&&r.driver.journal().snapshot(seat).ninjaTransportCost==(rank?1:2)
+                    &&r.driver.journal().snapshot(seat).ninjaTransportAllowed&&r.driver.journal().snapshot(1-seat).ninjaTransportMode==-1,
+                    "private real native terrain/cost authorization");
+            return line;
+        }
+        private static void blobs(CoopGeneratedRun r,Hero h,int near,int far){
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.seed(near,8,FIRE));
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.seed(near,8,ELECTRIC));
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.seed(near,8,GAS));
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.seed(far,8,GAS));
+        }
+        private static java.util.ArrayList<RotLasher> lashers(CoopGeneratedRun r,Hero h){
+            java.util.ArrayList<RotLasher> result=new java.util.ArrayList<>();
+            for(Mob m:r.floor.mobs)if(m instanceof RotLasher&&CoopParty.summonOwner(m)==h)result.add((RotLasher)m);
+            return result;
+        }
+        private static void use(CoopGeneratedRun r,int seat,int mode,int[] line,boolean rank){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];Ninja_Energy energy=h.buff(ENERGY);
+            int stale=(mode+1)%3;
+            act(r,h,Kind.NINJA_TRANSPORT,stale==0?line[2]:-1,stale,false);
+            if(mode==0)act(r,h,Kind.NINJA_TRANSPORT,line[4],0,false);
+            check(energy.energy==5&&h.pos==line[0],"wrong mode/invalid range cannot spend or move");
+            CoopConsumableSmoke.waitDue(r,h);
+            if(rank)blobs(r,h,line[1],line[3]);
+            float speed=h.speed();int hp=peer.HP;
+            long spends=h.actionSpendCount();float absolute=Actor.absoluteTime()+h.cooldown();
+            act(r,h,Kind.NINJA_TRANSPORT,mode==0?line[2]:-1,mode,true);
+            check(energy.energy==5-(rank?1:2)&&h.actionSpendCount()>spends&&peer.HP==hp&&peer.pos==line[4]
+                    &&peer.buff(Ninja_Energy.WaterSmooth.class)==null&&peer.buff(Invisibility.class)==null,
+                    "exact personal energy/actual action and independent peer");
+            if(mode==0){
+                check(h.pos==line[2]&&h.buff(Invisibility.class)!=null&&h.buff(Invisibility.class).cooldown()==5f
+                        &&Math.abs(Actor.absoluteTime()+h.cooldown()-absolute-1f)<.001f,"actual native two-tile jump and five-turn invisibility costs one turn");
+            }else{
+                check(h.pos==line[0]&&Math.abs(Actor.absoluteTime()+h.cooldown()-absolute)<.001f,"native immediate terrain ability preserves time");
+                if(mode==2)check(h.buff(Ninja_Energy.WaterSmooth.class)!=null&&h.buff(Ninja_Energy.WaterSmooth.class).cooldown()==8f
+                        &&Math.abs(h.speed()-2*speed)<.001f,"native eight-turn water speed exactly doubles owner");
+                else{
+                    java.util.ArrayList<RotLasher> mobs=lashers(r,h);
+                    check(mobs.size()>=1&&mobs.size()<=3,"native 1-3 genuine immobile RotLashers");
+                    for(RotLasher m:mobs)check(m.alignment==Char.Alignment.ALLY&&r.floor.adjacent(m.pos,h.pos)&&m.HT==80
+                            &&m.buff(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfSirensSong.Enthralled.class)!=null
+                            &&r.driver.journal().snapshot(seat).entity(m.id()).summonOwnerSlot==seat,"native actual RotLasher with persisted owner");
+                }
+            }
+            if(rank){
+                check(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(line[1],FIRE)==0
+                        &&com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(line[1],ELECTRIC)==0
+                        &&com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(line[1],GAS)==0
+                        &&com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(line[3],GAS)>0,
+                        "original source radius1 clears selected harmful blob volumes, never distant gas");
+                check(h.buff(FireImbue.class)!=null&&h.buff(Recharging.class)!=null&&h.buff(ArtifactRecharge.class)!=null
+                        &&h.buff(Ninja_Energy.Gas_Storage.class)!=null&&h.buff(Ninja_Energy.Gas_Storage.class).blobs.containsKey(GAS)
+                        &&peer.buff(FireImbue.class)==null&&peer.buff(Ninja_Energy.Gas_Storage.class)==null,"owner-only native environment rewards/storage");
+            }
+            check(r.driver.journal().snapshot(seat).ninjaEnergy==energy.energy&&r.driver.journal().snapshot(1-seat).ninjaEnergy==0,"native owner-only frame energy");
+        }
+        private static void dismiss(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            RotLasher m=lashers(r,h).get(0);
+            // Prove the original summon can actually fight, not just project
+            // an owner label; real native hit accounting belongs to its caster.
+            Rat enemy=CoopWandAreaSmoke.rat(r,CoopTransitionSmoke.adjacent(r.floor,m.pos),100,100);
+            enemy.state=enemy.SLEEPING;Actor.rebaseCoopActor(enemy,120f);
+            CoopDM300Smoke.event(r,()->{
+                int before=enemy.HP;
+                long own=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+                Buff.affect(m,LuckyCoin.LuckyStrikeTracker.class);
+                check(m.attack(enemy,1f,0f,1f,DamageTag.PHYSICAL,DamageTag.MELEE)&&enemy.HP<before
+                        &&enemy.buff(Cripple.class)!=null&&r.party.combatStats().run(seat).dealt-own==before-enemy.HP
+                        &&r.party.combatStats().run(1-seat).dealt==other,"native summoned Lasher attack/cripple and true owner contribution");
+            });
+            float energy=h.buff(ENERGY).energy;
+            int hp=m.HP;
+            act(r,peer,Kind.NINJA_DISMISS,m.id(),0,false);
+            check(m.HP==hp,"peer cannot dismiss owner's native lasher");
+            act(r,h,Kind.NINJA_DISMISS,m.id(),0,true);
+            check(!m.isAlive()&&h.buff(ENERGY).energy==energy,"owner dismisses exact native lasher without extra energy");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),mode=Integer.parseInt(args[1]);String stage=args[2];
+            boolean actual=args.length>4&&args[4].equals("actual"),rank=args.length<=5||Boolean.parseBoolean(args[5]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ninja-transport-"),"0.3.2fix1",1006);
+            if(stage.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero h=r.party.heroes()[seat];
+                    check(actual&&h.heroClass==HeroClass.NINJA&&h.subClass==HeroSubClass.NINJA_MASTER&&h.buff(ENERGY).energy==(rank?4:3),
+                            "fresh JVM native ninja and exact personal remaining energy");
+                    if(rank)check(h.buff(Ninja_Energy.Gas_Storage.class)!=null&&h.buff(Ninja_Energy.Gas_Storage.class).blobs.containsKey(GAS),"fresh JVM stored actual gas type");
+                    if(mode==0)check(h.buff(Invisibility.class)!=null,"fresh JVM native invisibility");
+                    if(mode==2)check(h.buff(Ninja_Energy.WaterSmooth.class)!=null,"fresh JVM actual WaterSmooth");
+                    if(mode==1){check(!lashers(r,h).isEmpty(),"fresh JVM actual Lasher owner");dismiss(r,seat);}
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopNinjaSmoke.seed(),actual&&seat==0?HeroClass.NINJA:HeroClass.ROGUE,
+                    actual&&seat==1?HeroClass.NINJA:HeroClass.ROGUE)){
+                int[] line=fixture(r,seat,mode,actual,rank);
+                use(r,seat,mode,line,rank);
+                if(stage.equals("write")){
+                    check(actual,"diagnostic native class admission only");
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}
+                }else if(mode==1)dismiss(r,seat);
+            }
+            System.out.println("PASS native Ninja Transported mode="+mode+" seat="+seat+" "+stage+" actual="+actual+" rank="+rank);
+        }
+    }
+
     public static final class CoopNinjaSmoke {
         public static long seed(){return CoopDwarfKingRecoverySmoke.seed();}
         static void near(float a,float b,String label){check(Math.abs(a-b)<.005f,label+" "+a+" vs "+b);}
