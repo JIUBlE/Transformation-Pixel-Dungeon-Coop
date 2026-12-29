@@ -13,6 +13,8 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTileSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
+import com.shatteredpixel.shatteredpixeldungeon.windows.IconTitle;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopCombatStats;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeItems;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndMessage;
@@ -47,6 +49,7 @@ public final class CoopNativeScene extends PixelScene {
     private int left,top,cols,rows,originX,originY,goal=-1;
     private long pending=-1;
     private int lastReadToken;
+    private int lastDivinationSerial;
     private WndOptions readSelectionWindow;
     private Kind pendingKind;
     private boolean disconnected;
@@ -205,6 +208,11 @@ public final class CoopNativeScene extends PixelScene {
             if(readToken!=lastReadToken){
                 lastReadToken=readToken;closePendingReadWindow();
                 if(readToken>0){goal=-1;zapHandle=-1;pendingReadMenu();}
+            }
+            int divinationSerial=shown.getInt("divinationSerial",0);
+            if(divinationSerial>0&&divinationSerial!=lastDivinationSerial&&readToken==0&&!disconnected){
+                lastDivinationSerial=divinationSerial;
+                goal=-1;zapHandle=-1;showDivination();
             }
         }
         animateMotions();animateZaps();
@@ -684,6 +692,38 @@ public final class CoopNativeScene extends PixelScene {
         addToFront(new WndOptions("通关结算","结束本局需所有未离场队员确认。在危险、倒地或持续行动中不能结算。确认后将保留这局存档和战报。","确认结束","继续探索","取消"){
             @Override protected void onSelect(int i){if(i==0)send(Kind.FINISH_RUN,-1,0);else if(i==1)send(Kind.CANCEL,-1,0);}
         });
+    }
+    /** The report belongs only to this seat, can be reopened after a
+     * disconnect, and never sends an action or spends a turn. */
+    public void showDivination(){
+        if(shown==null||shown.getInt("divinationSerial",0)<=0)return;
+        addToFront(new DivinationWindow(this,shown.get("divinationNames"),shown.get("divinationImages"),0));
+    }
+    public static final class DivinationWindow extends Window {
+        private final CoopNativeScene scene;
+        private final JsonValue names,images;
+        DivinationWindow(CoopNativeScene scene,JsonValue names,JsonValue images,int page){
+            this.scene=scene;this.names=names;this.images=images;
+            final int width=120;
+            RenderedTextBlock title=PixelScene.renderTextBlock("占卜结果",9);
+            title.hardlight(TITLE_COLOR);title.setPos(0,0);add(title);
+            RenderedTextBlock desc=PixelScene.renderTextBlock(names.size==0?"没有尚未辨识的类型。":"队伍已辨识以下物品类型：",7);
+            desc.maxWidth(width);desc.setPos(0,title.bottom()+4);add(desc);
+            float y=desc.bottom()+5;
+            for(int i=page*3;i<Math.min(names.size,(page+1)*3);i++){
+                IconTitle row=new IconTitle(new ItemSprite(images.getInt(i)),names.getString(i));
+                row.setRect(0,y,width,0);add(row);y=row.bottom()+3;
+            }
+            if(names.size>3){
+                final int next=page==0?1:0;
+                RedButton flip=new RedButton(page==0?"下一页":"上一页",7){
+                    @Override protected void onClick(){hide();scene.addToFront(new DivinationWindow(scene,names,images,next));}
+                };
+                flip.setRect(0,y,width,16);add(flip);y+=18;
+            }
+            RedButton close=new RedButton("关闭占卜结果",7){@Override protected void onClick(){hide();}};
+            close.setRect(0,y,width,16);add(close);resize(width,(int)Math.ceil(y+16));
+        }
     }
     private boolean currentPendingRead(String stream,long generation,int token){
         return shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")

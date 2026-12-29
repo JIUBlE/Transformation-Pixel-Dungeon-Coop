@@ -102,6 +102,17 @@ public final class CoopNativeClient implements AutoCloseable {
                   (!pendingType.isString()||!pendingType.asString().matches("ScrollOf(Upgrade|Identify|RemoveCurse|Transmutation)")
                     ||!pendingName.isString()||pendingName.asString().isEmpty()||pendingName.asString().length()>128)))
             throw new IllegalArgumentException("pending read projection");
+        JsonValue report=p.get("divinationSerial"),names=p.get("divinationNames"),images=p.get("divinationImages");
+        if(report==null||!report.isLong()||report.asLong()<0||report.asLong()>=Integer.MAX_VALUE
+                ||names==null||!names.isArray()||images==null||!images.isArray()
+                ||names.size!=images.size||names.size>6||report.asLong()==0&&names.size!=0)
+            throw new IllegalArgumentException("divination receipt");
+        for(int i=0;i<names.size;i++){
+            JsonValue name=names.get(i),image=images.get(i);
+            if(!name.isString()||name.asString().isEmpty()||name.asString().length()>128
+                    ||!image.isLong()||image.asLong()<0||image.asLong()>=4096)
+                throw new IllegalArgumentException("divination entry");
+        }
         int w=p.getInt("width"),h=p.getInt("height");
         if(w<=0||h<=0||(long)w*h>65536||p.get("terrain").size!=w*h)throw new IllegalArgumentException("map shape");
         for(String field:new String[]{"personalFov","teamFov","renderFov"}){

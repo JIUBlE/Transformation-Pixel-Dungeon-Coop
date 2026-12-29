@@ -307,6 +307,16 @@ tasks.register('runCoopCoreSmoke') {
             }
             ['cancel','down'].each { run('CoopUnknownScrollSmoke',[slot,'Upgrade',it]) }
             ['AntiMagic','MysticalEnergy','Foresight','Challenge','PsionicLethal'].each { run('CoopExoticScrollSmoke',[slot,it]) }
+            ['base','talent','random','empty'].each { run('CoopDivinationSmoke',[slot,it]) }
+            def divinationDir = new File(buildDir,"coop-divination-${slot}")
+            divinationDir.deleteDir()
+            divinationDir.mkdirs()
+            try {
+                def room = new File(divinationDir,'room').absolutePath
+                ['save','restore'].each { run('CoopDivinationSmoke',[slot,it,room]) }
+            } finally {
+                divinationDir.deleteDir()
+            }
             def challengeDir = new File(buildDir,"coop-challenge-${slot}")
             challengeDir.deleteDir()
             challengeDir.mkdirs()
@@ -826,13 +836,13 @@ tasks.register('runCoopUnknownScrollNetworkSmoke') {
     dependsOn testClasses
     doLast {
         ['0','1'].each { slot ->
-            javaexec {
+            ['selector','divination'].each { mode -> javaexec {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopUnknownScrollNetworkSmoke'
                 workingDir = rootProject.projectDir
-                args slot
+                args slot, mode
                 systemProperty 'file.encoding', 'UTF-8'
-            }
+            } }
         }
     }
 }

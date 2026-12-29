@@ -250,6 +250,10 @@ public final class CoopWorldJournal {
     public static final class Frame {
         public final String stream, tilesTexture, waterTexture;
         public final CoopParty.RescueEligibility rescueEligibility;
+        public final int divinationSerial;
+        public final List<String> divinationNames;
+        private final int[] divinationImages;
+        public int[] divinationImages(){return divinationImages.clone();}
         public final int pendingScrollToken;
         public final String pendingScrollType,pendingScrollName;
         public final int selfStrength,selfExp,selfMaxExp;
@@ -313,6 +317,8 @@ public final class CoopWorldJournal {
             Hero owner = party.heroes()[slot];
             rescueEligibility=party.rescueEligibility(owner,party.heroes()[1-slot]);
             com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll pendingRead=party.pendingRead(owner);
+            CoopParty.DivinationReport report=party.divinationReport(slot);
+            divinationSerial=report.serial;divinationNames=report.names;divinationImages=report.images();
             pendingScrollToken=party.pendingReadToken(owner);
             pendingScrollType=pendingRead==null?null:pendingRead.getClass().getSimpleName();
             pendingScrollName=pendingRead==null?null:pendingRead.name();

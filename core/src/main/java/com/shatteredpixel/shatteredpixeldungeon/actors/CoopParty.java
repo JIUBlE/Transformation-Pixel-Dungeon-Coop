@@ -78,6 +78,41 @@ public final class CoopParty implements AutoCloseable {
     void clearPendingRead(int slot){
         pendingReads[slot]=null;pendingReadTokens[slot]=0;inputs.setPendingRead(slot,false);
     }
+    /** Last personal, read-only discovery receipt. Type knowledge itself is
+     * already shared by native item handlers. No inventory objects or handles
+     * are retained in this report. Persist it so reconnect cannot lose it. */
+    static final class DivinationReport {
+        final int serial;
+        final java.util.List<String> names;
+        private final int[] images;
+        DivinationReport(int serial,String[] names,int[] images){
+            if(serial<0||serial==Integer.MAX_VALUE||names==null||images==null
+                    ||names.length!=images.length||names.length>6||serial==0&&names.length!=0)
+                throw new IllegalArgumentException("Invalid divination report");
+            for(int i=0;i<names.length;i++)if(names[i]==null||names[i].isEmpty()||names[i].length()>128||images[i]<0||images[i]>=4096)
+                throw new IllegalArgumentException("Invalid divination entry");
+            this.serial=serial;
+            this.names=java.util.Collections.unmodifiableList(java.util.Arrays.asList(names.clone()));
+            this.images=images.clone();
+        }
+        int[] images(){return images.clone();}
+    }
+    private final DivinationReport[] divination={
+            new DivinationReport(0,new String[0],new int[0]),new DivinationReport(0,new String[0],new int[0])};
+    DivinationReport divinationReport(int slot){return divination[slot];}
+    void recordDivination(Hero reader,java.util.List<Item> results){
+        int slot=slotOf(reader);
+        if(slot<0||active()!=this||!Actor.isCurrentActor(reader)||incapacitated(reader)
+                ||results.size()>4+reader.pointsInTalent(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.PREDICTIVE_LOVER))
+            throw new IllegalStateException("Invalid divination receipt owner");
+        String[] names=new String[results.size()];int[] images=new int[results.size()];
+        for(int i=0;i<results.size();i++){
+            Item item=results.get(i);
+            names[i]=item.name();images[i]=item.image();
+        }
+        divination[slot]=new DivinationReport(divination[slot].serial+1,names,images);
+    }
+
     private final CoopResurrectionLedger ledger = new CoopResurrectionLedger();
     public CoopResurrectionLedger ledger() { return ledger; }
     private final CoopCombatStats combatStats = new CoopCombatStats(this);
@@ -326,6 +361,11 @@ public final class CoopParty implements AutoCloseable {
                 throw new IllegalStateException("Invalid pending scroll checkpoint");
             b.put("pending_read_"+i,pendingReads[i]);b.put("pending_read_token_"+i,pendingReadTokens[i]);
         }
+        for(int i=0;i<2;i++)if(divination[i].serial>0){
+            Bundle report=new Bundle();report.put("serial",divination[i].serial);
+            report.put("names",divination[i].names.toArray(new String[0]));report.put("images",divination[i].images());
+            b.put("divination_"+i,report);
+        }
         b.put("ledger",ledger.checkpoint());b.put("combat",combatStats.checkpoint(visited));b.put("shops",shopBook.checkpoint(visited));
         return b;
     }
@@ -377,6 +417,12 @@ public final class CoopParty implements AutoCloseable {
                 if(unit.quantity()!=1||!unit.knownTargetScrollForCoop()||p.heroes()[i].belongings.contains(unit)
                         ||unit.whaleOwner()!=0||unit.isExtractionRaidLoot())throw new IllegalArgumentException("Invalid detached scroll");
                 p.pendingReads[i]=unit;p.pendingReadTokens[i]=token;p.inputs.setPendingRead(i,true);
+            }
+            for(int i=0;i<2;i++)if(b.contains("divination_"+i)){
+                Bundle report=b.getBundle("divination_"+i);
+                int serial=report.getInt("serial");
+                if(serial<=0)throw new IllegalArgumentException("Invalid saved divination serial");
+                p.divination[i]=new DivinationReport(serial,report.getStringArray("names"),report.getIntArray("images"));
             }
             if(b.contains("ascent"))p.ascent.restore(b.getBundle("ascent"));
             else if(com.shatteredpixel.shatteredpixeldungeon.Statistics.highestAscent!=0)

@@ -253,6 +253,7 @@ public final class CoopGraphicalJourneySmoke {
             int[] visits,ids,arrival,searchTerrain;
             boolean[] searched;
             int searches=0,searchDisclosures=0,hazardWaits=0;
+            int shownDivinationSerial;
             boolean searchRecoveryObserved=false;
             int current=-1,target=-1,attemptFrom=-1,attemptTarget=-1,actions=0,steps=0,attacks=0,loots=0;
             int leaderLast=-1,leaderStill=0;
@@ -521,6 +522,11 @@ public final class CoopGraphicalJourneySmoke {
                         &&("ACTIVE".equals(me.getString("life"))&&"ACTIVE".equals(mate.getString("life")))
                         &&(pos==exit||other==exit)&&dist(pos,exit,w)<=1&&dist(other,exit,w)<=1){
                     vote(s,f,exit);return;
+                }
+                int report=f.getInt("divinationSerial",0);
+                if(report>0&&report!=shownDivinationSerial&&f.getInt("pendingScrollToken",0)==0){
+                    gesture(button(window(s,CoopNativeScene.DivinationWindow.class),"关闭占卜结果"),"onClick");
+                    shownDivinationSerial=report;return;
                 }
                 if(!actReady(s,f))return;
                 check(!"LOST".equals(me.getString("life"))&&!"LOST".equals(mate.getString("life")),"journey lost hero");

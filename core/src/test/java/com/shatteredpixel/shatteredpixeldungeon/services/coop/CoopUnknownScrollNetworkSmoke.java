@@ -5,6 +5,11 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfDivination;
+import com.watabou.utils.Reflection;
+import java.util.HashSet;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.*;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import java.nio.file.*;
@@ -33,8 +38,70 @@ public final class CoopUnknownScrollNetworkSmoke {
         }
         throw new AssertionError("reader never reached decision");
     }
+    private static JsonValue hiddenRing(Remote r){
+        for(JsonValue item:r.f().get("inventory"))if((item.getInt("equipSlotMask")&24)!=0
+                &&!item.getBoolean("levelKnown")&&!item.getBoolean("curseKnown"))return item;
+        throw new AssertionError("missing private unappraised ring");
+    }
+    private static void divination(int seat)throws Exception{
+        String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};
+        CoopNativeServer server=new CoopNativeServer(0,tokens[0],tokens[1]);
+        AtomicReference<Throwable> failure=new AtomicReference<>();
+        Thread authority=new Thread(()->{
+            try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-divination-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    for(Mob mob:r.floor.mobs.toArray(new Mob[0]))if(mob.alignment==Char.Alignment.ENEMY)mob.destroyWithoutRewards();
+                    Ring.initGems();
+                    for(Class<? extends Potion> p:new HashSet<>(Potion.getUnknown()))Reflection.newInstance(p).identify(false);
+                    for(Class<? extends Scroll> q:new HashSet<>(Scroll.getUnknown()))Reflection.newInstance(q).identify(false);
+                    for(Class<? extends Ring> ring:new HashSet<>(Ring.getUnknown()))if(ring!=RingOfHaste.class)Reflection.newInstance(ring).setKnown();
+                    ScrollOfDivination source=new ScrollOfDivination();
+                    check(source.isKnown()&&source.quantity(2).collect(r.party.heroes()[seat].belongings.backpack),"native identified source");
+                    for(int s=0;s<2;s++){
+                        RingOfHaste own=new RingOfHaste();own.level(s+1);own.cursed=s==seat;
+                        check(!own.isKnown()&&own.collect(r.party.heroes()[s].belongings.backpack),"independent unappraised rings");
+                    }
+                    r.party.refreshVision();server.serve(r);
+                }
+            }catch(Throwable ex){ex.printStackTrace();failure.set(ex);server.close();}
+        },"native-divination-authority");
+        authority.start();
+        try(Remote reader=new Remote(server.port(),seat,tokens[seat]);Remote mate=new Remote(server.port(),1-seat,tokens[1-seat])){
+            readerDue(reader,mate);
+            String prior=hiddenRing(reader).getString("displayName");
+            check(prior.equals(hiddenRing(mate).getString("displayName")),"same unknown native gem");
+            int handle=-1;
+            for(JsonValue i:reader.f().get("inventory"))if("ScrollOfDivination".equals(i.getString("knownType","")))handle=i.getInt("handle");
+            check(handle>0,"private physical source handle");
+            long seq=reader.client.submit(Kind.READ_SCROLL,handle,0);
+            await(()->reader.ack(seq,true)&&reader.f().getInt("divinationSerial")==1&&mate.f().getLong("revision")==reader.f().getLong("revision"),reader,mate);
+            String discovered=reader.f().get("divinationNames").getString(0);
+            check(!prior.equals(discovered)&&discovered.equals(hiddenRing(reader).getString("displayName"))
+                    &&discovered.equals(hiddenRing(mate).getString("displayName"))
+                    &&reader.f().get("divinationNames").size==1&&mate.f().getInt("divinationSerial")==0
+                    &&mate.f().get("divinationNames").size==0&&knownCount(reader,"ScrollOfDivination")==1,
+                    "shared discovered type, receipt and consumed inventory private");
+            reader.close();await(()->mate.f().getBoolean("paused"),mate);
+            try(Remote resumed=new Remote(server.port(),seat,tokens[seat])){
+                readerDue(resumed,mate);
+                check(resumed.f().getInt("divinationSerial")==1&&discovered.equals(resumed.f().get("divinationNames").getString(0)),
+                        "actual reconnect restores reader receipt");
+                int next=-1;for(JsonValue i:resumed.f().get("inventory"))if("ScrollOfDivination".equals(i.getString("knownType","")))next=i.getInt("handle");
+                check(next>0,"surviving source");
+                long read=resumed.client.submit(Kind.READ_SCROLL,next,0);
+                await(()->resumed.ack(read,true)&&resumed.f().getInt("divinationSerial")==2&&knownCount(resumed,"ScrollOfDivination")==0,resumed,mate);
+                check(resumed.f().get("divinationNames").size==0&&mate.f().getInt("divinationSerial")==0,
+                        "empty result still one physical native turn, no partner report");
+            }
+            System.out.println("PASS actual TCP divination receipt, shared discovery and reconnect seat="+seat);
+        }finally{server.close();authority.join(10000);}
+        check(!authority.isAlive()&&failure.get()==null,"authority stopped: "+failure.get());
+    }
     public static void main(String[] args)throws Exception{
-        int seat=Integer.parseInt(args[0]);String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};
+        int seat=Integer.parseInt(args[0]);
+        if(args.length>1&&args[1].equals("divination")){divination(seat);return;}
+        String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};
         CoopNativeServer server=new CoopNativeServer(0,tokens[0],tokens[1]);
         AtomicReference<Throwable> failure=new AtomicReference<>();
         Thread authority=new Thread(()->{

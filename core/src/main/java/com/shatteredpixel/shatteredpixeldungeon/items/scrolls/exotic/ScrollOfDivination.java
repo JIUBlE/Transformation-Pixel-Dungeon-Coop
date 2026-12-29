@@ -25,6 +25,11 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.Statistics;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Identification;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
@@ -61,19 +66,48 @@ public class ScrollOfDivination extends ExoticScroll {
 		
 		Sample.INSTANCE.play( Assets.Sounds.READ );
 		
+        ArrayList<Item> IDed = revealTypes(hero,false);
+
+		if (IDed.size() == bonus(hero)){
+			GLog.n( Messages.get(this, "nothing_left") );
+		} else {
+			GameScene.show(new WndDivination(IDed));
+		}
+
+		readAnimation();
+		identify();
+	}
+
+    private static int bonus(Hero owner) {
+        return owner==null ? 0 : owner.pointsInTalent(Talent.PREDICTIVE_LOVER);
+    }
+
+    // The real shared type handlers are used. The constructed items are
+    // display-only, never collected, spawned, or used to identify physical
+    // rings' levels/curse status.
+    private static void recordType(Item item) {
+        Catalog.setSeen(item.getClass());
+        Statistics.itemTypesDiscovered.add(item.getClass());
+    }
+
+    public static ArrayList<Item> revealForCoop(Hero reader) {
+        CoopParty party=CoopParty.active();
+        if(party==null || !party.contains(reader) || party.incapacitated(reader)
+                || !Actor.isCurrentActor(reader)) throw new IllegalStateException("Invalid divination reader");
+        return revealTypes(reader,true);
+    }
+
+    private static ArrayList<Item> revealTypes(Hero owner, boolean cooperative) {
 		HashSet<Class<? extends Potion>> potions = Potion.getUnknown();
 		HashSet<Class<? extends Scroll>> scrolls = Scroll.getUnknown();
 		HashSet<Class<? extends Ring>> rings = Ring.getUnknown();
-		boolean randomMode = hero != null && hero.randomMode;
+		boolean randomMode = owner != null && owner.randomMode;
 		HashSet<Class<? extends Wand>> wandTypes = randomMode ? Wand.getUnknown() : new HashSet<>();
 		
 		int total = potions.size() + scrolls.size() + rings.size() + wandTypes.size();
 		
 		ArrayList<Item> IDed = new ArrayList<>();
-		int left = 4;
-		if(hero !=null && hero.hasTalent(Talent.PREDICTIVE_LOVER)){
-			left += hero.pointsInTalent(Talent.PREDICTIVE_LOVER);
-		}
+		int left = 4 + bonus(owner);
 		
 		float[] baseProbs = new float[]{3, 3, 3, randomMode ? 3 : 0};
 		float[] probs = baseProbs.clone();
@@ -90,7 +124,11 @@ public class ScrollOfDivination extends ExoticScroll {
 					}
 					probs[0]--;
 					Potion p = Reflection.newInstance(Random.element(potions));
-					p.identify();
+					if (cooperative) {
+                        Talent.onItemIdentified(owner,p);
+                        p.identify(false);
+                        recordType(p);
+                    } else p.identify();
 					IDed.add(p);
 					potions.remove(p.getClass());
 					break;
@@ -101,7 +139,7 @@ public class ScrollOfDivination extends ExoticScroll {
 					}
 					probs[1]--;
 					Scroll s = Reflection.newInstance(Random.element(scrolls));
-					s.identify();
+					if (cooperative) s.identifyForCoop(owner); else s.identify();
 					IDed.add(s);
 					scrolls.remove(s.getClass());
 					break;
@@ -113,6 +151,7 @@ public class ScrollOfDivination extends ExoticScroll {
 					probs[2]--;
 					Ring r = Reflection.newInstance(Random.element(rings));
 					r.setKnown();
+                    if (cooperative) recordType(r);
 					IDed.add(r);
 					rings.remove(r.getClass());
 					break;
@@ -124,7 +163,10 @@ public class ScrollOfDivination extends ExoticScroll {
 					probs[3]--;
 					Class<? extends Wand> wandClass = Random.element(wandTypes);
 					Wand w = Reflection.newInstance(wandClass);
-					w.setKnown();
+					if (cooperative) {
+                        Wand.setKnownForCoop(owner,wandClass);
+                        recordType(w);
+                    } else w.setKnown();
 					IDed.add(w);
 					wandTypes.remove(wandClass);
 					break;
@@ -133,16 +175,9 @@ public class ScrollOfDivination extends ExoticScroll {
 			total --;
 		}
 
-		if (left == 4){
-			GLog.n( Messages.get(this, "nothing_left") );
-		} else {
-			GameScene.show(new WndDivination(IDed));
-		}
+        return IDed;
+    }
 
-		readAnimation();
-		identify();
-	}
-	
 	public final class WndDivination extends Window {
 		
 		private static final int WIDTH = 120;

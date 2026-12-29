@@ -9,7 +9,12 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.*;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.*;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import java.nio.file.*;
-import java.util.Arrays;
+import java.util.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
+import com.watabou.utils.Reflection;
 import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.utils.JsonValue;
 import com.watabou.utils.Bundle;
@@ -222,6 +227,148 @@ public final class CoopExoticScrollSmoke {
             CoopUnknownScrollSmoke.validate(r);
             check(Dungeon.hero==r.party.heroes()[0],"never switch global primary hero to reader");
             System.out.println("PASS known native exotic "+family+" private effect and exact cost seat="+slot);
+        }
+    }
+}
+
+/** Native discovery changes the actual team handlers, not inventory instances,
+ * and the durable personal receipt is a bounded, read-only projection. */
+final class CoopDivinationSmoke {
+    private static Set<Class<?>> known(){
+        Set<Class<?>> types=new HashSet<>();
+        types.addAll(Potion.getKnown());types.addAll(Scroll.getKnown());
+        types.addAll(Ring.getKnown());types.addAll(Wand.getKnown());
+        return types;
+    }
+    private static void talent(Hero hero,int points){
+        LinkedHashMap<Talent,Integer> tier=new LinkedHashMap<>();
+        tier.put(Talent.PREDICTIVE_LOVER,points);hero.talents.add(tier);
+        check(hero.pointsInTalent(Talent.PREDICTIVE_LOVER)==points,"actual reader talent fixture");
+    }
+    private static void allExceptRings(Set<Class<? extends Ring>> keep){
+        for(Class<? extends Potion> type: new HashSet<>(Potion.getUnknown()))Reflection.newInstance(type).identify(false);
+        for(Class<? extends Scroll> type: new HashSet<>(Scroll.getUnknown()))Reflection.newInstance(type).identify(false);
+        for(Class<? extends Ring> type: new HashSet<>(Ring.getUnknown()))
+            if(!keep.contains(type))Reflection.newInstance(type).setKnown();
+    }
+    private static int itemCount(Hero hero){
+        int quantity=0;for(Item item:hero.belongings)quantity+=item.quantity();return quantity;
+    }
+    private static void checkProjection(CoopGeneratedRun r,int slot,int serial,int size){
+        CoopWorldJournal.Frame frame=r.driver.journal().snapshot(slot),other=r.driver.journal().snapshot(1-slot);
+        check(frame.divinationSerial==serial&&frame.divinationNames.size()==size&&frame.divinationImages().length==size,
+                "private durable discovery receipt");
+        check(other.divinationSerial==0&&other.divinationNames.isEmpty()&&other.divinationImages().length==0,
+                "mate's receipt is not reader's result");
+        CoopUnknownScrollSmoke.validate(r);
+        JsonValue invalid=new JsonReader().parse(CoopNativeProtocol.frame(frame,true,r.party.inputs().lastSequence(slot)));
+        invalid.remove("divinationSerial");invalid.addChild("divinationSerial",new JsonValue(-1L));
+        try{CoopNativeClient.validateFrame(invalid,slot);}
+        catch(IllegalArgumentException expected){return;}
+        throw new AssertionError("invalid receipt serial accepted");
+    }
+    private static Bundle read(CoopGeneratedRun r,int slot,String mode){
+        CoopTransitionSmoke.clearThreats(r);
+        Hero reader=r.party.heroes()[slot],mate=r.party.heroes()[1-slot];
+        Potion.initColors();Scroll.initLabels();Ring.initGems();Wand.initKnownTypes();
+        ScrollOfDivination source=new ScrollOfDivination();
+        check(source.quantity(2).collect(reader.belongings.backpack),"physical scrolls");
+        source=reader.belongings.getItem(ScrollOfDivination.class);
+        int id=handle(r,reader,source);
+        check(!source.isKnown()&&!CoopExoticScrollSmoke.item(r,slot,id).unknownScrollAllowed
+                &&!CoopExoticScrollSmoke.item(r,slot,id).directScrollAllowed,"uniform unavailable unknown exotic");
+        act(r,reader,Kind.READ_SCROLL,id,0,false);
+        check(source.quantity()==2&&!source.isKnown(),"unsupported unknown attempt cannot consume or reveal");
+        new ScrollOfIdentify().identify(false);
+        check(source.isKnown(),"native linked rune");
+        RingOfMight owned=null,partnerRing=null;
+        int expected;
+        if(mode.equals("talent")){
+            talent(reader,2);talent(mate,0);
+            Set<Class<? extends Ring>> keep=new HashSet<>();keep.add(RingOfMight.class);
+            for(Class<? extends Ring> k:Ring.getUnknown())if(keep.size()<6)keep.add(k);
+            check(keep.size()==6,"six actual unidentified ring classes");
+            allExceptRings(keep);
+            owned=new RingOfMight();owned.level(3);owned.cursed=true;
+            partnerRing=new RingOfMight();partnerRing.level(1);
+            check(owned.collect(reader.belongings.backpack)&&partnerRing.collect(mate.belongings.backpack),"two separate physical rings");
+            check(!owned.isKnown()&&!partnerRing.isKnown()&&!owned.levelKnown&&!owned.cursedKnown
+                    &&!partnerRing.levelKnown&&!partnerRing.cursedKnown,"unidentified physical rings");
+            expected=6;
+        }else if(mode.equals("random")||mode.equals("empty")){
+            allExceptRings(Collections.emptySet());
+            reader.randomMode=mode.equals("random");mate.randomMode=!reader.randomMode;
+            check(!Wand.getUnknown().isEmpty(),"unknown native random mode wands");
+            expected=reader.randomMode?4:0;
+        }else{
+            // A higher talent on the partner must not raise this reader's count.
+            talent(reader,0);talent(mate,2);
+            expected=4;
+        }
+        Set<Class<?>> before=known();int readerItems=itemCount(reader),mateItems=itemCount(mate);
+        int wandBefore=Wand.getKnown().size();
+        id=handle(r,reader,source);
+        act(r,mate,Kind.READ_SCROLL,id,0,false);
+        CoopConsumableSmoke.waitDue(r,reader);
+        float start=Actor.absoluteTime()+reader.cooldown();
+        act(r,reader,Kind.READ_SCROLL,id,0,true);
+        CoopWorldJournal.Frame frame=r.driver.journal().snapshot(slot);
+        Set<Class<?>> after=known(),newTypes=new HashSet<>(after);newTypes.removeAll(before);
+        check(after.containsAll(before)&&newTypes.size()==expected,"exact native count from actual reader");
+        check(frame.player(slot).recoveryEnd-start==1f&&source.quantity()==1
+                &&itemCount(reader)==readerItems-1&&itemCount(mate)==mateItems,"one physical read, no spawned display items");
+        if(mode.equals("talent")){
+            check(owned.isKnown()&&partnerRing.isKnown()&&!owned.isIdentified()&&!partnerRing.isIdentified()
+                    &&!owned.levelKnown&&!owned.cursedKnown&&!partnerRing.levelKnown&&!partnerRing.cursedKnown
+                    &&owned.level()==3&&owned.cursed&&partnerRing.level()==1&&!partnerRing.cursed,
+                    "shared type knowledge, private unexposed level and curse");
+            for(Class<?> type:newTypes)check(Ring.class.isAssignableFrom(type),"only original unknown ring pool");
+            for(Hero h:new Hero[]{reader,mate}){
+                Ring ring=h.belongings.getItem(RingOfMight.class);
+                CoopWorldJournal.InventoryItem wire=CoopExoticScrollSmoke.item(r,r.party.slotOf(h),handle(r,h,ring));
+                check(wire.displayName.equals(ring.name())&&!wire.levelKnown&&!wire.curseKnown,"actual item type label, no hidden level or curse");
+            }
+        }
+        check(Wand.getKnown().size()-wandBefore==(mode.equals("random")?expected:0),"only actual reader's random-mode wand eligibility");
+        checkProjection(r,slot,1,expected);
+        act(r,reader,Kind.READ_SCROLL,id,0,false);
+        checkProjection(r,slot,1,expected);
+        check(Dungeon.hero==r.party.heroes()[0],"never substitute primary Hero");
+        Bundle verify=new Bundle();verify.put("known",after.stream().map(Class::getName).sorted().toArray(String[]::new));
+        verify.put("names",frame.divinationNames.toArray(new String[0]));verify.put("images",frame.divinationImages());
+        System.out.println("PASS native divination "+mode+" actual seat "+slot+" learned "+expected+" types");
+        return verify;
+    }
+    public static void main(String[] args)throws Exception{
+        int slot=Integer.parseInt(args[0]);String mode=args[1];
+        CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-divination-"),"0.3.2fix1",1006);
+        if(mode.equals("restore")){
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                Bundle root=store.read(),verify=root.getBundle("divination_verify");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    CoopWorldJournal.Frame frame=r.driver.journal().snapshot(slot);
+                    check(Arrays.equals(verify.getStringArray("known"),known().stream().map(Class::getName).sorted().toArray(String[]::new))
+                            &&Arrays.equals(verify.getStringArray("names"),frame.divinationNames.toArray(new String[0]))
+                            &&Arrays.equals(verify.getIntArray("images"),frame.divinationImages()),"exact team knowledge and private receipt after restart");
+                    check(r.party.heroes()[slot].belongings.getItem(ScrollOfDivination.class).quantity()==1,"no source replay");
+                    checkProjection(r,slot,1,frame.divinationNames.size());
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero reader=r.party.heroes()[slot];
+                    ScrollOfDivination source=reader.belongings.getItem(ScrollOfDivination.class);
+                    act(r,reader,Kind.READ_SCROLL,handle(r,reader,source),0,true);
+                    check(r.party.heroes()[slot].belongings.getItem(ScrollOfDivination.class)==null,"second physical source spent once");
+                    checkProjection(r,slot,2,4);
+                    System.out.println("PASS restored type knowledge and independent receipt, next read increments exact sequence seat="+slot);
+                }
+            }
+        }else{
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                Bundle verify=read(r,slot,mode.equals("save")?"base":mode);
+                if(mode.equals("save"))try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    Bundle root=r.checkpoint();root.put("divination_verify",verify);store.write(root);
+                }
+            }
         }
     }
 }

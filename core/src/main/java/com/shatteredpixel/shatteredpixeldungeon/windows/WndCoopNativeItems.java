@@ -25,6 +25,8 @@ public final class WndCoopNativeItems extends Window {
         page=Math.max(0,Math.min(requested,Math.max(0,(list.size-1)/PAGE)));
         boolean bag=field.equals("inventory"),sales=field.equals("shopSales");
         text(bag?"个人背包":sales?"出售":"商店 · 金币 "+snapshot.getInt("gold"),0,1,W,9,TITLE_COLOR);
+        if(bag&&snapshot.getInt("divinationSerial",0)>0)
+            button("占卜结果",76,0,54,15,true,()->{hide();scene.showDivination();});
         int y=16;
         if(!bag){
             button("购买",0,y,64,16,!sales?false:true,()->replace("shopOffers",0));

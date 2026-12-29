@@ -1,6 +1,6 @@
-# 原版 Java 联机协议 v13（本机开发验收）
+# 原版 Java 联机协议 v14（本机开发验收）
 
-当前客户端与服务端必须使用同一握手版本 v13；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
+当前客户端与服务端必须使用同一握手版本 v14；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
 
 **不是正式发布或 VPS 部署说明。** v1 Python 试炼保持独立。v2 已从原版真实随机关卡及双角色 Actor 调度器输出真实 TCP 状态，已验证首层独立双桌面 GL 客户端及 Android debug APK 构建；仍需实际 Android、完整原版界面、职业行为、持久存档覆盖及全流程验收。已有本机 TLS 运输层测试；当前禁止正式公网部署。
 
@@ -235,3 +235,11 @@ Known Challenge uses the original ChallengeArena on the actual reader, including
 Each frame now requires `challengeArenas`: ascending flat integer pairs [cell, ownerMask], where 1 is seat 0, 2 is seat 1 and 3 is overlap. Only active owners and cells inside the recipient's current camera FOV are projected; the array never marks the cells as hazards. The client rejects malformed, out-of-range, unsorted, invisible or invalid owner-bit pairs. The graphical map marks the reader's protection area with self/partner health-bar colors, with both strips visible in overlapping areas. v12 peers fail the v13 handshake deliberately.
 
 Both seats passed local original-actor tests: one physical scroll and one native read turn, only owner's area and original damage reduction, simultaneous overlapping owner areas, exact recipient FOV clipping and invalid wire pairs, native scheduled expiry after test-fixture relocation outside the area. Both seats also passed separate JVM checkpoint/write/read tests preserving actual native buff ID, cells, remaining turns, read recovery and physical stack, then resuming native buff ticks without replay. The graphical overlay has compiled locally; actual graphical use and full campaign remain pending.
+
+### v14 known Divination and persistent personal result
+
+The original weighted discovery algorithm is shared by the solo and co-op implementation. The native four-type allowance, actual reader's Predictive Lover talent (+0 to +2), original per-family weights and the reader's random-mode wand eligibility are retained. No physical display items are spawned. The native team-wide known-type handlers update both seats; a discovered ring type does **not** expose the real physical ring's level or curse. Cooperative wand discoveries refresh the actual owners' applicable random-mode icon state without replacing the primary Hero. This is not acceptance of all random-mode or other advanced-class mechanisms.
+
+The v14 frame requires `divinationSerial` (0 until the first read, then a monotonically increasing personal receipt), `divinationNames` and `divinationImages` (matching arrays of 0–6 disclosed native names and sprite indexes). Only the reader receives their result list. The report survives floor changes, authenticated reconnect and checkpoint restore; no physical item or private inventory identifier is stored in it. Empty discovery still consumes one physical scroll and the original read turn. The graphical client presents the native item-atlas receipt in pages of three and permits reopening it from the personal inventory; closing/paging sends no action or time. Unknown exotic scrolls remain uniformly unavailable.
+
+Both seats passed local original-actor cases for 4/6/4/0 discoveries (base, actual reader talent, actual reader random-mode wand pool, exhausted eligible pool). Two separate-JVM write/restore tests retained exact team type knowledge, the reader's receipt, remaining physical source, and the next read's serial. Actual authenticated two-seat TCP tests proved shared ring-type names with hidden level and curse, private receipt, reconnect and second empty read. v14 also compiles the graphical receipt and journey handling; actual graphical receipt interaction still requires a real GL test.

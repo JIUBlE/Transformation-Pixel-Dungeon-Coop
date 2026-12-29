@@ -929,6 +929,18 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		}
 	}
 
+    /** Team type knowledge without using the primary hero as the actual reader. */
+    public static void setKnownForCoop(Hero reader,Class<? extends Wand> wandClass) {
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party =
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!party.contains(reader)||!reader.randomMode
+                ||!Actor.isCurrentActor(reader)||wandClass==null)
+            throw new IllegalStateException("Invalid cooperative wand discovery");
+        setKnown(wandClass);
+        for(Hero owner:party.heroes())for(Item item:owner.belongings)
+            if(item instanceof Wand&&item.getClass()==wandClass)((Wand)item).applyRandomModeIcon(owner.randomMode);
+    }
+
 	public static boolean isKnown(Class<? extends Wand> wandClass) {
 		return wandClass != null && knownTypes != null && knownTypes.contains(wandClass);
 	}
