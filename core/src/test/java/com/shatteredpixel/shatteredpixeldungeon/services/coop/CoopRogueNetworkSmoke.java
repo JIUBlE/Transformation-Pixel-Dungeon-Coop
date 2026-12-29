@@ -765,6 +765,15 @@ public final class CoopRogueNetworkSmoke {
         }
     }
     public static final class DeathMarkNetworkSmoke {
+        static void choose(Remote a,Remote b,int seat)throws Exception{
+            reachTurn(a,b,seat);Remote h=seat==0?a:b,p=seat==0?b:a;
+            int id=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision");
+            long seq=h.client.submit(Kind.CHOOSE_ARMOR_ABILITY,2,0);
+            await(()->h.event(id,"CHOOSE_ARMOR_ABILITY",rev)!=null&&p.event(id,"CHOOSE_ARMOR_ABILITY",rev)!=null,a,b);
+            check(h.event(id,"CHOOSE_ARMOR_ABILITY",rev).getLong("inputSequence")==seq
+                    &&p.event(id,"CHOOSE_ARMOR_ABILITY",rev).getLong("inputSequence")==-1,"actual private crown selection");
+            await(()->stable(a,b),a,b);
+        }
         static JsonValue marked(JsonValue f,int cell){
             for(JsonValue entity:f.get("entities"))if(entity.getInt("cell")==cell){
                 for(JsonValue b:entity.get("buffs"))if("DeathMarkTracker".equals(b.asString()))return entity;
@@ -788,9 +797,9 @@ public final class CoopRogueNetworkSmoke {
                 check(formed.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual two native rogues formed");
                 try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
                     Remote h=seat==0?a:b,p=seat==0?b:a;
-                    FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.CHOOSE_ARMOR_ABILITY,2,0);
-                    FreemanStarterNetworkSmoke.commit(a,b,1-seat,Kind.CHOOSE_ARMOR_ABILITY,2,0);
-                    FreemanStarterNetworkSmoke.due(a,b,seat);
+                    choose(a,b,seat);
+                    choose(a,b,1-seat);
+                    reachTurn(a,b,seat);
                     JsonValue initial=h.f();
                     float charge=initial.getFloat("armorCharge"),cost=initial.getFloat("armorChargeUse");
                     int actor=player(initial,seat).getInt("id");long rev=initial.getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,cell[0],0);
@@ -805,7 +814,7 @@ public final class CoopRogueNetworkSmoke {
                             &&Math.abs(player(own,1-seat).getFloat("nextTime")-player(initial,1-seat).getFloat("nextTime"))<.001f
                             &&Math.abs(own.getFloat("armorCharge")-charge+cost)<.001f,"zero native time and exact personal charge");
                     check(marked(own,cell[0])!=null&&marked(peer,cell[0])!=null,"both authentic views contain same original mark");
-                    FreemanStarterNetworkSmoke.due(a,b,1-seat);
+                    reachTurn(a,b,1-seat);
                     float otherCharge=p.f().getFloat("armorCharge");long reject=p.client.submit(Kind.TARGET_ARMOR_ABILITY,cell[0],0);
                     await(()->p.rejected(reject)||p.ack(reject,false),a,b);
                     await(()->stable(a,b),a,b);
