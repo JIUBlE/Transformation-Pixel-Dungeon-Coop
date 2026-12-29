@@ -458,6 +458,10 @@ public abstract class Scroll extends Item {
 		
 		@Override
 		public Item brew(ArrayList<Item> ingredients) {
+            return brewFor(hero,ingredients);
+        }
+
+        public Item brewFor(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner,ArrayList<Item> ingredients) {
 			if (!testIngredients(ingredients)) return null;
 			
 			Scroll s = (Scroll) ingredients.get(0);
@@ -473,9 +477,9 @@ public abstract class Scroll extends Item {
 			try {
 				Item result = Reflection.newInstance(stones.get(s.getClass()));
 				int outQuantity = 2;
-				outQuantity += Talent.miracleAlchemyBonus(hero, result);
-                if(hero!=null && hero.pointsInTalent(Talent.RUNE_EXPERT)>0 && hero.heroClass != HeroClass.PRINCESS){
-                    outQuantity+=hero.pointsInTalent(Talent.RUNE_EXPERT);
+				outQuantity += Talent.miracleAlchemyBonus(owner, result);
+                if(owner!=null && owner.pointsInTalent(Talent.RUNE_EXPERT)>0 && owner.heroClass != HeroClass.PRINCESS){
+                    outQuantity+=owner.pointsInTalent(Talent.RUNE_EXPERT);
                 }
 				return result.quantity(outQuantity);
 

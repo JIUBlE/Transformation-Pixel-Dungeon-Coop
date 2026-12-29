@@ -32,6 +32,7 @@ public final class WndCoopNativeItems extends Window {
             button("天赋 · "+points+"点",76,0,54,15,true,()->{hide();scene.showTalents();});
         }
         int y=16;
+        if(bag&&snapshot.getBoolean("alchemyAvailable",false)){text("共享炼金能量："+snapshot.getInt("energy"),0,y,W,8,0xDDE8FF);y+=14;}
         if(bag&&snapshot.getInt("divinationSerial",0)>0){
             button("占卜结果",0,y,W,15,true,()->{hide();scene.showDivination();});y+=17;
         }
@@ -177,6 +178,16 @@ public final class WndCoopNativeItems extends Window {
             labels.add("丢弃 1 件");actions.add(()->submit(Kind.DROP_ITEM,id,1));
             if(item.getInt("quantity")>1){labels.add("丢弃全部");actions.add(()->submit(Kind.DROP_ITEM,id,item.getInt("quantity")));}
         }
+        JsonValue costs=item.get("alchemyCosts");
+        if(costs!=null&&scene.frame().getBoolean("alchemyAvailable",false)){
+            String[] recipes={"奇异药剂","奇异卷轴","转化符石","三枚同种种子炼药","炖肉 ×1","炖肉 ×2","炖肉 ×3"};
+            for(int n=0;n<recipes.length;n++){int cost=costs.getInt(n),code=n+1;
+                if(cost>=0&&cost<=scene.frame().getInt("energy")){labels.add("炼金 · "+recipes[n]+" · "+cost+"能量");actions.add(()->submit(Kind.ALCHEMY_CRAFT,id,code));}
+            }
+            int unit=item.getInt("energyPerUnit",0),qty=item.getInt("quantity");
+            if(unit>0){labels.add("转化能量 · 1件 (+"+unit+")");actions.add(()->confirmEnergy(id,1,unit));
+                if(qty>1){labels.add("转化能量 · 全部 (+"+((long)unit*qty)+")");actions.add(()->confirmEnergy(id,qty,unit));}}
+        }
         if(item.getBoolean("eatAllowed",false)){
             labels.add("食用");actions.add(()->submit(Kind.EAT_RATION,id,0));
         }
@@ -319,6 +330,11 @@ public final class WndCoopNativeItems extends Window {
         names.add("取消");
         scene.addToFront(new WndOptions("选择目标","卷轴只作用于自己的物品。",names){
             @Override protected void onSelect(int i){if(i<handles.size())submit(Kind.READ_TARGET_SCROLL,source,handles.get(i));}
+        });
+    }
+    private void confirmEnergy(int id,int qty,int unit){
+        scene.addToFront(new WndOptions("转化材料","永久消耗 "+qty+" 件物品，为团队增加 "+((long)qty*unit)+" 点炼金能量。","确认","取消"){
+            @Override protected void onSelect(int i){JsonValue current=live("inventory",id);if(i==0&&current!=null&&current.getInt("energyPerUnit",0)==unit&&current.getInt("quantity")>=qty)submit(Kind.ALCHEMY_ENERGIZE,id,qty);}
         });
     }
     private void submit(Kind kind,int id,int qty){

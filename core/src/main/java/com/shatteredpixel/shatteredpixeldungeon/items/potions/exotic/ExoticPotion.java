@@ -145,13 +145,17 @@ public class ExoticPotion extends Potion {
 
 		@Override
 		public Item brew(ArrayList<Item> ingredients) {
+            return brewFor(hero,ingredients);
+        }
+
+        public Item brewFor(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner,ArrayList<Item> ingredients) {
 			for (Item i : ingredients){
 				i.quantity(i.quantity()-1);
 			}
 			try {
 				Item result = Reflection.newInstance(regToExo.get(ingredients.get(0).getClass()));
 				int outQuantity = 1;
-				result.quantity(outQuantity + Talent.miracleAlchemyBonus(hero, result));
+				result.quantity(outQuantity + Talent.miracleAlchemyBonus(owner, result));
 				return result;
 			} catch (Exception e) {
 				ShatteredPixelDungeon.reportException( e );

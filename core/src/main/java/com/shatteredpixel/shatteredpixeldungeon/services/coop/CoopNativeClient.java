@@ -93,6 +93,8 @@ public final class CoopNativeClient implements AutoCloseable {
                 ||p.getLong("revision")<0||p.getLong("inputEpoch")<0||p.getLong("floorGeneration")<0
                 ||p.getLong("lastSequence")<-1||p.getString("stream").length()>64)
             throw new IllegalArgumentException("frame header");
+        JsonValue energy=p.get("energy"),alchemy=p.get("alchemyAvailable");
+        if(energy==null||!energy.isLong()||energy.asLong()<0||energy.asLong()>Integer.MAX_VALUE||alchemy==null||!alchemy.isBoolean()||alchemy.asBoolean()&&p.getBoolean("spectator"))throw new IllegalArgumentException("alchemy projection");
         JsonValue eligibility=p.get("rescueEligibility");
         if(eligibility==null||!eligibility.isString())throw new IllegalArgumentException("rescue eligibility");
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.RescueEligibility.valueOf(eligibility.asString());
@@ -245,7 +247,7 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||teamVisibility.charAt(cell.asInt())!='1'||type==null||!type.isString())
                 throw new IllegalArgumentException("heap projection");
             java.util.HashSet<Integer> localHandles=new java.util.HashSet<>();
-            for(String prefix:new String[]{"ash","gold","key","item"}){
+            for(String prefix:new String[]{"ash","gold","key","energy","item"}){
                 JsonValue quantity=heap.get(prefix+"Quantity"),handle=heap.get(prefix+"Handle");
                 if(quantity==null||!quantity.isLong()||quantity.asLong()<0||quantity.asLong()>Integer.MAX_VALUE
                         ||handle==null||!handle.isLong()||handle.asLong()>Integer.MAX_VALUE
@@ -396,6 +398,9 @@ public final class CoopNativeClient implements AutoCloseable {
         }
         java.util.HashSet<Integer> quickSlots=new java.util.HashSet<>();
         for(JsonValue item:p.get("inventory")){
+            JsonValue costs=item.get("alchemyCosts"),unit=item.get("energyPerUnit");
+            if(costs==null||!costs.isArray()||costs.size!=7||unit==null||!unit.isLong()||unit.asLong()<0||unit.asLong()>Integer.MAX_VALUE||unit.asLong()>0&&!alchemy.asBoolean())throw new IllegalArgumentException("alchemy quote");
+            for(JsonValue quote:costs)if(!quote.isLong()||quote.asLong()<-1||quote.asLong()>Integer.MAX_VALUE||quote.asLong()>=0&&!alchemy.asBoolean())throw new IllegalArgumentException("alchemy cost");
             JsonValue quick=item.get("quickSlot");
             if(quick==null||!quick.isLong()||quick.asLong()< -1||quick.asLong()>=6||quick.asInt()>=0&&!quickSlots.add(quick.asInt()))
                 throw new IllegalArgumentException("owner quickslot projection");

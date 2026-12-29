@@ -389,4 +389,78 @@ public final class CoopChainsSmoke {
             }
         }
     }
+
+    public static final class AlchemySmoke {
+        public static int fixture(CoopGeneratedRun r,int slot){
+            CoopTransitionSmoke.clearThreats(r);
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            r.party.heroes()[slot].pos=c-1;r.party.heroes()[1-slot].pos=c+1;
+            Level.set(c,Terrain.ALCHEMY);Dungeon.energy=0;r.party.refreshVision();return c;
+        }
+        private static com.shatteredpixel.shatteredpixeldungeon.items.Item put(Hero h,com.shatteredpixel.shatteredpixeldungeon.items.Item item,int n){
+            item.identify(false);item.quantity(n);check(item.collect(h.belongings.backpack),"fixture owned");return h.belongings.backpack.contains(item)?item:h.belongings.getSimilar(item);
+        }
+        private static int energyHandle(CoopGeneratedRun r,Hero h){
+            for(CoopWorldJournal.HeapView view:r.driver.journal().snapshot(r.party.slotOf(h)).visibleHeaps)
+                if(view.cell==h.pos)return view.energyHandle;
+            throw new AssertionError("missing energy heap");
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-alchemy-"),"0.3.2fix1",1006);
+            if(args[1].equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                    check(Dungeon.energy==8&&count(a,com.shatteredpixel.shatteredpixeldungeon.items.food.StewedMeat.class)==3
+                            &&count(b,com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfIntuition.class)==2,"restored energy and native outputs");
+                    System.out.println("PASS restored shared energy and private outputs seat="+slot);
+                }return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                int c=fixture(r,slot);
+                Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                com.shatteredpixel.shatteredpixeldungeon.items.Item pot=put(a,new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost(),2);
+                com.shatteredpixel.shatteredpixeldungeon.items.Item scroll=put(b,new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify(),1);
+                com.shatteredpixel.shatteredpixeldungeon.items.Item seed=put(a,new com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Seed(),3);
+                com.shatteredpixel.shatteredpixeldungeon.items.Item meat=put(a,new com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat(),3);
+                check(CoopAlchemy.available(r.party,a)&&CoopAlchemy.available(r.party,b),"both station quotes");
+                CoopEquipmentSmoke.act(r,a,Kind.ALCHEMY_CRAFT,handle(r,a,pot),1,false);
+                r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal(8),a.pos);
+                r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat(),a.pos);
+                int crystal=energyHandle(r,a);
+                CoopEquipmentSmoke.act(r,a,Kind.PICKUP_ENERGY,crystal,0,true);
+                check(Dungeon.energy==8&&energyHandle(r,a)==-1,"only energy picked up beneath ordinary heap");
+                CoopEquipmentSmoke.act(r,a,Kind.PICKUP_ENERGY,crystal,0,false);
+                CoopEquipmentSmoke.act(r,a,Kind.ALCHEMY_CRAFT,handle(r,b,scroll),3,false);
+                int old=handle(r,a,pot);CoopFirstShopSmoke.untilDue(r,a);
+                float clock=time(a),mate=time(b);
+                CoopEquipmentSmoke.act(r,a,Kind.ALCHEMY_CRAFT,old,1,true);
+                check(Dungeon.energy==4&&pot.quantity()==1&&count(a,com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfSnapFreeze.class)==1
+                        &&Math.abs(time(a)-clock)<.001f&&Math.abs(time(b)-mate)<.001f,"native exotic output, exact price, neither clock advances");
+                CoopEquipmentSmoke.act(r,a,Kind.ALCHEMY_CRAFT,old,1,false);
+                CoopEquipmentSmoke.act(r,b,Kind.ALCHEMY_CRAFT,handle(r,b,scroll),3,true);
+                check(count(b,com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfIntuition.class)==2,"native runestone output private");
+                Dungeon.LimitedDrops.COOKING_HP.count=0;
+                CoopEquipmentSmoke.act(r,a,Kind.ALCHEMY_CRAFT,handle(r,a,seed),4,true);
+                check(!a.belongings.backpack.contains(seed)&&count(a,com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing.class)>=1
+                        &&Dungeon.LimitedDrops.COOKING_HP.count==1,"native three seeds and limited healing ledger");
+                CoopEquipmentSmoke.act(r,a,Kind.ALCHEMY_CRAFT,handle(r,a,meat),7,true);
+                check(count(a,com.shatteredpixel.shatteredpixeldungeon.items.food.StewedMeat.class)==3&&!a.belongings.backpack.contains(meat),"native three meat recipe");
+                CoopEquipmentSmoke.act(r,a,Kind.ALCHEMY_ENERGIZE,handle(r,a,pot),2,false);
+                int h=handle(r,a,pot),before=Dungeon.energy;
+                CoopEquipmentSmoke.act(r,a,Kind.ALCHEMY_ENERGIZE,h,1,true);
+                check(Dungeon.energy==before+6&&!a.belongings.backpack.contains(pot),"exact conversion");
+                CoopEquipmentSmoke.act(r,a,Kind.ALCHEMY_ENERGIZE,h,1,false);
+                check(Dungeon.energy==8,"exact shared energy");
+                com.shatteredpixel.shatteredpixeldungeon.items.Item map=put(b,new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping(),2);
+                CoopEquipmentSmoke.act(r,b,Kind.ALCHEMY_CRAFT,handle(r,b,map),2,true);
+                check(Dungeon.energy==2&&count(b,com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfForesight.class)==1,"native exotic scroll and exact cost");
+                CoopEquipmentSmoke.act(r,b,Kind.ALCHEMY_ENERGIZE,handle(r,b,map),1,true);
+                check(Dungeon.energy==8,"final exact shared energy");
+                a.pos=c-3;r.party.refreshVision();check(!CoopAlchemy.available(r.party,a),"not adjacent");
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+                System.out.println("PASS native station energy pickup, prices, zero time, recipes, limited drop, foreign/stale rejection seat="+slot);
+            }
+        }
+    }
 }

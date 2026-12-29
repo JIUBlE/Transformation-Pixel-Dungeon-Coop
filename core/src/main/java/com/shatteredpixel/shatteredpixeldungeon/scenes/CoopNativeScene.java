@@ -112,6 +112,8 @@ public final class CoopNativeScene extends PixelScene {
                 if(handle>0)return new GroundPickup(frame,cell,Kind.PICKUP_GOLD,handle);
                 handle=heap.getInt("keyHandle",-1);
                 if(handle>0)return new GroundPickup(frame,cell,Kind.PICKUP_KEY,handle);
+                handle=heap.getInt("energyHandle",-1);
+                if(handle>0)return new GroundPickup(frame,cell,Kind.PICKUP_ENERGY,handle);
                 handle=heap.getInt("itemHandle",-1);
                 if(handle>0&&(heap.getInt("pickupSlotMask",0)&(1<<slot))!=0)
                     return new GroundPickup(frame,cell,Kind.PICKUP_ITEM,handle);
@@ -1303,6 +1305,10 @@ public final class CoopNativeScene extends PixelScene {
             if("DiedTengu".equals(e.getString("type"))&&near(my,cell,w)){
                 send(Kind.INTERACT_BOSS,e.getInt("id"),0);return;
             }
+        }
+        if(t==Terrain.ALCHEMY&&visibleToSelf(shown,cell)&&near(my,cell,w)){
+            if(shown.getBoolean("alchemyAvailable",false))itemMenu("inventory");else notice="当前无法使用炼金锅";
+            return;
         }
         boolean exploring="EXPLORATION".equals(shown.getString("mode"));
         ContextApproach approach=ContextApproach.select(shown,cell);

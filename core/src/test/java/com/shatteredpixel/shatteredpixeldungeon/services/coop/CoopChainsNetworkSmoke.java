@@ -324,4 +324,73 @@ public final class CoopChainsNetworkSmoke {
             }
         }
     }
+
+    public static final class AlchemyNetworkSmoke {
+        private static JsonValue find(Remote r,String type){
+            for(JsonValue i:r.f().get("inventory"))if(type.equals(i.getString("knownType","")))return i;
+            return null;
+        }
+        private static int crystal(Remote r,int slot){
+            int cell=player(r.f(),slot).getInt("cell");
+            for(JsonValue h:r.f().get("heaps"))if(h.getInt("cell")==cell)return h.getInt("energyHandle");
+            return -1;
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-alchemy-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        CoopChainsSmoke.AlchemySmoke.fixture(run,slot);
+                        for(int n=0;n<2;n++){
+                            com.shatteredpixel.shatteredpixeldungeon.items.Item pot=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost();
+                            pot.identify(false);pot.quantity(2);
+                            check(pot.collect(run.party.heroes()[n].belongings.backpack),"private potion fixture");
+                        }
+                        run.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal(4),run.party.heroes()[slot].pos);
+                        server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"alchemy-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;
+                due(a,b,slot);
+                check(d.f().getBoolean("alchemyAvailable")&&o.f().getBoolean("alchemyAvailable")&&d.f().getInt("energy")==0,"both station projections");
+                int dHandle=find(d,"PotionOfFrost").getInt("handle"),oHandle=find(o,"PotionOfFrost").getInt("handle");
+                check(dHandle!=oHandle&&find(d,"PotionOfFrost").get("alchemyCosts").getInt(0)==4,"private actual quotes");
+                long bad=d.client.submit(Kind.ALCHEMY_CRAFT,dHandle,1);await(()->d.rejected(bad),a,b);
+                int ground=crystal(d,slot);check(ground>0&&crystal(o,slot)==ground,"shared ground identity");
+                BeaconNetworkSmoke.action(a,b,slot,Kind.PICKUP_ENERGY,ground,0);
+                check(d.f().getInt("energy")==4&&o.f().getInt("energy")==4&&crystal(d,slot)==-1,"shared native pickup");
+                due(a,b,slot);
+                long foreign=d.client.submit(Kind.ALCHEMY_CRAFT,oHandle,1);await(()->d.rejected(foreign),a,b);
+                JsonValue evt=BeaconNetworkSmoke.action(a,b,slot,Kind.ALCHEMY_CRAFT,dHandle,1);
+                check(evt.getInt("targetId")==-1&&d.f().getInt("energy")==0&&o.f().getInt("energy")==0
+                    &&find(d,"PotionOfFrost").getInt("quantity")==1&&find(o,"PotionOfFrost").getInt("quantity")==2
+                    &&find(d,"PotionOfSnapFreeze")!=null&&find(o,"PotionOfSnapFreeze")==null,"only owner receives result; shared exact cost");
+                due(a,b,slot);
+                long stale=d.client.submit(Kind.ALCHEMY_CRAFT,dHandle,1);await(()->d.rejected(stale),a,b);
+                due(a,b,1-slot);
+                long empty=o.client.submit(Kind.ALCHEMY_CRAFT,oHandle,1);await(()->o.rejected(empty),a,b);
+                BeaconNetworkSmoke.action(a,b,1-slot,Kind.ALCHEMY_ENERGIZE,oHandle,1);
+                check(d.f().getInt("energy")==6&&o.f().getInt("energy")==6&&find(o,"PotionOfFrost").getInt("quantity")==1,"peer contributes exact energy");
+                o.close();await(()->d.f().getBoolean("paused"),d);
+                try(Remote back=new Remote(server.port(),1-slot,slot==0?t1:t0)){
+                    await(()->stable(d,back),d,back);
+                    check(back.f().getInt("energy")==6&&find(back,"PotionOfFrost").getInt("quantity")==1&&find(back,"PotionOfSnapFreeze")==null,"authenticated reconnect");
+                    BeaconNetworkSmoke.action(slot==0?d:back,slot==0?back:d,1-slot,Kind.ALCHEMY_CRAFT,find(back,"PotionOfFrost").getInt("handle"),1);
+                    check(back.f().getInt("energy")==2&&d.f().getInt("energy")==2&&find(back,"PotionOfSnapFreeze")!=null,"peer craft after reconnect");
+                }
+                System.out.println("PASS native alchemy TCP shared balances, private craft/quote, stale and foreign, insufficient energy, reconnect and both owners seat="+slot);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
 }

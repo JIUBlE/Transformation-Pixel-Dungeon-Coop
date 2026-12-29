@@ -120,6 +120,8 @@ public final class CoopWorldJournal {
 
     public static final class InventoryItem {
         public final String knownType, displayName;
+        public final int[] alchemyCosts;
+        public final int energyPerUnit;
         public final int image, quantity, quickSlot, handle, displayedLevel, equipmentTier, strengthRequirement;
         public final boolean levelKnown, curseKnown, cursed;
         public final boolean classArmorTransferAllowed;
@@ -175,6 +177,7 @@ public final class CoopWorldJournal {
             quickSlot = owner.quickSlots().getSlot(item); equipped = item.isEquipped(owner);
             handle=party.itemAccess().inventoryHandle(item,owner,slot);
             dropAllowed=CoopItemAccess.supportsDrop(item,owner);
+            alchemyCosts=CoopAlchemy.quotes(party,owner,item);energyPerUnit=CoopAlchemy.energyPerUnit(party,owner,item);
             equippedSlot=CoopEquipment.slot(owner,item);
             equipSlotMask=CoopEquipment.mask(owner,item);
             classArmorTransferAllowed=party.canTransferClassArmor(owner,item);
@@ -278,6 +281,7 @@ public final class CoopWorldJournal {
     }
 
     public static final class HeapView {
+        public final int energyQuantity,energyHandle;
         public final int cell, image, ashQuantity, goldQuantity, keyQuantity, ashHandle, goldHandle, keyHandle, containerHandle, itemHandle, itemQuantity, pickupSlotMask;
         public final String type;
         private HeapView(Heap heap,CoopParty party) {
@@ -298,13 +302,15 @@ public final class CoopWorldJournal {
             if(itemHandle>0) for(int slot=0;slot<2;slot++)
                 if(CoopItemAccess.supportsPickup(top,party.heroes()[slot]))pickupMask|=1<<slot;
             pickupSlotMask=pickupMask;
-            int ash = 0, gold = 0, keys = 0;
+            int ash = 0, gold = 0, keys = 0, energy=0;
             if (heap.type == Heap.Type.HEAP) for (Item item : heap.items) {
                 if (item instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmberSeal) ash += item.quantity();
                 if (item.getClass() == com.shatteredpixel.shatteredpixeldungeon.items.Gold.class) gold += item.quantity();
                 if (CoopParty.supportedKey(item)) keys += item.quantity();
+                if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal.class)energy+=item.quantity();
             }
-            ashQuantity = ash; goldQuantity = gold; keyQuantity = keys;
+            ashQuantity = ash; goldQuantity = gold; keyQuantity = keys;energyQuantity=energy;
+            energyHandle=party.itemAccess().groundHandle(CoopItemAccess.sharedGroundItem(heap,Kind.PICKUP_ENERGY),heap.pos);
             containerHandle=party.itemAccess().containerHandle(heap,party.floorGeneration());
             ashHandle=party.itemAccess().groundHandle(CoopItemAccess.sharedGroundItem(heap,Kind.PICKUP_ASH),heap.pos);
             goldHandle=party.itemAccess().groundHandle(CoopItemAccess.sharedGroundItem(heap,Kind.PICKUP_GOLD),heap.pos);
@@ -381,6 +387,8 @@ public final class CoopWorldJournal {
         public final boolean ascending,firstAscentVote,secondAscentVote;
         public final float ascentPressure;
         public final float victoryTime;
+        public final int energy;
+        public final boolean alchemyAvailable;
         public final int cameraTargetId, ashCredits, gold, recallPrice, ironKeys, goldenKeys, crystalKeys, wornKeys;
         public final CoopActorInputs.Mode mode;
         public final Event event;
@@ -430,7 +438,7 @@ public final class CoopWorldJournal {
             challengeArenas = visibleChallengeArenas(party,renderFov);
             plants=visiblePlants(level,renderFov);
             traps=visibleTraps(level,renderFov);
-            ashCredits = party.ledger().seals(); gold = Dungeon.gold;
+            ashCredits = party.ledger().seals(); gold = Dungeon.gold;energy=Dungeon.energy;alchemyAvailable=CoopAlchemy.available(party,party.heroes()[slot]);
             recallPrice = CoopResurrectionLedger.priceAt(depth);
             ironKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey(depth));
             goldenKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey(depth));

@@ -739,6 +739,10 @@ public class Potion extends Item {
 		
 		@Override
 		public Item brew(ArrayList<Item> ingredients) {
+            return brewFor(hero,ingredients);
+        }
+
+        public Item brewFor(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner,ArrayList<Item> ingredients) {
 			if (!testIngredients(ingredients)) return null;
 			
 			for (Item ingredient : ingredients){
@@ -778,7 +782,7 @@ public class Potion extends Item {
 				Dungeon.LimitedDrops.COOKING_HP.count++;
 			}
 			int outQuantity = 1;
-			result.quantity(outQuantity + Talent.miracleAlchemyBonus(hero, result));
+			result.quantity(outQuantity + Talent.miracleAlchemyBonus(owner, result));
 			
 			return result;
 		}

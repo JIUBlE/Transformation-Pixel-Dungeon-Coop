@@ -82,7 +82,8 @@ final class CoopItemAccess {
         for(Item item:heap.items)if(item.quantity()>0&&(
                 kind==Kind.PICKUP_ASH&&item instanceof SoulEmberSeal
                 ||kind==Kind.PICKUP_GOLD&&item.getClass()==Gold.class
-                ||kind==Kind.PICKUP_KEY&&CoopParty.supportedKey(item)))return item;
+                ||kind==Kind.PICKUP_KEY&&CoopParty.supportedKey(item)
+                ||kind==Kind.PICKUP_ENERGY&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal.class))return item;
         return null;
     }
     void refresh(CoopParty party,Level floor) {
@@ -103,7 +104,7 @@ final class CoopItemAccess {
             if(heap.type==Heap.Type.HEAP&&floor.heroFOV[heap.pos]){
                 Item top=selectedGroundItem(heap);
                 observe(entries,top,heap.pos,false);
-                for(Kind kind:new Kind[]{Kind.PICKUP_ASH,Kind.PICKUP_GOLD,Kind.PICKUP_KEY}){
+                for(Kind kind:new Kind[]{Kind.PICKUP_ASH,Kind.PICKUP_GOLD,Kind.PICKUP_KEY,Kind.PICKUP_ENERGY}){
                     Item shared=sharedGroundItem(heap,kind);
                     if(shared!=top)observe(entries,shared,heap.pos,false);
                 }
@@ -124,6 +125,8 @@ final class CoopItemAccess {
                 && !(item instanceof ClassArmor)
                 && !(item instanceof Armor && ((Armor)item).checkSeal()!=null)
                 && (item instanceof Food||item instanceof Scroll||item instanceof Potion
+                ||item instanceof com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed
+                ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone
                 || Artifact.coopEquipmentSupported(item)
                 || !item.unique&&(item instanceof MeleeWeapon||item instanceof Armor||item instanceof Ring
                 ||item instanceof Wand||item instanceof Artifact

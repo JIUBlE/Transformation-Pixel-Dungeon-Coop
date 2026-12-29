@@ -194,6 +194,10 @@ public abstract class Recipe {
 		
 		@Override
 		public Item brew(ArrayList<Item> ingredients) {
+            return brewFor(hero,ingredients);
+        }
+
+        public Item brewFor(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner,ArrayList<Item> ingredients) {
 			if (!testIngredients(ingredients)) return null;
 			
 			int[] needed = inQuantity.clone();
@@ -214,7 +218,7 @@ public abstract class Recipe {
 			
 			//sample output and real output are identical in this case.
 			Item result = sampleOutput(null);
-			result.quantity(outQuantity + Talent.miracleAlchemyBonus(hero, result));
+			result.quantity(outQuantity + Talent.miracleAlchemyBonus(owner, result));
 			return result;
 		}
 		

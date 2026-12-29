@@ -1103,7 +1103,8 @@ public final class CoopParty implements AutoCloseable {
         if (!canTrade(h)) return null;
         Heap heap = floor.heaps.get(h.pos);
         Item item=CoopItemAccess.sharedGroundItem(heap,kind);
-        if(item==null||kind==Kind.PICKUP_GOLD&&(long)Dungeon.gold+item.quantity()>Integer.MAX_VALUE)return null;
+        if(item==null||kind==Kind.PICKUP_GOLD&&(long)Dungeon.gold+item.quantity()>Integer.MAX_VALUE
+                ||kind==Kind.PICKUP_ENERGY&&(long)Dungeon.energy+item.quantity()>Integer.MAX_VALUE)return null;
         // Legacy direct authority fixtures may use -1; real socket clients
         // must supply a positive current handle (server validates that).
         return handle==-1||handle>0&&itemAccess.groundHandle(item,h.pos)==handle?item:null;
@@ -1173,6 +1174,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind.pendingScrollAction())return Dungeon.branch==0&&contains(h)&&!incapacitated(h)
                 &&CoopConsumables.canUse(this,h,kind,cell,quantity);
         if (!canTrade(h)||pendingRead(h)!=null) return false;
+        if(kind.alchemyAction())return CoopAlchemy.canUse(this,h,kind,cell,quantity);
         if(kind==Kind.SET_QUICK_SLOT)return quantity>=0&&quantity<com.shatteredpixel.shatteredpixeldungeon.QuickSlot.SIZE
                 &&(cell==-1||quickSlotItem(h,cell)!=null);
         if(kind==Kind.UPGRADE_TALENT)return canUpgradeCoopTalent(h,cell,quantity);
@@ -1262,6 +1264,7 @@ public final class CoopParty implements AutoCloseable {
 
     public boolean executeUtility(Hero h, Kind kind, int cell, int quantity) {
         if (!Actor.isCurrentActor(h) || !canUtility(h, kind, cell, quantity)) return false;
+        if(kind.alchemyAction())return CoopAlchemy.execute(this,h,kind,cell,quantity);
         if(kind==Kind.CHOOSE_ARMOR_ABILITY)return chooseArmorAbility(h,cell);
         if(kind==Kind.TARGET_ARMOR_ABILITY){
             ClassArmor armor=(ClassArmor)h.belongings.armor;
@@ -1421,8 +1424,9 @@ public final class CoopParty implements AutoCloseable {
         Heap heap=floor.heaps.get(h.pos);
         if(heap==null||heap.type!=Heap.Type.HEAP||heap.peek()==null)return false;
         Item item=CoopItemAccess.selectedGroundItem(heap);
-        if(supportedKey(item)||item.getClass()==Gold.class){
-            if(item.quantity()<=0||item.getClass()==Gold.class&&(long)Dungeon.gold+item.quantity()>Integer.MAX_VALUE)return false;
+        if(supportedKey(item)||item.getClass()==Gold.class||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal.class){
+            if(item.quantity()<=0||item.getClass()==Gold.class&&(long)Dungeon.gold+item.quantity()>Integer.MAX_VALUE
+                    ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal.class&&(long)Dungeon.energy+item.quantity()>Integer.MAX_VALUE)return false;
             if(!item.doPickUp(h,h.pos))return false;
             heap.remove(item);itemAccess.invalidate(item);return true;
         }
