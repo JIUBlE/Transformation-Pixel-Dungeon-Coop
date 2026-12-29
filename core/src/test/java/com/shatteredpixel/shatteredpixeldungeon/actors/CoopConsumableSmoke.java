@@ -250,14 +250,95 @@ public final class CoopConsumableSmoke {
         check(scroll.quantity()==1,"stale source rejected");
         System.out.printf("PASS slot=%d direct %s one native turn, actual personal effect, private and stale handles%n",r.party.slotOf(reader),type);
     }
+    static final class MirrorCheckpoint {
+        static java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage> images(CoopGeneratedRun r,Hero owner){
+            java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage> all=new java.util.ArrayList<>();
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:r.floor.mobs)
+                if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage){
+                    check(((CoopParty.OwnedSummon)mob).summonOwner()==owner&&Actor.findById(mob.id())==mob,"live saved actual owner");
+                    all.add((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage)mob);
+                }
+            all.sort(java.util.Comparator.comparingInt(Actor::id));
+            return all;
+        }
+        static String identity(CoopGeneratedRun r,Hero owner){
+            StringBuilder id=new StringBuilder().append(owner.id()).append(':').append(r.party.heroes()[1-r.party.slotOf(owner)].id());
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage mob:images(r,owner))
+                id.append(':').append(mob.id());
+            return id.toString();
+        }
+        static void write(CoopGeneratedRun r,Hero owner,String file)throws Exception{
+            ScrollOfMirrorImage source=new ScrollOfMirrorImage();
+            source.identify(false);
+            check(source.quantity(2).collect(owner.belongings.backpack),"real mirror scroll source");
+            source=owner.belongings.getItem(ScrollOfMirrorImage.class);
+            act(r,owner,Kind.READ_SCROLL,handle(r,owner,source),0,true);
+            check(source.quantity()==1&&!images(r,owner).isEmpty(),"real native images and exact read unit");
+            Files.write(Paths.get(file+".ids"),java.util.Collections.singletonList(identity(r,owner)),java.nio.charset.StandardCharsets.UTF_8);
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=
+                        new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(file))){
+                store.write(r.checkpoint());
+            }
+            System.out.println("PASS persisted native mirror actors and actual owner's read action");
+        }
+        static void read(int slot,String file)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=
+                    new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(file));
+                    CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                Hero owner=r.party.heroes()[slot];
+                Hero partner=r.party.heroes()[1-slot];
+                check(identity(r,owner).equals(Files.readAllLines(Paths.get(file+".ids"),java.nio.charset.StandardCharsets.UTF_8).get(0)),"same actor IDs in a fresh JVM");
+                ScrollOfMirrorImage source=owner.belongings.getItem(ScrollOfMirrorImage.class);
+                check(source!=null&&source.quantity()==1&&partner.belongings.getItem(ScrollOfMirrorImage.class)==null,"persisted exact personal inventory");
+                java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage> copies=images(r,owner);
+                check(!copies.isEmpty()&&copies.size()<=2,"native summon count restored");
+                int cell=-1;
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage mob:copies){
+                    for(int delta:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                        int at=mob.pos+delta;
+                        if(r.floor.insideMap(at)&&r.floor.adjacent(mob.pos,at)&&r.floor.passable[at]&&!r.floor.pit[at]
+                                &&Actor.findChar(at)==null&&r.floor.traps.get(at)==null&&r.floor.plants.get(at)==null){
+                            cell=at;break;
+                        }
+                    }
+                    if(cell>=0)break;
+                }
+                check(cell>=0,"actual generated neighboring enemy fixture cell");
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat();
+                rat.pos=cell;rat.state=rat.HUNTING;rat.HP=rat.HT=100;
+                r.floor.mobs.add(rat);Actor.addDelayed(rat,100);
+                r.party.refreshVision();
+                long ownBefore=r.party.combatStats().run(slot).dealt,otherBefore=r.party.combatStats().run(1-slot).dealt;
+                boolean mirrorAct=false;
+                for(int i=0;i<500&&r.party.combatStats().run(slot).dealt==ownBefore;i++){
+                    Actor due=r.driver.due();
+                    if(due instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage)mirrorAct=true;
+                    if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                        CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                    CoopTransitionSmoke.advance(r);
+                }
+                check(mirrorAct&&rat.HP<100&&r.party.combatStats().run(slot).dealt>ownBefore
+                        &&r.party.combatStats().run(1-slot).dealt==otherBefore,"real native mirror attack credited only to restored owner");
+                for(int i=0;i<2;i++)com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(
+                        new com.badlogic.gdx.utils.JsonReader().parse(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(
+                                r.driver.journal().snapshot(i),true,r.party.inputs().lastSequence(i))),i);
+                System.out.println("PASS fresh JVM mirror identity, physical unit, scheduled native combat and owner attribution seat="+slot);
+            }
+        }
+    }
+
     public static void main(String[] args)throws Exception {
         int who=Integer.parseInt(args[0]);
         String op=args[1];
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-consume-"),"0.3.2fix1",1006);
+        if(op.equals("mirror-read")){MirrorCheckpoint.read(who,args[2]);return;}
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
             Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
             CoopTransitionSmoke.clearThreats(r);
-            if(op.equals("scroll"))scroll(r,a,b);
+            if(op.equals("mirror-write"))MirrorCheckpoint.write(r,a,args[2]);
+            else if(op.equals("scroll"))scroll(r,a,b);
             else if(op.equals("direct"))direct(r,a,b,args[2]);
             else pot(r,a,b,Integer.parseInt(op),args.length>2);
         }

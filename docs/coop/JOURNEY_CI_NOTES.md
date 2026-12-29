@@ -90,3 +90,5 @@ tile, disclosed terrain, combat damage, loot or container progress is
 observed. Temporary avoidance is lifted on genuine progress or bounded
 exhaustion. No native gameplay, time or health rules changed.
 D6 is still unverified.
+
+The latest journey-only change reached D4 from D3 without the previous movement loop, but both heroes were downed on D4 (time 516.5/519.5, seed and complete job logs in run 52432155987). This is not a passing D6 journey. The client test now retains a bounded recent trace of actually disclosed frame events, HP, actor IDs, nearby visible hostiles and hazard masks; no game-rule changes or hidden world access are introduced. Direct mirror/teleport/retribution authority regressions passed on both seats in run 52433649537; the full journey and additional cross-JVM mirror combat remain separate acceptance gates.

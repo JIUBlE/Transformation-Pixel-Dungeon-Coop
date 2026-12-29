@@ -241,6 +241,7 @@ public final class CoopGraphicalJourneySmoke {
             long generation=-1,priorSequence=-1,issuedRevision=-1;
             String originalStream,priorInventory="";
             String lastAttempt="",lastLife="";
+            final ArrayDeque<String> recentFrames=new ArrayDeque<>();
             boolean issuedHazardMove;
             long lastProgress=System.nanoTime(),progressRevision=-1,progressEpoch=-1;
             String progressStream="";
@@ -751,6 +752,32 @@ public final class CoopGraphicalJourneySmoke {
                     else if(hero(f,slot).getInt("cell")!=arrival[slot])gesture(button(s,"等待"),"onClick");
                 }
             }
+            // Bounded trace of frames actually disclosed to this client. An
+            // unexpected downing during a chain of original automatic actors
+            // must be diagnosable without seeing a hidden map or inventory.
+            void rememberFrame(JsonValue f){
+                JsonValue a=hero(f,0),b=hero(f,1),e=f.get("event");
+                StringBuilder detail=new StringBuilder();
+                for(JsonValue entity:f.get("entities")){
+                    int c=entity.getInt("cell");
+                    if(entity.getBoolean("hostile",false)&&(dist(c,a.getInt("cell"),f.getInt("width"))<=3
+                            ||dist(c,b.getInt("cell"),f.getInt("width"))<=3))
+                        detail.append(' ').append(entity.getString("type")).append('@').append(c).append(':').append(entity.getInt("hp"));
+                }
+                StringBuilder hazards=new StringBuilder();
+                for(int i=0;i<f.get("hazards").size;i+=2){
+                    int c=f.get("hazards").getInt(i);
+                    if(dist(c,a.getInt("cell"),f.getInt("width"))<=1||dist(c,b.getInt("cell"),f.getInt("width"))<=1)
+                        hazards.append(' ').append(c).append('=').append(f.get("hazards").getInt(i+1));
+                }
+                recentFrames.addLast("D"+f.getInt("depth")+" rev="+f.getLong("revision")+" time="+f.getFloat("time")
+                        +" due="+f.getInt("dueSlot")+" A="+a.getInt("hp")+"@"+a.getInt("cell")
+                        +" B="+b.getInt("hp")+"@"+b.getInt("cell")+" event="+(e==null?"none":
+                        e.getString("type","")+" "+e.getString("kind","")+" actor="+e.getInt("actorId",-1)
+                                +" from="+e.getInt("from",-1)+" to="+e.getInt("to",-1)+" target="+e.getInt("targetId",-1))
+                        +" near="+detail+" hazards="+hazards+" attempted="+lastAttempt);
+                while(recentFrames.size()>40)recentFrames.removeFirst();
+            }
             @Override public void render(){
                 super.render();
                 JsonValue f=null;
@@ -763,6 +790,7 @@ public final class CoopGraphicalJourneySmoke {
                     CoopNativeScene s=(CoopNativeScene)Game.scene();
                     if(progressRevision!=f.getLong("revision")||progressEpoch!=f.getLong("inputEpoch")
                             ||!progressStream.equals(f.getString("stream"))){
+                        rememberFrame(f);
                         progressRevision=f.getLong("revision");progressEpoch=f.getLong("inputEpoch");
                         progressStream=f.getString("stream");lastProgress=System.nanoTime();
                     }
@@ -789,6 +817,7 @@ public final class CoopGraphicalJourneySmoke {
                     play(s,f);
                 }catch(Throwable failure){
                     if(f!=null)System.err.println("Last disclosed map (seat "+slot+"):\n"+map(f));
+                    for(String trace:recentFrames)System.err.println("SEEN FRAME "+trace);
                     failure.printStackTrace(System.err);System.exit(1);
                 }
             }
