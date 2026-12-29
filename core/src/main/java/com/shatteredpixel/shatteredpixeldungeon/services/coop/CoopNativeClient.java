@@ -144,7 +144,7 @@ public final class CoopNativeClient implements AutoCloseable {
         int previous=-1;
         for(int i=0;i<hazards.size;i+=2){
             int cell=hazards.getInt(i),mask=hazards.getInt(i+1);
-            if(cell<=previous||cell<0||cell>=w*h||mask<=0||(mask&~4194303)!=0||render.charAt(cell)!='1')
+            if(cell<=previous||cell<0||cell>=w*h||mask<=0||(mask&~CoopNativeProtocol.HAZARD_MASK)!=0||render.charAt(cell)!='1')
                 throw new IllegalArgumentException("invalid visible hazard");
             previous=cell;
         }

@@ -129,6 +129,11 @@ public final class CoopSewerHazardsSmoke {
                     :kind.equals("shocking")?b.buff(Paralysis.class)!=null
                     :kind.equals("toxic")?b.HP<hp:b.buff(Vertigo.class)!=null,"native hazard evolves and affects victim");
         }
+        if(kind.equals("shocking")){
+            long previousSpend=b.actionSpendCount();int at=b.pos;
+            for(int i=0;i<200&&b.actionSpendCount()==previousSpend;i++)tick(r);
+            check(b.actionSpendCount()>previousSpend&&b.pos==at,"native paralysis consumes own turn without any input or movement");
+        }
         if(kind.equals("flock")){
             for(int i=0;i<300&&l.mobs.stream().anyMatch(m->m instanceof Sheep&&!before.contains(m));i++)tick(r);
             check(l.mobs.stream().noneMatch(m->m instanceof Sheep&&!before.contains(m)),"native sheep expires headlessly");

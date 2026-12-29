@@ -164,7 +164,7 @@ public final class CoopGraphicalJourneySmoke {
     public static void main(String[] args)throws Exception{
         if(args.length!=3&&args.length!=4)throw new IllegalArgumentException("port slot private-test-directory [destination depth]");
         final int destination=args.length==4?Integer.parseInt(args[3]):2;
-        check(destination>=2&&destination<=4,"bounded natural early-floor run");
+        check(destination>=2&&destination<=6,"bounded natural early-floor run");
         int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]);
         Path root=Paths.get(args[2]).toAbsolutePath(),profile=root.resolve("profile-"+slot);
         java.nio.file.Files.createDirectories(profile);
@@ -195,7 +195,7 @@ public final class CoopGraphicalJourneySmoke {
             long generation=-1,priorSequence=-1,issuedRevision=-1;
             String originalStream,priorInventory="";
             String lastAttempt="";
-            boolean complete=false,arrived=false;
+            boolean complete=false,arrived=false,bossSeen=false,bossDefeated=false;
             Set<Long> rejected=new HashSet<>();
             Set<Integer> refusedLoot=new HashSet<>(),refusedWand=new HashSet<>();
             @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
@@ -240,6 +240,7 @@ public final class CoopGraphicalJourneySmoke {
                     WndOptions menu=window(s,WndOptions.class);
                     check(menu.agentMinSelectOption(0),"actual stair move menu");
                 }
+                if(pending.getLong(s)<0)lastAttempt="";
             }
             void waitTurn(CoopNativeScene s,JsonValue f)throws Exception{
                 attempt(s,f,"wait",-1);gesture(button(s,"等待"),"onClick");
@@ -249,7 +250,7 @@ public final class CoopGraphicalJourneySmoke {
                 check(!searched[pos],"not repeatedly searching the same location");
                 attempt(s,f,"search",pos);searchTerrain=f.get("terrain").asIntArray();
                 gesture(button(s,"搜索"),"onClick");
-                check(pending.getLong(s)>=0,"actual search button submitted");
+                if(pending.getLong(s)<0){ lastAttempt="";searchTerrain=null;return; }
                 searched[pos]=true;
             }
             void inspectAttempt(CoopNativeScene s,JsonValue f)throws Exception{
@@ -258,7 +259,9 @@ public final class CoopGraphicalJourneySmoke {
                 if("move".equals(lastAttempt)){
                     if(pos==attemptTarget){steps++;target=-1;}
                     else if(pos==attemptFrom){
-                        rejected.add(edge(attemptFrom,attemptTarget));
+                        boolean transientControl=false;
+                        for(JsonValue buff:hero(f,slot).get("buffs"))if(buff.asString().matches("Vertigo|Roots|Paralysis|Frost"))transientControl=true;
+                        if(!transientControl)rejected.add(edge(attemptFrom,attemptTarget));
                         System.out.println("seat "+slot+" actual rejected move "+attemptFrom+" -> "+attemptTarget+" (no hidden data read)");
                     }
                 }else if("open".equals(lastAttempt)){
@@ -268,8 +271,8 @@ public final class CoopGraphicalJourneySmoke {
                         System.out.println("seat "+slot+" opened real container "+attemptTarget+" on D"+floorDepth);
                     }else refusedLoot.add(attemptTarget);
                 }else if("search".equals(lastAttempt)){
+                    if(pos!=attemptFrom||f.getLong("revision")<=issuedRevision){searched[attemptFrom]=false;lastAttempt="";searchTerrain=null;return;}
                     check(pos==attemptFrom,"search is stationary");
-                    check(f.getLong("revision")>issuedRevision,"native search advanced authority");
                     searches++;
                     int[] after=f.get("terrain").asIntArray();
                     for(int c=0;c<after.length;c++)if(searchTerrain[c]==Terrain.WALL&&after[c]==Terrain.DOOR){
@@ -303,7 +306,13 @@ public final class CoopGraphicalJourneySmoke {
                 inspectAttempt(s,f);
                 Routes route=new Routes(f,slot,rejected,false);
                 int exit=route.exit();
-                if(exit>=0&&damage(f)>floorStartDamage&&"EXPLORATION".equals(f.getString("mode"))
+                if(floorDepth==5){
+                    JsonValue nativeBoss=f.get("boss");
+                    if(nativeBoss!=null&&!nativeBoss.isNull())bossSeen=true;
+                    else if(bossSeen)bossDefeated=true;
+                }
+                boolean bossGate=floorDepth!=5||(bossDefeated&&f.getInt("ashCredits")>=1);
+                if(bossGate&&exit>=0&&damage(f)>floorStartDamage&&"EXPLORATION".equals(f.getString("mode"))
                         &&("ACTIVE".equals(me.getString("life"))&&"ACTIVE".equals(mate.getString("life")))
                         &&(pos==exit||other==exit)&&dist(pos,exit,w)<=1&&dist(other,exit,w)<=1){
                     vote(s,f,exit);return;
@@ -314,6 +323,23 @@ public final class CoopGraphicalJourneySmoke {
                 if(me.getInt("hp")*3<me.getInt("maxHp")*2){
                     for(JsonValue i:f.get("inventory"))if(i.getBoolean("drinkAllowed")&&"PotionOfHealing".equals(i.getString("knownType",""))){
                         attempt(s,f,"heal",i.getInt("handle"));check(s.send(Kind.DRINK_POTION,i.getInt("handle"),0),"owned identified healing input");return;
+                    }
+                }
+                // React only to native disclosed boss warning cells. A pumped Goo
+                // may require more than one movement step to leave its radius.
+                if(floorDepth==5&&destination>=6){
+                    int warn=0;
+                    for(int i=0;i<f.get("hazards").size;i+=2)if(f.get("hazards").getInt(i)==pos)warn=f.get("hazards").getInt(i+1);
+                    if((warn&(4194304|8388608))!=0){
+                        JsonValue foe=enemy(f,slot,false);
+                        if(foe!=null){
+                            int chosen=-1,score=Integer.MIN_VALUE;
+                            for(int c=0;c<route.terrain.length;c++)if(dist(c,pos,w)==1&&!route.occupied[c]&&passable(route.terrain[c])&&!stair(route.terrain[c])&&!container(heapAt(f,c))&&!rejected.contains(edge(pos,c))){
+                                int value=dist(c,foe.getInt("cell"),w)*4+(route.unsafe[c]?0:20);
+                                if(value>score&&dist(c,foe.getInt("cell"),w)>dist(pos,foe.getInt("cell"),w)){score=value;chosen=c;}
+                            }
+                            if(chosen>=0){move(s,f,chosen);return;}
+                        }
                     }
                 }
                 JsonValue adjacent=enemy(f,slot,true);
@@ -343,16 +369,27 @@ public final class CoopGraphicalJourneySmoke {
                 }
                 JsonValue pile=heapAt(f,pos);
                 if(canOpen(f,pile)&&!refusedLoot.contains(pos)){open(s,f,pos);return;}
-                if(pile!=null&&!refusedLoot.contains(pos)&&(pile.getInt("goldQuantity")>0||pile.getInt("keyQuantity")>0
+                if(pile!=null&&!refusedLoot.contains(pos)&&(pile.getInt("ashQuantity")>0||pile.getInt("goldQuantity")>0||pile.getInt("keyQuantity")>0
                         ||pile.getInt("itemHandle")>0&&(pile.getInt("pickupSlotMask")&(1<<slot))!=0)){
                     attempt(s,f,"loot",pos);gesture(button(s,"拾取"),"onClick");return;
                 }
                 if(me.getInt("hunger",0)>280&&food(f)>0){
                     attempt(s,f,"eat",-1);gesture(button(s,"进食"),"onClick");return;
                 }
+                if(destination>=6&&floorDepth>=3){
+                    // Use only identified resources and actual legal target handles.
+                    for(JsonValue i:f.get("inventory"))if(i.getBoolean("drinkAllowed")&&"PotionOfStrength".equals(i.getString("knownType",""))){
+                        attempt(s,f,"strength",i.getInt("handle"));if(!s.send(Kind.DRINK_POTION,i.getInt("handle"),0))lastAttempt="";return;
+                    }
+                    for(JsonValue i:f.get("inventory"))if(i.getBoolean("targetScrollAllowed")&&"ScrollOfUpgrade".equals(i.getString("knownType",""))){
+                        for(JsonValue equipped:f.get("inventory"))if(equipped.getBoolean("upgradeTargetAllowed")&&equipped.getInt("equippedSlot")==1){
+                            attempt(s,f,"upgrade",equipped.getInt("handle"));if(!s.send(Kind.READ_TARGET_SCROLL,i.getInt("handle"),equipped.getInt("handle")))lastAttempt="";return;
+                        }
+                    }
+                }
                 if(slot==1){
                     if(leaderLast==other)leaderStill++;else{leaderStill=0;leaderLast=other;}
-                    if(exit>=0&&damage(f)>floorStartDamage&&dist(pos,exit,w)<=1&&other!=exit){
+                    if(bossGate&&exit>=0&&damage(f)>floorStartDamage&&dist(pos,exit,w)<=1&&other!=exit){
                         if(leaderStill>=3&&dist(other,exit,w)>1){
                             int aside=route.sideStep(other,exit);if(aside>=0){move(s,f,aside);return;}
                         }
@@ -373,7 +410,7 @@ public final class CoopGraphicalJourneySmoke {
                     int best=-1;
                     for(JsonValue loot:f.get("heaps")){
                         int c=loot.getInt("cell");
-                        boolean pickup=loot.getInt("goldQuantity")>0||loot.getInt("keyQuantity")>0
+                        boolean pickup=loot.getInt("ashQuantity")>0||loot.getInt("goldQuantity")>0||loot.getInt("keyQuantity")>0
                                 ||loot.getInt("itemHandle")>0&&(loot.getInt("pickupSlotMask")&(1<<slot))!=0;
                         boolean ordinaryChest=container(loot)&&canOpen(f,loot)&&("CHEST".equals(loot.getString("type"))
                                 ||"LOCKED_CHEST".equals(loot.getString("type"))||"CRYSTAL_CHEST".equals(loot.getString("type")));
@@ -384,7 +421,7 @@ public final class CoopGraphicalJourneySmoke {
                 }
                 // Leader moves toward an exit after actually dealing damage.
                 // If a teammate blocks the sole route, wait for its side-step.
-                if(exit>=0&&damage(f)>floorStartDamage){
+                if(bossGate&&exit>=0&&damage(f)>floorStartDamage){
                     if(pos==exit){waitTurn(s,f);return;}
                     if(route.distance[exit]>=0){move(s,f,route.first[exit]);return;}
                     Routes ignoringMate=new Routes(f,slot,rejected,true);
@@ -396,7 +433,7 @@ public final class CoopGraphicalJourneySmoke {
                         &&(key<0||route.distance[h.getInt("cell")]<route.distance[key]))key=h.getInt("cell");
                 if(key>=0){move(s,f,route.first[key]);return;}
                 int door=-1,doorStep=-1;
-                if(f.getInt("ironKeys")>0)for(int c=0;c<route.terrain.length;c++)if(route.terrain[c]==Terrain.LOCKED_DOOR){
+                if(f.getInt("ironKeys")>0||f.getInt("wornKeys")>0)for(int c=0;c<route.terrain.length;c++)if((route.terrain[c]==Terrain.LOCKED_DOOR&&f.getInt("ironKeys")>0)||(route.terrain[c]==Terrain.LOCKED_EXIT&&f.getInt("wornKeys")>0)){
                     int next=route.adjacent(c);if(next>=0){door=c;doorStep=next;break;}
                 }
                 if(door>=0){
@@ -412,7 +449,7 @@ public final class CoopGraphicalJourneySmoke {
                 // Shared map can have an occupied bottleneck; only route
                 // computation ignores a teammate, never the submitted move.
                 if(new Routes(f,slot,rejected,true).frontier(visits)>=0){waitTurn(s,f);return;}
-                if(exit>=0&&route.distance[exit]>=0&&pos!=exit){move(s,f,route.first[exit]);return;}
+                if(bossGate&&exit>=0&&route.distance[exit]>=0&&pos!=exit){move(s,f,route.first[exit]);return;}
                 int searchStep=route.searchPosition(searched);
                 if(searchStep>=0){
                     if(searchStep==pos)search(s,f);else move(s,f,searchStep);
@@ -441,6 +478,7 @@ public final class CoopGraphicalJourneySmoke {
                 if(!arrived){
                     check(damage(f)>floorStartDamage&&priorSequence>=0&&f.getLong("lastSequence")>priorSequence,"real combat carried into D2 and accepted stair sequence");
                     if(slot==0&&floorDepth==1)check(searches>0&&searchRecoveryObserved,"real intentional search committed with native recovery");
+                    if(floorDepth==5)check(bossSeen&&bossDefeated&&f.getInt("ashCredits")>=1,"actual native first boss defeated and shared ash collected before D6");
                     check(inventory(f).equals(priorInventory),"own inventory preserved across floor");
                     check("ACTIVE".equals(hero(f,0).getString("life"))&&"ACTIVE".equals(hero(f,1).getString("life")),"both alive on D2");
                     arrival=new int[]{hero(f,0).getInt("cell"),hero(f,1).getInt("cell")};

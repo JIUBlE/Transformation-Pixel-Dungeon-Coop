@@ -718,3 +718,29 @@ tasks.register('runCoopSewerHazardsSmoke') {
         }
     }
 }
+
+// Actual generated D5 bosses, including both restartable native telegraphs.
+tasks.register('runCoopSewerBossSmoke') {
+    group='verification'
+    dependsOn testClasses
+    doLast {
+        def run={List arguments ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopSewerBossSmoke'
+                workingDir=rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        def rooms=java.nio.file.Files.createTempDirectory('tpd-coop-sewer-boss-').toFile()
+        try {
+            [['123456789','WarriorBoss'],['100','Goo']].each { fixture ->
+                run(fixture)
+                def room=new File(rooms,fixture[1]);room.mkdirs()
+                run(fixture+[room.absolutePath])
+                run(['read',room.absolutePath])
+            }
+        } finally {delete rooms}
+    }
+}

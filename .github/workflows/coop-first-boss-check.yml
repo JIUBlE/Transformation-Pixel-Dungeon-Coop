@@ -1,0 +1,27 @@
+name: Native D5 boss authority and natural first region journey
+on:
+  push:
+    branches: [coop/ci-first-boss-journey]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  first-region:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Mandatory UTF-8 regression
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --no-problems-report --console=plain --no-daemon
+      - name: Native two first bosses, restart, sewer hazards and shop regressions
+        run: bash ./gradlew :core:runCoopSewerBossSmoke :core:runCoopSewerHazardsSmoke :core:runCoopCoreSmoke --no-problems-report --console=plain --no-daemon
+      - name: Build native server and real graphical seats
+        run: bash ./gradlew :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Natural D1 to D6 including original boss defeat and ash receipt
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --journey --journey-depth 6 --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt

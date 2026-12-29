@@ -286,7 +286,7 @@ public final class CoopWorldJournal {
             boss=assigned==null?null:new BossView(assigned);
             time = Actor.absoluteTime();
             Actor due = driver.due();
-            dueSlot = due instanceof Hero ? party.inputs().slotOf((Hero) due) : -1;
+            dueSlot = due instanceof Hero && ((Hero)due).paralysed==0 ? party.inputs().slotOf((Hero) due) : -1;
             decisionTime = due == null ? time : time + Math.max(0, due.cooldown());
             terrain = known.clone(); personal = party.heroes()[slot].fieldOfView.clone(); team = level.heroFOV.clone();
             this.entities = Collections.unmodifiableList(new ArrayList<>(entities));
@@ -390,6 +390,12 @@ public final class CoopWorldJournal {
             for(int cell=0;cell<masks.length;cell++)if(fov[cell]&&com.watabou.utils.PathFinder.distance[cell]<Integer.MAX_VALUE)masks[cell]|=1024;
         }
         for(Mob mob:level.mobs){
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Goo)
+                for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Goo)mob).coopWarningCells())
+                    if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=4194304;
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.WarriorBoss)
+                for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.WarriorBoss)mob).coopWarningCells())
+                    if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=8388608;
             if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing)
                 for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing)mob).coopSummoningCells())
                     if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=65536;

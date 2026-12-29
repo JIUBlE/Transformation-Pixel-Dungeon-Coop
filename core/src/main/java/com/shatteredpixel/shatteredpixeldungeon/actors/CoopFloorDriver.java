@@ -174,8 +174,14 @@ public final class CoopFloorDriver {
         Intent intent = null;
         if (hero != null) {
             intent = party.inputs().takeForScheduledHero(hero);
-            if (intent == null) return Result.NEED_INPUT;
-            if (intent.kind == Kind.WAIT) {
+            // Native paralysis spends one personal tick without demanding input.
+            // Any already-received intent is acknowledged by the controlled event,
+            // but cannot execute a utility, attack or movement while incapacitated.
+            if (controlled) {
+                hero.queueCoopWait();
+                firstOfPair = null;
+            } else if (intent == null) return Result.NEED_INPUT;
+            else if (intent.kind == Kind.WAIT) {
                 hero.queueCoopWait();
             } else if (intent.kind == Kind.EAT_RATION) {
                 Food ration = null;
@@ -256,7 +262,7 @@ public final class CoopFloorDriver {
             }
             if (hero != null && hero.pos == from && hero.actionSpendCount() == spendCount) {
                 journal.commit(CoopWorldJournal.EventType.REJECTED_BOUNDARY, scheduled, null,
-                        0, intent.sequence, from, hero.pos, -1);
+                        0, intent == null ? -1 : intent.sequence, from, hero.pos, -1);
                 return Result.INVALID_ACTION;
             }
             boolean ordinary = effective == Kind.CELL || effective == Kind.WAIT || effective == Kind.FOLLOW;
@@ -350,7 +356,7 @@ public final class CoopFloorDriver {
         java.util.HashSet<Integer> cautions=new java.util.HashSet<>();
         int[] visible=CoopWorldJournal.visibleHazards(floor,hero.fieldOfView);
         for(int i=0;i<visible.length;i+=2)
-            if((visible[i+1]&(1|2|4|8|16|32|64|128|256|512|1024|2048|4096|8192|16384|65536|131072|262144|524288|1048576|2097152))!=0)
+            if((visible[i+1]&(1|2|4|8|16|32|64|128|256|512|1024|2048|4096|8192|16384|65536|131072|262144|524288|1048576|2097152|4194304|8388608))!=0)
                 cautions.add(visible[i]);
         for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
             if (dx == 0 && dy == 0) continue;

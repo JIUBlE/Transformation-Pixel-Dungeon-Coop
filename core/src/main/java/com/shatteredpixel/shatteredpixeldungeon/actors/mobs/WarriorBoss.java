@@ -89,6 +89,19 @@ public class WarriorBoss extends Mob {
     private int leapPos = -1;
     private int lastEnemyPos = -1;
     private TargetedCell leapTargetMarker;
+    private static com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty coopParty(){
+        return com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+    }
+    /** Native marked target and its adjacent impact warning (the native leap may retarget). */
+    public int[] coopWarningCells(){
+        if(lastEnemyPos<0||!isAlive())return new int[0];
+        java.util.ArrayList<Integer> cells=new java.util.ArrayList<>();
+        for(int offset:PathFinder.NEIGHBOURS9){
+            int c=lastEnemyPos+offset;
+            if(level.insideMap(c)&&!level.solid[c])cells.add(c);
+        }
+        return cells.stream().mapToInt(Integer::intValue).toArray();
+    }
 
     private static final String LAST_ENEMY_POS = "last_enemy_pos";
     private static final String LEAP_POS = "leap_pos";
@@ -187,8 +200,8 @@ public class WarriorBoss extends Mob {
             for (Item item : h.items) {
                 if(item instanceof Food){
                     h.items.remove(item);
-                    sprite.operate( pos );
-                    SpellSprite.show( this, SpellSprite.FOOD );
+                    if (sprite != null) sprite.operate( pos );
+                    if (sprite != null) SpellSprite.show( this, SpellSprite.FOOD );
                     Sample.INSTANCE.play( Assets.Sounds.EAT );
                     int hh = 0;
                     hh = Math.min(HT-HP,healInc);
@@ -275,7 +288,7 @@ public class WarriorBoss extends Mob {
             leapPos = -1;
             lastEnemyPos =-1;
             leapCooldown = 0;
-            return !leapStarted;
+            return coopParty()!=null || !leapStarted;
         }else if(leapCooldown > 9 && lastEnemyPos !=-1){
             clearLeapTargetMarker();
             leapPos = -1;
@@ -386,6 +399,16 @@ public class WarriorBoss extends Mob {
                 return false;
             }
 
+            if(coopParty()!=null){
+                if(!level.insideMap(dest)||level.pit[dest]||level.solid[dest]||Actor.findChar(dest)!=null){
+                    clearLeapTargetMarker();return false;
+                }
+                move(dest,false);
+                if(pos!=dest){clearLeapTargetMarker();return false;}
+                resolveLeapImpact(dest);
+                onLeapImpactComplete(dest);
+                return true;
+            }
             sprite.jump(pos, impactPos, new Callback() {
                 @Override
                 public void call() {
@@ -422,7 +445,7 @@ public class WarriorBoss extends Mob {
         for (int offset : PathFinder.NEIGHBOURS8) {
             int cell = landingPos + offset;
             Char target = Actor.findChar(cell);
-            if (target != null && target != this) {
+            if (target != null && target != this && (coopParty()==null||!coopParty().incapacitated(target))) {
                 targets.add(new LeapImpactTarget(target, cell, offset));
             }
         }
@@ -432,18 +455,18 @@ public class WarriorBoss extends Mob {
             Char mob = target.mob;
             int damage = 5 + damageRoll() * 2 - mob.drRoll();
             mob.damage(damage, this, DamageTag.PHYSICAL);
-            if (mob == hero && !mob.isAlive()) {
+            if (coopParty()==null && mob == hero && !mob.isAlive()) {
                 Dungeon.fail(this);
                 GLog.n(Messages.get(this, "kill"));
             }
-            if (mob == hero) {
+            if (mob == hero || (coopParty()!=null && coopParty().contains(mob))) {
                 Statistics.bossScores[0] -= 100;
             }
         }
 
         for (LeapImpactTarget target : targets) {
             Char mob = target.mob;
-            if (mob.isAlive() && mob.pos == target.originalPos) {
+            if (mob.isAlive() && mob.pos == target.originalPos && (coopParty()==null||!coopParty().incapacitated(mob))) {
                 Ballistica trajectory = new Ballistica(mob.pos, mob.pos + target.offset,
                         Ballistica.MAGIC_BOLT);
                 leapThrowChar(mob, trajectory, 5, true, true);
@@ -472,7 +495,7 @@ public class WarriorBoss extends Mob {
         int landing = -1;
         for (int offset : PathFinder.NEIGHBOURS8) {
             int cell = impactPos + offset;
-            if (!level.insideMap(cell) || Actor.findChar(cell) != null) {
+            if (!level.insideMap(cell) || Actor.findChar(cell) != null || (coopParty()!=null&&level.pit[cell])) {
                 continue;
             }
             if (requirePassable ? !level.passable[cell] : level.solid[cell]) {
@@ -511,7 +534,15 @@ public class WarriorBoss extends Mob {
             }
         }
 
-        if (Actor.findChar(trajectory.path.get(dist)) != null) {
+        if(coopParty()!=null){
+            // Do not pass through a second actor or land in a chasm in the authority room.
+            for(int i=1;i<=dist;i++){
+                int c=trajectory.path.get(i);
+                if(!level.insideMap(c)||level.pit[c]||level.solid[c]||Actor.findChar(c)!=null){
+                    dist=i-1;collided=true;break;
+                }
+            }
+        }else if (Actor.findChar(trajectory.path.get(dist)) != null) {
             dist--;
             collided = true;
         }
@@ -546,7 +577,7 @@ public class WarriorBoss extends Mob {
 			}
         }
 
-        if (closeDoors) {
+        if (closeDoors && coopParty()==null) {
             Dungeon.level.occupyCell(ch);
         }
 
@@ -573,6 +604,12 @@ public class WarriorBoss extends Mob {
     private void onLeapImpactComplete(int dest) {
 
         clearLeapTargetMarker();
+        if(coopParty()!=null){
+            Buff.affect(this,Paralysis.class,3);
+            Invisibility.dispel(this);
+            coopParty().refreshVision();
+            return;
+        }
         sprite.idle();
         Buff.affect(this, Paralysis.class,3);
         //Dungeon.level.occupyCell(this);
@@ -712,12 +749,16 @@ public class WarriorBoss extends Mob {
         public void storeInBundle(Bundle bundle) {
             super.storeInBundle(bundle);
             bundle.put(COMBO, count);
+            bundle.put("combo_time",comboTime);
+            bundle.put("initial_combo_time",initialComboTime);
         }
 
         @Override
         public void restoreFromBundle(Bundle bundle) {
             super.restoreFromBundle(bundle);
             count = bundle.getInt(COMBO);
+            comboTime=bundle.contains("combo_time")?bundle.getFloat("combo_time"):(count>0?5f:0f);
+            initialComboTime=bundle.contains("initial_combo_time")?bundle.getFloat("initial_combo_time"):5f;
         }
     }
 

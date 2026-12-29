@@ -84,6 +84,22 @@ public class Goo extends Mob implements PhysicalRangedAttack {
 	private int pumpedUp = 0;
 	private int healInc = 1;
 
+	private static com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty coopParty(){
+		return com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+	}
+
+	/** Real native pumped-up melee/ranged reach, projected only in recipient vision. */
+	public int[] coopWarningCells(){
+		if(pumpedUp<=0||!isAlive())return new int[0];
+		java.util.ArrayList<Integer> cells=new java.util.ArrayList<>();
+		int mode=Ballistica.STOP_TARGET|Ballistica.STOP_SOLID|Ballistica.IGNORE_SOFT_SOLID;
+		for(int c=0;c<Dungeon.level.length();c++){
+			if(c==pos||!Dungeon.level.insideMap(c)||Dungeon.level.distance(pos,c)>2||Dungeon.level.solid[c])continue;
+			if(Dungeon.level.adjacent(pos,c)||(new Ballistica(pos,c,mode).collisionPos==c&&new Ballistica(c,pos,mode).collisionPos==pos))cells.add(c);
+		}
+		return cells.stream().mapToInt(Integer::intValue).toArray();
+	}
+
 	private boolean[] summon = new boolean[5];
 
 	@Override
@@ -92,7 +108,7 @@ public class Goo extends Mob implements PhysicalRangedAttack {
 		int max = (HP*2 <= HT) ? 12 : 8;
 		if (pumpedUp > 0) {
 			pumpedUp = 0;
-			if (enemy == Dungeon.hero) {
+			if (enemy == Dungeon.hero || (coopParty()!=null && coopParty().contains(enemy))) {
 				Statistics.qualifiedForBossChallengeBadge = false;
 				Statistics.bossScores[0] -= 100;
 			}
@@ -128,7 +144,7 @@ public class Goo extends Mob implements PhysicalRangedAttack {
 
 		if (state != HUNTING && pumpedUp > 0){
 			pumpedUp = 0;
-			sprite.idle();
+			if (sprite != null) sprite.idle();
 		}
 
 		if (!flying && Dungeon.level.water[pos] && HP < HT) {
@@ -138,10 +154,15 @@ public class Goo extends Mob implements PhysicalRangedAttack {
 			}
 			Statistics.qualifiedForBossChallengeBadge = false;
 
-			LockedFloor lock = Dungeon.hero.buff(LockedFloor.class);
-			if (lock != null){
-				if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES))   lock.removeTime(healInc);
-				else                                                    lock.removeTime(healInc*1.5f);
+			float healCost=Dungeon.isChallenged(Challenges.STRONGER_BOSSES)?healInc:healInc*1.5f;
+			if(coopParty()!=null){
+				for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero member:coopParty().heroes()){
+					LockedFloor lock=member.buff(LockedFloor.class);
+					if(lock!=null)lock.removeTime(healCost);
+				}
+			}else{
+				LockedFloor lock=Dungeon.hero.buff(LockedFloor.class);
+				if(lock!=null)lock.removeTime(healCost);
 			}
 
 			if (Dungeon.level.heroFOV[pos] ){
@@ -154,7 +175,7 @@ public class Goo extends Mob implements PhysicalRangedAttack {
 			}
 			if (HP*2 > HT) {
 				BossHealthBar.bleed(false);
-				((GooSprite)sprite).spray(false);
+				if (sprite != null) ((GooSprite)sprite).spray(false);
 				HP = Math.min(HP, HT);
 			}
 		} else {
@@ -183,11 +204,11 @@ public class Goo extends Mob implements PhysicalRangedAttack {
 		damage = super.attackProc(enemy, damage, damageTags);
 		if (Random.Int( 3 ) == 0) {
 			Buff.affect( enemy, Ooze.class ).set( Ooze.DURATION );
-			enemy.sprite.burst( 0x000000, 5 );
+			if (enemy.sprite != null) enemy.sprite.burst( 0x000000, 5 );
 		}
 
 		if (pumpedUp > 0) {
-			PixelScene.shake( 3, 0.2f );
+			if (coopParty()==null) PixelScene.shake( 3, 0.2f );
 		}
 
 		return damage;
@@ -198,7 +219,7 @@ public class Goo extends Mob implements PhysicalRangedAttack {
 		super.updateSpriteState();
 
 		if (pumpedUp > 0){
-			((GooSprite)sprite).pumpUp( pumpedUp );
+			if (sprite != null) ((GooSprite)sprite).pumpUp( pumpedUp );
 		}
 	}
 
@@ -206,14 +227,14 @@ public class Goo extends Mob implements PhysicalRangedAttack {
 	protected boolean doAttack( Char enemy ) {
 		if (pumpedUp == 1) {
 			pumpedUp++;
-			((GooSprite)sprite).pumpUp( pumpedUp );
+			if (sprite != null) ((GooSprite)sprite).pumpUp( pumpedUp );
 
 			spend( attackDelay() );
 
 			return true;
 		} else if (pumpedUp >= 2 || Random.Int( (HP*2 <= HT) ? 2 : 5 ) > 0) {
 
-			boolean visible = Dungeon.level.heroFOV[pos];
+			boolean visible = sprite != null && Dungeon.level.heroFOV[pos];
 			boolean ranged = !Dungeon.level.adjacent(pos, enemy.pos);
 			if (ranged) {
 				beginPhysicalRangedAttack();
@@ -227,7 +248,7 @@ public class Goo extends Mob implements PhysicalRangedAttack {
 				}
 			} else {
 				if (pumpedUp >= 2){
-					((GooSprite)sprite).triggerEmitters();
+					if (sprite != null) ((GooSprite)sprite).triggerEmitters();
 				}
 				boolean hit = attack( enemy );
 				if (ranged) {
@@ -250,10 +271,10 @@ public class Goo extends Mob implements PhysicalRangedAttack {
 				spend( attackDelay() );
 			}
 
-			((GooSprite)sprite).pumpUp( pumpedUp );
+			if (sprite != null) ((GooSprite)sprite).pumpUp( pumpedUp );
 
 			if (Dungeon.level.heroFOV[pos]) {
-				sprite.showStatus( CharSprite.WARNING, Messages.get(this, "!!!") );
+				if (sprite != null) sprite.showStatus( CharSprite.WARNING, Messages.get(this, "!!!") );
 				GLog.n( Messages.get(this, "pumpup") );
 			}
 
@@ -267,7 +288,7 @@ public class Goo extends Mob implements PhysicalRangedAttack {
 		boolean result = super.attack(enemy, dmgMulti, dmgBonus, accMulti, damageTags);
 		if (pumpedUp > 0) {
 			pumpedUp = 0;
-			if (enemy == Dungeon.hero) {
+			if (enemy == Dungeon.hero || (coopParty()!=null && coopParty().contains(enemy))) {
 				Statistics.qualifiedForBossChallengeBadge = false;
 				Statistics.bossScores[0] -= 100;
 			}
@@ -279,7 +300,7 @@ public class Goo extends Mob implements PhysicalRangedAttack {
 	protected boolean getCloser( int target ) {
 		if (pumpedUp != 0) {
 			pumpedUp = 0;
-			sprite.idle();
+			if (sprite != null) sprite.idle();
 		}
 		return super.getCloser( target );
 	}
@@ -288,7 +309,7 @@ public class Goo extends Mob implements PhysicalRangedAttack {
 	protected boolean getFurther(int target) {
 		if (pumpedUp != 0) {
 			pumpedUp = 0;
-			sprite.idle();
+			if (sprite != null) sprite.idle();
 		}
 		return super.getFurther( target );
 	}
@@ -300,8 +321,8 @@ public class Goo extends Mob implements PhysicalRangedAttack {
 		boolean bleeding = (HP*2 <= HT);
         if ((HP*2 <= HT) && !bleeding){
             BossHealthBar.bleed(true);
-            sprite.showStatus(CharSprite.WARNING, Messages.get(this, "enraged"));
-            ((GooSprite)sprite).spray(true);
+            if (sprite != null) sprite.showStatus(CharSprite.WARNING, Messages.get(this, "enraged"));
+            if (sprite != null) ((GooSprite)sprite).spray(true);
             yell(Messages.get(this, "gluuurp"));
         }
         LockedFloor lock = Dungeon.hero.buff(LockedFloor.class);
@@ -329,7 +350,8 @@ public class Goo extends Mob implements PhysicalRangedAttack {
 					CausticSlime mob = new CausticSlime();
 					prepareSummonedSlime(mob);
 					mob.pos = cell;
-					GameScene.add(mob);
+					if(party!=null){Dungeon.level.mobs.add(mob);Actor.add(mob);}
+					else GameScene.add(mob);
 					summon[i] = true;
 					reserved.add(cell);
 				}
@@ -341,10 +363,14 @@ public class Goo extends Mob implements PhysicalRangedAttack {
 	void prepareSummonedSlime(CausticSlime mob) {
 		mob.alignment = alignment;
 		mob.state = mob.HUNTING;
-		if (Dungeon.hero != null && Actor.isHostile(mob, Dungeon.hero)) {
-			mob.aggro(Dungeon.hero);
+		Char target=coopParty()==null?Dungeon.hero:enemy;
+		if(coopParty()!=null&&(target==null||!target.isActive()||!Actor.isHostile(mob,target))){
+			target=null;
+			for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero h:coopParty().heroes())
+				if(!coopParty().incapacitated(h)&&Actor.isHostile(mob,h)&&(target==null||Dungeon.level.distance(pos,h.pos)<Dungeon.level.distance(pos,target.pos)))target=h;
 		}
-		mob.updateSpriteState();
+		if(target!=null&&Actor.isHostile(mob,target))mob.aggro(target);
+		if(coopParty()==null)mob.updateSpriteState();
 	}
 
 	static ArrayList<Integer> summonCandidates(Level level, int pos, Set<Integer> reserved) {
