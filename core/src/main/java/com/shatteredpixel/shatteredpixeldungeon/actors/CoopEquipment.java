@@ -48,7 +48,7 @@ final class CoopEquipment {
                     &&(activation==MeleeWeapon.class||activation==MagesStaff.class);
         } catch(ReflectiveOperationException e) {return false;}
     }
-    private static boolean armor(Item item) {
+    static boolean armor(Item item) {
         if(item==null)return false;
         Class<?> c=item.getClass();
         return c==ClothArmor.class||c==LeatherArmor.class||c==MailArmor.class||c==ScaleArmor.class||c==PlateArmor.class;
@@ -61,7 +61,7 @@ final class CoopEquipment {
     }
     static boolean upgradeTarget(Hero h,Item item) {
         if(!ordinary(item)||!item.isUpgradable()||!h.belongings.contains(item))return false;
-        if(weapon(item)||armor(item)||ring(item))return true;
+        if(weapon(item)||armor(item)||ring(item)||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor&&h.belongings.armor==item)return true;
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand) {
             try {
                 return item.getClass().getMethod("upgrade").getDeclaringClass()

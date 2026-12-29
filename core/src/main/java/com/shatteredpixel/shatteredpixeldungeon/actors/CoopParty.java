@@ -26,6 +26,12 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Berserk;
 import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
 import com.shatteredpixel.shatteredpixeldungeon.items.TengusMask;
+import com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.mage.ElementalBlast;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -138,6 +144,64 @@ public final class CoopParty implements AutoCloseable {
         com.shatteredpixel.shatteredpixeldungeon.journal.Catalog.countUse(TengusMask.class);
         com.shatteredpixel.shatteredpixeldungeon.Badges.validateMastery();
         h.spendAndNext(mask.pickupDelay(h));
+        return true;
+    }
+    // A single physical D20 crown unlocks one native armor evolution per seat.
+    private boolean crownUnlocked;
+    public boolean crownUnlocked(){return crownUnlocked;}
+    boolean canClaimCrown(Hero h,Item crown){
+        return canTrade(h)&&Dungeon.depth==20&&Dungeon.branch==0&&!floor.locked&&!crownUnlocked
+                &&ledger.defeatedAt(20,0)&&crown!=null&&crown.getClass()==KingsCrown.class&&crown.quantity()==1;
+    }
+    boolean claimCrown(Hero h,Item crown){
+        if(!Actor.isCurrentActor(h)||!canClaimCrown(h,crown))return false;
+        Heap heap=floor.heaps.get(h.pos);
+        if(heap==null||heap.type!=Heap.Type.HEAP||!heap.items.contains(crown)||CoopItemAccess.selectedGroundItem(heap)!=crown)return false;
+        heap.remove(crown);itemAccess.invalidate(crown);
+        crownUnlocked=true;
+        com.shatteredpixel.shatteredpixeldungeon.journal.Catalog.setSeen(KingsCrown.class);
+        com.shatteredpixel.shatteredpixeldungeon.journal.Catalog.countUse(KingsCrown.class);
+        h.spendAndNext(crown.pickupDelay(h));
+        return true;
+    }
+    public static boolean portedArmorAbility(ArmorAbility ability){
+        return ability instanceof Endure||ability instanceof ElementalBlast;
+    }
+    public int armorAbilityIndex(Hero h){
+        if(h.armorAbility==null)return 0;
+        ArmorAbility[] choices=h.heroClass.armorAbilities();
+        for(int i=0;i<choices.length;i++)if(choices[i].getClass()==h.armorAbility.getClass())return i+1;
+        return 0;
+    }
+    public boolean canChooseArmorAbility(Hero h,int index){
+        if(!crownUnlocked||!canTrade(h)||pendingRead(h)!=null||Dungeon.branch!=0||h.paralysed>0
+                ||WarCommander.protects(h)||h.armorAbility!=null||h.belongings.lostInventory()
+                ||!CoopEquipment.armor(h.belongings.armor))return false;
+        ArmorAbility[] choices=h.heroClass.armorAbilities();
+        return index>0&&index<=choices.length&&portedArmorAbility(choices[index-1]);
+    }
+    public boolean canActivateArmorAbility(Hero h){
+        if(!crownUnlocked||!canTrade(h)||pendingRead(h)!=null||Dungeon.branch!=0||h.paralysed>0
+                ||WarCommander.protects(h)||h.belongings.lostInventory()
+                ||!(h.belongings.armor instanceof ClassArmor)||!portedArmorAbility(h.armorAbility)
+                ||armorAbilityIndex(h)==0)return false;
+        ClassArmor armor=(ClassArmor)h.belongings.armor;
+        return armor.charge>=h.armorAbility.chargeUse(h)
+                &&(!(h.armorAbility instanceof ElementalBlast)||ElementalBlast.hasCoopStaff(h));
+    }
+    private boolean chooseArmorAbility(Hero h,int index){
+        if(!canChooseArmorAbility(h,index))return false;
+        Armor old=h.belongings.armor;
+        ClassArmor upgraded=ClassArmor.upgrade(h,old);
+        int quick=h.quickSlots().getSlot(old);
+        old.suspendForVault(h);
+        h.belongings.armor=upgraded;
+        upgraded.activate(h);
+        if(quick>=0)h.quickSlots().setSlot(quick,upgraded);
+        itemAccess.invalidate(old);
+        h.armorAbility=h.heroClass.armorAbilities()[index-1];
+        Talent.initArmorTalents(h);
+        h.spend(Actor.TICK);
         return true;
     }
     public static boolean portedSubclass(HeroSubClass subclass){
@@ -373,6 +437,7 @@ public final class CoopParty implements AutoCloseable {
         validateEndgame();
         Bundle b=new Bundle();b.put("generation",floorGeneration);b.put("inputs",inputs.checkpoint());
         b.put("mastery_unlocked",masteryUnlocked);
+        b.put("crown_unlocked",crownUnlocked);
         b.put("resource_budget",resourceBudgetVersion);b.put("strength_sources",sharedStrengthSources);
         b.put("amulet_holder",amuletHolder);b.put("won",won);b.put("victory_depth",victoryDepth);b.put("victory_time",victoryTime);
         if(ascending())b.put("ascent",ascent.checkpoint());
@@ -506,6 +571,8 @@ public final class CoopParty implements AutoCloseable {
             for(int id:b.getIntArray("close"))p.closeThreats.add(id);
             p.ledger.restoreCheckpoint(b.getBundle("ledger"));
             p.masteryUnlocked=b.getBoolean("mastery_unlocked");
+            p.crownUnlocked=b.getBoolean("crown_unlocked");
+            if(p.crownUnlocked&&!p.ledger.defeatedAt(20,0))throw new IllegalArgumentException("Crown without native boss receipt");
             if(p.masteryUnlocked&&!p.ledger.defeatedAt(10,0))throw new IllegalArgumentException("Mastery without native boss receipt");
             p.combatStats.restoreCheckpoint(b.getBundle("combat"),visited);
             p.shopBook.restoreCheckpoint(b.getBundle("shops"),visited);
@@ -996,6 +1063,8 @@ public final class CoopParty implements AutoCloseable {
             case WEAPON_RECHARGING: case SATIATED_SPELLS: case ENLIGHTENING_MEAL:
             case SOUL_EATER: case SOUL_SIPHON: case NECROMANCERS_MINIONS:
             case ENDLESS_RAGE: case ENRAGED_CATALYST:
+            case SUSTAINED_RETRIBUTION: case SHRUG_IT_OFF: case EVEN_THE_ODDS: case HEROIC_ENERGY:
+            case BLAST_RADIUS: case ELEMENTAL_POWER: case REACTIVE_BARRIER:
                 return true;
             default: return false;
         }
@@ -1023,6 +1092,8 @@ public final class CoopParty implements AutoCloseable {
         if (!canTrade(h)||pendingRead(h)!=null) return false;
         if(kind==Kind.UPGRADE_TALENT)return canUpgradeCoopTalent(h,cell,quantity);
         if(kind==Kind.CHOOSE_SUBCLASS)return quantity==0&&cell>0&&cell<=NATIVE_SUBCLASSES.length&&canChooseSubclass(h,NATIVE_SUBCLASSES[cell-1]);
+        if(kind==Kind.CHOOSE_ARMOR_ABILITY)return quantity==0&&canChooseArmorAbility(h,cell);
+        if(kind==Kind.ACTIVATE_ARMOR_ABILITY)return cell==-1&&quantity==0&&canActivateArmorAbility(h);
         if(kind==Kind.ACTIVATE_BERSERK)return cell==-1&&quantity==0&&canActivateBerserk(h);
         if(kind==Kind.SEARCH)return cell==-1&&quantity==0;
         if(kind==Kind.OPEN_CHEST){
@@ -1065,6 +1136,13 @@ public final class CoopParty implements AutoCloseable {
 
     public boolean executeUtility(Hero h, Kind kind, int cell, int quantity) {
         if (!Actor.isCurrentActor(h) || !canUtility(h, kind, cell, quantity)) return false;
+        if(kind==Kind.CHOOSE_ARMOR_ABILITY)return chooseArmorAbility(h,cell);
+        if(kind==Kind.ACTIVATE_ARMOR_ABILITY){
+            ClassArmor armor=(ClassArmor)h.belongings.armor;
+            if(h.armorAbility instanceof Endure)return ((Endure)h.armorAbility).useForCoop(armor,h);
+            if(h.armorAbility instanceof ElementalBlast)return ((ElementalBlast)h.armorAbility).useForCoop(armor,h);
+            return false;
+        }
         if(kind==Kind.CHOOSE_SUBCLASS){
             h.subClass=NATIVE_SUBCLASSES[cell-1];
             Talent.initSubclassTalents(h);

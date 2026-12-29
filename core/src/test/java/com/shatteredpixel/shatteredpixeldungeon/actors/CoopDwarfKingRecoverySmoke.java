@@ -5,6 +5,14 @@ import com.badlogic.gdx.utils.JsonValue;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor;
+import com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.mage.ElementalBlast;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing;
@@ -142,13 +150,16 @@ public final class CoopDwarfKingRecoverySmoke {
         check(b.HP==before&&b.coopDeferredDamage()==old+700,"one native boss deferred pool");
         hud(r,b);
     }
-    static void finish(CoopGeneratedRun r,DwarfKing b){
+    static void clearBoss(CoopGeneratedRun r,DwarfKing b){
         if(b.coopPhase()==2)phase3(r,b);
         if(b.coopPhase()==3&&b.isAlive()&&b.coopDeferredDamage()==0)deferred(r,b);
         waitFor(r,()->!r.floor.mobs.contains(b),"real native dwarf death");
         check(!r.floor.locked&&countAsh(r)==1&&Actor.findById(b.id())==null,"one boss ash and native exit");
         for(Hero h:r.party.heroes())check(h.buff(LockedFloor.class)==null,"both heroes unlocked");
         b.die(r.party.heroes()[1]);check(countAsh(r)==1,"duplicate death no extra ash");
+    }
+    static void finish(CoopGeneratedRun r,DwarfKing b){
+        clearBoss(r,b);
         CoopTransitionSmoke.clearThreats(r);descend(r);
         check(Dungeon.depth==21,"real reciprocal D21 stair");
         System.out.println("PASS native Dwarf King death, wave shield, one ash, D21 (fixture-assisted)");
@@ -162,11 +173,101 @@ public final class CoopDwarfKingRecoverySmoke {
     static void save(CoopGeneratedRun r,String path)throws Exception{
         try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(r.checkpoint());}
     }
+    static void armorProjection(CoopGeneratedRun r){
+        for(int seat=0;seat<2;seat++){
+            CoopWorldJournal.Frame f=r.driver.journal().snapshot(seat);
+            JsonValue wire=new JsonReader().parse(CoopNativeProtocol.frame(f,true,r.party.inputs().lastSequence(seat)));
+            CoopNativeClient.validateFrame(wire,seat);
+            check(f.crownUnlocked==r.party.crownUnlocked()&&f.armorAbility==r.party.armorAbilityIndex(r.party.heroes()[seat]),"own armor projection");
+        }
+    }
+    static void crown(CoopGeneratedRun r){
+        Hero[] heroes=r.party.heroes();int w=heroes[0].heroClass==HeroClass.WARRIOR?0:1,m=1-w;Hero warrior=heroes[w],mage=heroes[m];
+        int cell=findDrop(r,KingsCrown.class);
+        CoopEquipmentSmoke.act(r,mage,Kind.CHOOSE_ARMOR_ABILITY,1,0,false);
+        moveFixture(r,mage,cell);
+        int handle=-1;
+        for(CoopWorldJournal.HeapView row:r.driver.journal().snapshot(m).visibleHeaps)
+            if(row.cell==cell){handle=row.itemHandle;check(row.pickupSlotMask==3,"shared crown eligible");}
+        check(handle>0,"physical crown projected");
+        CoopEquipmentSmoke.act(r,mage,Kind.PICKUP_ITEM,handle,0,true);
+        check(r.party.crownUnlocked(),"single physical crown unlock");
+        for(Heap heap:r.floor.heaps.valueList())for(Item item:heap.items)check(item.getClass()!=KingsCrown.class,"no duplicate crown");
+        CoopEquipmentSmoke.act(r,mage,Kind.PICKUP_ITEM,handle,0,false);
+        armorProjection(r);
+        for(int slot=0;slot<2;slot++){
+            Hero h=heroes[slot],mate=heroes[1-slot];
+            int desired=h.heroClass==HeroClass.WARRIOR?3:1;
+            Armor before=h.belongings.armor;
+            check(before!=null,"worn armor");
+            Armor mateArmor=mate.belongings.armor;
+            int level=before.trueLevel(),tier=before.tier;
+            Object seal=before.checkSeal(),glyph=before.glyph;
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,2,0,false);
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,desired,0,true);
+            check(h.belongings.armor instanceof ClassArmor&&h.belongings.armor!=before
+                    &&h.belongings.armor.trueLevel()==level&&h.belongings.armor.tier==tier
+                    &&h.belongings.armor.checkSeal()==seal&&h.belongings.armor.glyph==glyph
+                    &&mate.belongings.armor==mateArmor,"native one armor evolution preserves equipment and partner");
+            check(r.party.armorAbilityIndex(h)==desired&&h.buffs(ClassArmor.Charger.class).size()==1,"exact owner charge actor");
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,desired,0,false);
+        }
+        check(warrior.armorAbility instanceof Endure&&mage.armorAbility instanceof ElementalBlast,"independent native choices");
+        armorProjection(r);
+        // Make sure a charge-consuming mage action leaves the partner untouched.
+        ClassArmor mageArmor=(ClassArmor)mage.belongings.armor;
+        ClassArmor warArmor=(ClassArmor)warrior.belongings.armor;
+        CoopTransitionSmoke.clearThreats(r);
+        untilDue(r,mage);
+        int target=-1,partner=-1;
+        for(int delta:com.watabou.utils.PathFinder.NEIGHBOURS8){
+            int at=mage.pos+delta;
+            if(!r.floor.insideMap(at)||!r.floor.passable[at]||r.floor.pit[at]||Actor.findChar(at)!=null)continue;
+            if(target<0)target=at;else {partner=at;break;}
+        }
+        check(target>=0&&partner>=0,"adjacent enemy and friendly cells");
+        moveFixture(r,warrior,partner);
+        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat();
+        rat.pos=target;rat.HT=rat.HP=500;rat.state=rat.PASSIVE;
+        r.floor.mobs.add(rat);Actor.addDelayed(rat,20);r.party.refreshVision();
+        float oldMage=mageArmor.charge,oldWar=warArmor.charge;
+        int warHP=warrior.HP;
+        check(r.party.canActivateArmorAbility(mage),"native magic missile staff remains available");
+        CoopEquipmentSmoke.act(r,mage,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+        check(Math.abs(mageArmor.charge-(oldMage-mage.armorAbility.chargeUse(mage)))<.001f
+                &&warArmor.charge==oldWar&&warrior.HP==warHP&&mage.buff(Recharging.class)!=null&&rat.HP<500,"personal magic charge, no friendly damage");
+        CoopEquipmentSmoke.act(r,mage,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,false);
+        // Endure's three native ticks must not stop a second hero.
+        untilDue(r,warrior);
+        float start=Actor.absoluteTime()+warrior.cooldown();
+        CoopEquipmentSmoke.act(r,warrior,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+        check(warrior.buff(Endure.EndureTracker.class)!=null&&warrior.buff(Endure.EndureTracker.class).enduring
+                &&mage.buff(Endure.EndureTracker.class)==null&&r.driver.recovery(w)!=null
+                &&r.driver.recovery(w).kind==Kind.ACTIVATE_ARMOR_ABILITY
+                &&Actor.absoluteTime()+warrior.cooldown()>start+1f,"three native ticks and owner-only tracker");
+        int hp=warrior.HP,mp=mage.HP;
+        event(r,()->warrior.damage(20,new Object(),DamageTag.PHYSICAL));
+        check(warrior.HP>=hp-10&&mage.HP==mp,"owner Endure mitigation, no partner effect");
+        armorProjection(r);
+        System.out.println("PASS native D20 single crown, independent armor evolution, native charge and owner recovery");
+    }
     public static void main(String[] args)throws Exception {
         String mode=args.length==0?"normal":args[0];
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-d20-recovery-"),"0.3.2fix1",1006);
         if(mode.startsWith("read")){
             try(CoopGeneratedRun r=CoopYogBossSmoke.restore(Paths.get(args[1]))){
+                if(mode.startsWith("read-crown")){
+                    Hero[] h=r.party.heroes();int w=h[0].heroClass==HeroClass.WARRIOR?0:1;
+                    check(r.party.crownUnlocked()&&h[w].armorAbility instanceof Endure&&h[1-w].armorAbility instanceof ElementalBlast
+                            &&h[w].buff(Endure.EndureTracker.class)!=null&&r.driver.recovery(w)!=null,"restored crown/charge/recovery after process restart");
+                    armorProjection(r);
+                    CoopTransitionSmoke.clearThreats(r);
+                    waitFor(r,()->r.driver.recovery(0)==null&&r.driver.recovery(1)==null&&r.party.inputs().mode()==CoopActorInputs.Mode.EXPLORATION,"both recovery clocks and combat linger drain");
+                    descend(r);check(Dungeon.depth==21,"crown keeps native reciprocal exit");
+                    armorProjection(r);
+                    System.out.println("PASS crown and charger exact native schedule restored, D21");
+                    return;
+                }
                 DwarfKing b=boss(r);
                 if("read-wave".equals(mode))check(b.coopPhase()==2&&b.coopSummoningCells().length>0,"native restored warning");
                 else check(b.coopPhase()==3&&b.coopDeferredDamage()>0,"native restored deferred debt");
@@ -175,12 +276,14 @@ public final class CoopDwarfKingRecoverySmoke {
             return;
         }
         int challenge="stronger".equals(mode)?Challenges.STRONGER_BOSSES:"harsh".equals(mode)?Challenges.STRONGER_BOSSES|Challenges.HARSH_ENVIRONMENT:0;
-        try(CoopGeneratedRun r=CoopGeneratedRun.start(seed(),HeroClass.WARRIOR,HeroClass.MAGE)){
+        boolean reverse=mode.endsWith("-reverse");
+        try(CoopGeneratedRun r=CoopGeneratedRun.start(seed(),reverse?HeroClass.MAGE:HeroClass.WARRIOR,reverse?HeroClass.WARRIOR:HeroClass.MAGE)){
             prepare(r,challenge);enter(r);DwarfKing b=boss(r);phase2(r,b,"harsh".equals(mode));
             if("write-wave".equals(mode)){save(r,args[1]);return;}
             phase3(r,b);
             if(!"harsh".equals(mode)||b.coopDeferredDamage()==0)deferred(r,b);
             if("write-deferred".equals(mode)){save(r,args[1]);return;}
+            if(mode.startsWith("write-crown")){clearBoss(r,b);crown(r);save(r,args[1]);return;}
             finish(r,b);
             if("write-d24".equals(mode)){toD24(r);save(r,args[1]);System.out.println("PASS generated D24 after native D20 battle (no D20 bypass)");}
         }

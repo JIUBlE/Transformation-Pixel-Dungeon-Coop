@@ -59,6 +59,14 @@ public class Endure extends ArmorAbility {
 		baseChargeUse = 50f;
 	}
 
+    public boolean useForCoop(ClassArmor armor,Hero hero){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!Actor.isCurrentActor(hero)||hero.sprite!=null||hero.armorAbility!=this
+                ||hero.belongings.armor!=armor||!party.canActivateArmorAbility(hero))return false;
+        activate(armor,hero,null);
+        return true;
+    }
+
 	@Override
 	protected void activate(ClassArmor armor, Hero hero, Integer target) {
 
@@ -71,12 +79,12 @@ public class Endure extends ArmorAbility {
 		if (combo != null){
 			combo.addTime(3f);
 		}
-		hero.sprite.operate(hero.pos);
+		if(hero.sprite!=null)hero.sprite.operate(hero.pos);
 
 		armor.charge -= chargeUse(hero);
 		Talent.onArmorAbility(hero, chargeUse(hero));
 		armor.updateQuickslot();
-		Invisibility.dispel();
+		Invisibility.dispel(hero);
 		hero.spendAndNext(3f);
 	}
 
@@ -135,9 +143,9 @@ public class Endure extends ArmorAbility {
 				damageBonus = (int) Math.min(Integer.MAX_VALUE, Math.round(recordedDamage));
 
 				float damageMulti = 0.5f;
-				if (Dungeon.hero.hasTalent(Talent.SHRUG_IT_OFF)){
+				if (((Hero)target).hasTalent(Talent.SHRUG_IT_OFF)){
 					//total damage reduction is 60%/68%/74%/80%, based on points in talent
-					damageMulti *= Math.pow(0.8f, Dungeon.hero.pointsInTalent(Talent.SHRUG_IT_OFF));
+					damageMulti *= Math.pow(0.8f, ((Hero)target).pointsInTalent(Talent.SHRUG_IT_OFF));
 				}
 
 				return damage*damageMulti;
@@ -151,17 +159,17 @@ public class Endure extends ArmorAbility {
 			}
 
 			enduring = false;
-			double bonus = recordedDamage * (1 + 0.15 * Dungeon.hero.pointsInTalent(Talent.SUSTAINED_RETRIBUTION));
+			double bonus = recordedDamage * (1 + 0.15 * ((Hero)target).pointsInTalent(Talent.SUSTAINED_RETRIBUTION));
 
 			int nearby = 0;
 			for (Char ch : Actor.chars()){
-				if (ch.alignment == Char.Alignment.ENEMY && Dungeon.level.distance(target.pos, ch.pos) <= 2){
+				if ((com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?ch.alignment==Char.Alignment.ENEMY:Actor.isHostile(target,ch)) && Dungeon.level.distance(target.pos, ch.pos) <= 2){
 					nearby ++;
 				}
 			}
-			bonus *= 1 + nearby * 0.05 * Dungeon.hero.pointsInTalent(Talent.EVEN_THE_ODDS);
+			bonus *= 1 + nearby * 0.05 * ((Hero)target).pointsInTalent(Talent.EVEN_THE_ODDS);
 
-			hitsLeft = 1+Dungeon.hero.pointsInTalent(Talent.SUSTAINED_RETRIBUTION);
+			hitsLeft = 1+((Hero)target).pointsInTalent(Talent.SUSTAINED_RETRIBUTION);
 			remainingBonus = (int) Math.min(Integer.MAX_VALUE, Math.round(bonus));
 			updateDamageBonus();
 

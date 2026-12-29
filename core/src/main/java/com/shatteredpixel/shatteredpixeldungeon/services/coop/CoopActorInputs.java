@@ -14,7 +14,7 @@ import com.watabou.utils.Bundle;
 public final class CoopActorInputs {
     public static final int ARMOR_TRANSFER_SEAL=7, ARMOR_KEEP_NEW_GLYPH=8;
     public enum Mode { EXPLORATION, COMBAT }
-    public enum Kind { CELL, ATTACK, WAIT, EAT_RATION, RESCUE, PICKUP_ASH, PICKUP_GOLD, PICKUP_KEY, PICKUP_ITEM, DROP_ITEM, BUY_OFFER, SELL_OFFER, EQUIP_ITEM, UNEQUIP_ITEM, DRINK_POTION, READ_TARGET_SCROLL, ZAP_WAND, UNLOCK, RECALL, TRANSITION, FOLLOW, STANDBY_ON, STANDBY_OFF, CANCEL, SHOOT_BOW, TOGGLE_CLOAK, THROW_MISSILE, THROW_POTION, WEAPON_ABILITY, GUIDING_LIGHT, HOLY_WEAPON, HOLY_WARD, BLESS_SPELL, INTERACT_BOSS, FINISH_RUN, START_ASCENT, SEARCH, OPEN_CHEST, READ_SCROLL, RESOLVE_PENDING_SCROLL, CANCEL_PENDING_SCROLL, UPGRADE_TALENT, CHOOSE_SUBCLASS, ACTIVATE_BERSERK;
+    public enum Kind { CELL, ATTACK, WAIT, EAT_RATION, RESCUE, PICKUP_ASH, PICKUP_GOLD, PICKUP_KEY, PICKUP_ITEM, DROP_ITEM, BUY_OFFER, SELL_OFFER, EQUIP_ITEM, UNEQUIP_ITEM, DRINK_POTION, READ_TARGET_SCROLL, ZAP_WAND, UNLOCK, RECALL, TRANSITION, FOLLOW, STANDBY_ON, STANDBY_OFF, CANCEL, SHOOT_BOW, TOGGLE_CLOAK, THROW_MISSILE, THROW_POTION, WEAPON_ABILITY, GUIDING_LIGHT, HOLY_WEAPON, HOLY_WARD, BLESS_SPELL, INTERACT_BOSS, FINISH_RUN, START_ASCENT, SEARCH, OPEN_CHEST, READ_SCROLL, RESOLVE_PENDING_SCROLL, CANCEL_PENDING_SCROLL, UPGRADE_TALENT, CHOOSE_SUBCLASS, ACTIVATE_BERSERK, CHOOSE_ARMOR_ABILITY, ACTIVATE_ARMOR_ABILITY;
         public boolean pendingScrollAction(){return this==RESOLVE_PENDING_SCROLL||this==CANCEL_PENDING_SCROLL;}
         public boolean clericSpell(){return this==GUIDING_LIGHT||this==HOLY_WEAPON||this==HOLY_WARD||this==BLESS_SPELL;}
     }
@@ -131,10 +131,10 @@ public final class CoopActorInputs {
         if (kind == null || sequence < 0 || expectedEpoch != epoch || sequence <= s.lastSequence
                 || paused() || s.downed || !s.hero.isAlive()||s.pendingRead!=kind.pendingScrollAction()) return false;
         if ((kind==Kind.UPGRADE_TALENT ? quantity<0||quantity>32 : kind==Kind.DROP_ITEM ? quantity<=0 : kind==Kind.EQUIP_ITEM ? quantity<1||quantity>ARMOR_KEEP_NEW_GLYPH : (kind==Kind.READ_TARGET_SCROLL||kind.pendingScrollAction()) ? quantity<=0 : (kind==Kind.ZAP_WAND||kind==Kind.SHOOT_BOW||kind==Kind.THROW_MISSILE || kind==Kind.THROW_POTION||kind==Kind.WEAPON_ABILITY||kind.clericSpell()) ? quantity<0 : quantity!=0)
-                || (kind==Kind.CHOOSE_SUBCLASS||kind==Kind.UPGRADE_TALENT||kind==Kind.PICKUP_ITEM||kind==Kind.DROP_ITEM||kind==Kind.BUY_OFFER||kind==Kind.SELL_OFFER||kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM||kind==Kind.DRINK_POTION||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL||kind==Kind.RESOLVE_PENDING_SCROLL||kind==Kind.ZAP_WAND||kind==Kind.SHOOT_BOW||kind==Kind.TOGGLE_CLOAK||kind==Kind.THROW_MISSILE || kind==Kind.THROW_POTION||kind==Kind.WEAPON_ABILITY||kind.clericSpell())&&cell<=0) return false;
+                || (kind==Kind.CHOOSE_ARMOR_ABILITY||kind==Kind.CHOOSE_SUBCLASS||kind==Kind.UPGRADE_TALENT||kind==Kind.PICKUP_ITEM||kind==Kind.DROP_ITEM||kind==Kind.BUY_OFFER||kind==Kind.SELL_OFFER||kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM||kind==Kind.DRINK_POTION||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL||kind==Kind.RESOLVE_PENDING_SCROLL||kind==Kind.ZAP_WAND||kind==Kind.SHOOT_BOW||kind==Kind.TOGGLE_CLOAK||kind==Kind.THROW_MISSILE || kind==Kind.THROW_POTION||kind==Kind.WEAPON_ABILITY||kind.clericSpell())&&cell<=0) return false;
         if ((kind == Kind.CELL || kind == Kind.TRANSITION || kind==Kind.START_ASCENT || kind == Kind.UNLOCK || kind==Kind.OPEN_CHEST) && cell < 0 || (kind == Kind.ATTACK || kind == Kind.RESCUE || kind == Kind.RECALL || kind == Kind.INTERACT_BOSS) && cell <= 0) return false;
         if ((kind == Kind.FOLLOW || kind == Kind.TRANSITION || kind==Kind.FINISH_RUN || kind==Kind.START_ASCENT) && mode != Mode.EXPLORATION) return false;
-        if((kind==Kind.ACTIVATE_BERSERK||kind==Kind.FINISH_RUN||kind==Kind.SEARCH||kind==Kind.CANCEL_PENDING_SCROLL)&&cell!=-1)return false;
+        if((kind==Kind.ACTIVATE_ARMOR_ABILITY||kind==Kind.ACTIVATE_BERSERK||kind==Kind.FINISH_RUN||kind==Kind.SEARCH||kind==Kind.CANCEL_PENDING_SCROLL)&&cell!=-1)return false;
         if(kind==Kind.EAT_RATION&&cell!=-1&&cell<=0)return false;
         s.lastSequence = sequence;
         s.cancelAutomation();

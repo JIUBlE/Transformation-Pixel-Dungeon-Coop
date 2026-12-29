@@ -321,6 +321,8 @@ public final class CoopNativeScene extends PixelScene {
         switch(kind){
             case "EAT_RATION":return "进食";
             case "CHOOSE_SUBCLASS":return "转职";
+            case "CHOOSE_ARMOR_ABILITY":return "护甲觉醒";
+            case "ACTIVATE_ARMOR_ABILITY":return "护甲能力";
             case "SEARCH":return "搜索";
             case "OPEN_CHEST":return "开箱";
             case "EQUIP_ITEM":case "UNEQUIP_ITEM":return "换装";
@@ -818,12 +820,72 @@ public final class CoopNativeScene extends PixelScene {
         labels.add(chosen==HeroSubClass.NONE?"个人转职":chosen.title()+" · 已转职");
         boolean berserker=chosen==HeroSubClass.BERSERKER;
         if(berserker)labels.add("狂暴 · 怒气 "+(int)(shown.getFloat("rage")*100)+"%");
+        labels.add(shown.getInt("armorAbility")==0?"个人护甲能力":"护甲能力 · "+(int)shown.getFloat("armorCharge")+"%");
         labels.add("返回");
         addToFront(new WndOptions("个人天赋","仅使用自己的原版天赋点数，加点不消耗世界回合。",labels){
             @Override protected void onSelect(int index){
                 if(index<4)showTalentTier(index+1);
                 else if(index==4)showSubclassChoices();
                 else if(index==5&&berserker)showBerserkAction();
+                else if(index==(berserker?6:5))showArmorChoices();
+            }
+        });
+    }
+    private com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility[] ownArmorAbilities(){
+        JsonValue owner=self();
+        return owner==null?new com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility[0]:
+                HeroClass.valueOf(owner.getString("type")).armorAbilities();
+    }
+    private boolean availableArmorChoice(int id){
+        if(shown==null)return false;
+        for(JsonValue row:shown.get("availableArmorChoices"))if(row.asInt()==id)return true;
+        return false;
+    }
+    private void showArmorChoices(){
+        if(shown==null)return;
+        if(!shown.getBoolean("crownUnlocked")){
+            addToFront(new WndOptions("护甲能力","队伍拾取第二十层首领的王冠后，各自解锁一次独立护甲觉醒。","返回"){
+                @Override protected void onSelect(int index){showTalents();}
+            });return;
+        }
+        com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility[] choices=ownArmorAbilities();
+        int chosen=shown.getInt("armorAbility");
+        if(chosen>0&&chosen<=choices.length){
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility ability=choices[chosen-1];
+            boolean allowed=shown.getBoolean("armorActionAllowed");
+            String info=ability.desc()+"\n\n充能 "+(int)shown.getFloat("armorCharge")+"%，消耗 "+shown.getFloat("armorChargeUse")+"%。"+
+                    (ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.mage.ElementalBlast
+                            ?"\n当前联机仅支持魔弹法杖的元素爆发。":"\n忍耐使用原版三回合时钟，队友仍可行动。");
+            String stream=shown.getString("stream");long generation=shown.getLong("floorGeneration");
+            addToFront(new WndOptions(ability.name(),info,allowed?new String[]{"释放能力","返回"}:new String[]{"返回"}){
+                @Override protected void onSelect(int index){
+                    if(index==0&&allowed&&shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")
+                            &&shown.getInt("armorAbility")==chosen&&shown.getBoolean("armorActionAllowed"))
+                        send(Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
+                    else showTalents();
+                }
+            });return;
+        }
+        ArrayList<String> labels=new ArrayList<>();
+        for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility a:choices)
+            labels.add(a.name()+(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(a)?"":" · 待适配"));
+        labels.add("返回");
+        addToFront(new WndOptions("选择护甲能力","觉醒将永久升级当前穿戴的护甲，保留等级、刻印和印记。暂不支持觉醒后更换护甲，请先穿好计划使用的护甲。",labels){
+            @Override protected void onSelect(int index){if(index<choices.length)showArmorDetail(index+1);else showTalents();}
+        });
+    }
+    private void showArmorDetail(int id){
+        if(shown==null)return;
+        com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility[] choices=ownArmorAbilities();
+        if(id<=0||id>choices.length)return;
+        boolean allowed=availableArmorChoice(id);
+        String stream=shown.getString("stream");long generation=shown.getLong("floorGeneration");
+        addToFront(new WndOptions(choices[id-1].name(),choices[id-1].desc()+(allowed?"\n\n确认后不可更换。":"\n\n当前不可选择。"),
+                allowed?new String[]{"确认觉醒","返回"}:new String[]{"返回"}){
+            @Override protected void onSelect(int index){
+                if(index==0&&allowed&&shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")
+                        &&availableArmorChoice(id))send(Kind.CHOOSE_ARMOR_ABILITY,id,0);
+                else showArmorChoices();
             }
         });
     }

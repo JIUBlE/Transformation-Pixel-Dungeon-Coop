@@ -54,6 +54,10 @@ final class CoopItemAccess {
             for(Item item:heap.items)if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.TengusMask.class)
                 for(Hero h:party.heroes())if(party.canClaimMasteryMask(h,item))return item;
         }
+        if(party!=null&&heap.type==Heap.Type.HEAP&&!party.crownUnlocked()){
+            for(Item item:heap.items)if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown.class)
+                for(Hero h:party.heroes())if(party.canClaimCrown(h,item))return item;
+        }
         return heap.peek();
     }
     void refresh(CoopParty party,Level floor) {
@@ -92,6 +96,9 @@ final class CoopItemAccess {
         }
         if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.TengusMask.class){
             CoopParty party=CoopParty.active();return party!=null&&party.canClaimMasteryMask(owner,item);
+        }
+        if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown.class){
+            CoopParty party=CoopParty.active();return party!=null&&party.canClaimCrown(owner,item);
         }
         if(!ordinary(item))return false;
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon)return true;
@@ -136,6 +143,8 @@ final class CoopItemAccess {
         if(heap==null||heap.type!=Heap.Type.HEAP||selectedGroundItem(heap)!=item||!supportsPickup(item,owner))return false;
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.TengusMask.class)
             return CoopParty.active().claimMasteryMask(owner,item);
+        if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown.class)
+            return CoopParty.active().claimCrown(owner,item);
         if(!item.doPickUp(owner,owner.pos))return false;
         heap.remove(item);
         invalidate(item);

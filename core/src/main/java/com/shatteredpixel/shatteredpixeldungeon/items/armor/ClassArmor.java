@@ -71,6 +71,7 @@ abstract public class ClassArmor extends Armor {
 	}
 
 	private Charger charger;
+    private transient Bundle savedCoopCharger;
 	public float charge = 0;
 	
 	public ClassArmor() {
@@ -82,6 +83,11 @@ abstract public class ClassArmor extends Armor {
 		super.activate(ch);
 		charger = new Charger();
 		charger.attachTo(ch);
+        if(savedCoopCharger!=null){
+            if(Actor.all().contains(charger))throw new IllegalStateException("Late cooperative armor timer restore");
+            charger.restoreFromBundle(savedCoopCharger);
+            savedCoopCharger=null;
+        }
 	}
 
 	@Override
@@ -196,6 +202,9 @@ abstract public class ClassArmor extends Armor {
 		super.storeInBundle( bundle );
 		bundle.put( ARMOR_TIER, tier );
 		bundle.put( CHARGE, charge );
+        if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null&&charger!=null&&Actor.all().contains(charger)){
+            Bundle timer=new Bundle();charger.storeInBundle(timer);bundle.put("coop_armor_charger",timer);
+        }
 	}
 
 	@Override
@@ -203,6 +212,7 @@ abstract public class ClassArmor extends Armor {
 		super.restoreFromBundle( bundle );
 		tier = bundle.getInt( ARMOR_TIER );
 		charge = bundle.getFloat(CHARGE);
+        savedCoopCharger=bundle.contains("coop_armor_charger")?bundle.getBundle("coop_armor_charger"):null;
 	}
 	
 	@Override
@@ -387,12 +397,13 @@ abstract public class ClassArmor extends Armor {
 
 		@Override
 		public boolean act() {
-			if (Regeneration.regenOn()) {
+			Hero owner=target instanceof Hero?(Hero)target:null;
+            if (owner!=null&&Regeneration.regenOn(owner)) {
 				float chargeGain = 100 / 500f; //500 turns to full charge
 				chargeGain *= RingOfEnergy.armorChargeMultiplier(target);
-				int cnt=hero.pointsInTalent(Talent.ENERGY_CONVERSION);
-				if(hero.speed()>1 && cnt>=1){
-					chargeGain *=Math.max(1,(hero.speed())*0.5*cnt);
+				int cnt=owner.pointsInTalent(Talent.ENERGY_CONVERSION);
+				if(owner.speed()>1 && cnt>=1){
+					chargeGain *=Math.max(1,(owner.speed())*0.5*cnt);
 				}
 				charge += chargeGain;
 				updateQuickslot();

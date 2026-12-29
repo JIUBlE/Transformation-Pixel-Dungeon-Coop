@@ -138,6 +138,18 @@ public class ElementalBlast extends ArmorAbility {
 		baseChargeUse = 35f;
 	}
 
+    public static boolean hasCoopStaff(Hero hero){
+        MagesStaff staff=hero.belongings.getItem(MagesStaff.class);
+        return staff!=null&&staff.wandClass()==WandOfMagicMissile.class;
+    }
+    public boolean useForCoop(ClassArmor armor,Hero hero){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!Actor.isCurrentActor(hero)||hero.sprite!=null||hero.armorAbility!=this
+                ||hero.belongings.armor!=armor||!party.canActivateArmorAbility(hero)||!hasCoopStaff(hero))return false;
+        activate(armor,hero,null);
+        return true;
+    }
+
 	@Override
 	protected void activate(ClassArmor armor, Hero hero, Integer target) {
 		Ballistica aim;
@@ -190,6 +202,31 @@ public class ElementalBlast extends ArmorAbility {
 		}
 
 		ConeAOE aoe = new ConeAOE(aim, aoeSize, 360, projectileProps);
+
+        if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null&&hero.sprite==null){
+            // Only the native magic missile variant is admitted by the authority.
+            if(wandCls!=WandOfMagicMissile.class)return;
+            float effectMulti=1f+0.25f*hero.pointsInTalent(Talent.ELEMENTAL_POWER);
+            int hits=0;
+            for(int cell:aoe.cells){
+                Char mob=Actor.findChar(cell);
+                int damage=Math.round(Hero.heroDamageIntRange(hero,15,25)*effectMulti*damageFactors.get(wandCls));
+                if(mob!=null&&mob.isAlive()&&Actor.isHostile(hero,mob)&&damage>0){
+                    mob.damageFromHeroCast(hero,damage,new WandOfMagicMissile(),DamageTag.MAGICAL);
+                    hits++;
+                }
+            }
+            Buff.affect(hero,Recharging.class,effectMulti*Recharging.DURATION/2f);
+            hits=Math.min(4+hero.pointsInTalent(Talent.REACTIVE_BARRIER),hits);
+            if(hits>0&&hero.hasTalent(Talent.REACTIVE_BARRIER))
+                Buff.affect(hero,Barrier.class).setShield(Math.round(hits*2.5f*hero.pointsInTalent(Talent.REACTIVE_BARRIER)));
+            armor.charge-=chargeUse(hero);
+            Talent.onArmorAbility(hero,chargeUse(hero));
+            armor.updateQuickslot();
+            Invisibility.dispel(hero);
+            hero.spendAndNext(Actor.TICK);
+            return;
+        }
 
 		for (Ballistica ray : aoe.outerRays){
 			((MagicMissile)hero.sprite.parent.recycle( MagicMissile.class )).reset(

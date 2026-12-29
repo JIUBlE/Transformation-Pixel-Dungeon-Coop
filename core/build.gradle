@@ -934,3 +934,29 @@ tasks.register('runCoopUnknownScrollNetworkSmoke') {
         }
     }
 }
+
+// Original D20 crown: shared reward, owner-specific powers and exact charger
+// scheduler reconstruction in fresh processes (both Warrior/Mage seat orders).
+tasks.register('runCoopCrownSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        def run = { List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke'
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
+        def rooms = java.nio.file.Files.createTempDirectory('tpd-crown-').toFile()
+        try {
+            ['crown', 'crown-reverse'].each { mode ->
+                def room = new File(rooms, mode); room.mkdirs()
+                run(["write-${mode}".toString(), room.absolutePath])
+                run(["read-${mode}".toString(), room.absolutePath])
+            }
+        } finally { delete rooms }
+    }
+}
