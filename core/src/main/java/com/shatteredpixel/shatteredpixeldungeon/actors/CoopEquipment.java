@@ -7,6 +7,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
@@ -80,9 +81,10 @@ final class CoopEquipment {
     }
     static boolean canUnequip(Hero h,Item item) {
         return !h.belongings.lostInventory()&&ordinary(item)&&slot(h,item)!=0
-                &&(weapon(item)||armor(item)&&!((Armor)item).isPermanentlyBound()||ring(item))
+                &&(weapon(item)||armor(item)&&!((Armor)item).isPermanentlyBound()||ring(item)||chalice(item))
                 &&(!item.cursed||h.buff(MagicImmune.class)!=null);
     }
+    private static boolean chalice(Item item){return item!=null&&item.getClass()==ChaliceOfBlood.class;}
     private static boolean canReplace(Hero h,Item item,int slot) {
         Item old=at(h,slot);
         if(old==null)return true;
@@ -106,12 +108,24 @@ final class CoopEquipment {
                 m|=1<<(ARMOR_TRANSFER_SEAL-1);
                 m|=1<<(ARMOR_KEEP_NEW_GLYPH-1);
             }
+        }else if(chalice(item)){
+            // No unaudited artifact is implicitly unequipped to make room.
+            if(!chalice(at(h,ARTIFACT))&&!chalice(at(h,MISC))){
+                if(at(h,ARTIFACT)==null)m|=1<<(ARTIFACT-1);
+                if(at(h,MISC)==null)m|=1<<(MISC-1);
+            }
         }else if(ring(item)) {
             if(canReplace(h,item,RING))m|=1<<(RING-1);
             if(canReplace(h,item,MISC))m|=1<<(MISC-1);
             if(h.pointsInTalent(Talent.MORE_RING)>1&&canReplace(h,item,ARTIFACT))m|=1<<(ARTIFACT-1);
         }
         return m;
+    }
+    static ChaliceOfBlood prickCandidate(CoopParty p,Hero h,int handle){
+        if(handle<=0)return null;
+        for(Item item:h.belongings)if(chalice(item)&&p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle
+                &&((ChaliceOfBlood)item).coopPrickAllowed(h))return (ChaliceOfBlood)item;
+        return null;
     }
     static Item candidate(CoopParty p,Hero h,Kind kind,int handle,int quantity) {
         if(handle<=0)return null;

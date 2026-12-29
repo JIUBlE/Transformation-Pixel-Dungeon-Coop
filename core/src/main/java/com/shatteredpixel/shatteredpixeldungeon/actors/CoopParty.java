@@ -1149,6 +1149,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.ZAP_WAND)return Dungeon.branch==0 && CoopWands.canZap(this,h,cell,quantity);
         if(kind==Kind.SHOOT_BOW)return Dungeon.branch==0 && CoopBows.canShoot(this,h,cell,quantity);
         if(kind==Kind.TOGGLE_CLOAK)return Dungeon.branch==0 && CoopCloaks.canToggle(this,h,cell);
+        if(kind==Kind.PRICK_CHALICE)return Dungeon.branch==0&&quantity==0&&CoopEquipment.prickCandidate(this,h,cell)!=null;
         if(kind==Kind.THROW_MISSILE)return Dungeon.branch==0&&CoopMissiles.canThrow(this,h,cell,quantity);
         if(kind.clericSpell())return Dungeon.branch==0&&CoopClericSpells.canCast(this,h,kind,cell,quantity);
         if(kind==Kind.WEAPON_ABILITY)return Dungeon.branch==0&&CoopMeleeAbilities.canUse(this,h,cell,quantity);
@@ -1229,6 +1230,12 @@ public final class CoopParty implements AutoCloseable {
         if (kind==Kind.ZAP_WAND)return CoopWands.zap(this,h,cell,quantity);
         if (kind==Kind.SHOOT_BOW)return CoopBows.shoot(this,h,cell,quantity);
         if (kind==Kind.TOGGLE_CLOAK)return CoopCloaks.toggle(this,h,cell);
+        if(kind==Kind.PRICK_CHALICE){
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood c=CoopEquipment.prickCandidate(this,h,cell);
+            if(c==null||!c.prickForCoop(h))return false;
+            itemAccess.invalidate(c);
+            return true;
+        }
         if (kind==Kind.THROW_MISSILE)return CoopMissiles.throwItem(this,h,cell,quantity);
         if (kind.clericSpell())return CoopClericSpells.cast(this,h,kind,cell,quantity);
         if (kind==Kind.WEAPON_ABILITY)return CoopMeleeAbilities.use(this,h,cell,quantity);

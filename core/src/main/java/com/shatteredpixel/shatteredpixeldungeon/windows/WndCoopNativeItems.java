@@ -148,6 +148,13 @@ public final class WndCoopNativeItems extends Window {
         if((tomeMask&2)!=0){labels.add("神圣武器 · 2");actions.add(()->{if(scene.castPersonalSpell(id,Kind.HOLY_WEAPON))hide();});}
         if((tomeMask&4)!=0){labels.add("神圣护甲 · 1");actions.add(()->{if(scene.castPersonalSpell(id,Kind.HOLY_WARD))hide();});}
         if((tomeMask&8)!=0){labels.add("神圣祝福 · 1");actions.add(()->{scene.beginClericSpell(id,Kind.BLESS_SPELL);hide();});}
+        if(item.getInt("chalicePrickMin",-1)>0){
+            labels.add("刺血升级");
+            actions.add(()->scene.addToFront(new WndOptions("血之圣杯","刺血将消耗一次行动，并对自己造成 "
+                    +item.getInt("chalicePrickMin")+"–"+item.getInt("chalicePrickMax")+" 点原始伤害（护甲等可减免）。可能倒地，倒地不会升级。确定继续？","刺血","取消"){
+                @Override protected void onSelect(int i){if(i==0)submit(Kind.PRICK_CHALICE,id,0);}
+            }));
+        }
         if(item.getBoolean("cloakAllowed",false)){labels.add(item.getBoolean("cloakActive")?"解除隐身":"暗影潜行");actions.add(()->submit(Kind.TOGGLE_CLOAK,id,0));}
         if(item.getBoolean("brawlerAllowed",false)){labels.add(item.getBoolean("brawlerActive")?"解除拳击架势":"开启拳击架势");actions.add(()->{if(scene.castPersonalSpell(id,Kind.WEAPON_ABILITY))hide();});}
         if(item.getBoolean("abilityAllowed",false)){labels.add("施展武器技");actions.add(()->{scene.beginWeaponAbility(id);hide();});}

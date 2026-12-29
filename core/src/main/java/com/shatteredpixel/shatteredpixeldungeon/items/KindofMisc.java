@@ -195,21 +195,27 @@ public abstract class KindofMisc extends EquipableItem {
 
 	}
 
-    /** Authority selects a particular ring slot instead of opening a local UI modal. */
+    /** Authority selects a particular audited accessory slot instead of opening a modal. */
     public final boolean equipRingForCoop(Hero hero, int slot) {
-        if (!(this instanceof Ring) || !hero.belongings.backpack.contains(this)
+        boolean chalice=getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood.class;
+        if (!(this instanceof Ring)&&!chalice || !hero.belongings.backpack.contains(this)
                 || com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() == null
                 || !com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isCurrentActor(hero)) return false;
         KindofMisc old;
         switch (slot) {
-            case 4: old = hero.belongings.ring; break;
+            case 4: if(chalice)return false; old = hero.belongings.ring; break;
             case 5: old = hero.belongings.misc; break;
             case 6:
-                if (hero.pointsInTalent(Talent.MORE_RING) <= 1) return false;
+                if (!chalice && hero.pointsInTalent(Talent.MORE_RING) <= 1) return false;
                 old = hero.belongings.artifact; break;
             default: return false;
         }
-        if (old != null && !(old instanceof Ring)) return false;
+        if(chalice){
+            // The native artifact and misc slots may not contain two of one artifact type.
+            if(hero.belongings.artifact instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood
+                    ||hero.belongings.misc instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood
+                    ||old!=null&&!(old instanceof Artifact))return false;
+        } else if (old != null && !(old instanceof Ring)) return false;
         detachAll(hero.belongings.backpack);
         if (old != null && !old.doUnequip(hero, true, false)) {
             collect(hero.belongings.backpack);
@@ -224,6 +230,12 @@ public abstract class KindofMisc extends EquipableItem {
         activate(hero);
         cursedKnown = true;
         if (cursed) equipCursed(hero);
+        if(chalice){
+            com.shatteredpixel.shatteredpixeldungeon.journal.Catalog.setSeen(getClass());
+            com.shatteredpixel.shatteredpixeldungeon.Statistics.itemTypesDiscovered.add(getClass());
+            if(!isIdentified())Talent.onItemIdentified(hero,this);
+            identify(false);
+        }
         hero.updateHT(false);
         hero.belongings.backpack.rebalanceFallbackStorage();
         hero.spendAndNext(timeToEquip(hero));

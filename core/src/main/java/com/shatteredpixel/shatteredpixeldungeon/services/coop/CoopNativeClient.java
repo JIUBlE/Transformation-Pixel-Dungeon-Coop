@@ -355,6 +355,13 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue quick=item.get("quickSlot");
             if(quick==null||!quick.isLong()||quick.asLong()< -1||quick.asLong()>=6||quick.asInt()>=0&&!quickSlots.add(quick.asInt()))
                 throw new IllegalArgumentException("owner quickslot projection");
+            JsonValue prickMin=item.get("chalicePrickMin"),prickMax=item.get("chalicePrickMax");
+            if(prickMin==null||!prickMin.isLong()||prickMax==null||!prickMax.isLong()
+                    ||prickMin.asLong()==-1&&prickMax.asLong()!=-1
+                    ||prickMin.asLong()!=-1&&(prickMin.asLong()<1||prickMax.asLong()<prickMin.asLong()||prickMax.asLong()>2000
+                    ||!item.getBoolean("equipped")||!item.getBoolean("curseKnown")||item.getBoolean("cursed")
+                    ||!"ChaliceOfBlood".equals(item.getString("knownType",""))||item.getInt("displayedLevel")>=10))
+                throw new IllegalArgumentException("invalid private chalice projection");
             JsonValue brawler=item.get("brawlerAllowed"),brawlerActive=item.get("brawlerActive");
             if(brawler==null||!brawler.isBoolean()||brawlerActive==null||!brawlerActive.isBoolean()
                     ||brawlerActive.asBoolean()&&!brawler.asBoolean()

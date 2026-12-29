@@ -29,6 +29,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
@@ -82,8 +84,8 @@ public class ChaliceOfBlood extends Artifact {
 
 		if (action.equals(AC_PRICK)){
 
-			int minDmg = minPrickDmg();
-			int maxDmg = maxPrickDmg();
+			int minDmg = minPrickDmg(hero);
+			int maxDmg = maxPrickDmg(hero);
 
 			int totalHeroHP = hero.HP + hero.shielding();
 
@@ -121,7 +123,7 @@ public class ChaliceOfBlood extends Artifact {
 		}
 	}
 
-	private int minPrickDmg(){
+	public int minPrickDmg(Hero hero){
 		int damage = (int)Math.ceil(3 + 2.5f*(level()*level()));
 		if(hero.pointsNegative(Talent.WEAKEN_CHALICE)>0){
 			damage+=(int)(0.5f*hero.pointsNegative(Talent.WEAKEN_CHALICE)*damage);
@@ -129,7 +131,7 @@ public class ChaliceOfBlood extends Artifact {
 		return damage;
 	}
 
-	private int maxPrickDmg(){
+	public int maxPrickDmg(Hero hero){
 		int damage = (int)Math.floor(7 + 3.5f*(level()*level()));
 		if(hero.pointsNegative(Talent.WEAKEN_CHALICE)>0){
 			damage+=(int)(0.5f*hero.pointsNegative(Talent.WEAKEN_CHALICE)*damage);
@@ -137,8 +139,23 @@ public class ChaliceOfBlood extends Artifact {
 		return damage;
 	}
 
-	private void prick(Hero hero){
-		int damage = Random.NormalIntRange(minPrickDmg(), maxPrickDmg());
+	public boolean coopPrickAllowed(Hero owner){
+        return owner!=null&&owner.isAlive()&&isIdentified()&&!owner.belongings.lostInventory()
+                &&owner.belongings.contains(this)&&isEquipped(owner)&&level()<levelCap&&!cursed
+                &&!owner.isInvulnerable(getClass())&&owner.buff(MagicImmune.class)==null
+                &&whaleOwner()==0&&!isExtractionRaidLoot()&&quantity()==1;
+    }
+
+    public boolean prickForCoop(Hero owner){
+        if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null
+                ||!Actor.isCurrentActor(owner)||!coopPrickAllowed(owner))return false;
+        prick(owner);
+        owner.next();
+        return true;
+    }
+
+    private void prick(Hero hero){
+		int damage = Random.NormalIntRange(minPrickDmg(hero), maxPrickDmg(hero));
 
 		//need to process on-hit effects manually
 		Earthroot.Armor armor = hero.buff(Earthroot.Armor.class);
@@ -157,13 +174,13 @@ public class ChaliceOfBlood extends Artifact {
 
 		damage -= hero.drRoll();
 
-		hero.sprite.operate( hero.pos );
+		if (hero.sprite != null) hero.sprite.operate( hero.pos );
 		hero.busy();
 		hero.spend(Actor.TICK);
 		GLog.w( Messages.get(this, "onprick") );
 		if (damage <= 0){
 			damage = 1;
-		} else {
+		} else if (hero.sprite != null) {
 			Sample.INSTANCE.play(Assets.Sounds.CURSED);
 			hero.sprite.emitter().burst( ShadowParticle.CURSE, 4+(damage/10) );
 		}
@@ -171,8 +188,11 @@ public class ChaliceOfBlood extends Artifact {
 		hero.damage(damage, this, DamageTag.PHYSICAL);
 
 		if (!hero.isAlive()) {
-			Badges.validateDeathFromFriendlyMagic();
-			Dungeon.fail( this );
+			// A downed cooperative owner loses this upgrade but does not end the room.
+            if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null){
+                Badges.validateDeathFromFriendlyMagic();
+                Dungeon.fail( this );
+            }
 			GLog.n( Messages.get(this, "ondeath") );
 		} else {
 			upgrade();
@@ -189,9 +209,27 @@ public class ChaliceOfBlood extends Artifact {
 		return super.upgrade();
 	}
 
+    private transient Bundle coopPassiveState;
+    @Override
+    public void activate(Char ch){
+        if(coopPassiveState==null){super.activate(ch);return;}
+        passiveBuff=passiveBuff();
+        if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore chalice passive");
+        passiveBuff.restoreFromBundle(coopPassiveState);
+        coopPassiveState=null;
+    }
+    @Override
+    public void storeInBundle(Bundle bundle){
+        super.storeInBundle(bundle);
+        if(CoopParty.active()!=null&&passiveBuff!=null){
+            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
+        }
+    }
+
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
+        coopPassiveState=bundle.contains("coop_passive")?bundle.getBundle("coop_passive"):null;
 		if (level() >= 7) image = ItemSpriteSheet.ARTIFACT_CHALICE3;
 		else if (level() >= 3) image = ItemSpriteSheet.ARTIFACT_CHALICE2;
 	}

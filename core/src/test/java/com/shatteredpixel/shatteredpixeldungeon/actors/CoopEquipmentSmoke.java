@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.EnhancedRings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Degrade;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -408,10 +409,89 @@ public final class CoopEquipmentSmoke {
             if(args.length==3)try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
         }
     }
+    private static void chaliceMode(int who,String[] args)throws Exception{
+        if(args[1].equals("chalice-read")){
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                for(int slot=0;slot<2;slot++)r.party.inputs().setConnected(slot,true);
+                CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+                com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood c=(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood)a.belongings.artifact;
+                check(c!=null&&c.level()==8&&a.buff(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood.chaliceRegen.class).itemLevel()==8
+                        &&b.buff(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood.chaliceRegen.class)==null,"fresh JVM exact chalice level and passive owner");
+                remove(r,a,c);
+                check(a.buff(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood.chaliceRegen.class)==null,"native detach passive");
+                c.cursed=true;
+                equip(r,a,c,CoopEquipment.MISC);
+                check(c.cursedKnown&&a.buff(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood.chaliceRegen.class).isCursed(),"native equip reveals curse and binds wearer");
+                act(r,a,Kind.PRICK_CHALICE,handle(r,a,c),0,false);
+                act(r,a,Kind.UNEQUIP_ITEM,handle(r,a,c),0,false);
+                c.cursed=false; // controlled removal of curse for lethal-prick regression
+                CoopFirstShopSmoke.untilDue(r,a);
+                a.HP=1;
+                act(r,a,Kind.PRICK_CHALICE,handle(r,a,c),0,true);
+                check(c.level()==8&&r.party.life(who)==CoopParty.Life.DOWNED&&b.isAlive(),"fatal native prick downs only owner without upgrade");
+                System.out.println("PASS restored native Chalice, remove/re-equip, lethal prick cooperative downing seat="+who);
+            }
+            return;
+        }
+        try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood c=new com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood();
+            // A genuine physical artifact is acquired from a disclosed open heap.
+            int cell=CoopItemTransferSmoke.freshCell(r,a);
+            CoopFirstShopSmoke.moveFixture(r,a,cell);
+            r.floor.drop(c,cell);
+            act(r,a,Kind.PICKUP_ITEM,CoopItemTransferSmoke.ground(r,cell),0,true);
+            check(a.belongings.backpack.contains(c),"same physical artifact acquired");
+            int id=handle(r,a,c);
+            act(r,b,Kind.PRICK_CHALICE,id,0,false);
+            act(r,a,Kind.PRICK_CHALICE,id,0,false);
+            act(r,b,Kind.EQUIP_ITEM,id,CoopEquipment.ARTIFACT,false);
+            act(r,a,Kind.EQUIP_ITEM,id,CoopEquipment.RING,false);
+            equip(r,a,c,CoopEquipment.ARTIFACT);
+            check(c.isIdentified()&&a.buff(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood.chaliceRegen.class)!=null
+                    &&b.buff(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood.chaliceRegen.class)==null,"identifies and attaches only owner's passive");
+            CoopWorldJournal.InventoryItem projection=ringProjection(r,a,c);
+            check(projection.chalicePrickMin==3&&projection.chalicePrickMax==7,"owner exact risk projection");
+            check(ringProjection(r,a,c).equippedSlot==6,"native artifact slot");
+            for(CoopWorldJournal.InventoryItem i:r.driver.journal().snapshot(1-who).inventory)check(i.chalicePrickMin==-1,"no teammate prick risk disclosure");
+            Buff immune=Buff.affect(a,MagicImmune.class,10);
+            act(r,a,Kind.PRICK_CHALICE,handle(r,a,c),0,false);
+            immune.detach();
+            CoopFirstShopSmoke.untilDue(r,a);
+            a.HP=a.HT;b.HP=b.HT;
+            int hp=a.HP,other=b.HP;
+            float own=Actor.absoluteTime()+a.cooldown(),mate=Actor.absoluteTime()+b.cooldown();
+            int prickId=handle(r,a,c);
+            act(r,a,Kind.PRICK_CHALICE,prickId,0,true);
+            check(c.level()==1&&a.HP<hp&&b.HP==other&&Math.abs(Actor.absoluteTime()+a.cooldown()-own-1)<.0001
+                    &&Math.abs(Actor.absoluteTime()+b.cooldown()-mate)<.0001,"actual damage, upgrade, independent native tick");
+            check(r.driver.recovery(who)!=null&&r.driver.recovery(who).kind==Kind.PRICK_CHALICE,"personal recovery");
+            act(r,a,Kind.PRICK_CHALICE,prickId,0,false);
+            // High-level fixture isolates original regeneration cadence from random survival.
+            c.upgrade(7);
+            a.HP=b.HP=5;
+            for(Hero h:new Hero[]{a,b}){
+                Buff.detach(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration.class);
+                Buff.affect(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration.class);
+            }
+            float end=Actor.absoluteTime()+14;
+            for(int i=0;i<1000&&Actor.absoluteTime()<end;i++){
+                Actor due=r.driver.due();
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                    CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                CoopTransitionSmoke.advance(r);
+            }
+            check(Actor.absoluteTime()>=end&&a.HP>b.HP&&b.HP>5,"actual native regeneration faster only for wearer "+a.HP+":"+b.HP);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+            System.out.println("PASS native Chalice actor: private +0 risk, exact damage/tick, known owner, stale handle, faster native regeneration seat="+who+" HP="+a.HP+":"+b.HP);
+        }
+    }
     public static void main(String[] args)throws Exception {
         int who=Integer.parseInt(args[0]);
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-equip-"),"0.3.2fix1",1006);
-        if(args.length>1){if(args[1].startsWith("wealth-"))wealthMode(who,args);else if(args[1].startsWith("rings-"))ringMode(who,args);else if(args[1].startsWith("brawl-"))brawlMode(who,args);else sealMode(who,args);return;}
+        if(args.length>1){if(args[1].startsWith("chalice-"))chaliceMode(who,args);else if(args[1].startsWith("wealth-"))wealthMode(who,args);else if(args[1].startsWith("rings-"))ringMode(who,args);else if(args[1].startsWith("brawl-"))brawlMode(who,args);else sealMode(who,args);return;}
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
             Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
             CoopTransitionSmoke.clearThreats(r);
