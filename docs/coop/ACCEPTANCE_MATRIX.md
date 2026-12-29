@@ -159,3 +159,10 @@ v63 强制坠坑与便携交接：真实 Hero.move/Level.occupyCell、漂浮自�
 - Ninja：七种公开正附魔 Blazing、Chilling、Venomous、Blocking、CorrosionEnchanted、Vampiric、Vorpal 实际普通弹药投掷，未知等级保持私密，未知诅咒统一拒绝，原生火毒腐蚀流血本人归属与伤害面板、双方许可和友伤撤回；真实专精/三地形/原版面具及开局均在隔离临时 gate 诊断验证。剩余正附魔、MAGIC 强化、诅咒武器/升级套装转移与复杂组合待审计，不复活原版未进入有效天赋池的废置天赋。
 - v78 两条候选流水线出现 classes-and-missile 旧狩猎直觉负例（现在已合法升级）及 economy 实际 Combatmaster 旧夹具随机接受零伤害包，已分别用原测试复现并修复：真实升级为两级、错误玩家仍拒绝；对魔法包要求真实正伤害和有效 HP loss，不改生产平衡或掉落。v79 主树双席实际 Ninja starter 与其他能力整合复测，真实 Princess 两席 10/10 次专项重复通过（另有隔离修订证据 20/20）。
 - v79 整合源码 Java8 target 2197 个生产文件和 91 个独立测试文件完整编译，协议 73 主矩阵 232/232 个独立 JVM 通过（包括 138 个上一轮回归），最后隐藏对象/落点边界加严后重编相关类，22/22 个吞噬/暗钩双席定向 JVM 全过。独立专项证据与联合复测存在重叠，不累计为无重复覆盖率。下一轮需 v79 远端完整 Gradle/候选双 GL、Android 真机及正式全部职业/特殊物品测试；本地未运行真实 GL；从未访问 VPS，不发布最终交付包。
+
+## v80 云端整合检查点（仍非发布）
+
+- `2b48b82a7a922f24732a56ffa1666469f8db17f7` 合并了实际原版修理道具、法师法杖归属/战斗法师诊断、Ninja 原版烟幕和毒气、女猎手 Nature's Power、DM400 原版 Discharge_Gas 五套诊断。GitHub [组合验收](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52616739607) 实际完成整个 Core JUnit 任务和 64 个专项 PASS，另 4 个临时 class gate 的 DM400 新 JVM 写读 PASS；[隐私检查](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52616739477) 通过。既有原版经济、角色和持久化、法杖、前三区 Boss、Princess/Friar、后期和道具经济回归已通过 [原有矩阵](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52616739514)；截至记录时 Android/桌面/Java 候选构建仍进行中。
+- 新合并战斗法师固定原版三天赋池准入候选 `8954a2b0e9c05d07dd6a044dd908fe6d6cffb537`：[独立 CI](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52618640220) 实际 44/44 PASS，双席 D10 原生面具至 D11 转职、天赋升级、原版 14 法杖、近战、真实双 TCP 连接及重连、独立 JVM 持久化；旧 mastery 回归通过。不开放未审计替代池。受控测试血量、经验、装备和敌防 fixture 仅在 test source。
+- 女猎手 `a5945d0e1c63b28dcaafe89361baef48c36e5b1c`：[独立 CI](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52618540415) 实际 16/16 PASS，五种 Nature's Wrath 原版随机结果、敌人死亡后的地面效果、免疫与混源、同意/撤销友伤、原版延迟火焰 Actor、fresh JVM/TCP。冠技选择仍明确关闭：普通 Frost 药水及环境药剂连锁尚未完全移植来源。不得以隔离诊断替代可用职业准入。
+- 当前提交用于检验以上候选合并后是否互不干扰。专项数存在重叠，不累加为完整玩法覆盖率。仍待真实外层/Android 图形运行、所有职业与剩余特殊物品/天赋、完整局和最终固定版本构建/交付证据。本地执行器离线的未提交改动不覆盖；未连接或修改 VPS，不生成正式发布。

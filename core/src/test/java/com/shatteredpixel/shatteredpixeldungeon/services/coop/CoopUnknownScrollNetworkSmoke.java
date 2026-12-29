@@ -450,27 +450,42 @@ public final class CoopUnknownScrollNetworkSmoke {
         }finally{server.close();authority.join(10000);store.close();}
         check(!authority.isAlive()&&failure.get()==null,"authority stopped");
     }
+    private static boolean nativeMasteryChoices(Remote owner,int seat){
+        HashSet<Integer> expected=new HashSet<>(),actual=new HashSet<>();
+        if(seat==0)expected.add(HeroSubClass.BERSERKER.ordinal()+1);
+        else{
+            expected.add(HeroSubClass.WARLOCK.ordinal()+1);
+            expected.add(HeroSubClass.BATTLEMAGE.ordinal()+1);
+        }
+        for(JsonValue choice:owner.f().get("availableSubclasses"))actual.add(choice.asInt());
+        return actual.equals(expected)&&actual.size()==owner.f().get("availableSubclasses").size;
+    }
     private static void masteryWire(int seat)throws Exception{
         String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};
         CoopNativeServer server=new CoopNativeServer(0,tokens[0],tokens[1]);
         AtomicReference<Throwable> failure=new AtomicReference<>();
+        java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
         Thread authority=new Thread(()->{
             try{
                 CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-mastery-wire-"),"0.3.2fix1",1006);
                 try(CoopGeneratedRun r=CoopGeneratedRun.start(com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.MasterySmoke.tenguSeed(),HeroClass.WARRIOR,HeroClass.MAGE)){
                     com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.MasterySmoke.prepareUnlocked(r);
-                    server.serve(r);
+                    ready.countDown();server.serve(r);
                 }
             }catch(Throwable e){e.printStackTrace();failure.set(e);server.close();}
+            finally{ready.countDown();}
         },"native-mastery-authority");
         authority.start();
         HeroSubClass own=seat==0?HeroSubClass.BERSERKER:HeroSubClass.WARLOCK;
         HeroSubClass foreign=seat==0?HeroSubClass.WARLOCK:HeroSubClass.BERSERKER;
+        if(!ready.await(60,java.util.concurrent.TimeUnit.SECONDS)||failure.get()!=null){
+            server.close();authority.join(10000);throw new AssertionError("native D10 authority fixture readiness",failure.get());
+        }
         try(Remote owner=new Remote(server.port(),seat,tokens[seat]);Remote mate=new Remote(server.port(),1-seat,tokens[1-seat])){
             readerDue(owner,mate);
             check(owner.f().getBoolean("masteryUnlocked")&&mate.f().getBoolean("masteryUnlocked")
                     &&owner.f().getString("subclass").equals("NONE")&&mate.f().getString("subclass").equals("NONE"),"actual native reward before choice");
-            check(owner.f().get("availableSubclasses").size==1&&owner.f().get("availableSubclasses").getInt(0)==own.ordinal()+1,"own legitimate native choice");
+            check(nativeMasteryChoices(owner,seat)&&nativeMasteryChoices(mate,1-seat),"exact owner-specific native choice set");
             long forged=owner.client.submit(Kind.CHOOSE_SUBCLASS,foreign.ordinal()+1,0);
             await(()->owner.ack(forged,true)&&owner.rejected(forged)&&stable(owner,mate),owner,mate);
             long rev=owner.f().getLong("revision");int actor=player(owner.f(),seat).getInt("id");
@@ -488,7 +503,7 @@ public final class CoopUnknownScrollNetworkSmoke {
             try(Remote resumed=new Remote(server.port(),seat,tokens[seat])){
                 await(()->stable(resumed,mate),resumed,mate);
                 check(resumed.f().getString("subclass").equals(own.name())&&resumed.f().get("availableSubclasses").size==0
-                        &&mate.f().get("availableSubclasses").size==1,"reconnect retains both independent entitlements");
+                        &&nativeMasteryChoices(mate,1-seat),"reconnect retains both independent entitlements");
             }
             System.out.println("PASS actual TCP original boss mask, private subclass, foreign/repeat rejected and reconnect seat="+seat);
         }finally{server.close();authority.join(10000);}

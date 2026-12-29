@@ -2931,7 +2931,7 @@ tasks.register('runCoopDamageGearSmoke') {
 // Include the isolated native repair diagnostic when the full rogue-tool suite runs.
 tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopDamageGearSmoke') }
 
-/** Native Battlemage diagnostic: verify every staff family before admission. */
+/** Native Battlemage diagnostics plus actual fixed-pool mastery admission. */
 tasks.register('runCoopBattlemageAttributionSmoke') {
     group = 'verification'
     dependsOn testClasses, configurations.testRuntimeClasspath
@@ -2953,6 +2953,14 @@ tasks.register('runCoopBattlemageAttributionSmoke') {
             ['blastwave','cursedflame','fireblast'].each { type ->
                 run('services.coop.CoopWandNetworkSmoke$BattlemageAttributionNetworkSmoke',[slot,type])
             }
+            def admissionRoom = java.nio.file.Files.createTempDirectory('tpd-battlemage-admission-').toFile()
+            try {
+                ['write','read'].each { phase ->
+                    run('actors.CoopTenguSmoke$BattlemageAdmissionSmoke',[slot,phase,admissionRoom.absolutePath])
+                }
+            } finally { admissionRoom.deleteDir() }
+            run('services.coop.CoopWandNetworkSmoke$BattlemageAdmissionNetworkSmoke',[slot])
+            run('services.coop.CoopUnknownScrollNetworkSmoke',[slot,'mastery'])
         }
     }
 }
@@ -3055,3 +3063,33 @@ tasks.register('runCoopDM400GasPersistenceSmoke') {
     }
 }
 tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopDM400GasSmoke') }
+
+/** Real original five random Nature's Wrath outcomes and post-restart poison source. */
+tasks.register('runCoopNaturesWrathSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room = java.nio.file.Files.createTempDirectory('tpd-wrath-room-').toFile()
+            try {
+                ['write','read','boundaries'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke$NaturesWrathSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat, phase, room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHuntressNetworkSmoke$NaturesPowerNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat, 'wrath'
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            } finally { delete room }
+        }
+    }
+}
+tasks.named('runCoopNaturesPowerSmoke') { dependsOn tasks.named('runCoopNaturesWrathSmoke') }

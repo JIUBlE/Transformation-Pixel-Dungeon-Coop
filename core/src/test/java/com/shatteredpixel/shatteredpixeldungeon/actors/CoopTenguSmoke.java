@@ -392,4 +392,139 @@ public final class CoopTenguSmoke {
             }
         }
     }
+
+    /** Real physical D10 mastery entitlement and fixed original Battlemage pool.
+     * The trip uses the existing boss/health fixture. XP, staff level, artifacts
+     * and the stationary target are explicitly controlled balance fixtures, not loot claims. */
+    public static final class BattlemageAdmissionSmoke {
+        public static final Talent[] ORIGINAL={Talent.EMPOWERED_STRIKE,Talent.MYSTICAL_CHARGE,Talent.EXCESS_CHARGE};
+        public static final Talent[] ALTERNATE={Talent.FOCUSED_CASTING,Talent.ARCANE_CONFLUENCE,Talent.LONG_ARM};
+        public static final int[] RANKS={3,3,2};
+        public static CoopGeneratedRun start(int seat)throws Exception{
+            return CoopGeneratedRun.start(seed(),seat==0?HeroClass.MAGE:HeroClass.WARRIOR,
+                    seat==1?HeroClass.MAGE:HeroClass.WARRIOR);
+        }
+        private static com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff staff(Hero h){
+            return h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff.class);
+        }
+        public static int prepare(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            check(CoopParty.portedSubclass(HeroSubClass.BATTLEMAGE)
+                    &&!r.party.canChooseSubclass(h,HeroSubClass.BATTLEMAGE)
+                    &&!r.party.canChooseSubclass(p,HeroSubClass.BATTLEMAGE),"no early specialization before real mask");
+            MasterySmoke.prepareUnlocked(r);
+            check(Dungeon.depth==11&&r.party.masteryUnlocked()
+                    &&h.subClass==HeroSubClass.NONE&&p.subClass==HeroSubClass.NONE,"real shared mask and unselected owners");
+            while(h.lvl<20)h.earnExp(h.maxExp(),null); // controlled XP, native advancement and points
+            check(h.talentPointsAvailable(3)==0,"third tier unavailable before actual choice");
+            check(staff(h)!=null&&h.belongings.weapon()==staff(h)&&r.party.ownerOf(staff(h))==h
+                    &&staff(h).wand() instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile,
+                    "original exact Mage starting staff retained through D10");
+            staff(h).level(6);staff(h).updateWand(false);staff(h).wand().fillBattleCharge(); // controlled level on same physical artifact
+            for(Hero a:r.party.heroes()){
+                com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows cloak=
+                        new com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows();
+                cloak.identify(false);
+                check(cloak.collect(a.belongings.backpack),"controlled physical artifact");
+                CoopEquipmentSmoke.equip(r,a,cloak,CoopEquipment.ARTIFACT);
+            }
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            moveFixture(r,h,c-1);moveFixture(r,p,c+r.floor.width());
+            CoopWandAreaSmoke.rat(r,c,5000,5000).defenseSkill=0;
+            check(r.party.canChooseSubclass(h,HeroSubClass.BATTLEMAGE)
+                    &&!r.party.canChooseSubclass(p,HeroSubClass.BATTLEMAGE)
+                    &&!r.party.canChooseSubclass(h,HeroSubClass.BERSERKER),"exact class entitlement");
+            return c;
+        }
+        static void selected(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            check(h.subClass==HeroSubClass.BATTLEMAGE&&p.subClass==HeroSubClass.NONE
+                    &&!r.party.canChooseSubclass(h,HeroSubClass.BATTLEMAGE),"one owner choice, no repeat");
+            for(Talent t:ORIGINAL)check(h.talents.get(2).containsKey(t)&&!p.talents.get(2).containsKey(t)
+                    &&!CoopMetamorph.safe(t),"original subclass-only talent, never general replacement");
+            for(Talent t:ALTERNATE)check(!h.talents.get(2).containsKey(t)&&!CoopParty.portedTalent(t)
+                    &&!CoopMetamorph.safe(t),"replacement pool remains closed");
+        }
+        static void chooseAndTrain(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int sub=HeroSubClass.BATTLEMAGE.ordinal()+1;
+            CoopEquipmentSmoke.act(r,p,Kind.CHOOSE_SUBCLASS,sub,0,false);
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.BERSERKER.ordinal()+1,0,false);
+            CoopConsumableSmoke.waitDue(r,h);
+            float start=Actor.absoluteTime()+h.cooldown(),peerNext=Actor.absoluteTime()+p.cooldown();
+            long other=p.actionSpendCount();
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,sub,0,true);
+            check(r.driver.recovery(seat)!=null&&r.driver.recovery(seat).kind==Kind.CHOOSE_SUBCLASS
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-start-1f)<.001f
+                    &&Math.abs(Actor.absoluteTime()+p.cooldown()-peerNext)<.001f&&p.actionSpendCount()==other,
+                    "one-turn owner mastery choice");
+            selected(r,seat);
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,sub,0,false);
+            int pool=h.talentPointsAvailable(3);
+            check(pool>=8,"native tier-three point budget");
+            for(int i=0;i<ORIGINAL.length;i++){
+                Talent t=ORIGINAL[i];int id=t.ordinal()+1;
+                CoopEquipmentSmoke.act(r,p,Kind.UPGRADE_TALENT,id,0,false);
+                for(int rank=0;rank<RANKS[i];rank++) {
+                    CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,id,rank,true);
+                    check(h.rawTalentPoints(t)==rank+1&&p.rawTalentPoints(t)==0,"exact legal owner rank");
+                }
+                CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,id,0,false);
+            }
+            for(Talent t:ALTERNATE)CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,0,false);
+            check(h.talentPointsAvailable(3)==pool-8,"eight native points debited, no foreign effects");
+            for(int n=0;n<2;n++){
+                CoopWorldJournal.Frame f=r.driver.journal().snapshot(n);
+                CoopNativeClient.validateFrame(new com.badlogic.gdx.utils.JsonReader().parse(CoopNativeProtocol.frame(f,true,-1)),n);
+                check(f.masteryUnlocked&&f.subclass.equals(n==seat?"BATTLEMAGE":"NONE"),"private native subclass frame");
+                for(int i=0;i<ORIGINAL.length;i++){
+                    boolean seen=false;
+                    for(CoopWorldJournal.TalentView row:f.talents)if(row.id==ORIGINAL[i].ordinal()+1){
+                        check(row.rank==RANKS[i]&&row.ported&&row.tier==3,"exact private original rank");seen=true;
+                    }
+                    check(seen==(n==seat),"other class has no private specialist row");
+                }
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-battlemage-admission-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    Bundle root=store.read(),proof=root.getBundle("battlemage_verify");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        Hero h=r.party.heroes()[seat];
+                        check(Dungeon.depth==11&&r.party.masteryUnlocked()&&h.id()==proof.getInt("owner")
+                                &&r.party.ownerOf(staff(h))==h&&staff(h).level()==6
+                                &&Math.abs(staff(h).wand().curCharges+staff(h).wand().partialCharge-proof.getFloat("charge"))<.001f,
+                                "actual mastery, owner, staff level and physical charge restored");
+                        selected(r,seat);
+                        for(int i=0;i<ORIGINAL.length;i++)check(h.rawTalentPoints(ORIGINAL[i])==RANKS[i],"original ranks restored");
+                        int c=proof.getInt("cell");
+                        check(Actor.findChar(c) instanceof Rat&&Actor.findChar(c).id()==proof.getInt("target"),"original target actor restored");
+                        // The controlled defense-zero fixture is not a native
+                        // persistent Rat attribute. Reestablish it after reading
+                        // the genuine restored actor to guarantee an actual hit.
+                        ((Rat)Actor.findChar(c)).defenseSkill=0;
+                        CoopWandAreaSmoke.StaffTalentSmoke.original(r,seat,c);
+                        CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.BATTLEMAGE.ordinal()+1,0,false);
+                        System.out.println("PASS fresh JVM lawful native Battlemage mastery, talents, staff cast/melee, seat "+seat);
+                    }
+                }
+                return;
+            }
+            try(CoopGeneratedRun r=start(seat)){
+                int c=prepare(r,seat);chooseAndTrain(r,seat);
+                CoopWandAreaSmoke.StaffTalentSmoke.original(r,seat,c);
+                Hero h=r.party.heroes()[seat];Bundle root=r.checkpoint(),proof=new Bundle();
+                proof.put("owner",h.id());proof.put("cell",c);proof.put("target",Actor.findChar(c).id());
+                proof.put("charge",staff(h).wand().curCharges+staff(h).wand().partialCharge);
+                root.put("battlemage_verify",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(root);}
+                System.out.println("PASS exact physical mask, lawful Battlemage choice, three actual owner talents, staff cast/melee/checkpoint seat "+seat);
+            }
+        }
+    }
 }

@@ -758,7 +758,7 @@ public final class CoopWandAreaSmoke {
             System.out.printf("PASS slot=%d native %s authority and effects%n",slot,mode);
         }
     }
-    /** Closed-gate specialization diagnostics using the original authoritative staff attacks.
+    /** Specialization diagnostics using the original authoritative staff attacks with controlled subclass fixtures.
      * Explicit fixture specialization and talents are not proof of legal mastery access. */
     public static final class BattlemageSmoke {
         static Hero owner,peer;
@@ -785,7 +785,7 @@ public final class CoopWandAreaSmoke {
         }
         static void fixture(CoopGeneratedRun r,int seat,String type){
             owner=r.party.heroes()[seat];peer=r.party.heroes()[1-seat];
-            check(!CoopParty.portedSubclass(com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.BATTLEMAGE),"unverified full specialization gate stays closed");
+            check(CoopParty.portedSubclass(com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.BATTLEMAGE),"fixed original specialization admitted on candidate branch");
             CoopTransitionSmoke.clearThreats(r);
             center=blastCenter(r);
             CoopFirstShopSmoke.moveFixture(r,owner,center-1);
@@ -902,12 +902,13 @@ public final class CoopWandAreaSmoke {
                 fixture(r,seat,type);staffEffect(r,type);
                 check(Dungeon.hero==r.party.heroes()[0],"authority never swaps global primary");
             }
-            System.out.println("PASS closed-gate native Battlemage staff proc "+type+" seat "+seat);
+            System.out.println("PASS native Battlemage staff proc diagnostic "+type+" seat "+seat);
         }
     }
 
-    /** Native original/alternate talent effects with explicit closed-gate fixtures.
-     * These tests do not claim a selectable new subclass or legal metamorphosis. */
+    /** Native original/alternate talent effects with explicit diagnostic fixtures.
+     * Subclass entitlement is exercised separately by the real mastery test;
+     * the alternate pool remains unavailable to cooperative metamorphosis. */
     public static final class StaffTalentSmoke {
         static Talent[] OLD={Talent.EMPOWERED_STRIKE,Talent.MYSTICAL_CHARGE,Talent.EXCESS_CHARGE};
         static Talent[] NEW={Talent.FOCUSED_CASTING,Talent.ARCANE_CONFLUENCE,Talent.LONG_ARM};
@@ -921,7 +922,7 @@ public final class CoopWandAreaSmoke {
             int c=blastCenter(r);
             CoopFirstShopSmoke.moveFixture(r,h,c-1);
             CoopFirstShopSmoke.moveFixture(r,p,c+r.floor.width());
-            check(!CoopParty.portedSubclass(HeroSubClass.BATTLEMAGE),"closed gate");
+            check(CoopParty.portedSubclass(HeroSubClass.BATTLEMAGE),"fixed original specialization admitted on candidate branch");
             h.upLevel(20);h.subClass=HeroSubClass.BATTLEMAGE;
             if(advanced)for(int i=0;i<3;i++)h.metamorphedTalents.put(OLD[i],NEW[i]);
             Talent.initSubclassTalents(h);
@@ -942,17 +943,17 @@ public final class CoopWandAreaSmoke {
             MagesStaff staff=h.belongings.getItem(MagesStaff.class);
             act(r,h,Kind.ZAP_WAND,handle(r,h,staff),c,true);
         }
-        private static void original(CoopGeneratedRun r,int seat,int c){
+        static void original(CoopGeneratedRun r,int seat,int c){
             Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
             MagesStaff staff=h.belongings.getItem(MagesStaff.class);
             Wand w=staff.wand();
             CoopFirstShopSmoke.untilDue(r,h);w.fillBattleCharge();
-            float before=charge(w);int lvl=w.buffedLvl();
+            float before=charge(w);int lvl=w.buffedLvl(),peerShield=p.shielding();
             zapStaff(r,h,c);
             check(charge(w)==before-1&&h.buff(Barrier.class)!=null
                     &&h.shielding()==Math.round(lvl*.67f*2)
                     &&h.buff(Talent.EmpoweredStrikeTracker.class)!=null
-                    &&p.buff(Talent.EmpoweredStrikeTracker.class)==null&&p.shielding()==0,"native full-staff shield and personal empowered cast");
+                    &&p.buff(Talent.EmpoweredStrikeTracker.class)==null&&p.shielding()==peerShield,"native full-staff shield and personal empowered cast");
             CoopFirstShopSmoke.untilDue(r,h);
             CloakOfShadows my=h.belongings.getItem(CloakOfShadows.class),other=p.belongings.getItem(CloakOfShadows.class);
             my.clearBattleCharge();other.clearBattleCharge();
@@ -962,7 +963,8 @@ public final class CoopWandAreaSmoke {
             check(Wand.procChanceMultiplier(h)==2.5f&&Wand.procChanceMultiplier(p)==1f,"owner multiplier only");
             act(r,h,Kind.ATTACK,enemy.id(),0,true);
             check(enemy.HP<hp&&w.partialCharge==.5f&&Math.abs(meter(my)-.375f)<.001f&&meter(other)==0
-                    &&h.buff(Talent.EmpoweredStrikeTracker.class)==null,"one real hit recharges only owner's artifact with rank3 (1.5 turns) and half wand charge");
+                    &&h.buff(Talent.EmpoweredStrikeTracker.class)==null,"one real hit recharges only owner's artifact with rank3 (1.5 turns) and half wand charge: hp="+hp+"->"+enemy.HP
+                    +", wand="+w.partialCharge+", own="+meter(my)+", peer="+meter(other)+", empowered="+(h.buff(Talent.EmpoweredStrikeTracker.class)!=null));
             // Deterministic isolated native damage-proc unit, in addition to the
             // full actual scheduled attack above. Identical input damage, both seats.
             Buff.prolong(h,Talent.EmpoweredStrikeTracker.class,10f);
@@ -1050,7 +1052,7 @@ public final class CoopWandAreaSmoke {
                     try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(root);}
                 }
             }
-            System.out.println("PASS closed-gate native Battlemage staff talents "+mode+" seat "+seat);
+            System.out.println("PASS native Battlemage staff talent diagnostic "+mode+" seat "+seat);
         }
     }
 
@@ -1085,7 +1087,7 @@ public final class CoopWandAreaSmoke {
                 check(cursed.collect(h.belongings.backpack),"controlled unknown cursed native wand fixture");
                 cursed.levelKnown=false;cursed.cursedKnown=false;cursed.curChargeKnown=false;
             }
-            check(!CoopParty.portedSubclass(HeroSubClass.BATTLEMAGE),"full specialization still closed");
+            check(CoopParty.portedSubclass(HeroSubClass.BATTLEMAGE),"fixed original specialization admitted on candidate branch");
         }
         static void first(CoopGeneratedRun r,int slot){
             Hero h=r.party.heroes()[slot],peer=r.party.heroes()[1-slot];

@@ -13,6 +13,21 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfExperience
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.FrozenCarpaccio;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.watabou.utils.Random;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore;
 import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Gloves;
@@ -389,6 +404,9 @@ public final class CoopHuntressSmoke {
             throw new AssertionError("native decision boundary");
         }
         public static int fixture(CoopGeneratedRun r,int seat,boolean ranked){
+            return fixture(r,seat,ranked,false);
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,boolean ranked,boolean wrath){
             Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
             check(h.heroClass==HeroClass.HUNTRESS&&p.heroClass==HeroClass.HUNTRESS,"two actual original Huntress starts");
             CoopTransitionSmoke.clearThreats(r);
@@ -417,8 +435,12 @@ public final class CoopHuntressSmoke {
                     for(int rank=0;rank<2;rank++)act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,rank,true);
                 act(r,h,Kind.UPGRADE_TALENT,Talent.HEROIC_ENERGY.ordinal()+1,0,true);
             }
-            act(r,h,Kind.UPGRADE_TALENT,Talent.NATURES_WRATH.ordinal()+1,0,false);
-            Rat m=CoopWandAreaSmoke.rat(r,c+1,500,500);m.defenseSkill=0;
+            act(r,p,Kind.UPGRADE_TALENT,Talent.NATURES_WRATH.ordinal()+1,0,false);
+            if(wrath){
+                for(int rank=0;rank<4;rank++)act(r,h,Kind.UPGRADE_TALENT,Talent.NATURES_WRATH.ordinal()+1,rank,true);
+                check(h.pointsInTalent(Talent.NATURES_WRATH)==4&&p.pointsInTalent(Talent.NATURES_WRATH)==0,"actual rank4 only on owner");
+            }else act(r,h,Kind.UPGRADE_TALENT,Talent.NATURES_WRATH.ordinal()+1,1,false);
+            Rat m=CoopWandAreaSmoke.rat(r,c+1,wrath?5000:500,wrath?5000:500);m.defenseSkill=0;
             r.party.refreshVision();
             return c+1;
         }
@@ -526,6 +548,245 @@ public final class CoopHuntressSmoke {
                 }
             }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
                 live(r,seat,!mode.equals("base"),mode.equals("write")?Paths.get(args[2]):null);
+            }
+        }
+    }
+
+    /** Sample real successful/missed attacks with the original rank-4 RNG.
+     * Never call a selected plant directly or replace the native random draw. */
+    public static final class NaturesWrathSmoke {
+        private static Fire flame(CoopGeneratedRun r){return (Fire)r.floor.blobs.get(Fire.class);}
+        private static void clearFire(CoopGeneratedRun r){
+            Fire fire=flame(r);
+            if(fire!=null)fire.fullyClear(); // isolated fixture between independent shots
+        }
+        private static int observed(Rat target,Hero owner,Fire fire,int cell){
+            if(target.buff(Blindness.class)!=null){
+                check(target.buff(Cripple.class)!=null,"native Blindweed also cripples");return 1;
+            }
+            if(fire!=null&&fire.provenOwnerAt(cell)==owner)return 2;
+            if(target.buff(Frost.class)!=null)return 4;
+            if(target.buff(Poison.class)!=null){
+                check(target.buff(Poison.class).responsibleChar(target)==owner,"native poison source");return 8;
+            }
+            if(target.buff(Vertigo.class)!=null)return 16;
+            return 0;
+        }
+        private static void live(CoopGeneratedRun r,int seat,java.nio.file.Path out)throws Exception{
+            int cell=NaturesPowerSmoke.fixture(r,seat,false,true);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int w=r.floor.width();
+            SpiritBow bow=h.belongings.getItem(SpiritBow.class);
+            CoopFirstShopSmoke.moveFixture(r,p,cell-w);
+            r.party.refreshVision();
+            NaturesPowerSmoke.activate(r,h,p,false);
+            int seen=0,misses=0,ordinary=0;
+            Rat previous=(Rat)Actor.findChar(cell);
+            Rat finalPoison=null;
+            // Deterministic stream, actual native actor hit pipeline. 4/12 chance
+            // conditional on native hit, five original outcomes equiprobable.
+            for(int n=0;n<350;n++){
+                if(previous!=null&&previous.isAlive())previous.destroyWithoutRewards();
+                clearFire(r);
+                NaturesPowerSmoke.decision(r,h);
+                Buff.detach(p,Frost.class);
+                if(h.buff(NaturesPowerSmoke.TRACKER)==null){
+                    NaturesPowerSmoke.armor(h).charge=100f;
+                    act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+                    NaturesPowerSmoke.decision(r,h);
+                }
+                // A real heap fixture on the adjacent icecap tile; no synthetic
+                // status injection to identify the proc and no private RNG peek.
+                int heapCell=cell+w;
+                Heap old=r.floor.heaps.get(heapCell);
+                if(old!=null)old.destroy();
+                r.floor.drop(new MysteryMeat(),heapCell);
+                Rat target=CoopWandAreaSmoke.rat(r,cell,5000,5000);
+                target.defenseSkill=0;
+                previous=target;
+                r.party.refreshVision();
+                long dealt=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+                Random.pushGenerator(9000L+n);
+                try{shoot(r,h,bow,cell,true);}finally{Random.popGenerator();}
+                int branch=observed(target,h,flame(r),cell);
+                if(target.HP==5000){misses++;check(branch==0,"miss cannot trigger a plant");}
+                else{
+                    check(r.party.combatStats().run(seat).dealt-dealt==5000-target.HP
+                            &&r.party.combatStats().run(1-seat).dealt==other,"actual native arrow owner damage");
+                    if(branch==0)ordinary++;
+                }
+                if(branch==4){
+                    check(p.buff(Frost.class)==null,"default friendly-fire denies Icecap collateral");
+                    Heap heap=r.floor.heaps.get(heapCell);
+                    check(heap!=null&&heap.peek() instanceof FrozenCarpaccio,"actual radius-one ground meat freezes");
+                    check(target.buff(Frost.class).cooldown()>0,"real native freeze timer");
+                }
+                if(branch==2){
+                    check(flame(r).cur[cell]==2,"native Firebloom duration 2");
+                    check(flame(r).provenOwnerAt(cell)==h,"real blob provenance");
+                }
+                if(branch==8){
+                    check(target.buff(Poison.class).nextTurnDamage().length>0,"real poison scheduled");
+                }
+                check(p.buff(NaturesPowerSmoke.TRACKER)==null&&p.pointsInTalent(Talent.NATURES_WRATH)==0,
+                        "peer cannot gain personal crown proc");
+                seen|=branch;
+                if(seen==31&&ordinary>0&&branch==8){finalPoison=target;break;}
+            }
+            check(seen==31&&ordinary>0&&finalPoison!=null,"all five original plants and ordinary shots from native RNG, mask="+seen);
+            check(Dungeon.hero==r.party.heroes()[0]&&bow.quantity()==1,"primary untouched and real bow preserved");
+            if(out!=null){
+                Bundle state=r.checkpoint(),proof=new Bundle();
+                proof.put("target",finalPoison.id());
+                proof.put("poison",finalPoison.buff(Poison.class).id());
+                state.put("wrathProof",proof);
+                try(CoopRoomStore store=new CoopRoomStore(out)){store.write(state);}
+            }
+            System.out.println("PASS native Nature's Wrath rank4 five plants, no-proc shots, icecap heap and FF, source seat="+seat+" misses="+misses+" ordinary="+ordinary);
+        }
+
+        private static void ensureActive(CoopGeneratedRun r,Hero h){
+            NaturesPowerSmoke.decision(r,h);
+            if(h.buff(NaturesPowerSmoke.TRACKER)==null){
+                NaturesPowerSmoke.armor(h).charge=100f; // fixture, native activation below
+                act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+                NaturesPowerSmoke.decision(r,h);
+            }
+        }
+        private static Heap meat(CoopGeneratedRun r,int cell){
+            Heap old=r.floor.heaps.get(cell);
+            if(old!=null)old.destroy();
+            return r.floor.drop(new MysteryMeat(),cell);
+        }
+        private static boolean frozen(CoopGeneratedRun r,int cell){
+            Heap heap=r.floor.heaps.get(cell);
+            return heap!=null&&heap.peek() instanceof FrozenCarpaccio;
+        }
+
+        private static void boundaries(CoopGeneratedRun r,int seat){
+            int cell=NaturesPowerSmoke.fixture(r,seat,false,true),w=r.floor.width();
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            SpiritBow bow=h.belongings.getItem(SpiritBow.class);
+            CoopFirstShopSmoke.moveFixture(r,p,cell-w);
+            r.party.refreshVision();
+            // Remove only test actors' risky freezeable potions. Their actual
+            // unowned shatter callbacks are a separate, still gated boundary.
+            for(Item item:new java.util.ArrayList<Item>(p.belongings.backpack.items))
+                if(item instanceof Potion||item instanceof MysteryMeat)item.detachAll(p.belongings.backpack);
+            Rat previous=(Rat)Actor.findChar(cell);
+            NaturesPowerSmoke.activate(r,h,p,false);
+            int dead=0;
+            for(int n=0;n<350&&dead!=3;n++){
+                if(previous!=null&&previous.isAlive())previous.destroyWithoutRewards();
+                clearFire(r);ensureActive(r,h);meat(r,cell+w);
+                Rat target=CoopWandAreaSmoke.rat(r,cell,1,1);target.defenseSkill=0;previous=target;
+                Random.pushGenerator(12000L+n);
+                try{shoot(r,h,bow,cell,true);}finally{Random.popGenerator();}
+                if(!target.isAlive()){
+                    if(flame(r)!=null&&flame(r).provenOwnerAt(cell)==h)dead|=1;
+                    if(frozen(r,cell+w)){
+                        dead|=2;check(p.buff(Frost.class)==null,"dead-target Icecap still protects teammate");
+                    }
+                }
+            }
+            check(dead==3,"dead targets retain both original environmental plants, mask="+dead);
+            // Native consent and water: a real Icecap hits an ice-immune
+            // monster's area, not the monster; a consented adjacent Hero
+            // still receives real frost and their own inventory side effect.
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            check(new MysteryMeat().collect(p.belongings.backpack),"peer test raw meat");
+            Level.set(p.pos,Terrain.WATER);
+            boolean ice=false;
+            for(int n=0;n<350&&!ice;n++){
+                if(previous!=null&&previous.isAlive())previous.destroyWithoutRewards();
+                clearFire(r);ensureActive(r,h);meat(r,cell+w);
+                Rat target=CoopWandAreaSmoke.rat(r,cell,5000,5000);target.defenseSkill=0;previous=target;
+                target.properties.add(Char.Property.ICY);
+                check(target.isImmune(Frost.class),"original native icy property");
+                Random.pushGenerator(13000L+n);
+                try{shoot(r,h,bow,cell,true);}finally{Random.popGenerator();}
+                if(frozen(r,cell+w)){
+                    ice=true;
+                    check(target.buff(Frost.class)==null,"native icy immunity prevents Frost");
+                    Frost peer=p.buff(Frost.class);
+                    check(peer!=null&&peer.cooldown()>=Frost.DURATION*3-.001f
+                            &&p.belongings.getItem(FrozenCarpaccio.class)!=null
+                            &&p.belongings.getItem(MysteryMeat.class)==null,"actual consented water duration and peer inventory freeze");
+                    CoopWandAreaSmoke.disableFriendlyFire(r,p);
+                    Buff.detach(p,Frost.class);
+                }
+            }
+            check(ice&&!r.party.friendlyFire(),"real Icecap consent and one-vote revoke");
+            Level.set(p.pos,Terrain.EMPTY);
+            // Each native immunity is exercised on a real committed arrow.
+            // A HazardAssistTracker with no other result distinguishes the
+            // relevant resisted plant from a random no-proc attack.
+            for(Char.Property prop:new Char.Property[]{Char.Property.INORGANIC,Char.Property.IMMOVABLE}){
+                boolean resisted=false;
+                for(int n=0;n<350&&!resisted;n++){
+                    if(previous!=null&&previous.isAlive())previous.destroyWithoutRewards();
+                    clearFire(r);ensureActive(r,h);meat(r,cell+w);
+                    Rat target=CoopWandAreaSmoke.rat(r,cell,5000,5000);target.defenseSkill=0;previous=target;
+                    target.properties.add(prop);
+                    check(target.isImmune(prop==Char.Property.INORGANIC?Poison.class:Vertigo.class),"native immunity");
+                    Random.pushGenerator(14000L+n+(prop==Char.Property.IMMOVABLE?1000:0));
+                    try{shoot(r,h,bow,cell,true);}finally{Random.popGenerator();}
+                    resisted=target.buff(Trap.HazardAssistTracker.class)!=null&&observed(target,h,flame(r),cell)==0;
+                }
+                check(resisted,"native committed plant resisted by "+prop);
+            }
+            // Firebloom's exact delayed native fire: its two-tick blob
+            // burns a real ground dew and starts owner-attributed Burning.
+            boolean burned=false;
+            for(int n=0;n<350&&!burned;n++){
+                if(previous!=null&&previous.isAlive())previous.destroyWithoutRewards();
+                clearFire(r);ensureActive(r,h);
+                Heap old=r.floor.heaps.get(cell);if(old!=null)old.destroy();
+                r.floor.drop(new Dewdrop(),cell);
+                Rat target=CoopWandAreaSmoke.rat(r,cell,5000,5000);target.defenseSkill=0;previous=target;
+                Random.pushGenerator(16000L+n);
+                try{shoot(r,h,bow,cell,true);}finally{Random.popGenerator();}
+                if(flame(r)==null||flame(r).provenOwnerAt(cell)!=h)continue;
+                for(int tick=0;tick<200&&target.buff(Burning.class)==null;tick++)CoopWandAreaSmoke.next(r);
+                Burning burning=target.buff(Burning.class);
+                check(burning!=null&&burning.responsibleChar(target)==h&&r.floor.heaps.get(cell)==null,
+                        "real delayed Firebloom burning owner and evaporated ground dew");
+                int hp=target.HP;long dealt=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+                for(int tick=0;tick<200&&target.HP==hp;tick++)CoopWandAreaSmoke.next(r);
+                check(target.HP<hp&&r.party.combatStats().run(seat).dealt-dealt==hp-target.HP
+                        &&r.party.combatStats().run(1-seat).dealt==other,"real delayed fire damage credited to source only");
+                burned=true;
+            }
+            check(burned&&Dungeon.hero==r.party.heroes()[0],"actual Firebloom environmental source");
+            System.out.println("PASS native Nature's Wrath slain-target environment, water Icecap, consent/revoke, native immunity and delayed fire seat="+seat);
+        }
+
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-wrath-"),"0.3.2fix1",1006);
+            java.nio.file.Path path=Paths.get(args[2]);
+            if(args[1].equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(path)){
+                    Bundle state=store.read(),proof=state.getBundle("wrathProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                        Hero h=r.party.heroes()[seat];
+                        Char target=(Char)Actor.findById(proof.getInt("target"));
+                        Poison poison=target.buff(Poison.class);
+                        check(poison!=null&&poison.id()==proof.getInt("poison")&&poison.responsibleChar(target)==h
+                                &&h.pointsInTalent(Talent.NATURES_WRATH)==4,"fresh JVM actual plant poison and owner rank");
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        long owner=r.party.combatStats().run(seat).dealt,partner=r.party.combatStats().run(1-seat).dealt;
+                        int hp=target.HP;
+                        for(int n=0;n<200&&target.HP==hp;n++)CoopWandAreaSmoke.next(r);
+                        check(target.HP<hp&&r.party.combatStats().run(seat).dealt-owner==hp-target.HP
+                                &&r.party.combatStats().run(1-seat).dealt==partner,"actual resumed plant damage credited only to caster");
+                        System.out.println("PASS fresh JVM original Nature's Wrath poison tick seat="+seat);
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
+                if(args[1].equals("boundaries"))boundaries(r,seat);
+                else live(r,seat,path);
             }
         }
     }
