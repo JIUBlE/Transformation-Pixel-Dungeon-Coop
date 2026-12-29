@@ -32,6 +32,13 @@ public final class CoopFloorDriver {
     private float lastOrdinaryTime;
     private long lastOrdinaryEpoch;
     private boolean failed;
+    // A native world actor may legitimately make a few zero-time continuations.
+    // It may not monopolize the authority indefinitely without spending time.
+    // This never limits committed hero actions (including zero-time reads).
+    static final int MAX_WORLD_ZERO_CHAIN=64;
+    private Actor zeroWorldActor;
+    private int zeroWorldChain;
+
     private Mode precedingMode;
     private final Recovery[] recoveries = new Recovery[2];
     private final CoopWorldJournal journal;
@@ -244,6 +251,21 @@ public final class CoopFloorDriver {
                 return Result.STOPPED; // unported asynchronous animation/event
             }
             if (CoopParty.active() != party) return Result.STOPPED;
+            if(hero==null&&scheduled.cooldown()<=0f&&Actor.earliestScheduledActor()==scheduled){
+                if(zeroWorldActor!=scheduled){zeroWorldActor=scheduled;zeroWorldChain=0;}
+                if(++zeroWorldChain>=MAX_WORLD_ZERO_CHAIN){
+                    String target=scheduled instanceof com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff
+                            &&((com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff)scheduled).target!=null
+                            ? " target="+((com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff)scheduled).target.getClass().getName():"";
+                    // Fail closed with the precise unsupported native continuation.
+                    // No synthetic tick, no silent actor removal, no retry.
+                    throw new IllegalStateException("Native world actor failed to advance: "+scheduled.getClass().getName()
+                            +" id="+scheduled.id()+target+" depth="+Dungeon.depth+" time="+Actor.absoluteTime()
+                            +" cooldown="+scheduled.cooldown()+" life="+party.life(0)+":"+party.life(1));
+                }
+            }else{
+                zeroWorldActor=null;zeroWorldChain=0;
+            }
             party.settlePausedBuff(scheduled);
             long actionId = hero == null ? 0 : journal.nextRevision();
             Kind effective = intent == null || controlled ? null : intent.kind;

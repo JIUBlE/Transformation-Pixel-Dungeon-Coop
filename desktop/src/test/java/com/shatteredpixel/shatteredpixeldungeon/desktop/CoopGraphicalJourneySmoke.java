@@ -904,6 +904,9 @@ public final class CoopGraphicalJourneySmoke {
                     if(complete){if(java.nio.file.Files.exists(root.resolve("stop")))finish();return;}
                     if(!(Game.scene() instanceof CoopNativeScene)||f==null)return;
                     CoopNativeScene s=(CoopNativeScene)Game.scene();
+                    String terminalNotice=(String)notice.get(s);
+                    check(!terminalNotice.contains("NATIVE_FAILURE")&&!terminalNotice.contains("NATIVE_STOPPED"),
+                            "native authority terminal failure: "+terminalNotice+" "+diagnostic(s,f));
                     if(progressRevision!=f.getLong("revision")||progressEpoch!=f.getLong("inputEpoch")
                             ||!progressStream.equals(f.getString("stream"))){
                         rememberFrame(f);

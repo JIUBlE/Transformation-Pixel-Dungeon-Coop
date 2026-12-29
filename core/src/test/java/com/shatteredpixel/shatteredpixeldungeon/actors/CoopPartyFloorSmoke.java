@@ -19,6 +19,33 @@ public final class CoopPartyFloorSmoke {
         if (!condition) throw new AssertionError(what);
     }
 
+    /** Synthetic actors deliberately exercise the fail-closed boundary;
+     * neither is a claim about the as-yet unidentified natural stall. */
+    private static final class ImmediateChain extends Actor {
+        int left;
+        ImmediateChain(int count){left=count;actPriority=VFX_PRIO;}
+        @Override protected boolean act(){if(--left==0)Actor.remove(this);return true;}
+    }
+    private static void checkWorldStall(CoopFloorDriver driver){
+        float time=Actor.absoluteTime();
+        ImmediateChain finite=new ImmediateChain(4);Actor.add(finite);
+        for(int i=0;i<4;i++)require(driver.due()==finite&&driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"finite native zero-time world chain");
+        require(Actor.absoluteTime()==time&&!Actor.all().contains(finite),"legitimate chain completes without synthetic time");
+        ImmediateChain stuck=new ImmediateChain(Integer.MAX_VALUE);Actor.add(stuck);
+        for(int i=0;i<CoopFloorDriver.MAX_WORLD_ZERO_CHAIN-1;i++)
+            require(driver.due()==stuck&&driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"bounded zero-time actor continuation");
+        try{
+            driver.advanceOne();throw new AssertionError("infinite actor not rejected");
+        }catch(IllegalStateException expected){
+            require(expected.getMessage().contains("Native world actor failed to advance")&&expected.getMessage().contains("ImmediateChain"),"precise actor diagnosis");
+        }
+        require(Actor.absoluteTime()==time&&driver.due()==null&&driver.advanceOne()==CoopFloorDriver.Result.STOPPED
+                &&Actor.all().contains(stuck),"authority freezes, never silently skips or retries failed actor");
+        try{driver.checkpoint();throw new AssertionError("unsafe failed boundary saved");}
+        catch(IllegalStateException expected){}
+        System.out.println("PASS finite zero-time continuation and bounded fail-closed world-actor stall");
+    }
+
     private static final class TargetRat extends Rat {
         Char choose() { return chooseEnemy(); }
     }
@@ -225,6 +252,7 @@ public final class CoopPartyFloorSmoke {
                 }
             }
             require(steps == 4, "multiple real movement events before slow teammate's next opportunity");
+            checkWorldStall(driver);
         } finally {
             Actor.clear();
             Dungeon.hero = null;
