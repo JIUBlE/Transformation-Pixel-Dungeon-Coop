@@ -65,6 +65,26 @@ public final class CoopGraphicalJourneySmoke {
         }
         return injured;
     }
+    static int knownHealingStock(JsonValue f){
+        int stock=0;
+        JsonValue inventory=f.get("inventory");
+        if(inventory!=null)for(JsonValue i:inventory)
+            if("PotionOfHealing".equals(i.getString("knownType","")))stock+=i.getInt("quantity",0);
+        return stock;
+    }
+    /** Drop only on an empty safe square with a disclosed way to step
+     * aside. Never hand a potion over in combat or consume the last reserve. */
+    static int donationStep(JsonValue f,Routes route,int slot,int mateStock){
+        JsonValue me=hero(f,slot),mate=hero(f,1-slot);
+        int pos=me.getInt("cell"),other=mate.getInt("cell");
+        if(mateStock!=0||knownHealingStock(f)<2||!"EXPLORATION".equals(f.getString("mode"))
+                ||!"ACTIVE".equals(me.getString("life"))||!"ACTIVE".equals(mate.getString("life"))
+                ||me.getInt("hp")*4<me.getInt("maxHp")*3||dist(pos,other,route.w)!=1
+                ||route.unsafe[pos]||route.unsafe[other]||stair(route.terrain[pos])||heapAt(f,pos)!=null)return -1;
+        for(int c=0;c<route.distance.length;c++)if(route.distance[c]==1&&!route.unsafe[c]
+                &&!stair(route.terrain[c])&&heapAt(f,c)==null&&dist(c,other,route.w)<=2)return c;
+        return -1;
+    }
     static class Routes {
         final int w,h,src;
         final int[] terrain,distance,first;
@@ -565,6 +585,20 @@ public final class CoopGraphicalJourneySmoke {
         restFrame.get("hazards").addChild(new JsonValue(2L));
         check(!partyRest(restFrame,new Routes(restFrame,0,Collections.emptySet(),false)),"unsafe partner cell interrupts rest");
         System.out.println("PASS disclosed two-seat regeneration policy: common decision, health ceiling, hunger, combat and hazards");
+        // Controlled planner inputs use only owner and public projection data.
+        JsonValue share=new com.badlogic.gdx.utils.JsonReader().parse("{width:"+w+",height:"+h+",mode:EXPLORATION,terrain:"
+                +Arrays.toString(corridor)+",hazards:[],heaps:[],entities:[{slot:0,cell:"+back
+                +",life:ACTIVE,hp:30,maxHp:30,buffs:[]},{slot:1,cell:"+front+",life:ACTIVE,hp:30,maxHp:30,buffs:[]}],inventory:[{knownType:PotionOfHealing,quantity:2}],personalFov:"
+                +(char)34+new String(fov)+(char)34+"}");
+        Routes shareRoute=new Routes(share,0,Collections.emptySet(),false);
+        check(donationStep(share,shareRoute,0,0)>=0,"safe donation from two known bottles");
+        check(donationStep(share,shareRoute,0,1)<0,"recipient already has rescue stock");
+        share.get("inventory").get(0).get("quantity").set(1L,null);
+        check(donationStep(share,shareRoute,0,0)<0,"do not donate the last known bottle");
+        share.get("inventory").get(0).get("quantity").set(2L,null);
+        share.get("mode").set("COMBAT");
+        check(donationStep(share,shareRoute,0,0)<0,"no donation during combat");
+        System.out.println("PASS disclosed healing gift eligibility, reserve and combat refusal");
 
         // The only safe tile requires crossing one warning tile alongside a
         // hostile, rather than moving away from the hostile into a dead end.
@@ -635,6 +669,14 @@ public final class CoopGraphicalJourneySmoke {
             String progressStream="";
             int disclosedCount=-1,progressLoot=-1,progressContainers=-1,noSubmitStreak=0,loopResets=0;
             long progressDamage=-1;
+            // Test seats announce only their OWN identified stock, as two
+            // cooperating humans could do. No authority files or other
+            // seat's private inventory are inspected.
+            int announcedStock=-1,donationCell=-1,donationImage=-1,donationBefore=0,donationAside=-1,donationHandle=-1;
+            long announcedGeneration=-1;
+            float donationExpiry=-1;
+            boolean donationPublished;
+            boolean donatedThisFloor;
             final Map<Long,Integer> repeatedEdges=new HashMap<>();
             final Set<Long> loopRejected=new HashSet<>();
             String diagnostic(CoopNativeScene s,JsonValue f)throws Exception{
@@ -672,6 +714,83 @@ public final class CoopGraphicalJourneySmoke {
                 }
                 check(actions<550*(destination-1),"journey action budget");
                 if(actions%20==0)System.out.println("seat "+slot+" actions="+actions+" cells="+cells(f)+" hp="+hero(f,slot).getInt("hp")+" team dealt="+damage(f)+" mode="+f.getString("mode")+" next="+what+" from="+attemptFrom+" target="+cell+" notice="+notice.get(s));
+            }
+            void announceStock(JsonValue f)throws Exception{
+                if(destination<6)return;
+                int stock=knownHealingStock(f);
+                long gen=f.getLong("floorGeneration");
+                if(stock!=announcedStock||gen!=announcedGeneration){
+                    mark("healing-stock",gen+" "+stock);
+                    announcedStock=stock;announcedGeneration=gen;
+                }
+            }
+            String[] shareMessage(String name,int from)throws Exception{
+                Path path=root.resolve(name+"-"+from);
+                if(!java.nio.file.Files.exists(path))return new String[0];
+                return java.nio.file.Files.readString(path).trim().split(" ");
+            }
+            boolean sameGift(JsonValue f,int cell,int image,int handle){
+                JsonValue pile=heapAt(f,cell);
+                return pile!=null&&"HEAP".equals(pile.getString("type"))&&pile.getInt("image")==image
+                        &&pile.getInt("itemQuantity")==1&&pile.getInt("itemHandle")>0
+                        &&(handle<0||pile.getInt("itemHandle")==handle);
+            }
+            boolean shareHealing(CoopNativeScene s,JsonValue f,Routes route)throws Exception{
+                if(destination<6)return false;
+                announceStock(f);
+                float now=f.getFloat("time");
+                long gen=f.getLong("floorGeneration");
+                int pos=hero(f,slot).getInt("cell"),other=hero(f,1-slot).getInt("cell");
+                int stock=knownHealingStock(f);
+                // Publish an offer only after the authority confirms the physical
+                // one-bottle stack and debits the donor's real inventory.
+                if(donationCell>=0&&!donationPublished&&stock==donationBefore-1&&sameGift(f,donationCell,donationImage,-1)){
+                    donationHandle=heapAt(f,donationCell).getInt("itemHandle");
+                    mark("healing-gift",gen+" "+donationCell+" "+donationImage+" "+donationHandle+" "+donationExpiry);
+                    donationPublished=true;
+                    System.out.println("seat "+slot+" donated one confirmed known healing potion D"+floorDepth+" cell="+donationCell);
+                }
+                if(!"EXPLORATION".equals(f.getString("mode"))||!"ACTIVE".equals(hero(f,0).getString("life"))
+                        ||!"ACTIVE".equals(hero(f,1).getString("life"))||route.unsafe[pos]||route.unsafe[other]
+                        ||f.getInt("pendingScrollToken",0)>0)return false;
+                if(donationCell>=0&&now<=donationExpiry&&donationPublished&&sameGift(f,donationCell,donationImage,donationHandle)){
+                    if(!actReady(s,f))return true;
+                    if(pos==donationCell&&route.distance[donationAside]==1){move(s,f,donationAside);return true;}
+                    if(pos!=donationCell&&dist(other,donationCell,route.w)<=2){waitTurn(s,f);return true;}
+                    // Don't get stuck if a new obstacle prevents stepping aside.
+                    if(pos==donationCell)donationExpiry=now-1;
+                }
+                if(stock==0){
+                    String[] offer=shareMessage("healing-gift",1-slot);
+                    if(offer.length==5&&Long.parseLong(offer[0])==gen&&now<=Float.parseFloat(offer[4])){
+                        int cell=Integer.parseInt(offer[1]),image=Integer.parseInt(offer[2]);
+                        if(cell>=0&&cell<route.distance.length&&!route.unsafe[cell]&&sameGift(f,cell,image,Integer.parseInt(offer[3]))){
+                            if(!actReady(s,f))return true;
+                            if(pos==cell){
+                                JsonValue pile=heapAt(f,cell);
+                                if((pile.getInt("pickupSlotMask")&(1<<slot))!=0){
+                                    attempt(s,f,"loot",cell);menuAction(s,"拾取");return true;
+                                }
+                            }else if(route.distance[cell]>0&&route.distance[cell]<=2){move(s,f,route.first[cell]);return true;}
+                            else if(other==cell&&dist(pos,cell,route.w)==1){waitTurn(s,f);return true;}
+                        }
+                    }
+                }
+                if(donatedThisFloor||stock<2)return false;
+                String[] message=shareMessage("healing-stock",1-slot);
+                if(message.length!=2||Long.parseLong(message[0])!=gen)return false;
+                int aside=donationStep(f,route,slot,Integer.parseInt(message[1]));
+                if(aside<0||!actReady(s,f))return false;
+                for(JsonValue item:f.get("inventory"))if(item.getBoolean("dropAllowed")&&"PotionOfHealing".equals(item.getString("knownType",""))){
+                    donationCell=pos;donationImage=item.getInt("image");donationBefore=stock;donationAside=aside;
+                    donationExpiry=now+6;donationPublished=false;donatedThisFloor=true;
+                    attempt(s,f,"donate-healing",pos);
+                    if(!s.send(Kind.DROP_ITEM,item.getInt("handle"),1)){
+                        donationCell=-1;lastAttempt="";
+                    }
+                    return true;
+                }
+                return false;
             }
             boolean container(JsonValue heap){
                 if(heap==null)return false;
@@ -942,6 +1061,7 @@ public final class CoopGraphicalJourneySmoke {
                     if(nativeBoss!=null&&!nativeBoss.isNull())bossSeen=true;
                     else if(bossSeen)bossDefeated=true;
                 }
+                if(shareHealing(s,f,route))return;
                 boolean masteryReady=floorDepth!=10||f.getBoolean("masteryUnlocked")&&!"NONE".equals(f.getString("subclass"));
                 boolean bossGate=!bossFloor||(bossDefeated&&f.getInt("ashCredits")>ashAtArrival&&masteryReady);
                 if(f.getInt("pendingScrollToken",0)==0&&bossGate&&exit>=0&&damage(f)>floorStartDamage&&"EXPLORATION".equals(f.getString("mode"))
@@ -1001,7 +1121,9 @@ public final class CoopGraphicalJourneySmoke {
                     if(water<0&&hasBuff(me,"Burning")&&me.getInt("hp")<=10&&emergencySplash(s,f,me))return;
                     if(hasBuff(mate,"Burning")&&mate.getInt("hp")<=10&&emergencySplash(s,f,mate))return;
                 }
-                if(!healing&&me.getInt("hp")*4<me.getInt("maxHp")*3){
+                if(!healing&&me.getInt("hp")*4<me.getInt("maxHp")*3
+                        &&(destination<6||knownHealingStock(f)>1||!"EXPLORATION".equals(f.getString("mode"))
+                        ||me.getInt("hp")*2<me.getInt("maxHp")||route.unsafe[pos])){
                     for(JsonValue i:f.get("inventory"))if(i.getBoolean("drinkAllowed")&&"PotionOfHealing".equals(i.getString("knownType",""))){
                         attempt(s,f,"heal",i.getInt("handle"));check(s.send(Kind.DRINK_POTION,i.getInt("handle"),0),"owned identified healing input");return;
                     }
@@ -1260,6 +1382,17 @@ public final class CoopGraphicalJourneySmoke {
                     }
                     waitTurn(s,f);return;
                 }
+                // Once the follower has reached the disclosed exit, converge
+                // BEFORE opportunistic loot routing at *any* separation.
+                // Otherwise the leader repeatedly leaves the rendezvous radius
+                // to chase loot, then turns back, while the follower waits.
+                if(destination>=6&&bossGate&&exit>=0&&damage(f)>floorStartDamage
+                        &&"EXPLORATION".equals(f.getString("mode"))&&"ACTIVE".equals(mate.getString("life"))
+                        &&dist(other,exit,w)<=1&&!route.unsafe[pos]){
+                    int toward=other==exit?route.adjacent(exit):route.first[exit];
+                    if(toward>=0&&toward!=pos){move(s,f,toward);return;}
+                    if(pos==exit||new Routes(f,slot,rejected,true).distance[exit]>=0){waitTurn(s,f);return;}
+                }
                 if(destination>=6&&"EXPLORATION".equals(f.getString("mode"))
                         &&"ACTIVE".equals(mate.getString("life"))&&dist(pos,other,w)>2&&!route.unsafe[pos]){
                     // Hold a fixed rendezvous while the follower can approach.
@@ -1368,6 +1501,7 @@ public final class CoopGraphicalJourneySmoke {
             }
             void resetFloor(JsonValue f){
                 floorDepth=f.getInt("depth");generation=f.getLong("floorGeneration");originalStream=f.getString("stream");
+                donationCell=donationImage=donationAside=donationHandle=-1;donationExpiry=-1;donationPublished=donatedThisFloor=false;
                 floorStartDamage=damage(f);ashAtArrival=f.getInt("ashCredits");bossSeen=bossDefeated=false;refusedBuys.clear();
                 visits=new int[f.getInt("width")*f.getInt("height")];searched=new boolean[visits.length];
                 current=target=attemptFrom=attemptTarget=leaderLast=arrivedMove=-1;leaderStill=0;

@@ -310,7 +310,7 @@ tasks.register('runCoopCoreSmoke') {
             } finally {delete wealthDir}
             run('CoopRecoverySyncSmoke',[slot])
             run('CoopRecoverySyncSmoke',[slot,'haste'])
-            ['success','cancel','damage','expire','wipe','ankh'].each { run('CoopRescueSmoke',[it,slot]) }
+            ['success','cancel','damage','expire','wipe','ankh','gift'].each { run('CoopRescueSmoke',[it,slot]) }
             (0..11).each {
                 run('CoopConsumableSmoke',[slot,it.toString()])
                 run('CoopConsumableSmoke',[slot,'throw',it.toString()])
@@ -921,7 +921,7 @@ tasks.register('runCoopRescueNetworkSmoke') {
     dependsOn testClasses
     doLast {
         ['0','1'].each { slot ->
-            ['rescue','expire','no-potion'].each { scenario ->
+            ['rescue','expire','no-potion','gift'].each { scenario ->
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRescueNetworkSmoke'

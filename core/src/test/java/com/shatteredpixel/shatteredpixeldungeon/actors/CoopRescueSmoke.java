@@ -63,7 +63,27 @@ public final class CoopRescueSmoke {
         try (CoopGeneratedRun run = CoopGeneratedRun.start(123456789L, HeroClass.WARRIOR, HeroClass.MAGE)) {
             Hero down = run.party.heroes()[downSlot], alive = run.party.heroes()[aliveSlot];
             Mob enemy = run.floor.mobs.iterator().next();
-            grantPotion(alive);
+            boolean gift="gift".equals(scenario);
+            if(gift){
+                // Controlled setup only: the transfer itself and the rescue
+                // are actual owner-scoped native scheduled actions.
+                CoopTransitionSmoke.clearThreats(run);
+                require(CoopItemTransferSmoke.count(alive,PotionOfHealing.class)==0,"receiver starts without healing");
+                grantPotion(down);grantPotion(down);
+                int cell=CoopItemTransferSmoke.freshCell(run,down);
+                CoopFirstShopSmoke.moveFixture(run,down,cell);
+                PotionOfHealing p=down.belongings.getItem(PotionOfHealing.class);
+                CoopItemTransferSmoke.act(run,down,Kind.DROP_ITEM,CoopItemTransferSmoke.handle(run,down,p),1,true);
+                int handle=CoopItemTransferSmoke.ground(run,cell);
+                require(handle>0&&CoopItemTransferSmoke.count(down,PotionOfHealing.class)==1,"exact one shared physical potion");
+                int aside=CoopTransitionSmoke.adjacent(run.floor,cell);
+                CoopFirstShopSmoke.moveFixture(run,down,aside);
+                CoopFirstShopSmoke.moveFixture(run,alive,cell);
+                CoopItemTransferSmoke.act(run,alive,Kind.PICKUP_ITEM,handle,0,true);
+                require(CoopItemTransferSmoke.count(alive,PotionOfHealing.class)==1
+                        &&alive.belongings.getItem(PotionOfHealing.class).isIdentified()
+                        &&run.floor.heaps.get(cell)==null,"receiver owns the actual identified bottle");
+            }else grantPotion(alive);
             if ("ankh".equals(scenario)) {
                 Ankh ankh = new Ankh();
                 ankh.bless();
@@ -102,7 +122,7 @@ public final class CoopRescueSmoke {
                 System.out.println("PASS party wipe");
                 return;
             }
-            long seq = 0;
+            long seq = gift?CoopTransitionSmoke.seq:0;
             if ("expire".equals(scenario)) {
                 int events = 0;
                 while (run.party.life(downSlot) == CoopParty.Life.DOWNED) {
@@ -178,6 +198,8 @@ public final class CoopRescueSmoke {
             damageEvent(0, down, enemy, 4);
             advance(run);
             require(down.HP == hp - 2, "one standard virtual unit of half enemy damage");
+            if(gift)require(CoopItemTransferSmoke.count(down,PotionOfHealing.class)==1,
+                    "rescue consumes the transferred bottle only, donor reserve untouched");
             System.out.printf("PASS %s downSlot=%d rescued at %.2f HP=%d%n", scenario, downSlot, Actor.absoluteTime(), down.HP);
         }
     }
