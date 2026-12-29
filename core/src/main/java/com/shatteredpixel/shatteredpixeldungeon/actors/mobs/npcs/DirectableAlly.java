@@ -29,6 +29,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.ally.AuxiliaryDrone;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -102,17 +104,27 @@ public class DirectableAlly extends NPC {
 		}
 	}
 
-	public void directTocell( int cell ){
-		if (!Dungeon.level.heroFOV[cell]
+	protected Hero directorHero(){return Dungeon.hero;}
+    protected boolean hasPrivateDirectorVision(){return false;}
+    private boolean directorSees(int cell){
+        Hero owner=directorHero();
+        boolean[] fov=CoopParty.active()==null||!hasPrivateDirectorVision()?Dungeon.level.heroFOV:owner==null?null:owner.fieldOfView;
+        return fov!=null&&cell>=0&&cell<fov.length&&fov[cell];
+    }
+
+    public void directTocell( int cell ){
+        Hero owner=directorHero();
+        if (owner==null||!Dungeon.level.insideMap(cell))return;
+        if (!directorSees(cell)
 				|| Actor.findChar(cell) == null
-				|| (Actor.findChar(cell) != Dungeon.hero
+				|| (Actor.findChar(cell) != owner
 				&& Actor.findChar(cell).alignment != Char.Alignment.ENEMY
 				&& Actor.findChar(cell).alignment != Char.Alignment.ALLY)){
 			defendPos( cell );
 			return;
 		}
 
-		if (Actor.findChar(cell) == Dungeon.hero){
+		if (Actor.findChar(cell) == owner){
 			followHero();
 
 		} else if (Actor.findChar(cell).alignment == Char.Alignment.ENEMY){
@@ -139,8 +151,9 @@ public class DirectableAlly extends NPC {
 
 	@Override
 	public void die( Object cause ) {
-		if(hero.pointsInTalent(Talent.BEHEST)>=1){
-			Buff.affect(hero, Adrenaline.class,hero.pointsInTalent(Talent.BEHEST)*5);}
+		Hero owner=directorHero();
+        if(owner!=null&&owner.pointsInTalent(Talent.BEHEST)>=1){
+			Buff.affect(owner, Adrenaline.class,owner.pointsInTalent(Talent.BEHEST)*5);}
 		super.die(cause);
 	}
 
@@ -165,7 +178,7 @@ public class DirectableAlly extends NPC {
 			if ( enemyInFOV
 					&& attacksAutomatically
 					&& !movingToDefendPos
-					&& (defendingPos == -1 || !Dungeon.level.heroFOV[defendingPos] || canAttack(enemy))) {
+					&& (defendingPos == -1 || !directorSees(defendingPos) || canAttack(enemy))) {
 
 				enemySeen = true;
 
@@ -186,7 +199,8 @@ public class DirectableAlly extends NPC {
 				int oldPos = pos;
 				//
 				if(movingToHeroPos){
-					target = defendingPos != -1 ? defendingPos : Dungeon.hero.pos;
+					Hero owner=directorHero();
+                    target = defendingPos != -1 ? defendingPos : owner==null?pos:owner.pos;
 				}else{
 					target = defendingPos != -1 ? defendingPos : randomDestination();
 				}
@@ -215,7 +229,7 @@ public class DirectableAlly extends NPC {
 
 		@Override
 		public boolean act(boolean enemyInFOV, boolean justAlerted) {
-			if (enemyInFOV && defendingPos != -1 && Dungeon.level.heroFOV[defendingPos] && !canAttack(enemy)){
+			if (enemyInFOV && defendingPos != -1 && directorSees(defendingPos) && !canAttack(enemy)){
 				target = defendingPos;
 				state = WANDERING;
 				return true;

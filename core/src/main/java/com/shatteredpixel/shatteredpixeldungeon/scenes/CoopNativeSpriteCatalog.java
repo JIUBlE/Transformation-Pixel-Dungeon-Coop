@@ -43,7 +43,7 @@ final class CoopNativeSpriteCatalog {
             case "DM201Sprite": return new Image(Assets.Sprites.DM200,0,0,21,18);
             case "DiedTenguSprite": return new Image(Assets.Sprites.DIEDTENGU,0,0,14,16);
             case "DongyusangyuSprite": return new Image(Assets.Sprites.DONGYUSANGYU,0,0,16,16);
-            case "DronesSprite": return new Image(Assets.Sprites.DRONES,0,0,16,16);
+            case "DroneSprite": case "DronesSprite": return new Image(Assets.Sprites.DRONES,0,0,16,16);
             case "EarthGuardianSprite": return new Image(Assets.Sprites.GUARDIAN,0,0,12,15);
             case "ElementalSprite": return new Image(Assets.Sprites.ELEMENTAL,0,0,12,14);
             case "EyeBossSprite": return new Image(Assets.Sprites.EYEBOSS,0,0,16,18);

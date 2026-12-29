@@ -320,12 +320,12 @@ public final class CoopNativeScene extends PixelScene {
             contents=img;if(img!=null)add(img);layout();
         }
         void item(JsonValue item){
-            String next=item==null?"":item.getInt("image")+":"+item.getInt("quantity")+":"+item.getInt("capeCharge",-1)+":"+item.getInt("hourglassCharge",-1)+":"+item.getInt("hourglassMaxCharge",-1)+":"+item.getInt("hornCharge",-1)+":"+item.getInt("hornMaxCharge",-1)+":"+item.getInt("chainsCharge",-1)+":"+item.getInt("chainsSoftCap",-1)+":"+item.getInt("talismanCharge",-1)+":"+item.getInt("armbandCharge",-1)+":"+item.getInt("armbandMaxCharge",-1)+":"+item.getInt("eyeCharge",-1)+":"+item.getInt("beaconCharge",-1)+":"+item.getInt("beaconCap",-1)+":"+item.getInt("keyCharge",-1)+":"+item.getInt("keyCap",-1);
+            String next=item==null?"":item.getInt("image")+":"+item.getInt("quantity")+":"+item.getInt("capeCharge",-1)+":"+item.getInt("hourglassCharge",-1)+":"+item.getInt("hourglassMaxCharge",-1)+":"+item.getInt("hornCharge",-1)+":"+item.getInt("hornMaxCharge",-1)+":"+item.getInt("chainsCharge",-1)+":"+item.getInt("chainsSoftCap",-1)+":"+item.getInt("talismanCharge",-1)+":"+item.getInt("armbandCharge",-1)+":"+item.getInt("armbandMaxCharge",-1)+":"+item.getInt("eyeCharge",-1)+":"+item.getInt("beaconCharge",-1)+":"+item.getInt("beaconCap",-1)+":"+item.getInt("keyCharge",-1)+":"+item.getInt("keyCap",-1)+":"+item.getInt("shurikenCharge",-1);
             if(signature.equals(next))return;
             signature=next;setIcon(item==null?null:new ItemSprite(item.getInt("image")));
             if(count!=null){erase(count);count.destroy();count=null;}
-            if(item!=null&&(item.getInt("quantity")>1||item.getInt("capeCharge",-1)>=0||item.getInt("hourglassCharge",-1)>=0||item.getInt("hornCharge",-1)>=0||item.getInt("chainsCharge",-1)>=0||item.getInt("talismanCharge",-1)>=0||item.getInt("armbandCharge",-1)>=0||item.getInt("eyeCharge",-1)>=0||item.getInt("beaconCharge",-1)>=0||item.getInt("keyCharge",-1)>=0)){
-                count=renderTextBlock(item.getInt("keyCharge",-1)>=0?item.getInt("keyCharge")+"/"+item.getInt("keyCap"):item.getInt("beaconCharge",-1)>=0?item.getInt("beaconCharge")+"/"+item.getInt("beaconCap"):item.getInt("eyeCharge",-1)>=0?item.getInt("eyeCharge")+"%":item.getInt("armbandCharge",-1)>=0?item.getInt("armbandCharge")+"/"+item.getInt("armbandMaxCharge"):item.getInt("talismanCharge",-1)>=0?item.getInt("talismanCharge")+"%":item.getInt("chainsCharge",-1)>=0?item.getInt("chainsCharge")+"/"+item.getInt("chainsSoftCap"):item.getInt("hornCharge",-1)>=0?item.getInt("hornCharge")+"/"+item.getInt("hornMaxCharge"):item.getInt("hourglassCharge",-1)>=0?item.getInt("hourglassCharge")+"/"+item.getInt("hourglassMaxCharge"):item.getInt("capeCharge",-1)>=0?item.getInt("capeCharge")+"%":Integer.toString(item.getInt("quantity")),6);
+            if(item!=null&&(item.getInt("quantity")>1||item.getInt("capeCharge",-1)>=0||item.getInt("hourglassCharge",-1)>=0||item.getInt("hornCharge",-1)>=0||item.getInt("chainsCharge",-1)>=0||item.getInt("talismanCharge",-1)>=0||item.getInt("armbandCharge",-1)>=0||item.getInt("eyeCharge",-1)>=0||item.getInt("beaconCharge",-1)>=0||item.getInt("keyCharge",-1)>=0||item.getInt("shurikenCharge",-1)>=0)){
+                count=renderTextBlock(item.getInt("shurikenCharge",-1)>=0?Integer.toString(item.getInt("shurikenCharge")):item.getInt("keyCharge",-1)>=0?item.getInt("keyCharge")+"/"+item.getInt("keyCap"):item.getInt("beaconCharge",-1)>=0?item.getInt("beaconCharge")+"/"+item.getInt("beaconCap"):item.getInt("eyeCharge",-1)>=0?item.getInt("eyeCharge")+"%":item.getInt("armbandCharge",-1)>=0?item.getInt("armbandCharge")+"/"+item.getInt("armbandMaxCharge"):item.getInt("talismanCharge",-1)>=0?item.getInt("talismanCharge")+"%":item.getInt("chainsCharge",-1)>=0?item.getInt("chainsCharge")+"/"+item.getInt("chainsSoftCap"):item.getInt("hornCharge",-1)>=0?item.getInt("hornCharge")+"/"+item.getInt("hornMaxCharge"):item.getInt("hourglassCharge",-1)>=0?item.getInt("hourglassCharge")+"/"+item.getInt("hourglassMaxCharge"):item.getInt("capeCharge",-1)>=0?item.getInt("capeCharge")+"%":Integer.toString(item.getInt("quantity")),6);
                 count.hardlight(0xFFFFFF);add(count);layout();
             }
         }
@@ -501,6 +501,7 @@ public final class CoopNativeScene extends PixelScene {
         if(row==null){assignQuickSlot(slot,0);return;}
         int id=row.getInt("handle");
         if(row.getBoolean("eatAllowed"))send(Kind.EAT_RATION,id,0);
+        else if(row.getBoolean("shurikenThrowAllowed"))beginShuriken(id);
         else if(row.getBoolean("bowAllowed"))beginBow(id);
         else if(row.getBoolean("zapAllowed"))beginZap(id,row.getString("zapAim","ENEMY"));
         else if(row.getBoolean("missileAllowed"))beginMissile(id);
@@ -917,7 +918,15 @@ public final class CoopNativeScene extends PixelScene {
             case "HONEY_SHATTER":return "打碎蜂蜜罐";
             case "HONEY_THROW":return "投掷蜂蜜罐";
             case "HONEY_EAT":return "食用碎罐";
+            case "SEED_BODY":return "体内种植";
+            case "SEED_EAT":return "食用种子";
+            case "SEED_PLANT":return "种植种子";
+            case "SLIME_MATERIAL":return "吞食材料";
             case "DRAGON_BREATH":return "龙息";
+            case "DRONE_MAKE":return "制造无人机";
+            case "DRONE_GUIDE":return "指挥无人机";
+            case "DRONE_RECYCLE":return "回收无人机";
+            case "DRONE_UPGRADE":return "强化指令工具";
             case "READ_SCROLL":case "READ_TARGET_SCROLL":case "RESOLVE_PENDING_SCROLL":case "CANCEL_PENDING_SCROLL":return "读卷";
             case "STEAL_OFFER":return "偷窃商品";
             case "STEAL_ENEMY":return "扒窃";
@@ -1228,6 +1237,11 @@ public final class CoopNativeScene extends PixelScene {
         notice=brew?(friendly?"选择自己、敌人、队友或空地 · 注意范围效果":"选择自己、敌人或空地 · 友伤关闭")
                 :"选择敌人、空地或可见火墙；已辨识无害药水可灭火、洗去淤泥";
     }
+    public void beginDroneCommand(int handle,boolean recycle){
+        beginZap(handle,"GROUND");
+        aimedKind=recycle?Kind.DRONE_RECYCLE:Kind.DRONE_GUIDE;
+        notice=recycle?"选择本人视野内的一台自己的无人机回收":"选择自己跟随、敌人攻击或空地防守，仅指挥自己的无人机";
+    }
     public void beginHoneyThrow(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.HONEY_THROW;notice="选择可见敌人或空地，制造的野生蜜蜂仍可能攻击英雄";
     }
@@ -1236,6 +1250,9 @@ public final class CoopNativeScene extends PixelScene {
     }
     public void beginMissile(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_MISSILE;notice="点击可见敌人或空地投掷，取消键退出";
+    }
+    public void beginShuriken(int handle){
+        beginZap(handle,"GROUND");aimedKind=Kind.THROW_SHURIKEN;notice="选择本人视野内敌人或空地投掷手里剑，消耗1枚";
     }
     public void beginBow(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.SHOOT_BOW;notice="点击可见敌人或空地射箭，取消键退出";
@@ -1274,7 +1291,16 @@ public final class CoopNativeScene extends PixelScene {
         int my=me.getInt("cell"),w=shown.getInt("width"),t=shown.get("terrain").getInt(cell);
         if(zapHandle>=0){
             if(zapGeneration!=shown.getLong("floorGeneration")){zapHandle=-1;notice="楼层已变化";return;}
-            if((aimedKind==Kind.KEY_INSERT||aimedKind==Kind.DRAGON_BREATH)&&!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
+            if((aimedKind==Kind.KEY_INSERT||aimedKind==Kind.DRAGON_BREATH||aimedKind==Kind.THROW_SHURIKEN)&&!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
+            if(aimedKind==Kind.DRONE_GUIDE||aimedKind==Kind.DRONE_RECYCLE){
+                if(!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
+                if(aimedKind==Kind.DRONE_GUIDE){send(aimedKind,zapHandle,cell);return;}
+                for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell&&e.getString("type","").equals("Drone")
+                        &&e.getInt("summonOwnerSlot",-1)==me.getInt("slot")){
+                    send(aimedKind,zapHandle,e.getInt("id"));return;
+                }
+                notice="只能回收自己的无人机";return;
+            }
             if(aimedKind==Kind.STEAL_ENEMY&&!near(my,cell,w)){notice="只能扒窃相邻敌人";return;}
             if(aimedKind==Kind.SCRY_TALISMAN&&cell!=my){
                 send(aimedKind,zapHandle,cell);return;

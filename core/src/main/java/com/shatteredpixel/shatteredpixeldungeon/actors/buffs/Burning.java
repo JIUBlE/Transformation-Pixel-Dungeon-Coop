@@ -252,7 +252,9 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
 
 	@Override
 	public Buff.DamageEvent[] nextTurnDamage() {
-		if (target == null || !target.isAlive() || left <= 0 || target.isImmune(getClass())) {
+        CoopParty party=CoopParty.active();
+		if (target == null || !target.isAlive() || left <= 0 || target.isImmune(getClass())
+                || party!=null&&party.blocksFriendlyEffect(responsibleChar(target),target)) {
 			return new Buff.DamageEvent[0];
 		}
 		if (acted && Dungeon.level != null && target.pos >= 0

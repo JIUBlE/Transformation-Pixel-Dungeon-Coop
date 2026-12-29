@@ -195,6 +195,9 @@ public abstract class Plant implements Bundlable {
 		
 		@Override
 		protected void onThrow( int cell ) {
+            plantOnGround(cell,Dungeon.hero);
+        }
+        private void plantOnGround(int cell,Hero owner){
 			if (Dungeon.level.map[cell] == Terrain.ALCHEMY
 					|| Dungeon.level.pit[cell]
 					|| Dungeon.level.traps.get(cell) != null
@@ -203,14 +206,14 @@ public abstract class Plant implements Bundlable {
 			} else {
 				Catalog.countUse(getClass());
 				Dungeon.level.plant( this, cell );
-				if (Dungeon.hero.subClass.is(HeroSubClass.WARDEN)) {
+				if (owner!=null&&owner.subClass.is(HeroSubClass.WARDEN)) {
 					for (int i : PathFinder.NEIGHBOURS8) {
 						int c = Dungeon.level.map[cell + i];
 						if ( c == Terrain.EMPTY || c == Terrain.EMPTY_DECO
 								|| c == Terrain.EMBERS || c == Terrain.GRASS){
 							Level.set(cell + i, Terrain.FURROWED_GRASS);
 							GameScene.updateMap(cell + i);
-							CellEmitter.get( cell + i ).burst( LeafParticle.LEVEL_SPECIFIC, 4 );
+							if(CoopParty.active()==null)CellEmitter.get( cell + i ).burst( LeafParticle.LEVEL_SPECIFIC, 4 );
 						}
 					}
 				}
@@ -230,55 +233,85 @@ public abstract class Plant implements Bundlable {
 
 				hero.sprite.operate( hero.pos );
 				
-			}else if (action.equals( AC_PLANT_IN_BODY )) {//史莱姆
+            }else if(action.equals(AC_PLANT_IN_BODY)){
+                consumeBodySeed(hero,true);
+            }else if(action.equals(AC_EAT)){
+                consumeBodySeed(hero,false);
+            }
+        }
 
-				hero.busy();
-				detach( hero.belongings.backpack );
+        /** Native time debt, including genuine zero-turn greenhouse planting. */
+        private static float bodyTime(Hero owner,boolean body){
+            boolean challenged=Dungeon.isChallenged(Challenges.NO_HERBALISM);
+            int greenhouse=owner.pointsInTalent(Talent.SLIME_GREENHOUSE);
+            if(body)return greenhouse==0?(challenged?20f:TIME_TO_PLANT_IN_BODY):(challenged?15f:0f);
+            return challenged&&greenhouse==2?20f:TIME_TO_PLANT_IN_BODY;
+        }
 
-				if(!hero.hasTalent(Talent.SLIME_GREENHOUSE)){
-					if(Dungeon.isChallenged(Challenges.NO_HERBALISM)){
-						hero.spend( TIME_TO_PLANT_IN_BODY*20 );
-					}else{
-						hero.spend( TIME_TO_PLANT_IN_BODY );
-					}
+        private void consumeBodySeed(Hero owner,boolean body){
+            CoopParty party=CoopParty.active();
+            if(body)owner.busy();
+            Seed unit=(Seed)detach(owner.belongings.backpack);
+            if(unit==null)throw new IllegalStateException("Missing seed");
+            if(!body)Buff.affect(owner,Hunger.class).satisfy(30);
+            float debt=bodyTime(owner,body);
+            if(debt>0)owner.spend(debt);
+            else if(party!=null)owner.commitCoopInstantAction();
+            if(body&&owner.pointsInTalent(Talent.SLIME_GREENHOUSE)==2)Buff.affect(owner,Hunger.class).satisfy(30);
+            if(!body)owner.busy();
+            if(body||owner.pointsInTalent(Talent.SLIME_GREENHOUSE)==2){
+                // This is a living seed's actual native activation, not a
+                // planted map object or a simulated healing replacement.
+                (party==null?this:unit).couch(owner.pos,null).activate(owner);
+            }
+            if(owner.sprite!=null)owner.sprite.operate(owner.pos);
+            if(!body){
+                if(owner.sprite!=null)SpellSprite.show(owner,SpellSprite.FOOD);
+                Sample.INSTANCE.play(Assets.Sounds.EAT);
+            }
+            if(party!=null)owner.next();
+        }
+        public boolean ordinaryCoopSeed(){
+            return plantClass==Sungrass.class||plantClass==Earthroot.class||plantClass==Starflower.class
+                    ||plantClass==Mageroyal.class||plantClass==Swiftthistle.class||plantClass==Fadeleaf.class
+                    ||plantClass==Blindweed.class||plantClass==Stormvine.class||plantClass==Sorrowmoss.class
+                    ||plantClass==Firebloom.class||plantClass==Icecap.class||plantClass==Rotberry.class;
+        }
+        public boolean personalBodyPlantSupported(){
+            // Area plants need owner-attributed friendly-effect preflight;
+            // do not substitute harmless effects for the original hazards.
+            return ordinaryCoopSeed()&&plantClass!=Firebloom.class&&plantClass!=Icecap.class&&plantClass!=Rotberry.class;
+        }
+        public boolean canPlantOnGroundForCoop(Hero owner){
+            Level f=Dungeon.level;
+            return ordinaryCoopSeed()&&f!=null&&f.insideMap(owner.pos)&&f.passable[owner.pos]&&!f.pit[owner.pos]
+                    &&f.traps.get(owner.pos)==null&&f.map[owner.pos]!=Terrain.ALCHEMY;
+        }
+        public boolean plantForCoop(Hero owner,com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind action){
+            CoopParty party=CoopParty.active();
+            if(party==null||!party.contains(owner)||party.incapacitated(owner)||!Actor.isCurrentActor(owner)
+                    ||party.ownerOf(this)!=owner||!owner.belongings.backpack.contains(this)||quantity()<=0)return false;
+            switch(action){
+                case SEED_BODY:
+                    if(owner.heroClass!=HeroClass.SLIMEGIRL||!personalBodyPlantSupported())return false;
+                    consumeBodySeed(owner,true);return true;
+                case SEED_EAT:
+                    if(owner.heroClass==HeroClass.SLIMEGIRL||!owner.hasTalent(Talent.SLIME_GREENHOUSE)||!ordinaryCoopSeed()
+                            ||owner.pointsInTalent(Talent.SLIME_GREENHOUSE)==2&&!personalBodyPlantSupported())return false;
+                    consumeBodySeed(owner,false);return true;
+                case SEED_PLANT:
+                    if(!canPlantOnGroundForCoop(owner))return false;
+                    owner.busy();
+                    Seed unit=(Seed)detach(owner.belongings.backpack);
+                    if(unit==null)throw new IllegalStateException("Missing planted seed");
+                    Hero previous=curUser;Item previousItem=curItem;
+                    try{curUser=owner;curItem=unit;unit.plantOnGround(owner.pos,owner);}
+                    finally{curUser=previous;curItem=previousItem;}
+                    owner.spend(TIME_TO_PLANT);owner.next();return true;
+                default:return false;
+            }
+        }
 
-				}else{
-					if(Dungeon.isChallenged(Challenges.NO_HERBALISM)){
-						hero.spend( TIME_TO_PLANT_IN_BODY*15 );
-					}
-				}
-				if(hero.pointsInTalent(Talent.SLIME_GREENHOUSE) == 2){
-					Buff.affect(hero, Hunger.class).satisfy(30);
-
-				}
-
-				//不知道什么原因但是成功达到效果
-				Plant plant = this.couch( hero.pos, null );
-				plant.activate(hero);
-				//Reflection.newInstance(plantClass).activate(hero);
-
-				hero.sprite.operate(hero.pos);
-			}else if(action.equals( AC_EAT)){
-				detach( hero.belongings.backpack );
-				Buff.affect(hero, Hunger.class).satisfy(30);
-				if(Dungeon.isChallenged(Challenges.NO_HERBALISM) && hero.pointsInTalent(Talent.SLIME_GREENHOUSE) ==2 ){
-					hero.spend( TIME_TO_PLANT_IN_BODY*20 );
-				}else{
-					hero.spend( TIME_TO_PLANT_IN_BODY );
-				}
-				hero.busy();
-				if(hero.pointsInTalent(Talent.SLIME_GREENHOUSE) ==2 ){
-					//不知道什么原因但是成功达到效果
-					Plant plant = this.couch( hero.pos, null );
-					plant.activate(hero);
-				}
-				hero.sprite.operate( hero.pos );
-				SpellSprite.show( hero, SpellSprite.FOOD );
-				Sample.INSTANCE.play( Assets.Sounds.EAT );
-
-			}
-		}
-		
 		public Plant couch( int pos, Level level ) {
 			if (level != null && level.heroFOV != null && level.heroFOV[pos]) {
 				Sample.INSTANCE.play(Assets.Sounds.PLANT);

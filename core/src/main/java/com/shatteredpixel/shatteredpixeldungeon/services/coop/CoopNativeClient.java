@@ -438,10 +438,13 @@ public final class CoopNativeClient implements AutoCloseable {
                 throw new IllegalArgumentException("private toolkit projection");
             if(kitEnergy.asLong()>=0&&kc0.asLong()==kitEnergy.asLong()&&kw.asLong()==100&&item.getBoolean("equipped")
                     &&!item.getBoolean("cursed"))matchingToolkit=true;
+            String throwType=item.getString("knownType","");
+            JsonValue pkg=item.get("packageChoiceAllowed"),seal=item.get("sealAffixAllowed"),affixTarget=item.get("sealAffixTarget");
+            if(pkg==null||!pkg.isBoolean()||seal==null||!seal.isBoolean()||affixTarget==null||!affixTarget.isBoolean()
+                    ||pkg.asBoolean()&&!"SpecialPackage".equals(throwType)||seal.asBoolean()&&!"BrokenSeal".equals(throwType))throw new IllegalArgumentException("native package/seal permission");
             JsonValue breath=item.get("dragonBreathAllowed");
             if(breath==null||!breath.isBoolean()||breath.asBoolean()&&(!"PotionOfDragonsBreath".equals(item.getString("knownType",""))||item.getBoolean("drinkAllowed")||item.getBoolean("throwPotionAllowed")))throw new IllegalArgumentException("dragon breath permission");
             JsonValue throwPotion=item.get("throwPotionAllowed");
-            String throwType=item.getString("knownType","");
             if(throwPotion==null||!throwPotion.isBoolean()||throwPotion.asBoolean()&&!item.getBoolean("drinkAllowed")
                     &&!"BlizzardBrew".equals(throwType)&&!"InfernalBrew".equals(throwType)
                     &&!"ShockingBrew".equals(throwType)&&!"CausticBrew".equals(throwType)&&!"AquaBrew".equals(throwType)
@@ -452,12 +455,36 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||honeyShatter.asBoolean()&&!"Honeypot".equals(throwType)
                     ||honeyThrow.asBoolean()&&!"Honeypot".equals(throwType)&&!"ShatteredPot".equals(throwType)
                     ||honeyEat.asBoolean()&&!"ShatteredPot".equals(throwType))throw new IllegalArgumentException("native honey pot permission");
+            JsonValue dc=item.get("droneCharge"),dmax=item.get("droneCap"),dcost=item.get("droneProductionCost"),
+                    make=item.get("droneMakeAllowed"),command=item.get("droneCommandAllowed"),
+                    upgrade=item.get("droneUpgradeAllowed"),scroll=item.get("droneScrollAllowed");
+            boolean tool="InstructionTool".equals(throwType);
+            if(dc==null||!dc.isLong()||dmax==null||!dmax.isLong()||dcost==null||!dcost.isLong()
+                    ||make==null||!make.isBoolean()||command==null||!command.isBoolean()
+                    ||upgrade==null||!upgrade.isBoolean()||scroll==null||!scroll.isBoolean()
+                    ||tool&&(dc.asInt()<0||dmax.asInt()<1||dmax.asInt()>10||dc.asInt()>dmax.asInt()||dcost.asInt()<1||dcost.asInt()>11)
+                    ||!tool&&(dc.asInt()!=-1||dmax.asInt()!=-1||dcost.asInt()!=-1||make.asBoolean()||command.asBoolean()||upgrade.asBoolean())
+                    ||make.asBoolean()&&dc.asInt()<dcost.asInt()
+                    ||scroll.asBoolean()&&!"ScrollOfUpgrade".equals(throwType))throw new IllegalArgumentException("native drone tool projection");
+            JsonValue body=item.get("seedBodyAllowed"),eatSeed=item.get("seedEatAllowed"),plant=item.get("seedPlantAllowed"),material=item.get("slimeMaterialAllowed");
+            if(body==null||!body.isBoolean()||eatSeed==null||!eatSeed.isBoolean()||plant==null||!plant.isBoolean()
+                    ||material==null||!material.isBoolean()||(body.asBoolean()||eatSeed.asBoolean()||plant.asBoolean())&&!"Seed".equals(throwType)
+                    ||body.asBoolean()&&eatSeed.asBoolean()||material.asBoolean()&&!"GooBlob".equals(throwType)&&!"MetalShard".equals(throwType))
+                throw new IllegalArgumentException("private seed/slime action permission");
             JsonValue costs=item.get("alchemyCosts"),unit=item.get("energyPerUnit");
             if(costs==null||!costs.isArray()||costs.size!=7||unit==null||!unit.isLong()||unit.asLong()<0||unit.asLong()>Integer.MAX_VALUE||unit.asLong()>0&&!alchemy.asBoolean())throw new IllegalArgumentException("alchemy quote");
             for(JsonValue quote:costs)if(!quote.isLong()||quote.asLong()<-1||quote.asLong()>Integer.MAX_VALUE||quote.asLong()>=0&&!alchemy.asBoolean())throw new IllegalArgumentException("alchemy cost");
             JsonValue quick=item.get("quickSlot");
             if(quick==null||!quick.isLong()||quick.asLong()< -1||quick.asLong()>=6||quick.asInt()>=0&&!quickSlots.add(quick.asInt()))
                 throw new IllegalArgumentException("owner quickslot projection");
+            JsonValue sc=item.get("shurikenCharge"),ss=item.get("shurikenSoftCap"),sa=item.get("shurikenThrowAllowed");
+            if(sc==null||!sc.isLong()||sc.asLong()<-1||sc.asLong()>Integer.MAX_VALUE
+                    ||ss==null||!ss.isLong()||sa==null||!sa.isBoolean()
+                    ||sc.asLong()==-1&&(ss.asLong()!=-1||sa.asBoolean())
+                    ||sc.asLong()>=0&&(!"Shuriken_Box".equals(item.getString("knownType",""))
+                       ||ss.asLong()<5||ss.asLong()>25||ss.asLong()!=5+2*item.getInt("displayedLevel"))
+                    ||sa.asBoolean()&&(sc.asLong()<=0||!item.getBoolean("equipped")||item.getBoolean("cursed")))
+                throw new IllegalArgumentException("owner shuriken box projection");
             JsonValue kc=item.get("keyCharge"),km=item.get("keyCap"),ki=item.get("keyInsertAllowed");
             if(kc==null||!kc.isLong()||km==null||!km.isLong()||ki==null||!ki.isBoolean()
                     ||kc.asLong()<-1||kc.asLong()>8

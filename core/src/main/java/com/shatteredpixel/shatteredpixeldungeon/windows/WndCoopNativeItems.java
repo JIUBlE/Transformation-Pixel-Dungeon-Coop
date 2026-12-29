@@ -63,6 +63,7 @@ public final class WndCoopNativeItems extends Window {
                         +(row.getInt("beaconMarkerDepth",-1)>0?" · 道标"+row.getInt("beaconMarkerDepth")+"层":"");
                 if(row.getInt("eyeCharge",-1)>=0)name+=" · "+row.getInt("eyeCharge")+"%"+(row.getInt("eyeDodges",-1)>=0?" · "+row.getInt("eyeDodges")+"/"+row.getInt("eyeCapacity"):"");
                 if(row.getInt("armbandCharge",-1)>=0)name+=" · "+row.getInt("armbandCharge")+"/"+row.getInt("armbandMaxCharge");
+                if(row.getInt("shurikenCharge",-1)>=0)name+=" · "+row.getInt("shurikenCharge")+"枚";
                 if(row.getInt("talismanCharge",-1)>=0)name+=" · "+row.getInt("talismanCharge")+"%";
                 if(row.getInt("toolkitCharge",-1)>=0)name+=" · "+row.getInt("toolkitCharge")+"能量"
                         +(row.getInt("toolkitWarmup",-1)>=0&&row.getInt("toolkitWarmup")<100?" · 预热"+row.getInt("toolkitWarmup")+"%":"");
@@ -206,8 +207,22 @@ public final class WndCoopNativeItems extends Window {
             if(unit>0){labels.add("转化能量 · 1件 (+"+unit+")");actions.add(()->confirmEnergy(id,1,unit));
                 if(qty>1){labels.add("转化能量 · 全部 (+"+((long)unit*qty)+")");actions.add(()->confirmEnergy(id,qty,unit));}}
         }
+        if(item.getBoolean("packageChoiceAllowed",false)){labels.add("打开专属礼包");actions.add(()->packageChoices(id));}
+        if(item.getBoolean("sealAffixAllowed",false)){labels.add("缀附纹章");actions.add(()->sealTargets(id));}
         if(item.getBoolean("eatAllowed",false)){
             labels.add("食用");actions.add(()->submit(Kind.EAT_RATION,id,0));
+        }
+        if(item.getBoolean("seedBodyAllowed",false)){
+            labels.add("体内种植");actions.add(()->submit(Kind.SEED_BODY,id,0));
+        }
+        if(item.getBoolean("seedEatAllowed",false)){
+            labels.add("食用种子");actions.add(()->submit(Kind.SEED_EAT,id,0));
+        }
+        if(item.getBoolean("seedPlantAllowed",false)){
+            labels.add("种植于脚下");actions.add(()->submit(Kind.SEED_PLANT,id,0));
+        }
+        if(item.getBoolean("slimeMaterialAllowed",false)){
+            labels.add("吞食材料");actions.add(()->submit(Kind.SLIME_MATERIAL,id,0));
         }
         if(item.getBoolean("honeyShatterAllowed",false)){
             labels.add("打碎蜂蜜罐");actions.add(()->scene.addToFront(new WndOptions("打碎蜂蜜罐","蜜蜂仍是野生敌人，可能攻击附近英雄。","打碎","取消"){
@@ -248,6 +263,16 @@ public final class WndCoopNativeItems extends Window {
         if((tomeMask&2)!=0){labels.add("神圣武器 · 2");actions.add(()->{if(scene.castPersonalSpell(id,Kind.HOLY_WEAPON))hide();});}
         if((tomeMask&4)!=0){labels.add("神圣护甲 · 1");actions.add(()->{if(scene.castPersonalSpell(id,Kind.HOLY_WARD))hide();});}
         if((tomeMask&8)!=0){labels.add("神圣祝福 · 1");actions.add(()->{scene.beginClericSpell(id,Kind.BLESS_SPELL);hide();});}
+        if(item.getBoolean("droneMakeAllowed",false)){
+            labels.add("制造无人机 · "+item.getInt("droneProductionCost")+"充能");actions.add(()->submit(Kind.DRONE_MAKE,id,0));
+        }
+        if(item.getBoolean("droneCommandAllowed",false)){
+            labels.add("指挥全部自己的无人机");actions.add(()->{scene.beginDroneCommand(id,false);hide();});
+            labels.add("回收自己的无人机");actions.add(()->{scene.beginDroneCommand(id,true);hide();});
+        }
+        if(item.getBoolean("droneUpgradeAllowed",false)){
+            labels.add("投入升级卷轴 · +2");actions.add(()->droneUpgrade(id));
+        }
         if(item.getBoolean("beaconSetAllowed",false)){
             labels.add("设定道标");actions.add(()->submit(Kind.BEACON_SET,id,0));
         }
@@ -303,6 +328,7 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("brawlerAllowed",false)){labels.add(item.getBoolean("brawlerActive")?"解除拳击架势":"开启拳击架势");actions.add(()->{if(scene.castPersonalSpell(id,Kind.WEAPON_ABILITY))hide();});}
         if(item.getBoolean("abilityAllowed",false)){labels.add("施展武器技");actions.add(()->{scene.beginWeaponAbility(id);hide();});}
         if(item.getBoolean("missileAllowed",false)){labels.add("瞄准投掷");actions.add(()->{scene.beginMissile(id);hide();});}
+        if(item.getBoolean("shurikenThrowAllowed",false)){labels.add("瞄准投掷手里剑 · 1枚");actions.add(()->{scene.beginShuriken(id);hide();});}
         if(item.getBoolean("bowAllowed",false)){labels.add("拉弓瞄准");actions.add(()->{scene.beginBow(id);hide();});}
         if(item.getBoolean("zapAllowed",false)){
             labels.add("瞄准施法");actions.add(()->{scene.beginZap(id,item.getString("zapAim","ENEMY"));hide();});
@@ -357,6 +383,40 @@ public final class WndCoopNativeItems extends Window {
         names.add("取消");
         scene.addToFront(new WndOptions("献祭食物","消耗一份自己的食物来升级丰饶之角，不恢复饥饿。",names){
             @Override protected void onSelect(int i){if(i<handles.size()&&live("inventory",handles.get(i))!=null)submit(Kind.HORN_FEED,source,handles.get(i));}
+        });
+    }
+    private void droneUpgrade(int source){
+        JsonValue f=scene.frame();if(f==null)return;
+        ArrayList<String> names=new ArrayList<>();ArrayList<Integer> handles=new ArrayList<>();
+        for(JsonValue row:f.get("inventory"))if(row.getBoolean("droneScrollAllowed",false)){
+            names.add(row.getString("displayName")+" ×"+row.getInt("quantity"));handles.add(row.getInt("handle"));
+        }
+        if(handles.isEmpty()){scene.addToFront(new WndMessage("没有已鉴定的升级卷轴"));return;}
+        names.add("取消");
+        scene.addToFront(new WndOptions("强化指令工具","消耗本人一张升级卷轴，指令工具获得两级强化。",names){
+            @Override protected void onSelect(int i){
+                if(i<handles.size()&&live("inventory",source)!=null&&live("inventory",handles.get(i))!=null)
+                    submit(Kind.DRONE_UPGRADE,source,handles.get(i));
+            }
+        });
+    }
+    private void packageChoices(int source){
+        JsonValue row=live("inventory",source);if(row==null||!row.getBoolean("packageChoiceAllowed",false))return;
+        scene.addToFront(new WndOptions("自由人专属礼包","六选一；实体奖励掉落在脚下，已被领取的稀有神器会替换为100金币。选择前不消耗时间。",
+                "破损纹章","法师魔杖","暗影斗篷","灵能短弓","武艺精通","圣典","取消"){
+            @Override protected void onSelect(int i){if(i<6&&live("inventory",source)!=null)submit(Kind.PACKAGE_CHOOSE,source,i+1);}
+        });
+    }
+    private void sealTargets(int source){
+        JsonValue row=live("inventory",source),f=scene.frame();if(f==null||row==null||!row.getBoolean("sealAffixAllowed",false))return;
+        ArrayList<String> names=new ArrayList<>();ArrayList<Integer> handles=new ArrayList<>();
+        for(JsonValue i:f.get("inventory"))if(i.getBoolean("sealAffixTarget",false)){
+            names.add(i.getString("displayName")+(i.getBoolean("equipped")?" [装备]":""));handles.add(i.getInt("handle"));
+        }
+        if(handles.isEmpty()){scene.addToFront(new WndMessage("没有可缀附的已鉴定护甲"));return;}
+        names.add("取消");
+        scene.addToFront(new WndOptions("选择护甲","将这枚未刻印的原生纹章缀附到自己的护甲，不消耗行动时间。",names){
+            @Override protected void onSelect(int i){if(i<handles.size()&&live("inventory",handles.get(i))!=null)submit(Kind.AFFIX_SEAL,source,handles.get(i));}
         });
     }
     private void masteryTargets(int source,int page){

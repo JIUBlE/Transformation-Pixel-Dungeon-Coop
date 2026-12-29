@@ -82,6 +82,20 @@ tasks.register('runCoopNativeServer', JavaExec) {
     }
 }
 
+tasks.named('runCoopRogueNetworkSmoke') {
+    doLast {
+        ['0','1'].each { slot ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$CoopShurikenBoxNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+
 // Both seat orientations require separate native authority JVMs.
 tasks.register('runCoopHourglassNetworkSmoke') {
     group = 'verification'
@@ -235,6 +249,13 @@ tasks.register('runCoopAdvancedAlchemyNetworkSmoke') {
             javaexec {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopChainsNetworkSmoke$ExoticThrowNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopChainsNetworkSmoke$CoopDroneNetworkSmoke'
                 workingDir = rootProject.projectDir
                 args slot
                 systemProperty 'file.encoding', 'UTF-8'
@@ -511,6 +532,20 @@ tasks.register('runCoopHuntressSmoke') {
         } finally {
             delete room
         }
+        ['0','1'].each { slot ->
+            def boxRoom=java.nio.file.Files.createTempDirectory('tpd-shuriken-box-').toFile()
+            try {
+                ['write','read'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke$CoopShurikenBoxSmoke'
+                        workingDir = rootProject.projectDir
+                        args slot,phase,boxRoom.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            } finally {delete boxRoom}
+        }
     }
 }
 
@@ -555,6 +590,30 @@ tasks.register('runCoopRogueSmoke') {
                     }
                 }
             } finally { delete prereqRoom }
+        }
+        // The public class gate stays closed: test isolated Freeman starter/progression fixtures.
+        ['0','1'].each { slot ->
+            ['1','2','3','4','5','6'].each { choice ->
+                def starterRoom = java.nio.file.Files.createTempDirectory('tpd-freeman-starter-').toFile()
+                try {
+                    ['write','read'].each { phase ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$FreemanStarterSmoke'
+                            workingDir = rootProject.projectDir
+                            args slot, choice, phase, starterRoom.absolutePath
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { delete starterRoom }
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$FreemanStarterNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding','UTF-8'
+            }
         }
     }
 }
@@ -741,6 +800,10 @@ tasks.register('runCoopCoreSmoke') {
                 exoticThrowDir.mkdirs()
                 run('CoopChainsSmoke$ExoticThrowSmoke',[slot,'write',exoticThrowDir.absolutePath])
                 run('CoopChainsSmoke$ExoticThrowSmoke',[slot,'read',exoticThrowDir.absolutePath])
+                def droneDir=new File(alchemyDir,'drone')
+                droneDir.mkdirs()
+                run('CoopChainsSmoke$CoopDroneSmoke',[slot,'write',droneDir.absolutePath])
+                run('CoopChainsSmoke$CoopDroneSmoke',[slot,'read',droneDir.absolutePath])
                 def honeyDir=new File(alchemyDir,'honey')
                 honeyDir.mkdirs()
                 run('CoopChainsSmoke$CoopHoneySmoke',[slot,'write',honeyDir.absolutePath])
@@ -1400,6 +1463,33 @@ tasks.register('runCoopSewerHazardsSmoke') {
                 def room=new File(rooms,slot).absolutePath
                 runSentry(['sentry-write',slot,room])
                 runSentry(['sentry-read',slot,room])
+                ['0','1','2'].each { rank ->
+                    ['false','true'].each { challenge ->
+                        javaexec {
+                            classpath=sourceSets.test.runtimeClasspath
+                            mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopSewerHazardsSmoke$SlimeSpecialistSmoke'
+                            workingDir=rootProject.projectDir
+                            args slot,rank,challenge
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                }
+                ['write','read'].each { phase ->
+                    javaexec {
+                        classpath=sourceSets.test.runtimeClasspath
+                        mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopSewerHazardsSmoke$SlimeGreenhouseSaveSmoke'
+                        workingDir=rootProject.projectDir
+                        args slot,phase,new File(rooms,'slime-'+slot).absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+                javaexec {
+                    classpath=sourceSets.test.runtimeClasspath
+                    mainClass='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$CoopSlimeNetworkSmoke'
+                    workingDir=rootProject.projectDir
+                    args slot
+                    systemProperty 'file.encoding','UTF-8'
+                }
             }
             runSentry(['sentry-both'])
         } finally { rooms.deleteDir() }

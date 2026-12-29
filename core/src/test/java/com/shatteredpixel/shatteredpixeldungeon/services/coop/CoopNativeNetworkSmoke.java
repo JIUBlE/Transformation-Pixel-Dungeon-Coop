@@ -423,4 +423,129 @@ public final class CoopNativeNetworkSmoke {
         }
     }
     static boolean aHasRtt(Remote r){return r.client.rttMillis()>=0;}
+
+    /** Two real TCP seats; specialist gate remains closed (fixture changes actual hero class only). */
+    public static final class CoopSlimeNetworkSmoke {
+        private static JsonValue seed(Remote r){
+            for(JsonValue item:r.f().get("inventory"))if("Seed".equals(item.getString("knownType","")))return item;
+            return null;
+        }
+        private static boolean buff(JsonValue hero,String id){
+            for(JsonValue b:hero.get("buffs"))if(id.equals(b.asString()))return true;
+            return false;
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-slime-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopSewerHazardsSmoke.SlimeSpecialistSmoke.fixture(run,slot,2);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero[] h=run.party.heroes();
+                        for(int s=0;s<2;s++)check(new com.shatteredpixel.shatteredpixeldungeon.plants.Starflower.Seed().quantity(s==slot?2:1).collect(h[s].belongings.backpack),"real fixture seed");
+                        server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"slime-authority");
+            authority.start();
+            try(Remote x=new Remote(server.port(),0,t0);Remote y=new Remote(server.port(),1,t1)){
+                Remote own=slot==0?x:y,peer=slot==0?y:x;
+                reachTurn(x,y,1-slot);JsonValue ownSeed=seed(own),peerSeed=seed(peer);
+                check(ownSeed.getBoolean("seedBodyAllowed")&&!peerSeed.getBoolean("seedBodyAllowed")
+                        &&ownSeed.getBoolean("seedPlantAllowed")&&peerSeed.getBoolean("seedPlantAllowed"),"private action permission per owner");
+                long invalid=peer.client.submit(Kind.SEED_BODY,peerSeed.getInt("handle"),0);
+                await(()->peer.ack(invalid,true)&&peer.rejected(invalid),x,y);
+                check(seed(peer).getInt("quantity")==1,"wrong class consumes no seed");
+                reachTurn(x,y,slot);
+                int handle=seed(own).getInt("handle"),id=player(own.f(),slot).getInt("id");
+                long rev=own.f().getLong("revision");float nextTime=player(own.f(),slot).getFloat("nextTime");
+                long seq=own.client.submit(Kind.SEED_BODY,handle,0);
+                await(()->own.ack(seq,true)&&own.event(id,"SEED_BODY",rev)!=null&&peer.event(id,"SEED_BODY",rev)!=null&&stable(x,y),x,y);
+                check(seed(own).getInt("quantity")==1&&seed(peer).getInt("quantity")==1
+                        &&buff(player(own.f(),slot),"Bless")&&!buff(player(peer.f(),1-slot),"Bless")
+                        &&player(own.f(),slot).getFloat("nextTime")==nextTime,"native instant activation and private inventories both clients");
+                check(own.f().getInt("protocol")==54&&peer.f().getInt("protocol")==54,"new protocol accepted");
+                System.out.println("PASS two TCP seats native personal seed body activation and class denial seat="+slot);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+    /** Real independent sockets through an explicit native future-class fixture.
+     * The public Freeman class entry gate remains closed. */
+    public static final class FreemanStarterNetworkSmoke {
+        private static JsonValue item(Remote r,String type){
+            for(JsonValue row:r.f().get("inventory"))if(type.equals(row.getString("knownType","")))return row;return null;
+        }
+        private static JsonValue heap(Remote r,int cell){for(JsonValue row:r.f().get("heaps"))if(row.getInt("cell")==cell)return row;return null;}
+        private static JsonValue talent(Remote r,int id){for(JsonValue row:r.f().get("talents"))if(row.getInt("id")==id)return row;return null;}
+        private static void due(Remote a,Remote b,int slot)throws Exception{
+            await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+            for(int i=0;a.f().getInt("dueSlot")!=slot&&i<20;i++){
+                Remote d=a.f().getInt("dueSlot")==0?a:b;int id=player(d.f(),d.client.slot()).getInt("id");
+                long rev=d.f().getLong("revision"),epoch=d.f().getLong("inputEpoch");float next=player(d.f(),d.client.slot()).getFloat("nextTime");
+                long seq=d.client.submit(Kind.WAIT,-1,0);
+                if(seq>=0)await(()->d.event(id,"WAIT",rev)!=null||d.rejected(seq)||d.ack(seq,false)||d.f().getLong("inputEpoch")!=epoch
+                        ||d.f().getLong("revision")>rev&&d.f().getLong("lastSequence")==seq&&player(d.f(),d.client.slot()).getFloat("nextTime")>next,a,b);
+                await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+            }
+            check(a.f().getInt("dueSlot")==slot,"requested actor due");
+        }
+        private static void commit(Remote a,Remote b,int slot,Kind kind,int source,int value)throws Exception{
+            due(a,b,slot);Remote r=slot==0?a:b,p=slot==0?b:a;int id=player(r.f(),slot).getInt("id");long rev=r.f().getLong("revision");
+            long seq=r.client.submit(kind,source,value);
+            await(()->r.event(id,kind.name(),rev)!=null&&p.event(id,kind.name(),rev)!=null,a,b);
+            JsonValue own=r.event(id,kind.name(),rev),peer=p.event(id,kind.name(),rev);
+            check(own.getLong("actionId")==peer.getLong("actionId")&&own.getLong("inputSequence")==seq&&peer.getLong("inputSequence")==-1
+                    &&own.getInt("targetId")==-1&&peer.getInt("targetId")==-1,"matching native action, no private item/selection in receipt");
+            await(()->stable(a,b),a,b);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);boolean actual=args.length>1&&args[1].equals("actual");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(java.nio.file.Paths.get("core/src/main/assets"),java.nio.file.Files.createTempDirectory("tpd-freeman-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual?HeroClass.FREEMAN:HeroClass.MAGE,actual?HeroClass.FREEMAN:HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.FreemanStarterSmoke.fixture(r,slot,true);server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"freeman-starter-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;due(a,b,slot);
+                JsonValue dp=item(d,"SpecialPackage"),op=item(o,"SpecialPackage");
+                check(dp!=null&&op!=null&&dp.getBoolean("packageChoiceAllowed")&&op.getBoolean("packageChoiceAllowed")&&dp.getInt("handle")!=op.getInt("handle"),"distinct private native starter handles");
+                int dh=dp.getInt("handle"),oh=op.getInt("handle"),pos=player(d.f(),slot).getInt("cell");
+                long wrong=d.client.submit(Kind.PACKAGE_CHOOSE,oh,1);await(()->d.rejected(wrong),a,b);
+                check(item(d,"SpecialPackage")!=null&&item(o,"SpecialPackage")!=null,"foreign action cannot consume a package");
+                commit(a,b,slot,Kind.PACKAGE_CHOOSE,dh,1);
+                check(item(d,"SpecialPackage")==null&&item(o,"SpecialPackage")!=null&&heap(d,pos)!=null&&heap(d,pos).getInt("itemQuantity")==1,"one exact reward, peer retains package");
+                due(a,b,slot);long stale=d.client.submit(Kind.PACKAGE_CHOOSE,dh,1);await(()->d.rejected(stale),a,b);
+                // Pickup is ordinary real native ground contact. Event target is a cell/handle-independent receipt.
+                due(a,b,slot);long before=d.f().getLong("revision");int actor=player(d.f(),slot).getInt("id");
+                d.client.submit(Kind.PICKUP_ITEM,heap(d,pos).getInt("itemHandle"),0);await(()->d.event(actor,"PICKUP_ITEM",before)!=null&&item(d,"BrokenSeal")!=null,a,b);
+                JsonValue seal=item(d,"BrokenSeal"),armor=item(d,"ClothArmor"),foreign=item(o,"ClothArmor");
+                check(seal.getBoolean("sealAffixAllowed")&&armor.getBoolean("sealAffixTarget")&&foreign.getBoolean("sealAffixTarget"),"private native affix capabilities");
+                due(a,b,slot);long wrongAffix=d.client.submit(Kind.AFFIX_SEAL,seal.getInt("handle"),foreign.getInt("handle"));await(()->d.rejected(wrongAffix),a,b);
+                commit(a,b,slot,Kind.AFFIX_SEAL,seal.getInt("handle"),armor.getInt("handle"));
+                check(item(d,"BrokenSeal")==null&&item(d,"ClothArmor").getInt("sealLevel")==0&&item(o,"ClothArmor").getInt("sealLevel")==-1,"native seal attached only to selecting actor");
+                int talentId=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.POTENTIAL_1.ordinal()+1;
+                check(talent(d,talentId).getBoolean("upgradeAllowed")&&talent(o,talentId).getInt("rank")==0,"owner tier progression available");
+                commit(a,b,slot,Kind.UPGRADE_TALENT,talentId,0);
+                check(talent(d,talentId).getInt("rank")==1&&talent(o,talentId).getInt("rank")==0&&heap(d,pos).getInt("itemQuantity")==1,"native physical rank reward and owner-only talent state");
+                commit(a,b,1-slot,Kind.PACKAGE_CHOOSE,oh,5);
+                check(item(o,"SpecialPackage")==null&&item(d,"SpecialPackage")==null,"other independent package choice committed");
+                d.close();await(()->o.f().getBoolean("paused"),o);
+                try(Remote back=new Remote(server.port(),slot,slot==0?t0:t1)){
+                    await(()->stable(o,back),o,back);
+                    check(item(back,"SpecialPackage")==null&&item(back,"ClothArmor").getInt("sealLevel")==0&&talent(back,talentId).getInt("rank")==1,"reconnect exact committed owner choice, seal and talent");
+                }
+                System.out.println("PASS actual TCP starter packages, exact owner seal, private handles, talent reward, stale/foreign rejection and reconnect seat="+slot+" actual="+actual);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority error",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
 }

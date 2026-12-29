@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box;
 
 /** Only the actual owned physical bow can perform a native ranged action. */
 final class CoopBows {
@@ -22,5 +23,22 @@ final class CoopBows {
     static boolean shoot(CoopParty party,Hero owner,int handle,int cell){
         SpiritBow bow=find(party,owner,handle);
         return bow!=null&&bow.shootForCoop(owner,cell);
+    }
+    private static Shuriken_Box findBox(CoopParty party,Hero owner,int handle){
+        if(handle<=0||owner.belongings.lostInventory())return null;
+        for(Item item:owner.belongings){
+            if(item.getClass()!=Shuriken_Box.class||item.whaleOwner()!=0||item.isExtractionRaidLoot()||item.quantity()!=1)continue;
+            if(party.itemAccess().inventoryHandle(item,owner,party.slotOf(owner))==handle)return (Shuriken_Box)item;
+        }
+        return null;
+    }
+    static boolean canThrowShuriken(CoopParty p,Hero owner,int handle,int cell){
+        Shuriken_Box box=findBox(p,owner,handle);
+        return box!=null&&box.coopCanThrow(owner,cell);
+    }
+    static boolean throwShuriken(CoopParty p,Hero owner,int handle,int cell){
+        Shuriken_Box box=findBox(p,owner,handle);
+        if(box==null||!box.throwForCoop(owner,cell))return false;
+        p.itemAccess().invalidate(box);return true;
     }
 }

@@ -5,6 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -57,6 +58,34 @@ public final class CoopDuelistSmoke {
         }
         throw new AssertionError("decision boundary");
     }
+    /** Paralysis is a scheduled native personal tick, not an invalid zero-time command. */
+    static void blockedAbility(CoopGeneratedRun r,Hero h,Hero other,MeleeWeapon blade,Rat target){
+        ready(r,h);
+        int slot=r.party.slotOf(h),cell=h.pos,otherCell=other.pos,hp=target.HP,handle=handle(r,h,blade);
+        int ownCharges=charger(h).charges,otherCharges=charger(other).charges;
+        long actions=h.actionSpendCount(),otherActions=other.actionSpendCount();
+        float now=Actor.absoluteTime()+h.cooldown(),otherNext=Actor.absoluteTime()+other.cooldown();
+        Paralysis stun=Buff.affect(h,Paralysis.class,10f);
+        check(h.paralysed>0&&r.driver.due()==h&&!blade.coopCanUseAbility(h,target.pos),"actual paralysis blocks native ability");
+        long seq=++CoopTransitionSmoke.seq;
+        check(r.party.inputs().submit(slot,seq,r.party.inputs().epoch(),Kind.WEAPON_ABILITY,handle,target.pos),"controlled queued intent");
+        check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"controlled tick advances without executing intent");
+        check(h.actionSpendCount()==actions+1&&Math.abs(Actor.absoluteTime()+h.cooldown()-now-Actor.TICK)<.0001f,
+                "controlled owner spends exactly one native tick");
+        check(h.pos==cell&&target.HP==hp&&charger(h).charges==ownCharges&&r.driver.recovery(slot)==null,
+                "controlled weapon ability never lands, deals damage or consumes charge");
+        check(other.pos==otherCell&&other.actionSpendCount()==otherActions&&
+                Math.abs(Actor.absoluteTime()+other.cooldown()-otherNext)<.0001f&&charger(other).charges==otherCharges,
+                "controlled tick does not take teammate's decision");
+        for(int viewer=0;viewer<2;viewer++){
+            CoopWorldJournal.Event e=r.driver.journal().snapshot(viewer).event;
+            check(e.type==CoopWorldJournal.EventType.HERO&&e.actorId==h.id()&&e.kind==null&&e.targetCell==-1
+                    &&e.inputSequence==(viewer==slot?seq:-1),"controlled event acknowledges only owner and exposes no cast");
+        }
+        stun.detach();
+        check(h.paralysed==0,"native paralysis detached");
+        ready(r,h);
+    }
     static void lunge(CoopGeneratedRun r,int slot){
         Hero h=r.party.heroes()[slot],other=r.party.heroes()[1-slot];
         MeleeWeapon blade=rapier(h),otherBlade=rapier(other);
@@ -75,7 +104,7 @@ public final class CoopDuelistSmoke {
         blade.augment=com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Augment.MAGIC;
         ability(r,h,blade,c,false);
         blade.augment=com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Augment.NONE;
-        h.paralysed++;ability(r,h,blade,c,false);h.paralysed--;
+        blockedAbility(r,h,other,blade,rat);
         rat.invisible=1;ability(r,h,blade,c,false);rat.invisible=0;
         for(int tile:new int[]{c-1,c-1-w,c-1+w})Level.set(tile,Terrain.WALL);
         r.party.refreshVision();ability(r,h,blade,c,false);
@@ -110,7 +139,7 @@ public final class CoopDuelistSmoke {
             if(due==b)seen++;
         }
         check(seen==4&&a.partialCharge==0&&b.partialCharge>0,"charged by own LockedFloor allowance, not Dungeon.hero");
-        System.out.println("PASS native Duelist lunge slot="+slot+": flags, original hit/jump, private charge/defense/time, personal regen gate");
+        System.out.println("PASS native Duelist lunge slot="+slot+": flags, personal controlled tick, original hit/jump, private charge/defense/time, personal regen gate");
     }
     static MeleeWeapon sword(int which){
         switch(which){

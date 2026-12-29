@@ -800,4 +800,99 @@ public final class CoopSewerHazardsSmoke {
             }
         }
     }
+
+    /** Gated class-mechanics fixture only: the public start/restore class gate remains closed. */
+    public static final class SlimeSpecialistSmoke {
+        public static void fixture(CoopGeneratedRun r,int slot,int greenhouse){
+            CoopTransitionSmoke.clearThreats(r);Hero h=r.party.heroes()[slot];h.heroClass=HeroClass.SLIMEGIRL;
+            if(greenhouse>=0)h.talents.get(1).put(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.SLIME_GREENHOUSE,greenhouse);
+            h.lvl=12;h.STR=9;h.updateHT(true);
+            h.belongings.armor=new com.shatteredpixel.shatteredpixeldungeon.items.armor.SlimeArmor();
+            h.belongings.armor.identify(false);
+            r.party.refreshVision();
+        }
+        private static Item collect(Hero h,Item i){check(i.collect(h.belongings.backpack),"native fixture unit");return i;}
+        private static void ready(CoopGeneratedRun r,Hero h){CoopDartSearchSmoke.untilDecision(r,h);}
+        private static void act(CoopGeneratedRun r,Hero h,Kind kind,Item i,boolean valid){
+            CoopEquipmentSmoke.act(r,h,kind,CoopItemTransferSmoke.handle(r,h,i),0,valid);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]),greenhouse=Integer.parseInt(args[1]);boolean challenge=Boolean.parseBoolean(args[2]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-slime-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                fixture(r,slot,greenhouse);
+                Hero h=r.party.heroes()[slot],mate=r.party.heroes()[1-slot];
+                int cell=h.pos;
+                Item seed=collect(h,new com.shatteredpixel.shatteredpixeldungeon.plants.Starflower.Seed().quantity(2));
+                check(!CoopSlime.bodyAllowed(mate,seed)&&CoopSlime.bodyAllowed(h,seed),"only owner and slime can body plant");
+                check(!CoopSlime.bodyAllowed(h,collect(h,new com.shatteredpixel.shatteredpixeldungeon.plants.Icecap.Seed())),"unsafe area body activation withheld");
+                ready(r,h);
+                if(challenge)Dungeon.challenges|=com.shatteredpixel.shatteredpixeldungeon.Challenges.NO_HERBALISM;
+                h.buff(Hunger.class).affectHunger(-100f);
+                int beforeHunger=h.buff(Hunger.class).hunger(),mateHunger=mate.buff(Hunger.class).hunger();
+                long before=h.actionSpendCount(),mateBefore=mate.actionSpendCount();float now=Actor.absoluteTime();
+                act(r,h,Kind.SEED_BODY,seed,true);
+                float expected=greenhouse==0?(challenge?20f:1f):(challenge?15f:0f);
+                check(Actor.absoluteTime()==now&&Math.abs(h.cooldown()-expected)<.002f&&h.actionSpendCount()==before+1
+                        &&mate.actionSpendCount()==mateBefore,"exact native body time including challenge and instant: "+h.cooldown());
+                check(seed.quantity()==1&&h.buff(Bless.class)!=null&&mate.buff(Bless.class)==null&&r.floor.plants.get(cell)==null,"actual owner plant activation only, consumed exactly one");
+                check(h.buff(Hunger.class).hunger()==beforeHunger-(greenhouse==2?30:0)&&mate.buff(Hunger.class).hunger()==mateHunger,"actual own greenhouse hunger");
+                for(int i=0;i<2;i++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(i),true,r.party.inputs().lastSequence(i))),i);
+                // Test native seed placement independently of challenge.
+                Dungeon.challenges&=~com.shatteredpixel.shatteredpixeldungeon.Challenges.NO_HERBALISM;
+                ready(r,h);act(r,h,Kind.SEED_PLANT,seed,true);
+                check(r.floor.plants.get(cell) instanceof com.shatteredpixel.shatteredpixeldungeon.plants.Starflower,"native ground seed remains physical");
+                Item goo=collect(h,new com.shatteredpixel.shatteredpixeldungeon.items.quest.GooBlob());
+                ready(r,h);act(r,h,Kind.SLIME_MATERIAL,goo,true);
+                check(h.cooldown()==0&&!h.belongings.backpack.contains(goo)&&h.buff(com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfAquaticRejuvenation.AquaHealing.class)!=null
+                        &&mate.buff(com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfAquaticRejuvenation.AquaHealing.class)==null,"zero-time native owner material heal");
+                Item metal=collect(h,new com.shatteredpixel.shatteredpixeldungeon.items.quest.MetalShard());
+                ready(r,h);act(r,h,Kind.SLIME_MATERIAL,metal,true);
+                check(h.cooldown()==0&&h.belongings.armor.curseInfusionBonus&&h.belongings.armor.cursed&&!mate.belongings.armor.curseInfusionBonus,"native own armor curse-infusion, no mate mutation");
+                com.shatteredpixel.shatteredpixeldungeon.items.armor.SlimeGirlArmor ca=new com.shatteredpixel.shatteredpixeldungeon.items.armor.SlimeGirlArmor();
+                h.belongings.armor=ca;ca.level(0);
+                check(ca.STRReq(0)==9&&ca.level()==2,"owner-level body class armor, not main hero");
+                h.talents.get(1).put(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.ENERGY_ABSORPTION,2);
+                h.HP=h.HT=80;mate.HP=mate.HT=80;
+                h.damage(30,new Object(),DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
+                mate.damage(30,new Object(),DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
+                check(h.HP==70&&mate.HP==50,"actual slime owner damage cap only");
+                System.out.println("PASS native slime body seed/ground/material/armor/cap seat="+slot+" greenhouse="+greenhouse+" challenged="+challenge);
+            }
+        }
+    }
+
+    /** Save and restore a supported hero's actual metamorphed greenhouse talent
+     * and physical seed stack. Does not bypass the specialist class gate. */
+    public static final class SlimeGreenhouseSaveSmoke {
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);boolean writing=args[1].equals("write");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-slime-save-"),"0.3.2fix1",1006);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=writing
+                    ?CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE):CoopGeneratedRun.restore(store.read())){
+                Hero h=r.party.heroes()[slot],mate=r.party.heroes()[1-slot];
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent talent=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.SLIME_GREENHOUSE;
+                if(writing){
+                    CoopTransitionSmoke.clearThreats(r);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent old=h.talents.get(1).keySet().iterator().next();
+                    h.metamorphedTalents.put(old,talent);h.talents.get(1).remove(old);h.talents.get(1).put(talent,2);
+                    Item seed=new com.shatteredpixel.shatteredpixeldungeon.plants.Starflower.Seed().quantity(2);
+                    check(seed.collect(h.belongings.backpack),"native seed collected");
+                    CoopDartSearchSmoke.untilDecision(r,h);
+                    h.buff(Hunger.class).affectHunger(-100f);int before=h.buff(Hunger.class).hunger();
+                    CoopEquipmentSmoke.act(r,h,Kind.SEED_EAT,CoopItemTransferSmoke.handle(r,h,seed),0,true);
+                    check(seed.quantity()==1&&h.buff(Bless.class)!=null&&h.buff(Hunger.class).hunger()==before-30
+                            &&mate.buff(Bless.class)==null&&h.cooldown()==1,"native metamorphed owner eat activation and one-turn cost");
+                    store.write(r.checkpoint());
+                }else{
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    Item seed=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.plants.Starflower.Seed.class);
+                    check(h.pointsInTalent(talent)==2&&seed!=null&&seed.quantity()==1&&h.buff(Bless.class)!=null
+                            &&mate.buff(Bless.class)==null&&r.driver.recovery(slot)!=null&&r.driver.recovery(slot).kind==Kind.SEED_EAT,
+                            "restored concrete consumed stack, owner native buff and recovery");
+                }
+                System.out.println("PASS native metamorphed greenhouse "+args[1]+" seat="+slot);
+            }
+        }
+    }
 }

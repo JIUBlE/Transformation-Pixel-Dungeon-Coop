@@ -413,9 +413,15 @@ public final class CoopRoomPersistenceSmoke {
                     CoopTransitionSmoke.seq=Math.max(run.party.inputs().lastSequence(0),run.party.inputs().lastSequence(1));
                     Char target=Actor.findCharById(v.getInt("wand_target_id"));
                     int hp=target.HP;long before=run.party.combatStats().run(1).dealt,other=run.party.combatStats().run(0).dealt;
+                    require(run.party.friendlyFire()&&h[0].buff(CursedBurning.class)!=null
+                            &&h[0].buff(CursedBurning.class).responsibleChar(h[0])==h[1],"restore consensual curse and actual player source");
+                    CoopWandAreaSmoke.disableFriendlyFire(run,h[0]);
+                    int peerHP=h[0].HP;
                     for(int i=0;i<1000&&target.HP==hp;i++)CoopWandAreaSmoke.next(run);
                     require(target.HP<hp&&run.party.combatStats().run(1).dealt-before==hp-target.HP
                             &&run.party.combatStats().run(0).dealt==other,"resumed cursed damage once with correct owner");
+                    for(int i=0;i<1000&&h[0].buff(CursedBurning.class)!=null;i++)CoopWandAreaSmoke.next(run);
+                    require(h[0].HP==peerHP&&h[0].buff(CursedBurning.class)==null,"restored consent revocable before next personal curse damage");
                     System.out.println("PASS restored native cursed fire, alternating burn and original caster");return;
                 }
                 if("blastwave".equals(v.getString("scenario"))){

@@ -9,6 +9,12 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.tier6.TwoHandedGreatsword;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
@@ -109,7 +115,7 @@ public class Shuriken_Box extends Artifact {
     @Override
     public boolean doUnequip(Hero hero, boolean collect, boolean single) {
         if (super.doUnequip(hero, collect, single)){
-            if (!collect || !hero.hasTalent(Talent.LIGHT_BOX)){
+            if (CoopParty.active()!=null || !collect || !hero.hasTalent(Talent.LIGHT_BOX)){
                 if (activeBuff != null){
                     activeBuff.detach();
                     activeBuff = null;
@@ -125,7 +131,7 @@ public class Shuriken_Box extends Artifact {
     @Override
     public boolean collect( Bag container ) {
         if (super.collect(container)){
-            if (container.owner instanceof Hero
+            if (CoopParty.active()==null && container.owner instanceof Hero
                     && passiveBuff == null
                     && ((Hero) container.owner).hasTalent(Talent.LIGHT_BOX)){
                 activate((Hero) container.owner);
@@ -187,6 +193,69 @@ public class Shuriken_Box extends Artifact {
         }
     };
 
+    /** Audited equipped box action. Backpack Light Box and chained/special
+     * projectiles require their own persistence/authority adapters. */
+    public int coopCharge(){return charge;}
+    public int coopSoftCap(){return 5+2*level();}
+    public boolean coopThrowAllowed(Hero owner){
+        CoopParty p=CoopParty.active();
+        return p!=null&&owner!=null&&p.contains(owner)&&!p.incapacitated(owner)&&owner.isAlive()
+                &&!WarCommander.protects(owner)&&p.ownerOf(this)==owner
+                &&owner.belongings.contains(this)&&!owner.belongings.lostInventory()
+                &&isEquipped(owner)&&passiveBuff!=null&&passiveBuff.target==owner
+                &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()&&isIdentified()
+                &&!cursed&&charge>0&&owner.buff(MagicImmune.class)==null
+                &&owner.pointsInTalent(Talent.QIANFA_THROWING)==0
+                &&owner.pointsInTalent(Talent.PHANTOM_SHOOTER)==0
+                &&owner.pointsInTalent(Talent.SHARED_ENCHANTMENT)==0
+                &&owner.belongings.getItem(TwinDemonEyes.class)==null
+                &&owner.buff(Ninja_Energy.Throw_Skill.class)==null;
+    }
+    public boolean coopCanThrow(Hero owner,int cell){
+        if(!coopThrowAllowed(owner)||!owner.isAlive()||WarCommander.protects(owner)
+                ||!Dungeon.level.insideMap(cell)||cell==owner.pos||owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
+        Char victim=Actor.findChar(cell);
+        if(victim!=null&&(!(victim instanceof Mob)&&!CoopParty.active().friendlyTarget(owner,victim)
+                ||!CoopParty.attackTarget(owner,victim)||!victim.isAlive()||victim.invisible!=0
+                ||victim.rejectsAttackDelivery(owner)||WarCommander.protects(victim)||victim.buff(RuneMark.class)!=null))return false;
+        return knockArrow().throwPos(owner,cell)==cell;
+    }
+    public boolean throwForCoop(Hero owner,int cell){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopCanThrow(owner,cell))return false;
+        Hero previousUser=curUser;
+        Item previousItem=curItem;
+        SmallShuriken projectile=knockArrow();
+        try{
+            curUser=owner;curItem=this;targetPos=cell;
+            owner.beginRangedAction();
+            float delay=projectile.castDelay(owner,cell)+TwoHandedGreatsword.extraActionDelay(owner);
+            Ballistica shot=new Ballistica(owner.pos,cell,Ballistica.WONT_STOP);
+            int dist=Math.min(256,shot.path.indexOf(cell));int[] edges=new int[Math.max(0,dist)*2];
+            for(int i=0;i<dist;i++){edges[2*i]=shot.path.get(i);edges[2*i+1]=shot.path.get(i+1);}
+            boolean occupied=Actor.findChar(cell)!=null;
+            // This projectile belongs to its persistent box, not a stack.
+            charge--;
+            updateQuickslot();
+            if(!occupied)owner.spend(delay);
+            projectile.onThrow(cell);
+            if(occupied){
+                if(owner.buff(Talent.LethalMomentumTracker.class)!=null){
+                    owner.buff(Talent.LethalMomentumTracker.class).detach();delay=0f;
+                }
+                owner.spend(delay);
+            }
+            CoopParty.active().recordWandTrace(owner,edges,0xFFC6D2E8);
+            owner.next();
+            return true;
+        }finally{curUser=previousUser;curItem=previousItem;}
+    }
+
+    /** Do not carry a former owner's recharge actor when the box is detached. */
+    @Override protected void onDetach(){
+        super.onDetach();
+        if(CoopParty.active()!=null&&passiveBuff!=null){passiveBuff.detach();passiveBuff=null;}
+    }
+
     public SmallShuriken knockArrow(){
         return new SmallShuriken();
     }
@@ -233,6 +302,7 @@ public class Shuriken_Box extends Artifact {
 
         @Override
         public int proc(Char attacker, Char defender, int damage) {
+            Hero owner=CoopParty.active()==null?curUser:attacker instanceof Hero?(Hero)attacker:null;
             if (defender instanceof Mob
                     && defender.buff(Talent.SuckerPunchTracker.class) == null
             && Random.Int(10)<Shuriken_Box.this.level()+1){
@@ -240,14 +310,15 @@ public class Shuriken_Box extends Artifact {
                 Buff.affect(defender, Talent.SuckerPunchTracker.class);
             }
 			if (!phantomProjectile && !artifactUseReported) {
-				Talent.onArtifactUsed(curUser);
+				if(owner!=null)Talent.onArtifactUsed(owner);
 				artifactUseReported = true;
 			}
             if (illuminatedTarget
-                    && curUser == Dungeon.hero
-                    && Dungeon.hero.subClass.is(HeroSubClass.PRIEST)
+                    && owner != null
+                    && (CoopParty.active()!=null || owner==Dungeon.hero)
+                    && owner.subClass.is(HeroSubClass.PRIEST)
                     && defender.alignment == Char.Alignment.ENEMY) {
-                defender.damage(5+Dungeon.hero.lvl, GuidingLight.INSTANCE, DamageTag.MAGICAL);
+                defender.damage(5+owner.lvl, GuidingLight.INSTANCE, DamageTag.MAGICAL);
             }
             return super.proc(attacker, defender, damage);
         }
@@ -255,7 +326,13 @@ public class Shuriken_Box extends Artifact {
 
         @Override
         public int STRReq(int lvl) {
-            return curUser.STR;
+            if(CoopParty.active()==null)return curUser.STR;
+            Hero owner=Shuriken_Box.this.effectOwner();
+            return owner==null?0:owner.STR;
+        }
+
+        @Override protected Hero effectOwner(){
+            return CoopParty.active()==null?super.effectOwner():Shuriken_Box.this.effectOwner();
         }
 
         @Override
@@ -264,8 +341,9 @@ public class Shuriken_Box extends Artifact {
             if (enemy == null || enemy == curUser) {
                 parent = null;
                 triggerSeerShot(cell);
-                Splash.at( cell, 0xA9A6ABFF, 1 );
-				if(!phantomProjectile && hero.buff(Ninja_Energy.Throw_Skill.class)!=null && Dungeon.level.water[hero.pos]){
+                if(CoopParty.active()==null||curUser.sprite!=null)Splash.at(cell,0xA9A6ABFF,1);
+                // Water/gas-special selectors are currently gated in coopCanThrow.
+				if(CoopParty.active()==null&&!phantomProjectile && hero.buff(Ninja_Energy.Throw_Skill.class)!=null && Dungeon.level.water[hero.pos]){
                     if(hero.buff(Ninja_Energy.Gas_Storage.class)!=null){
                         Ninja_Energy.Gas_Storage gas_storage=hero.buff(Ninja_Energy.Gas_Storage.class);
                         for(Blob blob:gas_storage.blobs.values()){
@@ -280,7 +358,7 @@ public class Shuriken_Box extends Artifact {
             } else {
                 illuminatedTarget = enemy.buff(GuidingLight.Illuminated.class) != null;
 				if (!curUser.shoot( enemy, this )) {
-					Splash.at(cell, 0xA9A6ABFF, 1);
+					if(CoopParty.active()==null||curUser.sprite!=null)Splash.at(cell,0xA9A6ABFF,1);
 				} else {
 					onSuccessfulThrow(enemy);
 				}

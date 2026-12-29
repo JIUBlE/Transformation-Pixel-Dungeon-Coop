@@ -65,6 +65,17 @@ public final class CoopWandAreaSmoke {
             CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
         CoopTransitionSmoke.advance(r);
     }
+    static void allowFriendlyFire(CoopGeneratedRun r){
+        check(!r.party.friendlyFire(),"safe default");
+        CoopTransitionSmoke.submit(r,0,Kind.FRIENDLY_FIRE_ON,-1);
+        check(!r.party.friendlyFire(),"one vote cannot permit damage");
+        CoopTransitionSmoke.submit(r,1,Kind.FRIENDLY_FIRE_ON,-1);
+        check(r.party.friendlyFire(),"both seats enable friendly damage");
+    }
+    static void disableFriendlyFire(CoopGeneratedRun r,Hero victim){
+        CoopTransitionSmoke.submit(r,r.party.slotOf(victim),Kind.FRIENDLY_FIRE_OFF,-1);
+        check(!r.party.friendlyFire(),"one vote disables friendly damage");
+    }
     static int[] line(CoopGeneratedRun r){
         int w=r.floor.width();
         for(int a=0;a<r.floor.length();a++)for(int d:new int[]{1,w,-1,-w}){
@@ -207,9 +218,15 @@ public final class CoopWandAreaSmoke {
                 &&heap.items.stream().anyMatch(i->i instanceof ChargrilledMeat),"adjacent heap burns scroll and cooks meat without sprite");
         check(r.party.combatStats().run(r.party.slotOf(owner)).dealt-before==500-rat.HP,"direct damage credited");
         if(checkpoint)return rat;
+        int initial=Blob.volumeAt(partner.pos,Fire.class);
+        for(int i=0;i<1000&&Blob.volumeAt(partner.pos,Fire.class)==initial;i++)next(r);
+        check(initial>Blob.volumeAt(partner.pos,Fire.class)&&Blob.volumeAt(partner.pos,Fire.class)>0
+                &&partner.HP==100&&partner.buff(Burning.class)==null,
+                "default also protects from first scheduled player-attributed flame tick");
+        allowFriendlyFire(r);
         for(int i=0;i<1000&&(partner.HP==100||r.floor.map[p[4]]!=Terrain.EMBERS);i++)next(r);
         check(partner.HP<100&&r.floor.map[p[4]]==Terrain.EMBERS&&r.floor.plants.get(p[4])==null,
-                "environmental fire harms both and burns through native barricade/plant");
+                "consent enables attributed fire damage while terrain burns natively");
         check(r.party.combatStats().run(r.party.slotOf(owner)).dealt-before==500-rat.HP
                 &&r.party.combatStats().run(r.party.slotOf(partner)).dealt==other,"delayed fire output credited only to caster");
         return rat;
@@ -335,19 +352,49 @@ public final class CoopWandAreaSmoke {
         check(flame!=null&&flame.provenOwnerAt(rat.pos)==owner&&flame.provenOwnerAt(partner.pos)==owner
                 &&hasHazard(r.driver.journal().snapshot(r.party.slotOf(owner)),rat.pos,64)
                 &&!hasHazard(r.driver.journal().snapshot(r.party.slotOf(owner)),rat.pos,2),"separate visible cursed fire hazard");
+        // Exactly one burnable item for the protected first tick. The original
+        // CursedBurning immediately consumes an item on application.
+        for(com.shatteredpixel.shatteredpixeldungeon.items.Item item:
+                new java.util.ArrayList<>(partner.belongings.backpack.items))
+            if(!item.unique&&(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll
+                    ||item instanceof MysteryMeat||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.FrozenCarpaccio))
+                item.detachAll(partner.belongings.backpack);
+        ScrollOfIdentify protectedScroll=new ScrollOfIdentify();
+        check(protectedScroll.collect(partner.belongings.backpack),"protected item fixture");
+        int initial=Blob.volumeAt(partner.pos,CursedFlame.class);
+        for(int i=0;i<1000&&Blob.volumeAt(partner.pos,CursedFlame.class)==initial;i++)next(r);
+        check(initial>Blob.volumeAt(partner.pos,CursedFlame.class)&&Blob.volumeAt(partner.pos,CursedFlame.class)>0
+                &&partner.HP==100&&partner.buff(CursedBurning.class)==null
+                &&partner.belongings.backpack.contains(protectedScroll),"default protects peer HP, curse buff and item on actual flame tick");
+        check(CursedBurning.applyFrom(partner,4,owner)==null&&partner.belongings.backpack.contains(protectedScroll),
+                "authoritative curse entry point cannot bypass default protection");
+        allowFriendlyFire(r);
         for(int i=0;i<1000&&(partner.buff(CursedBurning.class)==null||rat.buff(CursedBurning.class)==null);i++)next(r);
         check(rat.buff(CursedBurning.class)!=null&&partner.buff(CursedBurning.class)!=null
                 &&rat.buff(CursedBurning.class).responsibleChar(rat)==owner
                 &&partner.buff(CursedBurning.class).responsibleChar(partner)==owner
-                &&partner.HP<100&&partner.buff(Burning.class)==null,"native cursed damage survives water and preserves caster");
+                &&partner.HP<100&&partner.buff(Burning.class)==null&&!partner.belongings.backpack.contains(protectedScroll),
+                "consensual native cursed damage survives water, preserves caster and burns actual inventory");
         check(heap.items.stream().noneMatch(i->i instanceof ScrollOfIdentify||i instanceof MysteryMeat)
                 &&heap.items.stream().anyMatch(i->i instanceof SoulRoastMeat),"native cursed cooking and scroll consumption");
         check(r.party.combatStats().run(r.party.slotOf(owner)).dealt-before==500-rat.HP
                 &&r.party.combatStats().run(r.party.slotOf(partner)).dealt==other
                 &&r.party.combatStats().run(r.party.slotOf(partner)).otherLoss>0,"personal environmental loss, enemy output");
         if(checkpoint)return rat;
+        ScrollOfIdentify restoredScroll=new ScrollOfIdentify();
+        check(restoredScroll.collect(partner.belongings.backpack),"new protected item fixture");
+        int hp=partner.HP;
+        disableFriendlyFire(r,partner);
+        CursedBurning burn=partner.buff(CursedBurning.class);
+        check(burn.nextTurnDamage().length==0,"revoked consent suppresses curse preview");
+        for(int i=0;i<1000&&partner.buff(CursedBurning.class)!=null;i++)next(r);
+        check(partner.HP==hp&&partner.buff(CursedBurning.class)==null
+                &&partner.belongings.backpack.contains(restoredScroll),"revoked consent removes curse without damage or destruction");
         for(int i=0;i<1000&&r.floor.map[p[4]]!=Terrain.EMBERS;i++)next(r);
-        check(r.floor.map[p[4]]==Terrain.EMBERS&&r.floor.plants.get(p[4])==null,"native cursed flame consumes flammable terrain");
+        check(r.floor.map[p[4]]==Terrain.EMBERS&&r.floor.plants.get(p[4])==null,
+                "native cursed flame consumes flammable terrain");
+        check(partner.HP==hp&&partner.buff(CursedBurning.class)==null
+                &&partner.belongings.backpack.contains(restoredScroll),"remaining owned flame cannot reapply curse after revocation");
         return rat;
     }
     static void cursedMix(CoopGeneratedRun r, Hero owner, Hero partner){
@@ -367,11 +414,20 @@ public final class CoopWandAreaSmoke {
         check(Blob.volumeAt(p[2],CursedFlame.class)>0&&flame.provenOwnerAt(p[2])==null,"mixed propagation stays uncredited");
         Blob.seed(p[3],1,CursedFlame.class);
         check(flame.provenOwnerAt(p[3])==null,"ordinary curse ignition clears proven owner");
+        owner.HT=owner.HP=partner.HT=partner.HP=100;
+        CursedFlame.seedFromCast(partner.pos,3,owner);
+        CursedFlame.seedFromCast(partner.pos,3,partner);
+        check(flame.provenOwnerAt(partner.pos)==null&&!r.party.friendlyFire(),"mixed player sources remain unproven");
+        for(int i=0;i<1000&&partner.buff(CursedBurning.class)==null;i++)next(r);
+        check(partner.HP<100&&partner.buff(CursedBurning.class)!=null
+                &&partner.buff(CursedBurning.class).responsibleChar(partner)==null,
+                "safe default does not grant blanket immunity from unproven/mixed environmental hazards");
     }
     static void cursedDown(CoopGeneratedRun r,Hero owner,Hero victim){
         int[] p=line(r);for(int c:p)Level.set(c,Terrain.EMPTY);
         CoopFirstShopSmoke.moveFixture(r,owner,p[0]);CoopFirstShopSmoke.moveFixture(r,victim,p[3]);
         owner.HT=owner.HP=100;victim.HT=victim.HP=100;
+        allowFriendlyFire(r);
         CursedBurning burning=CursedBurning.applyFrom(victim,6,owner);
         check(burning!=null,"initial native debuff");
         victim.HP=1;
@@ -427,6 +483,7 @@ public final class CoopWandAreaSmoke {
         ScrollOfIdentify safe=new ScrollOfIdentify(),vulnerable=new ScrollOfIdentify();
         check(safe.collect(owner.belongings.backpack)&&vulnerable.collect(victim.belongings.backpack),"personal burnable fixtures");
         owner.HT=owner.HP=100;victim.HT=100;victim.HP=down?1:100;
+        allowFriendlyFire(r);
         GameScene.add(Fire.seedFromCast(victim.pos,6,owner));
         if(down){
             for(int i=0;i<1000&&r.party.life(r.party.slotOf(victim))==CoopParty.Life.ACTIVE;i++)next(r);

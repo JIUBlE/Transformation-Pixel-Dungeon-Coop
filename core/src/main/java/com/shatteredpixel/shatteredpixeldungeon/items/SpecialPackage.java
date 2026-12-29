@@ -9,6 +9,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
@@ -64,6 +67,44 @@ public class SpecialPackage extends Item {
         ArrayList<String> actions = super.actions( hero );
         actions.add( AC_USE );
         return actions;
+    }
+
+    /** The UI opens a free picker; only the real package owner can commit one native choice. */
+    public boolean coopChoiceAllowed(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&Dungeon.branch==0
+                &&owner.heroClass==HeroClass.FREEMAN&&owner.coopPackageChoice()==0
+                &&owner.isAlive()&&!party.incapacitated(owner)&&!owner.belongings.lostInventory()
+                &&!WarCommander.protects(owner)&&whaleOwner()==0&&!isExtractionRaidLoot()
+                &&quantity()==1&&owner.belongings.backpack.contains(this);
+    }
+
+    public boolean chooseForCoop(Hero owner,int code){
+        SpecialPackageChoice choice=SpecialPackageChoice.fromCode(code);
+        if(choice==SpecialPackageChoice.NONE||!Actor.isCurrentActor(owner)||!coopChoiceAllowed(owner))return false;
+        if(!owner.recordCoopPackageChoice(code))return false;
+        if(detach(owner.belongings.backpack)==null)throw new IllegalStateException("Missing committed package");
+        Item reward=null;
+        switch(choice){
+            case BROKEN_SEAL: reward=new BrokenSeal();break;
+            case MAGES_STAFF: reward=new MagesStaff(new WandOfMagicMissile());break;
+            case CLOAK_OF_SHADOWS: reward=new CloakOfShadows();break;
+            case SPIRIT_BOW: reward=new SpiritBow();break;
+            case MARTIAL_MASTERY: owner.grantMartialMastery();break;
+            case HOLY_TOME: reward=new HolyTome();break;
+            default: throw new IllegalStateException("Invalid package choice");
+        }
+        if(reward!=null){
+            if(reward instanceof Artifact&&!Generator.claimArtifact(((Artifact)reward).getClass()))reward=new Gold(100);
+            reward.identify(false);
+            // Identical physical drop to the native picker. It is not a free
+            // secondary template and does not write the old solo Statistics or Journal.
+            Dungeon.level.drop(reward,owner.pos);
+        }
+        Catalog.countUse(SpecialPackage.class);
+        owner.spendFixedActionTime(0f);
+        updateQuickslot();
+        return true;
     }
 
     @Override

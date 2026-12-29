@@ -157,4 +157,112 @@ public final class CoopRogueSmoke {
             }
         }
     }
+
+    /** Starter choices and progression. The public class gate stays closed;
+     * this explicit fixture enables native Freeman class state for the tested owner. */
+    public static final class FreemanStarterSmoke {
+        public static void fixture(CoopGeneratedRun r,int slot,boolean both){
+            CoopTransitionSmoke.clearThreats(r);
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,r.party.heroes()[slot],c-1);
+            CoopFirstShopSmoke.moveFixture(r,r.party.heroes()[1-slot],c+1);
+            for(int n=0;n<(both?2:1);n++){
+                Hero h=r.party.heroes()[n==0?slot:1-slot];
+                if(h.heroClass!=HeroClass.FREEMAN){
+                    h.heroClass=HeroClass.FREEMAN;h.talents.clear();
+                    com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.initClassTalents(h);
+                    check(new com.shatteredpixel.shatteredpixeldungeon.items.SpecialPackage().collect(h.belongings.backpack),"explicit native starter package fixture");
+                }
+                h.upLevel(15);
+            }
+            r.party.refreshVision();
+        }
+        private static com.shatteredpixel.shatteredpixeldungeon.items.SpecialPackage pkg(Hero h){
+            return h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.SpecialPackage.class);
+        }
+        private static void choose(CoopGeneratedRun r,Hero h,int choice){
+            var p=pkg(h);int id=handle(r,h,p);check(p.coopChoiceAllowed(h),"private package permission");
+            CoopEquipmentSmoke.act(r,h,Kind.PACKAGE_CHOOSE,id,choice,true);
+            check(h.coopPackageChoice()==choice&&pkg(h)==null&&h.cooldown()==0,"exact one native package and zero-time choice");
+            check(r.driver.journal().snapshot(r.party.slotOf(h)).event.targetId==-1,"no private item handle in event");
+            CoopEquipmentSmoke.act(r,h,Kind.PACKAGE_CHOOSE,id,choice,false);
+        }
+        private static com.shatteredpixel.shatteredpixeldungeon.items.Item take(CoopGeneratedRun r,Hero h,Class<?> expected){
+            var heap=r.floor.heaps.get(h.pos);check(heap!=null&&heap.peek().getClass()==expected,"native exact reward type");var reward=heap.peek();
+            int id=ground(r,h.pos);check(id>0,"real public physical reward handle");
+            int quantity=reward.quantity(),before=0;
+            for(var item:h.belongings.backpack)if(item.getClass()==expected)before+=item.quantity();
+            CoopEquipmentSmoke.act(r,h,Kind.PICKUP_ITEM,id,0,true);
+            int after=0;for(var item:h.belongings.backpack)if(item.getClass()==expected)after+=item.quantity();
+            check(after==before+quantity&&(!reward.stackable?h.belongings.contains(reward):true),"picked exact physical reward units");return reward;
+        }
+        private static void progression(CoopGeneratedRun r,Hero h,Hero p){
+            var t=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.values();
+            var T1=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.POTENTIAL_1;
+            var T6=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.POTENTIAL_6;
+            int before=com.shatteredpixel.shatteredpixeldungeon.Dungeon.talent_item;
+            CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,T1.ordinal()+1,0,true);
+            check(h.pointsInTalent(T1)==1&&p.pointsInTalent(T1)==0&&com.shatteredpixel.shatteredpixeldungeon.Dungeon.talent_item==before+1,"one native first potential reward, owner only");
+            take(r,h,com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis.class);
+            CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,T1.ordinal()+1,0,false);
+            CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,T1.ordinal()+1,1,true);
+            check(com.shatteredpixel.shatteredpixeldungeon.Dungeon.talent_item==before+1,"tier one second rank does not mint another scroll");
+            CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,T6.ordinal()+1,0,true);
+            CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,T6.ordinal()+1,1,true);
+            check(com.shatteredpixel.shatteredpixeldungeon.Dungeon.talent_item==before+3&&h.pointsInTalent(T6)==2,"native third-tier two-rank reward");
+            var heap=r.floor.heaps.get(h.pos);
+            check(heap!=null&&heap.peek() instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis&&heap.peek().quantity()==2,"two physical native metamorphosis scrolls");
+            take(r,h,com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis.class);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]),choice=Integer.parseInt(args[1]);String mode=args[2];boolean actual=args.length>4&&args[4].equals("actual");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-freeman-starter-"),"0.3.2fix1",1006);
+            if("write".equals(mode)){
+                HeroClass a=actual?HeroClass.FREEMAN:HeroClass.MAGE,b=a;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,a,b)){
+                    fixture(r,slot,true);Hero h=r.party.heroes()[slot],p=r.party.heroes()[1-slot];
+                    int hId=handle(r,h,pkg(h)),pId=handle(r,p,pkg(p));check(hId!=pId,"distinct exact packages");
+                    CoopEquipmentSmoke.act(r,p,Kind.PACKAGE_CHOOSE,hId,choice,false);
+                    choose(r,h,choice);check(pkg(p)!=null&&p.coopPackageChoice()==0,"partner package and ledger untouched");
+                    switch(choice){
+                        case 1:{
+                            var seal=take(r,h,com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal.class);
+                            int s=handle(r,h,seal),foreign=handle(r,p,p.belongings.armor),own=handle(r,h,h.belongings.armor);
+                            CoopEquipmentSmoke.act(r,h,Kind.AFFIX_SEAL,s,foreign,false);
+                            CoopEquipmentSmoke.act(r,h,Kind.AFFIX_SEAL,s,own,true);
+                            check(h.belongings.armor.checkSeal()==seal&&p.belongings.armor.checkSeal()==null,"original item affixed to owner's armor");break;
+                        }
+                        case 2:take(r,h,com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff.class);break;
+                        case 3:{
+                            var cloak=take(r,h,CloakOfShadows.class);CoopEquipmentSmoke.equip(r,h,cloak,CoopEquipment.ARTIFACT);
+                            toggle(r,h,(CloakOfShadows)cloak,true);check(h.invisible==1&&p.invisible==0,"native package cloak active");break;
+                        }
+                        case 4:take(r,h,com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow.class);break;
+                        case 5:check(h.hasMartialMastery()&&!p.hasMartialMastery()&&h.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon.Charger.class)!=null,"personal martial mastery and native charger");break;
+                        case 6:{
+                            var tome=take(r,h,com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome.class);CoopEquipmentSmoke.equip(r,h,tome,CoopEquipment.ARTIFACT);
+                            check(((com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome)tome).coopCastAllowed(h,com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.GuidingLight.INSTANCE),"physical package tome original spell");break;
+                        }
+                    }
+                    if(choice==3||choice==6){choose(r,p,choice);var heap=r.floor.heaps.get(p.pos);check(heap!=null&&heap.peek() instanceof com.shatteredpixel.shatteredpixeldungeon.items.Gold&&heap.peek().quantity()==100,"native single world artifact claim yields exactly 100 gold duplicate compensation");}
+                    else choose(r,p,5);
+                    check(p.coopPackageChoice()==(choice==3||choice==6?choice:5),"independent choices");
+                    progression(r,h,p);
+                    check(com.shatteredpixel.shatteredpixeldungeon.Statistics.specialPackageChoice==0,"legacy solo statistics unchanged");
+                    if(!actual){for(Hero hero:r.party.heroes()){hero.heroClass=HeroClass.MAGE;hero.talents.clear();com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.initClassTalents(hero);}}
+                    Bundle state=r.checkpoint();Bundle proof=new Bundle();proof.put("owner",choice);proof.put("peer",p.coopPackageChoice());state.put("freemanProof",proof);
+                    try(CoopRoomStore st=new CoopRoomStore(Paths.get(args[3]))){st.write(state);}
+                    System.out.println("PASS native starter choice, exclusion, progression, exact rewards, checkpoint seat="+slot+" choice="+choice+" actual="+actual);
+                }
+            }else try(CoopRoomStore st=new CoopRoomStore(Paths.get(args[3]))){
+                Bundle state=st.read(),proof=state.getBundle("freemanProof");try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                    Hero h=r.party.heroes()[slot],p=r.party.heroes()[1-slot];
+                    check(h.coopPackageChoice()==proof.getInt("owner")&&p.coopPackageChoice()==proof.getInt("peer")&&pkg(h)==null&&pkg(p)==null,"persisted independent exact one-time claims");
+                    if(actual)check(h.heroClass==HeroClass.FREEMAN&&p.heroClass==HeroClass.FREEMAN&&h.pointsInTalent(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.POTENTIAL_6)==2,"actual persisted original talent points");
+                    check(h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis.class).quantity()==3,"actual collected original reward scrolls persisted");
+                    System.out.println("PASS fresh JVM private starter claims and physical rewards seat="+slot+" choice="+choice+" actual="+actual);
+                }
+            }
+        }
+    }
 }

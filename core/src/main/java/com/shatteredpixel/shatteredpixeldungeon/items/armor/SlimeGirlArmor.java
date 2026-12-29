@@ -1,7 +1,5 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.armor;
 
-import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
-
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
@@ -16,7 +14,9 @@ public class SlimeGirlArmor extends ClassArmor {
         //image = ItemSpriteSheet.ARMOR_CLOTH;
         unique = true;
     }
+    @Override
     public int level() {
+        Hero hero=effectOwner();
         if(hero != null){
             return super.level() + Math.min((hero.lvl+3)/6,5);
         }else{
@@ -28,6 +28,7 @@ public class SlimeGirlArmor extends ClassArmor {
 
     @Override
     public int STRReq(int lvl){
+        Hero hero=effectOwner();
         /*
         int req = STRReq(tier, lvl);
         if (masteryPotionBonus){

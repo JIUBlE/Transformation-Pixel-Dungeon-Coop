@@ -1307,4 +1307,98 @@ public final class CoopChainsSmoke {
             }
         }
     }
+
+    /** Original base drone manufacture, orders, recycle, physical upgrades and floor transfer. */
+    public static final class CoopDroneSmoke {
+        static void act(CoopGeneratedRun r,Hero h,Kind kind,com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool tool,int arg,boolean ok){
+            CoopEquipmentSmoke.act(r,h,kind,handle(r,h,tool),arg,ok);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-drone-"),"0.3.2fix1",1006);
+            if("read".equals(args[1])){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                    Bundle state=store.read(),proof=state.getBundle("droneProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                        com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool c=(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool)a.belongings.artifact,
+                            d=(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool)b.belongings.misc;
+                        check(c.level()==2&&c.coopCharge()==proof.getInt("a")&&d.coopCharge()==proof.getInt("b"),"native private charge saved");
+                        java.util.ArrayList<com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.Drone> own=com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.coopDrones(a),
+                            other=com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.coopDrones(b);
+                        check(own.size()==1&&other.size()==1&&own.get(0).id()==proof.getInt("own")&&other.get(0).id()==proof.getInt("other")
+                            &&own.get(0).summonOwner()==a&&other.get(0).summonOwner()==b&&Dungeon.depth==2,"real owner/actor ids restored on destination floor");
+                        check(own.get(0).ownedToolLevel()==3&&other.get(0).ownedToolLevel()==1,"owner-specific native weapon level");
+                        CoopTransitionSmoke.clearThreats(r);
+                        act(r,a,Kind.DRONE_GUIDE,c,a.pos,true);
+                        System.out.println("PASS fresh JVM native drone owner/charge/arrival/command seat="+slot);
+                    }
+                }return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                CoopTransitionSmoke.clearThreats(r);
+                Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool c=new com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool(),
+                    d=new com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool();
+                c.identify(false);d.identify(false);
+                check(c.collect(a.belongings.backpack)&&d.collect(b.belongings.backpack),"native tool fixtures");
+                CoopEquipmentSmoke.equip(r,a,c,CoopEquipment.ARTIFACT);CoopEquipmentSmoke.equip(r,b,d,CoopEquipment.MISC);
+                Rat rat=fixture(r,slot);
+                c.clearBattleCharge();c.charging(3);d.clearBattleCharge();d.charging(3);
+                a.HT=a.HP=90;b.HT=b.HP=150;
+                CoopFirstShopSmoke.untilDue(r,a);float t=time(a),bt=time(b);
+                c.charge(b,100);check(c.coopCharge()==3,"foreign recharge rejected");
+                CoopEquipmentSmoke.act(r,a,Kind.DRONE_MAKE,handle(r,b,d),0,false);
+                act(r,a,Kind.DRONE_MAKE,c,0,true);
+                java.util.ArrayList<com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.Drone> own=com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.coopDrones(a);
+                check(own.size()==1&&own.get(0).HT==3+(int)(a.HT*.33f)&&c.coopCharge()==2&&d.coopCharge()==3
+                    &&Math.abs(time(a)-t-1)<.001f&&Math.abs(time(b)-bt)<.001f,"native manufacturing cost independent clocks and owner stats");
+                int id=own.get(0).id();
+                act(r,b,Kind.DRONE_MAKE,d,0,true);
+                java.util.ArrayList<com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.Drone> other=com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.coopDrones(b);
+                check(other.size()==1&&other.get(0).HT==3+(int)(b.HT*.33f)&&d.coopCharge()==2&&c.coopCharge()==2&&c.coopProductionCost(a)==2,"separate native drone count and owner health");
+                act(r,a,Kind.DRONE_GUIDE,c,b.pos,false);
+                act(r,a,Kind.DRONE_RECYCLE,c,other.get(0).id(),false);
+                CoopFirstShopSmoke.untilDue(r,a);t=time(a);bt=time(b);
+                act(r,a,Kind.DRONE_GUIDE,c,rat.pos,true);
+                check(Math.abs(time(a)-t)<.001f&&Math.abs(time(b)-bt)<.001f,"native guide costs zero");
+                act(r,a,Kind.DRONE_MAKE,c,0,true);
+                own=com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.coopDrones(a);
+                check(own.size()==2&&c.coopCharge()==0&&d.coopCharge()==2,"second native manufacture costs two");
+                com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.Drone second=own.get(1);
+                check(second.id()!=id&&a.fieldOfView[second.pos],"second actual native actor");
+                act(r,a,Kind.DRONE_RECYCLE,c,second.id(),true);
+                check(Actor.findById(second.id())==null&&!r.floor.mobs.contains(second)&&c.coopCharge()==1&&d.coopCharge()==2,"healthy recycle exact refund");
+                act(r,a,Kind.DRONE_RECYCLE,c,second.id(),false);
+                com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade scroll=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade();
+                scroll.identify(false);check(scroll.collect(a.belongings.backpack),"physical scroll fixture");
+                act(r,a,Kind.DRONE_UPGRADE,c,handle(r,a,scroll),true);
+                check(c.level()==2&&c.coopCap()==4&&d.level()==0&&!a.belongings.backpack.contains(scroll),"native physical double upgrade");
+                // Isolate the attack-credit fixture from the other owner's drone.
+                other.get(0).state=other.get(0).PASSIVE;
+                rat.pos=CoopTransitionSmoke.adjacent(r.floor,own.get(0).pos);
+                r.party.refreshVision();
+                long dealt=r.party.combatStats().run(slot).dealt,peerDealt=r.party.combatStats().run(1-slot).dealt;
+                int hp=rat.HP;
+                act(r,a,Kind.DRONE_GUIDE,c,rat.pos,true);
+                for(int i=0;i<800&&rat.HP==hp;i++)CoopWandAreaSmoke.next(r);
+                check(rat.HP<hp&&r.party.combatStats().run(slot).dealt-dealt==hp-rat.HP
+                    &&r.party.combatStats().run(1-slot).dealt==peerDealt,"actual scheduled drone attack credited to its actual owner");
+                CoopTransitionSmoke.clearThreats(r);
+                Level first=r.floor;
+                com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition exit=CoopTransitionSmoke.stair(first,com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT);
+                CoopTransitionSmoke.place(r,exit);CoopTransitionSmoke.untilHero(r);CoopTransitionSmoke.vote(r,exit);
+                check(r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==2,"actual stair transition");
+                check(!first.mobs.contains(own.get(0))&&!first.mobs.contains(other.get(0))
+                    &&r.floor.mobs.contains(own.get(0))&&r.floor.mobs.contains(other.get(0))
+                    &&Actor.findById(id)==own.get(0)&&other.get(0).summonOwner()==b,"native drones migrate exactly once");
+                Bundle proof=new Bundle();proof.put("a",c.coopCharge());proof.put("b",d.coopCharge());proof.put("own",id);proof.put("other",other.get(0).id());
+                Bundle state=r.checkpoint();state.put("droneProof",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(state);}
+                System.out.println("PASS native drone manufacture, owner stats, guide, recycle, physical upgrade and stair migration seat="+slot);
+            }
+        }
+    }
 }

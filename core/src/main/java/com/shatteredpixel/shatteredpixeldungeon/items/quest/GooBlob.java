@@ -62,8 +62,7 @@ public class GooBlob extends Item {
 
 		if (action.equals( AC_EAT )) {
 
-			detach( hero.belongings.backpack );
-			Buff.affect(hero, ElixirOfAquaticRejuvenation.AquaHealing.class).set(Math.round(hero.HT * 0.5f));
+            consumeForOwner(hero);
 			hero.sprite.operate( hero.pos );
 			hero.busy();
 			SpellSprite.show( hero, SpellSprite.FOOD );
@@ -71,7 +70,23 @@ public class GooBlob extends Item {
 			GLog.i(Messages.get(this,"eat"));
 		}
 	}
-	
+	    private void consumeForOwner(Hero hero){
+			detach( hero.belongings.backpack );
+			Buff.affect(hero, ElixirOfAquaticRejuvenation.AquaHealing.class).set(Math.round(hero.HT * 0.5f));
+    }
+    public boolean eatForCoop(Hero owner){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!party.contains(owner)||party.incapacitated(owner)||owner.heroClass!=HeroClass.SLIMEGIRL
+                ||!com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isCurrentActor(owner)
+                ||party.ownerOf(this)!=owner||!owner.belongings.backpack.contains(this)||quantity()<=0)return false;
+        consumeForOwner(owner);
+        // The original material eat has no spend() call; only its local
+        // animation completion ends the action. Keep that zero-time cost.
+        owner.busy();owner.commitCoopInstantAction();owner.next();
+        Sample.INSTANCE.play(Assets.Sounds.EAT);GLog.i(Messages.get(this,"eat"));
+        return true;
+    }
+
 	@Override
 	public boolean isUpgradable() {
 		return false;

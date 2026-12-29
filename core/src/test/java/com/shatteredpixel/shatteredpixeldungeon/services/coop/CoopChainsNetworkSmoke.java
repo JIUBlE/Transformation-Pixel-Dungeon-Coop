@@ -1039,4 +1039,72 @@ public final class CoopChainsNetworkSmoke {
             }
         }
     }
+
+    public static final class CoopDroneNetworkSmoke {
+        static JsonValue tool(Remote r){
+            for(JsonValue i:r.f().get("inventory"))if("InstructionTool".equals(i.getString("knownType","")))return i;
+            throw new AssertionError("missing native tool");
+        }
+        static JsonValue drone(Remote r,int owner){
+            for(JsonValue e:r.f().get("entities"))if("DroneSprite".equals(e.getString("spriteType",""))&&e.getInt("summonOwnerSlot",-1)==owner)return e;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-drone-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        for(Mob m:run.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+                        for(int i=0;i<2;i++){
+                            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool item=new com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool();
+                            item.identify(false);
+                            check(item.collect(run.party.heroes()[i].belongings.backpack),"native tool fixture");
+                        }
+                        CoopChainsSmoke.fixture(run,slot);server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"native-drone-authority");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;
+                due(a,b,slot);
+                check(tool(d).getInt("droneCap")==3&&tool(o).getInt("droneCap")==3&&!tool(d).getBoolean("droneMakeAllowed"),"private unequipped meter");
+                BeaconNetworkSmoke.action(a,b,slot,Kind.EQUIP_ITEM,tool(d).getInt("handle"),6);
+                BeaconNetworkSmoke.action(a,b,1-slot,Kind.EQUIP_ITEM,tool(o).getInt("handle"),5);
+                due(a,b,slot);
+                check(tool(d).getBoolean("droneMakeAllowed")&&tool(o).getBoolean("droneMakeAllowed"),"both actual tools ready");
+                long wrong=d.client.submit(Kind.DRONE_MAKE,tool(o).getInt("handle"),0);await(()->d.rejected(wrong),a,b);
+                BeaconNetworkSmoke.action(a,b,slot,Kind.DRONE_MAKE,tool(d).getInt("handle"),0);
+                await(()->drone(d,slot)!=null&&drone(o,slot)!=null,a,b);
+                int own=drone(d,slot).getInt("id");
+                check(drone(o,slot).getInt("id")==own&&tool(d).getInt("droneCharge")==2&&tool(o).getInt("droneCharge")==3,"same original summoned actor, only actual owner charged");
+                BeaconNetworkSmoke.action(a,b,1-slot,Kind.DRONE_MAKE,tool(o).getInt("handle"),0);
+                await(()->drone(d,1-slot)!=null&&drone(o,1-slot)!=null,a,b);
+                int other=drone(d,1-slot).getInt("id");
+                due(a,b,slot);
+                long bad=d.client.submit(Kind.DRONE_RECYCLE,tool(d).getInt("handle"),other);
+                await(()->d.rejected(bad),a,b);
+                int self=player(d.f(),slot).getInt("cell");
+                BeaconNetworkSmoke.action(a,b,slot,Kind.DRONE_GUIDE,tool(d).getInt("handle"),self);
+                JsonValue recycled=BeaconNetworkSmoke.action(a,b,slot,Kind.DRONE_RECYCLE,tool(d).getInt("handle"),own);
+                await(()->drone(d,slot)==null&&drone(o,slot)==null,a,b);
+                check(recycled.getInt("targetId")==-1&&drone(d,1-slot)!=null&&tool(d).getInt("droneCharge")==3&&tool(o).getInt("droneCharge")==2,"native recycle, no private actor id leaked");
+                d.close();await(()->o.f().getBoolean("paused"),o);
+                try(Remote again=new Remote(server.port(),slot,slot==0?t0:t1)){
+                    await(()->stable(o,again),o,again);
+                    check(drone(again,slot)==null&&drone(again,1-slot)!=null&&drone(again,1-slot).getInt("id")==other
+                        &&tool(again).getInt("droneCharge")==3,"reconnect native drone state");
+                }
+                System.out.println("PASS dual TCP real native drone manufacture/orders/recycle/private meters/reconnect seat="+slot);
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
 }

@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShieldBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -69,6 +70,35 @@ public class BrokenSeal extends Item {
 	}
 
 	private Armor.Glyph glyph;
+
+    /** The fresh glyphless package seal uses the original, instantaneous affix operation. */
+    public boolean coopAffixAllowed(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&party.contains(owner)&&owner.isAlive()&&!party.incapacitated(owner)
+                &&!owner.belongings.lostInventory()&&owner.belongings.backpack.contains(this)
+                &&quantity()==1&&glyph==null&&level()==0&&whaleOwner()==0&&!isExtractionRaidLoot()
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner);
+    }
+    public static boolean coopAffixTarget(Hero owner,Item item){
+        if(!(item instanceof Armor)||!owner.belongings.contains(item)||item.quantity()!=1||item.whaleOwner()!=0||item.isExtractionRaidLoot())return false;
+        Armor armor=(Armor)item;
+        Class<?> type=item.getClass();
+        return (type==com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.armor.MailArmor.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.armor.ScaleArmor.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor.class)
+                &&armor.checkSeal()==null&&armor.cursedKnown&&!armor.cursed&&!armor.isPermanentlyBound();
+    }
+    public boolean affixForCoop(Hero owner,Item target){
+        if(!com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isCurrentActor(owner)||!coopAffixAllowed(owner)||!coopAffixTarget(owner,target))return false;
+        BrokenSeal seal=(BrokenSeal)detach(owner.belongings.backpack);
+        if(seal==null)return false;
+        ((Armor)target).affixSeal(seal,owner);
+        owner.spendFixedActionTime(0f);
+        updateQuickslot();
+        return true;
+    }
 
 	public boolean canTransferGlyph(){
 		return canTransferGlyph(Dungeon.hero);

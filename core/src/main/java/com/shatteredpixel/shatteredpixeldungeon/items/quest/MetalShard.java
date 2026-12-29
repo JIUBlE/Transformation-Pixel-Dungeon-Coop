@@ -58,6 +58,15 @@ public class MetalShard extends Item {
 
 		if (action.equals( AC_EAT )) {
 
+            consumeForOwner(hero);
+			hero.sprite.operate( hero.pos );
+			hero.busy();
+			SpellSprite.show( hero, SpellSprite.FOOD );
+			Sample.INSTANCE.play( Assets.Sounds.EAT );
+			GLog.i(Messages.get(this,"eat"));
+		}
+	}
+	    private void consumeForOwner(Hero hero){
 			detach( hero.belongings.backpack );
 			if(hero.belongings.armor !=null){
 				Armor a = (Armor) hero.belongings.armor;
@@ -72,14 +81,20 @@ public class MetalShard extends Item {
 				a.curseInfusionBonus = true;
 				a.cursed = true;
 			}
-			hero.sprite.operate( hero.pos );
-			hero.busy();
-			SpellSprite.show( hero, SpellSprite.FOOD );
-			Sample.INSTANCE.play( Assets.Sounds.EAT );
-			GLog.i(Messages.get(this,"eat"));
-		}
-	}
-	
+    }
+    public boolean eatForCoop(Hero owner){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!party.contains(owner)||party.incapacitated(owner)||owner.heroClass!=HeroClass.SLIMEGIRL
+                ||!com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isCurrentActor(owner)
+                ||party.ownerOf(this)!=owner||!owner.belongings.backpack.contains(this)||quantity()<=0)return false;
+        consumeForOwner(owner);
+        // The original material eat has no spend() call; only its local
+        // animation completion ends the action. Keep that zero-time cost.
+        owner.busy();owner.commitCoopInstantAction();owner.next();
+        Sample.INSTANCE.play(Assets.Sounds.EAT);GLog.i(Messages.get(this,"eat"));
+        return true;
+    }
+
 	@Override
 	public boolean isUpgradable() {
 		return false;

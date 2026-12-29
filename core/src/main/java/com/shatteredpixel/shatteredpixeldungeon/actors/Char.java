@@ -1569,11 +1569,12 @@ public abstract class Char extends Actor {
 					damage *= 0.75f;
 				}
 			}
-			if (this == Dungeon.hero && hero != null && hero.hasTalent(Talent.ENERGY_ABSORPTION)) {
-				int points = hero.pointsInTalent(Talent.ENERGY_ABSORPTION);
-				float cap = hero.heroClass == HeroClass.SLIMEGIRL
-						? hero.HT / (4f + 2f * points)
-						: hero.HT * (0.4f - 0.1f * points);
+			Hero slimeOwner=CoopParty.active()==null?(this==Dungeon.hero?Dungeon.hero:null):this instanceof Hero&&CoopParty.active().contains(this)?(Hero)this:null;
+            if (slimeOwner!=null&&slimeOwner.hasTalent(Talent.ENERGY_ABSORPTION)) {
+				int points = slimeOwner.pointsInTalent(Talent.ENERGY_ABSORPTION);
+				float cap = slimeOwner.heroClass == HeroClass.SLIMEGIRL
+						? slimeOwner.HT / (4f + 2f * points)
+						: slimeOwner.HT * (0.4f - 0.1f * points);
 				damage = Math.min(damage, cap);
 				if (damage > 0) damage = Math.max(1f, damage);
 			}
@@ -1884,25 +1885,26 @@ public abstract class Char extends Actor {
             dmg = 0;
         }
         //史莱姆
-        if(this==hero && !unavoidable){
-            if(hero.hasTalent(Talent.ENERGY_ABSORPTION)){
+        Hero slimeOwner=CoopParty.active()==null?(this==hero?hero:null):this instanceof Hero&&CoopParty.active().contains(this)?(Hero)this:null;
+        if(slimeOwner!=null && !unavoidable){
+            if(slimeOwner.hasTalent(Talent.ENERGY_ABSORPTION)){
                 float ddmg=dmg;
-                if(hero.heroClass == HeroClass.SLIMEGIRL){
-                    dmg = (int)(Math.min(dmg,hero.HT/(4+2*hero.pointsInTalent(Talent.ENERGY_ABSORPTION))));
+                if(slimeOwner.heroClass == HeroClass.SLIMEGIRL){
+                    dmg = (int)(Math.min(dmg,slimeOwner.HT/(4+2*slimeOwner.pointsInTalent(Talent.ENERGY_ABSORPTION))));
                     if(ddmg>=1){
                         dmg = Math.max(dmg,1);
                     }
                 }else{
-                    dmg = (int)(Math.min(dmg,hero.HT*(0.4f-0.1f*hero.pointsInTalent(Talent.ENERGY_ABSORPTION))));
+                    dmg = (int)(Math.min(dmg,slimeOwner.HT*(0.4f-0.1f*slimeOwner.pointsInTalent(Talent.ENERGY_ABSORPTION))));
                     if(ddmg>=1){
                         dmg = Math.max(dmg,1);
                     }
                 }
             }
-            processFriarReasonLoss(dmg, src, unavoidable);
+            if(this==hero)processFriarReasonLoss(dmg, src, unavoidable);
         }
 
-		if (!unavoidable && buff( Paralysis.class ) != null && !(src instanceof Hero && hero.belongings.attackingWeapon() instanceof Shuriken_Box.SmallShuriken)) {
+		if (!unavoidable && buff( Paralysis.class ) != null && !(src instanceof Hero && (CoopParty.active()!=null?(Hero)src:hero).belongings.attackingWeapon() instanceof Shuriken_Box.SmallShuriken)) {
 			buff( Paralysis.class ).processDamage(dmg);
 		}
 

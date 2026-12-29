@@ -99,7 +99,9 @@ public class CursedFlame extends OwnedFlame implements Hero.Doom, Char.DeathAttr
 
     private void burn(int cell,Hero caster) {
         Char target = Actor.findChar(cell);
-        if (target != null && (CoopParty.active()==null || target.isAlive()) && !target.isImmune(CursedFlame.class)) {
+        CoopParty party=CoopParty.active();
+        if (target != null && (party==null || target.isAlive()&&!party.blocksFriendlyEffect(caster,target))
+                && !target.isImmune(CursedFlame.class)) {
             Hero previous=damageOwner;
             damageOwner=caster;
             try {

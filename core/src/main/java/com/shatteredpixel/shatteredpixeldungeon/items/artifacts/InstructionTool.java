@@ -296,6 +296,147 @@ public class InstructionTool extends Artifact {
         return owner.pos == targetPos;
     }
 
+    // Original base-model manufacture/control. The unaudited scroll-programmed
+    // subclasses are deliberately unavailable in cooperative mode.
+    public boolean coopToolAllowed(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&Dungeon.branch==0&&Dungeon.level!=null
+                &&party.contains(owner)&&!party.incapacitated(owner)&&owner.isAlive()
+                &&party.ownerOf(this)==owner&&!owner.belongings.lostInventory()
+                &&(isEquipped(owner)||owner.hasTalent(Talent.QUICK_TOOL))
+                &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()&&isIdentified()&&!cursed
+                &&owner.paralysed==0&&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
+                &&owner.buff(MagicImmune.class)==null&&scrolls.isEmpty();
+    }
+
+    public int coopCharge(){return charge;}
+    public int coopCap(){return chargeCap;}
+
+    public static ArrayList<Drone> coopDrones(Hero owner){
+        ArrayList<Drone> result=new ArrayList<>();
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||Dungeon.level==null)return result;
+        for(Mob mob:Dungeon.level.mobs)
+            if(mob.getClass()==Drone.class&&mob.isAlive()&&((Drone)mob).summonOwner()==owner
+                    &&Actor.findById(mob.id())==mob)result.add((Drone)mob);
+        // The iteration order must not affect random choices or command receipts.
+        result.sort(java.util.Comparator.comparingInt(Actor::id));
+        return result;
+    }
+    public int coopProductionCost(Hero owner){
+        return Talent.productionDroneChargeCost(coopDrones(owner).size(),owner.pointsInTalent(Talent.PRODUCTION_MANUFACTURING));
+    }
+
+    public static boolean safeDroneCell(Level level,int cell){
+        return level!=null&&level.insideMap(cell)&&level.passable[cell]&&!level.pit[cell]&&!level.solid[cell]
+                &&level.getTransition(cell)==null&&level.traps.get(cell)==null&&level.plants.get(cell)==null
+                &&Actor.findChar(cell)==null;
+    }
+
+    private ArrayList<Integer> coopSpawnCells(Hero owner){
+        ArrayList<Integer> result=new ArrayList<>();
+        if(owner==null||Dungeon.level==null)return result;
+        for(int offset:PathFinder.NEIGHBOURS8){
+            int cell=owner.pos+offset;
+            if(safeDroneCell(Dungeon.level,cell)&&owner.fieldOfView!=null&&owner.fieldOfView[cell])
+                result.add(cell);
+        }
+        return result;
+    }
+
+    public boolean coopMakeAllowed(Hero owner){
+        return coopToolAllowed(owner)&&!reachedMaxDrones()&&charge>=coopProductionCost(owner)
+                &&!coopSpawnCells(owner).isEmpty();
+    }
+
+    public boolean makeForCoop(Hero owner){
+        if(!Actor.isCurrentActor(owner)||!coopMakeAllowed(owner))return false;
+        int cost=coopProductionCost(owner);
+        ArrayList<Integer> cells=coopSpawnCells(owner);
+        int destination=Random.element(cells);
+        Drone drone=new Drone();
+        drone.initializeCoopOwner(owner);
+        drone.pos=destination;
+        drone.followHero();
+        Dungeon.level.mobs.add(drone);
+        Actor.addDelayed(drone,Actor.TICK);
+        charge-=cost;
+        Talent.onArtifactUsed(owner);
+        Invisibility.dispel(owner);
+        updateQuickslot();
+        owner.spendAndNext(Actor.TICK);
+        return true;
+    }
+
+    public boolean coopCommandAllowed(Hero owner){
+        return coopToolAllowed(owner)&&!coopDrones(owner).isEmpty();
+    }
+
+    public boolean canGuideForCoop(Hero owner,int cell){
+        if(!coopCommandAllowed(owner)||!Dungeon.level.insideMap(cell)
+                ||owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
+        Char target=Actor.findChar(cell);
+        // No hostile orders against another authenticated player, regardless
+        // of the room's optional player-vs-player setting.
+        if(target==owner)return true;
+        if(target!=null)return target.isAlive()&&target.invisible==0
+                &&(target.alignment==Char.Alignment.ENEMY||target.alignment==Char.Alignment.ALLY)
+                &&!(target instanceof Hero);
+        return Dungeon.level.passable[cell]&&!Dungeon.level.pit[cell]&&!Dungeon.level.solid[cell]
+                &&Dungeon.level.getTransition(cell)==null&&Dungeon.level.traps.get(cell)==null;
+    }
+
+    public boolean guideForCoop(Hero owner,int cell){
+        if(!Actor.isCurrentActor(owner)||!canGuideForCoop(owner,cell))return false;
+        for(Drone drone:coopDrones(owner))drone.directTocell(cell);
+        owner.commitCoopInstantAction();
+        return true;
+    }
+
+    private Drone coopRecycleTarget(Hero owner,int actorId){
+        if(!coopCommandAllowed(owner)||actorId<=0)return null;
+        Actor actor=Actor.findById(actorId);
+        if(actor==null||actor.getClass()!=Drone.class)return null;
+        Drone drone=(Drone)actor;
+        return drone.isAlive()&&drone.summonOwner()==owner&&Dungeon.level.mobs.contains(drone)
+                &&Actor.findChar(drone.pos)==drone&&drone.invisible==0
+                &&owner.fieldOfView!=null&&owner.fieldOfView[drone.pos]?drone:null;
+    }
+    public boolean canRecycleForCoop(Hero owner,int actorId){return coopRecycleTarget(owner,actorId)!=null;}
+    public boolean recycleForCoop(Hero owner,int actorId){
+        if(!Actor.isCurrentActor(owner))return false;
+        Drone drone=coopRecycleTarget(owner,actorId);
+        if(drone==null)return false;
+        if(drone.HP>drone.HT*4/5)charging(1);
+        // Native recycle does not perform enemy death rewards or trigger a death talent.
+        drone.destroy();
+        updateQuickslot();
+        owner.commitCoopInstantAction();
+        return true;
+    }
+
+    public boolean coopUpgradeAllowed(Hero owner){return coopToolAllowed(owner)&&trueLevel()<10;}
+    public static boolean coopUpgradeScroll(Hero owner,Item item){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.ownerOf(item)==owner&&!owner.belongings.lostInventory()
+                &&item!=null&&item.getClass()==ScrollOfUpgrade.class&&item.isIdentified()&&item.quantity()>0
+                &&owner.belongings.backpack.contains(item)&&item.whaleOwner()==0&&!item.isExtractionRaidLoot();
+    }
+    public boolean canUpgradeForCoop(Hero owner,Item item){return coopUpgradeAllowed(owner)&&coopUpgradeScroll(owner,item);}
+    public boolean upgradeForCoop(Hero owner,Item item){
+        if(!Actor.isCurrentActor(owner)||!canUpgradeForCoop(owner,item))return false;
+        if(item.detach(owner.belongings.backpack)==null)return false;
+        // Same physical ScrollOfUpgrade, two original tool upgrades, native talent
+        // callback and one ordinary action as the single-player selection.
+        upgrade();upgrade();
+        Catalog.countUses(InstructionTool.class,2);
+        Talent.onScrollUsed(owner,owner.pos,2,item.getClass());
+        if(owner.hasTalent(Talent.RECOVER_CHARGE))charging(owner.pointsInTalent(Talent.RECOVER_CHARGE));
+        owner.spendAndNext(Actor.TICK);
+        updateQuickslot();
+        return true;
+    }
+
     public static int droneCount(){
         int count = 0;
         for (Char ch : Actor.chars()){
@@ -311,6 +452,7 @@ public class InstructionTool extends Artifact {
     }
 
     public Mob createDrone(int chargeUse,Class s){
+        if(CoopParty.active()!=null)return null; // use authenticated owner-specific manufacture only
         if (reachedMaxDrones()){
             GLog.w(Messages.get(InstructionTool.class, "max_drone"));
             return null;
@@ -367,6 +509,7 @@ public class InstructionTool extends Artifact {
 
 
     public void createDrone(int chargeUse,int pos){
+        if(CoopParty.active()!=null)return;
 
         Mob mob = null;
         if(scroll==null){
@@ -465,7 +608,8 @@ public class InstructionTool extends Artifact {
     }
 
     public void gainKillCharge(float amount, float overflowMultiplier) {
-        if (amount <= 0 || Dungeon.hero == null) return;
+        Hero beneficiary=CoopParty.active()==null?Dungeon.hero:CoopParty.active().ownerOf(this);
+        if (amount <= 0 || beneficiary == null) return;
 
         float capacity = Math.max(0, chargeCap - charge - partialCharge);
         float applied = Math.min(amount, capacity);
@@ -481,10 +625,10 @@ public class InstructionTool extends Artifact {
             partialCharge = 0;
         }
         if (overflow > 0) {
-            Dungeon.hero.heal((int) Math.ceil(overflow * overflowMultiplier));
+            beneficiary.heal((int) Math.ceil(overflow * overflowMultiplier));
         }
-        if (charge > oldCharge && Dungeon.hero.sprite != null) {
-            Dungeon.hero.sprite.centerEmitter().burst(EnergyParticle.FACTORY, 10);
+        if (charge > oldCharge && beneficiary.sprite != null) {
+            beneficiary.sprite.centerEmitter().burst(EnergyParticle.FACTORY, 10);
         }
         updateQuickslot();
     }
@@ -498,6 +642,7 @@ public class InstructionTool extends Artifact {
 
     @Override
     public void charge(Hero target, float amount) {
+        if(CoopParty.active()!=null&&(target==null||CoopParty.active().ownerOf(this)!=target||!Float.isFinite(amount)||amount<=0))return;
         if (cursed || target.buff(MagicImmune.class) != null) return;
 
         if (charge < chargeCap){
@@ -506,6 +651,7 @@ public class InstructionTool extends Artifact {
             if (partialCharge >= 1) {
                 charge += (int)partialCharge;
                 partialCharge -=(int)partialCharge;;
+                if(CoopParty.active()!=null&&charge>=chargeCap){charge=chargeCap;partialCharge=0;}
             }
             updateQuickslot();
         }
@@ -570,7 +716,7 @@ public class InstructionTool extends Artifact {
                     partialCharge += chargeToGain;
                 }
 
-                while (partialCharge >= 1) {
+                while (partialCharge >= 1 && charge < chargeCap) {
                     charge++;
                     partialCharge -= 1;
                     if (charge == chargeCap){
@@ -721,7 +867,7 @@ public class InstructionTool extends Artifact {
 
     private static final String CUR_SEED_EFFECT = "cur_seed_effect";
 
-    public static class Drone extends DirectableAlly {
+    public static class Drone extends DirectableAlly implements CoopParty.OwnedSummon {
 
         {
             spriteClass = DronesSprite.DroneSprite.class;
@@ -736,11 +882,40 @@ public class InstructionTool extends Artifact {
         }
 
         private float partHP;
+        private int coopOwnerId=-1;
+        public void initializeCoopOwner(Hero owner){
+            CoopParty party=CoopParty.active();
+            if(party==null||!party.contains(owner)||coopOwnerId!=-1||getClass()!=Drone.class)
+                throw new IllegalStateException("Invalid native drone owner");
+            coopOwnerId=owner.id();
+            HP=HT=3+(int)(owner.HT*0.33f);
+            defenseSkill=owner.lvl+5;
+        }
+        @Override public Char summonOwner(){
+            Actor actor=coopOwnerId<0?null:Actor.findById(coopOwnerId);
+            CoopParty party=CoopParty.active();
+            return party!=null&&actor instanceof Hero&&party.contains((Hero)actor)?(Hero)actor:null;
+        }
+        @Override protected boolean hasPrivateDirectorVision(){return true;}
+        @Override protected Hero directorHero(){
+            return CoopParty.active()==null?hero:(Hero)summonOwner();
+        }
+        private InstructionTool ownedTool(){
+            Hero owner=directorHero();
+            return owner==null?null:owner.belongings.getItem(InstructionTool.class);
+        }
+        public int ownedToolLevel(){
+            InstructionTool tool=ownedTool();
+            return tool==null?0:tool.level()+1;
+        }
+        public int coopOwnerId(){return coopOwnerId;}
+
 
         @Override
         public int attackSkill(Char target) {
-            if(hero!=null){
-                return hero.attackSkill(this);
+            Hero owner=directorHero();
+            if(owner!=null){
+                return owner.attackSkill(this);
             }else{
                 return defenseSkill+5; //equal to base hero attack skill
             }
@@ -752,8 +927,9 @@ public class InstructionTool extends Artifact {
 
         @Override
         public int defenseSkill(Char target) {
-            if(hero!=null){
-                return hero.defenseSkill(this);
+            Hero owner=directorHero();
+            if(owner!=null){
+                return owner.defenseSkill(this);
             }else{
                 return defenseSkill; //equal to base hero attack skill
             }
@@ -762,7 +938,7 @@ public class InstructionTool extends Artifact {
 
         public Drone(){
             super();
-            if(hero!=null){
+            if(CoopParty.active()==null&&hero!=null){
                 int hpBonus = (int)(hero.HT*0.33f);
                 if (hpBonus > 0){
                     HT += hpBonus;
@@ -777,7 +953,7 @@ public class InstructionTool extends Artifact {
         protected boolean act() {
             if(HP<HT){
                 float turn =15f;
-                InstructionTool tool = Dungeon.hero.belongings.getItem(InstructionTool.class);
+                InstructionTool tool = ownedTool();
                 if(tool==null){
                     turn =15f;
                 }else{
@@ -793,7 +969,7 @@ public class InstructionTool extends Artifact {
             int oldPos = pos;
             boolean result = super.act();
             //partially simulates how the hero switches to idle animation
-            if ((pos == target || oldPos == pos) && sprite.looping()){
+            if (sprite!=null && (pos == target || oldPos == pos) && sprite.looping()){
                 sprite.idle();
             }
             return result;
@@ -838,7 +1014,7 @@ public class InstructionTool extends Artifact {
 
         @Override
         public int damageRoll() {
-            int lvl = getTool();
+            int lvl = ownedToolLevel();
             int damage = Random.NormalIntRange(1+lvl, lvl*2+1);
             return damage;
         }
@@ -846,17 +1022,19 @@ public class InstructionTool extends Artifact {
         @Override
         public int attackProc( Char enemy, int damage , DamageTag... damageTags) {
             damage = super.attackProc(enemy, damage, damageTags);
-            if(hero!=null && hero.hasTalent(Talent.BATTLE_UPGRADE)){
-                damage *= 1.075f+0.075f*hero.pointsInTalent(Talent.BATTLE_UPGRADE);
-                damage += (int)(enemy.drRoll()*0.8f/3*hero.pointsInTalent(Talent.BATTLE_UPGRADE));
+            Hero owner=directorHero();
+            if(owner!=null && owner.hasTalent(Talent.BATTLE_UPGRADE)){
+                damage *= 1.075f+0.075f*owner.pointsInTalent(Talent.BATTLE_UPGRADE);
+                damage += (int)(enemy.drRoll()*0.8f/3*owner.pointsInTalent(Talent.BATTLE_UPGRADE));
             }
             return damage;
         }
         @Override
         public int drRoll() {
             int dr = super.drRoll() + Random.NormalIntRange(1, 2);
-            if(hero!=null && hero.hasTalent(Talent.BODY_REINFORCE)){
-                dr+= (int)(hero.drRoll()*(0.25f+0.25f*hero.pointsInTalent(Talent.BODY_REINFORCE)));
+            Hero owner=directorHero();
+            if(owner!=null && owner.hasTalent(Talent.BODY_REINFORCE)){
+                dr+= (int)(owner.drRoll()*(0.25f+0.25f*owner.pointsInTalent(Talent.BODY_REINFORCE)));
             }
             return dr;
         }
@@ -869,8 +1047,9 @@ public class InstructionTool extends Artifact {
         @Override
         public int defenseProc(Char enemy, int damage, DamageTag... damageTags) {
             damage = super.defenseProc(enemy, damage, damageTags);
-            if(hero.pointsInTalent(Talent.SHINKAGE)>1){
-                Buff.affect(hero, Adrenaline.class,0.5f+0.5f*(int)(hero.pointsInTalent(Talent.SHINKAGE)/2));
+            Hero owner=directorHero();
+            if(owner!=null&&owner.pointsInTalent(Talent.SHINKAGE)>1){
+                Buff.affect(owner, Adrenaline.class,0.5f+0.5f*(int)(owner.pointsInTalent(Talent.SHINKAGE)/2));
             }
             return damage;
         }
@@ -885,12 +1064,13 @@ public class InstructionTool extends Artifact {
         }
         @Override
         public void die( Object cause ) {
-            if(hero!=null && hero.buff(HoneyComb.HoneyCombBuff.class)!=null){
-                hero.heal((int)(hero.HT*(0.04f+0.005f*hero.pointsInTalent(Talent.GLORIOUS_DEAD))));
-                if(hero.hasTalent(Talent.PROCESS_EXTEND)){
-                    Buff.affect(hero,HoneyComb.HoneyCombBuff.class,0.5f*hero.pointsInTalent(Talent.PROCESS_EXTEND));
+            Hero owner=directorHero();
+            if(owner!=null && owner.buff(HoneyComb.HoneyCombBuff.class)!=null){
+                owner.heal((int)(owner.HT*(0.04f+0.005f*owner.pointsInTalent(Talent.GLORIOUS_DEAD))));
+                if(owner.hasTalent(Talent.PROCESS_EXTEND)){
+                    Buff.affect(owner,HoneyComb.HoneyCombBuff.class,0.5f*owner.pointsInTalent(Talent.PROCESS_EXTEND));
                 }
-                Buff.affect(hero, ArtifactRecharge.class).extend(2+hero.pointsInTalent(Talent.UPON_WAVE));
+                Buff.affect(owner, ArtifactRecharge.class).extend(2+owner.pointsInTalent(Talent.UPON_WAVE));
                 Sample.INSTANCE.play( Assets.Sounds.HIVE_CLUSTER_DIED,1f );
             }else{
                 Sample.INSTANCE.play( Assets.Sounds.DRONEDIED,1f );
@@ -901,8 +1081,9 @@ public class InstructionTool extends Artifact {
         @Override
         public float speed() {
             float speed = super.speed();
-            if(hero!=null){
-                speed*=hero.speed();
+            Hero owner=directorHero();
+            if(owner!=null){
+                speed*=owner.speed();
             }
             return speed;
         }
@@ -910,8 +1091,9 @@ public class InstructionTool extends Artifact {
         @Override
         public float attackDelay() {
             float delay = super.attackDelay();
-            if(hero!=null){
-                delay*=hero.attackDelay();
+            Hero owner=directorHero();
+            if(owner!=null){
+                delay*=owner.attackDelay();
             }
             return delay;
         }
@@ -923,6 +1105,7 @@ public class InstructionTool extends Artifact {
 
         @Override
         public boolean interact(Char c) {
+            if(CoopParty.active()!=null)return false; // explicit authenticated tool commands
             if (c != Dungeon.hero || distance(c) <= 1) return super.interact(c);
             Hero visitor = (Hero) c;
             Level level = Dungeon.level;
@@ -1015,6 +1198,7 @@ public class InstructionTool extends Artifact {
             super.storeInBundle(bundle);
             bundle.put(DEF_SKILL, defenseSkill);
             bundle.put(PARTHP, partHP);
+            if(coopOwnerId>=0)bundle.put("coop_drone_owner",coopOwnerId);
         }
 
         @Override
@@ -1022,6 +1206,7 @@ public class InstructionTool extends Artifact {
             super.restoreFromBundle(bundle);
             defenseSkill = bundle.getInt(DEF_SKILL);
             partHP = bundle.getFloat(PARTHP);
+            coopOwnerId=bundle.contains("coop_drone_owner")?bundle.getInt("coop_drone_owner"):-1;
         }
     }
 

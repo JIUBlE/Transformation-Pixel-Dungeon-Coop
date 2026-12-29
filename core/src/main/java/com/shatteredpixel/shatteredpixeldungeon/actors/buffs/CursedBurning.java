@@ -44,8 +44,10 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage, 
 	public static CursedBurning apply(Char target, float turns) { return applyFrom(target,turns,null); }
 
     public static CursedBurning applyFrom(Char target,float turns,Char caster) {
+        CoopParty party=CoopParty.active();
         if (target == null || turns <= 0 || !target.isAlive()
-				|| target.isImmune(CursedBurning.class)) return null;
+				|| target.isImmune(CursedBurning.class)
+                || party!=null&&party.blocksFriendlyEffect(caster,target)) return null;
 		float duration = BronzeWatch.adjustDuration(target, turns)
 				* target.resist(CursedBurning.class)
 				* CursedFlameDamage.protectionFactor(target);
@@ -53,7 +55,6 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage, 
 		duration *= target.resist(CursedFlameDamage.class);
 		if (duration <= 0) return null;
 		CursedBurning burn = target.buff(CursedBurning.class);
-        CoopParty party=CoopParty.active();
         int id=party!=null&&party.contains(caster)?caster.id():0;
 		if (burn == null) {
 			burn = new CursedBurning();
@@ -88,6 +89,12 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage, 
 	@Override
 	public boolean act() {
 		if (target == null) { Actor.remove(this);return true; }
+        CoopParty party=CoopParty.active();
+        if(party!=null&&party.blocksFriendlyEffect(responsibleChar(target),target)){
+            // Consent may be revoked after the initial flame. Detach prior to
+            // damage or inventory destruction, as ordinary Burning does.
+            detach();return true;
+        }
         if (!target.isAlive() || target.isImmune(CursedBurning.class)) {
 			detach();
 			return true;
@@ -127,9 +134,11 @@ public class CursedBurning extends Buff implements Hero.Doom, Buff.TotalDamage, 
 
 	@Override
 	public Buff.DamageEvent[] nextTurnDamage() {
+        CoopParty party=CoopParty.active();
 		if (target == null || !target.isAlive() || remaining <= 0
 				|| target.isImmune(CursedBurning.class)
-				|| target.isImmune(CursedFlameDamage.class)) {
+				|| target.isImmune(CursedFlameDamage.class)
+                || party!=null&&party.blocksFriendlyEffect(responsibleChar(target),target)) {
 			return new Buff.DamageEvent[0];
 		}
 		int floor = Dungeon.branch == com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH
