@@ -3055,3 +3055,39 @@ tasks.register('runCoopDM400GasPersistenceSmoke') {
     }
 }
 tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopDM400GasSmoke') }
+
+/** Physical native clocks complementary to quarter/half/heavy-weapon tests. */
+tasks.register('runCoopExtraFractionalClockSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['armor','missile','mixed'].each { mode ->
+                def room = java.nio.file.Files.createTempDirectory('tpd-extra-fractional-').toFile()
+                try {
+                    ['write','read'].each { phase ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = mode=='mixed'?'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRecoverySyncSmoke$MixedFractionalClock':
+                                    'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRecoverySyncSmoke$FractionalClock'
+                            workingDir = rootProject.projectDir
+                            if(mode=='mixed') args seat,phase,room.absolutePath
+                            else args seat,mode,phase,room.absolutePath
+                            systemProperty 'file.encoding', 'UTF-8'
+                        }
+                    }
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = mode=='mixed'?'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$MixedFractionalClockNetworkSmoke':
+                                'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$FractionalClockNetworkSmoke'
+                        workingDir = rootProject.projectDir
+                        if(mode=='mixed') args seat,room.absolutePath
+                        else args seat,mode,room.absolutePath
+                        systemProperty 'file.encoding', 'UTF-8'
+                    }
+                } finally { delete room }
+            }
+        }
+    }
+}
+tasks.named('runCoopFractionalClockSmoke') { dependsOn tasks.named('runCoopExtraFractionalClockSmoke') }

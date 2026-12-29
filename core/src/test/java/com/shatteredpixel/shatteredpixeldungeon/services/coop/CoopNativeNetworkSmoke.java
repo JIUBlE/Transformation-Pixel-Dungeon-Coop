@@ -1861,15 +1861,18 @@ public final class CoopNativeNetworkSmoke {
                 com.watabou.utils.Bundle expected=proof.get();
                 check(expected!=null&&player(initial,seat).getInt("id")==expected.getInt("heroId"),"actual restarted owner actor");
                 int rat=expected.getInt("rat"),actor=player(initial,seat).getInt("id"),oldCell=player(initial,seat).getInt("cell");
-                int target=rat;Kind kind=Kind.ATTACK;
-                if("haste".equals(mode)){
+                int target=rat,amount=0;Kind kind=Kind.ATTACK;
+                if("haste".equals(mode)||"armor".equals(mode)){
                     kind=Kind.CELL;int c=entity(initial,rat).getInt("cell")-initial.getInt("width");
                     target=oldCell==c?c+1:c;
+                }else if("missile".equals(mode)){
+                    kind=Kind.THROW_MISSILE;amount=entity(initial,rat).getInt("cell");
+                    target=CoopMissileNetworkSmoke.missile(owner).getInt("handle");
                 }
                 final Kind actualKind=kind;
                 float before=player(initial,seat).getFloat("nextTime"),other=player(initial,1-seat).getFloat("nextTime");
                 float cost=expected.getFloat("cost");
-                long rev=initial.getLong("revision"),seq=owner.client.submit(actualKind,target,0);
+                long rev=initial.getLong("revision"),seq=owner.client.submit(actualKind,target,amount);
                 check(seq>=0,"actual authenticated native action queued");
                 await(()->receipt(owner,actor,actualKind,rev)!=null&&receipt(peer,actor,actualKind,rev)!=null,a,b);
                 JsonValue action=receipt(owner,actor,actualKind,rev),otherAction=receipt(peer,actor,actualKind,rev);
@@ -1881,6 +1884,12 @@ public final class CoopNativeNetworkSmoke {
                 check(Math.abs(actual-cost)<.0002f,"native physical fractional spend expected="+cost+" actual="+actual);
                 exact(player(action,1-seat).getFloat("nextTime"),other,"the action never advances the other hero's debt");
                 if(actualKind==Kind.CELL)check(player(action,seat).getInt("cell")==target,"actual native movement to target");
+                if(actualKind==Kind.THROW_MISSILE){
+                    check(action.get("event").getInt("targetCell")==amount&&action.get("event").get("castTrace").size>=2
+                            &&"THROW_MISSILE".equals(player(action,seat).getString("recoveryKind"))
+                            &&player(action,seat).getFloat("recoveryEnd")==player(action,seat).getFloat("nextTime"),
+                            "actual native projectile and exact fractional recovery");
+                }
                 await(()->stable(a,b),a,b);
                 // One half-turn can land exactly on an integer boundary
                 // depending on the restored phase. Exercise a second actual
@@ -2322,6 +2331,110 @@ public final class CoopNativeNetworkSmoke {
                 }
                 System.out.println("PASS two TCP seats native DarkHook seat="+seat+" pvp="+pvp+" actual="+actual);
             }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority error",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
+    public static final class MixedFractionalClockNetworkSmoke {
+        private static JsonValue glass(Remote owner){return FreemanStarterNetworkSmoke.item(owner,"TimekeepersHourglass");}
+        private static float remaining(Remote r){
+            for(JsonValue row:r.f().get("selfBuffDetails"))
+                if(row.getInt("icon")==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.TIME)return row.getFloat("turns");
+            return -1f;
+        }
+        private static JsonValue action(Remote a,Remote b,int seat,Kind kind,int cell,int quantity,boolean frozen)throws Exception{
+            Remote owner=seat==0?a:b,peer=seat==0?b:a;
+            await(()->stable(a,b)&&a.f().getInt("dueSlot")==seat,a,b);
+            JsonValue initial=owner.f();int actor=player(initial,seat).getInt("id");
+            float own=player(initial,seat).getFloat("nextTime"),mate=player(initial,1-seat).getFloat("nextTime");
+            long rev=initial.getLong("revision"),seq=owner.client.submit(kind,cell,quantity);
+            check(seq>=0,"actual mixed native wire input");
+            await(()->FractionalClockNetworkSmoke.receipt(owner,actor,kind,rev)!=null
+                    &&FractionalClockNetworkSmoke.receipt(peer,actor,kind,rev)!=null,a,b);
+            JsonValue x=FractionalClockNetworkSmoke.receipt(owner,actor,kind,rev),
+                    y=FractionalClockNetworkSmoke.receipt(peer,actor,kind,rev);
+            FractionalClockNetworkSmoke.checkViews(x,y);
+            check(x.get("event").getLong("inputSequence")==seq&&y.get("event").getLong("inputSequence")==-1
+                    &&x.get("event").getLong("actionId")==y.get("event").getLong("actionId"),"single shared action and private input sequence");
+            float expected=frozen||kind==Kind.HOURGLASS_STOP?0f:kind==Kind.WAIT?1f:.25f;
+            FractionalClockNetworkSmoke.exact(player(x,seat).getFloat("nextTime")-own,expected,"real original action debt at current fractional phase");
+            FractionalClockNetworkSmoke.exact(player(x,1-seat).getFloat("nextTime"),mate,"never changes the other actor deadline");
+            await(()->stable(a,b),a,b);return x;
+        }
+        private static int personalWaits(Remote view,int waiter,long after){
+            int count=0;JsonValue previous=null;
+            for(JsonValue f:view.packets)if("snapshot".equals(f.getString("type"))||"frame".equals(f.getString("type"))){
+                if("frame".equals(f.getString("type"))&&f.getLong("revision")>after){
+                    JsonValue event=f.get("event");
+                    if("HERO".equals(event.getString("type"))&&"WAIT".equals(event.getString("kind",""))
+                            &&event.getInt("actorId")==player(f,waiter).getInt("id")){
+                        check(previous!=null,"actual preceding wire frame for sustained wait");
+                        FractionalClockNetworkSmoke.exact(player(f,waiter).getFloat("nextTime")-player(previous,waiter).getFloat("nextTime"),1f,
+                                "each sustained wire wait is exactly one original personal tick");
+                        FractionalClockNetworkSmoke.exact(player(f,1-waiter).getFloat("nextTime"),player(previous,1-waiter).getFloat("nextTime"),
+                                "held wait never advances a fast peer's actor time");
+                        count++;
+                    }
+                }
+                previous=f;
+            }
+            return count;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String path=args[1],t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            AtomicReference<com.watabou.utils.Bundle> proof=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-mixed-fraction-wire-"),"0.3.2fix1",1006);
+                    com.watabou.utils.Bundle root;
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){root=store.read();}
+                    try(CoopGeneratedRun run=CoopGeneratedRun.restore(root)){
+                        proof.set(root.getBundle("mixedFraction"));ready.countDown();server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"mixed-fractional-authority");auth.start();
+            try{
+                check(ready.await(40,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual freshly restored world ready before auth sockets");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote owner=seat==0?a:b,peer=seat==0?b:a;
+                    FreemanStarterNetworkSmoke.due(a,b,seat);
+                    com.watabou.utils.Bundle p=proof.get();int rat=p.getInt("rat");
+                    check(glass(owner)!=null&&glass(owner).getInt("hourglassCharge")==p.getInt("charge")
+                            &&glass(owner).getBoolean("hourglassStopAllowed")&&glass(peer)==null&&remaining(peer)==-1f,
+                            "actual native private restored freeze artifact/duration");
+                    FractionalClockNetworkSmoke.exact(remaining(owner),p.getFloat("remaining"),"wire exact restored native freeze budget");
+                    FractionalClockNetworkSmoke.exact(player(owner.f(),seat).getFloat("nextTime"),p.getFloat("owner"),"wire exact restored frozen actor clock");
+                    FractionalClockNetworkSmoke.exact(player(peer.f(),1-seat).getFloat("nextTime"),p.getFloat("peer"),"wire exact peer native deadline");
+                    float prior=remaining(owner),now=owner.f().getFloat("time");
+                    action(a,b,seat,Kind.ATTACK,rat,0,true);
+                    check(Math.abs(prior-remaining(owner)-.25f)<.0002f,"actual frozen quarter attack consumes precise budget");
+                    FractionalClockNetworkSmoke.exact(owner.f().getFloat("time"),now,"actual frozen quarter attack keeps world time");
+                    long after=owner.f().getLong("revision"),stand=peer.client.submit(Kind.STANDBY_ON,-1,0);
+                    await(()->peer.ack(stand,true)&&player(peer.f(),1-seat).getBoolean("standby"),a,b);
+                    check(!player(owner.f(),seat).getBoolean("standby"),"hold clock personal to only the other player");
+                    action(a,b,seat,Kind.HOURGLASS_STOP,glass(owner).getInt("handle"),0,true);
+                    check(remaining(owner)==-1f&&!glass(owner).getBoolean("hourglassStopAllowed"),"original freeze ends, not peer's action");
+                    int attacks=0;
+                    for(int i=0;i<35&&personalWaits(owner,1-seat,after)<2;i++){
+                        action(a,b,seat,Kind.ATTACK,rat,0,false);attacks++;
+                    }
+                    int waits=personalWaits(owner,1-seat,after);
+                    check(waits>=2&&attacks>=3,"peer's long press independently repeated alongside quarter-speed actual combat");
+                    long off=peer.client.submit(Kind.STANDBY_OFF,-1,0);
+                    await(()->peer.ack(off,true)&&!player(peer.f(),1-seat).getBoolean("standby"),a,b);
+                    long released=owner.f().getLong("revision");
+                    for(int i=0;i<12;i++){
+                        await(()->stable(a,b),a,b);
+                        if(a.f().getInt("dueSlot")==1-seat)break;
+                        action(a,b,seat,Kind.ATTACK,rat,0,false);
+                    }
+                    check(a.f().getInt("dueSlot")==1-seat&&personalWaits(owner,1-seat,released)==0,"release stops repeated waits before actual manual peer opportunity");
+                    action(a,b,1-seat,Kind.WAIT,-1,0,false);
+                    check(personalWaits(owner,1-seat,released)==1,"short press is exactly one original personal native wait");
+                    System.out.println("PASS two TCP clients restored native quarter freeze + personal hold/release and exact independent wait seat="+seat+" quarter attacks="+attacks);
+                }
+            }finally{server.close();auth.join(10000);if(failure.get()!=null)throw new AssertionError("mixed fractional authority failed",failure.get());check(!auth.isAlive(),"authority stopped");}
         }
     }
 
