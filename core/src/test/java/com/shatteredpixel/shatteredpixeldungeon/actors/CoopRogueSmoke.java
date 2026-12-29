@@ -2938,6 +2938,32 @@ public final class CoopRogueSmoke {
             near(time(h),t+cost,"native swap actor cost");near(time(p),pt,"peer clock");
             near(armor(h).charge,charge,"no swap armor charge");
         }
+        static void combat(CoopGeneratedRun r,Hero h){
+            CoopFirstShopSmoke.untilDue(r,h);
+            clone(h).pos=safeCell(r,h,1,1);r.party.refreshVision();
+            int targetCell=-1;
+            for(int d:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int c=clone(h).pos+d;
+                if(r.floor.adjacent(clone(h).pos,c)&&h.fieldOfView[c]&&InstructionTool.safeDroneCell(r.floor,c)){targetCell=c;break;}
+            }
+            check(targetCell>=0,"safe native combat fixture");
+            Rat target=CoopWandAreaSmoke.rat(r,targetCell,500,500);
+            Actor.rebaseCoopActor(target,200f);
+            command(r,h,targetCell);
+            int owner=r.party.slotOf(h);boolean hit=false;
+            for(int n=0;n<500&&!hit;n++){
+                Actor due=r.driver.due();int before=target.HP;
+                long dealt=r.party.combatStats().run(owner).dealt,peer=r.party.combatStats().run(1-owner).dealt;
+                CoopWandAreaSmoke.next(r);
+                if(due==clone(h)&&target.HP<before){
+                    check(r.party.combatStats().run(owner).dealt==dealt+before-target.HP
+                            &&r.party.combatStats().run(1-owner).dealt==peer,"native clone damage belongs only to actual director");
+                    hit=true;
+                }
+            }
+            check(hit,"native summoned actor attacks its commanded target");
+            target.destroyWithoutRewards();r.party.refreshVision();
+        }
         static void write(CoopGeneratedRun r,int seat,String path)throws Exception{
             fixture(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
             rank(r,h,4);spawn(r,h);spawn(r,p);
@@ -2945,7 +2971,7 @@ public final class CoopRogueSmoke {
             int id=clone(h).id(),peerId=clone(p).id();
             act(r,p,Kind.SHADOW_CLONE_SWAP,id,0,false);
             act(r,p,Kind.TARGET_ARMOR_ABILITY,h.pos,0,false);
-            swap(r,p,false);swap(r,h,true);
+            swap(r,p,false);swap(r,h,true);combat(r,h);
             command(r,h,h.pos);check(clone(h).coopMovingToHero(),"native follow order");
             int cell=safeCell(r,p,1,3);command(r,p,cell);
             check(clone(p).coopDefendingCell()==cell,"native independent defend order");
