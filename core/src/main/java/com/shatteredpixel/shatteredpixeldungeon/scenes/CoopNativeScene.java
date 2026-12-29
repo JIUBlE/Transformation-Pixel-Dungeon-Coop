@@ -287,7 +287,7 @@ public final class CoopNativeScene extends PixelScene {
             case "OPEN_CHEST":return "开箱";
             case "EQUIP_ITEM":case "UNEQUIP_ITEM":return "换装";
             case "DRINK_POTION":return "饮药";
-            case "READ_TARGET_SCROLL":return "读卷";
+            case "READ_SCROLL":case "READ_TARGET_SCROLL":return "读卷";
             case "ZAP_WAND":return "施法";
             default:return "恢复";
         }

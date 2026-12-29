@@ -122,6 +122,92 @@ public final class CoopConsumableSmoke {
         check(CoopItemTransferSmoke.count(a,ScrollOfIdentify.class)==idQty-1,"one identify scroll consumed");
         System.out.printf("PASS slot=%d exact source units, actual native upgrade and identification, private handles, own curses and buffs, invalid/replayed/foreign reads%n",r.party.slotOf(a));
     }
+    /** Generated D1, explicit placements only. Verify actual scheduled reads and two recipient frames. */
+    static void direct(CoopGeneratedRun r,Hero reader,Hero partner,String type)throws Exception{
+        Class<? extends Scroll> cls=Class.forName("com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOf"+type).asSubclass(Scroll.class);
+        Scroll scroll=cls.getDeclaredConstructor().newInstance();
+        check(scroll.quantity(2).collect(reader.belongings.backpack),"scroll stack");
+        scroll=reader.belongings.getItem(cls);
+        int source=handle(r,reader,scroll);
+        if(!scroll.isKnown()){
+            for(CoopWorldJournal.InventoryItem item:r.driver.journal().snapshot(r.party.slotOf(reader)).inventory)
+                if(item.handle==source)check(!item.directScrollAllowed&&!item.targetScrollAllowed&&item.knownType==null,"unknown rune remains unknown");
+            act(r,reader,Kind.READ_SCROLL,source,0,false);
+        }
+        scroll.identify(false);
+        source=handle(r,reader,scroll);
+        act(r,partner,Kind.READ_SCROLL,source,0,false);
+        Buff blind=Buff.affect(reader,Blindness.class,20f);
+        act(r,reader,Kind.READ_SCROLL,source,0,false);blind.detach();
+        check(scroll.quantity()==2,"invalid reads never consume a unit");
+        // Find a cell seen by reader and another not seen by reader. Generated
+        // geometry determines the placements; no artificial FOV is installed.
+        r.party.refreshVision();
+        int visible=-1,hidden=-1;
+        for(int i=0;i<r.floor.length();i++)if(r.floor.insideMap(i)&&r.floor.passable[i]&&!r.floor.pit[i]
+                &&r.floor.traps.get(i)==null&&Actor.findChar(i)==null){
+            if(reader.fieldOfView[i]&&visible<0)visible=i;
+            if(!reader.fieldOfView[i]&&hidden<0)hidden=i;
+        }
+        check(visible>=0&&hidden>=0,"generated sight boundary");
+        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat seen=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat(),
+                unseen=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat();
+        seen.pos=visible;unseen.pos=hidden;seen.state=seen.PASSIVE;unseen.state=unseen.PASSIVE;
+        for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat:new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat[]{seen,unseen}){
+            r.floor.mobs.add(rat);Actor.addDelayed(rat,100f);
+        }
+        r.party.refreshVision();
+        waitDue(r,reader);
+        if(type.equals("Lullaby"))reader.HP=reader.HT-5;
+        int partnerHP=partner.HP;
+        float start=Actor.absoluteTime()+reader.cooldown();
+        act(r,reader,Kind.READ_SCROLL,source,0,true);
+        check(scroll.quantity()==1,"exact unit");
+        for(int slot=0;slot<2;slot++){
+            CoopWorldJournal.Frame f=r.driver.journal().snapshot(slot);
+            check(f.event.kind==Kind.READ_SCROLL&&f.event.targetId==-1&&f.event.targetCell==-1,"read receipt, no leaked item handle");
+            String wire=com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(f,false,-1);
+            com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(new com.badlogic.gdx.utils.JsonReader().parse(wire),slot);
+            check(f.player(r.party.slotOf(reader)).recoveryKind==Kind.READ_SCROLL
+                    &&Math.abs(f.player(r.party.slotOf(reader)).recoveryEnd-start-1)<.001f,"actual one-turn read recovery");
+            for(CoopWorldJournal.InventoryItem item:f.inventory)
+                if(slot!=r.party.slotOf(reader))check(item.handle!=source,"no other inventory handle");
+        }
+        switch(type){
+            case "MagicMapping":
+                int[] map0=r.driver.journal().snapshot(0).terrain(),map1=r.driver.journal().snapshot(1).terrain();
+                for(int i=0;i<r.floor.length();i++)if(r.floor.discoverable[i]){
+                    check(r.floor.mapped[i],"native mapping bit");
+                    check(map0[i]>=0&&map1[i]>=0,"team map revealed");
+                }
+                check(!reader.fieldOfView[hidden],"mapping does not create personal line of sight");
+                break;
+            case "Recharging": check(reader.buff(Recharging.class)!=null&&partner.buff(Recharging.class)==null,"personal wand recharge");break;
+            case "Lullaby":
+                check(reader.buff(Drowsy.class)!=null&&partner.buff(Drowsy.class)==null&&seen.buff(Drowsy.class)!=null&&unseen.buff(Drowsy.class)==null,"personal sleep and actual sight");
+                int hp=reader.HP;
+                boolean asleep=false,partnerActed=false;
+                long partnerSpends=partner.actionSpendCount();
+                for(int i=0;i<500&&reader.HP==hp;i++){
+                    Actor due=r.driver.due();
+                    if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null&&((Hero)due).paralysed==0)
+                        CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                    CoopTransitionSmoke.advance(r);
+                    if(reader.buff(MagicalSleep.class)!=null){asleep=true;partnerActed|=partner.actionSpendCount()>partnerSpends;}
+                }
+                check(asleep&&partnerActed&&reader.HP>hp&&partner.HP==partnerHP&&partner.buff(MagicalSleep.class)==null,"real automatic sleep tick heals only reader and leaves partner active");
+                MagicalSleep magic=reader.buff(MagicalSleep.class);if(magic!=null)magic.detach();
+                break;
+            case "Rage": check(seen.buff(Amok.class)!=null&&unseen.buff(Amok.class)==null&&seen.state==seen.HUNTING&&unseen.state==unseen.WANDERING,"native beckon and local amok");break;
+            case "Terror": check(seen.buff(Terror.class)!=null&&seen.buff(Terror.class).object==reader.id()&&unseen.buff(Terror.class)==null,"actual reader fear source");break;
+            default: throw new AssertionError(type);
+        }
+        for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat:new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat[]{seen,unseen})rat.destroyWithoutRewards();
+        Drowsy sleep=reader.buff(Drowsy.class);if(sleep!=null)sleep.detach();
+        act(r,reader,Kind.READ_SCROLL,source,0,false);
+        check(scroll.quantity()==1,"stale source rejected");
+        System.out.printf("PASS slot=%d direct %s one native turn, actual personal effect, private and stale handles%n",r.party.slotOf(reader),type);
+    }
     public static void main(String[] args)throws Exception {
         int who=Integer.parseInt(args[0]);
         String op=args[1];
@@ -130,6 +216,7 @@ public final class CoopConsumableSmoke {
             Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
             CoopTransitionSmoke.clearThreats(r);
             if(op.equals("scroll"))scroll(r,a,b);
+            else if(op.equals("direct"))direct(r,a,b,args[2]);
             else pot(r,a,b,Integer.parseInt(op),args.length>2);
         }
     }

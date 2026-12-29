@@ -104,7 +104,7 @@ public final class CoopWorldJournal {
         public final String knownType, displayName;
         public final int image, quantity, quickSlot, handle, displayedLevel, equipmentTier, strengthRequirement;
         public final boolean levelKnown, curseKnown, cursed;
-        public final boolean equipped, dropAllowed, unequipAllowed, drinkAllowed, eatAllowed, targetScrollAllowed, upgradeTargetAllowed, identifyTargetAllowed;
+        public final boolean equipped, dropAllowed, unequipAllowed, drinkAllowed, eatAllowed, directScrollAllowed, targetScrollAllowed, upgradeTargetAllowed, identifyTargetAllowed;
         public final int equippedSlot, equipSlotMask, wandCharges, wandMaxCharges;
         public final boolean zapAllowed, wandChargesKnown, bowAllowed, cloakAllowed, cloakActive, missileAllowed;
         public final float missileDurability,missileUseCost;
@@ -142,6 +142,7 @@ public final class CoopWorldJournal {
             unequipAllowed=CoopEquipment.canUnequip(owner,item);
             drinkAllowed=CoopConsumables.canDrink(owner,item);
             eatAllowed=com.shatteredpixel.shatteredpixeldungeon.items.food.Food.canCoopEat(owner,item);
+            directScrollAllowed=CoopConsumables.canReadDirect(owner,item);
             targetScrollAllowed=CoopConsumables.canRead(owner,item);
             upgradeTargetAllowed=CoopConsumables.upgradeTarget(owner,item);
             identifyTargetAllowed=CoopConsumables.identifyTarget(owner,item);
@@ -479,7 +480,7 @@ public final class CoopWorldJournal {
                          int from, int to, int target) {
         if (party != CoopParty.active() || floor != Dungeon.level || generation != party.floorGeneration())
             throw new IllegalStateException("Stale journal");
-        updateKnown();
+        updateKnown(party.takeCoopMapping());
         party.shopBook().refresh(floor);
         party.itemAccess().refresh(party,floor);
         party.shopBook().refreshSales(floor);
@@ -495,7 +496,7 @@ public final class CoopWorldJournal {
         int publicId = before == null && after == null ? 0 : sourceId;
         int publicFrom = publicId == 0 ? -1 : from >= 0 ? from : before == null ? -1 : before.cell;
         int publicTo = publicId == 0 ? -1 : to >= 0 ? to : after == null ? -1 : after.cell;
-        int publicTarget = kind != Kind.UNLOCK && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.THROW_MISSILE && kind != Kind.WEAPON_ABILITY && (kind==null||!kind.clericSpell()) && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
+        int publicTarget = kind != Kind.UNLOCK && kind != Kind.BUY_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && kind != Kind.ZAP_WAND && kind != Kind.SHOOT_BOW && kind != Kind.TOGGLE_CLOAK && kind != Kind.THROW_MISSILE && kind != Kind.WEAPON_ABILITY && (kind==null||!kind.clericSpell()) && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
         int targetCell = kind == Kind.UNLOCK ? target
                 : (kind == Kind.ZAP_WAND || kind == Kind.SHOOT_BOW || kind == Kind.THROW_MISSILE || kind == Kind.WEAPON_ABILITY || (kind!=null&&kind.clericSpell())) && target>=0 && target<floor.length() && floor.heroFOV[target] ? target
                 : kind == Kind.PICKUP_ITEM || kind == Kind.DROP_ITEM ? publicTo : -1;
@@ -518,7 +519,7 @@ public final class CoopWorldJournal {
         validateSlot(slot);
         if (party != CoopParty.active() || floor != Dungeon.level || generation != party.floorGeneration()) throw new IllegalStateException("Stale journal");
         Event recent = history.peekLast()[slot].event;
-        updateKnown();
+        updateKnown(party.takeCoopMapping());
         party.shopBook().refresh(floor);
         party.itemAccess().refresh(party,floor);
         party.shopBook().refreshSales(floor);
@@ -537,13 +538,13 @@ public final class CoopWorldJournal {
     private void validateSlot(int slot) {
         if (slot < 0 || slot > 1) throw new IllegalArgumentException("slot");
     }
-    private void updateKnown() {
+    private void updateKnown(boolean mappedNow) {
         for (int cell = 0; cell < known.length; cell++) {
             if (!floor.heroFOV[cell] && !floor.visited[cell] && !floor.mapped[cell]) {
                 known[cell] = -1;
                 continue;
             }
-            if (!floor.heroFOV[cell] && known[cell] >= 0) continue;
+            if (!floor.heroFOV[cell] && known[cell] >= 0 && !(mappedNow&&floor.mapped[cell])) continue;
             int tile = floor.map[cell];
             // Original hidden door/trap geometry must remain concealed.
             known[cell] = tile == Terrain.SECRET_DOOR ? Terrain.WALL : tile == Terrain.SECRET_TRAP ? Terrain.EMPTY : tile;

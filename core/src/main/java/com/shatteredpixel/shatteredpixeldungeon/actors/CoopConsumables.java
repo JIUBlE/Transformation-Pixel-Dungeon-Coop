@@ -1,6 +1,22 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Drowsy;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfLullaby;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRage;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRecharging;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTerror;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -24,8 +40,14 @@ final class CoopConsumables {
                 &&item instanceof Potion&&((Potion)item).regularCoopPotion()&&!WarCommander.protects(h);
     }
     static boolean canRead(Hero h,Item item) {
+        return readable(h,item)&&((Scroll)item).knownTargetScrollForCoop();
+    }
+    static boolean canReadDirect(Hero h,Item item) {
+        return readable(h,item)&&((Scroll)item).knownDirectScrollForCoop();
+    }
+    private static boolean readable(Hero h,Item item) {
         if(!portable(h,item)||!h.belongings.backpack.contains(item)||!(item instanceof Scroll)
-                ||!((Scroll)item).knownTargetScrollForCoop()||WarCommander.protects(h)
+                ||WarCommander.protects(h)
                 ||h.buff(MagicImmune.class)!=null||h.buff(Blindness.class)!=null)return false;
         UnstableSpellbook.bookRecharge book=h.buff(UnstableSpellbook.bookRecharge.class);
         return book==null||!book.isCursed();
@@ -44,6 +66,7 @@ final class CoopConsumables {
     static boolean canUse(CoopParty p,Hero h,Kind kind,int source,int target) {
         Item from=find(p,h,source);
         if(kind==Kind.DRINK_POTION)return target==0&&canDrink(h,from);
+        if(kind==Kind.READ_SCROLL)return target==0&&canReadDirect(h,from);
         if(kind!=Kind.READ_TARGET_SCROLL||!canRead(h,from)||source==target)return false;
         Item to=find(p,h,target);
         return from instanceof ScrollOfUpgrade?upgradeTarget(h,to):identifyTarget(h,to);
@@ -53,6 +76,11 @@ final class CoopConsumables {
         Item from=find(p,h,source);
         if(kind==Kind.DRINK_POTION){
             if(!((Potion)from).drinkForCoop(h))return false;
+        } else if(kind==Kind.READ_SCROLL) {
+            Scroll used=(Scroll)from.detach(h.belongings.backpack);
+            if(used==null)return false;
+            applyDirect(p,h,used);
+            used.readAnimation(h);
         } else {
             Item to=find(p,h,target);
             // Validation precedes consumption. Only one unit is removed, even if several stack.
@@ -70,5 +98,39 @@ final class CoopConsumables {
         }
         p.itemAccess().invalidate(from);
         return true;
+    }
+
+    /** Original effects, without graphics callbacks or the single-player global
+     * curUser. Map discovery is team knowledge, not team line of sight.
+     * Effect visibility and self buffs use the actual reader. */
+    private static void applyDirect(CoopParty party,Hero reader,Scroll scroll) {
+        if(scroll instanceof ScrollOfMagicMapping){
+            for(int cell=0;cell<Dungeon.level.length();cell++)if(Dungeon.level.discoverable[cell]){
+                Dungeon.level.mapped[cell]=true;
+                if((Terrain.flags[Dungeon.level.map[cell]]&Terrain.SECRET)!=0||Dungeon.level.hiddenTrapAt(cell))
+                    Dungeon.level.discover(cell);
+            }
+            party.noteCoopMapping();
+        }else if(scroll instanceof ScrollOfRecharging){
+            Buff.affect(reader,Recharging.class,Recharging.DURATION);
+        }else if(scroll instanceof ScrollOfLullaby){
+            for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0]))
+                if(reader.fieldOfView[mob.pos])Buff.affect(mob,Drowsy.class,Drowsy.DURATION);
+            Buff.affect(reader,Drowsy.class,Drowsy.DURATION);
+        }else if(scroll instanceof ScrollOfRage){
+            for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0])){
+                mob.beckon(reader.pos);
+                if(mob.alignment!=Char.Alignment.ALLY&&reader.fieldOfView[mob.pos])
+                    Buff.prolong(mob,Amok.class,5f);
+                if(reader.hasTalent(Talent.PERSONAL_ATTACK)){
+                    Buff.affect(mob,Vulnerable.class,5);
+                    if(reader.pointsInTalent(Talent.PERSONAL_ATTACK)==2)Buff.affect(mob,Weakness.class,5);
+                }
+            }
+        }else if(scroll instanceof ScrollOfTerror){
+            for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0]))
+                if(mob.alignment!=Char.Alignment.ALLY&&reader.fieldOfView[mob.pos])
+                    Buff.affect(mob,Terror.class,Terror.DURATION).object=reader.id();
+        }else throw new IllegalStateException("Unsupported direct scroll");
     }
 }

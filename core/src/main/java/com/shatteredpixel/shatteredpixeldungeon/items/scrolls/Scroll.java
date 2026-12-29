@@ -215,6 +215,15 @@ public abstract class Scroll extends Item {
 	
 	public abstract void doRead();
 
+    /** Only exact, already discovered regular scrolls with native authority effects.
+     * Unknown runes must not disclose whether they need a target or what effect they have. */
+    public final boolean knownDirectScrollForCoop() {
+        return !anonymous && isKnown() &&
+                (getClass()==ScrollOfMagicMapping.class || getClass()==ScrollOfRecharging.class
+                || getClass()==ScrollOfLullaby.class || getClass()==ScrollOfRage.class
+                || getClass()==ScrollOfTerror.class);
+    }
+
     public final boolean knownTargetScrollForCoop() {
         return !anonymous && isKnown()
                 && (getClass() == ScrollOfUpgrade.class || getClass() == ScrollOfIdentify.class);
