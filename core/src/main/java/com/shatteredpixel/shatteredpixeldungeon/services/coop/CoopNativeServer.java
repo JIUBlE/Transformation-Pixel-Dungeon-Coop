@@ -169,6 +169,9 @@ public final class CoopNativeServer implements AutoCloseable {
                         if(room.party.inputs().epoch()!=epoch)publish(true);
                         if(result==CoopFloorDriver.Result.STOPPED){
                             frozen=true;terminalCode=room.party.failed()?"PARTY_FAILED":"NATIVE_STOPPED";
+                            System.err.println("Coop terminal "+terminalCode+" depth="+com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth
+                                    +" revision="+revision+" due="+(due==null?"none":due.getClass().getSimpleName())
+                                    +" life="+room.party.life(0)+":"+room.party.life(1));
                             if(room.party.failed()){
                                 if(!persist())break;
                                 publish(true);

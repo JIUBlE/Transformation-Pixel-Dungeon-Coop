@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.services.coop;
 
 import com.badlogic.gdx.utils.JsonValue;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRecharging;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import java.io.OutputStream;
@@ -104,6 +105,8 @@ public final class CoopNativeNetworkSmoke {
                 try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
                     // Real native generated dungeon. This one item fixture exercises consumption over TCP.
                     PotionOfStrength potion=new PotionOfStrength();potion.identify();potion.quantity(2).collect(run.party.heroes()[0].belongings.backpack);
+                    ScrollOfRecharging scroll=new ScrollOfRecharging();scroll.identify(false);
+                    check(scroll.quantity(2).collect(run.party.heroes()[0].belongings.backpack),"known original scroll fixture");
                     server.serve(run);
                 }
             }catch(Throwable t){failure.set(t);server.close();}
@@ -177,6 +180,26 @@ public final class CoopNativeNetworkSmoke {
             await(()->aa.event(heroId,"DRINK_POTION",r0)!=null&&bb.event(heroId,"DRINK_POTION",r0)!=null,a,b);
             int n=0;for(JsonValue i:a.f().get("inventory"))if("PotionOfStrength".equals(i.getString("knownType","")))n+=i.getInt("quantity");
             check(n==1,"actual native drink consumed one physical unit");
+            for(int tries=0;tries<12;tries++){
+                await(()->stable(aa,bb),a,b);
+                if(a.f().getInt("dueSlot")==0)break;
+                long waitRev=b.f().getLong("revision");
+                int id=player(b.f(),1).getInt("id");
+                check(b.client.submit(Kind.WAIT,-1,0)>=0,"wait for reader");
+                await(()->bb.event(id,"WAIT",waitRev)!=null,a,b);
+            }
+            await(()->stable(aa,bb)&&aa.f().getInt("dueSlot")==0,a,b);
+            JsonValue scroll=null;
+            for(JsonValue item:a.f().get("inventory"))if("ScrollOfRecharging".equals(item.getString("knownType","")))scroll=item;
+            check(scroll!=null&&scroll.getBoolean("directScrollAllowed")&&!scroll.getBoolean("targetScrollAllowed")&&scroll.getInt("quantity")==2,"actual read action projected");
+            int scrollHandle=scroll.getInt("handle");
+            long readRev=a.f().getLong("revision"),read=a.client.submit(Kind.READ_SCROLL,scrollHandle,0);
+            check(read>=0,"actual read sent");
+            await(()->aa.ack(read,true)&&aa.event(heroId,"READ_SCROLL",readRev)!=null&&bb.event(heroId,"READ_SCROLL",readRev)!=null,a,b);
+            int left=0;
+            for(JsonValue item:a.f().get("inventory"))if("ScrollOfRecharging".equals(item.getString("knownType","")))left+=item.getInt("quantity");
+            check(left==1&&player(a.f(),0).get("buffs").toString().contains("Recharging")&&!player(b.f(),1).get("buffs").toString().contains("Recharging"),"one original scroll, personal effect");
+            check(aa.event(heroId,"READ_SCROLL",readRev).getInt("targetId")==-1&&bb.event(heroId,"READ_SCROLL",readRev).getInt("targetId")==-1,"read never exposes private handle");
 
             await(()->stable(aa,bb),a,b);
             b.close();

@@ -772,3 +772,21 @@ tasks.register('runCoopPrisonSmoke') {
         } finally { rooms.deleteDir() }
     }
 }
+
+tasks.register('runCoopRescueNetworkSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            ['rescue','expire'].each { scenario ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRescueNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args slot, scenario
+                    systemProperty 'file.encoding', 'UTF-8'
+                }
+            }
+        }
+    }
+}

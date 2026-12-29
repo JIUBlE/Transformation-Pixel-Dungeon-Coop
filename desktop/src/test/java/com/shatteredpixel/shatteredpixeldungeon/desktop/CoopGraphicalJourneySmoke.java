@@ -178,7 +178,7 @@ public final class CoopGraphicalJourneySmoke {
         config.setTitle("Native graphical journey "+slot);config.setWindowedMode(900,600);
         config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(45);
         config.setInitialVisible(true);
-        Field shown=field("shown"),drawn=field("drawn"),pending=field("pending"),client=field("client");
+        Field shown=field("shown"),drawn=field("drawn"),pending=field("pending"),client=field("client"),notice=field("notice");
         Method tap=CoopNativeScene.class.getDeclaredMethod("tap",int.class);tap.setAccessible(true);
         long deadline=System.nanoTime()+(210L+120L*(destination-2))*1_000_000_000L;
         new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){
@@ -195,6 +195,17 @@ public final class CoopGraphicalJourneySmoke {
             long generation=-1,priorSequence=-1,issuedRevision=-1;
             String originalStream,priorInventory="";
             String lastAttempt="",lastLife="";
+            long lastProgress=System.nanoTime(),progressRevision=-1,progressEpoch=-1;
+            String progressStream="";
+            int progressActions=-1;
+            String diagnostic(CoopNativeScene s,JsonValue f)throws Exception{
+                return "D"+f.getInt("depth")+" rev="+f.getLong("revision")+" epoch="+f.getLong("inputEpoch")
+                        +" due="+f.getInt("dueSlot")+" pending="+pending.getLong(s)+" ready="+((CoopNativeClient)client.get(s)).ready()
+                        +" paused="+f.getBoolean("paused")+" life="+hero(f,0).getString("life")+":"+hero(f,1).getString("life")
+                        +" time="+f.get("time")+" end="+hero(f,0).get("bleedoutDeadline")+":"+hero(f,1).get("bleedoutDeadline")
+                        +" recovery="+hero(f,0).get("recoveryKind")+":"+hero(f,1).get("recoveryKind")
+                        +" notice="+notice.get(s)+" last="+lastAttempt+" positions="+cells(f);
+            }
             boolean complete=false,arrived=false,bossSeen=false,bossDefeated=false;
             Set<Integer> rejectedEquipment=new HashSet<>();
             Set<Long> rejected=new HashSet<>();
@@ -380,7 +391,8 @@ public final class CoopGraphicalJourneySmoke {
                             attempt(s,f,"zap",cell);s.beginZap(i.getInt("handle"),i.getString("zapAim","ENEMY"));tap.invoke(s,cell);return;
                         }
                     int next=route.adjacent(cell);
-                    if(next>=0&&next!=pos&&dist(pos,other,w)<=4){move(s,f,next);return;}
+                    if(next>=0&&next!=pos&&dist(pos,other,w)<=(destination>=6?2:4)){move(s,f,next);return;}
+                    if(destination>=6&&dist(pos,other,w)>2){int regroup=route.adjacent(other);if(regroup>=0&&regroup!=pos){move(s,f,regroup);return;}}
                     // Let mobile opponents approach rather than blindly
                     // repeatedly attacking beyond native melee reach.
                     waitTurn(s,f);return;
@@ -394,7 +406,7 @@ public final class CoopGraphicalJourneySmoke {
                 if(me.getInt("hunger",0)>(destination>=6?240:280)&&food(f)>0){
                     attempt(s,f,"eat",-1);gesture(button(s,"进食"),"onClick");return;
                 }
-                if(destination>=6&&floorDepth>=3){
+                if(destination>=6){
                     // Inspect only native disclosed +0 estimates/identified levels, never
                     // read hidden item data. Do not replace the mage's rechargeable staff.
                     for(int gearSlot:new int[]{1,3}){
@@ -571,11 +583,20 @@ public final class CoopGraphicalJourneySmoke {
                     if(complete){if(java.nio.file.Files.exists(root.resolve("stop")))finish();return;}
                     if(!(Game.scene() instanceof CoopNativeScene))return;
                     CoopNativeScene s=(CoopNativeScene)Game.scene();
-                    f=(JsonValue)shown.get(s);if(f==null||f.getBoolean("paused"))return;
+                    f=(JsonValue)shown.get(s);if(f==null)return;
+                    if(progressRevision!=f.getLong("revision")||progressEpoch!=f.getLong("inputEpoch")
+                            ||!progressStream.equals(f.getString("stream"))||progressActions!=actions){
+                        progressRevision=f.getLong("revision");progressEpoch=f.getLong("inputEpoch");
+                        progressStream=f.getString("stream");progressActions=actions;lastProgress=System.nanoTime();
+                    }
+                    check(System.nanoTime()-lastProgress<35_000_000_000L,"no native frame/input progress: "+diagnostic(s,f));
+                    String n=(String)notice.get(s);
+                    check(n==null||!n.matches(".*(NATIVE_STOPPED|NATIVE_FAILURE|SAVE_FAILURE|PARTY_FAILED).*"),"authority terminal: "+diagnostic(s,f));
+                    if(f.getBoolean("paused"))return;
                     String life=hero(f,0).getString("life")+":"+hero(f,1).getString("life");
                     if(!life.equals(lastLife)){
                         System.out.println("seat "+slot+" D"+f.getInt("depth")+" life="+life+" A="+hero(f,0).getInt("hp")+" hunger="+hero(f,0).getInt("hunger")+" buffs="+hero(f,0).get("buffs")
-                            +" B="+hero(f,1).getInt("hp")+" hunger="+hero(f,1).getInt("hunger")+" buffs="+hero(f,1).get("buffs")+" recent="+lastAttempt+" personal food="+food(f));
+                            +" B="+hero(f,1).getInt("hp")+" hunger="+hero(f,1).getInt("hunger")+" buffs="+hero(f,1).get("buffs")+" recent="+lastAttempt+" personal food="+food(f)+" "+diagnostic(s,f));
                         lastLife=life;
                     }
                     check(f.getInt("slot")==slot&&!f.getBoolean("partyFailed"),"authenticated live party (native life "+life+")");

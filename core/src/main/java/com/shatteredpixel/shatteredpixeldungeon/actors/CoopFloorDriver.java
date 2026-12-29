@@ -237,6 +237,10 @@ public final class CoopFloorDriver {
                 hero.curAction = null;
             } else if (!finishedSynchronously) {
                 failed = true;
+                // A headless asynchronous actor is a fatal unsupported native
+                // continuation; report its class without player data or tokens.
+                System.err.println("Coop asynchronous event: "+scheduled.getClass().getName()
+                        +" depth="+Dungeon.depth+" time="+scheduledTime);
                 return Result.STOPPED; // unported asynchronous animation/event
             }
             if (CoopParty.active() != party) return Result.STOPPED;
