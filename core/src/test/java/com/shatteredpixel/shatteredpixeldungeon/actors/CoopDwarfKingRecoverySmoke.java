@@ -16,6 +16,11 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Obfuscation;
 import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Shockwave;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.ConeAOE;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.mage.ElementalBlast;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -248,7 +253,8 @@ public final class CoopDwarfKingRecoverySmoke {
         }
         System.out.println("PASS native crown armor transfer, exact scroll credit and owner charge actor, private handles");
     }
-    static void unlockCrown(CoopGeneratedRun r){
+    static void unlockCrown(CoopGeneratedRun r){unlockCrown(r,3);}
+    static void unlockCrown(CoopGeneratedRun r,int warriorChoice){
         Hero[] heroes=r.party.heroes();int w=heroes[0].heroClass==HeroClass.WARRIOR?0:1,m=1-w;Hero warrior=heroes[w],mage=heroes[m];
         int cell=findDrop(r,KingsCrown.class);
         CoopEquipmentSmoke.act(r,mage,Kind.CHOOSE_ARMOR_ABILITY,1,0,false);
@@ -264,13 +270,13 @@ public final class CoopDwarfKingRecoverySmoke {
         armorProjection(r);
         for(int slot=0;slot<2;slot++){
             Hero h=heroes[slot],mate=heroes[1-slot];
-            int desired=h.heroClass==HeroClass.WARRIOR?3:1;
+            int desired=h.heroClass==HeroClass.WARRIOR?warriorChoice:1;
             Armor before=h.belongings.armor;
             check(before!=null,"worn armor");
             Armor mateArmor=mate.belongings.armor;
             int level=before.trueLevel(),tier=before.tier;
             Object seal=before.checkSeal(),glyph=before.glyph;
-            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,2,0,false);
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,h.heroClass==HeroClass.WARRIOR?1:2,0,false);
             CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,desired,0,true);
             check(h.belongings.armor instanceof ClassArmor&&h.belongings.armor!=before
                     &&h.belongings.armor.trueLevel()==level&&h.belongings.armor.tier==tier
@@ -279,8 +285,70 @@ public final class CoopDwarfKingRecoverySmoke {
             check(r.party.armorAbilityIndex(h)==desired&&h.buffs(ClassArmor.Charger.class).size()==1,"exact owner charge actor");
             CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,desired,0,false);
         }
-        check(warrior.armorAbility instanceof Endure&&mage.armorAbility instanceof ElementalBlast,"independent native choices");
+        check((warriorChoice==2?warrior.armorAbility instanceof Shockwave:warrior.armorAbility instanceof Endure)&&mage.armorAbility instanceof ElementalBlast,"independent native choices");
         armorProjection(r);
+    }
+    static int shockwaveFixture(CoopGeneratedRun r){
+        unlockCrown(r,2);CoopTransitionSmoke.clearThreats(r);
+        Hero[] heroes=r.party.heroes();int w=heroes[0].heroClass==HeroClass.WARRIOR?0:1;
+        Hero warrior=heroes[w],mage=heroes[1-w];
+        int width=r.floor.width();
+        for(int cell=width;cell<r.floor.length()-width;cell++){
+            if(cell%width>=width-5)continue;
+            int[] footprint={cell,cell+1,cell+3,cell+3+width,cell+4};
+            boolean clear=true;
+            for(int c:footprint)if(!r.floor.insideMap(c)||!r.floor.passable[c]||r.floor.pit[c]||Actor.findChar(c)!=null){clear=false;break;}
+            if(!clear)continue;
+            ConeAOE cone=new ConeAOE(new Ballistica(cell,cell+4,Ballistica.WONT_STOP),5,60,Ballistica.STOP_SOLID|Ballistica.STOP_TARGET);
+            if(!cone.cells.contains(cell+1)||!cone.cells.contains(cell+3)||!cone.cells.contains(cell+3+width))continue;
+            moveFixture(r,warrior,cell);moveFixture(r,mage,cell+1);
+            for(int target:new int[]{cell+3,cell+3+width}){
+                Rat rat=new Rat();rat.pos=target;rat.HP=rat.HT=500;rat.state=rat.PASSIVE;
+                r.floor.mobs.add(rat);Actor.addDelayed(rat,20);
+            }
+            r.party.refreshVision();
+            check(warrior.fieldOfView[cell+4],"visible shockwave direction");
+            return cell+4;
+        }
+        throw new AssertionError("native cone fixture available");
+    }
+    public static int prepareShockwaveNetwork(CoopGeneratedRun r){
+        prepare(r,0);enter(r);DwarfKing b=boss(r);phase2(r,b,false);phase3(r,b);deferred(r,b);clearBoss(r,b);
+        return shockwaveFixture(r);
+    }
+    static void shockwave(CoopGeneratedRun r){
+        int target=shockwaveFixture(r);
+        Hero[] heroes=r.party.heroes();int w=heroes[0].heroClass==HeroClass.WARRIOR?0:1;
+        Hero warrior=heroes[w],mage=heroes[1-w];
+        untilDue(r,warrior);
+        ClassArmor a=(ClassArmor)warrior.belongings.armor,other=(ClassArmor)mage.belongings.armor;
+        float charge=a.charge,mateCharge=other.charge;
+        int mp=mage.HP;long dealt=r.party.combatStats().run(w).dealt;
+        check(r.driver.journal().snapshot(w).armorTargeting&&!r.driver.journal().snapshot(1-w).armorTargeting,"personal targeting mode");
+        CoopEquipmentSmoke.act(r,warrior,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,false);
+        CoopEquipmentSmoke.act(r,warrior,Kind.TARGET_ARMOR_ABILITY,warrior.pos,0,false);
+        int hidden=-1;for(int c=0;c<r.floor.length();c++)if(r.floor.insideMap(c)&&!warrior.fieldOfView[c]){hidden=c;break;}
+        if(hidden>=0)CoopEquipmentSmoke.act(r,warrior,Kind.TARGET_ARMOR_ABILITY,hidden,0,false);
+        check(a.charge==charge,"invalid aim is free");
+        long rev=r.driver.journal().snapshot(w).revision;
+        CoopEquipmentSmoke.act(r,warrior,Kind.TARGET_ARMOR_ABILITY,target,0,true);
+        int victims=0;for(Mob m:r.floor.mobs)if(m instanceof Rat&&m.HP<500&&m.buff(Cripple.class)!=null)victims++;
+        check(victims==2&&Math.abs(a.charge-(charge-warrior.armorAbility.chargeUse(warrior)))<.001f
+                &&mage.HP==mp&&other.charge==mateCharge&&mage.buff(Cripple.class)==null
+                &&r.party.combatStats().run(w).dealt>dealt,"native cone hits two enemies, owner charge/damage only");
+        check(r.driver.recovery(w)!=null&&r.driver.recovery(w).kind==Kind.TARGET_ARMOR_ABILITY,"native targeted personal recovery");
+        for(int seat=0;seat<2;seat++){
+            boolean receipt=false;
+            for(CoopWorldJournal.Frame f:r.driver.journal().after(seat,rev))if(f.event.kind==Kind.TARGET_ARMOR_ABILITY){
+                int[] trace=f.event.castTrace();
+                check(trace.length>0&&f.event.targetId==-1,"targeted cone receipt");
+                for(int c:trace)check(f.renderFov()[c],"cone only in personal view");
+                check(f.event.targetCell==(f.renderFov()[target]?target:-1),"personal aim projection");
+                receipt=true;
+            }
+            check(receipt,"each viewer receives native action");
+        }
+        System.out.println("PASS native shockwave two enemies, partner immune, free rejected aim, personal geometry and recovery");
     }
     public static void prepareArmorTransferNetwork(CoopGeneratedRun r){
         prepare(r,0);enter(r);DwarfKing b=boss(r);phase2(r,b,false);phase3(r,b);deferred(r,b);clearBoss(r,b);
@@ -340,6 +408,18 @@ public final class CoopDwarfKingRecoverySmoke {
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-d20-recovery-"),"0.3.2fix1",1006);
         if(mode.startsWith("read")){
             try(CoopGeneratedRun r=CoopYogBossSmoke.restore(Paths.get(args[1]))){
+                if(mode.startsWith("read-shockwave")){
+                    Hero[] h=r.party.heroes();int w=h[0].heroClass==HeroClass.WARRIOR?0:1;
+                    check(h[w].armorAbility instanceof Shockwave&&((ClassArmor)h[w].belongings.armor).charge<50
+                            &&h[w].buff(ClassArmor.Charger.class)!=null&&r.driver.recovery(w)!=null
+                            &&r.driver.recovery(w).kind==Kind.TARGET_ARMOR_ABILITY,"restored shockwave charge and recovery");
+                    int victims=0;for(Mob m:r.floor.mobs)if(m instanceof Rat&&m.HP<500&&m.buff(Cripple.class)!=null)victims++;
+                    check(victims==2,"native enemy damage and cripple persist");
+                    CoopTransitionSmoke.clearThreats(r);
+                    waitFor(r,()->r.driver.recovery(0)==null&&r.driver.recovery(1)==null&&r.party.inputs().mode()==CoopActorInputs.Mode.EXPLORATION,"shockwave recovery drains");
+                    descend(r);check(Dungeon.depth==21,"shockwave native D21 exit");
+                    System.out.println("PASS shockwave fresh JVM recovery and native D21");return;
+                }
                 if(mode.startsWith("read-crown")){
                     Hero[] h=r.party.heroes();int w=h[0].heroClass==HeroClass.WARRIOR?0:1;
                     check(r.party.crownUnlocked()&&h[w].armorAbility instanceof Endure&&h[1-w].armorAbility instanceof ElementalBlast
@@ -372,6 +452,7 @@ public final class CoopDwarfKingRecoverySmoke {
             phase3(r,b);
             if(!"harsh".equals(mode)||b.coopDeferredDamage()==0)deferred(r,b);
             if("write-deferred".equals(mode)){save(r,args[1]);return;}
+            if(mode.startsWith("write-shockwave")){clearBoss(r,b);shockwave(r);save(r,args[1]);return;}
             if(mode.startsWith("write-crown")){clearBoss(r,b);crown(r);save(r,args[1]);return;}
             finish(r,b);
             if("write-d24".equals(mode)){toD24(r);save(r,args[1]);System.out.println("PASS generated D24 after native D20 battle (no D20 bypass)");}

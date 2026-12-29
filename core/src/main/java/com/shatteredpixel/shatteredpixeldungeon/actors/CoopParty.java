@@ -31,6 +31,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Shockwave;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.mage.ElementalBlast;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -165,7 +166,7 @@ public final class CoopParty implements AutoCloseable {
         return true;
     }
     public static boolean portedArmorAbility(ArmorAbility ability){
-        return ability instanceof Endure||ability instanceof ElementalBlast;
+        return ability instanceof Endure||ability instanceof Shockwave||ability instanceof ElementalBlast;
     }
     public int armorAbilityIndex(Hero h){
         if(h.armorAbility==null)return 0;
@@ -276,6 +277,23 @@ public final class CoopParty implements AutoCloseable {
         WandTrace(Char actor,int[] edges,int color,int[] displacements){this.actor=actor;this.edges=edges.clone();this.color=color;this.displacements=displacements.clone();}
     }
     private WandTrace pendingWandTrace;
+    /** Cosmetic native cone ray receipt. No client input controls its geometry.
+     * Adjacent edges are de-duplicated, bounded and clipped per recipient by the journal. */
+    public void recordCoopConeTrace(Hero actor,com.shatteredpixel.shatteredpixeldungeon.mechanics.ConeAOE cone,int color){
+        java.util.LinkedHashSet<Long> unique=new java.util.LinkedHashSet<>();
+        for(com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica ray:cone.rays){
+            for(int i=1;i<=ray.dist && i<ray.path.size();i++){
+                int a=ray.path.get(i-1),b=ray.path.get(i);
+                if(a==b||!floor.adjacent(a,b))continue;
+                unique.add(((long)a<<32)|(b&0xffffffffL));
+                if(unique.size()>=256)break;
+            }
+            if(unique.size()>=256)break;
+        }
+        int[] edges=new int[unique.size()*2];int n=0;
+        for(long e:unique){edges[n++]=(int)(e>>>32);edges[n++]=(int)e;}
+        recordWandTrace(actor,edges,color);
+    }
     public void recordWandTrace(Char actor,int[] edges,int color){recordWandTrace(actor,edges,color,new int[0]);}
     public void recordWandTrace(Char actor,int[] edges,int color,int[] displacements){
         Char owner=actor instanceof OwnedSummon?((OwnedSummon)actor).summonOwner():actor;
@@ -1070,6 +1088,7 @@ public final class CoopParty implements AutoCloseable {
             case ENDLESS_RAGE: case ENRAGED_CATALYST:
             case SUSTAINED_RETRIBUTION: case SHRUG_IT_OFF: case EVEN_THE_ODDS: case HEROIC_ENERGY:
             case BLAST_RADIUS: case ELEMENTAL_POWER: case REACTIVE_BARRIER:
+            case EXPANDING_WAVE: case SHOCK_FORCE:
                 return true;
             default: return false;
         }
@@ -1098,7 +1117,8 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.UPGRADE_TALENT)return canUpgradeCoopTalent(h,cell,quantity);
         if(kind==Kind.CHOOSE_SUBCLASS)return quantity==0&&cell>0&&cell<=NATIVE_SUBCLASSES.length&&canChooseSubclass(h,NATIVE_SUBCLASSES[cell-1]);
         if(kind==Kind.CHOOSE_ARMOR_ABILITY)return quantity==0&&canChooseArmorAbility(h,cell);
-        if(kind==Kind.ACTIVATE_ARMOR_ABILITY)return cell==-1&&quantity==0&&canActivateArmorAbility(h);
+        if(kind==Kind.ACTIVATE_ARMOR_ABILITY)return cell==-1&&quantity==0&&canActivateArmorAbility(h)&&!h.armorAbility.useTargeting();
+        if(kind==Kind.TARGET_ARMOR_ABILITY)return quantity==0&&canActivateArmorAbility(h)&&h.armorAbility instanceof Shockwave&&Shockwave.canAimForCoop(h,cell);
         if(kind==Kind.ACTIVATE_BERSERK)return cell==-1&&quantity==0&&canActivateBerserk(h);
         if(kind==Kind.SEARCH)return cell==-1&&quantity==0;
         if(kind==Kind.OPEN_CHEST){
@@ -1142,6 +1162,7 @@ public final class CoopParty implements AutoCloseable {
     public boolean executeUtility(Hero h, Kind kind, int cell, int quantity) {
         if (!Actor.isCurrentActor(h) || !canUtility(h, kind, cell, quantity)) return false;
         if(kind==Kind.CHOOSE_ARMOR_ABILITY)return chooseArmorAbility(h,cell);
+        if(kind==Kind.TARGET_ARMOR_ABILITY)return ((Shockwave)h.armorAbility).useForCoop((ClassArmor)h.belongings.armor,h,cell);
         if(kind==Kind.ACTIVATE_ARMOR_ABILITY){
             ClassArmor armor=(ClassArmor)h.belongings.armor;
             if(h.armorAbility instanceof Endure)return ((Endure)h.armorAbility).useForCoop(armor,h);

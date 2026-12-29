@@ -27,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Combo;
@@ -100,6 +101,12 @@ public class Shockwave extends ArmorAbility {
 				60 + 15*hero.pointsInTalent(Talent.EXPANDING_WAVE),
 				Ballistica.STOP_SOLID | Ballistica.STOP_TARGET);
 
+        if(CoopParty.active()!=null&&hero.sprite==null){
+            CoopParty.active().recordCoopConeTrace(hero,cone,0xFFF3D58A);
+            resolve(hero,cone,true);
+            return;
+        }
+
 		//cast to cells at the tip, rather than all cells, better performance.
 		for (Ballistica ray : cone.outerRays){
 			((MagicMissile)hero.sprite.parent.recycle( MagicMissile.class )).reset(
@@ -122,47 +129,69 @@ public class Shockwave extends ArmorAbility {
 					@Override
 					public void call() {
 
-						for (int cell : cone.cells){
-
-							Char ch = Actor.findChar(cell);
-							if (ch != null && ch.alignment != hero.alignment){
-								int scalingStr = hero.STR()-10;
-								int damage = Hero.heroDamageIntRange(5 + scalingStr, 10 + 2*scalingStr);
-								damage = Math.round(damage * (1f + 0.2f*hero.pointsInTalent(Talent.SHOCK_FORCE)));
-								damage -= ch.drRoll();
-
-								if (hero.pointsInTalent(Talent.STRIKING_WAVE) == 4){
-									Buff.affect(hero, Talent.StrikingWaveTracker.class, 0f);
-								}
-
-								if (Random.Int(10) < 3*hero.pointsInTalent(Talent.STRIKING_WAVE)){
-									boolean wasEnemy = ch.alignment == Char.Alignment.ENEMY
-											|| (ch instanceof Mimic && ch.alignment == Char.Alignment.NEUTRAL);
-			damage = hero.attackProc(ch, damage, DamageTag.PHYSICAL);
-									ch.damage(damage, hero, DamageTag.PHYSICAL);
-									if (hero.subClass.is(HeroSubClass.GLADIATOR) && wasEnemy){
-										Buff.affect( hero, Combo.class ).hit( ch );
-									}
-								} else {
-									ch.damage(damage, hero, DamageTag.PHYSICAL);
-								}
-								if (ch.isAlive()){
-									if (Random.Int(4) < hero.pointsInTalent(Talent.SHOCK_FORCE)){
-										Buff.affect(ch, Paralysis.class, 5f);
-									} else {
-										Buff.affect(ch, Cripple.class, 5f);
-									}
-								}
-
-							}
-						}
-
-						Invisibility.dispel();
-						hero.spendAndNext(Actor.TICK);
+						resolve(hero,cone,false);
 
 					}
 				});
 	}
+
+    public static boolean canAimForCoop(Hero owner,int cell){
+        return Dungeon.level!=null&&cell!=owner.pos&&Dungeon.level.insideMap(cell)&&owner.fieldOfView!=null
+                &&cell<owner.fieldOfView.length&&owner.fieldOfView[cell];
+    }
+
+    public boolean useForCoop(ClassArmor armor,Hero owner,int cell){
+        CoopParty party=CoopParty.active();
+        if(party==null||!Actor.isCurrentActor(owner)||owner.sprite!=null||owner.armorAbility!=this
+                ||owner.belongings.armor!=armor||!party.canActivateArmorAbility(owner)||!canAimForCoop(owner,cell))return false;
+        activate(armor,owner,cell);
+        return true;
+    }
+
+    private void resolve(Hero hero,ConeAOE cone,boolean coop){
+        for (int cell : cone.cells){
+            Char ch = Actor.findChar(cell);
+            if (ch == null) continue;
+            if (coop){
+                if (!ch.isAlive() || CoopParty.active().contains(ch)
+                        || !(Actor.isHostile(hero,ch) || ch instanceof Mimic && ch.alignment==Char.Alignment.NEUTRAL)) continue;
+            } else if (ch.alignment == hero.alignment) continue;
+
+            int scalingStr = hero.STR()-10;
+            int damage = coop ? Hero.heroDamageIntRange(hero,5 + scalingStr, 10 + 2*scalingStr)
+                    : Hero.heroDamageIntRange(5 + scalingStr, 10 + 2*scalingStr);
+            damage = Math.round(damage * (1f + 0.2f*hero.pointsInTalent(Talent.SHOCK_FORCE)));
+            damage -= ch.drRoll();
+
+            // Weapon proc/Gladiator interaction is still awaiting owner-path audit in co-op.
+            int strikingWave = coop ? 0 : hero.pointsInTalent(Talent.STRIKING_WAVE);
+            if (strikingWave == 4){
+                Buff.affect(hero, Talent.StrikingWaveTracker.class, 0f);
+            }
+
+            if (Random.Int(10) < 3*strikingWave){
+                boolean wasEnemy = ch.alignment == Char.Alignment.ENEMY
+                        || (ch instanceof Mimic && ch.alignment == Char.Alignment.NEUTRAL);
+                damage = hero.attackProc(ch, damage, DamageTag.PHYSICAL);
+                ch.damage(damage, hero, DamageTag.PHYSICAL);
+                if (hero.subClass.is(HeroSubClass.GLADIATOR) && wasEnemy){
+                    Buff.affect(hero, Combo.class).hit(ch);
+                }
+            } else {
+                ch.damage(damage, hero, DamageTag.PHYSICAL);
+            }
+            if (ch.isAlive()){
+                if (Random.Int(4) < hero.pointsInTalent(Talent.SHOCK_FORCE)){
+                    Buff.affect(ch, Paralysis.class, 5f);
+                } else {
+                    Buff.affect(ch, Cripple.class, 5f);
+                }
+            }
+        }
+
+        if (coop) Invisibility.dispel(hero); else Invisibility.dispel();
+        hero.spendAndNext(Actor.TICK);
+    }
 
 	@Override
 	public int icon() {

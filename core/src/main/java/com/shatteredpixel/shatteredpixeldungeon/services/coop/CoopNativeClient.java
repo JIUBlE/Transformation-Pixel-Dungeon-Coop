@@ -212,13 +212,13 @@ public final class CoopNativeClient implements AutoCloseable {
                 ||!"BERSERKER".equals(chosen.name())&&rage.asFloat()!=0f)
             throw new IllegalArgumentException("rage authorization");
         JsonValue crown=p.get("crownUnlocked"),ability=p.get("armorAbility"),charge=p.get("armorCharge"),
-                cost=p.get("armorChargeUse"),armorAllowed=p.get("armorActionAllowed"),armorChoices=p.get("availableArmorChoices");
+                cost=p.get("armorChargeUse"),armorAllowed=p.get("armorActionAllowed"),armorChoices=p.get("availableArmorChoices"),armorTarget=p.get("armorTargeting");
         if(crown==null||!crown.isBoolean()||ability==null||!ability.isLong()||ability.asLong()<0||ability.asLong()>3
                 ||charge==null||!charge.isNumber()||!Float.isFinite(charge.asFloat())||charge.asFloat()<0||charge.asFloat()>100
                 ||cost==null||!cost.isNumber()||!Float.isFinite(cost.asFloat())||cost.asFloat()<0||cost.asFloat()>100
-                ||armorAllowed==null||!armorAllowed.isBoolean()||armorChoices==null||!armorChoices.isArray()||armorChoices.size>3
+                ||armorTarget==null||!armorTarget.isBoolean()||armorAllowed==null||!armorAllowed.isBoolean()||armorChoices==null||!armorChoices.isArray()||armorChoices.size>3
                 ||!crown.asBoolean()&&(ability.asInt()!=0||armorChoices.size!=0)
-                ||ability.asInt()==0&&(charge.asFloat()!=0||cost.asFloat()!=0||armorAllowed.asBoolean())
+                ||ability.asInt()==0&&(armorTarget.asBoolean()||charge.asFloat()!=0||cost.asFloat()!=0||armorAllowed.asBoolean())
                 ||ability.asInt()!=0&&(armorChoices.size!=0||cost.asFloat()<=0)
                 ||armorAllowed.asBoolean()&&charge.asFloat()<cost.asFloat())
             throw new IllegalArgumentException("armor ability projection");
@@ -229,6 +229,8 @@ public final class CoopNativeClient implements AutoCloseable {
         if(armorNative!=null){
             if(ability.asInt()>armorNative.length||ability.asInt()!=0&&!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(armorNative[ability.asInt()-1]))
                 throw new IllegalArgumentException("armor ability owner");
+            if(ability.asInt()>0&&armorTarget.asBoolean()!=armorNative[ability.asInt()-1].useTargeting())
+                throw new IllegalArgumentException("armor targeting permission");
             java.util.HashSet<Integer> armorIds=new java.util.HashSet<>();
             for(JsonValue id:armorChoices)if(!id.isLong()||id.asLong()<1||id.asLong()>armorNative.length||!armorIds.add(id.asInt())
                     ||!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(armorNative[id.asInt()-1]))

@@ -952,13 +952,13 @@ tasks.register('runCoopCrownSmoke') {
         }
         def rooms = java.nio.file.Files.createTempDirectory('tpd-crown-').toFile()
         try {
-            ['crown', 'crown-reverse'].each { mode ->
+            ['crown', 'crown-reverse', 'shockwave', 'shockwave-reverse'].each { mode ->
                 def room = new File(rooms, mode); room.mkdirs()
                 run(["write-${mode}".toString(), room.absolutePath])
                 run(["read-${mode}".toString(), room.absolutePath])
             }
         } finally { delete rooms }
-        ['transfer','transfer-reverse'].each { mode ->
+        ['transfer','transfer-reverse','shockwave','shockwave-reverse'].each { mode ->
             javaexec {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopDwarfKingNetworkSmoke'

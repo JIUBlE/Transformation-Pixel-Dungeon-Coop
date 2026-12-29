@@ -206,6 +206,7 @@ public class ElementalBlast extends ArmorAbility {
         if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null&&hero.sprite==null){
             // Only the native magic missile variant is admitted by the authority.
             if(wandCls!=WandOfMagicMissile.class)return;
+            com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().recordCoopConeTrace(hero,aoe,0xFFD4E9FF);
             float effectMulti=1f+0.25f*hero.pointsInTalent(Talent.ELEMENTAL_POWER);
             int hits=0;
             for(int cell:aoe.cells){

@@ -323,7 +323,7 @@ public final class CoopNativeScene extends PixelScene {
             case "CHOOSE_SUBCLASS":return "转职";
             case "TRANSFER_CLASS_ARMOR":return "迁移护甲";
             case "CHOOSE_ARMOR_ABILITY":return "护甲觉醒";
-            case "ACTIVATE_ARMOR_ABILITY":return "护甲能力";
+            case "ACTIVATE_ARMOR_ABILITY":case "TARGET_ARMOR_ABILITY":return "护甲能力";
             case "SEARCH":return "搜索";
             case "OPEN_CHEST":return "开箱";
             case "EQUIP_ITEM":case "UNEQUIP_ITEM":return "换装";
@@ -626,6 +626,12 @@ public final class CoopNativeScene extends PixelScene {
     public void beginBow(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.SHOOT_BOW;notice="点击可见敌人或空地射箭，取消键退出";
     }
+    public void beginArmorAim(){
+        if(shown==null||shown.getBoolean("spectator")||!shown.getBoolean("armorTargeting")||!shown.getBoolean("armorActionAllowed"))return;
+        beginZap(0,"GROUND");
+        aimedKind=Kind.TARGET_ARMOR_ABILITY;
+        notice="选择视野内方向释放护甲能力，队友不会被震波击伤";
+    }
     public void beginZap(int handle,String aim){
         aimedKind=Kind.ZAP_WAND;
         if(shown==null || shown.getBoolean("spectator"))return;
@@ -643,7 +649,11 @@ public final class CoopNativeScene extends PixelScene {
                     send(aimedKind,zapHandle,cell);return;
                 }
             }else if((cell!=my||aimedKind==Kind.THROW_POTION)&&shown.getString("renderFov").charAt(cell)=='1'){
-                if("GROUND".equals(zapAim)){send(aimedKind,zapHandle,cell);return;}
+                if("GROUND".equals(zapAim)){
+                    if(aimedKind==Kind.TARGET_ARMOR_ABILITY)send(aimedKind,cell,0);
+                    else send(aimedKind,zapHandle,cell);
+                    return;
+                }
                 for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell
                         &&(e.getBoolean("hostile")||"CHARACTER".equals(zapAim)&&"ALLY".equals(e.getString("alignment",""))&&e.getInt("hp")>0)){
                     send(aimedKind,zapHandle,cell);return;
@@ -856,13 +866,17 @@ public final class CoopNativeScene extends PixelScene {
             boolean allowed=shown.getBoolean("armorActionAllowed");
             String info=ability.desc()+"\n\n充能 "+(int)shown.getFloat("armorCharge")+"%，消耗 "+shown.getFloat("armorChargeUse")+"%。"+
                     (ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.mage.ElementalBlast
-                            ?"\n当前联机仅支持魔弹法杖的元素爆发。":"\n忍耐使用原版三回合时钟，队友仍可行动。");
+                            ?"\n当前联机仅支持魔弹法杖的元素爆发。":
+                    ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Shockwave
+                            ?"\n点击可见方向释放震波；复合震波天赋暂未适配。":"\n忍耐使用原版三回合时钟，队友仍可行动。");
             String stream=shown.getString("stream");long generation=shown.getLong("floorGeneration");
-            addToFront(new WndOptions(ability.name(),info,allowed?new String[]{"释放能力","返回"}:new String[]{"返回"}){
+            addToFront(new WndOptions(ability.name(),info,allowed?new String[]{shown.getBoolean("armorTargeting")?"选择方向":"释放能力","返回"}:new String[]{"返回"}){
                 @Override protected void onSelect(int index){
                     if(index==0&&allowed&&shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")
-                            &&shown.getInt("armorAbility")==chosen&&shown.getBoolean("armorActionAllowed"))
-                        send(Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
+                            &&shown.getInt("armorAbility")==chosen&&shown.getBoolean("armorActionAllowed")){
+                        if(shown.getBoolean("armorTargeting"))beginArmorAim();
+                        else send(Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
+                    }
                     else showTalents();
                 }
             });return;

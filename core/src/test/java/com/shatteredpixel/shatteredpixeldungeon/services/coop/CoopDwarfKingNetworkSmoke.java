@@ -93,9 +93,49 @@ public final class CoopDwarfKingNetworkSmoke {
         }
         System.out.println("PASS native D20 crown armor transfer dual TCP: private handles, foreign and stale rejection, synchronized action and reconnect");
     }
+    static void coneReceipt(Remote r,JsonValue e,int target){
+        String vis=r.f().getString("renderFov");JsonValue trace=e.get("castTrace");
+        check(trace.size>0&&trace.size%2==0&&trace.size<=512&&e.getInt("targetId")==-1,"bounded native cone trace");
+        for(int i=0;i<trace.size;i++)check(vis.charAt(trace.getInt(i))=='1',"no hidden cone geometry");
+        check(e.getInt("targetCell")==(vis.charAt(target)=='1'?target:-1),"personal aim projection");
+    }
+    static void shockwaveNetwork(Remote a,Remote b,CoopNativeServer server,String token1,int target,int w)throws Exception{
+        Remote owner=w==0?a:b,mate=w==0?b:a;
+        CoopMissileNetworkSmoke.due(a,b,1-w);
+        long invalid=mate.client.submit(Kind.TARGET_ARMOR_ABILITY,target,0);
+        await(()->mate.ack(invalid,true)&&mate.rejected(invalid),a,b);
+        CoopMissileNetworkSmoke.due(a,b,w);
+        check(owner.f().getBoolean("armorTargeting")&&!mate.f().getBoolean("armorTargeting"),"personal native targeting mode");
+        float charge=owner.f().getFloat("armorCharge"),cost=owner.f().getFloat("armorChargeUse");
+        int id=player(owner.f(),w).getInt("id"),mp=player(mate.f(),1-w).getInt("hp");
+        long wrong=owner.client.submit(Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
+        await(()->owner.ack(wrong,true)&&owner.rejected(wrong),a,b);
+        long self=owner.client.submit(Kind.TARGET_ARMOR_ABILITY,player(owner.f(),w).getInt("cell"),0);
+        await(()->owner.ack(self,true)&&owner.rejected(self),a,b);
+        check(owner.f().getFloat("armorCharge")==charge,"rejected aims do not consume charge");
+        long rev=owner.f().getLong("revision");
+        long seq=owner.client.submit(Kind.TARGET_ARMOR_ABILITY,target,0);
+        await(()->owner.event(id,"TARGET_ARMOR_ABILITY",rev)!=null&&mate.event(id,"TARGET_ARMOR_ABILITY",rev)!=null,a,b);
+        await(()->stable(a,b),a,b);
+        JsonValue mine=owner.event(id,"TARGET_ARMOR_ABILITY",rev),theirs=mate.event(id,"TARGET_ARMOR_ABILITY",rev);
+        check(mine.getLong("actionId")==theirs.getLong("actionId")&&mine.getLong("inputSequence")==seq
+                &&theirs.getLong("inputSequence")==-1,"one native action receipt");
+        coneReceipt(owner,mine,target);coneReceipt(mate,theirs,target);
+        check(owner.f().getFloat("armorCharge")>=charge-cost&&owner.f().getFloat("armorCharge")<=charge-cost+1
+                &&player(mate.f(),1-w).getInt("hp")==mp,"actual owner charge and no partner damage through TCP");
+        int enemies=0;for(JsonValue e:owner.f().get("entities"))if(e.getInt("slot")==-1&&e.getInt("maxHp")==500&&e.getInt("hp")<500)enemies++;
+        check(enemies==2,"both native victims projected");
+        float saved=b.f().getFloat("armorCharge");
+        b.close();await(()->a.f().getBoolean("paused"),a);
+        try(Remote rejoin=new Remote(server.port(),1,token1)){
+            await(()->stable(a,rejoin),a,rejoin);
+            check(rejoin.f().getFloat("armorCharge")==saved&&rejoin.f().get("event").get("castTrace").size==0,"reconnect retains charge without stale cone replay");
+        }
+        System.out.println("PASS native shockwave dual TCP: wrong mode/self rejection, one action, personal trace, two enemies, no friendly fire, reconnect");
+    }
     public static void main(String[] args)throws Exception{
         boolean inWave=args.length==1&&"wave".equals(args[0]);
-        boolean armorTransfer=args.length==1&&args[0].startsWith("transfer"),reverse=armorTransfer&&args[0].endsWith("-reverse");
+        boolean armorTransfer=args.length==1&&args[0].startsWith("transfer"),shockwave=args.length==1&&args[0].startsWith("shockwave"),reverse=(armorTransfer||shockwave)&&args[0].endsWith("-reverse");
         String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
         CoopNativeServer server=new CoopNativeServer(0,t0,t1);
         AtomicInteger trigger=new AtomicInteger(-1);
@@ -105,6 +145,7 @@ public final class CoopDwarfKingNetworkSmoke {
                 CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-d20-tcp-"),"0.3.2fix1",1006);
                 try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopDwarfKingRecoverySmoke.seed(),reverse?HeroClass.MAGE:HeroClass.WARRIOR,reverse?HeroClass.WARRIOR:HeroClass.MAGE)){
                     if(armorTransfer)CoopDwarfKingRecoverySmoke.prepareArmorTransferNetwork(r);
+                    else if(shockwave)trigger.set(CoopDwarfKingRecoverySmoke.prepareShockwaveNetwork(r));
                     else if(inWave)CoopDwarfKingRecoverySmoke.prepareWarningForNetwork(r);
                     else trigger.set(CoopDwarfKingRecoverySmoke.prepareNetwork(r));
                     server.serve(r);
@@ -116,6 +157,7 @@ public final class CoopDwarfKingNetworkSmoke {
             await(()->stable(a,b),a,b);
             check(a.f().getInt("depth")==20&&b.f().getInt("depth")==20,"actual native D20");
             if(armorTransfer){transferNetwork(a,b,server,t1);return;}
+            if(shockwave){shockwaveNetwork(a,b,server,t1,trigger.get(),reverse?1:0);return;}
             if(!inWave){
                 check(boss(a.f())==null&&boss(b.f())==null,"boss not active before both enter");
                 for(int i=0;a.f().getInt("dueSlot")!=1;i++){check(i<20,"second seat turn");step(a,b,Kind.WAIT,-1);}
