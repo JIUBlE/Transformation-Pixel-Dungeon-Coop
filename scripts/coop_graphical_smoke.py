@@ -36,6 +36,7 @@ def main():
     parser.add_argument("--classpath",type=Path,required=True)
     parser.add_argument("--journey",action="store_true",help="Play real D1 to D2 using only the graphical projections")
     parser.add_argument("--journey-depth",type=int,choices=range(2,12),default=2,help="Optional additional natural floors, requires --journey")
+    parser.add_argument("--screenshots",type=Path,help="Save actual rendered per-seat gameplay PNGs in this directory")
     args=parser.parse_args()
     if args.journey_depth!=2 and not args.journey:
         parser.error("--journey-depth requires --journey")
@@ -49,6 +50,10 @@ def main():
     if args.journey:
         subprocess.run([java,"-cp",classpath,"com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalJourneySmoke","aquatic-planner"],check=True,timeout=30)
     env={k:v for k,v in os.environ.items() if not k.startswith("TPD_NATIVE_") and k!="TPD_GRAPHICAL_TEST_TOKEN"}
+    if args.screenshots:
+        args.screenshots=args.screenshots.resolve()
+        args.screenshots.mkdir(parents=True,exist_ok=True)
+        env["TPD_GRAPHICAL_CAPTURE"]="1"
     tokens=[secrets.token_hex(32),secrets.token_hex(32)]
     with tempfile.TemporaryDirectory(prefix="tpd-graphics-") as temp:
         root=Path(temp);runtime=root/"runtime";runtime.mkdir()
@@ -128,6 +133,10 @@ def main():
             for p in seats:stop(p)
             stop(authority)
             for handle in handles:handle.close()
+            if args.screenshots:
+                # Only explicitly captured game frames, never profiles, tokens or logs.
+                for image in root.glob("game-*.png"):
+                    shutil.copyfile(image,args.screenshots/image.name)
 
 if __name__=="__main__":
     main()

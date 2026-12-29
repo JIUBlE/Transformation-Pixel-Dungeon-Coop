@@ -76,9 +76,10 @@ public final class CoopNativeScene extends PixelScene {
         ZapFlash(int from,int target,long generation,int color){this.from=from;this.target=target;this.generation=generation;this.color=color;}
     }
     private static final class Motion {
-        final int from,to; final float duration; float elapsed;
+        final int from,to; final float duration; final boolean leap; float elapsed;
         Motion(int from,int to){this(from,to,.10f);}
-        Motion(int from,int to,float duration){this.from=from;this.to=to;this.duration=duration;}
+        Motion(int from,int to,float duration){this(from,to,duration,false);}
+        Motion(int from,int to,float duration,boolean leap){this.from=from;this.to=to;this.duration=duration;this.leap=leap;}
     }
     @Override public void create(){
         super.create();
@@ -154,10 +155,12 @@ public final class CoopNativeScene extends PixelScene {
                         JsonValue move=p.get("event");
                         int from=move.getInt("from"),to=move.getInt("to"),actor=move.getInt("actorId");
                         String vis=p.getString("renderFov");
-                        // Only interpolate accepted, currently visible adjacent committed movement.
+                        // The aimed armor event may contain a native leap.
+                        // Never interpolate hidden endpoints or an uncommitted client target.
+                        boolean leap="TARGET_ARMOR_ABILITY".equals(move.getString("kind",""))&&from!=to;
                         if(actor>0&&from>=0&&to>=0&&from<vis.length()&&to<vis.length()&&from!=to
-                                &&vis.charAt(from)=='1'&&vis.charAt(to)=='1'&&near(from,to,p.getInt("width")))
-                            motions.put(actor,new Motion(from,to));
+                                &&vis.charAt(from)=='1'&&vis.charAt(to)=='1'&&(leap||near(from,to,p.getInt("width"))))
+                            motions.put(actor,leap?new Motion(from,to,.28f,true):new Motion(from,to));
                         // Weapon skills use the real authoritative landing/strike cells.
                         // Display a short cosmetic strike only if both endpoints were disclosed.
                         if("WEAPON_ABILITY".equals(move.getString("kind",""))){
@@ -546,6 +549,7 @@ public final class CoopNativeScene extends PixelScene {
             place(im,m.to,w);
             im.x+=(m.from%w-m.to%w)*TILE*rem;
             im.y+=(m.from/w-m.to/w)*TILE*rem;
+            if(m.leap)im.y-=4*TILE*rem*(1-rem)*.65f;
             if(rem<=0)iter.remove();
         }
     }
@@ -630,7 +634,7 @@ public final class CoopNativeScene extends PixelScene {
         if(shown==null||shown.getBoolean("spectator")||!shown.getBoolean("armorTargeting")||!shown.getBoolean("armorActionAllowed"))return;
         beginZap(0,"GROUND");
         aimedKind=Kind.TARGET_ARMOR_ABILITY;
-        notice="选择视野内方向释放护甲能力，队友不会被震波击伤";
+        notice="选择视野内目标释放护甲能力，队友不受伤害";
     }
     public void beginZap(int handle,String aim){
         aimedKind=Kind.ZAP_WAND;
@@ -868,7 +872,9 @@ public final class CoopNativeScene extends PixelScene {
                     (ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.mage.ElementalBlast
                             ?"\n当前联机仅支持魔弹法杖的元素爆发。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Shockwave
-                            ?"\n点击可见方向释放震波；复合震波天赋暂未适配。":"\n忍耐使用原版三回合时钟，队友仍可行动。");
+                            ?"\n点击可见方向释放震波；复合震波天赋暂未适配。":
+                    ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap
+                            ?"\n选择可见落点；无法落入深渊或尚未适配的危险地形。":"\n忍耐使用原版三回合时钟，队友仍可行动。");
             String stream=shown.getString("stream");long generation=shown.getLong("floorGeneration");
             addToFront(new WndOptions(ability.name(),info,allowed?new String[]{shown.getBoolean("armorTargeting")?"选择方向":"释放能力","返回"}:new String[]{"返回"}){
                 @Override protected void onSelect(int index){

@@ -32,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Shockwave;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.mage.ElementalBlast;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -166,7 +167,7 @@ public final class CoopParty implements AutoCloseable {
         return true;
     }
     public static boolean portedArmorAbility(ArmorAbility ability){
-        return ability instanceof Endure||ability instanceof Shockwave||ability instanceof ElementalBlast;
+        return ability instanceof Endure||ability instanceof Shockwave||ability instanceof HeroicLeap||ability instanceof ElementalBlast;
     }
     public int armorAbilityIndex(Hero h){
         if(h.armorAbility==null)return 0;
@@ -193,7 +194,8 @@ public final class CoopParty implements AutoCloseable {
                 ||armorAbilityIndex(h)==0)return false;
         ClassArmor armor=(ClassArmor)h.belongings.armor;
         return armor.charge>=h.armorAbility.chargeUse(h)
-                &&(!(h.armorAbility instanceof ElementalBlast)||ElementalBlast.hasCoopStaff(h));
+                &&(!(h.armorAbility instanceof ElementalBlast)||ElementalBlast.hasCoopStaff(h))
+                &&(!(h.armorAbility instanceof HeroicLeap)||!h.rooted);
     }
     private boolean chooseArmorAbility(Hero h,int index){
         if(!canChooseArmorAbility(h,index))return false;
@@ -1088,7 +1090,7 @@ public final class CoopParty implements AutoCloseable {
             case ENDLESS_RAGE: case ENRAGED_CATALYST:
             case SUSTAINED_RETRIBUTION: case SHRUG_IT_OFF: case EVEN_THE_ODDS: case HEROIC_ENERGY:
             case BLAST_RADIUS: case ELEMENTAL_POWER: case REACTIVE_BARRIER:
-            case EXPANDING_WAVE: case SHOCK_FORCE:
+            case EXPANDING_WAVE: case SHOCK_FORCE: case BODY_SLAM: case IMPACT_WAVE: case DOUBLE_JUMP:
                 return true;
             default: return false;
         }
@@ -1118,7 +1120,8 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.CHOOSE_SUBCLASS)return quantity==0&&cell>0&&cell<=NATIVE_SUBCLASSES.length&&canChooseSubclass(h,NATIVE_SUBCLASSES[cell-1]);
         if(kind==Kind.CHOOSE_ARMOR_ABILITY)return quantity==0&&canChooseArmorAbility(h,cell);
         if(kind==Kind.ACTIVATE_ARMOR_ABILITY)return cell==-1&&quantity==0&&canActivateArmorAbility(h)&&!h.armorAbility.useTargeting();
-        if(kind==Kind.TARGET_ARMOR_ABILITY)return quantity==0&&canActivateArmorAbility(h)&&h.armorAbility instanceof Shockwave&&Shockwave.canAimForCoop(h,cell);
+        if(kind==Kind.TARGET_ARMOR_ABILITY)return quantity==0&&canActivateArmorAbility(h)&&(h.armorAbility instanceof Shockwave&&Shockwave.canAimForCoop(h,cell)
+                ||h.armorAbility instanceof HeroicLeap&&HeroicLeap.canAimForCoop(h,cell));
         if(kind==Kind.ACTIVATE_BERSERK)return cell==-1&&quantity==0&&canActivateBerserk(h);
         if(kind==Kind.SEARCH)return cell==-1&&quantity==0;
         if(kind==Kind.OPEN_CHEST){
@@ -1162,7 +1165,11 @@ public final class CoopParty implements AutoCloseable {
     public boolean executeUtility(Hero h, Kind kind, int cell, int quantity) {
         if (!Actor.isCurrentActor(h) || !canUtility(h, kind, cell, quantity)) return false;
         if(kind==Kind.CHOOSE_ARMOR_ABILITY)return chooseArmorAbility(h,cell);
-        if(kind==Kind.TARGET_ARMOR_ABILITY)return ((Shockwave)h.armorAbility).useForCoop((ClassArmor)h.belongings.armor,h,cell);
+        if(kind==Kind.TARGET_ARMOR_ABILITY){
+            ClassArmor armor=(ClassArmor)h.belongings.armor;
+            if(h.armorAbility instanceof HeroicLeap)return ((HeroicLeap)h.armorAbility).useForCoop(armor,h,cell);
+            return ((Shockwave)h.armorAbility).useForCoop(armor,h,cell);
+        }
         if(kind==Kind.ACTIVATE_ARMOR_ABILITY){
             ClassArmor armor=(ClassArmor)h.belongings.armor;
             if(h.armorAbility instanceof Endure)return ((Endure)h.armorAbility).useForCoop(armor,h);

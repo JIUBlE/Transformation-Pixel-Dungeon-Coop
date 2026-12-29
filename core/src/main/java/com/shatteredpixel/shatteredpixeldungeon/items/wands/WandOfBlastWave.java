@@ -257,6 +257,24 @@ public class WandOfBlastWave extends DamageWand {
 		throwChar(ch, trajectory, power, true, true, cause, null, null, false, true);
 	}
 
+    /** Owner-attributed native impact wave, with the same audited landing boundary as Blast Wave. */
+    public static void throwCharForHeroicLeap(Hero owner,Char victim,Ballistica trajectory,int power){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||!Actor.isCurrentActor(owner)
+                ||party.contains(victim)||!victim.isAlive()
+                ||!(Actor.isHostile(owner,victim)||victim instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic
+                    &&victim.alignment==Char.Alignment.NEUTRAL))return;
+        int dist=Math.min(trajectory.dist,Char.hasProp(victim,Char.Property.BOSS)?(power+1)/2:power);
+        // A trap, chasm or unaudited plant may change floors or invoke a solo callback.
+        // An individual unsafe push is withheld, not the entire ability.
+        for(int i=1;i<=dist;i++)if(!auditedCell(trajectory.path.get(i),true))return;
+        throwChar(victim,trajectory,power,true,true,new LeapImpact(owner),null,null,false,true);
+    }
+    private static final class LeapImpact {
+        final Hero owner;
+        LeapImpact(Hero owner){this.owner=owner;}
+    }
+
 	/** Resolve a no-collision-damage push before the caller computes a second landing. */
 	public static void placeKnockbackImmediately(Char ch, Ballistica trajectory, int power, Object cause,
 	                                             KnockbackCallback callback) {
@@ -320,7 +338,7 @@ public class WandOfBlastWave extends DamageWand {
 		final int initialpos = ch.pos;
 		final CharSprite pushingSprite = ch.sprite;
         final Char coopCaster=cause instanceof WandOfBlastWave && ((WandOfBlastWave)cause).cooperativePhysicalCast()
-                ? ((WandOfBlastWave)cause).caster():null;
+                ? ((WandOfBlastWave)cause).caster():cause instanceof LeapImpact?((LeapImpact)cause).owner:null;
         if(coopCaster!=null&&!auditedCell(newPos,true)){
             // Exceptional movement callbacks may change a landing after preflight.
             completeKnockback(callback,knockbackCallback,false,0);return;

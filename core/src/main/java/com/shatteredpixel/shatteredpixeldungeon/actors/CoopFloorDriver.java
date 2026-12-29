@@ -363,7 +363,13 @@ public final class CoopFloorDriver {
      * A lone hero may not change the shared floor through a pit. */
     static boolean safeStep(Hero hero, int cell) {
         Level floor = Dungeon.level;
-        if(cell<0||cell>=floor.length()||!floor.insideMap(cell)||!floor.adjacent(hero.pos,cell)
+        return safeAbilityLanding(hero,cell)&&floor.adjacent(hero.pos,cell);
+    }
+
+    /** Native ability landings have the same callback safety gate, but may be non-adjacent. */
+    public static boolean safeAbilityLanding(Hero hero,int cell) {
+        Level floor=Dungeon.level;
+        if(floor==null||cell<0||cell>=floor.length()||!floor.insideMap(cell)
                 ||floor.pit[cell]||Actor.findChar(cell)!=null)return false;
         com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap trap=floor.traps.get(cell);
         if(trap==null||!trap.active)return floor.passable[cell];

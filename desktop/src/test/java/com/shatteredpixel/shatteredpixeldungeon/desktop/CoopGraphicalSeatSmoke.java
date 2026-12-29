@@ -60,6 +60,18 @@ public final class CoopGraphicalSeatSmoke {
         for(int i=4;i+3<pixels.length;i+=64)if(pixels[i]!=pixels[0]||pixels[i+1]!=pixels[1]||pixels[i+2]!=pixels[2])return true;
         return false;
     }
+    /** Optional genuine GL framebuffer capture from a rendered game frame.
+     * Only gameplay is captured; no connection form/token or profile files. */
+    static void capture(Path root,String name){
+        if(!"1".equals(System.getenv("TPD_GRAPHICAL_CAPTURE")))return;
+        Path target=root.resolve(name+".png");
+        if(java.nio.file.Files.exists(target)||!rendered())return;
+        com.badlogic.gdx.graphics.Pixmap pixels=com.badlogic.gdx.utils.ScreenUtils.getFrameBufferPixmap(
+                0,0,Gdx.graphics.getBackBufferWidth(),Gdx.graphics.getBackBufferHeight());
+        try{
+            com.badlogic.gdx.graphics.PixmapIO.writePNG(new com.badlogic.gdx.files.FileHandle(target.toFile()),pixels,6,true);
+        }finally{pixels.dispose();}
+    }
     static JsonValue heapAt(JsonValue f,int cell){
         for(JsonValue h:f.get("heaps"))if(h.getInt("cell")==cell)return h;
         return null;
@@ -193,6 +205,7 @@ public final class CoopGraphicalSeatSmoke {
                 CoopNativeClient c=(CoopNativeClient)client.get(s);
                 if(c.rttMillis()<0)return;
                 check(rendered(),"rendered framebuffer after reconnect and transfer");
+                capture(root,"game-final-seat-"+slot);
                 String result=f.getString("stream")+" "+cells(f)+" "+slot+" "+f.getLong("revision")+" "+c.rttMillis();
                 mark("seat-final",result);
                 java.nio.file.Files.move(root.resolve("seat-final-"+slot),root.resolve("seat-"+slot+".done"),StandardCopyOption.ATOMIC_MOVE);
@@ -442,6 +455,7 @@ public final class CoopGraphicalSeatSmoke {
                         CoopNativeClient connection=(CoopNativeClient)client.get(projection);
                         if(++renderFrames<3||connection.rttMillis()<0)return;
                         check(rendered(),"real framebuffer contains drawn content");
+                        capture(root,"game-D1-seat-"+slot);
                         // No credential or environment is recorded.
                         stream=frame.getString("stream");ownFood=food(frame);
                         check(ownFood>=1,"native starting ration");

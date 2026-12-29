@@ -17,6 +17,11 @@ import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Shockwave;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
@@ -276,7 +281,7 @@ public final class CoopDwarfKingRecoverySmoke {
             Armor mateArmor=mate.belongings.armor;
             int level=before.trueLevel(),tier=before.tier;
             Object seal=before.checkSeal(),glyph=before.glyph;
-            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,h.heroClass==HeroClass.WARRIOR?1:2,0,false);
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,h.heroClass==HeroClass.WARRIOR?4:2,0,false);
             CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,desired,0,true);
             check(h.belongings.armor instanceof ClassArmor&&h.belongings.armor!=before
                     &&h.belongings.armor.trueLevel()==level&&h.belongings.armor.tier==tier
@@ -285,8 +290,87 @@ public final class CoopDwarfKingRecoverySmoke {
             check(r.party.armorAbilityIndex(h)==desired&&h.buffs(ClassArmor.Charger.class).size()==1,"exact owner charge actor");
             CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,desired,0,false);
         }
-        check((warriorChoice==2?warrior.armorAbility instanceof Shockwave:warrior.armorAbility instanceof Endure)&&mage.armorAbility instanceof ElementalBlast,"independent native choices");
+        check((warriorChoice==1?warrior.armorAbility instanceof HeroicLeap:warriorChoice==2?warrior.armorAbility instanceof Shockwave:warrior.armorAbility instanceof Endure)&&mage.armorAbility instanceof ElementalBlast,"independent native choices");
         armorProjection(r);
+    }
+    static int leapFixture(CoopGeneratedRun r){
+        unlockCrown(r,1);CoopTransitionSmoke.clearThreats(r);
+        Hero[] heroes=r.party.heroes();int w=heroes[0].heroClass==HeroClass.WARRIOR?0:1;
+        Hero warrior=heroes[w],mage=heroes[1-w];
+        // Controlled late-game level/charge, but real point allocation and actual action scheduler.
+        warrior.lvl=30;
+        for(Talent talent:new Talent[]{Talent.BODY_SLAM,Talent.IMPACT_WAVE,Talent.DOUBLE_JUMP}){
+            int rank=talent==Talent.IMPACT_WAVE?4:talent==Talent.BODY_SLAM?2:1;
+            for(int i=0;i<rank;i++)CoopEquipmentSmoke.act(r,warrior,Kind.UPGRADE_TALENT,talent.ordinal()+1,i,true);
+            check(warrior.pointsInTalent(talent)==rank&&mage.pointsInTalent(talent)==0,"native owner leap talent allocation");
+        }
+        ((ClassArmor)warrior.belongings.armor).charge=100;
+        int width=r.floor.width();
+        for(int cell=width;cell<r.floor.length()-6*width;cell++){
+            if(cell%width>=width-5)continue;
+            int[] footprint={cell,cell+1,cell+2,cell+3,cell+4,cell+4+width,cell+4+2*width,
+                    cell+4+3*width,cell+4+4*width,cell+4+5*width,cell+4+6*width};
+            boolean clear=true;
+            for(int c:footprint)if(!r.floor.insideMap(c)||!r.floor.passable[c]||r.floor.pit[c]||r.floor.solid[c]
+                    ||r.floor.traps.get(c)!=null||r.floor.plants.get(c)!=null||Actor.findChar(c)!=null){clear=false;break;}
+            if(!clear)continue;
+            moveFixture(r,warrior,cell);moveFixture(r,mage,cell+1);
+            for(int target:new int[]{cell+3,cell+4+width}){
+                Rat rat=new Rat();rat.pos=target;rat.HP=rat.HT=500;rat.state=rat.PASSIVE;
+                r.floor.mobs.add(rat);Actor.addDelayed(rat,20);
+            }
+            r.party.refreshVision();
+            check(HeroicLeap.canAimForCoop(warrior,cell+4),"visible native leap across actors");
+            return cell+4;
+        }
+        throw new AssertionError("native leap fixture available");
+    }
+    public static int prepareLeapNetwork(CoopGeneratedRun r){
+        prepare(r,0);enter(r);DwarfKing b=boss(r);phase2(r,b,false);phase3(r,b);deferred(r,b);clearBoss(r,b);
+        return leapFixture(r);
+    }
+    static void leap(CoopGeneratedRun r){
+        int target=leapFixture(r);
+        Hero[] heroes=r.party.heroes();int w=heroes[0].heroClass==HeroClass.WARRIOR?0:1;
+        Hero warrior=heroes[w],mage=heroes[1-w];
+        untilDue(r,warrior);
+        int start=warrior.pos,mp=mage.HP,matePos=mage.pos;
+        ClassArmor a=(ClassArmor)warrior.belongings.armor,other=(ClassArmor)mage.belongings.armor;
+        float charge=a.charge,mateCharge=other.charge,cost=warrior.armorAbility.chargeUse(warrior);
+        long dealt=r.party.combatStats().run(w).dealt;
+        CoopEquipmentSmoke.act(r,warrior,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,false);
+        CoopEquipmentSmoke.act(r,warrior,Kind.TARGET_ARMOR_ABILITY,start,0,false);
+        CoopEquipmentSmoke.act(r,warrior,Kind.TARGET_ARMOR_ABILITY,matePos,0,false);
+        int hidden=-1;for(int c=0;c<r.floor.length();c++)if(r.floor.insideMap(c)&&!warrior.fieldOfView[c]){hidden=c;break;}
+        if(hidden>=0)CoopEquipmentSmoke.act(r,warrior,Kind.TARGET_ARMOR_ABILITY,hidden,0,false);
+        r.floor.pit[target]=true; // fixture: prohibited one-seat floor transition
+        CoopEquipmentSmoke.act(r,warrior,Kind.TARGET_ARMOR_ABILITY,target,0,false);
+        r.floor.pit[target]=false;
+        Buff.affect(warrior,Roots.class,2f);
+        CoopEquipmentSmoke.act(r,warrior,Kind.TARGET_ARMOR_ABILITY,target,0,false);
+        warrior.buff(Roots.class).detach();
+        check(warrior.pos==start&&a.charge==charge,"illegal landings free");
+        long rev=r.driver.journal().snapshot(w).revision;
+        CoopEquipmentSmoke.act(r,warrior,Kind.TARGET_ARMOR_ABILITY,target,0,true);
+        int injured=0,vulnerable=0;for(Mob m:r.floor.mobs)if(m instanceof Rat&&m.HP<500){injured++;if(m.buff(Vulnerable.class)!=null)vulnerable++;}
+        check(warrior.pos==target&&mage.pos==matePos&&mage.HP==mp&&other.charge==mateCharge
+                &&injured==2&&vulnerable==2&&r.party.combatStats().run(w).dealt>dealt
+                &&Math.abs(a.charge-(charge-cost))<.001f,"leap, slam, impact, owner charge, partner safe");
+        check(warrior.buff(HeroicLeap.DoubleJumpTracker.class)!=null&&mage.buff(HeroicLeap.DoubleJumpTracker.class)==null
+                &&Math.abs(warrior.armorAbility.chargeUse(warrior)-cost*.84f)<.001f,"personal native double jump discount");
+        check(r.driver.recovery(w)!=null&&r.driver.recovery(w).kind==Kind.TARGET_ARMOR_ABILITY,"native leap recovery");
+        for(int seat=0;seat<2;seat++){
+            boolean receipt=false;
+            for(CoopWorldJournal.Frame f:r.driver.journal().after(seat,rev))if(f.event.kind==Kind.TARGET_ARMOR_ABILITY){
+                check(f.event.from==start&&f.event.to==target&&f.event.targetId==-1,"one committed leap movement");
+                for(int c:f.event.castTrace())check(f.renderFov()[c],"visible impact edges");
+                int[] push=f.event.displacements();check(push.length>=3,"at least one visible actual native enemy push");
+                for(int i=0;i<push.length;i+=3)check(f.renderFov()[push[i+1]]&&f.renderFov()[push[i+2]],"personal knockback motion");
+                receipt=true;
+            }
+            check(receipt,"each viewer receives leap");
+        }
+        System.out.println("PASS native leap movement over partner/rat, two slams, owner-attributed pushes and vulnerability, discounted second jump, personal recovery");
     }
     static int shockwaveFixture(CoopGeneratedRun r){
         unlockCrown(r,2);CoopTransitionSmoke.clearThreats(r);
@@ -408,6 +492,27 @@ public final class CoopDwarfKingRecoverySmoke {
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-d20-recovery-"),"0.3.2fix1",1006);
         if(mode.startsWith("read")){
             try(CoopGeneratedRun r=CoopYogBossSmoke.restore(Paths.get(args[1]))){
+                if(mode.startsWith("read-leap")){
+                    Hero[] h=r.party.heroes();int w=h[0].heroClass==HeroClass.WARRIOR?0:1;
+                    Hero warrior=h[w],mage=h[1-w]; ClassArmor armor=(ClassArmor)warrior.belongings.armor;
+                    check(warrior.armorAbility instanceof HeroicLeap&&warrior.buff(HeroicLeap.DoubleJumpTracker.class)!=null
+                            &&warrior.buff(ClassArmor.Charger.class)!=null&&armor.charge<70&&armor.charge>60
+                            &&r.driver.recovery(w)!=null&&r.driver.recovery(w).kind==Kind.TARGET_ARMOR_ABILITY,
+                            "restored leap, charger, discount and recovery");
+                    int victims=0;for(Mob m:r.floor.mobs)if(m instanceof Rat&&m.HP<500&&m.buff(Vulnerable.class)!=null)victims++;
+                    check(victims==2,"restored native slam/impact victims");
+                    untilDue(r,warrior);
+                    int dest=warrior.pos-4;float old=armor.charge,cost=warrior.armorAbility.chargeUse(warrior);
+                    check(Math.abs(cost-35*.84f)<.001f,"restored native discounted cost still active");
+                    CoopEquipmentSmoke.act(r,warrior,Kind.TARGET_ARMOR_ABILITY,dest,0,true);
+                    check(warrior.pos==dest&&Math.abs(armor.charge-(old-cost))<.001f
+                            &&warrior.buff(HeroicLeap.DoubleJumpTracker.class)==null
+                            &&mage.buff(HeroicLeap.DoubleJumpTracker.class)==null,"discount consumed once across restart");
+                    CoopTransitionSmoke.clearThreats(r);
+                    waitFor(r,()->r.driver.recovery(0)==null&&r.driver.recovery(1)==null&&r.party.inputs().mode()==CoopActorInputs.Mode.EXPLORATION,"leap recovery drains");
+                    descend(r);check(Dungeon.depth==21,"native D21 after leap");
+                    System.out.println("PASS leap fresh JVM discount spent once, recovery and native D21");return;
+                }
                 if(mode.startsWith("read-shockwave")){
                     Hero[] h=r.party.heroes();int w=h[0].heroClass==HeroClass.WARRIOR?0:1;
                     check(h[w].armorAbility instanceof Shockwave&&((ClassArmor)h[w].belongings.armor).charge<50
@@ -452,6 +557,7 @@ public final class CoopDwarfKingRecoverySmoke {
             phase3(r,b);
             if(!"harsh".equals(mode)||b.coopDeferredDamage()==0)deferred(r,b);
             if("write-deferred".equals(mode)){save(r,args[1]);return;}
+            if(mode.startsWith("write-leap")){clearBoss(r,b);leap(r);save(r,args[1]);return;}
             if(mode.startsWith("write-shockwave")){clearBoss(r,b);shockwave(r);save(r,args[1]);return;}
             if(mode.startsWith("write-crown")){clearBoss(r,b);crown(r);save(r,args[1]);return;}
             finish(r,b);

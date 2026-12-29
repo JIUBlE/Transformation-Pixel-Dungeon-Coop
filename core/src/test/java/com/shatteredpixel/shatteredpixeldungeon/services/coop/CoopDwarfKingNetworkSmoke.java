@@ -133,9 +133,56 @@ public final class CoopDwarfKingNetworkSmoke {
         }
         System.out.println("PASS native shockwave dual TCP: wrong mode/self rejection, one action, personal trace, two enemies, no friendly fire, reconnect");
     }
+    static void leapNetwork(Remote a,Remote b,CoopNativeServer server,String token1,int target,int w)throws Exception{
+        Remote owner=w==0?a:b,mate=w==0?b:a;
+        CoopMissileNetworkSmoke.due(a,b,w);
+        JsonValue own=player(owner.f(),w),other=player(mate.f(),1-w);
+        int id=own.getInt("id"),from=own.getInt("cell"),matePos=other.getInt("cell"),mateHP=other.getInt("hp");
+        float charge=owner.f().getFloat("armorCharge"),cost=owner.f().getFloat("armorChargeUse");
+        check(owner.f().getBoolean("armorTargeting")&&target==from+4,"native visible leap target");
+        long occupied=owner.client.submit(Kind.TARGET_ARMOR_ABILITY,matePos,0);
+        await(()->owner.ack(occupied,true)&&owner.rejected(occupied),a,b);
+        check(owner.f().getFloat("armorCharge")==charge&&player(owner.f(),w).getInt("cell")==from,"occupied landing rejected without cost");
+        long rev=owner.f().getLong("revision"),seq=owner.client.submit(Kind.TARGET_ARMOR_ABILITY,target,0);
+        await(()->owner.event(id,"TARGET_ARMOR_ABILITY",rev)!=null&&mate.event(id,"TARGET_ARMOR_ABILITY",rev)!=null,a,b);
+        await(()->stable(a,b),a,b);
+        JsonValue mine=owner.event(id,"TARGET_ARMOR_ABILITY",rev),theirs=mate.event(id,"TARGET_ARMOR_ABILITY",rev);
+        check(mine.getLong("actionId")==theirs.getLong("actionId")&&mine.getLong("inputSequence")==seq
+                &&theirs.getLong("inputSequence")==-1,"one native leap receipt");
+        for(Remote r:new Remote[]{owner,mate}){
+            JsonValue e=r==owner?mine:theirs;
+            check(e.getInt("from")==from&&e.getInt("to")==target&&player(r.f(),w).getInt("cell")==target,"two views of same native landing");
+            coneReceipt(r,e,target);
+            JsonValue push=e.get("displacements");String vis=r.f().getString("renderFov");
+            check(push.size>=3&&push.size%3==0,"native enemy displacement exposed");
+            for(int i=0;i<push.size;i+=3)check(vis.charAt(push.getInt(i+1))=='1'&&vis.charAt(push.getInt(i+2))=='1',"private push endpoint visibility");
+            check(player(r.f(),1-w).getInt("cell")==matePos&&player(r.f(),1-w).getInt("hp")==mateHP,"partner unharmed and stationary");
+        }
+        check(owner.f().getFloat("armorCharge")>=charge-cost&&owner.f().getFloat("armorCharge")<=charge-cost+1
+                &&Math.abs(owner.f().getFloat("armorChargeUse")-cost*.84f)<.001f,"actual owner charge and double jump discount");
+        float saved=b.f().getFloat("armorCharge");
+        b.close();await(()->a.f().getBoolean("paused"),a);
+        try(Remote rejoin=new Remote(server.port(),1,token1)){
+            await(()->stable(a,rejoin),a,rejoin);
+            Remote active=w==0?a:rejoin,partner=w==0?rejoin:a;
+            check(rejoin.f().getFloat("armorCharge")==saved&&rejoin.f().get("event").get("castTrace").size==0
+                    &&rejoin.f().get("event").get("displacements").size==0,"reconnect does not replay impact");
+            CoopMissileNetworkSmoke.due(a,rejoin,w);
+            float before=active.f().getFloat("armorCharge"),discount=active.f().getFloat("armorChargeUse");
+            check(Math.abs(discount-cost*.84f)<.001f,"discount still native after reconnect");
+            long secondRev=active.f().getLong("revision");
+            active.client.submit(Kind.TARGET_ARMOR_ABILITY,from,0);
+            await(()->active.event(id,"TARGET_ARMOR_ABILITY",secondRev)!=null&&partner.event(id,"TARGET_ARMOR_ABILITY",secondRev)!=null,a,rejoin);
+            await(()->stable(a,rejoin),a,rejoin);
+            check(player(active.f(),w).getInt("cell")==from&&player(partner.f(),w).getInt("cell")==from
+                    &&active.f().getFloat("armorCharge")>=before-discount&&active.f().getFloat("armorCharge")<=before-discount+1
+                    &&Math.abs(active.f().getFloat("armorChargeUse")-cost)<.001f,"one discounted second native leap and reset cost");
+        }
+        System.out.println("PASS native Heroic Leap dual TCP: committed motion, safe partner, visible enemy pushes, reconnect and one discounted repeat");
+    }
     public static void main(String[] args)throws Exception{
         boolean inWave=args.length==1&&"wave".equals(args[0]);
-        boolean armorTransfer=args.length==1&&args[0].startsWith("transfer"),shockwave=args.length==1&&args[0].startsWith("shockwave"),reverse=(armorTransfer||shockwave)&&args[0].endsWith("-reverse");
+        boolean armorTransfer=args.length==1&&args[0].startsWith("transfer"),shockwave=args.length==1&&args[0].startsWith("shockwave"),leap=args.length==1&&args[0].startsWith("leap"),reverse=(armorTransfer||shockwave||leap)&&args[0].endsWith("-reverse");
         String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
         CoopNativeServer server=new CoopNativeServer(0,t0,t1);
         AtomicInteger trigger=new AtomicInteger(-1);
@@ -146,6 +193,7 @@ public final class CoopDwarfKingNetworkSmoke {
                 try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopDwarfKingRecoverySmoke.seed(),reverse?HeroClass.MAGE:HeroClass.WARRIOR,reverse?HeroClass.WARRIOR:HeroClass.MAGE)){
                     if(armorTransfer)CoopDwarfKingRecoverySmoke.prepareArmorTransferNetwork(r);
                     else if(shockwave)trigger.set(CoopDwarfKingRecoverySmoke.prepareShockwaveNetwork(r));
+                    else if(leap)trigger.set(CoopDwarfKingRecoverySmoke.prepareLeapNetwork(r));
                     else if(inWave)CoopDwarfKingRecoverySmoke.prepareWarningForNetwork(r);
                     else trigger.set(CoopDwarfKingRecoverySmoke.prepareNetwork(r));
                     server.serve(r);
@@ -158,6 +206,7 @@ public final class CoopDwarfKingNetworkSmoke {
             check(a.f().getInt("depth")==20&&b.f().getInt("depth")==20,"actual native D20");
             if(armorTransfer){transferNetwork(a,b,server,t1);return;}
             if(shockwave){shockwaveNetwork(a,b,server,t1,trigger.get(),reverse?1:0);return;}
+            if(leap){leapNetwork(a,b,server,t1,trigger.get(),reverse?1:0);return;}
             if(!inWave){
                 check(boss(a.f())==null&&boss(b.f())==null,"boss not active before both enter");
                 for(int i=0;a.f().getInt("dueSlot")!=1;i++){check(i<20,"second seat turn");step(a,b,Kind.WAIT,-1);}

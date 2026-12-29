@@ -26,6 +26,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopFloorDriver;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
@@ -142,6 +145,73 @@ public class HeroicLeap extends ArmorAbility {
 			});
 		}
 	}
+
+    // Same native Ballistica and backwards occupied-cell search as the solo ability.
+    // The final landing may not cross a co-op floor boundary or use a solo-only trap.
+    private static int coopLanding(Hero owner,int target){
+        if(Dungeon.level==null||owner.rooted||target==owner.pos||!Dungeon.level.insideMap(target)
+                ||owner.fieldOfView==null||target>=owner.fieldOfView.length||!owner.fieldOfView[target])return -1;
+        Ballistica route=new Ballistica(owner.pos,target,Ballistica.STOP_TARGET|Ballistica.STOP_SOLID);
+        int cell=route.collisionPos,index=route.dist-1;
+        while(cell!=owner.pos&&Actor.findChar(cell)!=null&&index>=0)cell=route.path.get(index--);
+        return cell!=owner.pos&&!Dungeon.level.solid[cell]&&CoopFloorDriver.safeAbilityLanding(owner,cell)?cell:-1;
+    }
+    public static boolean canAimForCoop(Hero owner,int target){return coopLanding(owner,target)>=0;}
+    public boolean useForCoop(ClassArmor armor,Hero owner,int target){
+        CoopParty party=CoopParty.active();
+        if(party==null||!Actor.isCurrentActor(owner)||owner.sprite!=null||owner.armorAbility!=this
+                ||owner.belongings.armor!=armor||!party.canActivateArmorAbility(owner))return false;
+        int dest=coopLanding(owner,target);
+        if(dest<0)return false;
+        float cost=chargeUse(owner);
+        armor.charge-=cost;
+        Talent.onArmorAbility(owner,cost);
+        armor.updateQuickslot();
+        owner.busy();
+
+        // Native move invokes occupyCell itself, including any audited redirected
+        // Vertigo step and movement glyph. Do not double-press the landing.
+        owner.move(dest);
+        ArrayList<Integer> pushes=new ArrayList<>();
+        ArrayList<Integer> edges=new ArrayList<>();
+        if(owner.isAlive()){
+            int landing=owner.pos;
+            for(int offset:PathFinder.NEIGHBOURS8){
+                int cell=landing+offset;
+                if(!Dungeon.level.insideMap(cell))continue;
+                if(!Dungeon.level.solid[cell]){edges.add(landing);edges.add(cell);}
+                Char victim=Actor.findChar(cell);
+                if(victim==null||!victim.isAlive()||party.contains(victim)
+                        ||!(Actor.isHostile(owner,victim)||victim instanceof Mimic&&victim.alignment==Char.Alignment.NEUTRAL))continue;
+                int slam=owner.pointsInTalent(Talent.BODY_SLAM);
+                if(slam>0){
+                    int damage=Hero.heroDamageIntRange(owner,slam,4*slam);
+                    damage+=Math.round(owner.drRoll()*0.25f*slam);
+                    damage-=victim.drRoll();
+                    victim.damage(damage,owner,DamageTag.PHYSICAL);
+                }
+                int impact=owner.pointsInTalent(Talent.IMPACT_WAVE);
+                if(victim.isAlive()&&victim.pos==cell&&impact>0){
+                    Ballistica trajectory=new Ballistica(cell,cell+offset,Ballistica.MAGIC_BOLT);
+                    WandOfBlastWave.throwCharForHeroicLeap(owner,victim,trajectory,1+impact);
+                    if(victim.isAlive()&&Random.Int(4)<impact)Buff.prolong(victim,Vulnerable.class,5f);
+                    if(victim.isAlive()&&Actor.findById(victim.id())==victim&&victim.pos!=cell){
+                        pushes.add(victim.id());pushes.add(cell);pushes.add(victim.pos);
+                    }
+                }
+            }
+        }
+        party.refreshVision();
+        party.recordWandTrace(owner,edges.stream().mapToInt(Integer::intValue).toArray(),0xFFF3D58A,
+                pushes.stream().mapToInt(Integer::intValue).toArray());
+        Invisibility.dispel(owner);
+        owner.spendAndNext(Actor.TICK);
+        if(owner.isAlive()){
+            if(owner.buff(DoubleJumpTracker.class)!=null)owner.buff(DoubleJumpTracker.class).detach();
+            else if(owner.hasTalent(Talent.DOUBLE_JUMP))Buff.affect(owner,DoubleJumpTracker.class,3);
+        }
+        return true;
+    }
 
 	public static class DoubleJumpTracker extends FlavourBuff{};
 

@@ -41,6 +41,29 @@ public final class CoopGraphicalJourneySmoke {
         return hero(f,0).get("runCombat").getLong("dealt")+hero(f,1).get("runCombat").getLong("dealt");
     }
     static long edge(int a,int b){return (((long)a)<<32)|(b&0xffffffffL);}
+    /** Both clients can independently derive the same rest decision from
+     * public hero condition and their disclosed safe local formation.
+     * No healing, time, inventory or enemy is modified by the driver. */
+    static boolean partyRest(JsonValue f,Routes route){
+        if(!"EXPLORATION".equals(f.getString("mode","")))return false;
+        JsonValue a=hero(f,0),b=hero(f,1);
+        int ca=a.getInt("cell"),cb=b.getInt("cell");
+        if(dist(ca,cb,route.w)>1||route.unsafe[ca]||route.unsafe[cb])return false;
+        boolean injured=false;
+        for(JsonValue h:new JsonValue[]{a,b}){
+            if(!"ACTIVE".equals(h.getString("life"))||h.getInt("hunger",999)>=230)return false;
+            boolean regen=false;
+            for(JsonValue buff:h.get("buffs")){
+                String name=buff.asString();
+                if("Regeneration".equals(name))regen=true;
+                if("Burning".equals(name)||"Ooze".equals(name)||"Poison".equals(name)||"Bleeding".equals(name)
+                        ||"LockedFloor".equals(name)||"Corrosion".equals(name))return false;
+            }
+            if(!regen)return false;
+            injured|=h.getInt("hp")*3<h.getInt("maxHp")*2;
+        }
+        return injured;
+    }
     static class Routes {
         final int w,h,src;
         final int[] terrain,distance,first;
@@ -408,6 +431,27 @@ public final class CoopGraphicalJourneySmoke {
         check(new Routes(retreatFrame,0,Collections.emptySet(),false).emergencyRetreat(retreatFrame,retreatFoe,retreatMate)<0,
                 "never retreat into a second personally visible hostile");
         System.out.println("PASS critical-health retreat breaks formation without entering another enemy");
+        JsonValue restFrame=new com.badlogic.gdx.utils.JsonReader().parse("{width:"+w+",height:"+h+",mode:EXPLORATION,terrain:"
+                +Arrays.toString(corridor)+",hazards:[],heaps:[],entities:[{slot:0,cell:"+back
+                +",life:ACTIVE,hp:24,maxHp:30,hunger:30,buffs:[Regeneration]},{slot:1,cell:"+front
+                +",life:ACTIVE,hp:8,maxHp:30,hunger:10,buffs:[Regeneration]}],personalFov:"
+                +(char)34+new String(fov)+(char)34+"}");
+        check(partyRest(restFrame,new Routes(restFrame,0,Collections.emptySet(),false))
+                &&partyRest(restFrame,new Routes(restFrame,1,Collections.emptySet(),false)),"healthy seat waits for wounded teammate using only disclosed state");
+        hero(restFrame,1).get("hp").set(20L,null);
+        check(!partyRest(restFrame,new Routes(restFrame,0,Collections.emptySet(),false)),"rest ends at two thirds health");
+        hero(restFrame,1).get("hp").set(8L,null);
+        hero(restFrame,1).get("hunger").set(230L,null);
+        check(!partyRest(restFrame,new Routes(restFrame,0,Collections.emptySet(),false)),"rest never spends remaining hunger budget indefinitely");
+        hero(restFrame,1).get("hunger").set(10L,null);
+        restFrame.get("mode").set("COMBAT");
+        check(!partyRest(restFrame,new Routes(restFrame,0,Collections.emptySet(),false)),"combat interrupts rest immediately");
+        restFrame.get("mode").set("EXPLORATION");
+        restFrame.get("hazards").addChild(new JsonValue((long)front));
+        restFrame.get("hazards").addChild(new JsonValue(2L));
+        check(!partyRest(restFrame,new Routes(restFrame,0,Collections.emptySet(),false)),"unsafe partner cell interrupts rest");
+        System.out.println("PASS disclosed two-seat regeneration policy: common decision, health ceiling, hunger, combat and hazards");
+
         // The only safe tile requires crossing one warning tile alongside a
         // hostile, rather than moving away from the hostile into a dead end.
         corridorFrame.get("terrain").get(5*w+5).set((long)Terrain.WALL,null);
@@ -470,6 +514,7 @@ public final class CoopGraphicalJourneySmoke {
             long generation=-1,priorSequence=-1,issuedRevision=-1;
             String originalStream,priorInventory="";
             String lastAttempt="",lastLife="";
+            JsonValue priorCapturedFrame;
             final ArrayDeque<String> recentFrames=new ArrayDeque<>();
             boolean issuedHazardMove;
             long lastProgress=System.nanoTime(),progressRevision=-1,progressEpoch=-1;
@@ -1007,6 +1052,11 @@ public final class CoopGraphicalJourneySmoke {
                 if(destination>=6&&"EXPLORATION".equals(f.getString("mode"))&&dist(pos,other,w)<=1
                         &&me.getInt("hp")*4>=me.getInt("maxHp")*3&&mate.getInt("hp")*4>=mate.getInt("maxHp")*3
                         &&!route.unsafe[pos]&&!route.unsafe[other]&&!burning&&!ooze&&readUnknown(s,f))return;
+                if(destination>=11&&floorDepth>=6&&floorDepth<10&&partyRest(f,route)){
+                    // Don't let one recovered hero explore into a new fight while
+                    // the other is still badly wounded. Actual native WAIT only.
+                    waitTurn(s,f);return;
+                }
                 if(destination>=6&&me.getInt("hp")*2<me.getInt("maxHp")&&me.getInt("hunger",0)<230&&food(f)>0
                         &&"EXPLORATION".equals(f.getString("mode"))&&dist(pos,other,w)<=1&&!route.unsafe[pos]){
                     waitTurn(s,f);return;
@@ -1283,6 +1333,22 @@ public final class CoopGraphicalJourneySmoke {
                         mark("journey-start",originalStream+" "+cells(f));
                     }
                     if(!both("journey-start"))return;
+                    if("1".equals(System.getenv("TPD_GRAPHICAL_CAPTURE"))){
+                        // The simulation update can precede the next actual GPU draw.
+                        // Wait for a second frame on this generation; don't mislabel
+                        // an old-floor framebuffer as a new floor.
+                        JsonValue prior=priorCapturedFrame;priorCapturedFrame=f;
+                        if(prior!=null&&prior.getLong("floorGeneration")==f.getLong("floorGeneration")){
+                            capture(root,"game-D"+f.getInt("depth")+"-arrival-seat-"+slot);
+                            JsonValue victim=enemy(f,slot,false),previousVictim=enemy(prior,slot,false);
+                            if("COMBAT".equals(f.getString("mode"))&&"COMBAT".equals(prior.getString("mode"))
+                                    &&victim!=null&&previousVictim!=null
+                                    &&dist(hero(f,slot).getInt("cell"),victim.getInt("cell"),f.getInt("width"))<=2)
+                                capture(root,"game-D"+f.getInt("depth")+"-combat-seat-"+slot);
+                            if("DOWNED".equals(hero(f,slot).getString("life"))&&"DOWNED".equals(hero(prior,slot).getString("life")))
+                                capture(root,"game-D"+f.getInt("depth")+"-downed-seat-"+slot);
+                        }
+                    }
                     if(f.getInt("depth")>floorDepth){afterArrival(s,f);return;}
                     check(f.getInt("depth")==floorDepth&&f.getString("stream").equals(originalStream),"current journey stream");
                     play(s,f);
