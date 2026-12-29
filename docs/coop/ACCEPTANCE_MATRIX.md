@@ -166,3 +166,5 @@ v63 强制坠坑与便携交接：真实 Hero.move/Level.occupyCell、漂浮自�
 - 新合并战斗法师固定原版三天赋池准入候选 `8954a2b0e9c05d07dd6a044dd908fe6d6cffb537`：[独立 CI](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52618640220) 实际 44/44 PASS，双席 D10 原生面具至 D11 转职、天赋升级、原版 14 法杖、近战、真实双 TCP 连接及重连、独立 JVM 持久化；旧 mastery 回归通过。不开放未审计替代池。受控测试血量、经验、装备和敌防 fixture 仅在 test source。
 - 女猎手 `a5945d0e1c63b28dcaafe89361baef48c36e5b1c`：[独立 CI](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52618540415) 实际 16/16 PASS，五种 Nature's Wrath 原版随机结果、敌人死亡后的地面效果、免疫与混源、同意/撤销友伤、原版延迟火焰 Actor、fresh JVM/TCP。冠技选择仍明确关闭：普通 Frost 药水及环境药剂连锁尚未完全移植来源。不得以隔离诊断替代可用职业准入。
 - 当前提交用于检验以上候选合并后是否互不干扰。专项数存在重叠，不累加为完整玩法覆盖率。仍待真实外层/Android 图形运行、所有职业与剩余特殊物品/天赋、完整局和最终固定版本构建/交付证据。本地执行器离线的未提交改动不覆盖；未连接或修改 VPS，不生成正式发布。
+
+- Rogue 烟幕王冠 `51ef156b20a0ea0d59175de5aac96cfab336718d`：[独立 CI](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52619769922) 8/8 PASS。实际双席原版烟幕、六格范围、root 自身无位移释放、原生致盲与断追、替身生命/防御/私有归属、潜行原版零耗时及充能、冠技和天赋选择、TCP 重连与独立 JVM 写读。物理王冠来自明确 D20 夹具，不等于自然 Boss 全程。Body Replacement 拒绝原地及危险机关/植物落点以防角色重叠；烟幕动画当前简化为端点，真实图形验收待补。其余未审计王冠仍闭。组合回归同时保留 Ninja 烟幕毒气旧测试。

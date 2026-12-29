@@ -3093,3 +3093,34 @@ tasks.register('runCoopNaturesWrathSmoke') {
     }
 }
 tasks.named('runCoopNaturesPowerSmoke') { dependsOn tasks.named('runCoopNaturesWrathSmoke') }
+
+/** Original Rogue crown smoke: normal/instant actor clock, wire and fresh JVM. */
+tasks.register('runCoopRogueSmokeBombSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def rooms = new File(temporaryDir,'smoke-rooms')
+        rooms.mkdirs()
+        try {
+            ['0','1'].each { seat ->
+                ['live','write','read'].each { stage ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$SmokeBombSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat, stage, new File(rooms,'seat-'+seat).absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$RogueSmokeBombNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        } finally { delete rooms }
+    }
+}
+tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopRogueSmokeBombSmoke') }
