@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=20;
+    public static final int VERSION=21;
     public static final int HAZARD_MASK=(1<<26)-1;
     public static final int MAX_REQUEST=8192;
     public static final int MAX_FRAME=CoopWireClient.MAX_NATIVE_FRAME;
@@ -65,7 +65,7 @@ public final class CoopNativeProtocol {
         for(CoopWorldJournal.InventoryItem i:f.inventory)inv.addChild(object(
                 "handle",i.handle,"image",i.image,"quantity",i.quantity,"quickSlot",i.quickSlot,"knownType",i.knownType,
                 "displayName",i.displayName,"levelKnown",i.levelKnown,"displayedLevel",i.displayedLevel,"equipmentTier",i.equipmentTier,"strengthRequirement",i.strengthRequirement,"curseKnown",i.curseKnown,"cursed",i.cursed,
-                "equipped",i.equipped,"equippedSlot",i.equippedSlot,"equipSlotMask",i.equipSlotMask,"unequipAllowed",i.unequipAllowed,
+                "equipped",i.equipped,"equippedSlot",i.equippedSlot,"equipSlotMask",i.equipSlotMask,"sealLevel",i.sealLevel,"unequipAllowed",i.unequipAllowed,
                 "dropAllowed",i.dropAllowed,"drinkAllowed",i.drinkAllowed,"eatAllowed",i.eatAllowed,"directScrollAllowed",i.directScrollAllowed,"unknownScrollAllowed",i.unknownScrollAllowed,"targetScrollAllowed",i.targetScrollAllowed,
                 "upgradeTargetAllowed",i.upgradeTargetAllowed,"identifyTargetAllowed",i.identifyTargetAllowed,
                 "removeCurseTargetAllowed",i.removeCurseTargetAllowed,"transmutationTargetAllowed",i.transmutationTargetAllowed,

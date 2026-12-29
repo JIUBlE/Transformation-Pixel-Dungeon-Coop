@@ -52,6 +52,9 @@ public final class CoopSewerBossSmoke {
                 &&c!=l.entrance()&&c!=l.exit())return c;
         throw new AssertionError("legal native boss fixture location");
     }
+    static boolean ability(CoopGeneratedRun r,Mob boss,Path save)throws Exception{
+        return ability(r,boss,save,false);
+    }
     static boolean ability(CoopGeneratedRun r,Mob boss,Path save,boolean lure)throws Exception{
         Hero a=r.party.heroes()[0],b=r.party.heroes()[1];
         a.HT=b.HT=a.HP=b.HP=500;

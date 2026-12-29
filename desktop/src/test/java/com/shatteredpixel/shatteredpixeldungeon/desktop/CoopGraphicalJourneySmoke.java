@@ -865,7 +865,8 @@ public final class CoopGraphicalJourneySmoke {
                         }
                         if(better!=null){
                             attempt(s,f,"equip",better.getInt("handle"));
-                            if(!s.send(Kind.EQUIP_ITEM,better.getInt("handle"),gearSlot)){rejectedEquipment.add(better.getInt("handle"));lastAttempt="";}
+                            int equipChoice=gearSlot==3&&(better.getInt("equipSlotMask")&(1<<6))!=0?7:gearSlot;
+                            if(!s.send(Kind.EQUIP_ITEM,better.getInt("handle"),equipChoice)){rejectedEquipment.add(better.getInt("handle"));lastAttempt="";}
                             return;
                         }
                     }

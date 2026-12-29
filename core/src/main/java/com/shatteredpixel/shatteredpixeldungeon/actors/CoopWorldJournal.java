@@ -119,7 +119,7 @@ public final class CoopWorldJournal {
         public final int image, quantity, quickSlot, handle, displayedLevel, equipmentTier, strengthRequirement;
         public final boolean levelKnown, curseKnown, cursed;
         public final boolean equipped, dropAllowed, unequipAllowed, drinkAllowed, eatAllowed, directScrollAllowed, unknownScrollAllowed, targetScrollAllowed, upgradeTargetAllowed, identifyTargetAllowed, removeCurseTargetAllowed, transmutationTargetAllowed;
-        public final int equippedSlot, equipSlotMask, wandCharges, wandMaxCharges;
+        public final int equippedSlot, equipSlotMask, sealLevel, wandCharges, wandMaxCharges;
         public final boolean zapAllowed, wandChargesKnown, bowAllowed, cloakAllowed, cloakActive, missileAllowed;
         public final float missileDurability,missileUseCost;
         public final boolean abilityAllowed;
@@ -153,6 +153,9 @@ public final class CoopWorldJournal {
             dropAllowed=CoopItemAccess.supportsDrop(item,owner);
             equippedSlot=CoopEquipment.slot(owner,item);
             equipSlotMask=CoopEquipment.mask(owner,item);
+            com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal seal=item instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor
+                    ?((com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor)item).checkSeal():null;
+            sealLevel=seal==null?-1:seal.trueLevel();
             unequipAllowed=CoopEquipment.canUnequip(owner,item);
             drinkAllowed=CoopConsumables.canDrink(owner,item);
             eatAllowed=com.shatteredpixel.shatteredpixeldungeon.items.food.Food.canCoopEat(owner,item);

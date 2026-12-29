@@ -11,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.rings.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.*;
 
 /** Native equipment actions with an explicit, server-validated slot. Special
  * equipment that opens a local modal or has an unaudited lifecycle fails closed. */
@@ -79,11 +80,10 @@ final class CoopEquipment {
         if(old==null)return true;
         if(!canUnequip(h,old))return false;
         if(item instanceof Ring && !(old instanceof Ring))return false;
-        if(item instanceof Armor && old instanceof Armor
-                &&((Armor)item).checkSeal()==null && ((Armor)old).checkSeal()!=null)return false;
         return true;
     }
-    /** Bit n-1 represents native slot n; zero means no supported action. */
+    /** Bits 0–5 are native slots; bits 6–7 are explicit armor transfer choices.
+     * Never reveal a hidden curse/glyph via the availability of those choices. */
     static int mask(Hero h,Item item) {
         if(h.belongings.lostInventory()||!ordinary(item)||slot(h,item)!=0||!h.belongings.backpack.contains(item))return 0;
         int m=0;
@@ -91,8 +91,14 @@ final class CoopEquipment {
             if(canReplace(h,item,PRIMARY))m|=1<<(PRIMARY-1);
             if(h.subClass.is(HeroSubClass.CHAMPION)&&canReplace(h,item,SECONDARY)
                     &&(at(h,SECONDARY)!=null||h.belongings.backpack.canReserveSecondaryWeaponSlot(item)))m|=1<<(SECONDARY-1);
-        }else if(armor(item)&&canReplace(h,item,ARMOR))m|=1<<(ARMOR-1);
-        else if(ring(item)) {
+        }else if(armor(item)&&canReplace(h,item,ARMOR)){
+            m|=1<<(ARMOR-1);
+            Armor old=h.belongings.armor;
+            if(((Armor)item).checkSeal()==null&&old!=null&&old.checkSeal()!=null){
+                m|=1<<(ARMOR_TRANSFER_SEAL-1);
+                m|=1<<(ARMOR_KEEP_NEW_GLYPH-1);
+            }
+        }else if(ring(item)) {
             if(canReplace(h,item,RING))m|=1<<(RING-1);
             if(canReplace(h,item,MISC))m|=1<<(MISC-1);
             if(h.pointsInTalent(Talent.MORE_RING)>1&&canReplace(h,item,ARTIFACT))m|=1<<(ARTIFACT-1);
@@ -102,7 +108,7 @@ final class CoopEquipment {
     static Item candidate(CoopParty p,Hero h,Kind kind,int handle,int quantity) {
         if(handle<=0)return null;
         for(Item item:h.belongings)if(p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle){
-            if(kind==Kind.EQUIP_ITEM&&quantity>=1&&quantity<=6&&(mask(h,item)&(1<<(quantity-1)))!=0)return item;
+            if(kind==Kind.EQUIP_ITEM&&quantity>=1&&quantity<=ARMOR_KEEP_NEW_GLYPH&&(mask(h,item)&(1<<(quantity-1)))!=0)return item;
             if(kind==Kind.UNEQUIP_ITEM&&quantity==0&&canUnequip(h,item))return item;
             return null;
         }
@@ -112,10 +118,12 @@ final class CoopEquipment {
         Item item=candidate(p,h,kind,handle,quantity);
         if(item==null)return false;
         int quick=h.quickSlots().getSlot(item);
-        Item old=kind==Kind.EQUIP_ITEM?at(h,quantity):null;
+        int actualSlot=quantity>=ARMOR_TRANSFER_SEAL?ARMOR:quantity;
+        Item old=kind==Kind.EQUIP_ITEM?at(h,actualSlot):null;
         int oldQuick=old==null?-1:h.quickSlots().getSlot(old);
         boolean success;
         if(kind==Kind.UNEQUIP_ITEM)success=((EquipableItem)item).doUnequip(h,true);
+        else if(item instanceof Armor)success=((Armor)item).doEquipForCoop(h,quantity==ARMOR_TRANSFER_SEAL?1:quantity==ARMOR_KEEP_NEW_GLYPH?2:0);
         else if(item instanceof KindofMisc)success=((KindofMisc)item).equipRingForCoop(h,quantity);
         else if(quantity==SECONDARY)success=((KindOfWeapon)item).equipSecondary(h);
         else success=((EquipableItem)item).doEquip(h);

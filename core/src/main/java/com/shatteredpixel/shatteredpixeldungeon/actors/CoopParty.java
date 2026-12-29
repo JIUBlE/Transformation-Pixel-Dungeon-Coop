@@ -988,6 +988,7 @@ public final class CoopParty implements AutoCloseable {
     public static boolean portedTalent(Talent talent){
         switch(talent){
             case HEARTY_MEAL: case VETERANS_INTUITION: case IRON_STOMACH: case LIQUID_WILLPOWER:
+            case IRON_WILL: case RUNIC_TRANSFERENCE:
             case EMPOWERING_MEAL: case BACKUP_BARRIER: case ENERGIZING_MEAL: case INSCRIBED_POWER:
             case PROTECTIVE_SHADOWS: case MYSTICAL_MEAL: case INSCRIBED_STEALTH: case WIDE_SEARCH:
             case FOLLOWUP_STRIKE: case INVIGORATING_MEAL: case HEIGHTENED_SENSES:

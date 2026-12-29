@@ -7,6 +7,15 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient;
+import com.badlogic.gdx.utils.JsonReader;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
@@ -48,9 +57,104 @@ public final class CoopEquipmentSmoke {
         check(CoopEquipment.slot(h,item)==0,"native slot freed");
         check(h.belongings.backpack.contains(item),"same unequipped item collected");
     }
+    static void sealState(CoopGeneratedRun r,Hero owner,Hero mate){
+        Armor current=owner.belongings.armor;
+        check(current instanceof ScaleArmor&&current.trueLevel()==3&&current.checkSeal()!=null
+                &&current.checkSeal().level()==1&&current.glyph instanceof Potential
+                &&current.checkSeal().getGlyph() instanceof Potential,"one upgraded seal and chosen new glyph on actual armor");
+        int seals=0;
+        for(Item item:owner.belongings)if(item instanceof Armor&&((Armor)item).checkSeal()!=null)seals++;
+        check(seals==1&&mate.belongings.armor.checkSeal()==null,"one seal, no partner seal");
+        BrokenSeal.WarriorShield shield=owner.buff(BrokenSeal.WarriorShield.class);
+        check(shield!=null&&shield.maxShield()==BrokenSeal.shieldCap(current.tier,current.level(),owner.pointsInTalent(Talent.IRON_WILL))
+                &&mate.buff(BrokenSeal.WarriorShield.class)==null,"actual owner shield cap and buff");
+    }
+    static void sealTest(CoopGeneratedRun r,int who)throws Exception{
+        Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+        CoopTransitionSmoke.clearThreats(r);
+        Armor old=a.belongings.armor;Armor mateArmor=b.belongings.armor;
+        BrokenSeal original=old.checkSeal();check(original!=null&&original.level()==0,"original warrior seal");
+        int base=old.trueLevel();
+        ScrollOfUpgrade scroll=new ScrollOfUpgrade();scroll.identify();
+        check(scroll.collect(a.belongings.backpack),"real upgrade scroll fixture");
+        scroll=a.belongings.getItem(ScrollOfUpgrade.class);
+        int countBefore=count(a,ScrollOfUpgrade.class);
+        act(r,a,Kind.READ_TARGET_SCROLL,handle(r,a,scroll),handle(r,a,old),true);
+        check(count(a,ScrollOfUpgrade.class)==countBefore-1&&old.trueLevel()==base+1&&original.level()==1,"native scroll consumed and exactly one seal level");
+        old.inscribe(new Obfuscation());
+        Armor replacement=new LeatherArmor();replacement.level(2);replacement.inscribe(new Swiftness());
+        check(replacement.collect(a.belongings.backpack),"first replacement fixture");
+        Armor foreign=new MailArmor();check(foreign.collect(b.belongings.backpack),"foreign target fixture");
+        int mask=CoopEquipment.mask(a,replacement),replacementHandle=handle(r,a,replacement);
+        check((mask&(1<<(ARMOR_TRANSFER_SEAL-1)))!=0&&(mask&(1<<(ARMOR_KEEP_NEW_GLYPH-1)))!=0,"private explicit transfer choices");
+        act(r,a,Kind.EQUIP_ITEM,handle(r,b,foreign),ARMOR_TRANSFER_SEAL,false);
+        act(r,b,Kind.EQUIP_ITEM,replacementHandle,ARMOR_TRANSFER_SEAL,false);
+        act(r,a,Kind.EQUIP_ITEM,replacementHandle,ARMOR_TRANSFER_SEAL,true);
+        check(a.belongings.armor==replacement&&replacement.checkSeal()==original&&replacement.trueLevel()==3
+                &&old.checkSeal()==null&&old.trueLevel()==base&&old.glyph instanceof Obfuscation
+                &&replacement.glyph instanceof Swiftness,"without talent, old glyph stays and exact seal level moves");
+        check(r.driver.recovery(who)!=null&&r.driver.recovery(who).kind==Kind.EQUIP_ITEM&&a.cooldown()>=1.9f,"native swap recovery includes both equip and unequip");
+        act(r,a,Kind.EQUIP_ITEM,replacementHandle,ARMOR_TRANSFER_SEAL,false);
+        // Grow through original experience, allocate the two native tier-two ranks.
+        // Iron Will is not an initial native warrior talent in this fork. Check
+        // that its owner is used with a temporary isolated talent fixture, then
+        // remove the fixture before continuing or writing any persisted state.
+        while(a.lvl<8)a.earnExp(a.maxExp()-a.exp,null);
+        act(r,a,Kind.UPGRADE_TALENT,Talent.IRON_WILL.ordinal()+1,0,false);
+        for(int rank=0;rank<2;rank++)act(r,a,Kind.UPGRADE_TALENT,Talent.RUNIC_TRANSFERENCE.ordinal()+1,rank,true);
+        check(a.rawTalentPoints(Talent.RUNIC_TRANSFERENCE)==2&&b.rawTalentPoints(Talent.RUNIC_TRANSFERENCE)==0,"native Runic Transference ranks belong to warrior only");
+        java.util.LinkedHashMap<Talent,Integer> ownerIron=new java.util.LinkedHashMap<>(),mateIron=new java.util.LinkedHashMap<>();
+        ownerIron.put(Talent.IRON_WILL,2);mateIron.put(Talent.IRON_WILL,1);
+        a.talents.add(ownerIron);b.talents.add(mateIron);
+        check(a.buff(BrokenSeal.WarriorShield.class).maxShield()==BrokenSeal.shieldCap(replacement.tier,replacement.level(),2),"owner's Iron Will rank contributes to shield irrespective of partner");
+        a.talents.remove(ownerIron);b.talents.remove(mateIron);
+        Armor mail=new MailArmor();mail.level(2);mail.inscribe(new Viscosity());check(mail.collect(a.belongings.backpack),"second replacement");
+        act(r,a,Kind.EQUIP_ITEM,handle(r,a,mail),ARMOR_TRANSFER_SEAL,true);
+        check(mail.checkSeal()==original&&mail.trueLevel()==3&&mail.glyph instanceof Swiftness&&replacement.glyph==null
+                &&replacement.trueLevel()==2,"native old-glyph choice clears former glyph, moves exact seal level");
+        Armor scale=new ScaleArmor();scale.level(2);scale.inscribe(new Potential());check(scale.collect(a.belongings.backpack),"third replacement");
+        act(r,a,Kind.EQUIP_ITEM,handle(r,a,scale),ARMOR_KEEP_NEW_GLYPH,true);
+        check(scale.checkSeal()==original&&mail.checkSeal()==null&&mail.trueLevel()==2&&mail.glyph==null,"new glyph choice destroys conflicting old glyph exactly once");
+        sealState(r,a,b);
+        Armor unsealed=new PlateArmor();check(unsealed.collect(a.belongings.backpack),"plain swap fixture");
+        int noCurseMask=CoopEquipment.mask(a,unsealed);
+        // An unknown curse may not change the action mask. Discovering it through
+        // a real equip leaves the seal on the old armor, exactly as native.
+        unsealed.cursed=true;unsealed.cursedKnown=false;
+        check(CoopEquipment.mask(a,unsealed)==noCurseMask,"hidden curse cannot change projected choice");
+        act(r,a,Kind.EQUIP_ITEM,handle(r,a,unsealed),ARMOR_TRANSFER_SEAL,true);
+        check(a.belongings.armor==unsealed&&unsealed.cursedKnown&&unsealed.checkSeal()==null&&scale.checkSeal()==original,"cursed target equips but does not steal seal");
+        unsealed.cursed=false;
+        equip(r,a,scale,CoopEquipment.ARMOR);
+        Armor plain=new ClothArmor();check(plain.collect(a.belongings.backpack),"leave seal choice fixture");
+        equip(r,a,plain,CoopEquipment.ARMOR);
+        check(plain.checkSeal()==null&&scale.checkSeal()==original&&CoopEquipment.mask(a,scale)==(1<<(CoopEquipment.ARMOR-1)),"explicit equip-only retains seal and no transfer from empty slot");
+        equip(r,a,scale,CoopEquipment.ARMOR);
+        check(b.belongings.armor==mateArmor,"partner armor identity unchanged");
+        sealState(r,a,b);
+        for(int slot=0;slot<2;slot++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(slot),true,r.party.inputs().lastSequence(slot))),slot);
+        System.out.println("PASS seat="+who+" exact upgraded seal, both glyph choices, owner talents, hidden curse, stale/foreign handles, native recovery and partner isolation");
+    }
+    static void sealMode(int who,String[] args)throws Exception{
+        if(args[1].equals("seal-read")){
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
+                sealState(r,a,b);
+                check(r.driver.recovery(who)!=null&&r.driver.recovery(who).kind==Kind.EQUIP_ITEM,"native swap recovery restored");
+                System.out.println("PASS fresh JVM seal, level, chosen glyph, owner shield and recovery seat="+who);
+            }return;
+        }
+        try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,who==0?HeroClass.WARRIOR:HeroClass.MAGE,who==1?HeroClass.WARRIOR:HeroClass.MAGE)){
+            sealTest(r,who);
+            if(args.length==3)try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+        }
+    }
     public static void main(String[] args)throws Exception {
         int who=Integer.parseInt(args[0]);
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-equip-"),"0.3.2fix1",1006);
+        if(args.length>1){sealMode(who,args);return;}
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
             Hero a=r.party.heroes()[who],b=r.party.heroes()[1-who];
             CoopTransitionSmoke.clearThreats(r);

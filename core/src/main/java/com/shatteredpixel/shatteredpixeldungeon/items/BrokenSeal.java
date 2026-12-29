@@ -71,12 +71,16 @@ public class BrokenSeal extends Item {
 	private Armor.Glyph glyph;
 
 	public boolean canTransferGlyph(){
-		if (glyph == null){
+		return canTransferGlyph(Dungeon.hero);
+	}
+
+	public boolean canTransferGlyph(Hero owner){
+		if (glyph == null || owner == null){
 			return false;
 		}
-		if (Dungeon.hero.pointsInTalent(Talent.RUNIC_TRANSFERENCE) == 2){
+		if (owner.pointsInTalent(Talent.RUNIC_TRANSFERENCE) == 2){
 			return true;
-		} else if (Dungeon.hero.pointsInTalent(Talent.RUNIC_TRANSFERENCE) == 1
+		} else if (owner.pointsInTalent(Talent.RUNIC_TRANSFERENCE) == 1
 			&& (Arrays.asList(Armor.Glyph.common).contains(glyph.getClass())
 				|| Arrays.asList(Armor.Glyph.uncommon).contains(glyph.getClass()))){
 			return true;
@@ -94,7 +98,11 @@ public class BrokenSeal extends Item {
 	}
 
 	public int maxShield( int armTier, int armLvl ){
-		return shieldCap(armTier, armLvl, Dungeon.hero.pointsInTalent(Talent.IRON_WILL));
+		return maxShield(armTier, armLvl, Dungeon.hero);
+	}
+
+	public int maxShield(int armTier, int armLvl, Hero owner){
+		return shieldCap(armTier, armLvl, owner==null?0:owner.pointsInTalent(Talent.IRON_WILL));
 	}
 
 	public static int shieldCap(int armTier, int armLvl, int ironWillPoints) {
@@ -383,13 +391,13 @@ public class BrokenSeal extends Item {
 		public synchronized int maxShield() {
 			Hero hero = (Hero)target;
 			if (armor != null && armor.isEquipped(hero) && armor.checkSeal() != null) {
-				return armor.checkSeal().maxShield(armor.tier, armor.level());
+				return armor.checkSeal().maxShield(armor.tier, armor.level(),hero);
 			}
 
 			Armor equippedArmor = hero.belongings.armor();
 			if (equippedArmor != null && equippedArmor.checkSeal() != null) {
 				armor = equippedArmor;
-				return equippedArmor.checkSeal().maxShield(equippedArmor.tier, equippedArmor.level());
+				return equippedArmor.checkSeal().maxShield(equippedArmor.tier, equippedArmor.level(),hero);
 			}
 
 			//metamorphed iron will logic

@@ -4,6 +4,7 @@ import com.badlogic.gdx.utils.JsonValue;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.*;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
@@ -45,6 +46,8 @@ public final class WndCoopNativeItems extends Window {
             String name=row.getString("displayName")+" ×"+row.getInt("quantity");
             if(bag){
                 if(row.getBoolean("equipped"))name+=" [装备]";
+                int sealLevel=row.getInt("sealLevel",-1);
+                if(sealLevel>=0)name+=" [印记"+(sealLevel>0?"+"+sealLevel:"")+"]";
                 if(row.getFloat("missileDurability",-1)>=0&&row.getFloat("missileUseCost",-1)>0)name+=" · "+(int)Math.ceil(row.getFloat("missileDurability")/row.getFloat("missileUseCost"))+" 次";
                 if(row.getInt("abilityCharges",-1)>=0)name+=" · 技 "+row.getInt("abilityCharges")+"/"+row.getInt("abilityMaxCharges")+(row.getFloat("abilityCost")==0?" 免费":"");
                 if(row.getInt("tomeCharge",-1)>=0)name+=" · 圣典 "+row.getInt("tomeCharge")+"/"+row.getInt("tomeMaxCharge");
@@ -99,7 +102,18 @@ public final class WndCoopNativeItems extends Window {
         int mask=item.getInt("equipSlotMask");
         String[] slots={"主武器","副武器","护甲","戒指","饰品","神器"};
         for(int i=1;i<=slots.length;i++)if((mask&(1<<(i-1)))!=0){
-            final int s=i;labels.add("装备 · "+slots[i-1]);actions.add(()->submit(Kind.EQUIP_ITEM,id,s));
+            final int s=i;
+            boolean sealChoice=i==3&&(mask&(1<<(ARMOR_TRANSFER_SEAL-1)))!=0;
+            labels.add(sealChoice?"仅换护甲（印记留在旧甲）":"装备 · "+slots[i-1]);
+            actions.add(()->submit(Kind.EQUIP_ITEM,id,s));
+        }
+        if((mask&(1<<(ARMOR_TRANSFER_SEAL-1)))!=0){
+            labels.add("换甲并迁移印记 · 优先印记刻印");
+            actions.add(()->confirmSealTransfer(id,ARMOR_TRANSFER_SEAL));
+        }
+        if((mask&(1<<(ARMOR_KEEP_NEW_GLYPH-1)))!=0){
+            labels.add("换甲并迁移印记 · 优先新甲刻印");
+            actions.add(()->confirmSealTransfer(id,ARMOR_KEEP_NEW_GLYPH));
         }
         if(item.getBoolean("unequipAllowed")){labels.add("卸下");actions.add(()->submit(Kind.UNEQUIP_ITEM,id,0));}
         if(item.getBoolean("dropAllowed")){
@@ -143,6 +157,13 @@ public final class WndCoopNativeItems extends Window {
         labels.add("返回");actions.add(()->{});
         scene.addToFront(new WndOptions(item.getString("displayName"),"选择物品操作",labels){
             @Override protected void onSelect(int i){actions.get(i).run();}
+        });
+    }
+    private void confirmSealTransfer(int id,int choice){
+        scene.addToFront(new WndOptions("迁移破碎印记",
+                "印记携带的升级只会移动一次。刻印能否随印记移动取决于你的天赋；若发生刻印冲突，另一刻印可能消失。若新护甲诅咒阻止迁移，仍会装备新甲，印记留在旧甲。",
+                "确认换甲","取消"){
+            @Override protected void onSelect(int i){if(i==0)submit(Kind.EQUIP_ITEM,id,choice);}
         });
     }
     private void scrollTargets(int source,String kind){

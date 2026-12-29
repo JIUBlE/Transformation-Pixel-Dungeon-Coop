@@ -5,6 +5,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.*;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfDivination;
@@ -492,8 +494,68 @@ public final class CoopUnknownScrollNetworkSmoke {
         }finally{server.close();authority.join(10000);}
         check(!authority.isAlive()&&failure.get()==null,"authority stopped");
     }
+    private static JsonValue gear(Remote r,String type){
+        for(JsonValue item:r.f().get("inventory"))if(type.equals(item.getString("knownType","")))return item;
+        throw new AssertionError("missing owned armor "+type);
+    }
+    private static void sealWire(int seat)throws Exception{
+        String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};
+        Path room=Files.createTempDirectory("tpd-seal-wire-");
+        CoopRoomStore store=new CoopRoomStore(room);
+        CoopNativeServer server=new CoopNativeServer(0,tokens[0],tokens[1]);
+        AtomicReference<Throwable> failure=new AtomicReference<>();
+        Thread authority=new Thread(()->{
+            try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room.resolve("profile"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.WARRIOR:HeroClass.MAGE,seat==1?HeroClass.WARRIOR:HeroClass.MAGE)){
+                    for(Mob mob:r.floor.mobs.toArray(new Mob[0]))if(mob.alignment==Char.Alignment.ENEMY)mob.destroyWithoutRewards();
+                    Hero h=r.party.heroes()[seat],mate=r.party.heroes()[1-seat];
+                    h.belongings.armor.upgrade();h.belongings.armor.identify(false);
+                    Armor replacement=new LeatherArmor(),next=new ScaleArmor(),foreign=new MailArmor();
+                    replacement.level(2);replacement.identify(false);next.identify(false);foreign.identify(false);
+                    check(replacement.collect(h.belongings.backpack)&&next.collect(h.belongings.backpack)
+                            &&foreign.collect(mate.belongings.backpack),"physical armor wire fixtures");
+                    r.party.refreshVision();server.serve(r,store);
+                }
+            }catch(Throwable e){e.printStackTrace();failure.set(e);server.close();}
+        },"native-seal-authority");
+        authority.start();
+        try(Remote owner=new Remote(server.port(),seat,tokens[seat]);Remote mate=new Remote(server.port(),1-seat,tokens[1-seat])){
+            readerDue(owner,mate);
+            JsonValue cloth=gear(owner,"ClothArmor"),target=gear(owner,"LeatherArmor"),foreign=gear(mate,"MailArmor");
+            int old=cloth.getInt("displayedLevel"),targetHandle=target.getInt("handle");
+            check(cloth.getInt("sealLevel")==1&&target.getInt("sealLevel")==-1&&target.getInt("displayedLevel")==2&&(target.getInt("equipSlotMask")&(1<<(ARMOR_TRANSFER_SEAL-1)))!=0
+                    &&(target.getInt("equipSlotMask")&(1<<(ARMOR_KEEP_NEW_GLYPH-1)))!=0,"both explicit transfer codes projected");
+            for(JsonValue it:mate.f().get("inventory"))check(it.getInt("handle")!=targetHandle,"peer inventory cannot see handle");
+            long invalid=owner.client.submit(Kind.EQUIP_ITEM,foreign.getInt("handle"),ARMOR_TRANSFER_SEAL);
+            await(()->owner.ack(invalid,true)&&owner.rejected(invalid)&&stable(owner,mate),owner,mate);
+            long before=owner.f().getLong("revision");int actor=player(owner.f(),seat).getInt("id");
+            long seq=owner.client.submit(Kind.EQUIP_ITEM,targetHandle,ARMOR_TRANSFER_SEAL);
+            await(()->owner.ack(seq,true)&&owner.event(actor,"EQUIP_ITEM",before)!=null&&mate.event(actor,"EQUIP_ITEM",before)!=null
+                    &&stable(owner,mate)&&gear(owner,"LeatherArmor").getInt("equippedSlot")==3,owner,mate);
+            check(gear(owner,"LeatherArmor").getInt("sealLevel")==1&&gear(owner,"ClothArmor").getInt("sealLevel")==-1
+                    &&gear(owner,"LeatherArmor").getInt("displayedLevel")==3&&gear(owner,"ClothArmor").getInt("displayedLevel")==old-1
+                    &&(gear(owner,"ScaleArmor").getInt("equipSlotMask")&(1<<(ARMOR_TRANSFER_SEAL-1)))!=0
+                    &&gear(mate,"MailArmor").getInt("equippedSlot")==0,"actual level moves once and transfer option follows equipped seal");
+            readerDue(owner,mate);
+            long replay=owner.client.submit(Kind.EQUIP_ITEM,targetHandle,ARMOR_TRANSFER_SEAL);
+            await(()->owner.ack(replay,true)&&owner.rejected(replay)&&stable(owner,mate),owner,mate);
+            long revision=owner.f().getLong("revision");
+            owner.close();await(()->mate.f().getBoolean("paused"),mate);
+            try(Remote resumed=new Remote(server.port(),seat,tokens[seat])){
+                await(()->stable(resumed,mate),resumed,mate);
+                check(resumed.f().getLong("revision")==revision&&gear(resumed,"LeatherArmor").getInt("equippedSlot")==3
+                        &&gear(resumed,"LeatherArmor").getInt("sealLevel")==1&&gear(resumed,"ClothArmor").getInt("sealLevel")==-1
+                        &&gear(resumed,"LeatherArmor").getInt("displayedLevel")==3&&gear(resumed,"ClothArmor").getInt("displayedLevel")==old-1,
+                        "actual reconnect preserves transferred level and equipped armor");
+            }
+            System.out.println("PASS actual TCP private seal transfer, exact level, stale/foreign rejection, synchronized recovery and reconnect seat="+seat);
+        }finally{server.close();authority.join(10000);store.close();}
+        check(!authority.isAlive()&&failure.get()==null,"authority stopped");
+    }
     public static void main(String[] args)throws Exception{
         int seat=Integer.parseInt(args[0]);
+        if(args.length>1&&args[1].equals("seal")){sealWire(seat);return;}
         if(args.length>1&&args[1].equals("mastery")){masteryWire(seat);return;}
         if(args.length>1&&args[1].equals("talent")){talentWire(seat);return;}
         if(args.length>1&&args[1].equals("divination")){divination(seat);return;}

@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FightStance;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
@@ -285,7 +286,23 @@ public class Armor extends EquipableItem {
 
 	@Override
 	public boolean doEquip( Hero hero ) {
-		if (hero.belongings.armor == this) return false;
+        return equipWithSealChoice(hero,-1);
+    }
+
+    /** The co-op authority resolves the owner's choice in the equip action,
+     * without a host-side modal. 0 leaves the seal, 1 prefers its glyph,
+     * 2 prefers a conflicting glyph already on this armor. */
+    public boolean doEquipForCoop(Hero owner,int choice){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||party.incapacitated(owner)||choice<0||choice>2
+                ||!owner.belongings.backpack.contains(this))return false;
+        Armor previous=owner.belongings.armor;
+        if(choice>0&&(previous==null||previous.checkSeal()==null||checkSeal()!=null))return false;
+        return equipWithSealChoice(owner,choice);
+    }
+
+    private boolean equipWithSealChoice(Hero hero,int choice){
+        if (hero.belongings.armor == this) return false;
 		detach(hero.belongings.backpack);
 
 		Armor oldArmor = hero.belongings.armor;
@@ -304,10 +321,25 @@ public class Armor extends EquipableItem {
 			Talent.onItemEquipped(hero, this);
 
 			BrokenSeal seal = oldArmor != null ? oldArmor.checkSeal() : null;
-			if (checkSeal() == null && seal != null && (!cursed || (seal.getGlyph() != null && seal.getGlyph().curse()))) {
-				hero.spend(timeToEquip(hero));
-				seal.offerTransfer(hero, oldArmor, this);
-			} else {
+            boolean eligible=checkSeal()==null && seal!=null && (!cursed || (seal.getGlyph()!=null && seal.getGlyph().curse()));
+            if(choice<0&&eligible){
+                hero.spend(timeToEquip(hero));
+                seal.offerTransfer(hero,oldArmor,this);
+            }else if(choice>=0){
+                // Equipping still discovers a hidden curse exactly as native.
+                // If the curse prevents transfer, the real seal stays on the old armor.
+                if(choice>0&&eligible){
+                    boolean keepNew=choice==2&&glyph!=null&&seal.canTransferGlyph(hero)
+                            &&glyph.getClass()!=seal.getGlyph().getClass();
+                    BrokenSeal detached=oldArmor.detachSeal(hero);
+                    if(keepNew)detached.setGlyph(null);
+                    affixSeal(detached,hero);
+                    // The remaining glyph belongs to the new armor and its seal.
+                    // A later transfer must use the actual owner's talent.
+                    detached.setGlyph(glyph);
+                }
+                hero.spendAndNext(timeToEquip(hero));
+            }else{
 				hero.spendAndNext(timeToEquip(hero));
 			}
 			return true;
@@ -428,10 +460,14 @@ public class Armor extends EquipableItem {
 	}
 
 	public BrokenSeal detachSeal(){
-		if (seal != null){
+        return detachSeal(Dungeon.hero);
+    }
 
-			if (isEquipped(Dungeon.hero)) {
-				BrokenSeal.WarriorShield sealBuff = Dungeon.hero.buff(BrokenSeal.WarriorShield.class);
+    public BrokenSeal detachSeal(Hero owner){
+        if (seal != null){
+
+            if (owner!=null&&isEquipped(owner)) {
+                BrokenSeal.WarriorShield sealBuff = owner.buff(BrokenSeal.WarriorShield.class);
 				if (sealBuff != null) sealBuff.setArmor(null);
 			}
 
@@ -441,7 +477,7 @@ public class Armor extends EquipableItem {
 			if (detaching.level() > 0){
 				degrade();
 			}
-			if (detaching.canTransferGlyph()){
+			if (detaching.canTransferGlyph(owner)){
 				inscribe(null);
 			} else {
 				detaching.setGlyph(null);
@@ -845,7 +881,7 @@ public class Armor extends EquipableItem {
 		}
 
 		if (seal != null) {
-			info += "\n\n" + Messages.get(Armor.class, "seal_attached", seal.maxShield(tier, level()));
+			info += "\n\n" + Messages.get(Armor.class, "seal_attached", seal.maxShield(tier, level(),effectOwner()));
 			info += BrokenSeal.subclassEffectDescription();
 		}
 		

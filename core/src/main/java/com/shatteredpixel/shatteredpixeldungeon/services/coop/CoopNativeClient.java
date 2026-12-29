@@ -254,6 +254,10 @@ public final class CoopNativeClient implements AutoCloseable {
                 throw new IllegalArgumentException("invalid prismatic fade projection");
         }
         for(JsonValue item:p.get("inventory")){
+            int equipMask=item.getInt("equipSlotMask",-1),sealLevel=item.getInt("sealLevel",-2);
+            if(equipMask<0||equipMask>255||sealLevel< -1||sealLevel>32
+                    ||(equipMask&192)!=0&&((equipMask&4)==0||(equipMask&192)!=192||sealLevel!=-1))
+                throw new IllegalArgumentException("invalid private armor transfer projection");
             JsonValue direct=item.get("directScrollAllowed"),unknown=item.get("unknownScrollAllowed"),targeted=item.get("targetScrollAllowed"),type=item.get("knownType");
             JsonValue uncurse=item.get("removeCurseTargetAllowed"),transmute=item.get("transmutationTargetAllowed");
             if(unknown==null||!unknown.isBoolean()||transmute==null||!transmute.isBoolean()||uncurse==null||!uncurse.isBoolean()||direct==null||!direct.isBoolean()||targeted==null||!targeted.isBoolean()||type==null
