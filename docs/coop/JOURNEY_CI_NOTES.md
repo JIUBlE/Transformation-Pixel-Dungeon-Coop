@@ -75,3 +75,18 @@ and uses real projected pickup actions, verifies observed food deltas, and
 requires the original carried instance to disappear only via its own
 pickup. It doesn't clear random loot or exempt legitimate failures.
 This is a plausible fixture diagnosis, not yet a confirmed regression pass.
+
+## Follow-up on Vertigo crash guard
+Run 52429325452 passed the two explicit native Vertigo/pit tests (both
+seats), core/network/encoding and server/graphical build. The natural
+journey no longer hit the observed solo transition exception; both seats
+entered D3 alive but cycled on the same explored position pair for
+hundreds of attempted actions and hit the global journey deadline.
+The new graphical test records from/target/notice and failed UI
+submissions, keeps the timeout frame for map diagnostics, requires
+current ready client frames (not merely an attempted action counter),
+and temporarily avoids repeated exploration edges only while no new
+tile, disclosed terrain, combat damage, loot or container progress is
+observed. Temporary avoidance is lifted on genuine progress or bounded
+exhaustion. No native gameplay, time or health rules changed.
+D6 is still unverified.

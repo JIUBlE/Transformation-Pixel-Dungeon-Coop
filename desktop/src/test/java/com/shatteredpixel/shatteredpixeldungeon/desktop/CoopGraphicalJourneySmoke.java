@@ -224,7 +224,7 @@ public final class CoopGraphicalJourneySmoke {
         config.setTitle("Native graphical journey "+slot);config.setWindowedMode(900,600);
         config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(45);
         config.setInitialVisible(true);
-        Field shown=field("shown"),drawn=field("drawn"),pending=field("pending"),client=field("client"),notice=field("notice");
+        Field shown=field("shown"),drawn=field("drawn"),pending=field("pending"),client=field("client"),notice=field("notice"),zapHandle=field("zapHandle");
         Method tap=CoopNativeScene.class.getDeclaredMethod("tap",int.class);tap.setAccessible(true);
         long deadline=System.nanoTime()+(210L+120L*(destination-2))*1_000_000_000L;
         new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){
@@ -244,7 +244,10 @@ public final class CoopGraphicalJourneySmoke {
             boolean issuedHazardMove;
             long lastProgress=System.nanoTime(),progressRevision=-1,progressEpoch=-1;
             String progressStream="";
-            int progressActions=-1;
+            int disclosedCount=-1,progressLoot=-1,progressContainers=-1,noSubmitStreak=0,loopResets=0;
+            long progressDamage=-1;
+            final Map<Long,Integer> repeatedEdges=new HashMap<>();
+            final Set<Long> loopRejected=new HashSet<>();
             String diagnostic(CoopNativeScene s,JsonValue f)throws Exception{
                 return "D"+f.getInt("depth")+" rev="+f.getLong("revision")+" epoch="+f.getLong("inputEpoch")
                         +" due="+f.getInt("dueSlot")+" pending="+pending.getLong(s)+" ready="+((CoopNativeClient)client.get(s)).ready()
@@ -262,7 +265,11 @@ public final class CoopGraphicalJourneySmoke {
             boolean both(String name){return CoopGraphicalSeatSmoke.both(root,name);}
             String cells(JsonValue f){return hero(f,0).getInt("cell")+" "+hero(f,1).getInt("cell");}
             boolean actReady(CoopNativeScene s,JsonValue f)throws Exception{
-                return f.getInt("dueSlot")==slot&&pending.getLong(s)<0&&!f.getBoolean("paused");
+                CoopNativeClient connection=(CoopNativeClient)client.get(s);
+                JsonValue latest=connection.latest();
+                return connection.ready()&&latest!=null&&latest.getLong("revision")==f.getLong("revision")
+                        &&latest.getLong("inputEpoch")==f.getLong("inputEpoch")
+                        &&f.getInt("dueSlot")==slot&&pending.getLong(s)<0&&!f.getBoolean("paused");
             }
             void attempt(CoopNativeScene s,JsonValue f,String what,int cell)throws Exception{
                 lastAttempt=what;attemptFrom=hero(f,slot).getInt("cell");attemptTarget=cell;
@@ -274,7 +281,7 @@ public final class CoopGraphicalJourneySmoke {
                         issuedHazardMove=true;
                 }
                 check(actions<550*(destination-1),"journey action budget");
-                if(actions%20==0)System.out.println("seat "+slot+" actions="+actions+" cells="+cells(f)+" hp="+hero(f,slot).getInt("hp")+" team dealt="+damage(f)+" mode="+f.getString("mode")+" next="+what);
+                if(actions%20==0)System.out.println("seat "+slot+" actions="+actions+" cells="+cells(f)+" hp="+hero(f,slot).getInt("hp")+" team dealt="+damage(f)+" mode="+f.getString("mode")+" next="+what+" from="+attemptFrom+" target="+cell+" notice="+notice.get(s));
             }
             boolean container(JsonValue heap){
                 if(heap==null)return false;
@@ -305,7 +312,18 @@ public final class CoopGraphicalJourneySmoke {
                     WndOptions menu=window(s,WndOptions.class);
                     check(menu.agentMinSelectOption(0),"actual stair move menu");
                 }
-                if(pending.getLong(s)<0)lastAttempt="";
+                if(pending.getLong(s)<0){
+                    // A visible UI tap which submits nothing is not a real
+                    // movement failure. Log its actual local state instead
+                    // of endlessly counting attempted moves.
+                    noSubmitStreak++;lastAttempt="";
+                    System.out.println("seat "+slot+" UI move did not submit "+attemptFrom+" -> "+cell
+                            +" aim="+zapHandle.getInt(s)+" notice="+notice.get(s));
+                    if(zapHandle.getInt(s)>=0){
+                        gesture(button(s,"取消"),"onClick");
+                    }
+                    check(noSubmitStreak<8,"native UI repeatedly failed to submit movement: "+diagnostic(s,f));
+                } else noSubmitStreak=0;
             }
             void waitTurn(CoopNativeScene s,JsonValue f)throws Exception{
                 attempt(s,f,"wait",-1);gesture(button(s,"等待"),"onClick");
@@ -322,8 +340,17 @@ public final class CoopGraphicalJourneySmoke {
                 if(lastAttempt.isEmpty()||pending.getLong(s)>=0)return;
                 int pos=hero(f,slot).getInt("cell");
                 if("move".equals(lastAttempt)){
-                    if(pos==attemptTarget){steps++;target=-1;}
-                    else if(pos==attemptFrom){
+                    if(pos!=attemptFrom){
+                        steps++;target=-1;
+                        if(destination>=6&&"EXPLORATION".equals(f.getString("mode"))){
+                            long used=edge(attemptFrom,attemptTarget);
+                            int traversals=repeatedEdges.merge(used,1,Integer::sum);
+                            if(traversals>=6&&rejected.add(used)){
+                                loopRejected.add(used);
+                                System.out.println("seat "+slot+" repeated explored edge temporarily avoided "+attemptFrom+" -> "+attemptTarget+" actual="+pos);
+                            }
+                        }
+                    }else if(pos==attemptFrom){
                         boolean transientControl=false;
                         for(JsonValue buff:hero(f,slot).get("buffs"))if(buff.asString().matches("Vertigo|Roots|Paralysis|Frost"))transientControl=true;
                         if(!transientControl&&!issuedHazardMove)rejected.add(edge(attemptFrom,attemptTarget));
@@ -392,7 +419,14 @@ public final class CoopGraphicalJourneySmoke {
             void play(CoopNativeScene s,JsonValue f)throws Exception{
                 JsonValue me=hero(f,slot),mate=hero(f,1-slot);
                 int pos=me.getInt("cell"),other=mate.getInt("cell"),w=f.getInt("width");
+                boolean newTile=pos!=current&&visits[pos]==0;
                 if(pos!=current){current=pos;visits[pos]++;hazardWaits=0;}
+                int disclosed=0;
+                for(int terrain:f.get("terrain").asIntArray())if(terrain>=0)disclosed++;
+                if(newTile||disclosed>disclosedCount||damage(f)>progressDamage||loots>progressLoot||containers>progressContainers){
+                    rejected.removeAll(loopRejected);loopRejected.clear();repeatedEdges.clear();loopResets=0;
+                    disclosedCount=disclosed;progressDamage=damage(f);progressLoot=loots;progressContainers=containers;
+                }
                 JsonValue recovery=hero(f,0).get("recoveryKind");
                 if(recovery!=null&&!recovery.isNull()&&"SEARCH".equals(recovery.asString()))searchRecoveryObserved=true;
                 inspectAttempt(s,f);
@@ -575,6 +609,9 @@ public final class CoopGraphicalJourneySmoke {
                         int aside=route.sideStep(other,exit);
                         if(aside>=0){move(s,f,aside);return;}
                     }
+                    if(dist(pos,other,w)>1&&!loopRejected.isEmpty()&&loopResets<3){
+                        loopResets++;rejected.removeAll(loopRejected);loopRejected.clear();repeatedEdges.clear();
+                    }
                     waitTurn(s,f);return;
                 }
                 // Longer journeys deliberately collect nearby disclosed real
@@ -647,6 +684,13 @@ public final class CoopGraphicalJourneySmoke {
                         &&f.get("hazards").size>0&&hazardWaits<24){
                     hazardWaits++;waitTurn(s,f);return;
                 }
+                if(!loopRejected.isEmpty()&&loopResets<3){
+                    // All currently usable alternatives exhausted. Lift
+                    // only the temporary exploration avoidance, never an
+                    // authority-rejected edge or an actual hazard.
+                    loopResets++;rejected.removeAll(loopRejected);loopRejected.clear();repeatedEdges.clear();
+                    waitTurn(s,f);return;
+                }
                 throw new AssertionError("no disclosed reachable frontier, eligible exit or unsearched wall after "+searches
                         +" searches; "+route.localDiagnostic()+" hazards="+f.get("hazards")+"\n"+map(f));
             }
@@ -658,6 +702,8 @@ public final class CoopGraphicalJourneySmoke {
                 searches=searchDisclosures=hazardWaits=0;searchRecoveryObserved=false;
                 lastAttempt="";priorSequence=-1;priorInventory="";arrived=false;arrival=null;
                 rejected.clear();refusedLoot.clear();refusedWand.clear();
+                repeatedEdges.clear();loopRejected.clear();loopResets=noSubmitStreak=0;
+                disclosedCount=progressLoot=progressContainers=-1;progressDamage=-1;
             }
             void afterArrival(CoopNativeScene s,JsonValue f)throws Exception{
                 int depth=f.getInt("depth");
@@ -709,15 +755,16 @@ public final class CoopGraphicalJourneySmoke {
                 super.render();
                 JsonValue f=null;
                 try{
-                    check(System.nanoTime()<deadline,"journey timeout, seat "+slot+" decisions "+actions);
+                    if(Game.scene() instanceof CoopNativeScene)f=(JsonValue)shown.get((CoopNativeScene)Game.scene());
+                    check(System.nanoTime()<deadline,"journey timeout, seat "+slot+" decisions "+actions
+                            +(f==null?"":" "+diagnostic((CoopNativeScene)Game.scene(),f)));
                     if(complete){if(java.nio.file.Files.exists(root.resolve("stop")))finish();return;}
-                    if(!(Game.scene() instanceof CoopNativeScene))return;
+                    if(!(Game.scene() instanceof CoopNativeScene)||f==null)return;
                     CoopNativeScene s=(CoopNativeScene)Game.scene();
-                    f=(JsonValue)shown.get(s);if(f==null)return;
                     if(progressRevision!=f.getLong("revision")||progressEpoch!=f.getLong("inputEpoch")
-                            ||!progressStream.equals(f.getString("stream"))||progressActions!=actions){
+                            ||!progressStream.equals(f.getString("stream"))){
                         progressRevision=f.getLong("revision");progressEpoch=f.getLong("inputEpoch");
-                        progressStream=f.getString("stream");progressActions=actions;lastProgress=System.nanoTime();
+                        progressStream=f.getString("stream");lastProgress=System.nanoTime();
                     }
                     check(System.nanoTime()-lastProgress<35_000_000_000L,"no native frame/input progress: "+diagnostic(s,f));
                     String n=(String)notice.get(s);
