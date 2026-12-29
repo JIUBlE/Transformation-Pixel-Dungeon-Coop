@@ -819,6 +819,10 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||!item.getBoolean("equipped")||!item.getBoolean("curseKnown")||item.getBoolean("cursed")
                     ||!"ChaliceOfBlood".equals(item.getString("knownType",""))||item.getInt("displayedLevel")>=10))
                 throw new IllegalArgumentException("invalid private chalice projection");
+            JsonValue swap=item.get("championSwapAllowed");
+            if(swap==null||!swap.isBoolean()||swap.asBoolean()&&(!item.getBoolean("equipped")
+                    ||item.getInt("equippedSlot")<1||item.getInt("equippedSlot")>2))
+                throw new IllegalArgumentException("invalid private champion swap projection");
             JsonValue brawler=item.get("brawlerAllowed"),brawlerActive=item.get("brawlerActive");
             if(brawler==null||!brawler.isBoolean()||brawlerActive==null||!brawlerActive.isBoolean()
                     ||brawlerActive.asBoolean()&&!brawler.asBoolean()

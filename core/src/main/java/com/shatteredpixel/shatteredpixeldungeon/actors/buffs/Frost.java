@@ -85,6 +85,13 @@ public class Frost extends FlavourBuff {
 
 	@Override
 	public boolean attachTo( Char target ) {
+        CoopParty party=CoopParty.active();
+        // Match the live cooperative damage/movement/control boundary. A
+        // downed unit is still on its map cell, but may not acquire a new
+        // control timer or suffer a private inventory mutation. The native
+        // War commander's protection similarly precedes delivery.
+        if(party!=null&&(!target.isAlive()||party.incapacitated(target)
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target)))return false;
 		Buff.detach( target, Burning.class );
 
 		if (super.attachTo( target )) {

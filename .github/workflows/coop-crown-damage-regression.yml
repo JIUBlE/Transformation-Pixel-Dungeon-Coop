@@ -1,0 +1,68 @@
+name: Isolated native crown damage regression (not release)
+on:
+  push:
+    branches:
+      - coop/v80-crown-regression-ci
+permissions:
+  contents: read
+jobs:
+  spectral:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Both original Spectral actor and fresh JVM plus TCP seats, repeated native RNG
+        run: |
+          for case in 1 2 3; do
+            bash ./gradlew :core:verifyMessageEncoding :core:runCoopSpectralBladesSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+          done
+  one-sword:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Repeat actual Ninja armor and owner/peer kills without running unrelated classes
+        run: |
+          cat > "$RUNNER_TEMP/tpd-crown-check.gradle" <<'EOF'
+          gradle.projectsEvaluated {
+              def core = gradle.rootProject.project(':core')
+              core.tasks.register('runCoopOneSwordRegressionSmoke') {
+                  group = 'verification'
+                  dependsOn core.tasks.named('testClasses')
+                  doLast {
+                      ['0','1'].each { slot ->
+                          (1..4).each { repeat ->
+                              core.javaexec {
+                                  classpath = core.sourceSets.test.runtimeClasspath
+                                  mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$CoopNinjaSmoke'
+                                  workingDir = core.rootProject.projectDir
+                                  args slot, 'armor', '_'
+                                  systemProperty 'file.encoding','UTF-8'
+                              }
+                          }
+                          core.javaexec {
+                              classpath = core.sourceSets.test.runtimeClasspath
+                              mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$CoopNinjaNetworkSmoke'
+                              workingDir = core.rootProject.projectDir
+                              args slot
+                              systemProperty 'file.encoding','UTF-8'
+                          }
+                      }
+                  }
+              }
+          }
+          EOF
+          bash ./gradlew -I "$RUNNER_TEMP/tpd-crown-check.gradle" :core:runCoopOneSwordRegressionSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon

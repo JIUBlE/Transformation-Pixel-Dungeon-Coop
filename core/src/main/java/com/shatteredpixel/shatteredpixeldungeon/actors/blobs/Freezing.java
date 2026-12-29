@@ -179,13 +179,18 @@ public class Freezing extends OwnedFlame {
 		}
 	}
 	
+    private static boolean coldTarget(Char ch,Hero caster,CoopParty party){
+        return ch!=null&&(party==null||ch.isAlive()&&!party.incapacitated(ch)
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)
+                &&!party.blocksFriendlyEffect(caster,ch));
+    }
+
 	public static void freeze(int cell){freeze(cell,null);}
     public static void freeze(int cell,Hero caster){
 		BlacksmithWebAnchor.clearAt(cell);
 		Char ch = Actor.findChar( cell );
 		CoopParty party=CoopParty.active();
-        if (ch != null && !ch.isImmune(Freezing.class)
-                &&(party==null||!party.blocksFriendlyEffect(caster,ch))) {
+        if(coldTarget(ch,caster,party)&&!ch.isImmune(Freezing.class)){
             if(party!=null)party.noteFriendlyAction(caster,ch);
 			if (ch.buff(Frost.class) != null){
 				Frost.affectFromCast(ch,caster,2f);
@@ -231,7 +236,7 @@ public class Freezing extends OwnedFlame {
 		
 		Char ch = Actor.findChar( cell );
         CoopParty party=CoopParty.active();
-		if (ch != null&&(party==null||!party.blocksFriendlyEffect(caster,ch))) {
+		if(coldTarget(ch,caster,party)){
             if(party!=null)party.noteFriendlyAction(caster,ch);
 			if (Dungeon.level.water[ch.pos]){
 				Frost.prolongFromCast(ch,caster,Frost.DURATION*3);

@@ -48,6 +48,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.En
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Shockwave;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.DeathMark;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpectralBlades;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.mage.ElementalBlast;
@@ -236,7 +237,7 @@ public final class CoopParty implements AutoCloseable {
         return true;
     }
     public static boolean portedArmorAbility(ArmorAbility ability){
-        return ability instanceof Endure||ability instanceof Shockwave||ability instanceof HeroicLeap||ability instanceof SmokeBomb||ability instanceof ElementalBlast||ability instanceof SpectralBlades||ability instanceof Feint
+        return ability instanceof Endure||ability instanceof Shockwave||ability instanceof HeroicLeap||ability instanceof SmokeBomb||ability instanceof DeathMark||ability instanceof ElementalBlast||ability instanceof SpectralBlades||ability instanceof Feint
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify||ability instanceof HolyPrayer||ability instanceof ReasonDose||ability instanceof ConcentratedPotion
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract
@@ -624,6 +625,7 @@ public final class CoopParty implements AutoCloseable {
             com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.validateRestored(other,primary,companion);
             SmokeBomb.validateRestored(other,primary,companion);
             Feint.validateRestored(other,primary,companion,other==floor);
+            DeathMark.validateRestored(other,primary,companion);
         }
         validateEndgame();
         Bundle b=new Bundle();b.put("generation",floorGeneration);b.put("inputs",inputs.checkpoint());
@@ -688,6 +690,7 @@ public final class CoopParty implements AutoCloseable {
             com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy.validateRestored(other,primary,companion);
             SmokeBomb.validateRestored(other,primary,companion);
             Feint.validateRestored(other,primary,companion,other==floor);
+            DeathMark.validateRestored(other,primary,companion);
         }
         CoopParty p=new CoopParty(floor,primary,companion);
         String[] states=b.getStringArray("life");float[] guard=b.getFloatArray("guard");int[] view=b.getIntArray("view");
@@ -1384,6 +1387,36 @@ public final class CoopParty implements AutoCloseable {
         return selected;
     }
     public boolean mayGroundThrow(Hero owner){return canTrade(owner)&&!hasPendingRead(owner);}
+    public boolean championSwapAllowed(Hero h){
+        if(!canTrade(h)||hasPendingRead(h)||Dungeon.branch!=0||h.paralysed>0||WarCommander.protects(h)
+                ||h.heroClass!=HeroClass.DUELIST||h.subClass!=HeroSubClass.CHAMPION||h.belongings.lostInventory()
+                ||h.belongings.abilityWeapon!=null||h.belongings.thrownWeapon!=null
+                ||h.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon.Charger.class)==null)return false;
+        Item main=h.belongings.weapon,off=h.belongings.secondWep;
+        return main!=off&&(main==null||ownerOf(main)==h&&CoopEquipment.weapon(main)&&CoopItemAccess.ordinary(main))
+                &&(off==null||ownerOf(off)==h&&CoopEquipment.weapon(off)&&CoopItemAccess.ordinary(off))
+                &&(off!=null||h.belongings.backpack.canReserveSecondaryWeaponSlot(main));
+    }
+    private boolean championSwapMatches(Hero h,int primary,int secondary){
+        if(!championSwapAllowed(h))return false;
+        Item main=h.belongings.weapon,off=h.belongings.secondWep;
+        return (main==null?primary==0:primary>0&&itemAccess.inventoryHandle(main,h,slotOf(h))==primary)
+                &&(off==null?secondary==0:secondary>0&&itemAccess.inventoryHandle(off,h,slotOf(h))==secondary);
+    }
+    private boolean championSwap(Hero h,int primary,int secondary){
+        if(!Actor.isCurrentActor(h)||!championSwapMatches(h,primary,secondary))return false;
+        com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon main=h.belongings.weapon,off=h.belongings.secondWep;
+        boolean alternating=main!=null&&off!=null&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AlternatingWeapons.consumePrimaryAttack(h);
+        h.belongings.weapon=off;
+        h.belongings.secondWep=main;
+        h.belongings.onSecondaryWeaponChanged();
+        if(alternating)com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AlternatingWeapons.trigger(h);
+        if(main!=null)itemAccess.invalidate(main);
+        if(off!=null)itemAccess.invalidate(off);
+        Item.updateQuickslot();
+        h.spendFixedActionTime(0);
+        return true;
+    }
     boolean canTrade(Hero buyer) {
         int slot = slotOf(buyer);
         return slot >= 0 && active() == this && !won && life[slot] == Life.ACTIVE && buyer.isAlive() && !frozen(buyer);
@@ -1458,6 +1491,7 @@ public final class CoopParty implements AutoCloseable {
             case MARK_MEAL: case TARGET_TARGETING: case OVER_MEAL: case RECOVER_CHARGE: case BODY_REINFORCE:
             case SUSTAIN_MARK: case BATTLE_UPGRADE: case FLY_DRONE: case SPECIAL_MARK: case ASSIST_UPGRADE: case FAST_CRUISE:
             case ROYAL_MEAL: case MORE_RING: case LIGHT_BOX: case QUICK_TOOL: case RUNE_EXPERT: case LIGHT_CLOAK: case STR_RUNE:
+            case VARIED_CHARGE: case TWIN_UPGRADES: case COMBINED_LETHALITY:
             case RING_BOND:
             case ELEMENT_CURSE: case AFFLICTED_ILLNESS: case SPREAD_PAIN: case KING_GAZE: case KING_POWER: case KING_MIGHT:
             case SOKO: case KONO_FUKUSA: case KUNIKUCHI: case SOUL_HUNTING:
@@ -1492,6 +1526,7 @@ public final class CoopParty implements AutoCloseable {
             case SUSTAINED_RETRIBUTION: case SHRUG_IT_OFF: case EVEN_THE_ODDS: case HEROIC_ENERGY:
             case BLAST_RADIUS: case ELEMENTAL_POWER: case REACTIVE_BARRIER:
             case HASTY_RETREAT: case BODY_REPLACEMENT: case SHADOW_STEP:
+            case FEAR_THE_REAPER: case DEATHLY_DURABILITY: case DOUBLE_MARK:
             case EXPANDING_WAVE: case SHOCK_FORCE: case BODY_SLAM: case IMPACT_WAVE: case DOUBLE_JUMP:
             case FEIGNED_RETREAT: case EXPOSE_WEAKNESS: case COUNTER_ABILITY:
             case RATSISTANCE: case RATLOMACY: case RATFORCEMENTS:
@@ -1505,6 +1540,8 @@ public final class CoopParty implements AutoCloseable {
                 ||h.paralysed>0||id<=0||id>NATIVE_TALENTS.length)return false;
         Talent talent=NATIVE_TALENTS[id-1];
         if(!portedTalent(talent)||freemanPotential(talent)&&h.heroClass!=HeroClass.FREEMAN
+                ||(talent==Talent.VARIED_CHARGE||talent==Talent.TWIN_UPGRADES||talent==Talent.COMBINED_LETHALITY)
+                    &&(h.heroClass!=HeroClass.DUELIST||h.subClass!=HeroSubClass.CHAMPION)
                 ||(talent==Talent.FEIGNED_RETREAT||talent==Talent.EXPOSE_WEAKNESS||talent==Talent.COUNTER_ABILITY)
                     &&(h.heroClass!=HeroClass.DUELIST||!(h.armorAbility instanceof Feint))
                 ||(talent==Talent.EMPOWERED_STRIKE||talent==Talent.MYSTICAL_CHARGE||talent==Talent.EXCESS_CHARGE)
@@ -1529,6 +1566,8 @@ public final class CoopParty implements AutoCloseable {
                     &&(h.heroClass!=HeroClass.SLIMEGIRL||h.subClass!=HeroSubClass.WATERSLIME)
                 ||(talent==Talent.POTENT_OOZE||talent==Talent.DARK_GAS||talent==Talent.DARK_LIQUID)
                     &&(h.heroClass!=HeroClass.SLIMEGIRL||h.subClass!=HeroSubClass.DARKSLIME)
+                ||(talent==Talent.FEAR_THE_REAPER||talent==Talent.DEATHLY_DURABILITY||talent==Talent.DOUBLE_MARK)
+                    &&(h.heroClass!=HeroClass.ROGUE||!(h.armorAbility instanceof DeathMark))
                 ||(talent==Talent.HASTY_RETREAT||talent==Talent.BODY_REPLACEMENT||talent==Talent.SHADOW_STEP)
                     &&(h.heroClass!=HeroClass.ROGUE||!(h.armorAbility instanceof SmokeBomb))
                 ||talent==Talent.RING_BOND&&h.heroClass!=HeroClass.PRINCESS
@@ -1692,6 +1731,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.TARGET_ARMOR_ABILITY)return quantity==0&&canActivateArmorAbility(h)&&(h.armorAbility instanceof Shockwave&&Shockwave.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof HeroicLeap&&HeroicLeap.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof SmokeBomb&&SmokeBomb.canAimForCoop(h,cell)
+                ||h.armorAbility instanceof DeathMark&&DeathMark.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof SpectralBlades&&SpectralBlades.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof Feint&&Feint.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify
@@ -1769,6 +1809,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.THROW_ITEM){Item item=quickSlotItem(h,cell);return item!=null&&item.coopCanGroundThrow(h,quantity);}
         if(kind==Kind.THROW_BOMB)return Dungeon.branch==0&&CoopMissiles.canThrowBomb(this,h,cell,quantity);
         if(kind.clericSpell())return Dungeon.branch==0&&CoopClericSpells.canCast(this,h,kind,cell,quantity);
+        if(kind==Kind.CHAMPION_SWAP)return championSwapMatches(h,cell,quantity);
         if(kind==Kind.WEAPON_ABILITY)return Dungeon.branch==0&&CoopMeleeAbilities.canUse(this,h,cell,quantity);
         if(kind==Kind.DRINK_POTION||kind.selectorPotionAction()||kind==Kind.THROW_POTION||kind==Kind.DRAGON_BREATH||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL)
             return Dungeon.branch==0 && CoopConsumables.canUse(this,h,kind,cell,quantity);
@@ -1866,6 +1907,7 @@ public final class CoopParty implements AutoCloseable {
             ClassArmor armor=(ClassArmor)h.belongings.armor;
             if(h.armorAbility instanceof HeroicLeap)return ((HeroicLeap)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof SmokeBomb)return ((SmokeBomb)h.armorAbility).useForCoop(armor,h,cell);
+            if(h.armorAbility instanceof DeathMark)return ((DeathMark)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof SpectralBlades)return ((SpectralBlades)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof Feint)return ((Feint)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract)
@@ -2076,6 +2118,7 @@ public final class CoopParty implements AutoCloseable {
         if (kind==Kind.THROW_ITEM){Item item=quickSlotItem(h,cell);return item!=null&&item.coopGroundThrow(h,quantity);}
         if (kind==Kind.THROW_BOMB)return CoopMissiles.throwBomb(this,h,cell,quantity);
         if (kind.clericSpell())return CoopClericSpells.cast(this,h,kind,cell,quantity);
+        if(kind==Kind.CHAMPION_SWAP)return championSwap(h,cell,quantity);
         if (kind==Kind.WEAPON_ABILITY)return CoopMeleeAbilities.use(this,h,cell,quantity);
         if (kind==Kind.DRINK_POTION||kind.selectorPotionAction()||kind==Kind.THROW_POTION||kind==Kind.DRAGON_BREATH||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL||kind.pendingScrollAction())
             return CoopConsumables.execute(this,h,kind,cell,quantity);

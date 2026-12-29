@@ -166,6 +166,12 @@ public final class CoopRecoverySyncSmoke {
      */
     public static final class FractionalClock {
         static final float EPS=.0002f;
+        static boolean walking(String mode){return "haste".equals(mode)||"armor".equals(mode);}
+        static com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingKnife missile(Hero owner){
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingKnife item=
+                    owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingKnife.class);
+            require(item!=null&&item.quantity()>0,"actual private physical missile stack");return item;
+        }
         static float next(Actor a){return Actor.absoluteTime()+a.cooldown();}
         static void close(float a,float b,String what){require(Math.abs(a-b)<EPS,what+" expected="+b+" actual="+a);}
         static void exactly(float a,float b,String what){require(Float.floatToIntBits(a)==Float.floatToIntBits(b),what+" expected="+b+" actual="+a);}
@@ -182,6 +188,25 @@ public final class CoopRecoverySyncSmoke {
                 RingOfHaste ring=new RingOfHaste();ring.level(12);ring.identify();
                 require(ring.collect(h.belongings.backpack),"physical high haste ring");
                 CoopEquipmentSmoke.equip(r,h,ring,4);
+            }else if("armor".equals(mode)){
+                com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor armor=
+                        new com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor();
+                armor.identify(false);h.STR=armor.STRReq()-2;
+                require(armor.collect(h.belongings.backpack),"physical overweight original plate armor");
+                CoopEquipmentSmoke.equip(r,h,armor,CoopEquipment.ARMOR);
+                require(h.belongings.armor==armor&&armor.STRReq()-h.STR()==2,"actual two-point armor strength deficit");
+            }else if("missile".equals(mode)){
+                com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfFuror ring=
+                        new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfFuror();
+                ring.level(0);ring.cursed=true;ring.identify(false);
+                require(ring.collect(h.belongings.backpack),"physical cursed original Furor ring");
+                CoopEquipmentSmoke.equip(r,h,ring,CoopEquipment.MISC);
+                require(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfFuror.attackSpeedMultiplier(h)<1f
+                        &&com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfFuror.attackSpeedMultiplier(p)==1f,"real cursed attack speed penalty applies only to wearer");
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingKnife knife=
+                        new com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingKnife();
+                knife.identify(false);knife.quantity(40);
+                require(knife.collect(h.belongings.backpack),"physical missile fixture for real ranged timings");
             }else{
                 com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon weapon=
                         "overweight".equals(mode)?new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Greatsword():
@@ -214,6 +239,14 @@ public final class CoopRecoverySyncSmoke {
             if("haste".equals(mode)){
                 float c=1f/h.speed();
                 require(c>0&&c<.15f&&Math.abs(c*4-Math.round(c*4))>.01f,"real non-quarter RingOfHaste movement cost "+c);
+                return c;
+            }
+            if("armor".equals(mode)){
+                float c=1f/h.speed();close(c,1.44f,"original 2-point plate armor movement encumbrance");return c;
+            }
+            if("missile".equals(mode)){
+                float c=missile(h).delayFactor(h)/h.attackSpeedMultiplier(false);
+                require(c>1f&&Math.abs(c*4-Math.round(c*4))>.01f,"native cursed Furor non-quarter missile delay "+c);
                 return c;
             }
             float nativeDelay=h.peekAttackDelay();
@@ -258,7 +291,7 @@ public final class CoopRecoverySyncSmoke {
             Hero p=r.party.heroes()[1-r.party.slotOf(h)];
             require(r.driver.due()==h&&r.party.inputs().mode()==Mode.COMBAT,"owner combat decision");
             float start=next(h),peerBefore=next(p),expected=cost(h,mode);
-            int cell=h.pos;Kind kind="haste".equals(mode)?Kind.CELL:Kind.ATTACK;
+            int cell=h.pos;Kind kind=walking(mode)?Kind.CELL:"missile".equals(mode)?Kind.THROW_MISSILE:Kind.ATTACK;
             // The target stays in the generated room adjacent to both movement cells.
             int target=ratId;
             if(kind==Kind.CELL){
@@ -266,7 +299,16 @@ public final class CoopRecoverySyncSmoke {
                 target=h.pos==a?a+1:a;
             }
             long actions=h.actionSpendCount(),peerActions=p.actionSpendCount();
-            step(r,kind,target);
+            if(kind==Kind.THROW_MISSILE){
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingKnife item=missile(h);
+                int qty=item.quantity(),aim=((Char)Actor.findById(ratId)).pos,slot=r.party.slotOf(h);
+                close(item.castDelay(h,aim),expected,"exact real occupied missile cast delay");
+                require(r.party.inputs().submit(slot,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),kind,
+                        CoopItemTransferSmoke.handle(r,h,item),aim),"actual private physical missile input");
+                require(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual original ranged scheduler action");
+                require(missile(h).quantity()==qty-1&&r.driver.recovery(slot)!=null,"one real missile consumed and native fractional recovery");
+                sameWire(r);
+            }else step(r,kind,target);
             Frame f=r.driver.journal().snapshot(r.party.slotOf(h));
             require(f.event.kind==kind&&f.event.actorId==h.id()&&h.actionSpendCount()>actions
                     &&p.actionSpendCount()==peerActions,"one physical action only, no teammate operation");
@@ -303,7 +345,7 @@ public final class CoopRecoverySyncSmoke {
             if("quarter".equals(mode))require(count>=3&&count<=5,"roughly four quarter actions in one real peer turn "+count);
             else if("half".equals(mode))require(count>=1&&count<=3,"roughly two half actions in one real peer turn "+count);
             else if("haste".equals(mode))require(count>=6,"several high-haste native steps per peer turn "+count);
-            else require(count<=1,"heavy attacker cannot skip the earlier native peer opportunity");
+            else require(count<=1,"slow native weapon, cursed missile or heavy armor cannot skip the earlier native peer opportunity");
             require(world>0,"actual native Rat/buff world events interleave");
             System.out.println("PASS native combat clock mode="+mode+" owner="+r.party.slotOf(h)+" actions during one peer turn="+count+" original world events="+world);
         }
@@ -397,4 +439,309 @@ public final class CoopRecoverySyncSmoke {
             }
         }
     }
+    /** A real Speed+Gloves quarter-turn actor with the physical original
+     * hourglass. Hold-clock is a sustained personal input, never a shared tick. */
+    public static final class MixedFractionalClock {
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass> GLASS=
+                com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass.timeFreeze> FREEZE=
+                com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass.timeFreeze.class;
+        private static com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass glass(Hero h){
+            return h.belongings.getItem(GLASS);
+        }
+        private static float remaining(Hero h){return h.buff(FREEZE).remainingTurns();}
+        private static void control(CoopGeneratedRun r,Hero h,Kind kind,int cell,int amount){
+            FractionalClock.reach(r,h);
+            int slot=r.party.slotOf(h);
+            require(r.party.inputs().submit(slot,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),kind,cell,amount),"actual native command "+kind);
+            require(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native command committed "+kind);
+            require(r.driver.journal().snapshot(slot).event.kind==kind,"matching native command receipt "+kind);
+            FractionalClock.sameWire(r);
+        }
+        private static void standby(CoopGeneratedRun r,Hero owner,boolean on){
+            int slot=r.party.slotOf(owner);
+            require(r.party.inputs().submit(slot,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),
+                    on?Kind.STANDBY_ON:Kind.STANDBY_OFF,-1,0),"independent long-press clock "+on);
+            require(r.party.inputs().standby(slot)==on,"only real personal standby command");
+        }
+        private static void frozenMove(CoopGeneratedRun r,Hero h,int rat){
+            Hero p=r.party.heroes()[1-r.party.slotOf(h)];
+            FractionalClock.reach(r,h);
+            float own=FractionalClock.next(h),other=FractionalClock.next(p),before=remaining(h),now=Actor.absoluteTime();
+            long peerCount=p.actionSpendCount(),count=h.actionSpendCount();
+            require(h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline.class)!=null
+                    &&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Speed.class)!=null
+                    &&1f/(2f*h.speed())==.25f,"actual original Adrenaline+Speed quarter movement");
+            int base=((Char)Actor.findById(rat)).pos-r.floor.width(),target=h.pos==base?base+1:base;
+            control(r,h,Kind.CELL,target,0);
+            require(h.pos==target,"native actual frozen movement");
+            FractionalClock.exactly(FractionalClock.next(h),own,"native freeze consumes no owner scheduler debt");
+            FractionalClock.exactly(FractionalClock.next(p),other,"native freeze does not move partner debt");
+            FractionalClock.exactly(Actor.absoluteTime(),now,"world clock stays frozen for actual quarter move");
+            FractionalClock.close(before-remaining(h),.25f,"original native freeze budget consumes exact quarter");
+            require(h.actionSpendCount()==count+1&&p.actionSpendCount()==peerCount,"one real quarter move only");
+        }
+        private static void frozenFood(CoopGeneratedRun r,Hero h){
+            Hero p=r.party.heroes()[1-r.party.slotOf(h)];FractionalClock.reach(r,h);
+            float own=FractionalClock.next(h),other=FractionalClock.next(p),before=remaining(h);
+            require(h.belongings.getItem(Food.class)!=null,"actual physical meal");
+            control(r,h,Kind.EAT_RATION,-1,0);
+            FractionalClock.close(before-remaining(h),1.5f,"native Speed food uses 1.5 frozen turns");
+            FractionalClock.exactly(FractionalClock.next(h),own,"frozen native meal has no invented recovery debt");
+            FractionalClock.exactly(FractionalClock.next(p),other,"partner does not spend the frozen meal");
+            require(h.belongings.getItem(Food.class)==null&&r.driver.recovery(r.party.slotOf(h))==null,
+                    "physical original food consumed once; no fake time-based recovery during freeze");
+        }
+        private static void frozenStandby(CoopGeneratedRun r,Hero h){
+            Hero p=r.party.heroes()[1-r.party.slotOf(h)];FractionalClock.reach(r,h);
+            float own=FractionalClock.next(h),other=FractionalClock.next(p),before=remaining(h);
+            long peerCount=p.actionSpendCount();
+            standby(r,h,true);
+            require(!r.party.inputs().standby(r.party.slotOf(p)),"other player not pressed clock");
+            require(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"one actual personal automatic wait while time frozen");
+            Frame event=r.driver.journal().snapshot(r.party.slotOf(h));
+            require(event.event.kind==Kind.WAIT&&event.event.actorId==h.id(),"original one-seat native wait receipt");
+            FractionalClock.close(before-remaining(h),1f,"held clock uses native fixed wait cost, not quarter attack rate");
+            FractionalClock.exactly(FractionalClock.next(h),own,"time stop waits do not advance world's owner debt");
+            FractionalClock.exactly(FractionalClock.next(p),other,"time stop waits do not advance peer");
+            require(p.actionSpendCount()==peerCount,"not an implicit peer hold");
+            standby(r,h,false);FractionalClock.sameWire(r);
+        }
+        private static void thawAndWait(CoopGeneratedRun r,int seat,int rat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            FractionalClock.reach(r,h);
+            float own=FractionalClock.next(h),other=FractionalClock.next(p);
+            // Native melee dispels timeFreeze before charging the attack;
+            // preserving the original behavior means cancelling, not giving
+            // extra free strikes while the other client is waiting.
+            control(r,h,Kind.ATTACK,rat,0);
+            require(h.buff(FREEZE)==null&&p.buff(FREEZE)==null,"native attack cancels the actual owner's time stop");
+            FractionalClock.close(FractionalClock.next(h)-own,.25f,"native cancelling attack then pays exact quarter turn");
+            FractionalClock.exactly(FractionalClock.next(p),other,"release does not advance partner");
+            standby(r,p,true);require(!r.party.inputs().standby(seat),"only partner is holding wait");
+            int waits=0,attacks=0;
+            for(int i=0;i<500&&waits<2;i++){
+                Actor due=r.driver.due();
+                if(due==p&&FractionalClock.decision(r,due)){
+                    float start=FractionalClock.next(p),currentOwner=FractionalClock.next(h);long count=h.actionSpendCount();
+                    require(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"synthesized real one-turn partner wait");
+                    Frame e=r.driver.journal().snapshot(seat);
+                    require(e.event.actorId==p.id()&&e.event.kind==Kind.WAIT&&h.actionSpendCount()==count,"held clock never moves/attacks another hero");
+                    FractionalClock.close(FractionalClock.next(p)-start,1f,"original personal wait still exactly one tick");
+                    FractionalClock.exactly(FractionalClock.next(h),currentOwner,"automatic wait never shifts fast combat owner deadline");
+                    FractionalClock.sameWire(r);waits++;
+                }else if(due==h&&FractionalClock.decision(r,due)){
+                    FractionalClock.action(r,h,rat,"quarter");attacks++;
+                }else FractionalClock.step(r,null,-1);
+            }
+            require(waits==2&&attacks>=3,"repeated personal standby interleaves multiple original quarter attacks, attacks="+attacks);
+            standby(r,p,false);
+            for(int i=0;i<300;i++){
+                Actor due=r.driver.due();
+                if(due==p&&FractionalClock.decision(r,due))break;
+                if(due==h&&FractionalClock.decision(r,due))FractionalClock.action(r,h,rat,"quarter");
+                else FractionalClock.step(r,null,-1);
+            }
+            require(r.driver.due()==p&&FractionalClock.decision(r,p),"actual manual peer becomes due");
+            float before=Actor.absoluteTime(),debt=FractionalClock.next(p);long count=p.actionSpendCount();
+            require(r.driver.advanceOne()==CoopFloorDriver.Result.NEED_INPUT,"release must not synthesize another wait");
+            require(p.actionSpendCount()==count,"released clock creates no additional action");
+            FractionalClock.exactly(Actor.absoluteTime(),before,"no virtual time while awaiting input");
+            FractionalClock.exactly(FractionalClock.next(p),debt,"no invisible actor debt while awaiting input");
+            control(r,p,Kind.WAIT,-1,0);
+            FractionalClock.close(FractionalClock.next(p)-debt,1f,"short press is one real personal wait");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String phase=args[1],path=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-mixed-fraction-"),"0.3.2fix1",1006);
+            if("write".equals(phase)){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    int rat=FractionalClock.setup(r,seat,"quarter");
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.affect(h,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline.class,40f);
+                    com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass item=
+                            new com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass();
+                    item.upgrade(2);item.identify(false);item.fillBattleCharge();
+                    require(item.collect(h.belongings.backpack),"physical original hourglass fixture");
+                    CoopEquipmentSmoke.equip(r,h,item,CoopEquipment.ARTIFACT);
+                    FractionalClock.reach(r,h);
+                    float before=FractionalClock.next(h),other=FractionalClock.next(p);
+                    control(r,h,Kind.HOURGLASS_FREEZE,CoopItemTransferSmoke.handle(r,h,item),0);
+                    FractionalClock.exactly(FractionalClock.next(h),before,"freeze activation is native zero-time");
+                    FractionalClock.exactly(FractionalClock.next(p),other,"freeze activation never advances partner");
+                    require(h.buff(FREEZE)!=null&&p.buff(FREEZE)==null,"only actual artifact owner time-frozen");
+                    frozenMove(r,h,rat);frozenFood(r,h);frozenStandby(r,h);
+                    com.watabou.utils.Bundle root=r.checkpoint(),proof=new com.watabou.utils.Bundle();
+                    proof.put("rat",rat);proof.put("time",Actor.absoluteTime());proof.put("owner",FractionalClock.next(h));
+                    proof.put("peer",FractionalClock.next(p));proof.put("remaining",remaining(h));
+                    proof.put("charge",item.coopCharge());proof.put("ownerId",h.id());root.put("mixedFraction",proof);
+                    try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=
+                                new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path))){store.write(root);}
+                    thawAndWait(r,seat,rat);
+                }
+            }else{
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=
+                            new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path))){
+                    com.watabou.utils.Bundle root=store.read(),proof=root.getBundle("mixedFraction");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                        FractionalClock.exactly(Actor.absoluteTime(),proof.getFloat("time"),"fresh JVM exact frozen world clock");
+                        FractionalClock.exactly(FractionalClock.next(h),proof.getFloat("owner"),"fresh JVM frozen owner clock");
+                        FractionalClock.exactly(FractionalClock.next(p),proof.getFloat("peer"),"fresh JVM partner clock");
+                        FractionalClock.exactly(remaining(h),proof.getFloat("remaining"),"fresh JVM exact original freeze budget");
+                        require(glass(h).coopCharge()==proof.getInt("charge")&&h.belongings.getItem(Food.class)==null
+                                &&p.buff(FREEZE)==null&&!r.party.inputs().standby(0)&&!r.party.inputs().standby(1),
+                                "fresh JVM native artifact/resource state, no replay of old automation");
+                        frozenMove(r,h,proof.getInt("rat"));thawAndWait(r,seat,proof.getInt("rat"));
+                    }
+                }
+            }
+            System.out.println("PASS native quarter move + attack cancels freeze + frozen 1.5 food + independent short/held wait + fresh artifact state seat="+seat+" "+phase);
+        }
+    }
+
+    /** Actual staggered native deadlines after an item action. Safe exploration
+     * may reach a common walk pace only after each seat commits a real ordinary
+     * action. It must not require the two pre-action clocks to be equal. */
+    public static final class ExplorationPhaseSmoke {
+        private static void ordinary(CoopGeneratedRun r,Hero h,int target){
+            int slot=r.party.slotOf(h);long count=h.actionSpendCount();
+            require(r.driver.due()==h&&r.driver.recovery(slot)==null,"actual exploration hero opportunity");
+            FractionalClock.step(r,Kind.CELL,target);
+            require(h.pos==target&&h.actionSpendCount()==count+1,"one real original movement");
+        }
+        private static void settle(CoopGeneratedRun r){
+            for(int i=0;i<400;i++){
+                Hero[] h=r.party.heroes();
+                if(r.driver.recovery(0)==null&&r.driver.recovery(1)==null
+                        &&FractionalClock.next(h[0])==FractionalClock.next(h[1]))return;
+                Actor due=r.driver.due();
+                FractionalClock.step(r,FractionalClock.decision(r,due)?Kind.WAIT:null,-1);
+            }
+            throw new AssertionError("real setup equipment/wait recovery settles");
+        }
+        private static int fastTarget(CoopGeneratedRun r,Hero h,int center){
+            return h.pos==center?center+1:center;
+        }
+        private static void aligned(CoopGeneratedRun r,Hero fast,Hero slow,float lowerBound,long fastCount,long slowCount){
+            float f=FractionalClock.next(fast),p=FractionalClock.next(slow);
+            require(r.party.inputs().mode()==Mode.EXPLORATION,"both actual ordinary moves safely exploring");
+            FractionalClock.exactly(f,p,"different native starting phases must converge after two real ordinary actions");
+            require(f>=lowerBound&&fast.actionSpendCount()==fastCount&&slow.actionSpendCount()==slowCount,
+                    "alignment only postpones, no fictitious native action or refunded debt");
+            FractionalClock.sameWire(r);
+        }
+        private static void combatAgain(CoopGeneratedRun r,Hero fast,int center){
+            int pos=center+r.floor.width();
+            require(Actor.findChar(pos)==null,"actual combat fixture empty monster cell");
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=CoopWandAreaSmoke.rat(r,pos,1000,1000);
+            r.party.refreshVision();
+            require(r.party.inputs().mode()==Mode.COMBAT,"new actual visible threat changes mode");
+            // Both initial deadlines are aligned. If the fast hero has the
+            // earlier ID at this tie, actually make its native fast move
+            // before the peer's next WAIT; FractionalClock.reach would instead
+            // spend a standard 1-tick WAIT and conceal the native haste.
+            Hero slow=r.party.heroes()[1-r.party.slotOf(fast)];
+            for(int i=0;i<200&&!(r.driver.due()==slow&&FractionalClock.decision(r,slow));i++){
+                Actor due=r.driver.due();
+                if(due==fast&&FractionalClock.decision(r,due))FractionalClock.action(r,fast,rat.id(),"haste");
+                else FractionalClock.step(r,null,-1);
+            }
+            require(r.driver.due()==slow&&FractionalClock.decision(r,slow),"real combat slow peer opportunity");
+            FractionalClock.window(r,fast,rat.id(),"haste");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String stage=args[1],path=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-exploration-phase-"),"0.3.2fix1",1006);
+            if("write".equals(stage)){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    Hero fast=r.party.heroes()[seat],slow=r.party.heroes()[1-seat];
+                    CoopTransitionSmoke.clearThreats(r);
+                    RingOfHaste ring=new RingOfHaste();ring.level(12);ring.identify(false);
+                    require(ring.collect(fast.belongings.backpack),"physical original high haste ring");
+                    CoopEquipmentSmoke.equip(r,fast,ring,CoopEquipment.MISC);settle(r);
+                    int center=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+                    CoopFirstShopSmoke.moveFixture(r,fast,center);CoopFirstShopSmoke.moveFixture(r,slow,center+w);
+                    r.party.refreshVision();
+                    require(r.party.inputs().mode()==Mode.EXPLORATION&&fast.speed()>8f&&slow.speed()==1f,"actual safe room and native different move rates");
+                    // If the fast seat has the earlier deterministic ID, it
+                    // takes its ordinary movement before the slower item action.
+                    for(int i=0;i<100&&r.driver.due()!=slow;i++){
+                        Actor due=r.driver.due();
+                        if(due==fast&&FractionalClock.decision(r,due))ordinary(r,fast,fastTarget(r,fast,center));
+                        else FractionalClock.step(r,null,-1);
+                    }
+                    require(r.driver.due()==slow,"native slow inventory opportunity");
+                    Food food=slow.belongings.getItem(Food.class);require(food!=null,"real physical drop item");
+                    float dropStart=FractionalClock.next(slow);
+                    require(r.party.inputs().submit(1-seat,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),
+                            Kind.DROP_ITEM,CoopItemTransferSmoke.handle(r,slow,food),1),"original drop command");
+                    require(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native slow drop");
+                    FractionalClock.close(FractionalClock.next(slow)-dropStart,1f,"original drop spends one turn");
+                    require(slow.belongings.getItem(Food.class)==null,"physical item actually dropped");
+                    int moves=0;
+                    for(int i=0;i<200&&r.driver.due()!=slow;i++){
+                        Actor due=r.driver.due();
+                        if(due==fast&&FractionalClock.decision(r,due)){
+                            ordinary(r,fast,fastTarget(r,fast,center));moves++;
+                        }else FractionalClock.step(r,null,-1);
+                    }
+                    require(r.driver.due()==slow&&moves>=2&&FractionalClock.next(fast)>FractionalClock.next(slow),
+                            "actual native drop separated the two scheduled phases, moves="+moves);
+                    float f=FractionalClock.next(fast),p=FractionalClock.next(slow);
+                    com.watabou.utils.Bundle root=r.checkpoint(),proof=new com.watabou.utils.Bundle();
+                    proof.put("fast",f);proof.put("slow",p);proof.put("time",Actor.absoluteTime());proof.put("center",center);
+                    proof.put("fastId",fast.id());proof.put("slowId",slow.id());root.put("phaseProof",proof);
+                    try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=
+                                new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path))){store.write(root);}
+                    long fc=fast.actionSpendCount(),sc=slow.actionSpendCount();
+                    ordinary(r,slow,center+w+1);
+                    aligned(r,fast,slow,Math.max(f,p+1),fc,sc+1);
+                    combatAgain(r,fast,center);
+                }
+            }else{
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=
+                            new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path))){
+                    com.watabou.utils.Bundle root=store.read(),proof=root.getBundle("phaseProof");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        Hero fast=r.party.heroes()[seat],slow=r.party.heroes()[1-seat];int center=proof.getInt("center"),w=r.floor.width();
+                        FractionalClock.exactly(FractionalClock.next(fast),proof.getFloat("fast"),"fresh JVM original staggered fast debt");
+                        FractionalClock.exactly(FractionalClock.next(slow),proof.getFloat("slow"),"fresh JVM original staggered slow debt");
+                        FractionalClock.exactly(Actor.absoluteTime(),proof.getFloat("time"),"fresh JVM original virtual time");
+                        require(r.driver.due()==slow&&fast.id()==proof.getInt("fastId")&&slow.id()==proof.getInt("slowId"),
+                                "actual restored scheduling, not reset walk phase");
+                        float p=FractionalClock.next(slow),f=FractionalClock.next(fast);
+                        ordinary(r,slow,center+w+1);
+                        FractionalClock.close(FractionalClock.next(slow)-p,1f,"first restored ordinary slow move pays native cost");
+                        FractionalClock.exactly(FractionalClock.next(fast),f,"old pre-save pair must not align before new actual fast move");
+                        FractionalClock.reach(r,fast);
+                        long sc=slow.actionSpendCount();
+                        Food food=fast.belongings.getItem(Food.class);require(food!=null,"physical private quickslot item");
+                        float t=FractionalClock.next(fast),pt=FractionalClock.next(slow);
+                        require(r.party.inputs().submit(seat,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),
+                                Kind.SET_QUICK_SLOT,CoopItemTransferSmoke.handle(r,fast,food),5),"actual instant quickslot");
+                        require(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"instant quickslot action");
+                        FractionalClock.exactly(FractionalClock.next(fast),t,"instant quickslot no fake movement time");
+                        FractionalClock.exactly(FractionalClock.next(slow),pt,"instant quickslot cannot falsely pair");
+                        require(r.driver.due()==fast&&r.party.inputs().submit(seat,++CoopTransitionSmoke.seq,
+                                r.party.inputs().epoch(),Kind.FOLLOW,-1,0),"actual personal safe follow");
+                        long fc=fast.actionSpendCount();
+                        require(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"native actual follow step or adjacent wait");
+                        require(r.driver.journal().snapshot(seat).event.kind==Kind.FOLLOW&&r.party.inputs().follow(seat)
+                                &&!r.party.inputs().follow(1-seat),"personal valid follow not forced on peer");
+                        aligned(r,fast,slow,Math.max(t,pt),fc+1,sc);
+                        require(r.party.inputs().submit(seat,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.CANCEL,-1,0),"cancel follow");
+                        combatAgain(r,fast,center);
+                    }
+                }
+            }
+            System.out.println("PASS real staggered exploration phase convergence and restored safe follow/instant separation, then combat haste seat="+seat+" "+stage);
+        }
+    }
+
 }

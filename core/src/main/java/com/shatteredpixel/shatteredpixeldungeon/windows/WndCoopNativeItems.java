@@ -358,6 +358,19 @@ public final class WndCoopNativeItems extends Window {
         }
         if(item.getBoolean("cloakAllowed",false)){labels.add(item.getBoolean("cloakActive")?"解除隐身":"暗影潜行");actions.add(()->submit(Kind.TOGGLE_CLOAK,id,0));}
         if(item.getBoolean("brawlerAllowed",false)){labels.add(item.getBoolean("brawlerActive")?"解除拳击架势":"开启拳击架势");actions.add(()->{if(scene.castPersonalSpell(id,Kind.WEAPON_ABILITY))hide();});}
+        if(item.getBoolean("championSwapAllowed",false)){
+            int primary=0,secondary=0;
+            for(JsonValue gear:scene.frame().get("inventory")){
+                if(gear.getInt("equippedSlot")==1)primary=gear.getInt("handle");
+                if(gear.getInt("equippedSlot")==2)secondary=gear.getInt("handle");
+            }
+            final int main=primary,off=secondary;
+            labels.add("交换主副武器");actions.add(()->{
+                JsonValue current=live("inventory",id);
+                if(current!=null&&current.getBoolean("championSwapAllowed",false)
+                        &&scene.send(Kind.CHAMPION_SWAP,main,off))hide();
+            });
+        }
         if(item.getBoolean("abilityAllowed",false)){labels.add("施展武器技");actions.add(()->{scene.beginWeaponAbility(id);hide();});}
         if(item.getBoolean("throwItemAllowed",false)){labels.add("瞄准空地投掷");actions.add(()->{scene.beginGroundThrow(id);hide();});}
         if(item.getBoolean("missileAllowed",false)){labels.add("瞄准投掷");actions.add(()->{scene.beginMissile(id);hide();});}

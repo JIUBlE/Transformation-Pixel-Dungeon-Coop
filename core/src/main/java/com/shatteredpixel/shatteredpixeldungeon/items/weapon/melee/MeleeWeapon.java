@@ -372,8 +372,8 @@ public class MeleeWeapon extends Weapon {
 		}
 		if (hero.hasTalent(Talent.COMBINED_LETHALITY)) {
 			Talent.CombinedLethalityAbilityTracker tracker = hero.buff(Talent.CombinedLethalityAbilityTracker.class);
-			if (tracker == null || tracker.weapon == this || tracker.weapon == null){
-				Buff.affect(hero, Talent.CombinedLethalityAbilityTracker.class, hero.cooldown()).weapon = this;
+			if (tracker == null || tracker.sameWeapon(this) || !tracker.hasWeapon()){
+				Buff.affect(hero, Talent.CombinedLethalityAbilityTracker.class, hero.cooldown()).remember(this);
 			} else {
 				//we triggered the talent, so remove the tracker
 				tracker.detach();
@@ -456,13 +456,14 @@ public class MeleeWeapon extends Weapon {
 		if (isCrystalEffectExhausted(hero)) return 0;
 		if (!evaluatingTwinUpgrades && hero != null && isEquipped(hero) && hero.hasTalent(Talent.TWIN_UPGRADES)){
 			KindOfWeapon other = null;
-			if (hero.belongings.weapon() != this) other = hero.belongings.weapon();
-			if (hero.belongings.secondWep() != this) other = hero.belongings.secondWep();
+			if (hero.belongings.weapon() == this) other = hero.belongings.secondWep();
+			else if (hero.belongings.secondWep() == this) other = hero.belongings.weapon();
 
 			if (other instanceof MeleeWeapon) {
 				evaluatingTwinUpgrades = true;
-				int otherLevel = other.buffedLvl();
-				evaluatingTwinUpgrades = false;
+				int otherLevel;
+				try { otherLevel = other.buffedLvl(); }
+				finally { evaluatingTwinUpgrades = false; }
 
 				//weaker weapon needs to be 2/1/0 tiers lower, based on talent level
 				if ((tier + (3 - hero.pointsInTalent(Talent.TWIN_UPGRADES))) <= ((MeleeWeapon) other).tier
@@ -597,13 +598,15 @@ public class MeleeWeapon extends Weapon {
 	}
 
     /** First native weapon-ability families audited for headless, single-owner execution.
-     * No curse/enchantment handlers, second weapons or subclass flows yet. */
+     * No curse/enchantment handlers or unreviewed weapon/subclass flows. */
     public final boolean coopAbilitySupported(Hero owner){
         CoopParty party=CoopParty.active();
         Class<?> c=getClass();
         return party!=null&&owner!=null&&party.contains(owner)&&party.ownerOf(this)==owner
-                &&(owner.heroClass==HeroClass.DUELIST||owner.hasMartialMastery())&&owner.subClass==HeroSubClass.NONE
-                &&owner.belongings.weapon()==this&&!owner.belongings.lostInventory()&&owner.belongings.contains(this)
+                &&((owner.heroClass==HeroClass.DUELIST||owner.hasMartialMastery())&&owner.subClass==HeroSubClass.NONE
+                    ||owner.heroClass==HeroClass.DUELIST&&owner.subClass==HeroSubClass.CHAMPION)
+                &&(owner.belongings.weapon()==this||owner.subClass==HeroSubClass.CHAMPION&&owner.belongings.secondWep()==this)
+                &&!owner.belongings.lostInventory()&&owner.belongings.contains(this)
                 &&isIdentified()&&!cursed&&enchantment==null&&augment!=Augment.MAGIC&&quantity()==1
                 &&!com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(this)
                 &&whaleOwner()==0&&!isExtractionRaidLoot()
@@ -626,7 +629,10 @@ public class MeleeWeapon extends Weapon {
         if(enemy==null||!(enemy instanceof Mob)&&!CoopParty.active().friendlyTarget(owner,enemy)||!enemy.isAlive()||enemy.invisible!=0||!CoopParty.attackTarget(owner,enemy)
                 ||owner.isCharmedBy(enemy)||enemy.rejectsAttackDelivery(owner)||WarCommander.protects(enemy)
                 ||RuneMark.hasUnportedMark(enemy))return false;
-        return this instanceof Rapier?Rapier.coopLungeDestination(owner,cell,this)>=0:owner.canAttack(enemy);
+        if(this instanceof Rapier)return Rapier.coopLungeDestination(owner,cell,this)>=0;
+        owner.belongings.abilityWeapon=this;
+        try{return owner.canAttack(enemy);}
+        finally{owner.belongings.abilityWeapon=null;}
     }
     public final boolean useAbilityForCoop(Hero owner,int cell){
         if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!coopCanUseAbility(owner,cell))return false;
@@ -637,6 +643,30 @@ public class MeleeWeapon extends Weapon {
         }finally{
             owner.belongings.abilityWeapon=null;
         }
+    }
+
+    // Physical identity used only by the short-lived cooperative combo tracker.
+    // Bundle copies created by Item.duplicate() must be distinct weapons.
+    private String coopLethalityIdentity;
+    public String coopLethalityIdentity(){
+        if(coopLethalityIdentity==null)coopLethalityIdentity=java.util.UUID.randomUUID().toString();
+        return coopLethalityIdentity;
+    }
+    public boolean matchesCoopLethalityIdentity(String identity){
+        return identity!=null&&identity.equals(coopLethalityIdentity);
+    }
+    @Override public Item duplicate(){
+        Item copy=super.duplicate();
+        if(copy instanceof MeleeWeapon)((MeleeWeapon)copy).coopLethalityIdentity=null;
+        return copy;
+    }
+    @Override public void storeInBundle(Bundle bundle){
+        super.storeInBundle(bundle);
+        if(coopLethalityIdentity!=null)bundle.put("coop_lethality_identity",coopLethalityIdentity);
+    }
+    @Override public void restoreFromBundle(Bundle bundle){
+        super.restoreFromBundle(bundle);
+        coopLethalityIdentity=bundle.contains("coop_lethality_identity")?bundle.getString("coop_lethality_identity"):null;
     }
 
 	public static void syncCharger(Hero hero) {

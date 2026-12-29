@@ -764,4 +764,75 @@ public final class CoopRogueNetworkSmoke {
             }
         }
     }
+    public static final class DeathMarkNetworkSmoke {
+        static void choose(Remote a,Remote b,int seat)throws Exception{
+            reachTurn(a,b,seat);Remote h=seat==0?a:b,p=seat==0?b:a;
+            int id=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision");
+            long seq=h.client.submit(Kind.CHOOSE_ARMOR_ABILITY,2,0);
+            await(()->h.event(id,"CHOOSE_ARMOR_ABILITY",rev)!=null&&p.event(id,"CHOOSE_ARMOR_ABILITY",rev)!=null,a,b);
+            check(h.event(id,"CHOOSE_ARMOR_ABILITY",rev).getLong("inputSequence")==seq
+                    &&p.event(id,"CHOOSE_ARMOR_ABILITY",rev).getLong("inputSequence")==-1,"actual private crown selection");
+            await(()->stable(a,b),a,b);
+        }
+        static JsonValue marked(JsonValue f,int cell){
+            for(JsonValue entity:f.get("entities"))if(entity.getInt("cell")==cell){
+                for(JsonValue b:entity.get("buffs"))if("DeathMarkTracker".equals(b.asString()))return entity;
+            }
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] cell={-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-death-mark-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        cell[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.DeathMarkSmoke.fixture(r,seat);
+                        formed.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
+            },"death-mark-authority");authority.start();
+            try{
+                check(formed.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual two native rogues formed");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    choose(a,b,seat);
+                    choose(a,b,1-seat);
+                    reachTurn(a,b,seat);
+                    JsonValue initial=h.f();
+                    float charge=initial.getFloat("armorCharge"),cost=initial.getFloat("armorChargeUse");
+                    int actor=player(initial,seat).getInt("id");long rev=initial.getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,cell[0],0);
+                    await(()->FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null
+                            &&FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null,a,b);
+                    JsonValue own=FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev),
+                              peer=FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev);
+                    FractionalClockNetworkSmoke.checkViews(own,peer);
+                    check(own.get("event").getLong("inputSequence")==seq&&peer.get("event").getLong("inputSequence")==-1
+                            &&own.get("event").getLong("actionId")==peer.get("event").getLong("actionId"),"one authoritative native cast");
+                    check(Math.abs(player(own,seat).getFloat("nextTime")-player(initial,seat).getFloat("nextTime"))<.001f
+                            &&Math.abs(player(own,1-seat).getFloat("nextTime")-player(initial,1-seat).getFloat("nextTime"))<.001f
+                            &&Math.abs(own.getFloat("armorCharge")-charge+cost)<.001f,"zero native time and exact personal charge");
+                    check(marked(own,cell[0])!=null&&marked(peer,cell[0])!=null,"both authentic views contain same original mark");
+                    reachTurn(a,b,1-seat);
+                    float otherCharge=p.f().getFloat("armorCharge");long reject=p.client.submit(Kind.TARGET_ARMOR_ABILITY,cell[0],0);
+                    await(()->p.rejected(reject)||p.ack(reject,false),a,b);
+                    await(()->stable(a,b),a,b);
+                    check(Math.abs(p.f().getFloat("armorCharge")-otherCharge)<.001f&&marked(p.f(),cell[0])!=null,"competing mark rejected, unchanged charge and actor");
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote restored=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        await(()->stable(seat==0?restored:p,seat==0?p:restored),restored,p);
+                        check(marked(restored.f(),cell[0])!=null&&marked(p.f(),cell[0])!=null
+                                &&marked(restored.f(),cell[0]).getInt("id")==marked(p.f(),cell[0]).getInt("id"),"native mark exact entity on reconnect");
+                    }
+                    System.out.println("PASS actual native Death Mark TCP zero-time, private cost, conflict and reconnect seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
 }

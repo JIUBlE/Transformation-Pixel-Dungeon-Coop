@@ -160,7 +160,7 @@ public final class CoopWorldJournal {
         public final String sprayLoaded;
         public final boolean sprayAllowed,sprayEnergyAllowed,sprayPotionAllowed,sprayPotionCandidate,sprayConcentrated;
         public final float missileDurability,missileUseCost;
-        public final boolean abilityAllowed,brawlerAllowed,brawlerActive;
+        public final boolean abilityAllowed,brawlerAllowed,brawlerActive,championSwapAllowed;
         public final int abilityCharges,abilityMaxCharges;
         public final float abilityPartialCharge,abilityCost;
         public final int cloakCharge, cloakMaxCharge;
@@ -384,6 +384,7 @@ public final class CoopWorldJournal {
             com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon melee=item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon?(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon)item:null;
             com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon.Charger charger=melee!=null&&melee.coopAbilitySupported(owner)?owner.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon.Charger.class):null;
             abilityAllowed=melee!=null&&melee.coopAbilityAllowed(owner);
+            championSwapAllowed=(equippedSlot==1||equippedSlot==2)&&party.championSwapAllowed(owner);
             brawlerAllowed=item instanceof com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce
                     &&((com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce)item).coopCanToggle(owner);
             com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce.BrawlersStance brawler=

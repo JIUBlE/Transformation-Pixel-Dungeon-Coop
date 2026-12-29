@@ -1160,6 +1160,16 @@ public final class CoopNativeScene extends PixelScene {
                 mark.x=originX+(at%w-left)*TILE+4;mark.y=originY+(at/w-top)*TILE+4;map.add(mark);
             }
             int hp=e.getInt("hp"),max=e.getInt("maxHp"),shield=e.getInt("shield");
+            boolean deathMark=false;
+            for(JsonValue buff:e.get("buffs"))if("DeathMarkTracker".equals(buff.asString())){deathMark=true;break;}
+            if(deathMark){
+                // Native inverter mark tint; a zero-HP marked enemy remains
+                // visibly present until its original delayed death actor runs.
+                if(im!=null)im.tint(0xBD4444,.40f);
+                float x=originX+(at%w-left)*TILE,y=originY+(at/w-top)*TILE;
+                ColorBlock seal=new ColorBlock(10,2,0xFFC34040);
+                seal.x=x+3;seal.y=y+1;map.add(seal);
+            }
             // Native HealthBar colours and native CharHealthIndicator proportions.
             // The owner's HP belongs to the upper-left pane. A living teammate
             // always displays their bar, even at full HP; other actors follow

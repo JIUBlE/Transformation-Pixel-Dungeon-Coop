@@ -825,6 +825,13 @@ public final class CoopHuntressSmoke {
             CoopFirstShopSmoke.moveFixture(r,h,c-2);
             CoopFirstShopSmoke.moveFixture(r,peer,c-w);
             h.upLevel(29);h.HT=h.HP=200;peer.HT=peer.HP=200;
+            // Native +0 Gloves can roll 1 damage while a Rat rolls 1 DR.
+            // This crown test is about actual delivery, proc and timing, not
+            // a damage RNG lottery. Keep the physical original Gloves and
+            // their half-turn rate, but use a legal +4 fixture weapon.
+            check(h.belongings.weapon instanceof Gloves,"original physical Gloves fixture");
+            h.belongings.weapon.level(4);
+            check(h.belongings.weapon.min()>=5,"native minimum penetrates ordinary Rat DR even at half damage");
             int depth=Dungeon.depth;Dungeon.depth=20;
             check(r.party.ledger().registerBoss(20,0,54321),"controlled native crown receipt");
             r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown(),h.pos);
@@ -935,6 +942,8 @@ public final class CoopHuntressSmoke {
             act(r,h,Kind.TARGET_ARMOR_ABILITY,peer.pos,0,false);
             Bundle root=r.checkpoint(),v=new Bundle();
             v.put("main",main.id());v.put("hp",main.HP);v.put("time",time(h));v.put("charge",armor(h).charge);
+            v.put("above",above.id());v.put("aboveHp",above.HP);v.put("below",below.id());v.put("belowHp",below.HP);
+            v.put("outside",outside.id());v.put("outsideHp",outside.HP);v.put("weaponLevel",h.belongings.weapon.level());
             v.put("dealt",r.party.combatStats().run(seat).dealt);root.put("spectral_verify",v);
             try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
             System.out.println("PASS actual Spectral Blades actor, 3 real talents, owner bow proc, wall penetration and fractional clock seat="+seat);
@@ -946,15 +955,29 @@ public final class CoopHuntressSmoke {
                     for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
                     CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
                     Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];Rat target=(Rat)Actor.findById(v.getInt("main"));
-                    check(target!=null&&target.HP==v.getInt("hp")&&Math.abs(time(h)-v.getFloat("time"))<.001f
+                    Rat above=(Rat)Actor.findById(v.getInt("above")),below=(Rat)Actor.findById(v.getInt("below"));
+                    Rat outside=(Rat)Actor.findById(v.getInt("outside"));
+                    check(target!=null&&target.HP==v.getInt("hp")&&above!=null&&above.HP==v.getInt("aboveHp")
+                            &&below!=null&&below.HP==v.getInt("belowHp")&&outside!=null&&outside.HP==v.getInt("outsideHp")
+                            &&Math.abs(time(h)-v.getFloat("time"))<.001f
                             &&Math.abs(armor(h).charge-v.getFloat("charge"))<.001f
                             &&r.party.armorAbilityIndex(h)==1&&h.pointsInTalent(Talent.SPIRIT_BLADES)==4
-                            &&peer.armorAbility==null,"actual native fresh-process state");
-                    target.defenseSkill=0; // native Rat fixture defense isn't persisted
+                            &&h.pointsInTalent(Talent.FAN_OF_BLADES)==2&&h.pointsInTalent(Talent.PROJECTING_BLADES)==2
+                            &&h.belongings.weapon instanceof Gloves&&h.belongings.weapon.level()==v.getInt("weaponLevel")
+                            &&r.party.combatStats().run(seat).dealt==v.getLong("dealt")
+                            &&peer.armorAbility==null,"actual native fresh-process state, targets and legal physical weapon");
+                    // Restore only the controlled fixture's evasion; Rat's real
+                    // native random DR remains active exactly as in the live test.
+                    target.defenseSkill=above.defenseSkill=below.defenseSkill=0;
                     NaturesPowerSmoke.decision(r,h);armor(h).charge=100f;
-                    int hp=target.HP;
-                    act(r,h,Kind.TARGET_ARMOR_ABILITY,target.pos,0,true);
-                    check(target.HP<hp,"continued original native crown attack after restore");
+                    int hp=target.HP,aboveHp=above.HP,belowHp=below.HP,outsideHp=outside.HP;
+                    long before=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+                    cast(r,h,peer,target.pos,3);
+                    int loss=hp-target.HP+aboveHp-above.HP+belowHp-below.HP;
+                    check(target.HP<hp&&above.HP<aboveHp&&below.HP<belowHp&&outside.HP==outsideHp
+                            &&loss>0&&r.party.combatStats().run(seat).dealt-before==loss
+                            &&r.party.combatStats().run(1-seat).dealt==other,
+                            "continued original native three crown attacks and exact actual owner damage after restore");
                     System.out.println("PASS actual Spectral Blades fresh JVM seat="+seat);
                 }
             }

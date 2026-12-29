@@ -1800,6 +1800,13 @@ public final class CoopRogueSmoke {
         static void use(CoopGeneratedRun r,int seat){
             Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
             ClassArmor a=(ClassArmor)h.belongings.armor;
+            // A guaranteed hit is not a guaranteed kill: native +0 tier-one
+            // weapons may roll 1 against the Rat's native 0..1 armor. Keep
+            // both original physical weapons/traits and DR; legal +4 fixture
+            // weapons make the one-HP kill deterministic without fake damage.
+            check(h.belongings.weapon instanceof Wakizashi&&p.belongings.weapon!=null,"physical native melee weapons");
+            h.belongings.weapon.level(4);p.belongings.weapon.level(4);
+            check(h.belongings.weapon.min()>=5&&p.belongings.weapon.min()>=5,"actual weapon minimum exceeds native Rat armor");
             float speed=h.speed(),attack=h.attackDelay(),peerSpeed=p.speed(),peerAttack=p.attackDelay();
             float charge=a.charge,cost=h.armorAbility.chargeUse(h);
             Buff.affect(h,Invisibility.class,20f);Buff.affect(p,Invisibility.class,20f);
@@ -1825,15 +1832,22 @@ public final class CoopRogueSmoke {
             rat.HP=1;
             CoopConsumableSmoke.waitDue(r,h);
             float old=Actor.absoluteTime()+buff.cooldown();long dealt=r.party.combatStats().run(seat).dealt;
+            long peerDealt=r.party.combatStats().run(1-seat).dealt,calls=h.actionSpendCount();
             Buff.affect(h,LuckyCoin.LuckyStrikeTracker.class);
             act(r,h,Kind.ATTACK,rat.id(),0,true);
-            check(!rat.isAlive()&&r.party.combatStats().run(seat).dealt>dealt,"native actual melee kill");
+            check(!rat.isAlive()&&r.party.combatStats().run(seat).dealt-dealt==1
+                    &&r.party.combatStats().run(1-seat).dealt==peerDealt
+                    &&h.actionSpendCount()==calls+1,"native actual owner melee kill and exact health loss");
             near(Actor.absoluteTime()+buff.cooldown(),old+3,"actual owner's original kill extension");
             Rat other=CoopFreemanContractSmoke.target(r,p);other.HP=1;
             CoopConsumableSmoke.waitDue(r,p);old=Actor.absoluteTime()+buff.cooldown();
+            peerDealt=r.party.combatStats().run(1-seat).dealt;dealt=r.party.combatStats().run(seat).dealt;
+            calls=p.actionSpendCount();
             Buff.affect(p,LuckyCoin.LuckyStrikeTracker.class);
             act(r,p,Kind.ATTACK,other.id(),0,true);
-            check(!other.isAlive(),"actual peer kill");
+            check(!other.isAlive()&&r.party.combatStats().run(1-seat).dealt-peerDealt==1
+                    &&r.party.combatStats().run(seat).dealt==dealt
+                    &&p.actionSpendCount()==calls+1,"actual peer kill and exact health loss");
             near(Actor.absoluteTime()+buff.cooldown(),old,"peer kill does not renew owner's sword");
             for(int s=0;s<2;s++)CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(s),true,-1)),s);
             System.out.println("PASS Ninja native OneSword owner timing, speed, hit and kill extensions seat "+seat);
@@ -2753,6 +2767,124 @@ public final class CoopRogueSmoke {
                 int c=fixture(r,seat);live(r,seat,c,"write".equals(mode),path);
             }
             System.out.println("PASS real Rogue Smoke Bomb, original native talents and private logs seat="+seat+" "+mode);
+        }
+    }
+
+    /** Real native Death Mark: personal caster, deferred lethal origin and zero time.
+     * Fixture health/geometry make the original damage path deterministic, never a production switch. */
+    public static final class DeathMarkSmoke {
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.DeathMark.DeathMarkTracker> MARK=
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.DeathMark.DeathMarkTracker.class;
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.DeathMark.DoubleMarkTracker> DOUBLE=
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.DeathMark.DoubleMarkTracker.class;
+        static float time(Actor a){return Actor.absoluteTime()+a.cooldown();}
+        static ClassArmor armor(Hero h){return (ClassArmor)h.belongings.armor;}
+        static void near(float a,float b,String m){check(Math.abs(a-b)<.001f,m+" "+a+" vs "+b);}
+        public static int fixture(CoopGeneratedRun r,int seat){
+            int c=SmokeBombSmoke.fixture(r,seat),w=r.floor.width();
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopFirstShopSmoke.moveFixture(r,p,c+w);
+            h.HP=h.HT=200;p.HP=p.HT=200;
+            Rat main=CoopWandAreaSmoke.rat(r,c,40,40),second=CoopWandAreaSmoke.rat(r,c+1,40,40);
+            Actor.rebaseCoopActor(main,200f);Actor.rebaseCoopActor(second,200f);
+            r.party.refreshVision();
+            return c;
+        }
+        static void select(CoopGeneratedRun r,Hero h){
+            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,2,0,true);
+            check(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.DeathMark
+                    &&r.party.armorTargeting(h),"original Death Mark chosen");
+        }
+        static void rank(CoopGeneratedRun r,Hero h,Talent talent,int rank){
+            for(int n=0;n<rank;n++)act(r,h,Kind.UPGRADE_TALENT,talent.ordinal()+1,n,true);
+            check(h.pointsInTalent(talent)==rank,"original rank "+talent);
+        }
+        static void cast(CoopGeneratedRun r,Hero h,Hero p,int cell){
+            CoopFirstShopSmoke.untilDue(r,h);
+            float t=time(h),pt=time(p),charge=armor(h).charge,cost=h.armorAbility.chargeUse(h);
+            long spends=h.actionSpendCount();
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,cell,0,true);
+            near(time(h),t,"exact zero native time");near(time(p),pt,"peer time unchanged");
+            near(armor(h).charge,charge-cost,"one exact native charge");
+            check(h.actionSpendCount()==spends+1,"one zero-time action receipt");
+            for(int viewer=0;viewer<2;viewer++){
+                CoopWorldJournal.Frame f=r.driver.journal().snapshot(viewer);
+                check(f.event.kind==Kind.TARGET_ARMOR_ABILITY&&f.event.actorId==h.id(),"actual shared native mark event");
+                for(int tile:f.event.castTrace())check(f.renderFov()[tile],"private visibility clips cast event");
+            }
+        }
+        static void assertMarked(CoopGeneratedRun r,Char target,Hero owner){
+            check(target.isAlive()&&target.deathMarked&&target.buff(MARK)!=null&&target.buff(MARK).coopOwner()==owner,"exact native owned mark survives");
+            for(int viewer=0;viewer<2;viewer++){
+                CoopWorldJournal.Frame f=r.driver.journal().snapshot(viewer);
+                boolean seen=false;
+                for(CoopWorldJournal.Entity e:f.entities)if(e.id==target.id())seen=e.hp==target.HP&&e.buffs.contains("DeathMarkTracker");
+                check(seen,"marked zero-HP enemy remains in both real visible projections");
+            }
+        }
+        static void write(CoopGeneratedRun r,int seat,String path)throws Exception{
+            int c=fixture(r,seat),w=r.floor.width();Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            select(r,h);select(r,p);
+            rank(r,h,Talent.FEAR_THE_REAPER,4);rank(r,h,Talent.DEATHLY_DURABILITY,2);rank(r,h,Talent.DOUBLE_MARK,2);
+            armor(h).charge=100;armor(p).charge=100;
+            Rat main=(Rat)Actor.findChar(c),second=(Rat)Actor.findChar(c+1);
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,p.pos,0,false);
+            CoopWandAreaSmoke.disableFriendlyFire(r,p);
+            CoopFirstShopSmoke.untilDue(r,h);near(h.armorAbility.chargeUse(h),25,"native base price");
+            cast(r,h,p,c);assertMarked(r,main,h);
+            check(h.buff(DOUBLE)!=null&&p.buff(DOUBLE)==null,"native personal Double Mark window");
+            near(h.armorAbility.chargeUse(h),(float)(25*Math.pow(.707,2)),"native Double Mark discount");
+            cast(r,h,p,c+1);assertMarked(r,second,h);
+            check(h.buff(DOUBLE)==null,"second native cast consumes its own discount");
+            act(r,p,Kind.TARGET_ARMOR_ABILITY,c,0,false);
+            check(main.buff(MARK).coopOwner()==h&&p.buff(DOUBLE)==null,"other caster cannot steal live mark");
+            // Exercise actual native damage (not forced attack RNG) with a real peer source.
+            long dealt=r.party.combatStats().run(1-seat).dealt;
+            main.damage(4,p,DamageTag.PHYSICAL);
+            check(main.HP==35&&r.party.combatStats().run(1-seat).dealt==dealt+5,"original 25 percent multiplier credits attacking peer");
+            main.damage(100,p,DamageTag.PHYSICAL);
+            check(main.HP==0&&main.isAlive()&&main.buff(MARK)!=null,"native deferred death, zero HP still live");
+            check(main.buff(Terror.class)!=null&&main.buff(Terror.class).object==h.id()&&main.buff(Cripple.class)!=null
+                    &&second.buff(Terror.class)!=null&&second.buff(Terror.class).object==h.id()&&second.buff(Cripple.class)!=null,
+                    "native Fear the Reaper correctly points at caster, not lethal attacker");
+            r.party.refreshVision();assertMarked(r,main,h);
+            Bundle origin=new Bundle();main.buff(MARK).storeInBundle(origin);
+            check(origin.getInt("combat_death_actor")==p.id(),"lethal source is actual peer");
+            Bundle root=r.checkpoint(),v=new Bundle();
+            v.put("target",main.id());v.put("mark",main.buff(MARK).id());v.put("deadline",time(main.buff(MARK)));
+            v.put("dealt",r.party.combatStats().run(1-seat).dealt);v.put("charge",armor(h).charge);
+            root.put("mark_verify",v);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+            System.out.println("PASS real Death Mark, zero time, Double Mark, fear, peer damage and origin seat="+seat);
+        }
+        static void read(int seat,String path)throws Exception{
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                Bundle root=store.read(),v=root.getBundle("mark_verify");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Rat target=(Rat)Actor.findById(v.getInt("target"));
+                    check(target!=null&&target.HP==0&&target.buff(MARK)!=null&&target.buff(MARK).id()==v.getInt("mark"),"fresh JVM exact deferred native mark identity");
+                    near(time(target.buff(MARK)),v.getFloat("deadline"),"exact saved mark deadline");near(armor(h).charge,v.getFloat("charge"),"saved charge");
+                    Bundle origin=new Bundle();target.buff(MARK).storeInBundle(origin);
+                    check(origin.getInt("combat_death_actor")==p.id(),"actual lethal actor persisted");
+                    r.party.refreshVision();assertMarked(r,target,h);
+                    for(int i=0;i<300&&Actor.findById(target.id())!=null;i++)CoopWandAreaSmoke.next(r);
+                    check(Actor.findById(target.id())==null&&!target.isAlive(),"native expiration executes deferred death");
+                    check(h.buff(Barrier.class)!=null&&h.shielding()==10&&p.buff(Barrier.class)==null,
+                            "native Deathly Durability rewards caster only");
+                    check(r.party.combatStats().run(1-seat).dealt==v.getLong("dealt"),"native deferred death does not credit damage twice");
+                    System.out.println("PASS real Death Mark fresh JVM exact origin, expiry and owner shield seat="+seat);
+                }
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-death-mark-"),"0.3.2fix1",1006);
+            if("read".equals(args[1]))read(seat,args[2]);
+            else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){write(r,seat,args[2]);}
         }
     }
 

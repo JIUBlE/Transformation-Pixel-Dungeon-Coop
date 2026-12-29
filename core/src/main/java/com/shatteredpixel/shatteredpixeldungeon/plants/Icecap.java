@@ -63,8 +63,10 @@ public class Icecap extends Plant {
 			if (distance[i] < Integer.MAX_VALUE) {
 				Freezing.affect(i,caster);
 				int affected = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?pos+i:i;
-                if (Actor.findChar(affected) instanceof Mob){
-					Buff.prolong(Actor.findChar(affected), Trap.HazardAssistTracker.class, Trap.HazardAssistTracker.DURATION);
+                Char occupant=Actor.findChar(affected);
+                if(occupant instanceof Mob&&(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null
+                        ||occupant.isAlive()&&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(occupant))){
+					Buff.prolong(occupant, Trap.HazardAssistTracker.class, Trap.HazardAssistTracker.DURATION);
 				}
 			}
 		}
