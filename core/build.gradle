@@ -2953,6 +2953,14 @@ tasks.register('runCoopBattlemageAttributionSmoke') {
             ['blastwave','cursedflame','fireblast'].each { type ->
                 run('services.coop.CoopWandNetworkSmoke$BattlemageAttributionNetworkSmoke',[slot,type])
             }
+            def admissionRoom = java.nio.file.Files.createTempDirectory('tpd-battlemage-admission-').toFile()
+            try {
+                ['write','read'].each { phase ->
+                    run('actors.CoopTenguSmoke$BattlemageAdmissionSmoke',[slot,phase,admissionRoom.absolutePath])
+                }
+            } finally { admissionRoom.deleteDir() }
+            run('services.coop.CoopWandNetworkSmoke$BattlemageAdmissionNetworkSmoke',[slot])
+            run('services.coop.CoopUnknownScrollNetworkSmoke',[slot,'mastery'])
         }
     }
 }

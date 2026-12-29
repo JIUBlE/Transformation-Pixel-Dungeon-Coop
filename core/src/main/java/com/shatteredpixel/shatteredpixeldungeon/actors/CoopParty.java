@@ -310,7 +310,7 @@ public final class CoopParty implements AutoCloseable {
         return true;
     }
     public static boolean portedSubclass(HeroSubClass subclass){
-        return subclass==HeroSubClass.WARLOCK||subclass==HeroSubClass.CHAMPION||subclass==HeroSubClass.BERSERKER||subclass==HeroSubClass.FREERUNNER||subclass==HeroSubClass.ASSASSIN||subclass==HeroSubClass.FREEMAN||subclass==HeroSubClass.COMBATMASTER||subclass==HeroSubClass.RUNEMAGE||subclass==HeroSubClass.TATTEKI_NINJA||subclass==HeroSubClass.PIOUS||subclass==HeroSubClass.ALCHEMIST;
+        return subclass==HeroSubClass.BATTLEMAGE||subclass==HeroSubClass.WARLOCK||subclass==HeroSubClass.CHAMPION||subclass==HeroSubClass.BERSERKER||subclass==HeroSubClass.FREERUNNER||subclass==HeroSubClass.ASSASSIN||subclass==HeroSubClass.FREEMAN||subclass==HeroSubClass.COMBATMASTER||subclass==HeroSubClass.RUNEMAGE||subclass==HeroSubClass.TATTEKI_NINJA||subclass==HeroSubClass.PIOUS||subclass==HeroSubClass.ALCHEMIST;
     }
     public boolean canChooseSubclass(Hero h,HeroSubClass subclass){
         if(!masteryUnlocked||!canTrade(h)||hasPendingRead(h)||Dungeon.branch!=0
@@ -1466,6 +1466,7 @@ public final class CoopParty implements AutoCloseable {
             case FOLLOWUP_STRIKE: case INVIGORATING_MEAL: case HEIGHTENED_SENSES:
             case STRENGTHENING_MEAL: case AGGRESSIVE_BARRIER: case FOCUSED_MEAL: case LIQUID_AGILITY:
             case WEAPON_RECHARGING: case SATIATED_SPELLS: case ENLIGHTENING_MEAL:
+            case EMPOWERED_STRIKE: case MYSTICAL_CHARGE: case EXCESS_CHARGE:
             case SOUL_EATER: case SOUL_SIPHON: case NECROMANCERS_MINIONS:
             case ENHANCED_LETHALITY: case ASSASSINS_REACH: case BOUNTY_HUNTER:
             case UNEXPECTED_STRIKE: case CLOSING_STAGE: case PERFECT_FINALE:
@@ -1486,6 +1487,8 @@ public final class CoopParty implements AutoCloseable {
                 ||h.paralysed>0||id<=0||id>NATIVE_TALENTS.length)return false;
         Talent talent=NATIVE_TALENTS[id-1];
         if(!portedTalent(talent)||freemanPotential(talent)&&h.heroClass!=HeroClass.FREEMAN
+                ||(talent==Talent.EMPOWERED_STRIKE||talent==Talent.MYSTICAL_CHARGE||talent==Talent.EXCESS_CHARGE)
+                    &&(h.heroClass!=HeroClass.MAGE||h.subClass!=HeroSubClass.BATTLEMAGE)
                 ||(talent==Talent.ELEMENT_CURSE||talent==Talent.AFFLICTED_ILLNESS||talent==Talent.SPREAD_PAIN)
                     &&!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.TabooMagic)
                 ||(talent==Talent.KING_GAZE||talent==Talent.KING_POWER||talent==Talent.KING_MIGHT)

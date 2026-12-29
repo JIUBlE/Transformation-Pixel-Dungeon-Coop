@@ -1392,4 +1392,118 @@ public final class CoopWandNetworkSmoke {
         }
     }
 
+
+    /** Two sockets using the actual native D10 entitlement, not injected subclasses or ranks. */
+    public static final class BattlemageAdmissionNetworkSmoke {
+        static JsonValue row(Remote r,int id){
+            for(JsonValue entry:r.f().get("talents"))if(entry.getInt("id")==id)return entry;
+            return null;
+        }
+        static boolean contains(JsonValue array,int id){
+            for(JsonValue value:array)if(value.asInt()==id)return true;
+            return false;
+        }
+        static void reject(Remote a,Remote b,int seat,Kind kind,int at,int arg)throws Exception{
+            CoopFreerunnerNetworkSmoke.due(a,b,seat);
+            Remote h=seat==0?a:b;
+            long seq=h.client.submit(kind,at,arg);
+            await(()->h.rejected(seq)||h.ack(seq,false),a,b);
+            await(()->stable(a,b),a,b);
+        }
+        static void ranks(Remote h,Remote p){
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] old=
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.BattlemageAdmissionSmoke.ORIGINAL;
+            int[] wanted=com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.BattlemageAdmissionSmoke.RANKS;
+            for(int i=0;i<old.length;i++){
+                int id=old[i].ordinal()+1;JsonValue actual=row(h,id);
+                check(actual!=null&&actual.getInt("rank")==wanted[i]&&actual.getInt("tier")==3&&actual.getBoolean("ported")&&row(p,id)==null,
+                        "private exact legal native rank");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-battlemage-admission-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.BattlemageAdmissionSmoke.start(seat)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.BattlemageAdmissionSmoke.prepare(r,seat);
+                        ready.countDown();
+                        server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"battlemage-admission-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native D10 fixture authority ready "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                    int sub=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.BATTLEMAGE.ordinal()+1;
+                    int wrong=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.BERSERKER.ordinal()+1;
+                    check(h.f().getInt("depth")==11&&p.f().getInt("depth")==11&&h.f().getBoolean("masteryUnlocked")
+                            &&p.f().getBoolean("masteryUnlocked")&&"NONE".equals(h.f().getString("subclass"))
+                            &&contains(h.f().get("availableSubclasses"),sub)&&!contains(p.f().get("availableSubclasses"),sub)
+                            &&!contains(h.f().get("availableSubclasses"),wrong),"native actual private class-specific mastery choices");
+                    reject(a,b,1-seat,Kind.CHOOSE_SUBCLASS,sub,0);
+                    reject(a,b,seat,Kind.CHOOSE_SUBCLASS,wrong,0);
+                    StaffTalentNetworkSmoke.commit(a,b,seat,Kind.CHOOSE_SUBCLASS,sub,0);
+                    check("BATTLEMAGE".equals(h.f().getString("subclass"))&&"NONE".equals(p.f().getString("subclass"))
+                            &&h.f().get("availableSubclasses").size==0,"actual one-time native owner choice");
+                    reject(a,b,seat,Kind.CHOOSE_SUBCLASS,sub,0);
+                    int budget=h.f().get("talentPoints").getInt(2);
+                    check(budget>=8,"native earned tier3 budget fixture");
+                    com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] old=
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.BattlemageAdmissionSmoke.ORIGINAL;
+                    int[] wanted=com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.BattlemageAdmissionSmoke.RANKS;
+                    for(int i=0;i<old.length;i++){
+                        int id=old[i].ordinal()+1;
+                        check(row(h,id)!=null&&row(h,id).getInt("rank")==0&&row(h,id).getBoolean("upgradeAllowed")
+                                &&row(p,id)==null,"only owner's original talent offered");
+                        reject(a,b,1-seat,Kind.UPGRADE_TALENT,id,0);
+                        for(int rank=0;rank<wanted[i];rank++){
+                            StaffTalentNetworkSmoke.commit(a,b,seat,Kind.UPGRADE_TALENT,id,rank);
+                            check(row(h,id).getInt("rank")==rank+1,"actual authority rank via TCP");
+                        }
+                        reject(a,b,seat,Kind.UPGRADE_TALENT,id,0);
+                    }
+                    for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent other:
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.BattlemageAdmissionSmoke.ALTERNATE){
+                        int id=other.ordinal()+1;
+                        check(row(h,id)==null,"unavailable alternative pool omitted");
+                        reject(a,b,seat,Kind.UPGRADE_TALENT,id,0);
+                    }
+                    check(h.f().get("talentPoints").getInt(2)==budget-8,"actual points debit");
+                    ranks(h,p);
+                    // New owner executes physical starting staff and later native melee after reconnect.
+                    CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                    int cell=enemy(h.f()).getInt("cell"),hp=enemy(h.f()).getInt("hp");
+                    int charges=staff(h.f()).getInt("wandCharges"),handle=staff(h.f()).getInt("handle");
+                    StaffTalentNetworkSmoke.commit(a,b,seat,Kind.ZAP_WAND,handle,cell);
+                    check(enemy(h.f()).getInt("hp")<hp&&staff(h.f()).getInt("wandCharges")==charges-1
+                            &&player(h.f(),seat).getInt("shield")>0,"real lawful Battlemage full-staff damage, debit and shield");
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        Remote x=seat==0?back:p,y=seat==0?p:back;
+                        await(()->stable(x,y),x,y);
+                        check("BATTLEMAGE".equals(back.f().getString("subclass"))&&"NONE".equals(p.f().getString("subclass"))
+                                &&back.f().get("talentPoints").getInt(2)==budget-8,"real selection and points retained on reconnect");
+                        ranks(back,p);
+                        hp=enemy(back.f()).getInt("hp");
+                        StaffTalentNetworkSmoke.commit(x,y,seat,Kind.ATTACK,enemy(back.f()).getInt("id"),0);
+                        check(enemy(back.f()).getInt("hp")<hp,"actual native staff melee after reconnect");
+                        reject(x,y,seat,Kind.CHOOSE_SUBCLASS,sub,0);
+                    }
+                }
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+            System.out.println("PASS actual TCP lawful Battlemage selection, point debits, own cast/melee and reconnect seat "+seat);
+        }
+    }
 }
