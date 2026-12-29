@@ -441,6 +441,12 @@ public final class CoopWorldJournal {
             for(int cell=0;cell<masks.length;cell++)if(fov[cell]&&com.watabou.utils.PathFinder.distance[cell]<Integer.MAX_VALUE)masks[cell]|=1024;
         }
         for(Mob mob:level.mobs){
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.Sentry
+                    && fov[mob.pos]){
+                com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.Sentry sentry=
+                        (com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.Sentry)mob;
+                for(int cell=0;cell<masks.length;cell++)if(fov[cell]&&sentry.guardsFloor(level,cell))masks[cell]|=33554432;
+            }
             if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Necromancer){
                 int cell=((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Necromancer)mob).coopSummoningCell();
                 if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=16777216;
@@ -540,7 +546,7 @@ public final class CoopWorldJournal {
         int targetCell = kind == Kind.UNLOCK ? target
                 : (kind == Kind.ZAP_WAND || kind == Kind.SHOOT_BOW || kind == Kind.THROW_MISSILE || kind == Kind.WEAPON_ABILITY || (kind!=null&&kind.clericSpell())) && target>=0 && target<floor.length() && floor.heroFOV[target] ? target
                 : kind == Kind.PICKUP_ITEM || kind == Kind.DROP_ITEM ? publicTo : -1;
-        CoopParty.WandTrace trace=party.takeWandTrace(source,type==EventType.HERO&&(kind==Kind.ZAP_WAND||kind==Kind.SHOOT_BOW||kind==Kind.THROW_MISSILE||kind==Kind.GUIDING_LIGHT||kind==Kind.BLESS_SPELL) || type==EventType.WORLD&&source instanceof CoopParty.OwnedSummon);
+        CoopParty.WandTrace trace=party.takeWandTrace(source,type==EventType.HERO&&(kind==Kind.ZAP_WAND||kind==Kind.SHOOT_BOW||kind==Kind.THROW_MISSILE||kind==Kind.GUIDING_LIGHT||kind==Kind.BLESS_SPELL) || type==EventType.WORLD&&(source instanceof CoopParty.OwnedSummon||source instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.Sentry));
         Frame[] pair = new Frame[2];
         for (int slot = 0; slot < 2; slot++) {
             long seq = source == party.heroes()[slot] ? inputSequence : -1;

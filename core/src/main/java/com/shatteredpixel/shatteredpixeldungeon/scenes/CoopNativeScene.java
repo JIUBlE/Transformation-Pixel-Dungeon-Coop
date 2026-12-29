@@ -279,7 +279,8 @@ public final class CoopNativeScene extends PixelScene {
             if(e==null)continue;
             if(s.length()>0)s.append("  ");
             s.append(i==session.slot?"我":"").append(i+1).append(" Lv").append(e.getInt("heroLevel")).append(" ").append(e.getInt("hp")).append("/").append(e.getInt("maxHp"));
-            if(!"ACTIVE".equals(e.getString("life")))s.append(" 倒地/离场");
+            if("DOWNED".equals(e.getString("life")))s.append(" 倒地 ").append(remaining(e.getFloat("bleedoutDeadline"))).append("回合");
+            else if("LOST".equals(e.getString("life")))s.append(" 失落");
             else if(e.getLong("rescueActionId",0)>0)s.append(" 救援").append(remaining(e.getFloat("rescueFinish")));
             else if(!e.get("recoveryKind").isNull())s.append(" ").append(recoveryLabel(e.getString("recoveryKind"))).append(remaining(e.getFloat("recoveryEnd")));
             else if(e.getBoolean("standby",false))s.append(" 待命");
@@ -288,6 +289,8 @@ public final class CoopNativeScene extends PixelScene {
         heroes.text(s.toString());
         if(commerceOrEnd!=null){String label=shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false)?"返程":shown.getInt("amuletHolder",-1)>=0?"结算":"商店";if(!label.equals(commerceOrEnd.text()))commerceOrEnd.text(label);}
         String mode=shown.getBoolean("partyWon",false)?"共同通关":shown.getBoolean("partyFailed")?"队伍失败":shown.getBoolean("spectator")?"观战":shown.getBoolean("paused")?"等待队友":shown.getString("mode").equals("COMBAT")?"战斗":"探索";
+        if(self()!=null&&"DOWNED".equals(self().getString("life"))&&!shown.getBoolean("partyFailed"))
+            mode="倒地 · 等待救援";
         if(!shown.getBoolean("paused")&&!shown.getBoolean("spectator")&&!shown.getBoolean("partyWon",false)&&!shown.getBoolean("partyFailed")){
             int due=shown.getInt("dueSlot");
             if(due>=0)mode+=due==session.slot?" · 轮到你":" · 轮到队友";
@@ -399,7 +402,7 @@ public final class CoopNativeScene extends PixelScene {
         // they are purely cosmetic and never run a second blob simulation.
         JsonValue hazardData=shown.get("hazards");
         if(hazardData!=null){
-            int[] colors={0xFFAC7DD5,0xFFFF905B,0xFF77AF5C,0xFFE0BD5C,0xFF8BD6F2,0xFFDBD1BA,0xFF61E94B,0xFFD9F29A,0xFFFF5738,0xFF68D8FF,0xFFFFD36B,0xFF3ADFFF,0xFFFF3A3A,0xFFE2F4FF,0xFFFF2222,0xFF99FF33,0xFFBA98FF,0xFFFF3030,0xFFD648FF,0xFFFF9860,0xFFF9ED80,0xFFBD9DDB,0xFF44E96F,0xFFFF5353,0xFFC698FF};
+            int[] colors={0xFFAC7DD5,0xFFFF905B,0xFF77AF5C,0xFFE0BD5C,0xFF8BD6F2,0xFFDBD1BA,0xFF61E94B,0xFFD9F29A,0xFFFF5738,0xFF68D8FF,0xFFFFD36B,0xFF3ADFFF,0xFFFF3A3A,0xFFE2F4FF,0xFFFF2222,0xFF99FF33,0xFFBA98FF,0xFFFF3030,0xFFD648FF,0xFFFF9860,0xFFF9ED80,0xFFBD9DDB,0xFF44E96F,0xFFFF5353,0xFFC698FF,0xFFFF4355};
             for(int i=0;i+1<hazardData.size;i+=2){
                 int at=hazardData.getInt(i),mask=hazardData.getInt(i+1);
                 if(!visible(at,w,seen))continue;
@@ -431,7 +434,13 @@ public final class CoopNativeScene extends PixelScene {
         }
         for(JsonValue e:shown.get("entities")){
             int at=e.getInt("cell"),slot=e.getInt("slot");
-            if(!visible(at,w,seen)||"LOST".equals(e.getString("life","")))continue;
+            boolean downed="DOWNED".equals(e.getString("life"));
+            // The downed hero loses active field of view. Still draw their
+            // own known body on their own darkened screen without revealing
+            // any new terrain, actor, heap or hazard.
+            boolean ownBody=downed&&slot==session.slot&&at>=0&&at<seen.length()
+                    &&at%w>=left&&at%w<left+cols&&at/w>=top&&at/w<top+rows;
+            if((!visible(at,w,seen)&&!ownBody)||"LOST".equals(e.getString("life","")))continue;
             Image im=null;
             if(slot>=0)try{im=HeroSprite.avatar(HeroClass.valueOf(e.getString("type")),Math.max(0,Math.min(5,e.getInt("armorTier"))),0);}catch(RuntimeException ignored){}
             else if("MirrorSprite".equals(e.getString("spriteType",null))){
@@ -445,7 +454,14 @@ public final class CoopNativeScene extends PixelScene {
             else if("DM300Sprite".equals(e.getString("spriteType",null)))im=CoopNativeSpriteCatalog.dm300(shown.get("boss")!=null&&!shown.get("boss").isNull()&&shown.get("boss").getBoolean("supercharged",false));
             else if("WardSprite".equals(e.getString("spriteType",null))) im=CoopNativeSpriteCatalog.ward(e.getInt("summonTier",1));
             else im=CoopNativeSpriteCatalog.image(e.getString("spriteType",null));
-            if(im!=null){place(im,at,w);if("DOWNED".equals(e.getString("life")))im.alpha(.45f);map.add(im);drawn.put(e.getInt("id"),im);}
+            if(downed){
+                // Remove a previous walking tween, so a fallen body remains fixed
+                // at the committed downed cell and cannot visually stand back up.
+                motions.remove(e.getInt("id"));
+                drawDowned(e,im,at,w);
+                continue;
+            }
+            if(im!=null){place(im,at,w);map.add(im);drawn.put(e.getInt("id"),im);}
             else {
                 ColorBlock mark=new ColorBlock(8,8,e.getBoolean("hostile")?0xFFC87B5A:0xFF82A7B9);
                 mark.x=originX+(at%w-left)*TILE+4;mark.y=originY+(at/w-top)*TILE+4;map.add(mark);
@@ -501,6 +517,57 @@ public final class CoopNativeScene extends PixelScene {
         float scale=Math.min(1f,16f/Math.max(im.width,im.height));im.scale.set(scale);
         im.x=originX+(at%w-left)*TILE+(TILE-im.width*scale)/2;
         im.y=originY+(at/w-top)*TILE+TILE-im.height*scale;
+    }
+    // Original co-op "ember of life" state marker: a low prone character,
+    // dark pixel shadow, broken ember ring, and five native-time segments.
+    // It never changes life state or advances a countdown on the client.
+    private void drawDowned(JsonValue hero,Image portrait,int cell,int w){
+        int x=originX+(cell%w-left)*TILE,y=originY+(cell/w-top)*TILE;
+        int slot=hero.getInt("slot");
+        JsonValue partner=player(shown,1-slot);
+        boolean rescue=partner!=null&&partner.getLong("rescueActionId",0)>0&&partner.getInt("rescueTargetSlot",-1)==slot;
+        float now=shown.getFloat("time"),left=Math.max(0,hero.getFloat("bleedoutDeadline")-now);
+        float fraction=rescue?Math.max(0,Math.min(1,(now-partner.getFloat("rescueStarted"))/
+                Math.max(.001f,partner.getFloat("rescueFinish")-partner.getFloat("rescueStarted")))):
+                Math.max(0,Math.min(1,left/com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.BLEEDOUT_TIME));
+        int ember=rescue?0xFFE8B75F:left<=1?0xFFFF7056:0xFFBC6252;
+        // A tiny octagonal ring drawn as deliberately broken pixel strokes.
+        drawPixel(4,2,3,1,x,y,ember,.9f);drawPixel(9,2,3,1,x,y,ember,.9f);
+        drawPixel(2,4,1,3,x,y,ember,.9f);drawPixel(13,4,1,3,x,y,ember,.9f);
+        drawPixel(2,10,1,2,x,y,ember,.9f);drawPixel(13,10,1,2,x,y,ember,.9f);
+        drawPixel(4,12,3,1,x,y,ember,.9f);drawPixel(9,12,3,1,x,y,ember,.9f);
+        drawPixel(3,9,10,3,x,y,0xFF231B21,.75f);
+        drawPixel(5,12,6,1,x,y,0xFF271D24,.5f);
+        if(portrait!=null){
+            portrait.originToCenter();
+            portrait.angle=slot==0?90:-90;
+            float scale=Math.min(1f,12f/Math.max(portrait.width,portrait.height));
+            portrait.scale.set(scale);
+            // The model matrix scales around the origin; preserve the cell's
+            // centre rather than reusing the standing foot anchor.
+            portrait.x=x+8-portrait.width/2f;
+            portrait.y=y+8-portrait.height/2f;
+            portrait.tint(0x927580,.27f);
+            portrait.alpha(.95f);
+            map.add(portrait);
+            drawn.put(hero.getInt("id"),portrait);
+        }else drawPixel(4,7,8,4,x,y,0xFF8B6C72,1f);
+        // A bright pulse-shaped ember remains while downed. A gold cross
+        // replaces it when the other seat is actually channeling rescue.
+        drawPixel(7,4,2,1,x,y,ember,1f);
+        drawPixel(8,3,1,3,x,y,ember,1f);
+        if(rescue)drawPixel(6,4,5,1,x,y,0xFFFFE6A1,1f);
+        // Five clear pips at the bottom: fractional progress drawn at the
+        // native reported boundary, not wall-clock time or frame count.
+        for(int i=0;i<5;i++){
+            drawPixel(1+i*3,14,2,1,x,y,0xFF30252B,1f);
+            float fill=Math.max(0,Math.min(1,fraction*5-i));
+            if(fill>0)drawPixel(1+i*3,14,2*fill,1,x,y,ember,1f);
+        }
+    }
+    private void drawPixel(float dx,float dy,float width,float height,int x,int y,int color,float alpha){
+        ColorBlock pixel=new ColorBlock(width,height,color);
+        pixel.x=x+dx;pixel.y=y+dy;pixel.alpha(alpha);map.add(pixel);
     }
     private boolean near(int a,int b,int w){return Math.abs(a%w-b%w)<=1&&Math.abs(a/w-b/w)<=1;}
     public void beginClericSpell(int handle,Kind kind){

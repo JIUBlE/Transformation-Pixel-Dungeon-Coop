@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Eye;
@@ -268,6 +269,91 @@ public class SentryRoom extends SpecialRoom {
 		private float initialChargeDelay;
 		private float curChargeDelay;
 
+		// Co-op uses the shared Actor clock, with one uninterrupted exposure
+		// deadline per living seat. The solo charge fields remain untouched.
+		private final float[] coopFireAt = {-1f, -1f};
+		private static final float COOP_EPSILON = .001f;
+
+		public boolean coopCharging() {
+			return coopFireAt[0] >= 0f || coopFireAt[1] >= 0f;
+		}
+
+		@Override
+		public int actPriority() {
+			// A due beam resolves before a hero can start another action at
+			// exactly its expiry; ordinary idle scans keep native mob priority.
+			return CoopParty.active() != null && coopCharging() ? HERO_PRIO + 1 : super.actPriority();
+		}
+
+		private boolean updateCoopTargets(CoopParty party) {
+			float now = Actor.absoluteTime();
+			Hero[] heroes = party.heroes();
+			// Most world actions take place far away from the room. Avoid
+			// recomputing its field of view on all of those boundaries.
+			if (!coopCharging() && !guardsFloor(Dungeon.level, heroes[0].pos)
+					&& !guardsFloor(Dungeon.level, heroes[1].pos)) return false;
+			if (fieldOfView == null || fieldOfView.length != Dungeon.level.length())
+				fieldOfView = new boolean[Dungeon.level.length()];
+			Dungeon.level.updateFieldOfView(this, fieldOfView);
+			boolean changed = false;
+			for (int slot = 0; slot < heroes.length; slot++) {
+				Hero h = heroes[slot];
+				boolean exposed = !party.incapacitated(h) && h.isAlive()
+						&& guardsFloor(Dungeon.level, h.pos) && fieldOfView[h.pos]
+						&& !h.belongings.lostInventory();
+				if (!exposed && coopFireAt[slot] >= 0f) {
+					coopFireAt[slot] = -1f;
+					changed = true;
+				} else if (exposed && coopFireAt[slot] < 0f) {
+					coopFireAt[slot] = now + initialChargeDelay;
+					h.interrupt();
+					changed = true;
+				}
+			}
+			return changed;
+		}
+
+		/** Called after each committed native event (including forced moves),
+		 * not by a network client's wall clock or by repeated input polling. */
+		public void syncCoopTargets(CoopParty party) {
+			if (CoopParty.active() != party || !isAlive() || Dungeon.level == null
+					|| !Dungeon.level.mobs.contains(this)) return;
+			if (updateCoopTargets(party)) scheduleCoopScan();
+		}
+
+		private void scheduleCoopScan() {
+			float now = Actor.absoluteTime();
+			float delay = Float.POSITIVE_INFINITY;
+			for (float deadline : coopFireAt) if (deadline >= 0f)
+				delay = Math.min(delay, Math.max(0f, deadline - now));
+			// Idle scans can never spin on an inactive or zero-time hero.
+			if (!Float.isFinite(delay)) delay = TICK;
+			timeToNow();
+			spendConstant(delay);
+		}
+
+		private boolean actCoop(CoopParty party) {
+			updateCoopTargets(party);
+			float now = Actor.absoluteTime();
+			Hero[] heroes = party.heroes();
+			int[] trace = new int[4];
+			int n = 0;
+			for (int slot = 0; slot < heroes.length; slot++) {
+				if (coopFireAt[slot] < 0f || coopFireAt[slot] - now > COOP_EPSILON) continue;
+				Hero victim = heroes[slot];
+				coopFireAt[slot] = now + TICK;
+				trace[n++] = pos;
+				trace[n++] = victim.pos;
+				if (hit(this, victim, DamageTag.MAGICAL))
+					victim.damage(Random.NormalIntRange(2 + Dungeon.scalingDepth() / 2,
+							4 + Dungeon.scalingDepth()), new Eye.DeathGaze(), DamageTag.MAGICAL);
+			}
+			if (n > 0) party.recordWandTrace(this, java.util.Arrays.copyOf(trace, n), 0xFFFF5353);
+			updateCoopTargets(party);
+			scheduleCoopScan();
+			return true;
+		}
+
 		private EmptyRoom room;
 
 		public boolean guardsFloor(Level level, int cell) {
@@ -289,6 +375,9 @@ public class SentryRoom extends SpecialRoom {
 			if (properties().contains(Property.IMMOVABLE)){
 				throwItems();
 			}
+
+			CoopParty party = CoopParty.active();
+			if (party != null) return actCoop(party);
 
 			Hero hero = Dungeon.hero;
 			if (hero != null){
@@ -387,6 +476,7 @@ public class SentryRoom extends SpecialRoom {
 		private static final String INITIAL_DELAY = "initial_delay";
 		private static final String CUR_DELAY = "cur_delay";
 		private static final String ROOM = "room";
+		private static final String COOP_FIRE = "coop_fire_at";
 
 		@Override
 		public void storeInBundle(Bundle bundle) {
@@ -394,6 +484,7 @@ public class SentryRoom extends SpecialRoom {
 			bundle.put(INITIAL_DELAY, initialChargeDelay);
 			bundle.put(CUR_DELAY, curChargeDelay);
 			bundle.put(ROOM, room);
+			if (coopCharging()) bundle.put(COOP_FIRE, coopFireAt);
 		}
 
 		@Override
@@ -402,6 +493,16 @@ public class SentryRoom extends SpecialRoom {
 			initialChargeDelay = bundle.getFloat(INITIAL_DELAY);
 			curChargeDelay = bundle.getFloat(CUR_DELAY);
 			room = (EmptyRoom) bundle.get(ROOM);
+			if (bundle.contains(COOP_FIRE)) {
+				float[] deadlines = bundle.getFloatArray(COOP_FIRE);
+				if (deadlines == null || deadlines.length != 2)
+					throw new IllegalArgumentException("Invalid sentry exposure deadlines");
+				for (int slot = 0; slot < 2; slot++) {
+					if (!Float.isFinite(deadlines[slot]) || deadlines[slot] < 0f && deadlines[slot] != -1f)
+						throw new IllegalArgumentException("Invalid sentry exposure deadline");
+					coopFireAt[slot] = deadlines[slot];
+				}
+			}
 		}
 	}
 

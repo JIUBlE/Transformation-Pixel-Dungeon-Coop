@@ -79,7 +79,14 @@ public final class CoopFloorDriver {
             if(action<=0||!Float.isFinite(started)||party.life(i)!=CoopParty.Life.ACTIVE)throw new IllegalArgumentException("Invalid recovery receipt");
             recoveries[i]=new Recovery(action,kind,started);
         }
+        syncSentryRooms();
         this.journal = new CoopWorldJournal(party, this,saved==null?null:saved.getBundle("journal"));
+    }
+
+    private void syncSentryRooms(){
+        for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:floor.mobs.toArray(new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob[0]))
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.Sentry)
+                ((com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.Sentry)mob).syncCoopTargets(party);
     }
 
     public Bundle checkpoint(){
@@ -278,13 +285,17 @@ public final class CoopFloorDriver {
                 recoveries[slot] = new Recovery(actionId, effective, scheduledTime);
             }
             for (int i = 0; i < 2; i++) if (party.incapacitated(members[i])) recoveries[i] = null;
+            syncSentryRooms();
             party.refreshVision();
             reconcileModeAtBoundary();
             if (members[0].HP < hp0 || members[1].HP < hp1) {
                 // A curse tick must not repeatedly revoke a complete safe stair agreement.
                 // Death, threats, movement and connection changes still independently revoke it.
                 if(!CoopAscent.isPulse(scheduled)||party.votedTransition()==null)
-                    party.inputs().interruptPlayer(members[0].HP < hp0 ? 0 : 1);
+                    {
+                        if(members[0].HP < hp0) party.inputs().interruptPlayer(0);
+                        if(members[1].HP < hp1) party.inputs().interruptPlayer(1);
+                    }
             }
             if (hero != null && hero.pos == from && hero.actionSpendCount() == spendCount) {
                 journal.commit(CoopWorldJournal.EventType.REJECTED_BOUNDARY, scheduled, null,
@@ -387,7 +398,7 @@ public final class CoopFloorDriver {
         java.util.HashSet<Integer> cautions=new java.util.HashSet<>();
         int[] visible=CoopWorldJournal.visibleHazards(floor,hero.fieldOfView);
         for(int i=0;i<visible.length;i+=2)
-            if((visible[i+1]&(1|2|4|8|16|32|64|128|256|512|1024|2048|4096|8192|16384|65536|131072|262144|524288|1048576|2097152|4194304|8388608|16777216))!=0)
+            if((visible[i+1]&(1|2|4|8|16|32|64|128|256|512|1024|2048|4096|8192|16384|65536|131072|262144|524288|1048576|2097152|4194304|8388608|16777216|33554432))!=0)
                 cautions.add(visible[i]);
         for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
             if (dx == 0 && dy == 0) continue;

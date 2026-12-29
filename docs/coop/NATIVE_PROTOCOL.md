@@ -1,6 +1,6 @@
-# 原版 Java 联机协议 v14（本机开发验收）
+# 原版 Java 联机协议 v15（本机开发验收）
 
-当前客户端与服务端必须使用同一握手版本 v14；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
+当前客户端与服务端必须使用同一握手版本 v15；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
 
 **不是正式发布或 VPS 部署说明。** v1 Python 试炼保持独立。v2 已从原版真实随机关卡及双角色 Actor 调度器输出真实 TCP 状态，已验证首层独立双桌面 GL 客户端及 Android debug APK 构建；仍需实际 Android、完整原版界面、职业行为、持久存档覆盖及全流程验收。已有本机 TLS 运输层测试；当前禁止正式公网部署。
 
@@ -243,3 +243,12 @@ The original weighted discovery algorithm is shared by the solo and co-op implem
 The v14 frame requires `divinationSerial` (0 until the first read, then a monotonically increasing personal receipt), `divinationNames` and `divinationImages` (matching arrays of 0–6 disclosed native names and sprite indexes). Only the reader receives their result list. The report survives floor changes, authenticated reconnect and checkpoint restore; no physical item or private inventory identifier is stored in it. Empty discovery still consumes one physical scroll and the original read turn. The graphical client presents the native item-atlas receipt in pages of three and permits reopening it from the personal inventory; closing/paging sends no action or time. Unknown exotic scrolls remain uniformly unavailable.
 
 Both seats passed local original-actor cases for 4/6/4/0 discoveries (base, actual reader talent, actual reader random-mode wand pool, exhausted eligible pool). Two separate-JVM write/restore tests retained exact team type knowledge, the reader's receipt, remaining physical source, and the next read's serial. Actual authenticated two-seat TCP tests proved shared ring-type names with hidden level and curse, private receipt, reconnect and second empty read. v14 also compiles the graphical receipt and journey handling; actual graphical receipt interaction still requires a real GL test.
+
+
+### v15 native red sentry and downed-state projection
+
+SentryRoom.Sentry uses two exposure deadlines on the native authority Actor clock instead of the solo primary hero's cooldown. Each active, visible, guarded-floor occupant receives the original room's initial charge duration, then a magical beam each native tick until leaving the area or becoming incapacitated. Occupancy changes are synchronized after each committed event, including forced moves. A due beam resolves before a new hero action at the same timestamp. Both exposed players can be struck; the original damage roll and evasion remain unchanged. Pending exposure deadlines are saved and restored. The neutral sentry can trigger combat clock without becoming an attackable hostile. Solo scheduling remains unchanged.
+
+Hazard bit 33554432 marks the original guarded terrain only when both the cell and the sentry are visible to the camera. The authorized native world beam receipt uses existing castTrace/castColor fields, clipped to the recipient's FOV; it does not grant hidden map visibility. The graphical projection uses the existing original red-sentry sprite atlas. Both local seats passed generated D2 death→LOST time progression, actual native haste enter/exit/re-enter, native beam damage with private warning/trace, both simultaneous targets, and separate-JVM pending-charge restore. These are isolated fixtures, not a full journey.
+
+The local graphical downed marker similarly uses existing life, bleedoutDeadline, rescueActionId, rescueStarted/rescueFinish and rescueTargetSlot. It does not add a gameplay clock or modify revival cost. The native hero armor avatar is laid sideways; a broken ember ring, shadow, and five remaining-time pips appear on the cell. A gold cross and progress pips represent actual rescue channeling. The downed player's own body remains visible on their darkened map without revealing additional terrain or enemies. LOST removes the body and preserves the existing spectator behavior. Exact remaining native turns are displayed in the party HUD. Layout compiled; real GL/Android review remains pending.

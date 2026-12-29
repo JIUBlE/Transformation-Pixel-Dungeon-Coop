@@ -757,6 +757,27 @@ tasks.register('runCoopSewerHazardsSmoke') {
                 systemProperty 'file.encoding','UTF-8'
             }
         }
+        def runSentry = { List arguments ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopSewerHazardsSmoke'
+                workingDir=rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        def rooms=java.nio.file.Files.createTempDirectory('tpd-coop-sentry-').toFile()
+        try {
+            ['0','1'].each { slot ->
+                runSentry(['sentry-down',slot])
+                runSentry(['sentry-fire',slot])
+                def room=new File(rooms,slot).absolutePath
+                runSentry(['sentry-write',slot,room])
+                runSentry(['sentry-read',slot,room])
+            }
+            runSentry(['sentry-both'])
+        } finally { rooms.deleteDir() }
+
     }
 }
 

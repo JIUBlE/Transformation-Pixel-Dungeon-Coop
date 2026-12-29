@@ -921,7 +921,16 @@ public final class CoopGraphicalJourneySmoke {
                     if(!life.equals(lastLife)){
                         System.out.println("seat "+slot+" D"+f.getInt("depth")+" life="+life+" A="+hero(f,0).getInt("hp")+" hunger="+hero(f,0).getInt("hunger")+" buffs="+hero(f,0).get("buffs")
                             +" B="+hero(f,1).getInt("hp")+" hunger="+hero(f,1).getInt("hunger")+" buffs="+hero(f,1).get("buffs")+" recent="+lastAttempt+" personal food="+food(f)+" "+diagnostic(s,f));
-                        if(life.contains("DOWNED"))for(String trace:recentFrames)System.out.println("DOWNING FRAME "+trace);
+                        if(life.contains("DOWNED")){
+                            for(String trace:recentFrames)System.out.println("DOWNING FRAME "+trace);
+                            JsonValue downedSelf=hero(f,slot);
+                            if("DOWNED".equals(downedSelf.getString("life"))){
+                                com.watabou.noosa.Image body=(com.watabou.noosa.Image)((Map<?,?>)drawn.get(s)).get(downedSelf.getInt("id"));
+                                check(body!=null&&Math.abs(body.angle)==90f,"local downed body projected even without active vision");
+                                check(rendered(),"downed ember-state rendered in live GL window");
+                                System.out.println("PASS live GL own downed body, original armor silhouette and ember marker");
+                            }
+                        }
                         lastLife=life;
                     }
                     check(f.getInt("slot")==slot&&!f.getBoolean("partyFailed"),"authenticated live party (native life "+life+")");

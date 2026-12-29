@@ -57,6 +57,7 @@ final class CoopNativeSpriteCatalog {
             case "Bright": return fist(40);
             case "Dark": return fist(50);
             case "FungalCoreSprite": return new Image(Assets.Sprites.FUNGAL_CORE,0,0,27,27);
+            case "SentrySprite": return new Image(Assets.Sprites.RED_SENTRY,0,0,8,15);
             case "FungalSentrySprite": return new Image(Assets.Sprites.FUNGAL_SENTRY,0,0,18,18);
             case "FungalSpinnerSprite": return new Image(Assets.Sprites.FUNGAL_SPINNER,0,0,16,16);
             case "GhostSprite": return new Image(Assets.Sprites.GHOST,0,0,14,15);

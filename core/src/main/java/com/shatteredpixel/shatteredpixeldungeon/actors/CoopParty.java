@@ -166,7 +166,7 @@ public final class CoopParty implements AutoCloseable {
     public void recordWandTrace(Char actor,int[] edges,int color){recordWandTrace(actor,edges,color,new int[0]);}
     public void recordWandTrace(Char actor,int[] edges,int color,int[] displacements){
         Char owner=actor instanceof OwnedSummon?((OwnedSummon)actor).summonOwner():actor;
-        if(active()!=this||!contains(owner)||!Actor.isCurrentActor(actor)||pendingWandTrace!=null
+        if(active()!=this||(!contains(owner)&&!(actor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.Sentry))||!Actor.isCurrentActor(actor)||pendingWandTrace!=null
                 ||edges==null||edges.length>512||edges.length%2!=0)throw new IllegalStateException("Invalid wand trace receipt");
         for(int cell:edges)if(cell<0||cell>=floor.length())throw new IllegalStateException("Invalid wand trace cell");
         if(displacements==null||displacements.length>27||displacements.length%3!=0)throw new IllegalStateException("Invalid displacement receipt");
@@ -1128,6 +1128,9 @@ public final class CoopParty implements AutoCloseable {
     }
 
     private boolean visibleThreat(Mob mob) {
+        if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.Sentry)
+            return mob.isAlive() && (floor.heroFOV[mob.pos] ||
+                    ((com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.Sentry)mob).coopCharging());
         return mob.isAlive() && mob.alignment == Char.Alignment.ENEMY
                 && mob.pos >= 0 && mob.pos < floor.length() && floor.heroFOV[mob.pos]
                 && mob.isVisibleEnemyForHero();
@@ -1135,8 +1138,8 @@ public final class CoopParty implements AutoCloseable {
 
     public boolean hasThreat() {
         for (Mob mob : floor.mobs.toArray(new Mob[0])) {
-            if (!mob.isAlive() || mob.alignment != Char.Alignment.ENEMY) continue;
             if (visibleThreat(mob)) return true;
+            if (!mob.isAlive() || mob.alignment != Char.Alignment.ENEMY) continue;
             if (mob.state == mob.HUNTING && contains(mob.enemy()) && !incapacitated(mob.enemy())) return true;
         }
         return false;

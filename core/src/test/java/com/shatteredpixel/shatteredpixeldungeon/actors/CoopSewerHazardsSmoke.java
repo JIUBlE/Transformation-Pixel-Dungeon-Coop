@@ -7,6 +7,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.*;
 import com.shatteredpixel.shatteredpixeldungeon.levels.PrisonLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.Sentry;
+import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.items.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
@@ -241,8 +243,128 @@ public final class CoopSewerHazardsSmoke {
             r.party.refreshVision();
         }
     }
+    private static Sentry sentry(CoopGeneratedRun r){
+        for(Mob mob:r.floor.mobs)if(mob instanceof Sentry)return (Sentry)mob;
+        throw new AssertionError("seed must generate real D2 red sentry");
+    }
+    private static void travelSentry(CoopGeneratedRun r){
+        CoopTransitionSmoke.clearThreats(r);descend(r);
+        check(Dungeon.depth==2&&sentry(r).pos==596,"same generated D2 sentinel room");
+    }
+    private static void sentryDowned(CoopGeneratedRun r,int slot){
+        travelSentry(r);
+        Hero[] heroes=r.party.heroes();
+        moveFixture(r,heroes[0],888);moveFixture(r,heroes[1],889);
+        heroes[1-slot].HT=heroes[1-slot].HP=400;
+        float start=Actor.absoluteTime();
+        CoopTransitionSmoke.kill(r,slot);
+        // Actual enemies stay present; only placement/HP/defeat are fixtures.
+        for(int i=0;i<250;i++)tick(r);
+        check(Actor.absoluteTime()>start+5&&r.party.life(slot)==CoopParty.Life.LOST
+                &&r.party.life(1-slot)==CoopParty.Life.ACTIVE&&sentry(r).cooldown()>=0,
+                "real sentry cannot monopolize world clock after either seat falls");
+        System.out.println("PASS generated D2 sentry with downed/lost seat "+slot+" time="+Actor.absoluteTime());
+    }
+    private static float[] sentryDeadlines(Sentry sentry){
+        Bundle state=new Bundle();sentry.storeInBundle(state);
+        return state.contains("coop_fire_at")?state.getFloatArray("coop_fire_at"):new float[]{-1,-1};
+    }
+    private static void checkSentryFire(CoopGeneratedRun r,Sentry sentry,int slot){
+        Hero target=r.party.heroes()[slot],other=r.party.heroes()[1-slot];
+        float until=sentryDeadlines(sentry)[slot];
+        int hp=target.HP,otherHp=other.HP;
+        boolean fired=false,damaged=false;
+        for(int i=0;i<400&&!(fired&&damaged);i++){
+            tick(r);
+            CoopWorldJournal.Frame frame=r.driver.journal().snapshot(slot);
+            if(frame.event.actorId==sentry.id()&&frame.event.castTrace().length>0){
+                int[] trace=frame.event.castTrace();
+                for(int j=0;j<trace.length;j+=2)if(trace[j]==sentry.pos&&trace[j+1]==target.pos){
+                    check(Actor.absoluteTime()+.002f>=until,"no early beam");
+                    fired=true;
+                }
+                check(r.driver.journal().snapshot(1-slot).event.castTrace().length==0,"beam not leaked offscreen");
+                for(int viewer=0;viewer<2;viewer++)CoopNativeClient.validateFrame(new JsonReader().parse(
+                        CoopNativeProtocol.frame(r.driver.journal().snapshot(viewer),false,r.party.inputs().lastSequence(viewer))),viewer);
+                if(target.HP<hp)damaged=true;
+            }
+        }
+        check(fired&&damaged&&other.HP==otherHp&&Dungeon.hero==r.party.heroes()[0],"native sentry hits only exposed actual seat");
+    }
+    private static void sentryFire(CoopGeneratedRun r,int slot,Path save)throws Exception{
+        travelSentry(r);CoopTransitionSmoke.clearThreats(r);
+        Sentry sentry=sentry(r);Hero target=r.party.heroes()[slot],other=r.party.heroes()[1-slot];
+        moveFixture(r,other,888);
+        target.HT=target.HP=100;other.HT=other.HP=100;
+        int goal=-1,origin=-1;
+        boolean[] fov=new boolean[r.floor.length()];r.floor.updateFieldOfView(sentry,fov);
+        for(int c=0;c<r.floor.length()&&goal<0;c++)if(fov[c]&&sentry.guardsFloor(r.floor,c)&&r.floor.passable[c]&&Actor.findChar(c)==null){
+            for(int a=0;a<r.floor.length();a++)if(r.floor.adjacent(c,a)&&r.floor.passable[a]&&!r.floor.pit[a]
+                    &&!sentry.guardsFloor(r.floor,a)&&r.floor.traps.get(a)==null&&Actor.findChar(a)==null){goal=c;origin=a;break;}
+        }
+        check(goal>=0&&origin>=0,"native entry/exit fixture");
+        moveFixture(r,target,origin);Buff.affect(target,Haste.class,10f);
+        CoopDartSearchSmoke.send(r,target,Kind.CELL,goal);
+        float deadline=sentryDeadlines(sentry)[slot];
+        check(target.pos==goal&&deadline>Actor.absoluteTime()&&sentryDeadlines(sentry)[1-slot]<0
+                &&r.party.inputs().mode()==com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Mode.COMBAT,
+                "real entry starts personal charge and combat clock");
+        check(mask(r,slot,goal,33554432)&&!mask(r,1-slot,goal,33554432),"private visible red sentry danger projection");
+        // Haste cancels exposure on a real native exit before the first deadline.
+        CoopDartSearchSmoke.send(r,target,Kind.CELL,origin);
+        check(target.pos==origin&&Actor.absoluteTime()<deadline&&!sentry.coopCharging()&&target.HP==100,"haste exit resets charge without damage");
+        CoopDartSearchSmoke.send(r,target,Kind.CELL,goal);
+        check(sentryDeadlines(sentry)[slot]>deadline,"re-entry starts fresh deadline");
+        if(save!=null){
+            try(CoopRoomStore store=new CoopRoomStore(save)){store.write(r.checkpoint());}
+            System.out.println("PASS write native sentry pending charge for slot "+slot);
+        }else{
+            checkSentryFire(r,sentry,slot);
+            System.out.println("PASS original D2 sentry entry, haste exit, personal magical beam and private warning for slot "+slot);
+        }
+    }
+    private static void sentryBoth(CoopGeneratedRun r){
+        travelSentry(r);CoopTransitionSmoke.clearThreats(r);
+        Sentry sentry=sentry(r);Hero[] heroes=r.party.heroes();
+        boolean[] fov=new boolean[r.floor.length()];r.floor.updateFieldOfView(sentry,fov);
+        int a=-1,b=-1;
+        for(int cell=0;cell<r.floor.length()&&b<0;cell++)if(fov[cell]&&sentry.guardsFloor(r.floor,cell)&&r.floor.passable[cell]&&Actor.findChar(cell)==null){
+            for(int other=0;other<r.floor.length();other++)if(other!=cell&&r.floor.adjacent(cell,other)
+                    &&fov[other]&&sentry.guardsFloor(r.floor,other)&&r.floor.passable[other]&&Actor.findChar(other)==null){a=cell;b=other;break;}
+        }
+        check(a>=0&&b>=0,"two native guarded cells");
+        moveFixture(r,heroes[0],a);moveFixture(r,heroes[1],b);
+        for(Hero hero:heroes)hero.HT=hero.HP=100;
+        tick(r);
+        float[] until=sentryDeadlines(sentry);
+        check(until[0]>Actor.absoluteTime()&&until[1]==until[0],"each exposed seat independently charged at same boundary");
+        boolean beam=false;
+        for(int i=0;i<400&&(!beam||heroes[0].HP==100||heroes[1].HP==100);i++){
+            tick(r);
+            CoopWorldJournal.Event e=r.driver.journal().snapshot(0).event;
+            if(e.actorId==sentry.id()&&e.castTrace().length==4){
+                int[] trace=e.castTrace();
+                check(trace[0]==sentry.pos&&trace[1]==a&&trace[2]==sentry.pos&&trace[3]==b,
+                        "stable seat-order dual magical beam receipt");
+                beam=true;
+            }
+        }
+        check(beam&&heroes[0].HP<100&&heroes[1].HP<100,"both exposed native heroes take damage");
+        System.out.println("PASS simultaneous native sentry targets, independent exposure and ordered dual beam");
+    }
     public static void main(String[] args)throws Exception{
         CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-coop-sewer-hazard-"),"0.3.2fix1",1006);
+        if(args[0].equals("sentry-read")){
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                int slot=Integer.parseInt(args[1]);Sentry sentry=sentry(r);
+                check(Dungeon.depth==2&&sentryDeadlines(sentry)[slot]>Actor.absoluteTime()&&sentryDeadlines(sentry)[1-slot]<0,
+                        "independent pending charge restored");
+                checkSentryFire(r,sentry,slot);
+                System.out.println("PASS cross-JVM native sentry pending charge slot "+slot);
+            }return;
+        }
         if(args[0].equals("summon-read")){
             try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
                 for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
@@ -256,6 +378,11 @@ public final class CoopSewerHazardsSmoke {
             }return;
         }
         try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+            if(args[0].equals("sentry-both")){sentryBoth(r);return;}
+            if(args[0].equals("sentry-down")){sentryDowned(r,Integer.parseInt(args[1]));return;}
+            if(args[0].equals("sentry-fire")||args[0].equals("sentry-write")){
+                sentryFire(r,Integer.parseInt(args[1]),args.length==3?Paths.get(args[2]):null);return;
+            }
             if(args[0].equals("summon-write")){
                 PrisonActors.travel(r);PrisonActors.fixture(r,args[1],Paths.get(args[2]));return;
             }
