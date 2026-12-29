@@ -7,6 +7,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfChallenge.ChallengeArena;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -270,7 +271,7 @@ public final class CoopWorldJournal {
         public final List<CoopShopBook.OfferView> shopOffers;
         public final List<CoopShopBook.SaleView> shopSales;
         public final List<HeapView> visibleHeaps;
-        private final int[] terrain, hazards, plants, traps;
+        private final int[] terrain, hazards, plants, traps, challengeArenas;
         private final boolean[] personal, team, renderFov;
         private Frame(String stream, long revision, int slot, Level level, Event event,
                       CoopParty party, CoopFloorDriver driver, int[] known,
@@ -291,6 +292,7 @@ public final class CoopWorldJournal {
             cameraTargetId = party.heroes()[cameraSlot].id();
             renderFov = party.heroes()[cameraSlot].fieldOfView.clone();
             hazards = visibleHazards(level,renderFov);
+            challengeArenas = visibleChallengeArenas(party,renderFov);
             plants=visiblePlants(level,renderFov);
             traps=visibleTraps(level,renderFov);
             ashCredits = party.ledger().seals(); gold = Dungeon.gold;
@@ -324,6 +326,8 @@ public final class CoopWorldJournal {
         public int[] terrain() { return terrain.clone(); }
         /** Flat [cell, bitmask] pairs, only in this recipient’s current render FOV. */
         public int[] hazards() { return hazards.clone(); }
+        /** Flat [cell, owner bitmask] pairs, clipped to the recipient's camera. */
+        public int[] challengeArenas() { return challengeArenas.clone(); }
         /** Flat [cell, native plant sprite index] pairs in current recipient vision. */
         public int[] plants(){return plants.clone();}
         /** Flat [cell, native terrain feature index] pairs; hidden trap identities are never sent. */
@@ -384,6 +388,25 @@ public final class CoopWorldJournal {
             pairs[n++]=t.shape*16+(t.active?t.color:com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.BLACK);
         }
         return Arrays.copyOf(pairs,n);
+    }
+
+    static int[] visibleChallengeArenas(CoopParty party,boolean[] fov) {
+        int[] masks=new int[fov.length];
+        for(int slot=0;slot<2;slot++){
+            Hero hero=party.heroes()[slot];
+            if(party.incapacitated(hero))continue;
+            ChallengeArena arena=hero.buff(ChallengeArena.class);
+            if(arena==null)continue;
+            for(int cell:arena.coopArenaCells())
+                if(cell>=0&&cell<fov.length&&fov[cell])masks[cell]|=1<<slot;
+        }
+        int n=0;
+        for(int mask:masks)if(mask!=0)n++;
+        int[] pairs=new int[n*2];
+        for(int cell=0,i=0;cell<masks.length;cell++)if(masks[cell]!=0){
+            pairs[i++]=cell;pairs[i++]=masks[cell];
+        }
+        return pairs;
     }
 
     static int[] visibleHazards(Level level,boolean[] fov) {

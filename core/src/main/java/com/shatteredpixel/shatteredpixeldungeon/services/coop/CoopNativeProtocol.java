@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=12;
+    public static final int VERSION=13;
     public static final int HAZARD_MASK=(1<<25)-1;
     public static final int MAX_REQUEST=8192;
     public static final int MAX_FRAME=CoopWireClient.MAX_NATIVE_FRAME;
@@ -102,7 +102,7 @@ public final class CoopNativeProtocol {
                 "firstTransitionVote",f.firstTransitionVote,"secondTransitionVote",f.secondTransitionVote,
                 "gold",f.gold,"ashCredits",f.ashCredits,"recallPrice",f.recallPrice,
                 "ironKeys",f.ironKeys,"goldenKeys",f.goldenKeys,"crystalKeys",f.crystalKeys,"wornKeys",f.wornKeys,
-                "terrain",f.terrain(),"hazards",f.hazards(),"plants",f.plants(),"traps",f.traps(),"personalFov",mask(f.personalFov()),"teamFov",mask(f.teamFov()),"renderFov",mask(f.renderFov()),
+                "terrain",f.terrain(),"hazards",f.hazards(),"challengeArenas",f.challengeArenas(),"plants",f.plants(),"traps",f.traps(),"personalFov",mask(f.personalFov()),"teamFov",mask(f.teamFov()),"renderFov",mask(f.renderFov()),
                 "boss",boss,"entities",es,"inventory",inv,"heaps",heaps,"shopOffers",offers,"shopSales",sales,
                 "event",object("type",e.type,"kind",e.kind,"actionId",e.actionId,"inputSequence",e.inputSequence,
                         "actorId",e.actorId,"from",e.from,"to",e.to,"targetId",e.targetId,"targetCell",e.targetCell,

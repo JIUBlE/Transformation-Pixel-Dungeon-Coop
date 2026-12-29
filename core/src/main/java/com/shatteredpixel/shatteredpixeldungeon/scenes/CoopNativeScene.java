@@ -404,6 +404,19 @@ public final class CoopNativeScene extends PixelScene {
                 }
             }
         }
+        // Native protection area, not a damaging hazard. The two thin edges
+        // use the same self/partner colors as the player health bars.
+        JsonValue arenaData=shown.get("challengeArenas");
+        if(arenaData!=null)for(int i=0;i+1<arenaData.size;i+=2){
+            int at=arenaData.getInt(i),mask=arenaData.getInt(i+1);
+            if(!visible(at,w,seen))continue;
+            for(int slot=0;slot<2;slot++)if((mask&(1<<slot))!=0){
+                ColorBlock edge=new ColorBlock(12,2,slot==session.slot?0xFF72D58A:0xFF83B9F0);
+                edge.x=originX+(at%w-left)*TILE+2;
+                edge.y=originY+(at/w-top)*TILE+(slot==session.slot?2:12);
+                edge.alpha(.70f);map.add(edge);
+            }
+        }
         for(JsonValue heap:shown.get("heaps")){
             int at=heap.getInt("cell");
             if(visible(at,w,seen)){ItemSprite im=new ItemSprite(heap.getInt("image"));place(im,at,w);map.add(im);}

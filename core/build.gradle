@@ -306,7 +306,16 @@ tasks.register('runCoopCoreSmoke') {
                 run('CoopUnknownScrollSmoke',[slot,it])
             }
             ['cancel','down'].each { run('CoopUnknownScrollSmoke',[slot,'Upgrade',it]) }
-            ['AntiMagic','MysticalEnergy','Foresight','PsionicLethal'].each { run('CoopExoticScrollSmoke',[slot,it]) }
+            ['AntiMagic','MysticalEnergy','Foresight','Challenge','PsionicLethal'].each { run('CoopExoticScrollSmoke',[slot,it]) }
+            def challengeDir = new File(buildDir,"coop-challenge-${slot}")
+            challengeDir.deleteDir()
+            challengeDir.mkdirs()
+            try {
+                def room = new File(challengeDir,'room').absolutePath
+                ['Challenge-write','Challenge-read'].each { run('CoopExoticScrollSmoke',[slot,it,room]) }
+            } finally {
+                challengeDir.deleteDir()
+            }
             def readDir = new File(buildDir,"coop-pending-scroll-${slot}")
             readDir.deleteDir()
             readDir.mkdirs()

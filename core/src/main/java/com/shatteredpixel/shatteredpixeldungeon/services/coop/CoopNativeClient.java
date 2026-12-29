@@ -157,6 +157,18 @@ public final class CoopNativeClient implements AutoCloseable {
                 throw new IllegalArgumentException("invalid visible hazard");
             previous=cell;
         }
+        JsonValue arenas=p.get("challengeArenas");
+        if(arenas==null||!arenas.isArray()||(arenas.size&1)!=0||arenas.size>w*h*2)
+            throw new IllegalArgumentException("challenge arenas");
+        previous=-1;
+        for(int i=0;i<arenas.size;i+=2){
+            if(!arenas.get(i).isLong()||!arenas.get(i+1).isLong())
+                throw new IllegalArgumentException("challenge arena pair type");
+            long cell=arenas.get(i).asLong(),mask=arenas.get(i+1).asLong();
+            if(cell<=previous||cell<0||cell>=w*h||mask<1||mask>3||render.charAt((int)cell)!='1')
+                throw new IllegalArgumentException("invalid visible challenge arena");
+            previous=(int)cell;
+        }
         JsonValue traps=p.get("traps");
         if(traps==null||!traps.isArray()||(traps.size&1)!=0||traps.size>w*h*2)
             throw new IllegalArgumentException("traps");

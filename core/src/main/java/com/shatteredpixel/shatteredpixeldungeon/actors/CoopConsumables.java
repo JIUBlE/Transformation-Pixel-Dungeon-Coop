@@ -6,6 +6,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArtifactRecharge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Foresight;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Dread;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfDread;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfPsionicBlast;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfAntiMagic;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMysticalEnergy;
@@ -246,6 +247,9 @@ final class CoopConsumables {
             for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0]))
                 if(mob.alignment!=Char.Alignment.ALLY&&reader.fieldOfView[mob.pos])
                     Buff.affect(mob,Terror.class,Terror.DURATION).object=reader.id();
+        }else if(scroll instanceof ScrollOfChallenge){
+            for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0]))mob.beckon(reader.pos);
+            Buff.affect(reader,ScrollOfChallenge.ChallengeArena.class).setup(reader.pos);
         }else if(scroll instanceof ScrollOfDread){
             for(Mob mob:Dungeon.level.mobs.toArray(new Mob[0])){
                 if(mob.alignment!=Char.Alignment.ALLY&&reader.fieldOfView[mob.pos]){

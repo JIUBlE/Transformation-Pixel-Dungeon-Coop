@@ -1,6 +1,6 @@
-# 原版 Java 联机协议 v12（本机开发验收）
+# 原版 Java 联机协议 v13（本机开发验收）
 
-当前客户端与服务端必须使用同一握手版本 v12；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
+当前客户端与服务端必须使用同一握手版本 v13；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
 
 **不是正式发布或 VPS 部署说明。** v1 Python 试炼保持独立。v2 已从原版真实随机关卡及双角色 Actor 调度器输出真实 TCP 状态，已验证首层独立双桌面 GL 客户端及 Android debug APK 构建；仍需实际 Android、完整原版界面、职业行为、持久存档覆盖及全流程验收。已有本机 TLS 运输层测试；当前禁止正式公网部署。
 
@@ -227,3 +227,11 @@ The paginated client selector uses three actual inventory targets per page, chec
 Identified Anti-Magic, Mystical Energy and Foresight now use real native self buffs and one native read turn on the actual owner. Mystical Energy applies the original 30-turn ArtifactRecharge including Horn of Plenty; renderer-only particle calls are omitted on authority. Foresight activates the original immediate reader-centered search and continues native mapped-cell discovery, even for the second hero; the journal shares only the scanned map cells, not unrelated previously mapped terrain or live personal vision. Exotic rune knowledge still derives from the original corresponding regular scroll; **all unidentified exotic scrolls remain unavailable uniformly** while their additional effects and selectors are incomplete. This adds no new wire fields to v12. Both seats passed all three actual native effect/consumption tests, private inventory and foreign/stale handle rejection; the Foresight test uses controlled nearby and distant hidden doors and proves only the scanned door is disclosed. These six local overlay checks do not establish full graphical or campaign acceptance.
 
 Known Dread and Psionic Blast also use the actual reader's visibility and native effects. Dread stores the real caster actor ID, uses that hero's distance, and only performs its original fear escape (half XP, no physical death loot) when neither active teammate sees the mob; a teammate-visible enemy cannot vanish. Immune enemies receive the original Terror fallback. Psionic Blast retains the original target HP formula, caster-only self damage and debuffs, and explicit caster damage attribution. Lethal self-damage transitions into the existing co-op downed/rescue state, commits the physical read once, and never reports a consumed lethal action as rejected. Both seats passed normal direct Dread/Psionic, actual scheduled Dread escape and lethal Psionic fixture tests locally. No unknown exotic effect is exposed by these changes.
+
+### v13 known Challenge scroll and native protection-area projection
+
+Known Challenge uses the original ChallengeArena on the actual reader, including native beckoning, original floor-dependent radius, 100-turn duration, damage mitigation, repeated-read union and owner-only expiry on leaving the area. The original transition hook removes the arena on the old floor. Headless active-party authorities skip graphical emitters; single-player emission remains unchanged. Unknown exotic scrolls are still uniformly unavailable.
+
+Each frame now requires `challengeArenas`: ascending flat integer pairs [cell, ownerMask], where 1 is seat 0, 2 is seat 1 and 3 is overlap. Only active owners and cells inside the recipient's current camera FOV are projected; the array never marks the cells as hazards. The client rejects malformed, out-of-range, unsorted, invisible or invalid owner-bit pairs. The graphical map marks the reader's protection area with self/partner health-bar colors, with both strips visible in overlapping areas. v12 peers fail the v13 handshake deliberately.
+
+Both seats passed local original-actor tests: one physical scroll and one native read turn, only owner's area and original damage reduction, simultaneous overlapping owner areas, exact recipient FOV clipping and invalid wire pairs, native scheduled expiry after test-fixture relocation outside the area. Both seats also passed separate JVM checkpoint/write/read tests preserving actual native buff ID, cells, remaining turns, read recovery and physical stack, then resuming native buff ticks without replay. The graphical overlay has compiled locally; actual graphical use and full campaign remain pending.

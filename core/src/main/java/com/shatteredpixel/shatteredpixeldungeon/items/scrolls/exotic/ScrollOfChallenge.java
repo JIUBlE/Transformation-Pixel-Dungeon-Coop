@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
@@ -168,9 +169,18 @@ public class ScrollOfChallenge extends ExoticScroll {
 			return true;
 		}
 
+        /** Snapshot for the authority journal; never expose the mutable native area. */
+        public int[] coopArenaCells() {
+            int[] cells = new int[arenaPositions.size()];
+            for (int i=0;i<cells.length;i++) cells[i]=arenaPositions.get(i);
+            java.util.Arrays.sort(cells);
+            return cells;
+        }
+
 		@Override
 		public void fx(boolean on) {
 			if (on){
+                if (CoopParty.active()!=null && (target==null || target.sprite==null)) return;
 				for (int i : arenaPositions){
 					Emitter e = CellEmitter.get(i);
 					e.pour(ChallengeParticle.FACTORY, 0.05f);
