@@ -281,6 +281,13 @@ public final class CoopNativeScene extends PixelScene {
     private RenderedTextBlock label(float x,float y,int width,int size,int color){
         RenderedTextBlock t=renderTextBlock("",size);t.maxWidth(width);t.hardlight(color);t.setPos(x,y);t.camera=uiCamera;add(t);return t;
     }
+    /** RenderedTextBlock.text("") retains its previous glyph children in the
+     * base engine. Hide empty transient HUD blocks and only rebuild on change. */
+    private static void hudText(RenderedTextBlock label,String value){
+        boolean present=value!=null&&!value.isEmpty();
+        label.visible=present;
+        if(!java.util.Objects.equals(label.text(),value))label.text(value);
+    }
     /** A native toolbar skin, without single-player Toolbar/QuickSlotButton globals. */
     private static class CoopTool extends RedButton{
         private final String id;
@@ -369,7 +376,7 @@ public final class CoopNativeScene extends PixelScene {
         selfAvatar.visible=own!=null;
         selfHP.visible=selfShield.visible=selfXP.visible=selfHunger.visible=own!=null;
         selfBuffs.visible=own!=null;
-        if(own==null){selfLevel.text("");selfHealthText.text("");selfAction.text("");return;}
+        if(own==null){hudText(selfLevel,"");hudText(selfHealthText,"");hudText(selfAction,"");return;}
         String avatar=own.getString("type")+":"+own.getInt("armorTier");
         if(!lastAvatar.equals(avatar)){
             lastAvatar=avatar;
@@ -381,8 +388,8 @@ public final class CoopNativeScene extends PixelScene {
         float denom=Math.max(1,Math.max((float)hp+shield,max));
         selfShield.scale.x=Math.max(0,Math.min(1,(hp+shield)/denom));
         selfHP.scale.x=Math.max(0,Math.min(1,hp/denom));
-        selfHealthText.text(hp+(shield>0?"+"+shield:"")+"/"+max);
-        selfLevel.text(Integer.toString(own.getInt("heroLevel")));
+        hudText(selfHealthText,hp+(shield>0?"+"+shield:"")+"/"+max);
+        hudText(selfLevel,Integer.toString(own.getInt("heroLevel")));
         selfXP.scale.x=Math.max(0,Math.min(1,shown.getInt("selfExp")/(float)Math.max(1,shown.getInt("selfMaxExp"))));
         selfHunger.size(42*Math.max(0,Math.min(1,1-own.getInt("hunger")/450f)),2);
         if(!"ACTIVE".equals(own.getString("life")))selfAvatar.tint(0x4C3030,.6f);
@@ -401,7 +408,7 @@ public final class CoopNativeScene extends PixelScene {
             if(badge!=null&&painted.add(id))badge.refresh(row);
         }
         for(Map.Entry<Integer,BuffBadge> e:buffBadges.entrySet())if(!painted.contains(e.getKey()))e.getValue().refresh(null);
-        selfAction.text(actorState(own));
+        hudText(selfAction,actorState(own));
     }
     /** Live, read-only personal status detail; no local countdown or input. */
     public static final class BuffDetailsWindow extends Window {
@@ -540,7 +547,7 @@ public final class CoopNativeScene extends PixelScene {
             @Override protected void onSelect(int index){
                 switch(index){
                     case 0:if(shown!=null)partyMenu();break;
-                    case 1:send(Kind.FOLLOW,-1,0);break;
+                    case 1:requestFollow();break;
                     case 2:send(Kind.STANDBY_ON,-1,0);break;
                     case 3:cancelAction();break;
                     case 4:pickup();break;
@@ -613,6 +620,11 @@ public final class CoopNativeScene extends PixelScene {
                         pending=-1;
                         if("REJECTED_BOUNDARY".equals(e.getString("type"))){clearPath();notice="行动未执行";}
                     }
+                    if(me!=null&&e.getInt("actorId")==me.getInt("id")
+                            &&"REJECTED_BOUNDARY".equals(e.getString("type"))&&"FOLLOW".equals(e.getString("kind",""))){
+                        clearPath();notice="跟随中断：没有已知安全路线，请手动行动";
+                    }
+
                     if(!"EXPLORATION".equals(p.getString("mode"))||p.getBoolean("paused")||p.getBoolean("spectator")||p.getBoolean("partyWon",false))clearPath();
                     break;
                 case "input_ack":
@@ -672,11 +684,11 @@ public final class CoopNativeScene extends PixelScene {
         if(header==null)return;
         long rtt=client==null?-1:client.rttMillis();
         String line=shown==null?"等待地牢":uiCamera.width<190?"第"+shown.getInt("depth")+"层\n"+shown.getInt("gold")+"金 · "+shown.getInt("ashCredits")+"灰":"第 "+shown.getInt("depth")+" 层 · "+shown.getInt("gold")+" 金 · 灰烬 "+shown.getInt("ashCredits");
-        header.text(line);refreshSelfStatus();refreshQuickSlots();
-        latency.text(rtt<0?"—":rtt+"ms");
-        if(shown==null){heroes.text("");mateHint.text("");status.text(notice.isEmpty()?"正在连接…":notice);bossStatus.text("");return;}
+        hudText(header,line);refreshSelfStatus();refreshQuickSlots();
+        hudText(latency,rtt<0?"—":rtt+"ms");
+        if(shown==null){hudText(heroes,"");hudText(mateHint,"");hudText(status,notice.isEmpty()?"正在连接…":notice);hudText(bossStatus,"");return;}
         JsonValue boss=shown.get("boss");
-        if(boss==null||boss.isNull())bossStatus.text("");
+        if(boss==null||boss.isNull())hudText(bossStatus,"");
         else{
             String info=boss.getString("name")+" "+boss.getInt("hp")+"/"+boss.getInt("maxHp");
             int charge=boss.getInt("executionCharge",-1);
@@ -698,7 +710,7 @@ public final class CoopNativeScene extends PixelScene {
                     info+=" · 守望"+("SELECTED".equals(plant)?" · 寻找植物":"BOON_ACTIVE".equals(plant)?" · 植物强化":"");
                 }
             }
-            bossStatus.text(info);
+            hudText(bossStatus,info);
         }
         JsonValue mate=player(shown,1-session.slot);
         refreshPartyStatus(mate);
@@ -722,7 +734,7 @@ public final class CoopNativeScene extends PixelScene {
             else if((hazard&ETERNAL_FIRE_HEAT)!=0)mode+=" · 火墙热区，撤离";
         }
         if(goal>=0)mode+=" · "+(contextGoal!=null?contextGoal.label():groundGoal==null?"自动移动":"前往拾取");
-        status.text(disconnected?"连接中断 · "+notice:mode+(notice.isEmpty()?"":" · "+notice));
+        hudText(status,disconnected?"连接中断 · "+notice:mode+(notice.isEmpty()?"":" · "+notice));
     }
     // Direction and straight-line grid distance use only the existing public
     // teammate position. They are not a hidden path or a new movement order.
@@ -755,15 +767,15 @@ public final class CoopNativeScene extends PixelScene {
         }
     }
     private void refreshPartyStatus(JsonValue mate){
-        if(mate==null){heroes.text("");mateHint.text("");return;}
+        if(mate==null){hudText(heroes,"");hudText(mateHint,"");return;}
         String life=mate.getString("life"),state=actorState(mate),direction=partnerDirection(shown,session.slot);
         if("DOWNED".equals(life)){
-            heroes.hardlight(0xFF9D83);heroes.text("队友倒地 "+remaining(mate.getFloat("bleedoutDeadline"))+" 回合");
+            heroes.hardlight(0xFF9D83);hudText(heroes,"队友倒地 "+remaining(mate.getFloat("bleedoutDeadline"))+" 回合");
             String eligibility=shown.getString("rescueEligibility","NOT_ACTIVE");
-            mateHint.hardlight(0xFFD08A);mateHint.text("TOO_FAR".equals(eligibility)&&!direction.isEmpty()?direction:rescueReason(eligibility));
+            mateHint.hardlight(0xFFD08A);hudText(mateHint,"TOO_FAR".equals(eligibility)&&!direction.isEmpty()?direction:rescueReason(eligibility));
         }else{
-            heroes.hardlight(0xD8E8D7);heroes.text("LOST".equals(life)?"队友失落":"队友 Lv"+mate.getInt("heroLevel")+(state.isEmpty()?"":" · "+state));
-            mateHint.hardlight(0xA5CB98);mateHint.text("LOST".equals(life)?"商人召回":direction.equals("就在身旁")?"":direction);
+            heroes.hardlight(0xD8E8D7);hudText(heroes,"LOST".equals(life)?"队友失落":"队友 Lv"+mate.getInt("heroLevel")+(state.isEmpty()?"":" · "+state));
+            mateHint.hardlight(0xA5CB98);hudText(mateHint,"LOST".equals(life)?"商人召回":direction.equals("就在身旁")?"":direction);
         }
     }
     private void partyStatusTap(){
@@ -795,8 +807,22 @@ public final class CoopNativeScene extends PixelScene {
             }
             @Override protected boolean optionCurrent(int index){return index!=0||current();}
             @Override public void update(){super.update();if(!current())hide();}
-            @Override protected void onSelect(int i){if(i==0&&current())send(Kind.FOLLOW,-1,0);}
+            @Override protected void onSelect(int i){if(i==0&&current())requestFollow();}
         });
+    }
+    static String followBlockReason(JsonValue frame,int slot){
+        if(frame==null||frame.getBoolean("paused",false))return "等待连接";
+        JsonValue me=player(frame,slot),mate=player(frame,1-slot);
+        if(me==null||mate==null||!"ACTIVE".equals(me.getString("life"))||!"ACTIVE".equals(mate.getString("life")))return "队员暂时无法跟随";
+        if(!"EXPLORATION".equals(frame.getString("mode","")))return "战斗中请手动行动";
+        if(mate.getBoolean("following",false))return "队友正在跟随你，请由你带路";
+        return "";
+    }
+    private void requestFollow(){
+        if(disconnected||session==null)return;
+        String block=followBlockReason(shown,session.slot);
+        if(!block.isEmpty()){notice=block;return;}
+        send(Kind.FOLLOW,-1,0);
     }
     static boolean sameRescue(JsonValue frame,int slot,String stream,long generation,long epoch,int actor,float deadline){
         if(frame==null||!stream.equals(frame.getString("stream",""))||generation!=frame.getLong("floorGeneration",-1)
@@ -1412,7 +1438,7 @@ public final class CoopNativeScene extends PixelScene {
                 @Override protected void onSelect(int i){if(i==0)send(Kind.RECALL,merchant,0);}
             });
         }
-        else send(Kind.FOLLOW,-1,0);
+        else requestFollow();
     }
     private void commerceOrEndMenu(){
         if(shown==null)return;

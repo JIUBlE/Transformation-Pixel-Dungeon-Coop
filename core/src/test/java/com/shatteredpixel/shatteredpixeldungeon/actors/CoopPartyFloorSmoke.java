@@ -133,8 +133,81 @@ public final class CoopPartyFloorSmoke {
             Dungeon.level = null;
         }
         System.out.println("PASS: original SewerLevel, two actual Heroes and Rat; independent FOV, shared exploration, secondary target, native movement and collision");
+        runFollowFixture();
         runScheduledFixture();
         runCombatFixture();
+    }
+
+    private static void runFollowFixture() {
+        // A single U-shaped known detour. The old greedy method could not
+        // make any step closer to the hero across the central wall.
+        int[] terrain=new int[W*H];java.util.Arrays.fill(terrain,Terrain.WALL);
+        for(int y=1;y<=5;y++){terrain[cell(8,y)]=Terrain.EMPTY;terrain[cell(10,y)]=Terrain.EMPTY;}
+        terrain[cell(9,1)]=Terrain.EMPTY;
+        boolean[] blocked=new boolean[terrain.length];
+        int start=cell(8,5),target=cell(10,5);
+        require(CoopFloorDriver.disclosedFollowStep(W,H,terrain,blocked,start,target)==cell(8,4),
+                "follow takes a detour that does not decrease direct distance");
+        for(int t:new int[]{-1,Terrain.TRAP,Terrain.CHASM,Terrain.SECRET_DOOR,Terrain.LOCKED_DOOR}){
+            terrain[cell(9,1)]=t;
+            require(CoopFloorDriver.disclosedFollowStep(W,H,terrain,blocked,start,target)<0,
+                    "follow never assumes an unknown, trap, pit or locked route");
+        }
+        terrain[cell(9,1)]=Terrain.EMPTY;blocked[cell(9,1)]=true;
+        require(CoopFloorDriver.disclosedFollowStep(W,H,terrain,blocked,start,target)<0,
+                "disclosed actor, trap warning or container blocks unattended route");
+        blocked[cell(9,1)]=false;
+        require(CoopFloorDriver.disclosedFollowStep(W,H,terrain,blocked,cell(10,4),target)<0,
+                "adjacent follow never enters teammate tile");
+        System.out.println("PASS follow pure disclosed detour, fog, pit, trap, blocker and adjacent boundary");
+
+        Actor.clear();Actor.resetNextID();
+        SewerLevel level=floor();
+        Hero first=new Hero(),second=new Hero();
+        first.pos=start;first.viewDistance=second.viewDistance=2;
+        Dungeon.level=level;Dungeon.hero=first;Actor.init();
+        try(CoopParty party=CoopParty.attach(level,first,second,target)){
+            CoopFloorDriver driver=new CoopFloorDriver(party);
+            long[] seq={1,1};
+            require(party.inputs().mode()==Mode.EXPLORATION,"follow fixture safe");
+            require(party.inputs().submit(0,seq[0]++,party.inputs().epoch(),Kind.FOLLOW,-1),"follow request before path discovered");
+            float time=Actor.absoluteTime(),cooldown=first.cooldown();
+            require(driver.due()==first&&driver.advanceOne()==CoopFloorDriver.Result.INVALID_ACTION
+                    &&!party.inputs().follow(0)&&first.pos==start&&first.cooldown()==cooldown&&Actor.absoluteTime()==time,
+                    "no known route releases follow without spending native time");
+            require(driver.journal().snapshot(0).event.kind==Kind.FOLLOW
+                    &&driver.journal().snapshot(0).event.type==CoopWorldJournal.EventType.REJECTED_BOUNDARY,
+                    "explicit read-only follow failure receipt");
+            // Controlled fixture only: remember the actual passage from a
+            // previous exploration, as a real player's shared map would.
+            java.util.Arrays.fill(level.mapped,true);
+            driver.journal().snapshot(0);
+            require(party.inputs().submit(0,seq[0]++,party.inputs().epoch(),Kind.FOLLOW,-1),"one explicit follow request");
+            require(!party.inputs().submit(1,seq[1]++,party.inputs().epoch(),Kind.FOLLOW,-1)
+                    &&party.inputs().follow(0)&&!party.inputs().follow(1),"mutual follow cannot create an automatic two-seat wait loop");
+            int previous=first.pos,steps=0;
+            for(int i=0;i<100&&!level.adjacent(first.pos,second.pos);i++){
+                Actor due=driver.due();
+                if(due==second)require(party.inputs().submit(1,seq[1]++,party.inputs().epoch(),Kind.WAIT,-1),"other player chooses each own wait");
+                require(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"real scheduled native follow event");
+                if(first.pos!=previous){
+                    require(level.adjacent(first.pos,previous)&&first.pos!=target,"one real step, no teleport/occupancy violation");
+                    require(second.pos==target,"follow never moves the teammate");
+                    previous=first.pos;steps++;
+                }
+            }
+            require(level.adjacent(first.pos,second.pos)&&steps>=5,"follow reaches around the actual wall through its known opening");
+            require(Dungeon.hero==first,"no global Hero replacement");
+            party.inputs().changeMode(Mode.COMBAT);
+            require(!party.inputs().follow(0),"combat immediately cancels sustained follow");
+            party.inputs().changeMode(Mode.EXPLORATION);
+            party.inputs().setDowned(1,true);
+            require(!party.inputs().submit(0,seq[0]++,party.inputs().epoch(),Kind.FOLLOW,-1),
+                    "downed companion is not an eligible follow leader");
+            System.out.println("PASS real native scheduled follow around wall; "+steps+" moves, other seat individually waits, combat cancels");
+        }finally{
+            Actor.clear();Dungeon.hero=null;Dungeon.level=null;
+        }
     }
 
     private static void runScheduledFixture() {

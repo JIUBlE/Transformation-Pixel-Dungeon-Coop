@@ -5,6 +5,8 @@ import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import java.util.Arrays;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Intent;
@@ -235,7 +237,18 @@ public final class CoopFloorDriver {
                 hero.curAction = new HeroAction.Attack(target, false);
             } else {
                 int cell = intent.kind == Kind.FOLLOW ? followCell(hero, members) : intent.cell;
-                if (intent.kind == Kind.FOLLOW && cell == -1) hero.queueCoopWait();
+                if (intent.kind == Kind.FOLLOW && cell == -1) {
+                    Hero leader=members[1-slot];
+                    if(!party.incapacitated(leader)&&floor.adjacent(hero.pos,leader.pos))hero.queueCoopWait();
+                    else {
+                        // A separated follower with no known safe step must
+                        // regain manual input, not bleed world turns in place.
+                        party.inputs().stopFollow(slot);
+                        journal.commit(CoopWorldJournal.EventType.REJECTED_BOUNDARY,hero,Kind.FOLLOW,0,intent.sequence,
+                                hero.pos,hero.pos,-1);
+                        return Result.INVALID_ACTION;
+                    }
+                }
                 else if (!safeStep(hero, cell)) return Result.INVALID_ACTION;
                 else hero.curAction = new HeroAction.Move(cell);
             }
@@ -393,28 +406,65 @@ public final class CoopFloorDriver {
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.GeyserTrap.class;
     }
 
+    /**
+     * One shortest step to any unoccupied neighbor of the teammate, using
+     * only disclosed terrain and obstacles. A detour may initially increase
+     * straight-line distance. Never route through fog, a visible trap, pit,
+     * closed container or occupied square, or directly onto the teammate.
+     */
+    static int disclosedFollowStep(int w,int h,int[] terrain,boolean[] blocked,int src,int target) {
+        if(w<3||h<3||terrain.length!=w*h||blocked.length!=terrain.length
+                ||src<0||src>=terrain.length||target<0||target>=terrain.length||src==target)return -1;
+        if(Math.max(Math.abs(src%w-target%w),Math.abs(src/w-target/w))<=1)return -1;
+        int[] first=new int[terrain.length],queue=new int[terrain.length];
+        Arrays.fill(first,-1);first[src]=src;queue[0]=src;
+        int tail=1;
+        for(int head=0;head<tail;head++){
+            int p=queue[head];
+            if(p!=src&&Math.max(Math.abs(p%w-target%w),Math.abs(p/w-target/w))==1)return first[p];
+            for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                int x=p%w+dx,y=p/w+dy;
+                if(x<=0||x>=w-1||y<=0||y>=h-1)continue;
+                int c=x+y*w,t=terrain[c];
+                if(c==target||first[c]>=0||blocked[c]||t<0||t>=Terrain.flags.length
+                        ||(Terrain.flags[t]&Terrain.PASSABLE)==0
+                        ||(Terrain.flags[t]&(Terrain.PIT|Terrain.AVOID|Terrain.SECRET))!=0)continue;
+                first[c]=p==src?c:first[p];queue[tail++]=c;
+            }
+        }
+        return -1;
+    }
+
     private int followCell(Hero hero, Hero[] members) {
         Hero other = members[0] == hero ? members[1] : members[0];
         Level floor = Dungeon.level;
         if (party.incapacitated(other) || floor.adjacent(hero.pos, other.pos)) return -1;
-        int best = -1, distance = floor.distance(hero.pos, other.pos);
-        java.util.HashSet<Integer> cautions=new java.util.HashSet<>();
+
+        CoopWorldJournal.Frame disclosed=journal.lastDisclosed(party.inputs().slotOf(hero));
+        int[] terrain=disclosed.terrain();
+        boolean[] blocked=new boolean[terrain.length];
+        for(CoopWorldJournal.Entity e:disclosed.entities)
+            if(e.id!=hero.id()&&e.life!=CoopParty.Life.LOST)blocked[e.cell]=true;
+        // A following player never opens a container on their behalf.
+        for(CoopWorldJournal.HeapView heap:disclosed.visibleHeaps)
+            if(!"HEAP".equals(heap.type))blocked[heap.cell]=true;
+        int[] caution=disclosed.hazards();
+        for(int i=0;i<caution.length;i+=2)
+            if((caution[i+1]&AUTO_PATH_CAUTION_MASK)!=0)blocked[caution[i]]=true;
+        int next=disclosedFollowStep(floor.width(),floor.height(),terrain,blocked,hero.pos,other.pos);
+        if(next<0)return -1;
+        // Final authoritative, adjacent safety gate. A blocker outside
+        // the disclosed map cannot be used to reveal an alternate path.
+        if(!safeStep(hero,next))return -1;
+        com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap trap=floor.traps.get(next);
+        if(trap!=null&&trap.active&&trap.visible)return -1;
+        if(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel
+                &&((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel)floor).coopTrapVisible(next))return -1;
+        // Even if a newly appeared danger was not in the last committed
+        // projection, do not automatically enter a personally visible one.
         int[] visible=CoopWorldJournal.visibleHazards(floor,hero.fieldOfView);
         for(int i=0;i<visible.length;i+=2)
-            if((visible[i+1]&AUTO_PATH_CAUTION_MASK)!=0)
-                cautions.add(visible[i]);
-        for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
-            if (dx == 0 && dy == 0) continue;
-            int cell = hero.pos + dx + dy * floor.width();
-            if (safeStep(hero, cell) && !cautions.contains(cell)
-                    && (floor.traps.get(cell)==null || !floor.traps.get(cell).active || !floor.traps.get(cell).visible)
-                    && (!(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel)
-                        || !((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel)floor).coopTrapVisible(cell))
-                    && floor.distance(cell, other.pos) < distance) {
-                best = cell;
-                distance = floor.distance(cell, other.pos);
-            }
-        }
-        return best;
+            if(visible[i]==next&&(visible[i+1]&AUTO_PATH_CAUTION_MASK)!=0)return -1;
+        return next;
     }
 }

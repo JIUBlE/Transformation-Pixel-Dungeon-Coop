@@ -32,6 +32,7 @@ PUBLIC_COOP_PATHS = frozenset({
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopBuffDetailsSmoke.java",
     "desktop/src/test/java/com/shatteredpixel/shatteredpixeldungeon/desktop/CoopGraphicalBuffSmoke.java",
     "desktop/src/test/java/com/shatteredpixel/shatteredpixeldungeon/desktop/CoopGraphicalRescueSmoke.java",
+    "desktop/src/test/java/com/shatteredpixel/shatteredpixeldungeon/desktop/CoopGraphicalFollowSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopSewerHazardsSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopSewerBossSmoke.java",
     "desktop/src/test/java/com/shatteredpixel/shatteredpixeldungeon/desktop/CoopGraphicalSeatSmoke.java",

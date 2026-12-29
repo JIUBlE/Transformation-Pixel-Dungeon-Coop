@@ -365,6 +365,23 @@ public final class CoopGraphicalJourneySmoke {
         }
         return best;
     }
+    /** The healthy seat can knowingly take a hit to remove a visible threat
+     * about to strike a critically wounded ally. No hidden target inference. */
+    static JsonValue criticalAllyThreat(JsonValue f,int slot){
+        JsonValue own=hero(f,slot),mate=hero(f,1-slot);
+        if(!"ACTIVE".equals(mate.getString("life",""))||mate.getInt("hp")*3>mate.getInt("maxHp")
+                ||own.getInt("hp")*3<own.getInt("maxHp")*2)return null;
+        int src=own.getInt("cell"),other=mate.getInt("cell"),w=f.getInt("width");
+        JsonValue best=null;int score=Integer.MAX_VALUE;
+        for(JsonValue e:f.get("entities")){
+            int c=e.getInt("cell"),d=dist(src,c,w);
+            if(!e.getBoolean("hostile",false)||e.getInt("hp",0)<=0||dist(other,c,w)!=1||d>7
+                    ||!visible(f,c)||!clearShot(f,src,c))continue;
+            int value=e.getInt("hp")*10+d;
+            if(value<score){score=value;best=e;}
+        }
+        return best;
+    }
     static String map(JsonValue f){
         int w=f.getInt("width"),h=f.getInt("height");
         StringBuilder out=new StringBuilder();
@@ -437,6 +454,18 @@ public final class CoopGraphicalJourneySmoke {
         Routes flank=new Routes(corridorFrame,0,Collections.emptySet(),false);
         check(flank.supportStep(foe,front,true,corridorFrame)==5*w+5,"safe flank is preferred to stepping away");
         System.out.println("PASS disclosed corridor support: flank or open retreat space");
+        JsonValue assist=new com.badlogic.gdx.utils.JsonReader().parse("{width:"+w+",height:"+h+",terrain:"
+                +Arrays.toString(room)+",hazards:[],entities:[{slot:0,cell:"+(5*w+3)+",life:ACTIVE,hp:20,maxHp:20},"
+                +"{slot:1,cell:"+(4*w+5)+",life:ACTIVE,hp:2,maxHp:20},"
+                +"{cell:"+(5*w+2)+",hp:3,hostile:true,type:Rat},"
+                +"{cell:"+(5*w+5)+",hp:6,hostile:true,type:Gnoll}],personalFov:"
+                +(char)34+new String(fov)+(char)34+"}");
+        JsonValue help=criticalAllyThreat(assist,0);
+        check(help!=null&&help.getInt("cell")==5*w+5,"healthy ranged ally prioritizes visible lethal threat over own unrelated adjacent rat");
+        hero(assist,0).get("hp").set(6L,null);
+        check(criticalAllyThreat(assist,0)==null,"do not sacrifice an already wounded helper");
+        System.out.println("PASS targeted emergency cover for critically injured ally");
+
         corridorFrame.get("entities").get(0).get("cell").set((long)escapeCell,null);
         Routes rear=new Routes(corridorFrame,0,Collections.emptySet(),false);
         check(rear.holdRetreatLane(foe,front,true)&&!rear.holdRetreatLane(foe,front,false),"rear holds space two tiles from injured frontline hero");
@@ -850,6 +879,18 @@ public final class CoopGraphicalJourneySmoke {
                 inspectAttempt(s,f);
                 Routes route=new Routes(f,slot,rejected,false);
                 int exit=route.exit();
+                // Only print already disclosed map and route facts. A wait
+                // loop can otherwise burn thousands of legitimate turns
+                // without identifying which policy is keeping the seats apart.
+                if(actions%20==0&&dist(pos,other,w)>2&&"EXPLORATION".equals(f.getString("mode"))&&actReady(s,f)){
+                    Routes raw=new Routes(f,slot,Collections.emptySet(),false);
+                    Routes reverse=new Routes(f,1-slot,Collections.emptySet(),false);
+                    System.out.println("RENDEZVOUS D"+floorDepth+" seat="+slot+" cells="+cells(f)
+                            +" exit="+exit+" ownNext="+route.adjacent(other)+" rawNext="+raw.adjacent(other)
+                            +" reverseNext="+reverse.adjacent(pos)+" exitNext="+(exit<0?-1:route.first[exit])
+                            +" rejected="+rejected.size()+" leaderStill="+leaderStill+" "+route.localDiagnostic());
+                    System.out.println(map(f));
+                }
                 boolean bossFloor=floorDepth==5||floorDepth==10;
                 if(bossFloor){
                     JsonValue nativeBoss=f.get("boss");
@@ -976,6 +1017,13 @@ public final class CoopGraphicalJourneySmoke {
                 if(canRescue&&enemy(f,slot,true)==null&&dist(pos,other,w)==1){
                     attempt(s,f,"rescue",other);tap.invoke(s,other);
                     check(window(s,WndOptions.class).agentMinSelectOption(0),"actual rescue menu");return;
+                }
+                // Unlike a normal nearest-target policy, a healthy player
+                // may spend a charged ranged action on the enemy pinning a
+                // critically wounded teammate. Use only own clear sight.
+                if(destination>=6){
+                    JsonValue urgent=criticalAllyThreat(f,slot);
+                    if(urgent!=null&&tryStaff(s,f,urgent.getInt("cell")))return;
                 }
                 JsonValue adjacent=enemy(f,slot,true);
                 if(adjacent!=null){
@@ -1168,6 +1216,12 @@ public final class CoopGraphicalJourneySmoke {
                     // Hold a fixed rendezvous while the follower can approach.
                     // Reversing each time separation exceeds two cells can
                     // make both test clients oscillate at a doorway.
+                    // If the rear already reached the shared exit, meet it
+                    // at the exit instead of making both seats wait for the other.
+                    if(bossGate&&exit>=0&&damage(f)>floorStartDamage&&dist(other,exit,w)<=1){
+                        int toward=other==exit?route.adjacent(exit):route.first[exit];
+                        if(toward>=0&&toward!=pos){move(s,f,toward);return;}
+                    }
                     if(new Routes(f,1-slot,Collections.emptySet(),false).adjacent(pos)>=0){waitTurn(s,f);return;}
                     int regroup=route.adjacent(other);
                     if(regroup>=0&&regroup!=pos){move(s,f,regroup);return;}

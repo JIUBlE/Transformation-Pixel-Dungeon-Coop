@@ -589,6 +589,7 @@ public final class CoopWorldJournal {
     private final long generation;
     private final int[] known;
     private final ArrayDeque<Frame[]> history = new ArrayDeque<>();
+    private final Frame[] disclosedFrames=new Frame[2];
     private long revision;
 
     CoopWorldJournal(CoopParty party, CoopFloorDriver driver) { this(party,driver,null); }
@@ -606,6 +607,14 @@ public final class CoopWorldJournal {
     Bundle checkpoint(){Bundle b=new Bundle();b.put("known",known);b.put("revision",revision);return b;}
 
     public long nextRevision() { return revision + 1; }
+
+    /** Routing consumes exactly the latest per-seat committed or resync disclosure.
+     * It must not call snapshot/refresh object handles or read hidden geometry. */
+    Frame lastDisclosed(int slot) {
+        validateSlot(slot);
+        return disclosedFrames[slot];
+    }
+
 
     void commit(EventType type, Actor actor, Kind kind, long actionId, long inputSequence,
                 int from, int to, int target) {
@@ -648,6 +657,7 @@ public final class CoopWorldJournal {
             pair[slot] = new Frame(stream, revision, slot, floor, event, party, driver, known, entities, heaps);
         }
         history.addLast(pair);
+        System.arraycopy(pair,0,disclosedFrames,0,2);
         while (history.size() > LIMIT) history.removeFirst();
     }
 
@@ -660,7 +670,9 @@ public final class CoopWorldJournal {
         party.shopBook().refresh(floor);
         party.itemAccess().refresh(party,floor);
         party.shopBook().refreshSales(floor);
-        return new Frame(stream, revision, slot, floor, recent, party, driver, known, entities(), heaps());
+        Frame frame=new Frame(stream, revision, slot, floor, recent, party, driver, known, entities(), heaps());
+        disclosedFrames[slot]=frame;
+        return frame;
     }
 
     /** Ordered retained frames after an acknowledged revision; null means full resync. */

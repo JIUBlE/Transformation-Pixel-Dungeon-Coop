@@ -38,11 +38,27 @@ public final class CoopNativeProjectionSmoke {
         require(CoopNativeScene.buffIconAt(icons,79,15)==-1&&CoopNativeScene.buffIconAt(icons,31,31)==-1
                 &&CoopNativeScene.buffIconAt(icons,30,15)==-1&&CoopNativeScene.buffIconAt(null,31,15)==-1,"bounds, overflow and no frame");
         rescueHud();
+        followHud();
         pickupPlans();
         contextPlans();
         System.out.println("PASS safe contextual approach: nearest reachable neighbour, exact chest/lock identity, stale state and explicit stair vote boundary");
         System.out.println("PASS exact contextual pickup: identity, seat, visibility, stream, floor, epoch, container and shared priority");
         System.out.println("PASS native map projection: known path, unknown/trap/wall rejection, door, current cell");
+    }
+    static void followHud(){
+        JsonValue f=object("mode","EXPLORATION","paused",false,"entities",Arrays.asList(
+                object("slot",0,"life","ACTIVE","following",false),
+                object("slot",1,"life","ACTIVE","following",false)));
+        require(CoopNativeScene.followBlockReason(f,0).isEmpty(),"manual leader can be followed");
+        f.get("entities").get(1).get("following").set(true);
+        require(CoopNativeScene.followBlockReason(f,0).contains("带路"),"mutual follow clearly blocked");
+        f.get("entities").get(1).get("following").set(false);
+        f.get("mode").set("COMBAT");
+        require(CoopNativeScene.followBlockReason(f,0).contains("战斗"),"no automatic combat follow");
+        f.get("mode").set("EXPLORATION");
+        f.get("entities").get(1).get("life").set("DOWNED");
+        require(!CoopNativeScene.followBlockReason(f,0).isEmpty(),"downed is not follow leader");
+        System.out.println("PASS follow HUD refuses mutual follow, combat and incapacitated leader");
     }
     static void rescueHud(){
         JsonValue f=object("stream","s","floorGeneration",2,"inputEpoch",3,"width",10,"paused",false,

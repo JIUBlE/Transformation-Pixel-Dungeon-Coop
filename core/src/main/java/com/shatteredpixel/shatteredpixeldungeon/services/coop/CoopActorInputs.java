@@ -92,6 +92,9 @@ public final class CoopActorInputs {
     public synchronized Mode mode() { return mode; }
     public synchronized boolean standby(int index) { return slot(index).standby; }
     public synchronized boolean follow(int index) { return slot(index).follow; }
+    /** Authority-only failed automation boundary; do not spend an idle turn or
+     * clear the other slot's already queued explicit input. */
+    public synchronized void stopFollow(int index) { slot(index).follow=false; }
 
     /** Modal item selection belongs exclusively to the reader; no automation
      * or another explicit action may replace the already committed read. */
@@ -135,6 +138,14 @@ public final class CoopActorInputs {
                 || (kind==Kind.TRANSFER_CLASS_ARMOR||kind==Kind.CHOOSE_ARMOR_ABILITY||kind==Kind.CHOOSE_SUBCLASS||kind==Kind.UPGRADE_TALENT||kind==Kind.PICKUP_ITEM||kind==Kind.DROP_ITEM||kind==Kind.BUY_OFFER||kind==Kind.SELL_OFFER||kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM||kind==Kind.DRINK_POTION||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL||kind==Kind.RESOLVE_PENDING_SCROLL||kind==Kind.ZAP_WAND||kind==Kind.SHOOT_BOW||kind==Kind.TOGGLE_CLOAK||kind==Kind.THROW_MISSILE || kind==Kind.THROW_POTION||kind==Kind.WEAPON_ABILITY||kind.clericSpell())&&cell<=0) return false;
         if ((kind == Kind.TARGET_ARMOR_ABILITY || kind == Kind.CELL || kind == Kind.TRANSITION || kind==Kind.START_ASCENT || kind == Kind.UNLOCK || kind==Kind.OPEN_CHEST) && cell < 0 || (kind == Kind.ATTACK || kind == Kind.RESCUE || kind == Kind.RECALL || kind == Kind.INTERACT_BOSS) && cell <= 0) return false;
         if ((kind == Kind.FOLLOW || kind == Kind.TRANSITION || kind==Kind.FINISH_RUN || kind==Kind.START_ASCENT) && mode != Mode.EXPLORATION) return false;
+        // Two follower intents have no leader. Do not let mutually following
+        // clients spend world time while neither is directing the party.
+        // Explicit independent standby remains unchanged.
+        if(kind==Kind.FOLLOW){
+            Slot leader=slot(1-authenticatedSlot);
+            if(cell!=-1||leader.follow||leader.downed||leader.spectator||!leader.hero.isAlive())return false;
+        }
+
         if((kind==Kind.ACTIVATE_ARMOR_ABILITY||kind==Kind.ACTIVATE_BERSERK||kind==Kind.FINISH_RUN||kind==Kind.SEARCH||kind==Kind.CANCEL_PENDING_SCROLL)&&cell!=-1)return false;
         if((kind==Kind.EAT_RATION||kind.sharedPickup())&&cell!=-1&&cell<=0)return false;
         s.lastSequence = sequence;
