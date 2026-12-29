@@ -51,6 +51,7 @@ public final class WndCoopNativeItems extends Window {
                 if(row.getFloat("missileDurability",-1)>=0&&row.getFloat("missileUseCost",-1)>0)name+=" · "+(int)Math.ceil(row.getFloat("missileDurability")/row.getFloat("missileUseCost"))+" 次";
                 if(row.getInt("abilityCharges",-1)>=0)name+=" · 技 "+row.getInt("abilityCharges")+"/"+row.getInt("abilityMaxCharges")+(row.getFloat("abilityCost")==0?" 免费":"");
                 if(row.getInt("tomeCharge",-1)>=0)name+=" · 圣典 "+row.getInt("tomeCharge")+"/"+row.getInt("tomeMaxCharge");
+                if(row.getInt("chainsCharge",-1)>=0)name+=" · "+row.getInt("chainsCharge")+"/"+row.getInt("chainsSoftCap");
                 if(row.getInt("hornCharge",-1)>=0)name+=" · "+row.getInt("hornCharge")+"/"+row.getInt("hornMaxCharge");
                 if(row.getInt("hourglassCharge",-1)>=0)name+=" · "+row.getInt("hourglassCharge")+"/"+row.getInt("hourglassMaxCharge");
                 if(row.getInt("capeCharge",-1)>=0)name+=" · "+row.getInt("capeCharge")+"%";
@@ -151,6 +152,9 @@ public final class WndCoopNativeItems extends Window {
         if((tomeMask&2)!=0){labels.add("神圣武器 · 2");actions.add(()->{if(scene.castPersonalSpell(id,Kind.HOLY_WEAPON))hide();});}
         if((tomeMask&4)!=0){labels.add("神圣护甲 · 1");actions.add(()->{if(scene.castPersonalSpell(id,Kind.HOLY_WARD))hide();});}
         if((tomeMask&8)!=0){labels.add("神圣祝福 · 1");actions.add(()->{scene.beginClericSpell(id,Kind.BLESS_SPELL);hide();});}
+        if(item.getBoolean("chainsCastAllowed",false)){
+            labels.add("施放以太锁链");actions.add(()->{scene.beginChains(id);hide();});
+        }
         if(item.getInt("hornMealCharges",0)>0){
             labels.add("小吃 · 1");actions.add(()->submit(Kind.HORN_SNACK,id,0));
             labels.add("饱餐 · "+item.getInt("hornMealCharges"));actions.add(()->submit(Kind.HORN_EAT,id,0));

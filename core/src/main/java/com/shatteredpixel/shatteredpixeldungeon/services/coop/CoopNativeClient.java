@@ -380,6 +380,14 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue quick=item.get("quickSlot");
             if(quick==null||!quick.isLong()||quick.asLong()< -1||quick.asLong()>=6||quick.asInt()>=0&&!quickSlots.add(quick.asInt()))
                 throw new IllegalArgumentException("owner quickslot projection");
+            JsonValue cc=item.get("chainsCharge"),cs=item.get("chainsSoftCap"),ca=item.get("chainsCastAllowed");
+            if(cc==null||!cc.isLong()||cs==null||!cs.isLong()||ca==null||!ca.isBoolean()
+                    ||cc.asLong() < -1||cc.asLong()>Integer.MAX_VALUE
+                    ||cc.asLong()==-1&&(cs.asLong()!=-1||ca.asBoolean())
+                    ||cc.asLong()>=0&&(cs.asLong()<5||cs.asLong()>15||cs.asLong()%2!=1
+                        ||!"EtherealChains".equals(item.getString("knownType",""))||!item.getBoolean("curseKnown"))
+                    ||ca.asBoolean()&&(cc.asLong()<=0||!item.getBoolean("equipped")||item.getBoolean("cursed")))
+                throw new IllegalArgumentException("invalid private chains projection");
             JsonValue hc=item.get("hornCharge"),hm=item.get("hornMaxCharge"),hs=item.get("hornStoredEnergy"),
                     he=item.get("hornMealCharges"),hf=item.get("hornFeedAllowed"),food=item.get("hornFoodEligible");
             if(hc==null||!hc.isLong()||hm==null||!hm.isLong()||hs==null||!hs.isLong()

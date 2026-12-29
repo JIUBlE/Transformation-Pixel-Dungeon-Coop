@@ -28,6 +28,9 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
@@ -306,6 +309,109 @@ public class EtherealChains extends Artifact {
 		}));
 	}
 
+    // Native casts use the room's actual owner and actor clock, not curUser or a solo animation callback.
+    private boolean coopOwner(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&!party.incapacitated(owner)&&owner.isAlive()
+                &&party.ownerOf(this)==owner&&isEquipped(owner)&&!owner.belongings.lostInventory()
+                &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot();
+    }
+    public int coopCharge(){return charge;}
+    public int coopSoftCap(){return 5+2*level();}
+    public boolean coopCastAllowed(Hero owner){
+        return coopOwner(owner)&&isIdentified()&&!cursed&&charge>0
+                &&owner.buff(MagicImmune.class)==null&&!WarCommander.protects(owner);
+    }
+    private static final class Pull {
+        final Ballistica line;
+        final Char moved;
+        final int destination,cost;
+        Pull(Ballistica line,Char moved,int destination,int cost){
+            this.line=line;this.moved=moved;this.destination=destination;this.cost=cost;
+        }
+    }
+    private Pull plan(Hero owner,int cell){
+        Level floor=Dungeon.level;
+        if(!coopCastAllowed(owner)||Dungeon.branch!=0||floor==null||!floor.insideMap(cell)||cell==owner.pos
+                ||owner.fieldOfView==null||(!floor.visited[cell]&&!floor.mapped[cell]))return null;
+        PathFinder.buildDistanceMap(cell,BArray.or(floor.passable,floor.avoid,null));
+        if(!(floor instanceof MiningLevel)&&PathFinder.distance[owner.pos]==Integer.MAX_VALUE)return null;
+        Ballistica line=new Ballistica(owner.pos,cell,Ballistica.STOP_TARGET);
+        if(line.collisionPos!=cell||line.dist<1||line.dist>256)return null;
+        Char occupant=Actor.findChar(cell);
+        Char moved=owner;
+        int destination=cell;
+        if(occupant!=null){
+            if(!owner.fieldOfView[cell]||occupant.alignment!=Char.Alignment.ENEMY||!occupant.isAlive()
+                    ||occupant instanceof Hero||Char.hasProp(occupant,Char.Property.IMMOVABLE)
+                    ||WarCommander.protects(occupant))return null;
+            moved=occupant;
+            destination=-1;
+            for(int i:line.subPath(1,line.dist)){
+                if(!floor.solid[i]&&Actor.findChar(i)==null
+                        &&(!Char.hasProp(occupant,Char.Property.LARGE)||floor.openSpace[i])){
+                    destination=i;break;
+                }
+            }
+        }else{
+            if(owner.rooted||floor.solid[cell]||!(floor.passable[cell]||floor.avoid[cell]))return null;
+            boolean anchor=false;
+            for(int offset:PathFinder.NEIGHBOURS8)if(floor.solid[cell+offset]){anchor=true;break;}
+            if(!anchor)return null;
+        }
+        // Falling across floors is a distinct party transition, never a unilateral pull.
+        if(destination<0||floor.pit[destination])return null;
+        int cost=floor.distance(moved.pos,destination);
+        return cost>0&&cost<=charge?new Pull(line,moved,destination,cost):null;
+    }
+    public boolean canCastForCoop(Hero owner,int cell){return plan(owner,cell)!=null;}
+    public boolean castForCoop(Hero owner,int cell){
+        if(owner==null||owner.sprite!=null||!Actor.isCurrentActor(owner))return false;
+        Pull pull=plan(owner,cell);
+        if(pull==null)return false;
+        int old=pull.moved.pos;
+        int rank=owner.pointsInTalent(Talent.STRENGTHEN_CHAIN);
+        charge-=pull.cost;
+        if(rank==2&&pull.cost>1)charge++;
+        pull.moved.pos=pull.destination;
+        if(pull.moved!=owner&&rank>=1)Buff.affect(pull.moved,Cripple.class,5);
+        Invisibility.dispelForActor(owner);
+        Talent.onArtifactUsed(owner);
+        int[] edges=new int[pull.line.dist*2];
+        for(int i=0;i<pull.line.dist;i++){
+            edges[2*i]=pull.line.path.get(i);edges[2*i+1]=pull.line.path.get(i+1);
+        }
+        CoopParty.active().recordWandTrace(owner,edges,0xFFB8A4FF,new int[]{pull.moved.id(),old,pull.destination});
+        Dungeon.level.occupyCell(pull.moved);
+        if(pull.moved!=owner)artifactProc(owner,pull.moved,visiblyUpgraded(),pull.cost);
+        updateQuickslot();
+        if(pull.moved!=owner&&rank==2)owner.spendFixedActionTime(0);
+        else owner.spendAndNext(Actor.TICK);
+        return true;
+    }
+
+    private transient Bundle coopPassiveState;
+    @Override
+    public void activate(Char ch){
+        if(coopPassiveState==null){super.activate(ch);return;}
+        passiveBuff=passiveBuff();
+        if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore chains passive");
+        passiveBuff.restoreFromBundle(coopPassiveState);
+        coopPassiveState=null;
+    }
+    @Override
+    public void storeInBundle(Bundle bundle){
+        super.storeInBundle(bundle);
+        if(CoopParty.active()!=null&&passiveBuff!=null){
+            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
+        }
+    }
+    @Override
+    public void restoreFromBundle(Bundle bundle){
+        super.restoreFromBundle(bundle);
+        coopPassiveState=bundle.contains("coop_passive")?bundle.getBundle("coop_passive"):null;
+    }
+
 	@Override
 	protected ArtifactBuff passiveBuff() {
 		return new chainsRecharge();
@@ -323,8 +429,9 @@ public class EtherealChains extends Artifact {
 	
 	@Override
 	public void charge(Hero target, float amount) {
-		if (cursed || target.buff(MagicImmune.class) != null) return;
-		int chargeTarget = 5+(level()*2);
+		if (target==null||!Float.isFinite(amount)||amount<=0||cursed||target.buff(MagicImmune.class)!=null
+                ||(CoopParty.active()!=null&&!coopOwner(target))) return;
+        int chargeTarget = 5+(level()*2);
 		if (charge < chargeTarget*2){
 			partialCharge += 0.5f*amount;
 			if (partialCharge >= 1) {
@@ -356,10 +463,10 @@ public class EtherealChains extends Artifact {
 			if (charge < chargeTarget
 					&& !cursed
 					&& target.buff(MagicImmune.class) == null
-					&& Regeneration.regenOn()) {
+					&& Regeneration.regenOn((Hero)target)) {
 				//gains a charge in 40 - 2*missingCharge turns
 				float chargeGain = (1 / (40f - (chargeTarget - charge)*2f));
-				chargeGain *= RingOfEnergy.continuousArtifactChargeMultiplier(target)*Math.max(1,(hero.speed())*0.5*hero.pointsInTalent(Talent.ENERGY_CONVERSION));
+				chargeGain *= RingOfEnergy.continuousArtifactChargeMultiplier(target)*Math.max(1,(target.speed())*0.5*((Hero)target).pointsInTalent(Talent.ENERGY_CONVERSION));
 				partialCharge += chargeGain;
 			} else if (cursed && Random.Int(100) == 0){
 				Buff.prolong( target, Cripple.class, 10f);
@@ -378,7 +485,8 @@ public class EtherealChains extends Artifact {
 		}
 
 		public void gainExp( float levelPortion ) {
-			if (cursed || target.buff(MagicImmune.class) != null || levelPortion == 0) return;
+			if (!(target instanceof Hero)||!Float.isFinite(levelPortion)||levelPortion<=0||cursed||target.buff(MagicImmune.class)!=null
+                    ||(CoopParty.active()!=null&&!coopOwner((Hero)target))) return;
 
 			exp += Math.round(levelPortion*100);
 

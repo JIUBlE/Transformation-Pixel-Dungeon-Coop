@@ -14,6 +14,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmberSeal;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 import java.util.IdentityHashMap;
@@ -1163,6 +1164,10 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.INTERACT_BOSS)return Dungeon.branch==0 && quantity==0
                 && floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel
                 && ((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel)floor).canCoopTrigger(h,cell);
+        if(kind==Kind.CAST_CHAINS){
+            Item item=quickSlotItem(h,cell);
+            return item!=null&&item.getClass()==EtherealChains.class&&((EtherealChains)item).canCastForCoop(h,quantity);
+        }
         if(kind==Kind.ZAP_WAND)return Dungeon.branch==0 && CoopWands.canZap(this,h,cell,quantity);
         if(kind==Kind.SHOOT_BOW)return Dungeon.branch==0 && CoopBows.canShoot(this,h,cell,quantity);
         if(kind==Kind.TOGGLE_CLOAK)return Dungeon.branch==0 && CoopCloaks.canToggle(this,h,cell);
@@ -1250,6 +1255,12 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.INTERACT_BOSS){
             if(!((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel)floor).coopTrigger(h,cell))return false;
             h.spendFixedActionTime(0);
+            return true;
+        }
+        if(kind==Kind.CAST_CHAINS){
+            Item item=quickSlotItem(h,cell);
+            if(item==null||item.getClass()!=EtherealChains.class||!((EtherealChains)item).castForCoop(h,quantity))return false;
+            itemAccess.invalidate(item);
             return true;
         }
         if (kind==Kind.ZAP_WAND)return CoopWands.zap(this,h,cell,quantity);

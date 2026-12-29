@@ -345,6 +345,12 @@ public final class CoopGraphicalJourneySmoke {
         int escapeEternalHeat(JsonValue frame,Set<Long> rejected){
             return escapeHazard(frame,rejected,-1,ETERNAL_FIRE_HEAT);
         }
+        int escapeToxicCloud(JsonValue frame,Set<Long> rejected){
+            // Only allow poison/cold overlap when already inside a toxic cloud.
+            // Never enter an unrelated damaging blob or an unobserved square.
+            return (hazardMask[src]&4)!=0&&(hazardMask[src]&~20)==0
+                    ?escapeHazard(frame,rejected,-1,20):-1;
+        }
         private int escapeHazard(JsonValue frame,Set<Long> rejected,int boss,int allowedMask){
             int[] steps=new int[terrain.length],next=new int[terrain.length];
             Arrays.fill(steps,-1);Arrays.fill(next,-1);
@@ -661,6 +667,18 @@ public final class CoopGraphicalJourneySmoke {
         check(hotEdge.distance[6*w+5]<0&&hotEdge.escapeEternalHeat(corridorFrame,Collections.emptySet())==6*w+5,
                 "only escape through disclosed heat toward safe ground, never normal path");
         System.out.println("PASS permanent fire wall distinct from cardinal heat, safe retreat");
+        // Reproduce the disclosed D3 failure: every adjacent step is either
+        // poison/cold or blocked, but a known safe cell lies just beyond it.
+        corridorFrame.get("hazards").get(1).set(4L,null);
+        corridorFrame.get("hazards").get(5).set(20L,null);
+        Routes toxic=new Routes(corridorFrame,0,Collections.emptySet(),false);
+        check(toxic.distance[6*w+5]<0&&toxic.escapeToxicCloud(corridorFrame,Collections.emptySet())==6*w+5,
+                "escape poison/cold overlap to known safe ground without crossing fire");
+        corridorFrame.get("hazards").get(5).set(6L,null);
+        check(new Routes(corridorFrame,0,Collections.emptySet(),false).escapeToxicCloud(corridorFrame,Collections.emptySet())<0,
+                "never add fire exposure to toxic cloud escape");
+        System.out.println("PASS disclosed toxic cloud two-step emergency escape");
+
 
     }
     public static void main(String[] args)throws Exception{
@@ -1268,6 +1286,13 @@ public final class CoopGraphicalJourneySmoke {
                         if((route.unsafe[pos]||value>=90)&&value>score){score=value;best=c;}
                     }
                     if(best>=0){move(s,f,best);return;}
+                }
+                if(destination>=6&&(route.hazardMask[pos]&4)!=0){
+                    int next=route.escapeToxicCloud(f,rejected);
+                    if(next>=0&&next!=pos){
+                        System.out.println("seat "+slot+" bounded escape from native toxic cloud on D"+floorDepth);
+                        move(s,f,next);return;
+                    }
                 }
                 if(destination>=6&&route.aquaticRisk[pos]){
                     Routes escape=new Routes(f,slot,rejected,false,false,false,true);

@@ -117,6 +117,22 @@ tasks.register('runCoopHornNetworkSmoke') {
     }
 }
 
+tasks.register('runCoopChainsNetworkSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        ['0','1'].each { slot ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopChainsNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args slot
+                systemProperty 'file.encoding', 'UTF-8'
+            }
+        }
+    }
+}
+
 tasks.register('runCoopCapeNetworkSmoke') {
     group = 'verification'
     dependsOn testClasses
@@ -419,6 +435,11 @@ tasks.register('runCoopCoreSmoke') {
                 run('CoopEquipmentSmoke',[slot,'brawl-read',brawlDir.absolutePath])
             } finally {delete brawlDir}
             run('CoopFirstShopSmoke',['123456789','-1','sandbag',slot])
+            def chainsDir=java.nio.file.Files.createTempDirectory('tpd-coop-chains-').toFile()
+            try {
+                run('CoopChainsSmoke',[slot,'write',chainsDir.absolutePath])
+                run('CoopChainsSmoke',[slot,'read',chainsDir.absolutePath])
+            } finally {delete chainsDir}
             def hornDir=java.nio.file.Files.createTempDirectory('tpd-coop-horn-').toFile()
             try {
                 run('CoopEquipmentSmoke',[slot,'horn-write',hornDir.absolutePath])
