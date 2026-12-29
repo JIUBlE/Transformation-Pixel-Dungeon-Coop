@@ -294,4 +294,89 @@ public final class CoopChainsSmoke {
             return 0;
         }
     }
+    public static final class FriendlyFireSmoke {
+        public static int fixture(CoopGeneratedRun r,int slot){
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+            a.pos=c-2;b.pos=c;a.HT=a.HP=b.HT=b.HP=500;r.party.refreshVision();
+            return c;
+        }
+        private static void vote(CoopGeneratedRun r,int slot,Kind kind){
+            CoopActorInputs in=r.party.inputs();long a=r.party.heroes()[0].actionSpendCount(),b=r.party.heroes()[1].actionSpendCount();
+            check(in.submit(slot,++CoopTransitionSmoke.seq,in.epoch(),kind,-1,0),"settings input");
+            check(r.party.heroes()[0].actionSpendCount()==a&&r.party.heroes()[1].actionSpendCount()==b,"setting spends neither hero's turn");
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-friendly-"),"0.3.2fix1",1006);
+            if(args[1].equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    CoopActorInputs in=r.party.inputs();
+                    check(in.friendlyFire()&&!in.friendlyVote(0)&&!in.friendlyVote(1),"restore enabled, no pending votes");
+                    for(int i=0;i<2;i++)in.setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(in.lastSequence(0),in.lastSequence(1));
+                    vote(r,1-slot,Kind.FRIENDLY_FIRE_OFF);check(!in.friendlyFire(),"peer disables restored option");
+                    System.out.println("PASS friendly fire room setting fresh JVM seat="+slot);
+                }return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                CoopTransitionSmoke.clearThreats(r);int c=fixture(r,slot);
+                Hero a=r.party.heroes()[slot],b=r.party.heroes()[1-slot];
+                CoopActorInputs in=r.party.inputs();
+                EtherealChains chains=new EtherealChains();chains.identify(false);check(chains.collect(a.belongings.backpack),"chain fixture");
+                CoopEquipmentSmoke.equip(r,a,chains,CoopEquipment.ARTIFACT);
+                com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand blast=CoopWandAreaSmoke.collect(a,new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave(),4);
+                b.pos=c-1;r.party.refreshVision();int hp=b.HP;
+                check(!in.friendlyFire(),"safe default");
+                CoopEquipmentSmoke.act(r,a,Kind.ATTACK,b.id(),0,false);
+                b.damage(7,a,DamageTag.PHYSICAL);b.damageFromHeroCast(a,7,blast,DamageTag.MAGICAL);
+                check(b.HP==hp,"known direct and cast friendly damage blocked");
+                b.damage(5,new Rat(),DamageTag.PHYSICAL);check(b.HP<hp,"hostile damage unaffected");
+                b.pos=c;r.party.refreshVision();int q=chains.coopCharge();
+                CoopEquipmentSmoke.act(r,a,Kind.CAST_CHAINS,handle(r,a,chains),b.pos,false);
+                check(chains.coopCharge()==q&&b.pos==c,"default blocks displacement without consuming charge");
+                vote(r,slot,Kind.FRIENDLY_FIRE_ON);
+                check(!in.friendlyFire()&&in.friendlyVote(slot)&&!in.friendlyVote(1-slot),"one seat cannot enable");
+                in.setConnected(1-slot,false);in.setConnected(1-slot,true);
+                check(!in.friendlyVote(slot)&&!in.friendlyFire(),"disconnect cancels pending proposal");
+                vote(r,slot,Kind.FRIENDLY_FIRE_ON);long epoch=in.epoch();
+                vote(r,1-slot,Kind.FRIENDLY_FIRE_ON);
+                check(in.friendlyFire()&&in.epoch()>epoch&&!in.friendlyVote(0)&&!in.friendlyVote(1),"both consent, input boundary");
+                CoopEquipmentSmoke.act(r,a,Kind.CAST_CHAINS,handle(r,a,chains),b.pos,true);
+                check(b.pos==c-1&&chains.coopCharge()==q-1,"native teammate pull");
+                hp=b.HP;
+                for(int i=0;i<12&&hp==b.HP;i++)CoopEquipmentSmoke.act(r,a,Kind.ATTACK,b.id(),0,true);
+                check(b.HP<hp,"actual native melee hits teammate");
+                hp=a.HP;
+                for(int i=0;i<12&&hp==a.HP;i++)CoopEquipmentSmoke.act(r,b,Kind.ATTACK,a.id(),0,true);
+                check(a.HP<hp,"both directions native melee");
+                b.pos=c;r.party.refreshVision();hp=b.HP;int charge=blast.curCharges;
+                CoopEquipmentSmoke.act(r,a,Kind.ZAP_WAND,handle(r,a,blast),b.pos,true);
+                check(b.pos!=c&&b.HP<hp&&blast.curCharges==charge-1,"native blast damages and displaces teammate");
+                LloydsBeacon beacon=new LloydsBeacon();beacon.identify(false);check(beacon.collect(a.belongings.backpack),"beacon fixture");
+                CoopEquipmentSmoke.equip(r,a,beacon,CoopEquipment.MISC);beacon.fillBattleCharge();
+                b.pos=c;r.party.refreshVision();int beaconCharge=beacon.coopCharge();
+                CoopEquipmentSmoke.act(r,a,Kind.CAST_BEACON,handle(r,a,beacon),c,true);
+                check(b.pos!=c&&a.pos==c-2&&beacon.coopCharge()==beaconCharge-1,"native teammate beacon displacement");
+                SkeletonKey key=new SkeletonKey();key.identify(false);check(key.collect(a.belongings.backpack),"key fixture");
+                CoopEquipmentSmoke.remove(r,a,chains);CoopEquipmentSmoke.equip(r,a,key,CoopEquipment.ARTIFACT);
+                int door=c-1;b.pos=door;Level.set(door,Terrain.OPEN_DOOR);r.party.refreshVision();
+                CoopEquipmentSmoke.act(r,a,Kind.KEY_INSERT,handle(r,a,key),door,true);
+                check(b.pos==c&&r.floor.map[door]==Terrain.HERO_LKD_DR,"native teammate door knockback");
+                Level.set(door,Terrain.EMPTY);r.party.refreshVision();
+                vote(r,1-slot,Kind.FRIENDLY_FIRE_OFF);
+                check(!in.friendlyFire(),"either seat disables");
+                b.pos=c-1;r.party.refreshVision();
+                CoopEquipmentSmoke.act(r,a,Kind.ATTACK,b.id(),0,false);
+                hp=b.HP;b.damageFromHeroCast(a,7,blast,DamageTag.MAGICAL);check(b.HP==hp,"protection immediately restored");
+                vote(r,0,Kind.FRIENDLY_FIRE_ON);vote(r,1,Kind.FRIENDLY_FIRE_ON);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+                b.damageFromHeroCast(a,b.HP+1000,blast,DamageTag.MAGICAL);
+                check(r.party.life(1-slot)==CoopParty.Life.DOWNED,"PvP lethal hit uses real downed lifecycle");
+                vote(r,slot,Kind.FRIENDLY_FIRE_OFF);
+                check(!r.party.friendlyTarget(a,b),"downed teammate cannot be attacked");
+                System.out.println("PASS safe default, mutual consent, both native melee directions, pull, blast, beacon, key knockback, hostile damage, opt-out and downing seat="+slot);
+            }
+        }
+    }
 }

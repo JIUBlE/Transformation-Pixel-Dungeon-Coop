@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=44;
+    public static final int VERSION=45;
     public static final int ETERNAL_FIRE_WALL=1<<26, ETERNAL_FIRE_HEAT=1<<27;
     public static final int KEY_WALL=1<<28;
     public static final int HAZARD_MASK=(1<<29)-1;
@@ -105,7 +105,7 @@ public final class CoopNativeProtocol {
                 "lastSequence",lastSequence,"width",f.width,"height",f.height,"depth",f.depth,"branch",f.branch,
                 "tilesTexture",f.tilesTexture,"waterTexture",f.waterTexture,"selfStrength",f.selfStrength,"selfExp",f.selfExp,"selfMaxExp",f.selfMaxExp,"selfBuffIcons",f.selfBuffIcons,"selfBuffDetails",statuses,"selfBuffDetailsTruncated",f.selfBuffDetailsTruncated,
                 "time",f.time,"decisionTime",f.decisionTime,"dueSlot",f.dueSlot,"mode",f.mode,"paused",f.paused,
-                "partyFailed",f.partyFailed,"partyWon",f.partyWon,"amuletHolder",f.amuletHolder,
+                "friendlyFire",f.friendlyFire,"firstFriendlyVote",f.firstFriendlyVote,"secondFriendlyVote",f.secondFriendlyVote,"partyFailed",f.partyFailed,"partyWon",f.partyWon,"amuletHolder",f.amuletHolder,
                 "victoryDepth",f.victoryDepth,"victoryTime",f.victoryTime,
                 "firstFinishVote",f.firstFinishVote,"secondFinishVote",f.secondFinishVote,
                 "ascending",f.ascending,"ascentPressure",f.ascentPressure,"ascentDepth",f.ascentDepth,

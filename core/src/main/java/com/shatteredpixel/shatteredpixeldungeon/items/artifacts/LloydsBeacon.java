@@ -419,8 +419,8 @@ public class LloydsBeacon extends Artifact {
         if(cell==owner.pos)return true;
         if(owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
         Char ch=Actor.findChar(cell);
-        return ch instanceof Mob&&ch.alignment==Char.Alignment.ENEMY&&ch.isAlive()&&ch.invisible==0
-                &&((Mob)ch).isVisibleEnemyForHero()&&!WarCommander.protects(ch)
+        return ch!=null&&(ch instanceof Mob&&ch.alignment==Char.Alignment.ENEMY&&((Mob)ch).isVisibleEnemyForHero()
+                ||CoopParty.active().friendlyTarget(owner,ch))&&ch.isAlive()&&ch.invisible==0&&!WarCommander.protects(ch)
                 &&new Ballistica(owner.pos,cell,Ballistica.MAGIC_BOLT).collisionPos==cell;
     }
     public boolean setForCoop(Hero owner){
@@ -453,7 +453,8 @@ public class LloydsBeacon extends Artifact {
         Ballistica line=ch==owner?null:new Ballistica(owner.pos,cell,Ballistica.MAGIC_BOLT);
         Invisibility.dispelForActor(owner);
         charge--;gainExp(4);Talent.onArtifactUsed(owner);updateQuickslot();
-        boolean moved=ch==owner?ScrollOfTeleportation.teleportBeaconForCoop(owner):ScrollOfTeleportation.teleportChar(ch);
+        boolean moved=ch instanceof Hero?ScrollOfTeleportation.teleportBeaconForCoop(owner,(Hero)ch):ScrollOfTeleportation.teleportChar(ch);
+        if(ch!=owner&&CoopParty.active().contains(ch))CoopParty.active().noteFriendlyAction(owner,ch);
         if(moved&&ch instanceof Mob){
             Mob mob=(Mob)ch;
             if(mob.isAlive()&&mob.alignment==Char.Alignment.ENEMY)artifactProc(owner,mob,level(),1);

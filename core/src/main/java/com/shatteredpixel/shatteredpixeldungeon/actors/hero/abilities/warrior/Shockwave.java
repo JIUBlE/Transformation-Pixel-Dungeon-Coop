@@ -153,8 +153,8 @@ public class Shockwave extends ArmorAbility {
             Char ch = Actor.findChar(cell);
             if (ch == null) continue;
             if (coop){
-                if (!ch.isAlive() || CoopParty.active().contains(ch)
-                        || !(Actor.isHostile(hero,ch) || ch instanceof Mimic && ch.alignment==Char.Alignment.NEUTRAL)) continue;
+                if (!ch.isAlive()
+                        || !(CoopParty.attackTarget(hero,ch) || ch instanceof Mimic && ch.alignment==Char.Alignment.NEUTRAL)) continue;
             } else if (ch.alignment == hero.alignment) continue;
 
             int scalingStr = hero.STR()-10;

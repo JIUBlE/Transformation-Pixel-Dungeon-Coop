@@ -342,8 +342,8 @@ public class EtherealChains extends Artifact {
         Char moved=owner;
         int destination=cell;
         if(occupant!=null){
-            if(!owner.fieldOfView[cell]||occupant.alignment!=Char.Alignment.ENEMY||!occupant.isAlive()
-                    ||occupant instanceof Hero||Char.hasProp(occupant,Char.Property.IMMOVABLE)
+            if(!owner.fieldOfView[cell]||!CoopParty.attackTarget(owner,occupant)||!occupant.isAlive()
+                    ||occupant instanceof Hero&&!CoopParty.active().friendlyTarget(owner,occupant)||Char.hasProp(occupant,Char.Property.IMMOVABLE)
                     ||WarCommander.protects(occupant))return null;
             moved=occupant;
             destination=-1;
@@ -361,6 +361,8 @@ public class EtherealChains extends Artifact {
         }
         // Falling across floors is a distinct party transition, never a unilateral pull.
         if(destination<0||floor.pit[destination])return null;
+        if(moved!=owner&&CoopParty.active().contains(moved)&&(!floor.passable[destination]||floor.getTransition(destination)!=null
+                ||floor.traps.get(destination)!=null||floor.plants.get(destination)!=null))return null;
         int cost=floor.distance(moved.pos,destination);
         return cost>0&&cost<=charge?new Pull(line,moved,destination,cost):null;
     }
@@ -374,6 +376,10 @@ public class EtherealChains extends Artifact {
         charge-=pull.cost;
         if(rank==2&&pull.cost>1)charge++;
         pull.moved.pos=pull.destination;
+        if(pull.moved!=owner&&CoopParty.active().contains(pull.moved)){
+            Hero moved=(Hero)pull.moved;CoopParty.active().onMove(moved,old);moved.interrupt();
+            CoopParty.active().noteFriendlyAction(owner,moved);
+        }
         if(pull.moved!=owner&&rank>=1)Buff.affect(pull.moved,Cripple.class,5);
         Invisibility.dispelForActor(owner);
         Talent.onArtifactUsed(owner);

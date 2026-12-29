@@ -157,7 +157,7 @@ public class WandOfBlastWave extends DamageWand {
             int cell=center+offset;
             if(!auditedCell(cell,false))return false;
             Char ch=Actor.findChar(cell);
-            if(ch==null||!Actor.isHostile(owner,ch)||!ch.isAlive()||ch.rooted
+            if(ch==null||!CoopParty.attackTarget(owner,ch)||!ch.isAlive()||ch.rooted
                     ||Char.hasProp(ch,Char.Property.IMMOVABLE))continue;
             if(ch.rejectsAttackDelivery(owner)||WarCommander.protects(ch))continue;
             if(offset==0&&bolt.path.size()<=bolt.dist+1)continue;
@@ -190,7 +190,7 @@ public class WandOfBlastWave extends DamageWand {
     private void coopHit(Ballistica bolt,int center,int offset){
         int cell=center+offset;
         Char victim=Actor.findChar(cell);
-        if(victim==null||!victim.isAlive()||!Actor.isHostile(caster(),victim)
+        if(victim==null||!victim.isAlive()||!CoopParty.attackTarget(caster(),victim)
                 ||victim.rejectsAttackDelivery(caster())||WarCommander.protects(victim))return;
         wandProc(victim,chargesPerCast());
         if(!victim.isAlive()||victim.pos!=cell)return;
@@ -261,8 +261,8 @@ public class WandOfBlastWave extends DamageWand {
     public static void throwCharForHeroicLeap(Hero owner,Char victim,Ballistica trajectory,int power){
         CoopParty party=CoopParty.active();
         if(party==null||!party.contains(owner)||!Actor.isCurrentActor(owner)
-                ||party.contains(victim)||!victim.isAlive()
-                ||!(Actor.isHostile(owner,victim)||victim instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic
+                ||!victim.isAlive()
+                ||!(CoopParty.attackTarget(owner,victim)||victim instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic
                     &&victim.alignment==Char.Alignment.NEUTRAL))return;
         int dist=Math.min(trajectory.dist,Char.hasProp(victim,Char.Property.BOSS)?(power+1)/2:power);
         // A trap, chasm or unaudited plant may change floors or invoke a solo callback.
@@ -359,6 +359,10 @@ public class WandOfBlastWave extends DamageWand {
 				}
 				int oldPos = ch.pos;
 				ch.pos = newPos;
+                CoopParty party=CoopParty.active();
+                if(party!=null&&party.contains(ch)){
+                    Hero moved=(Hero)ch;party.onMove(moved,oldPos);moved.interrupt();party.noteFriendlyAction(coopCaster,moved);
+                }
 			AgentMinGameplayDiagnostics trace = AgentMinGameplayDiagnostics.current();
 			if (trace != null) trace.knockback(ch.diagnosticId(), oldPos, newPos);
 				if (finalCollided && ch.isActive()) {

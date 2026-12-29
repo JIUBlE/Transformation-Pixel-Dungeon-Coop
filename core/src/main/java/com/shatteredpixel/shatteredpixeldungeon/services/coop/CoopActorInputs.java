@@ -14,7 +14,8 @@ import com.watabou.utils.Bundle;
 public final class CoopActorInputs {
     public static final int ARMOR_TRANSFER_SEAL=7, ARMOR_KEEP_NEW_GLYPH=8;
     public enum Mode { EXPLORATION, COMBAT }
-    public enum Kind { CELL, ATTACK, WAIT, EAT_RATION, RESCUE, PICKUP_ASH, PICKUP_GOLD, PICKUP_KEY, PICKUP_ITEM, DROP_ITEM, BUY_OFFER, SELL_OFFER, EQUIP_ITEM, UNEQUIP_ITEM, DRINK_POTION, READ_TARGET_SCROLL, ZAP_WAND, UNLOCK, RECALL, TRANSITION, FOLLOW, STANDBY_ON, STANDBY_OFF, CANCEL, SHOOT_BOW, TOGGLE_CLOAK, THROW_MISSILE, THROW_POTION, WEAPON_ABILITY, GUIDING_LIGHT, HOLY_WEAPON, HOLY_WARD, BLESS_SPELL, INTERACT_BOSS, FINISH_RUN, START_ASCENT, SEARCH, OPEN_CHEST, READ_SCROLL, RESOLVE_PENDING_SCROLL, CANCEL_PENDING_SCROLL, UPGRADE_TALENT, CHOOSE_SUBCLASS, ACTIVATE_BERSERK, CHOOSE_ARMOR_ABILITY, ACTIVATE_ARMOR_ABILITY, TRANSFER_CLASS_ARMOR, TARGET_ARMOR_ABILITY, SET_QUICK_SLOT, PRICK_CHALICE, RELEASE_CAPE, HOURGLASS_FREEZE, HOURGLASS_STOP, HOURGLASS_STASIS, HORN_SNACK, HORN_EAT, HORN_FEED, CAST_CHAINS, SCRY_TALISMAN, STEAL_ENEMY, STEAL_OFFER, ACTIVATE_EYE, BEACON_SET, BEACON_RETURN, CAST_BEACON, KEY_INSERT;
+    public enum Kind { CELL, ATTACK, WAIT, EAT_RATION, RESCUE, PICKUP_ASH, PICKUP_GOLD, PICKUP_KEY, PICKUP_ITEM, DROP_ITEM, BUY_OFFER, SELL_OFFER, EQUIP_ITEM, UNEQUIP_ITEM, DRINK_POTION, READ_TARGET_SCROLL, ZAP_WAND, UNLOCK, RECALL, TRANSITION, FOLLOW, STANDBY_ON, STANDBY_OFF, CANCEL, SHOOT_BOW, TOGGLE_CLOAK, THROW_MISSILE, THROW_POTION, WEAPON_ABILITY, GUIDING_LIGHT, HOLY_WEAPON, HOLY_WARD, BLESS_SPELL, INTERACT_BOSS, FINISH_RUN, START_ASCENT, SEARCH, OPEN_CHEST, READ_SCROLL, RESOLVE_PENDING_SCROLL, CANCEL_PENDING_SCROLL, UPGRADE_TALENT, CHOOSE_SUBCLASS, ACTIVATE_BERSERK, CHOOSE_ARMOR_ABILITY, ACTIVATE_ARMOR_ABILITY, TRANSFER_CLASS_ARMOR, TARGET_ARMOR_ABILITY, SET_QUICK_SLOT, PRICK_CHALICE, RELEASE_CAPE, HOURGLASS_FREEZE, HOURGLASS_STOP, HOURGLASS_STASIS, HORN_SNACK, HORN_EAT, HORN_FEED, CAST_CHAINS, SCRY_TALISMAN, STEAL_ENEMY, STEAL_OFFER, ACTIVATE_EYE, BEACON_SET, BEACON_RETURN, CAST_BEACON, KEY_INSERT, FRIENDLY_FIRE_ON, FRIENDLY_FIRE_OFF;
+        public boolean friendlyFireOption(){return this==FRIENDLY_FIRE_ON||this==FRIENDLY_FIRE_OFF;}
         public boolean beaconAction(){return this==BEACON_SET||this==BEACON_RETURN||this==CAST_BEACON;}
         public boolean hornAction(){return this==HORN_SNACK||this==HORN_EAT||this==HORN_FEED;}
         public boolean sharedPickup(){return this==PICKUP_ASH||this==PICKUP_GOLD||this==PICKUP_KEY;}
@@ -71,6 +72,10 @@ public final class CoopActorInputs {
     private final Slot[] slots;
     private long epoch;
     private Mode mode = Mode.EXPLORATION;
+    private boolean friendlyFire;
+    private final boolean[] friendlyVote=new boolean[2];
+    public synchronized boolean friendlyFire(){return friendlyFire;}
+    public synchronized boolean friendlyVote(int seat){slot(seat);return friendlyVote[seat];}
 
     public CoopActorInputs(Hero first, Hero second) {
         if (first == null || second == null || first == second)
@@ -111,7 +116,7 @@ public final class CoopActorInputs {
     /** Connections and automation are intentionally never persisted. */
     public synchronized Bundle checkpoint(){
         Bundle b=new Bundle();b.put("last_sequence",new long[]{slots[0].lastSequence,slots[1].lastSequence});
-        b.put("epoch",epoch);b.put("mode",mode);
+        b.put("epoch",epoch);b.put("mode",mode);b.put("friendly_fire",friendlyFire);
         return b;
     }
     public synchronized void restoreCheckpoint(Bundle b,boolean[] downed,boolean[] spectator){
@@ -120,6 +125,7 @@ public final class CoopActorInputs {
         if(seq==null||seq.length!=2||prior<0||prior>=Long.MAX_VALUE-2||seq[0]<-1||seq[1]<-1)
             throw new IllegalArgumentException("Invalid checkpoint input receipt");
         mode=b.getEnum("mode",Mode.class);epoch=prior+1;
+        friendlyFire=b.getBoolean("friendly_fire");friendlyVote[0]=friendlyVote[1]=false;
         for(int i=0;i<2;i++){
             Slot s=slots[i];s.lastSequence=seq[i];s.downed=downed[i];s.spectator=spectator[i];s.connected=false;s.cancelAutomation();
         }
@@ -134,6 +140,24 @@ public final class CoopActorInputs {
     public synchronized boolean submit(int authenticatedSlot,long sequence,long expectedEpoch,
                                        Kind kind,int cell,int quantity) {
         Slot s = slot(authenticatedSlot);
+        if(kind!=null&&kind.friendlyFireOption()){
+            if(sequence<0||expectedEpoch!=epoch||sequence<=s.lastSequence||!s.connected||cell!=-1||quantity!=0)return false;
+            if(kind==Kind.FRIENDLY_FIRE_ON){
+                if(paused()||slots[0].spectator||slots[1].spectator||slots[0].downed||slots[1].downed||!slots[0].hero.isAlive()||!slots[1].hero.isAlive())return false;
+                s.lastSequence=sequence;s.pending=null;
+                if(!friendlyFire){
+                    friendlyVote[authenticatedSlot]=true;
+                    if(friendlyVote[0]&&friendlyVote[1]){
+                        friendlyFire=true;friendlyVote[0]=friendlyVote[1]=false;
+                        invalidateWorldInput();
+                    }
+                }
+            }else{
+                s.lastSequence=sequence;s.pending=null;friendlyVote[0]=friendlyVote[1]=false;
+                if(friendlyFire){friendlyFire=false;invalidateWorldInput();}
+            }
+            return true;
+        }
         if (kind == null || sequence < 0 || expectedEpoch != epoch || sequence <= s.lastSequence
                 || paused() || s.downed || !s.hero.isAlive()||s.hero.buff(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass.timeStasis.class)!=null||s.pendingRead!=kind.pendingScrollAction()) return false;
         if ((kind==Kind.SET_QUICK_SLOT ? quantity<0||quantity>=6||cell==0||cell< -1 : kind==Kind.UPGRADE_TALENT ? quantity<0||quantity>32 : kind==Kind.DROP_ITEM ? quantity<=0 : kind==Kind.EQUIP_ITEM ? quantity<1||quantity>ARMOR_KEEP_NEW_GLYPH : (kind==Kind.TRANSFER_CLASS_ARMOR||kind==Kind.READ_TARGET_SCROLL||kind==Kind.HORN_FEED||kind==Kind.STEAL_OFFER||kind.pendingScrollAction()) ? quantity<=0 : (kind==Kind.OPEN_CHEST||kind==Kind.UNLOCK||kind==Kind.ZAP_WAND || kind==Kind.CAST_CHAINS || kind==Kind.CAST_BEACON || kind==Kind.KEY_INSERT || kind==Kind.SCRY_TALISMAN || kind==Kind.STEAL_ENEMY||kind==Kind.SHOOT_BOW||kind==Kind.THROW_MISSILE || kind==Kind.THROW_POTION||kind==Kind.WEAPON_ABILITY||kind.clericSpell()) ? quantity<0 : quantity!=0)
@@ -224,6 +248,7 @@ public final class CoopActorInputs {
         Slot s = slot(index);
         if (s.downed != downed) {
             s.downed = downed;
+            friendlyVote[0]=friendlyVote[1]=false;
             invalidateWorldInput();
         }
     }
@@ -240,6 +265,7 @@ public final class CoopActorInputs {
         Slot s = slot(index);
         if (s.connected != connected) {
             s.connected = connected;
+            friendlyVote[0]=friendlyVote[1]=false;
             if (!s.spectator) invalidateWorldInput();
             else s.cancelAutomation();
         }

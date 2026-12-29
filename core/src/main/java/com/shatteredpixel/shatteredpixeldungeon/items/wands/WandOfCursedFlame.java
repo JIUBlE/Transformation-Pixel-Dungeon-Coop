@@ -85,13 +85,13 @@ public class WandOfCursedFlame extends DamageWand {
                     Blob.seed(cell,lifetime,CursedFlame.class);
             Char target = Actor.findChar(cell);
             if (target != null && processed.add(target) && !target.rejectsAttackDelivery(caster())
-                    && (!cooperativePhysicalCast()||Actor.isHostile(caster(),target)))
+                    && (!cooperativePhysicalCast()||CoopParty.attackTarget(caster(),target)))
                 wandProc(target, chargesPerCast());
         }
         if (flame != null) GameScene.add(flame);
 
         if (direct != null) {
-            if (!direct.rejectsAttackDelivery(caster())&&(!cooperativePhysicalCast()||Actor.isHostile(caster(),direct))) {
+            if (!direct.rejectsAttackDelivery(caster())&&(!cooperativePhysicalCast()||CoopParty.attackTarget(caster(),direct))) {
                 applyDirectHit(direct, damageRoll(direct));
                 Sample.INSTANCE.play(Assets.Sounds.HIT_MAGIC);
             }

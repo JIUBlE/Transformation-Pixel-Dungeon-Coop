@@ -253,11 +253,11 @@ public class ScrollOfTeleportation extends Scroll {
                 &&teleportForCoop(reader,ScrollOfTeleportation.class,-1,true);
     }
     /** Beacon self-zap uses a connected landing, without the scroll's unexplored preference. */
-    public static boolean teleportBeaconForCoop(Hero owner){
+    public static boolean teleportBeaconForCoop(Hero owner,Hero target){
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
         return party!=null&&party.contains(owner)&&!party.incapacitated(owner)
-                &&Actor.isCurrentActor(owner)&&!WarCommander.protects(owner)
-                &&teleportForCoop(owner,ScrollOfTeleportation.class,-1,false,true);
+                &&Actor.isCurrentActor(owner)&&(owner==target||party.friendlyTarget(owner,target))
+                &&!WarCommander.protects(target)&&teleportForCoop(target,ScrollOfTeleportation.class,-1,false,true);
     }
     private static boolean teleportForCoop(Char ch, Class source,int gatewayCell) {
         return teleportForCoop(ch,source,gatewayCell,false);

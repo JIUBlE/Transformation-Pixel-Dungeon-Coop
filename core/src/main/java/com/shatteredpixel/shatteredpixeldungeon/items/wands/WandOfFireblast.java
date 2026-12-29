@@ -28,6 +28,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
@@ -155,7 +156,7 @@ public class WandOfFireblast extends DamageWand {
 		}
 
 		for ( Char ch : affectedChars ){
-			if (ch.rejectsAttackDelivery(caster()) || cooperativePhysicalCast()&&!Actor.isHostile(caster(),ch)) continue;
+			if (ch.rejectsAttackDelivery(caster()) || cooperativePhysicalCast()&&!CoopParty.attackTarget(caster(),ch)) continue;
 			//wandProc(ch, charge,chargesPerCast());
 			wandProc(ch, chargesPerCast());
 			int dmg=damageRoll(ch);

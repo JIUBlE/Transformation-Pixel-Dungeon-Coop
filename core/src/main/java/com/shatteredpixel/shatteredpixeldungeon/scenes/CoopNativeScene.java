@@ -558,7 +558,7 @@ public final class CoopNativeScene extends PixelScene {
     private void moreMenu(){
         clearPath();
         String commerce=shown!=null&&shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false)?"返程":shown!=null&&shown.getInt("amuletHolder",-1)>=0?"结算":"商店";
-        addToFront(new WndOptions("联机菜单","选择操作","队友","跟随","待命","取消","拾取","进食",commerce,"战报","连接","返回"){
+        addToFront(new WndOptions("联机菜单","选择操作","队友","跟随","待命","取消","拾取","进食",commerce,"战报","连接","友伤设置","返回"){
             @Override protected void onSelect(int index){
                 switch(index){
                     case 0:if(shown!=null)partyMenu();break;
@@ -570,6 +570,7 @@ public final class CoopNativeScene extends PixelScene {
                     case 6:commerceOrEndMenu();break;
                     case 7:addToFront(new WndCoopCombatStats(CoopNativeScene.this::report));break;
                     case 8:connectionMenu();break;
+                    case 9:friendlyFireMenu();break;
                 }
             }
         });
@@ -677,17 +678,31 @@ public final class CoopNativeScene extends PixelScene {
         if(goal>=0&&pending<0&&shown!=null&&client.ready())advancePath();
         refreshHeader();
     }
-    private boolean automation(Kind k){return k==Kind.STANDBY_ON||k==Kind.STANDBY_OFF||k==Kind.FOLLOW||k==Kind.CANCEL||k==Kind.TRANSITION||k==Kind.FINISH_RUN||k==Kind.START_ASCENT;}
+    private void friendlyFireMenu(){
+        if(shown==null||disconnected)return;
+        boolean enabled=shown.getBoolean("friendlyFire",false);
+        boolean own=shown.getBoolean(session.slot==0?"firstFriendlyVote":"secondFriendlyVote",false);
+        boolean peer=shown.getBoolean(session.slot==0?"secondFriendlyVote":"firstFriendlyVote",false);
+        String state=enabled?"当前：已开启":own?"当前：等待队友同意":peer?"当前：队友请求开启":"当前：已关闭（默认）";
+        addToFront(new WndOptions("队友伤害",state+"\n开启后可主动攻击、击退队友；仍按正常倒地和救援规则处理。双方同意才开启，任意一方可关闭。治疗与环境危险不受此设置改变。",
+                enabled?"关闭友伤":own?"撤回请求":peer?"同意开启":"请求开启", "返回"){
+            @Override protected void onSelect(int i){if(i==0)send(enabled||own?Kind.FRIENDLY_FIRE_OFF:Kind.FRIENDLY_FIRE_ON,-1,0);}
+        });
+    }
+    private boolean friendlyAim(JsonValue e){
+        return shown!=null&&shown.getBoolean("friendlyFire",false)&&e.getInt("slot",-1)==1-session.slot&&"ACTIVE".equals(e.getString("life",""));
+    }
+    private boolean automation(Kind k){return k!=null&&k.friendlyFireOption()|| k==Kind.STANDBY_ON||k==Kind.STANDBY_OFF||k==Kind.FOLLOW||k==Kind.CANCEL||k==Kind.TRANSITION||k==Kind.FINISH_RUN||k==Kind.START_ASCENT;}
     public JsonValue frame(){return shown;}
     public boolean send(Kind kind,int target,int amount){zapHandle=-1;clearPath();return sendInternal(kind,target,amount);}
     private boolean sendInternal(Kind kind,int target,int amount){
         if(client==null||disconnected){notice="未连接";return false;}
         JsonValue own=self();
-        if(own!=null)for(JsonValue b:own.get("buffs"))if("timeStasis".equals(b.asString())){notice="时间停滞中，等待自然结束";return false;}
-        if(shown!=null&&(shown.getInt("pendingScrollToken",0)>0)!=kind.pendingScrollAction()){
+        if(own!=null&&!kind.friendlyFireOption())for(JsonValue b:own.get("buffs"))if("timeStasis".equals(b.asString())){notice="时间停滞中，等待自然结束";return false;}
+        if(shown!=null&&!kind.friendlyFireOption()&&(shown.getInt("pendingScrollToken",0)>0)!=kind.pendingScrollAction()){
             notice="请先完成当前卷轴选择";return false;
         }
-        if(pending>=0&&kind!=Kind.CANCEL&&kind!=Kind.STANDBY_OFF){notice="等待上个行动";return false;}
+        if(pending>=0&&kind!=Kind.CANCEL&&kind!=Kind.STANDBY_OFF&&!kind.friendlyFireOption()){notice="等待上个行动";return false;}
         long seq=client.submit(kind,target,amount);
         if(seq<0){notice="当前不能行动";return false;}
         pending=seq;pendingKind=kind;notice="";return true;
@@ -745,6 +760,8 @@ public final class CoopNativeScene extends PixelScene {
         }
         if(shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false))mode+=" · 诅咒 "+shown.getFloat("ascentPressure")+" · 返程 "+shown.getInt("ascentDepth")+" 层";
         else if(shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("partyWon",false))mode+=" · 护符已取得 "+(shown.getBoolean("firstFinishVote",false)?"1已":"1未")+"/"+(shown.getBoolean("secondFinishVote",false)?"2已":"2未");
+        if(shown.getBoolean("friendlyFire",false))mode+=" · 友伤开";
+        else if(shown.getBoolean("firstFriendlyVote",false)||shown.getBoolean("secondFriendlyVote",false))mode+=" · 友伤待确认";
         if(shown.getInt("pendingScrollToken",0)>0)mode+=" · 选择卷轴目标";
         if(pending>=0)mode+=" · 等待行动";
         JsonValue own=self();
@@ -1245,7 +1262,7 @@ public final class CoopNativeScene extends PixelScene {
                     return;
                 }
                 for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell
-                        &&(e.getBoolean("hostile")||"CHARACTER".equals(zapAim)&&"ALLY".equals(e.getString("alignment",""))&&e.getInt("hp")>0)){
+                        &&(e.getBoolean("hostile")||friendlyAim(e)||"CHARACTER".equals(zapAim)&&"ALLY".equals(e.getString("alignment",""))&&e.getInt("hp")>0)){
                     send(aimedKind,zapHandle,cell);return;
                 }
             }
@@ -1267,7 +1284,8 @@ public final class CoopNativeScene extends PixelScene {
                     if(near(my,cell,w))transitionMenu(cell,false);
                     else if("EXPLORATION".equals(shown.getString("mode")))startContext(ContextApproach.stairAt(shown,cell));
                     else partyMenu();
-                }else partyMenu();
+                }else if(friendlyAim(e)&&visibleToSelf(shown,cell))send(Kind.ATTACK,e.getInt("id"),0);
+                else partyMenu();
                 return;
             }
             if(e.getString("type").contains("Shopkeeper")){itemMenu("shopOffers");return;}

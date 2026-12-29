@@ -757,6 +757,35 @@ public final class CoopParty implements AutoCloseable {
     public CoopActorInputs inputs() { return inputs; }
     public boolean contains(Char ch) { return ch == primary || ch == companion; }
 
+    /** A room option, not a faction change. Enemy AI, ally targeting and
+     * PvE combat accounting retain the original shared team alignment. */
+    public boolean friendlyFire(){return inputs.friendlyFire();}
+    public boolean friendlyPair(Char source,Char target){
+        return source!=null&&target!=null&&source!=target&&contains(source)&&contains(target);
+    }
+    public boolean friendlyTarget(Char source,Char target){
+        return friendlyFire()&&friendlyPair(source,target)&&!incapacitated(source)&&!incapacitated(target)
+                &&source.isAlive()&&target.isAlive();
+    }
+    public static boolean attackTarget(Char source,Char target){
+        CoopParty party=active();
+        return Actor.isHostile(source,target)||party!=null&&party.friendlyTarget(source,target);
+    }
+    public boolean blocksFriendlyEffect(Char source,Char target){
+        return friendlyPair(source,target)&&!friendlyFire();
+    }
+    public void noteFriendlyAction(Char source,Char target){
+        if(friendlyTarget(source,target))lastThreat=Actor.absoluteTime();
+    }
+    /** For known player-attributed damage only; do not make traps or unknown
+     * mixed environmental hazards harmless or suppress self-inflicted damage. */
+    public boolean blocksFriendlyDamage(Hero victim,Object source){
+        return blocksFriendlyEffect(combatStats.originFor(victim,source),victim);
+    }
+    public void friendlyDamage(Hero victim,Object source){
+        noteFriendlyAction(combatStats.originFor(victim,source),victim);
+    }
+
     public Life life(int slot) { return life[slot]; }
 
     /** The room is sealed once, but each living actor owns its own passive-effect timer. */

@@ -90,7 +90,8 @@ public class WandOfLightning extends DamageWand {
 	public void onZap(Ballistica bolt) {
 
 		for (Char ch : affected.toArray(new Char[0])){
-			if (ch != caster() && ch.alignment == caster().alignment && ch.pos != bolt.collisionPos){
+			if (ch != caster() && ch.alignment == caster().alignment && (ch.pos != bolt.collisionPos || cooperativePhysicalCast())
+                    && !(cooperativePhysicalCast()&&com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().friendlyTarget(caster(),ch))){
 				affected.remove(ch);
 			} else if (ch.buff(LightningCharge.class) != null){
 				affected.remove(ch);
@@ -125,7 +126,8 @@ public class WandOfLightning extends DamageWand {
 				ch.sprite.flash();
 			}
 
-			if (ch != caster() && ch.alignment == caster().alignment && ch.pos != bolt.collisionPos){
+			if (ch != caster() && ch.alignment == caster().alignment && (ch.pos != bolt.collisionPos || cooperativePhysicalCast())
+                    && !(cooperativePhysicalCast()&&com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().friendlyTarget(caster(),ch))){
 				continue;
 			}
 			if (ch != caster() && ch.rejectsAttackDelivery(caster())) continue;

@@ -124,6 +124,8 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
 
 	@Override
 	public boolean act() {
+        CoopParty party=CoopParty.active();
+        if(party!=null&&party.blocksFriendlyEffect(responsibleChar(target),target)){detach();return true;}
 
 		if (acted && Dungeon.level.water[target.pos] && !target.flying){
 			Hero owner=target instanceof Hero?(Hero)target:null;

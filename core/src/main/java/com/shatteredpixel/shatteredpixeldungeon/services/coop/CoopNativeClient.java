@@ -27,7 +27,7 @@ public final class CoopNativeClient implements AutoCloseable {
     public JsonValue latest(){return latest;}
     public boolean ready(){return !closed&&welcome&&latest!=null&&!resyncPending;}
     public long submit(CoopActorInputs.Kind kind,int cell,int quantity){
-        if(!ready()||kind==null||latest.getBoolean("paused")||latest.getBoolean("spectator")||latest.getBoolean("partyFailed")||latest.getBoolean("partyWon",false)
+        if(!ready()||kind==null||(kind!=CoopActorInputs.Kind.FRIENDLY_FIRE_OFF&&(latest.getBoolean("paused")||latest.getBoolean("spectator")))||latest.getBoolean("partyFailed")||latest.getBoolean("partyWon",false)
                 ||sentSequence>=Long.MAX_VALUE-1)return -1;
         long next=sentSequence+1;
         String request=CoopNativeProtocol.encode(CoopNativeProtocol.object("type","input",
@@ -130,6 +130,10 @@ public final class CoopNativeClient implements AutoCloseable {
         }
         int holder=p.getInt("amuletHolder"),victoryDepth=p.getInt("victoryDepth");
         float victoryTime=p.getFloat("victoryTime");
+        JsonValue ff=p.get("friendlyFire"),fv0=p.get("firstFriendlyVote"),fv1=p.get("secondFriendlyVote");
+        if(ff==null||fv0==null||fv1==null||!ff.isBoolean()||!fv0.isBoolean()||!fv1.isBoolean()
+                ||ff.asBoolean()&&(fv0.asBoolean()||fv1.asBoolean())||fv0.asBoolean()&&fv1.asBoolean())
+            throw new IllegalArgumentException("friendly fire room option");
         boolean won=p.getBoolean("partyWon"),failed=p.getBoolean("partyFailed");
         if(holder< -1||holder>1||!Float.isFinite(victoryTime)
                 ||won&&(failed||holder<0||victoryDepth!=p.getInt("depth")||victoryTime<0||p.getInt("dueSlot")!=-1)

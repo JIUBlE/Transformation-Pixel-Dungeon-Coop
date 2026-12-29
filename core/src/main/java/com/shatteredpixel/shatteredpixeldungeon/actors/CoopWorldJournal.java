@@ -375,6 +375,7 @@ public final class CoopWorldJournal {
         public final int firstTransitionVote, secondTransitionVote;
         public final int slot, width, height, depth, branch, dueSlot;
         public final float time, decisionTime;
+        public final boolean friendlyFire,firstFriendlyVote,secondFriendlyVote;
         public final boolean paused, partyFailed, partyWon, spectator, firstFinishVote, secondFinishVote;
         public final int amuletHolder,victoryDepth,ascentDepth;
         public final boolean ascending,firstAscentVote,secondAscentVote;
@@ -414,6 +415,7 @@ public final class CoopWorldJournal {
             tilesTexture = level.tilesTex(); waterTexture = level.waterTex();
             floorGeneration = party.floorGeneration();
             firstTransitionVote = party.inputs().transitionVote(0); secondTransitionVote = party.inputs().transitionVote(1);
+            friendlyFire=party.inputs().friendlyFire();firstFriendlyVote=party.inputs().friendlyVote(0);secondFriendlyVote=party.inputs().friendlyVote(1);
             inputEpoch = party.inputs().epoch(); paused = party.inputs().paused(); mode = party.inputs().mode();
             partyFailed = party.failed();
             partyWon=party.won();amuletHolder=party.amuletHolder();victoryDepth=party.victoryDepth();victoryTime=party.victoryTime();

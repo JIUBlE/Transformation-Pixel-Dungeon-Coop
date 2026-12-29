@@ -572,7 +572,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         if (victim != null) {
             if (!victim.isAlive() || party.incapacitated(victim) || victim.buff(RuneMark.class)!=null
                     || WarCommander.protects(victim)) return false;
-            boolean hostile = victim instanceof Mob && victim.alignment==Char.Alignment.ENEMY;
+            boolean hostile = victim instanceof Mob && victim.alignment==Char.Alignment.ENEMY
+                    || party.friendlyTarget(owner,victim)&&!(this instanceof WandOfCorruption||this instanceof WandOfLivingEarth||this instanceof WandOfRegrowth);
             boolean ally = victim.alignment==owner.alignment
                     && (party.contains(victim) || victim instanceof Mob);
             if (coopAim()==CoopAim.CHARACTER) {

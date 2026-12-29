@@ -622,7 +622,7 @@ public class MeleeWeapon extends Weapon {
         if(!coopAbilityAllowed(owner)||!Dungeon.level.insideMap(cell)||owner.fieldOfView==null
                 ||!owner.fieldOfView[cell])return false;
         Char enemy=Actor.findChar(cell);
-        if(!(enemy instanceof Mob)||!enemy.isAlive()||enemy.invisible!=0||!Actor.isHostile(owner,enemy)
+        if(enemy==null||!(enemy instanceof Mob)&&!CoopParty.active().friendlyTarget(owner,enemy)||!enemy.isAlive()||enemy.invisible!=0||!CoopParty.attackTarget(owner,enemy)
                 ||owner.isCharmedBy(enemy)||enemy.rejectsAttackDelivery(owner)||WarCommander.protects(enemy)
                 ||enemy.buff(RuneMark.class)!=null)return false;
         return this instanceof Rapier?Rapier.coopLungeDestination(owner,cell,this)>=0:owner.canAttack(enemy);

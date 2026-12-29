@@ -260,4 +260,68 @@ public final class CoopChainsNetworkSmoke {
             }
         }
     }
+    public static final class FriendlyFireNetworkSmoke {
+        private static boolean setting(Remote r,boolean enabled,int vote){
+            return r.f()!=null&&r.f().getBoolean("friendlyFire")==enabled
+                    &&r.f().getBoolean("firstFriendlyVote")==(vote==0)
+                    &&r.f().getBoolean("secondFriendlyVote")==(vote==1);
+        }
+        public static void main(String[] args)throws Exception{
+            int slot=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-friendly-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        for(Mob m:run.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+                        for(int i=0;i<2;i++){
+                            EtherealChains c=new EtherealChains();c.identify(false);
+                            check(c.collect(run.party.heroes()[i].belongings.backpack),"chain fixture");
+                        }
+                        CoopChainsSmoke.FriendlyFireSmoke.fixture(run,slot);server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"friendly-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote d=slot==0?a:b,o=slot==0?b:a;
+                due(a,b,slot);check(setting(a,false,-1)&&setting(b,false,-1),"safe default both replicas");
+                equip(a,b,slot,6);due(a,b,slot);
+                int mate=player(d.f(),1-slot).getInt("cell"),src=player(d.f(),slot).getInt("cell");
+                long bad=d.client.submit(Kind.CAST_CHAINS,chains(d).getInt("handle"),mate);
+                await(()->d.rejected(bad),a,b);await(()->stable(a,b),a,b);
+                long rev=d.f().getLong("revision");float ta=player(d.f(),slot).getFloat("nextTime"),tb=player(o.f(),1-slot).getFloat("nextTime");
+                long first=d.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                await(()->d.ack(first,true)&&setting(d,false,slot)&&setting(o,false,slot),a,b);
+                check(d.f().getLong("revision")==rev&&player(d.f(),slot).getFloat("nextTime")==ta
+                        &&player(o.f(),1-slot).getFloat("nextTime")==tb,"first vote no world time");
+                long second=o.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                await(()->o.ack(second,true)&&setting(a,true,-1)&&setting(b,true,-1)&&stable(a,b),a,b);
+                check(d.f().getLong("revision")==rev,"enabling no world event");
+                JsonValue event=BeaconNetworkSmoke.action(a,b,slot,Kind.CAST_CHAINS,chains(d).getInt("handle"),mate);
+                check(event.get("displacements").size==3&&event.get("displacements").getInt(1)==mate
+                        &&event.get("displacements").getInt(2)==src+1,"actual teammate displacement receipt");
+                for(Remote r:new Remote[]{a,b})check(player(r.f(),1-slot).getInt("cell")==src+1,"both clients see actual displaced hero");
+                int target=player(d.f(),1-slot).getInt("id"),hp=player(d.f(),1-slot).getInt("hp");
+                for(int i=0;i<12&&player(d.f(),1-slot).getInt("hp")==hp;i++)
+                    BeaconNetworkSmoke.action(a,b,slot,Kind.ATTACK,target,0);
+                check(player(d.f(),1-slot).getInt("hp")<hp&&player(d.f(),1-slot).getInt("hp")==player(o.f(),1-slot).getInt("hp"),"native PvP HP sync");
+                d.close();await(()->o.f().getBoolean("paused"),o);
+                try(Remote rejoin=new Remote(server.port(),slot,slot==0?t0:t1)){
+                    await(()->stable(o,rejoin)&&setting(o,true,-1)&&setting(rejoin,true,-1),o,rejoin);
+                    long off=o.client.submit(Kind.FRIENDLY_FIRE_OFF,-1,0);
+                    await(()->o.ack(off,true)&&setting(o,false,-1)&&setting(rejoin,false,-1)&&stable(o,rejoin),o,rejoin);
+                    Remote aa=slot==0?rejoin:o,bb=slot==0?o:rejoin;
+                    due(aa,bb,slot);
+                    long rejected=rejoin.client.submit(Kind.ATTACK,target,0);
+                    await(()->rejoin.rejected(rejected),o,rejoin);
+                }
+                System.out.println("PASS dual TCP friendly default, mutual consent, no time, real pull and melee HP, reconnect and peer opt-out seat="+slot);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
 }

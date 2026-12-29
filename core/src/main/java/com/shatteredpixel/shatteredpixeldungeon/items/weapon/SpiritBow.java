@@ -339,7 +339,7 @@ public class SpiritBow extends Weapon {
         if(!coopAimAllowed(owner)||WarCommander.protects(owner)||!owner.isAlive()
                 ||!Dungeon.level.insideMap(cell)||cell==owner.pos||owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
         Char victim=Actor.findChar(cell);
-        if(victim!=null && (!(victim instanceof Mob)||!Actor.isHostile(owner,victim)||!victim.isAlive()
+        if(victim!=null && (!(victim instanceof Mob)&&!CoopParty.active().friendlyTarget(owner,victim)||!CoopParty.attackTarget(owner,victim)||!victim.isAlive()
                 ||victim.invisible!=0||victim.rejectsAttackDelivery(owner)
                 ||WarCommander.protects(victim)||victim.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.class)!=null))return false;
         // The native projectile's collision or explicitly supported penetration decides reach.

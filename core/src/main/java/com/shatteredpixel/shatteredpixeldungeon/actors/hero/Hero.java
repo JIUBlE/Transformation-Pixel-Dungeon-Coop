@@ -3137,6 +3137,8 @@ public class Hero extends Char {
 		//Consume the pre-armor reduction only for this hit, not recursive damage calls.
 		boolean reducedInAttack = directAttackReductionPending;
 		directAttackReductionPending = false;
+        if(party!=null&&party.blocksFriendlyDamage(this,src))return;
+        if(party!=null&&dmg>0)party.friendlyDamage(this,src);
 		boolean unavoidable = Arrays.asList(damageTags).contains(DamageTag.UNAVOIDABLE);
 		if (party != null) dmg = party.guardDamage(this, dmg, src, unavoidable);
 		DamageTag[] resolvedDamageTags = damageTags;

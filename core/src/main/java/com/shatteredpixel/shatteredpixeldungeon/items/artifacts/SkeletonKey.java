@@ -463,8 +463,8 @@ public class SkeletonKey extends Artifact {
     // Preserve native hostile displacement for audited uncomplicated landings.
     // Do not invoke unverified trap/plant/chasm or special boss movement callbacks.
     private boolean coopPushable(Hero owner,Char ch){
-        return ch instanceof Mob&&ch.isAlive()&&ch.alignment==Char.Alignment.ENEMY
-                &&((Mob)ch).isVisibleEnemyForHero()&&ch.invisible==0&&!ch.rooted
+        return ch!=null&&ch.isAlive()&&(ch instanceof Mob&&ch.alignment==Char.Alignment.ENEMY&&((Mob)ch).isVisibleEnemyForHero()
+                ||CoopParty.active().friendlyTarget(owner,ch))&&ch.invisible==0&&!ch.rooted
                 &&!ch.rejectsAttackDelivery(owner)&&!Char.hasProp(ch,Char.Property.IMMOVABLE)
                 &&!Char.hasProp(ch,Char.Property.BOSS)&&!WarCommander.protects(ch);
     }
@@ -575,7 +575,7 @@ public class SkeletonKey extends Artifact {
         }
         for(int i=0;i<pushes.length;i+=3){
             Actor actor=Actor.findById(pushes[i]);
-            if(actor instanceof Char)artifactProc(owner,(Char)actor,visiblyUpgraded(),2);
+            if(actor instanceof Char){CoopParty.active().noteFriendlyAction(owner,(Char)actor);artifactProc(owner,(Char)actor,visiblyUpgraded(),2);}
         }
         if(pushes.length>0)CoopParty.active().recordWandTrace(owner,new int[0],0xFF70DCD9,pushes);
         if(cost>0){charge-=cost;gainExp(xp);Talent.onArtifactUsed(owner);}

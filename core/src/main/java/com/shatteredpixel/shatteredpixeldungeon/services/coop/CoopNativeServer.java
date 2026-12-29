@@ -319,7 +319,7 @@ public final class CoopNativeServer implements AutoCloseable {
             send(p,object("type","input_ack","sequence",sequence,"queued",queued,"epoch",room.party.inputs().epoch()));
             // Votes/automation are live input state, not additional world events.
             if(!frozen&&queued&&(kind==CoopActorInputs.Kind.TRANSITION||kind==CoopActorInputs.Kind.FINISH_RUN||kind==CoopActorInputs.Kind.START_ASCENT||kind==CoopActorInputs.Kind.STANDBY_ON
-                    ||kind==CoopActorInputs.Kind.STANDBY_OFF||kind==CoopActorInputs.Kind.FOLLOW||kind==CoopActorInputs.Kind.CANCEL))
+                    ||kind==CoopActorInputs.Kind.STANDBY_OFF||kind==CoopActorInputs.Kind.FOLLOW||kind==CoopActorInputs.Kind.CANCEL||kind.friendlyFireOption()))
                 publish(true);
         }catch(IllegalArgumentException error){p.close();}
     }

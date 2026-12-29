@@ -544,7 +544,8 @@ public abstract class Char extends Actor {
 		try {
 			if (enemy == null) return false;
 			CoopParty party = CoopParty.active();
-			if (party != null && (party.incapacitated(this) || party.incapacitated(enemy))) return false;
+			if (party != null && (party.incapacitated(this) || party.incapacitated(enemy)||party.blocksFriendlyEffect(this,enemy))) return false;
+            if(party!=null)party.noteFriendlyAction(this,enemy);
 			if (enemy.rejectsAttackDelivery(this)) return false;
 			Crystal.AttackWear previous = crystalAttackWear;
 			Weapon source = null;

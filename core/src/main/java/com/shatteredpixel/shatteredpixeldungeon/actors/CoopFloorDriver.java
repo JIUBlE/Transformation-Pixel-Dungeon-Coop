@@ -231,8 +231,8 @@ public final class CoopFloorDriver {
                 firstOfPair = null;
             } else if (intent.kind == Kind.ATTACK) {
                 Char target = Actor.findCharById(intent.cell);
-                if (!(target instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)
-                        || !target.isAlive() || target.invisible != 0 || !Actor.isHostile(hero, target)
+                if (target==null||!(target instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)&&!party.friendlyTarget(hero,target)
+                        || !target.isAlive() || target.invisible != 0 || !CoopParty.attackTarget(hero, target)
                         || target.pos < 0 || target.pos >= hero.fieldOfView.length
                         || !hero.fieldOfView[target.pos] || !hero.canAttack(target)) return Result.INVALID_ACTION;
                 hero.curAction = new HeroAction.Attack(target, false);

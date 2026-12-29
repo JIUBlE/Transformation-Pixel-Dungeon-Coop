@@ -130,10 +130,11 @@ public class Fire extends OwnedFlame {
     private static void burn(int pos,Hero caster) {
 		BlacksmithWebAnchor.clearAt(pos);
 		Char ch = Actor.findChar( pos );
-		if(ch!=null&&ch.isAlive()&&!ch.isImmune(Fire.class)){
+		if(ch!=null&&ch.isAlive()&&!ch.isImmune(Fire.class)
+                &&(CoopParty.active()==null||!CoopParty.active().blocksFriendlyEffect(caster,ch))){
             Buff.affect(ch,Burning.class).reigniteFrom(ch,caster);
         }
-        if(ch instanceof Hero){
+        if(ch instanceof Hero&&(CoopParty.active()==null||!CoopParty.active().blocksFriendlyEffect(caster,ch))){
             Hero victim=(Hero)ch;
             if(victim.glyphLevel(Brimstone.class)>=0 && victim.subClass.is(HeroSubClass.COMBATMASTER)){
                 Buff.affect(victim, FireImbue.class).set(4f);

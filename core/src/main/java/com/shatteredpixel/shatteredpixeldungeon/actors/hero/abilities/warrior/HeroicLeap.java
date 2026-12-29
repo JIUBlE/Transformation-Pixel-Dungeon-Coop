@@ -181,8 +181,8 @@ public class HeroicLeap extends ArmorAbility {
                 if(!Dungeon.level.insideMap(cell))continue;
                 if(!Dungeon.level.solid[cell]){edges.add(landing);edges.add(cell);}
                 Char victim=Actor.findChar(cell);
-                if(victim==null||!victim.isAlive()||party.contains(victim)
-                        ||!(Actor.isHostile(owner,victim)||victim instanceof Mimic&&victim.alignment==Char.Alignment.NEUTRAL))continue;
+                if(victim==null||!victim.isAlive()
+                        ||!(CoopParty.attackTarget(owner,victim)||victim instanceof Mimic&&victim.alignment==Char.Alignment.NEUTRAL))continue;
                 int slam=owner.pointsInTalent(Talent.BODY_SLAM);
                 if(slam>0){
                     int damage=Hero.heroDamageIntRange(owner,slam,4*slam);
