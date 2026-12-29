@@ -505,4 +505,135 @@ public final class CoopGraphicalBrawlerSmoke {
             },config);
         }
     }
+    /** Real original Champion after the native D10 mastery unlock. Each client
+     * renders the shipping Tag, submits one original keyboard action and one
+     * real pointer tap via the game's own input event queue. */
+    public static final class ChampionGraphicalSmoke {
+        static JsonValue item(JsonValue f,int slot){
+            for(JsonValue row:f.get("inventory"))if(row.getInt("equippedSlot")==slot)return row;
+            return null;
+        }
+        static String identity(JsonValue row){
+            return row==null?"empty":row.getInt("image")+":"+row.getString("displayName")+":"+row.getInt("displayedLevel");
+        }
+        static float charge(JsonValue f){
+            JsonValue row=item(f,1);if(row==null)row=item(f,2);
+            check(row!=null,"at least one real equipped weapon");
+            return row.getInt("abilityCharges")+row.getFloat("abilityPartialCharge");
+        }
+        static void key(com.shatteredpixel.shatteredpixeldungeon.ui.Tag tag){
+            check(tag.keyAction()==com.shatteredpixel.shatteredpixeldungeon.SPDAction.TAG_ACTION,"native Tag uses original ActionIndicator key");
+            int key=com.watabou.input.KeyBindings.getFirstKeyForAction(tag.keyAction(),false);
+            check(key!=0,"original key binding present");
+            com.watabou.input.KeyEvent.addKeyEvent(new com.watabou.input.KeyEvent(key,true));
+            com.watabou.input.KeyEvent.addKeyEvent(new com.watabou.input.KeyEvent(key,false));
+        }
+        static void pointer(com.shatteredpixel.shatteredpixeldungeon.ui.Tag tag){
+            com.watabou.utils.Point xy=tag.camera().cameraToScreen(tag.x+tag.width()/2f,tag.y+tag.height()/2f);
+            check(xy.x>=0&&xy.x<Game.width&&xy.y>=0&&xy.y<Game.height,"live rendered button center inside display");
+            com.watabou.input.PointerEvent.addPointerEvent(new com.watabou.input.PointerEvent(xy.x,xy.y,42,
+                    com.watabou.input.PointerEvent.Type.DOWN,com.watabou.input.PointerEvent.LEFT));
+            com.watabou.input.PointerEvent.addPointerEvent(new com.watabou.input.PointerEvent(xy.x,xy.y,42,
+                    com.watabou.input.PointerEvent.Type.UP,com.watabou.input.PointerEvent.LEFT));
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){
+                int owner=Integer.parseInt(args[2]);
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Paths.get(args[1]),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.DUELIST,HeroClass.DUELIST);
+                    CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ChampionSmoke.prepare(r,owner);
+                    // Isolated geometry fixture. Genuine D11, mastery/physical equip occurred through actual original actions.
+                    for(Mob m:r.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+                    r.party.refreshVision();
+                    System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                    server.serve(r);
+                }
+                return;
+            }
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),owner=Integer.parseInt(args[3]);
+            Path root=Paths.get(args[2]),profile=root.resolve("profile-"+slot);
+            java.nio.file.Files.createDirectories(profile);
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral test token");
+            String base=profile.toAbsolutePath()+File.separator;
+            Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();
+            config.setTitle("Coop native Champion seat "+slot);
+            if("1".equals(System.getenv("TPD_GRAPHICAL_PORTRAIT")))config.setWindowedMode(360,720);
+            else config.setWindowedMode(900,600);
+            config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Field pending=field("pending"),tagField=field("championTag");
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+100_000_000_000L;
+                int phase=0,frames=0,pa=-1,pb=-1;
+                String initialMain,initialOff;
+                long rev;float due,mateDue,clock,charges;
+                @Override public void create(){super.create();SPDSettings.flipTags(slot==1);CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                void before(JsonValue f){
+                    rev=f.getLong("revision");due=hero(f,slot).getFloat("nextTime");mateDue=hero(f,1-slot).getFloat("nextTime");
+                    clock=f.getFloat("decisionTime");charges=charge(f);
+                }
+                void swapped(JsonValue f,String main,String off){
+                    check(identity(item(f,1)).equals(main)&&identity(item(f,2)).equals(off),"actual authoritative physical swapped inventory");
+                    check(f.get("event").getString("kind","").equals("CHAMPION_SWAP")
+                            &&f.get("event").getInt("actorId")==hero(f,slot).getInt("id"),"native action receipt belongs to actual graphical seat");
+                    check(Math.abs(hero(f,slot).getFloat("nextTime")-due)<.001f
+                            &&Math.abs(hero(f,1-slot).getFloat("nextTime")-mateDue)<.001f
+                            &&Math.abs(f.getFloat("decisionTime")-clock)<.001f&&Math.abs(charge(f)-charges)<.001f,
+                            "original swap does not spend either clock or shared weapon charge");
+                }
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"Champion graphics timeout at phase "+phase);
+                        if(phase==5){if(java.nio.file.Files.exists(root.resolve("stop")))Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();
+                        if(f==null||f.getBoolean("paused"))return;
+                        com.shatteredpixel.shatteredpixeldungeon.ui.Tag tag=(com.shatteredpixel.shatteredpixeldungeon.ui.Tag)tagField.get(scene);
+                        check(tag!=null&&tag.isVisible()&&tag.width()==com.shatteredpixel.shatteredpixeldungeon.ui.Tag.SIZE
+                                &&tag.height()==com.shatteredpixel.shatteredpixeldungeon.ui.Tag.SIZE
+                                &&Math.abs(tag.x-(slot==1?0:tag.camera().width-tag.width()))<1f,
+                                "actual native TAG present and respects original flip setting");
+                        int a=hero(f,0).getInt("cell"),b=hero(f,1).getInt("cell");
+                        if(pa<0){pa=a;pb=b;}
+                        check(pa==a&&pb==b,"neither actual hero moves on zero-time weapon shortcut");
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        boolean ready=f.getInt("dueSlot")==slot&&pending.getLong(scene)<0&&client.ready()
+                                &&client.latest().getLong("revision")==f.getLong("revision");
+                        if(phase==0&&ready){
+                            check("CHAMPION".equals(f.getString("subclass"))&&item(f,1)!=null
+                                    &&(item(f,2)!=null)==(slot==owner),"actual dual physical weapon / empty secondary fixture");
+                            initialMain=identity(item(f,1));initialOff=identity(item(f,2));
+                            if(++frames<6)return;
+                            capture(root,"game-D11-champion-original-seat-"+slot);
+                            before(f);key(tag);frames=0;phase=1;return;
+                        }
+                        if(phase==1&&ready&&f.getLong("revision")>rev){
+                            swapped(f,initialOff,initialMain);
+                            if(++frames<6)return;
+                            capture(root,"game-D11-champion-swapped-seat-"+slot);
+                            before(f);pointer(tag);frames=0;phase=2;return;
+                        }
+                        if(phase==2&&ready&&f.getLong("revision")>rev){
+                            swapped(f,initialMain,initialOff);
+                            if(++frames<6)return;
+                            capture(root,"game-D11-champion-return-seat-"+slot);
+                            marker(root,"champion-complete-"+slot,"ok");phase=4;return;
+                        }
+                        if(phase==4){
+                            if(both(root,"champion-complete")&&client.rttMillis()>=0){
+                                marker(root,"seat-"+slot+".done",f.getString("stream")+" "+pa+" "+pb+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                                phase=5;System.out.println("PASS actual GL original Champion Tag, bound key, pointer and physical zero-time swap seat "+slot);return;
+                            }
+                            if(ready&&!both(root,"champion-complete"))check(scene.send(Kind.WAIT,-1,0),"finished seat waits for teammate");
+                        }
+                    }catch(Throwable e){e.printStackTrace();System.exit(2);}
+                }
+            },config);
+        }
+    }
+
 }

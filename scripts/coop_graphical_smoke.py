@@ -41,6 +41,7 @@ def main():
     mode.add_argument("--princess-fixture",choices=["seat0","seat1"],help="Generate a genuine controlled D20 checkpoint and test original royal ring/stance in both portrait clients")
     mode.add_argument("--friar-fixture",choices=["seat0","seat1"],help="Verify native Friar personal Reason HUD, potion selector and ally heal in real portrait clients")
     mode.add_argument("--friendly-fire-fixture",choices=["seat0","seat1"],help="Test actual mutual consent and PvP map taps in two native GL clients")
+    mode.add_argument("--champion-fixture",choices=["seat0","seat1"],help="Original Champion Tag, default key and actual pointer in real D11 client windows")
     mode.add_argument("--brawler-fixture",action="store_true",help="Equip and toggle original Force rings on both real graphical clients")
     mode.add_argument("--buff-fixture",action="store_true",help="Inspect explicitly attached native buffs on two real D1 clients")
     mode.add_argument("--follow-fixture",nargs="?",const="detour",choices=["detour","blocked"],help="Test explicit follow around a disclosed wall or refusal of an unknown path on two real D1 clients")
@@ -75,7 +76,7 @@ def main():
         subprocess.run([java,"-cp",classpath,"com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalJourneySmoke","aquatic-planner"],check=True,timeout=30)
     env={k:v for k,v in os.environ.items() if not k.startswith("TPD_NATIVE_") and k!="TPD_GRAPHICAL_TEST_TOKEN"}
     env.pop("TPD_GRAPHICAL_RESUME_DEPTH",None)
-    if args.friar_fixture or args.princess_fixture:
+    if args.friar_fixture or args.princess_fixture or args.champion_fixture=="seat1":
         env["TPD_GRAPHICAL_PORTRAIT"]="1"
     env["TPD_GRAPHICAL_ALLOW_RECALL"]="1" if args.allow_recall else "0"
     if args.screenshots:
@@ -107,8 +108,8 @@ def main():
                 log=root/(name+".log")
                 handle=log.open("wb");handles.append(handle);logs.append(log)
                 return subprocess.Popen(command,cwd=cwd,env=child_env,stdout=handle,stderr=subprocess.STDOUT)
-            fixture_class=("CoopGraphicalBuffSmoke$PrincessGraphicalSmoke" if args.princess_fixture else "CoopGraphicalBuffSmoke$FriarGraphicalSmoke" if args.friar_fixture else "CoopGraphicalBrawlerSmoke$AlchemyGraphicalSmoke" if args.alchemy_fixture else "CoopGraphicalBrawlerSmoke$FriendlyFireGraphicalSmoke" if args.friendly_fire_fixture else "CoopGraphicalBrawlerSmoke$EyeGraphicalSmoke" if args.eye_fixture else "CoopGraphicalBrawlerSmoke" if args.brawler_fixture else "CoopGraphicalBuffSmoke" if args.buff_fixture else "CoopGraphicalRescueSmoke" if args.rescue_fixture else "CoopGraphicalFollowSmoke" if args.follow_fixture else None)
-            fixture_args=([args.princess_fixture[-1]] if args.princess_fixture else [args.friar_fixture[-1]] if args.friar_fixture else [args.alchemy_fixture[-1],"portable" if args.alchemy_fixture.startswith("toolkit") else "station"] if args.alchemy_fixture else [args.friendly_fire_fixture[-1]] if args.friendly_fire_fixture else [args.rescue_fixture[-1],"no-potion" if args.rescue_fixture.startswith("no-potion") else "rescue"] if args.rescue_fixture else [args.follow_fixture] if args.follow_fixture else [])
+            fixture_class=("CoopGraphicalBrawlerSmoke$ChampionGraphicalSmoke" if args.champion_fixture else "CoopGraphicalBuffSmoke$PrincessGraphicalSmoke" if args.princess_fixture else "CoopGraphicalBuffSmoke$FriarGraphicalSmoke" if args.friar_fixture else "CoopGraphicalBrawlerSmoke$AlchemyGraphicalSmoke" if args.alchemy_fixture else "CoopGraphicalBrawlerSmoke$FriendlyFireGraphicalSmoke" if args.friendly_fire_fixture else "CoopGraphicalBrawlerSmoke$EyeGraphicalSmoke" if args.eye_fixture else "CoopGraphicalBrawlerSmoke" if args.brawler_fixture else "CoopGraphicalBuffSmoke" if args.buff_fixture else "CoopGraphicalRescueSmoke" if args.rescue_fixture else "CoopGraphicalFollowSmoke" if args.follow_fixture else None)
+            fixture_args=([args.champion_fixture[-1]] if args.champion_fixture else [args.princess_fixture[-1]] if args.princess_fixture else [args.friar_fixture[-1]] if args.friar_fixture else [args.alchemy_fixture[-1],"portable" if args.alchemy_fixture.startswith("toolkit") else "station"] if args.alchemy_fixture else [args.friendly_fire_fixture[-1]] if args.friendly_fire_fixture else [args.rescue_fixture[-1],"no-potion" if args.rescue_fixture.startswith("no-potion") else "rescue"] if args.rescue_fixture else [args.follow_fixture] if args.follow_fixture else [])
             authority_command=([java,"-cp",classpath,"com.shatteredpixel.shatteredpixeldungeon.desktop."+fixture_class,"authority",str(root/"room")]+fixture_args
                 if fixture_class else [java]+(["-Dtpd.coop.traceDamage=true"] if args.journey else [])+["-cp","lib/*","com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer",
                 "assets","room","0",str(args.seed),"WARRIOR","MAGE"])
@@ -172,6 +173,8 @@ def main():
                 print("PASS both real portrait graphical "+("portable toolkit private/shared wallet split" if args.alchemy_fixture.startswith("toolkit") else "station alchemy")+", private recipe output, stale shared wallet confirmation (explicit fixture)")
             elif args.friendly_fire_fixture:
                 print("PASS two actual GL clients: default-off menu, stale proposal dialog, mutual consent, native map-tap PvP hit, synchronized HP and unilateral disable (explicit fixture)")
+            elif args.champion_fixture:
+                print("PASS two real graphical D11 clients: original Champion Tag, bound key, genuine pointer event, actual two-weapon / empty slot swap without time or charge (explicit native mastery fixture)")
             elif args.brawler_fixture:
                 print("PASS both real portrait clients: native ring equip, bag stance, quickslot cancellation and original buff icon (explicit fixture)")
             elif args.buff_fixture:
@@ -182,7 +185,7 @@ def main():
                 print("PASS two independent desktop GL windows: live native rescue HUD, "+("blocked reason and no time spent" if args.rescue_fixture.startswith("no-potion") else "actual one-potion revival and synchronized receipt")+" (explicit fixture)")
             else:
                 print("PASS two independent desktop GL windows: shared D1, map taps, private inventories, food recovery, partner movement, personal hold/release, reconnect, actual inventory drop and teammate pickup, RTT, real rendered sprites")
-            print(f"Scope: scripted D1 to D{args.journey_depth} journey, not a full playthrough." if args.journey else "Scope: scripted real D20 checkpoint graphical smoke, not complete human or Android acceptance." if args.princess_fixture else "Scope: scripted first-floor graphical smoke, not complete human or Android acceptance.")
+            print(f"Scope: scripted D1 to D{args.journey_depth} journey, not a full playthrough." if args.journey else "Scope: scripted real D20 checkpoint graphical smoke, not complete human or Android acceptance." if args.princess_fixture else "Scope: scripted real D11 mastery fixture, not complete human or Android acceptance." if args.champion_fixture else "Scope: scripted first-floor graphical smoke, not complete human or Android acceptance.")
         except BaseException:
             for log in logs:
                 if log.exists():
