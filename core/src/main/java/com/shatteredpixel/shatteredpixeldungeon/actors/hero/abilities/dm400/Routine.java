@@ -24,6 +24,29 @@ public class Routine extends ArmorAbility {
         baseChargeUse = 50f;
     }
 
+    /** Native authority entry: own charge, own status, original action time. */
+    public boolean useForCoop(ClassArmor armor,Hero owner){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||owner==null||owner.heroClass!=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.DM400
+                ||!com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isCurrentActor(owner)||owner.sprite!=null
+                ||owner.armorAbility!=this||owner.belongings.armor!=armor||!party.canActivateArmorAbility(owner))return false;
+        float cost=chargeUse(owner);
+        Buff.prolong(owner,OverLoad.class,13+(int)(10/4*owner.pointsInTalent(Talent.OVER_EXTEND)));
+        Buff.prolong(owner,preOverLoad.class,3);
+        if(owner.hasTalent(Talent.STRONG_PERSERVE)){
+            double scale=0.05+0.025*owner.pointsInTalent(Talent.STRONG_PERSERVE);
+            Buff.affect(owner,Barrier.class).setShield((int)(owner.HT*scale));
+            for(InstructionTool.Drone d:InstructionTool.coopDrones(owner))
+                Buff.affect(d,Barrier.class).setShield((int)(d.HT*scale));
+        }
+        armor.charge-=cost;
+        Talent.onArmorAbility(owner,cost);
+        armor.updateQuickslot();
+        Invisibility.dispelForActor(owner);
+        owner.spendAndNext(4f);
+        return true;
+    }
+
     @Override
     protected void activate(ClassArmor armor, Hero hero, Integer target) {
 

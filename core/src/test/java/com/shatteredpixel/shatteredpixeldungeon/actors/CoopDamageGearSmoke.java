@@ -1,6 +1,12 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
 import com.badlogic.gdx.utils.JsonReader;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.dm400.Routine;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.dm400.HoneyComb;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.Drone;
+
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.dm400.Discharge_Gas;
@@ -307,4 +313,113 @@ public final class CoopDamageGearSmoke {
             System.out.println("PASS actual DM400 Discharge_Gas "+phase+" seat="+seat);
         }
     }
+
+    public static final class DM400ArmorSmoke{
+        static float time(Hero h){return Actor.absoluteTime()+h.cooldown();}
+        static void near(float a,float b,String m){check(Math.abs(a-b)<.001f,m+" "+a+" vs "+b);}
+        static ClassArmor armor(Hero h){return (ClassArmor)h.belongings.armor;}
+        static Drone drone(Hero h){return InstructionTool.coopDrones(h).get(0);}
+        static void rank(CoopGeneratedRun r,Hero h,Talent t,int n){
+            for(int i=0;i<n;i++)act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,i,true);
+        }
+        public static void fixture(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero a=r.party.heroes()[seat],b=r.party.heroes()[1-seat];
+            for(Hero h:r.party.heroes()){
+                check(h.heroClass==HeroClass.DM400&&h.belongings.artifact instanceof InstructionTool,"actual DM400 starter");
+                h.upLevel(30-h.lvl);
+            }
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,a,c-1);CoopFirstShopSmoke.moveFixture(r,b,c-w);r.party.refreshVision();
+            int depth=Dungeon.depth;Dungeon.depth=20;
+            check(r.party.ledger().registerBoss(20,0,62145),"controlled boss receipt for one original Crown");
+            r.floor.drop(new KingsCrown(),a.pos);
+            int id=-1;
+            for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(seat).visibleHeaps)if(heap.cell==a.pos)id=heap.itemHandle;
+            act(r,a,Kind.PICKUP_ITEM,id,0,true);Dungeon.depth=depth;
+            check(r.party.crownUnlocked(),"actual crown picked up");
+            for(Hero h:r.party.heroes()){
+                InstructionTool t=h.belongings.getItem(InstructionTool.class);
+                act(r,h,Kind.DRONE_MAKE,handle(r,h,t),0,true);drone(h).state=drone(h).PASSIVE;
+            }
+            r.party.refreshVision();
+        }
+        static void choices(CoopGeneratedRun r,int seat){
+            Hero a=r.party.heroes()[seat],b=r.party.heroes()[1-seat];
+            act(r,a,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);act(r,b,Kind.CHOOSE_ARMOR_ABILITY,3,0,true);
+            check(a.armorAbility instanceof Routine&&b.armorAbility instanceof HoneyComb,"actual separate original Crown skills");
+            rank(r,a,Talent.OVER_EXTEND,1);rank(r,a,Talent.TERROR_MACH,2);rank(r,a,Talent.STRONG_PERSERVE,2);
+            rank(r,b,Talent.PROCESS_EXTEND,2);rank(r,b,Talent.GLORIOUS_DEAD,2);rank(r,b,Talent.UPON_WAVE,2);
+            // Original Crown starts at 50; explicitly controlled charge to cover
+            // 90-cost HoneyComb without changing the original class balance.
+            armor(a).charge=100;armor(b).charge=100;
+        }
+        static void save(CoopGeneratedRun r,int seat,String path)throws Exception{
+            fixture(r,seat);choices(r,seat);
+            Hero a=r.party.heroes()[seat],b=r.party.heroes()[1-seat];
+            CoopFirstShopSmoke.untilDue(r,a);
+            float start=time(a),other=time(b),speed=a.speed(),delay=a.attackDelay(),peerSpeed=b.speed(),peerDelay=b.attackDelay(),charge=armor(a).charge;
+            act(r,a,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            near(time(a)-start,4,"original four-turn Routine");near(time(b),other,"peer clock unchanged");near(armor(a).charge,charge-50,"original 50 charge");
+            check(a.buff(Routine.OverLoad.class)!=null&&a.buff(Routine.preOverLoad.class)!=null&&b.buff(Routine.OverLoad.class)==null,"owner-only native overload");
+            near(a.speed(),2*speed,"native movement multiplier");near(a.attackDelay(),delay/2,"native attack delay");near(b.speed(),peerSpeed,"peer movement unaffected");near(b.attackDelay(),peerDelay,"peer attack unaffected");
+            check(a.buff(Barrier.class)!=null&&a.buff(Barrier.class).shielding()==(int)(a.HT*.1)
+                    &&drone(a).buff(Barrier.class)!=null&&drone(a).buff(Barrier.class).shielding()==(int)(drone(a).HT*.1)
+                    &&b.buff(Barrier.class)==null&&drone(b).buff(Barrier.class)==null,"physical native owner-only shields");
+            Gnoll enemy=new Gnoll();enemy.HP=enemy.HT=300;enemy.state=enemy.PASSIVE;
+            enemy.pos=CoopTransitionSmoke.adjacent(r.floor,a.pos);
+            GameScene.add(enemy,.1f);r.party.refreshVision();
+            boolean feared=false;int peerActions=0;
+            for(int n=0;n<800;n++){
+                Actor due=r.driver.due();if(due==a)break;
+                if(due==b)peerActions++;
+                CoopWandAreaSmoke.next(r);
+                Terror fear=enemy.buff(Terror.class);
+                if(fear!=null&&fear.object==a.id()&&enemy.buff(Routine.TerrorCd.class)!=null)feared=true;
+            }
+            check(feared&&peerActions>=2,"actual mob scheduler sees real overload caster, another hero acts during 4-turn lock");
+            CoopFirstShopSmoke.untilDue(r,b);start=time(b);other=time(a);charge=armor(b).charge;
+            act(r,b,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+            near(time(b)-start,1,"original HoneyComb one turn");near(time(a),other,"other actor clock unchanged");near(armor(b).charge,charge-90,"original 90 charge");
+            check(b.buff(HoneyComb.HoneyCombBuff.class)!=null&&a.buff(HoneyComb.HoneyCombBuff.class)==null,"actual own native HoneyComb");
+            // Explicit controlled HP loss and lethal damage, actual native death effect.
+            a.HP=a.HT/2;b.HP=b.HT/2;
+            int ph=a.HP,hp=b.HP,heal=(int)(b.HT*(.04f+.005f*b.pointsInTalent(Talent.GLORIOUS_DEAD)));
+            Drone dying=drone(b),peer=drone(a);int droneId=dying.id(),peerId=peer.id();
+            dying.damage(dying.HP+1000,new Object(),DamageTag.PHYSICAL);
+            check(Actor.findById(droneId)==null&&Actor.findById(peerId)==peer&&b.HP==hp+heal&&a.HP==ph
+                    &&b.buff(ArtifactRecharge.class)!=null&&a.buff(ArtifactRecharge.class)==null,"native owned drone death heals only its actual caster with original recharge");
+            CoopTransitionSmoke.untilHero(r);
+            Bundle proof=new Bundle();
+            proof.put("overload",a.buff(Routine.OverLoad.class).id());proof.put("overloadClock",a.buff(Routine.OverLoad.class).cooldown());
+            proof.put("honey",b.buff(HoneyComb.HoneyCombBuff.class).id());proof.put("honeyClock",b.buff(HoneyComb.HoneyCombBuff.class).cooldown());
+            proof.put("enemy",enemy.id());proof.put("peerDrone",peerId);
+            Bundle root=r.checkpoint();root.put("dmArmorProof",proof);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+            System.out.println("PASS real DM400 Routine 4-turn lock, peer decisions, native Terror source, HoneyComb drone death/recharge seat="+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-dm400-armor-"),"0.3.2fix1",1006);
+            if("write".equals(args[1]))try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.DM400,HeroClass.DM400)){save(r,seat,args[2]);}
+            else try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
+                Bundle root=store.read(),proof=root.getBundle("dmArmorProof");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    Hero a=r.party.heroes()[seat],b=r.party.heroes()[1-seat];
+                    Buff ol=a.buff(Routine.OverLoad.class),hc=b.buff(HoneyComb.HoneyCombBuff.class);
+                    check(ol!=null&&hc!=null&&ol.id()==proof.getInt("overload")&&hc.id()==proof.getInt("honey")
+                            &&a.armorAbility instanceof Routine&&b.armorAbility instanceof HoneyComb&&a.buff(HoneyComb.HoneyCombBuff.class)==null&&b.buff(Routine.OverLoad.class)==null
+                            &&Actor.findById(proof.getInt("peerDrone"))==drone(a)&&InstructionTool.coopDrones(b).isEmpty(),"fresh JVM restores exact active owner and lost drone");
+                    near(ol.cooldown(),proof.getFloat("overloadClock"),"exact overload clock");near(hc.cooldown(),proof.getFloat("honeyClock"),"exact HoneyComb clock");
+                    check(((Mob)Actor.findById(proof.getInt("enemy"))).buff(Routine.TerrorCd.class)!=null,"native once-per-monster cooldown persisted");
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    for(int n=0;n<2500&&(a.buff(Routine.OverLoad.class)!=null||b.buff(HoneyComb.HoneyCombBuff.class)!=null);n++)CoopWandAreaSmoke.next(r);
+                    check(a.buff(Routine.OverLoad.class)==null&&b.buff(HoneyComb.HoneyCombBuff.class)==null,"actual natural expiry");
+                    System.out.println("PASS actual DM400 Routine/HoneyComb fresh JVM and natural expiry seat="+seat);
+                }
+            }
+        }
+    }
+    
 }

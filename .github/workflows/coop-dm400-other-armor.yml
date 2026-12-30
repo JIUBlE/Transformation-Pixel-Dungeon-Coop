@@ -1,0 +1,21 @@
+name: DM400 original Routine and HoneyComb candidate
+on:
+  push:
+    branches: [coop/v85-dm400-other-armor-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dm400-other-armor:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopDM400OtherArmorSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
