@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - coop/android-pair-lost-cell-natural
+      - coop/android-prison-retry
   workflow_dispatch:
 
 permissions:
@@ -11,6 +12,7 @@ permissions:
 
 jobs:
   natural:
+    if: github.ref_name != 'coop/android-prison-retry'
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
@@ -39,8 +41,11 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Full original prison and sewer regression after disclosure fixes
-        run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopPrisonSmoke :core:runCoopSewerBossSmoke :core:runCoopSewerHazardsSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+        run: |
+          bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --no-problems-report --console=plain --no-daemon
+          bash ./gradlew :core:runCoopPrisonSmoke :core:runCoopSewerBossSmoke :core:runCoopSewerHazardsSmoke --no-problems-report --console=plain --no-daemon
   single-player:
+    if: github.ref_name != 'coop/android-prison-retry'
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
