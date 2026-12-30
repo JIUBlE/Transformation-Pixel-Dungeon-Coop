@@ -2031,7 +2031,7 @@ public final class CoopNativeScene extends PixelScene {
                 // Keep the real native two-page introduction instead of an
                 // oversized combined text block; only explicit final consent
                 // issues the authenticated authority action.
-                addToFront(new WndOptions(new com.shatteredpixel.shatteredpixeldungeon.sprites.BlacksmithSprite(),title,
+                CoopNativeScene.this.addToFront(new WndOptions(new com.shatteredpixel.shatteredpixeldungeon.sprites.BlacksmithSprite(),title,
                         Messages.get(smith,quest==1?"intro_quest_crystal":"intro_quest_gnoll"),"接受委托","取消"){
                     {optionControlId(0,"coop.mine.quest.accept");optionControlId(1,"coop.mine.quest.cancel");}
                     @Override protected void onSelect(int option){
