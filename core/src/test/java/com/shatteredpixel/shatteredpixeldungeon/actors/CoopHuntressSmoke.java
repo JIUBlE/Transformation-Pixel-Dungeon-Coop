@@ -1109,7 +1109,8 @@ public final class CoopHuntressSmoke {
             near(hawk(h).speed(),3,"owner native speed");near(hawk(p).speed(),2.5f,"peer native speed");
             for(int n=0;n<4;n++)check(hawk(h).defenseSkill(p)==Char.INFINITE_EVASION,"native dodge budget");
             check(hawk(h).defenseSkill(p)!=Char.INFINITE_EVASION&&hawk(p).usedDodges()==0,"own dodge budget exhaustion");
-            command(r,p,h.pos);check(hawk(h)!=null&&!hawk(h).movingToOwner(),"peer click issues command only to its own hawk");
+            CoopFirstShopSmoke.untilDue(r,p);int ownHawk=hawk(h).id(),ownDefend=hawk(h).defendingCell();boolean ownFollow=hawk(h).movingToOwner();
+            command(r,p,h.pos);check(hawk(h)!=null&&hawk(h).id()==ownHawk&&hawk(h).defendingCell()==ownDefend&&hawk(h).movingToOwner()==ownFollow,"peer click issues command only to its own hawk");
             flight(r,h);combat(r,h);command(r,h,h.pos);check(hawk(h).movingToOwner(),"actual follow owner");
             for(int i=0;i<2;i++)com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(
                 new com.badlogic.gdx.utils.JsonReader().parse(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(r.driver.journal().snapshot(i),true,-1)),i);
