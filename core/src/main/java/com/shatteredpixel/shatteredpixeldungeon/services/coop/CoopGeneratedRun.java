@@ -203,6 +203,45 @@ public final class CoopGeneratedRun implements AutoCloseable {
         migrate(null,cell);
     }
 
+    /** The native GameScene processes the physical pending level events
+     * after arrival. The cooperative authority has no local GameScene.
+     * Preserve that original ordinary-drop and reviewed passive shatter
+     * behavior; unaudited special arrivals remain in the real queue. */
+    private static void deliverChasmItems(Level destination){
+        final int key=Dungeon.droppedItemsKeyForLocation(Dungeon.depth,Dungeon.branch);
+        ArrayList<Item> pending=Dungeon.droppedItems.get(key);
+        if(pending==null||pending.isEmpty())return;
+        Dungeon.droppedItems.remove(key);
+        ArrayList<Item> deferred=new ArrayList<>();
+        for(Item item:pending){
+            com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion bottle=
+                    item instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion
+                    &&!(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength)
+                    ?(com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion)item:null;
+            boolean special=bottle!=null&&!bottle.coopChasmShatterAllowed()
+                    ||item instanceof com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed
+                    &&!Dungeon.isChallenged(com.shatteredpixel.shatteredpixeldungeon.Challenges.NO_HERBALISM)
+                    ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.Honeypot
+                    ||item instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.Spider
+                    ||com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.isCoopMarker(item);
+            if(special){deferred.add(item);continue;}
+            // Native original random destination, Huntress arena exception,
+            // and entrance fallback; no reroll or hidden-content probing.
+            int pos=destination instanceof com.shatteredpixel.shatteredpixeldungeon.levels.HuntressBossLevel
+                    ?destination.safeArrivalCell(null):destination.randomRespawnCell(null);
+            if(pos==-1)pos=destination.entrance();
+            if(bottle!=null)bottle.shatterForCoopChasmArrival(pos);
+            else destination.drop(item,pos);
+        }
+        if(!deferred.isEmpty()){
+            // A native drop may itself have queued another fall. Preserve
+            // previously retained identities in order before that new work.
+            ArrayList<Item> newFalls=Dungeon.droppedItems.get(key);
+            if(newFalls!=null)deferred.addAll(newFalls);
+            Dungeon.droppedItems.put(key,deferred);
+        }
+    }
+
     private void migrate(LevelTransition transition,int fallCell){
         boolean falling=fallCell>=0;
         boolean weakFloor=falling&&floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel
@@ -257,6 +296,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
                 if(companionCell<0)throw new IllegalStateException("No safe adjacent arrival");
             }
             party.arriveOnFloor(destination, companionCell);
+            deliverChasmItems(destination);
             if(falling)for(int slot=0;slot<2;slot++)if(party.life(slot)==CoopParty.Life.ACTIVE)
                 com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.affect(party.heroes()[slot],
                         com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm.Falling.class);

@@ -1,0 +1,64 @@
+name: v120 chasm physical and passive delivery diagnostic (not a release)
+on:
+  push:
+    branches: [coop/v120-chasm-passive-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual:
+    name: Native chasm ${{ matrix.group }} seat ${{ matrix.seat }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+        group: [physical, passive, restart-wire]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Actual authoritative native chasm arrivals
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ChasmDeliverySmoke'
+          wire='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$ChasmDeliveryNetworkSmoke'
+          seat='${{ matrix.seat }}'
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          run_actor(){ java -Xmx512m -cp "$cp" "$actor" "$seat" "$@"; }
+          case '${{ matrix.group }}' in
+            physical)
+              for family in direct pitfall; do
+                run_actor "$family" normal
+                for sample in queue arrival; do
+                  run_actor "$family" "write-$sample" "$tmp/$family-$sample"
+                  run_actor "$family" "read-$sample" "$tmp/$family-$sample"
+                done
+              done
+              run_actor mixed normal
+              ;;
+            passive)
+              for family in PotionOfExperience PotionOfHaste PotionOfHealing PotionOfInvisibility PotionOfMindVision PotionOfPurity exotic.PotionOfDivineInspiration exotic.PotionOfDragonsBreath exotic.PotionOfEarthenArmor exotic.PotionOfMagicalSight exotic.PotionOfMastery exotic.PotionOfShielding exotic.PotionOfStamina elixirs.ElixirOfAquaticRejuvenation elixirs.ElixirOfArcaneArmor elixirs.ElixirOfDragonsBlood elixirs.ElixirOfFeatherFall elixirs.ElixirOfIcyTouch elixirs.ElixirOfMight elixirs.ElixirOfToxicEssence; do
+                run_actor "$family" normal
+              done
+              ;;
+            restart-wire)
+              for family in PotionOfHealing PotionOfPurity exotic.PotionOfMastery elixirs.ElixirOfMight; do
+                run_actor "$family" write-queue "$tmp/$family"
+                run_actor "$family" read-queue "$tmp/$family"
+              done
+              for family in direct PotionOfHealing PotionOfPurity; do
+                java -Xmx512m -cp "$cp" "$wire" "$seat" "$family"
+              done
+              ;;
+          esac

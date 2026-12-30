@@ -1,5 +1,9 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
+import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
@@ -8694,6 +8698,188 @@ public final class CoopEquipmentSmoke {
                 }
             }
             System.out.println("PASS native Tengu reclaimed dart seat="+seat+" stronger="+stronger+" mode="+mode);
+        }
+    }
+
+    /** Real authority chasm arrival: one physical item, or the exact native
+     * passive shatter callback, consumed only by a committed floor change. */
+    public static final class ChasmDeliverySmoke {
+        static final int TEST_LEVEL=7,FIRE_AMOUNT=37;
+        static final String[] BOTTLES={
+            "PotionOfExperience","PotionOfHaste","PotionOfHealing","PotionOfInvisibility","PotionOfMindVision","PotionOfPurity",
+            "exotic.PotionOfDivineInspiration","exotic.PotionOfDragonsBreath","exotic.PotionOfEarthenArmor",
+            "exotic.PotionOfMagicalSight","exotic.PotionOfMastery","exotic.PotionOfShielding","exotic.PotionOfStamina",
+            "elixirs.ElixirOfAquaticRejuvenation","elixirs.ElixirOfArcaneArmor","elixirs.ElixirOfDragonsBlood",
+            "elixirs.ElixirOfFeatherFall","elixirs.ElixirOfIcyTouch","elixirs.ElixirOfMight","elixirs.ElixirOfToxicEssence"};
+        static Shortsword sword(){Shortsword item=new Shortsword();item.level(TEST_LEVEL);item.identify(false);return item;}
+        static boolean proof(Item item){return item.getClass()==Shortsword.class&&item.level()==TEST_LEVEL;}
+        static Item queued(){
+            java.util.ArrayList<Item> q=Dungeon.droppedItems.get(Dungeon.droppedItemsKeyForLocation(2,0));
+            Item item=null;check(q!=null,"original physical chasm queue exists");
+            for(Item next:q)if(proof(next)){check(item==null,"one exact physical chasm queue weapon");item=next;}
+            check(item!=null,"actual native physical item in queue");return item;
+        }
+        static int emptyChasm(CoopGeneratedRun r){
+            int cell=CoopItemTransferSmoke.freshCell(r,r.party.heroes()[0]);Level.set(cell,Terrain.CHASM);return cell;
+        }
+        public static void prepare(CoopGeneratedRun r,int seat,boolean pitfall){
+            check(Dungeon.depth==1&&Dungeon.branch==0,"actual original D1");CoopTransitionSmoke.clearThreats(r);
+            Hero owner=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Item item=sword();owner.HP=owner.HT=p.HP=p.HT=100;
+            if(pitfall){
+                int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+                CoopFirstShopSmoke.moveFixture(r,owner,c-w);CoopFirstShopSmoke.moveFixture(r,p,c+2);
+                check(item.collect(owner.belongings.backpack),"controlled original owned physical gear");
+                CoopEquipmentSmoke.act(r,owner,Kind.DROP_ITEM,handle(r,owner,item),1,true);
+                check(r.floor.heaps.get(owner.pos).items.contains(item),"actual native owner drop before trap");
+                CoopFirstShopSmoke.moveFixture(r,owner,c-1);
+                Level.set(c,Terrain.SECRET_TRAP);Trap pit=new com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap();
+                r.floor.setTrap(pit,c);pit.hide();r.party.refreshVision();CoopEquipmentSmoke.act(r,owner,Kind.CELL,c,0,true);
+                Actor timer=null;for(Actor actor:Actor.all()) if(actor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap.DelayedPit){
+                    check(timer==null,"one native hidden pitfall timer");timer=actor;
+                }
+                check(timer!=null,"actual original hidden Pitfall action schedules timer");ReclaimDartSmoke.next(r,timer);
+                check(r.floor.heaps.get(c-w)==null&&Dungeon.depth==1,"actual environmental collapse transfers physical gear");
+            }else{
+                int c=emptyChasm(r);r.floor.drop(item,c);check(r.floor.heaps.get(c)==null,"native natural chasm no heap on originating cell");
+            }
+            check(queued()==item,"same original physical item, not clone");
+        }
+        static int find(CoopGeneratedRun r,Item item){
+            int cell=-1;for(Heap heap:r.floor.heaps.valueList())for(Item next:heap.items)if(proof(next)){
+                check(cell==-1&&(item==null||item==next),"one original physical gear in destination");cell=heap.pos;
+            }
+            check(cell>=0,"native D2 original physical heap missing");return cell;
+        }
+        static void leave(CoopGeneratedRun r,LevelTransition.Type type,int depth){
+            CoopTransitionSmoke.clearThreats(r);LevelTransition t=CoopTransitionSmoke.stair(r.floor,type);
+            CoopTransitionSmoke.place(r,t);CoopTransitionSmoke.untilHero(r);CoopTransitionSmoke.vote(r,t);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==depth,"actual two-seat transition to D"+depth);
+        }
+        static boolean delivered(){
+            java.util.ArrayList<Item> q=Dungeon.droppedItems.get(Dungeon.droppedItemsKeyForLocation(2,0));
+            if(q!=null)for(Item item:q)if(proof(item))return false;return true;
+        }
+        static int arrive(CoopGeneratedRun r,Item item){
+            leave(r,LevelTransition.Type.REGULAR_EXIT,2);check(delivered(),"authority drains exact physical destination queue");return find(r,item);
+        }
+        static void recover(CoopGeneratedRun r,int seat,Item item){
+            int cell=find(r,item);Hero peer=r.party.heroes()[1-seat],owner=r.party.heroes()[seat];
+            if(item==null)for(Item i:r.floor.heaps.get(cell).items)if(proof(i))item=i;
+            check(item!=null&&delivered(),"actual physical gear delivered");CoopTransitionSmoke.clearThreats(r);CoopFirstShopSmoke.moveFixture(r,peer,cell);
+            for(int n=0;!peer.belongings.contains(item)&&n<10;n++){int top=ground(r,cell);check(top>0,"native ground capability");CoopEquipmentSmoke.act(r,peer,Kind.PICKUP_ITEM,top,0,true);}
+            check(peer.belongings.contains(item)&&!owner.belongings.contains(item)&&r.party.ownerOf(item)==peer,"only actual retrieving peer owns shared loot");
+            leave(r,LevelTransition.Type.REGULAR_ENTRANCE,1);leave(r,LevelTransition.Type.REGULAR_EXIT,2);
+            for(Heap heap:r.floor.heaps.valueList())for(Item i:heap.items)check(!proof(i),"no clone on revisiting real floor");
+            int n=0;for(Hero h:r.party.heroes())for(Item i:h.belongings)if(proof(i))n++;
+            check(n==1&&peer.belongings.contains(item)&&delivered(),"single physical gear survives actual return");
+        }
+        public static int networkStair(CoopGeneratedRun r,int seat,String family)throws Exception{
+            if(family.equals("direct"))prepare(r,seat,false);else prepareBottle(r,family);
+            LevelTransition t=CoopTransitionSmoke.stair(r.floor,LevelTransition.Type.REGULAR_EXIT);CoopTransitionSmoke.place(r,t);return t.cell();
+        }
+        public static void networkVerify(CoopGeneratedRun r,String family){
+            check(Dungeon.depth==2,"actual authenticated native destination");
+            if(family.equals("direct"))check(delivered()&&find(r,null)>=0,"actual authenticated transition delivers original physical object");
+            else {
+                check(Dungeon.droppedItems.get(2)==null,"exact native physical bottle consumed, not duplicated");
+                Fire fire=(Fire)r.floor.blobs.get(Fire.class);int n=0;
+                for(int c=0;c<r.floor.length();c++)if(r.floor.insideMap(c)&&(r.floor.passable[c]||c==r.floor.entrance()))n++;
+                check(fire!=null&&(family.equals("PotionOfPurity")?fire.volume<(n-1)*FIRE_AMOUNT:fire.volume==(n-1)*FIRE_AMOUNT),
+                        "actual native callback clears original destination fire over real authenticated transition");
+            }
+        }
+        static Potion bottle(String name)throws Exception{
+            @SuppressWarnings("unchecked") Class<? extends Potion> type=(Class<? extends Potion>)Class.forName("com.shatteredpixel.shatteredpixeldungeon.items.potions."+name);
+            return com.watabou.utils.Reflection.newInstance(type);
+        }
+        /** Retain a genuine original D2 with delayed Fire everywhere a native
+         * arrival can legally select, then queue an actual physical bottle
+         * on D1. Only the native shatter callback can clear this test fire. */
+        static void prepareBottle(CoopGeneratedRun r,String name)throws Exception{
+            CoopTransitionSmoke.clearThreats(r);leave(r,LevelTransition.Type.REGULAR_EXIT,2);CoopTransitionSmoke.clearThreats(r);
+            LevelTransition t=CoopTransitionSmoke.stair(r.floor,LevelTransition.Type.REGULAR_ENTRANCE);
+            CoopTransitionSmoke.place(r,t);CoopTransitionSmoke.untilHero(r);
+            Fire fire=(Fire)r.floor.blobs.get(Fire.class);if(fire!=null)fire.fullyClear();
+            for(int c=0;c<r.floor.length();c++)if(r.floor.insideMap(c)&&(r.floor.passable[c]||c==r.floor.entrance()))
+                fire=Blob.seed(c,FIRE_AMOUNT,Fire.class);
+            check(fire!=null&&fire.volume>0,"real native retained destination fire");
+            if(!Actor.all().contains(fire))com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(fire);
+            Actor.rebaseCoopActor(fire,1000);
+            CoopTransitionSmoke.vote(r,t);check(r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==1,"native return with retained delayed fire");
+            Potion item=bottle(name);check(item.coopChasmShatterAllowed(),"exact tested passive bottle family");item.quantity(2);
+            r.floor.drop(item,emptyChasm(r));
+            java.util.ArrayList<Item> queue=Dungeon.droppedItems.get(2);
+            check(queue!=null&&queue.contains(item)&&item.quantity()==2,"actual physical bottle stack fell to queue");
+        }
+        static void verifyBottle(CoopGeneratedRun r,String name,int seat)throws Exception{
+            Item selected=null;for(Item item:Dungeon.droppedItems.get(2))if(item.getClass()==bottle(name).getClass())selected=item;
+            check(selected!=null&&selected.quantity()==2,"actual native queued bottle stack");
+            Hero stale=r.party.heroes()[seat];
+            java.lang.reflect.Field user=Item.class.getDeclaredField("curUser"),cur=Item.class.getDeclaredField("curItem"),owner=Potion.class.getDeclaredField("coopEffectOwner");
+            user.setAccessible(true);cur.setAccessible(true);owner.setAccessible(true);
+            Object oldUser=user.get(null),oldItem=cur.get(null),oldOwner=owner.get(null);
+            Item staleItem=new SmallRation();int hp0=r.party.heroes()[0].HP,hp1=r.party.heroes()[1].HP;
+            try{
+                user.set(null,stale);cur.set(null,staleItem);owner.set(null,stale);
+                leave(r,LevelTransition.Type.REGULAR_EXIT,2);
+                check(user.get(null)==stale&&cur.get(null)==staleItem&&owner.get(null)==stale,"exact unrelated static item context restored");
+            }finally{user.set(null,oldUser);cur.set(null,oldItem);owner.set(null,oldOwner);}
+            check(r.party.heroes()[0].HP==hp0&&r.party.heroes()[1].HP==hp1,"arrival did not drink or deal damage to either seat");
+            java.util.ArrayList<Item> queue=Dungeon.droppedItems.get(2);
+            check(queue==null||!queue.contains(selected),"exact native bottle consumed once by arrival");
+            for(Heap heap:r.floor.heaps.valueList())check(!heap.items.contains(selected),"not replaced by physical pickup");
+            for(Hero h:r.party.heroes())check(!h.belongings.contains(selected),"no private transfer or drink");
+            Fire fire=(Fire)r.floor.blobs.get(Fire.class);check(fire!=null,"actual native fire object retained");
+            int n=0,cleared=0,volume=0;boolean[] empty=new boolean[r.floor.length()];
+            for(int c=0;c<r.floor.length();c++)if(r.floor.insideMap(c)&&(r.floor.passable[c]||c==r.floor.entrance())){
+                n++;int value=fire.cur[c];check(value==0||value==FIRE_AMOUNT,"no actor tick or false effect");
+                if(value==0){empty[c]=true;cleared++;}volume+=value;
+            }
+            check(fire.volume==volume&&n>cleared,"exact native fire volume");
+            if(name.equals("PotionOfPurity")){
+                boolean shape=false;
+                for(int c=0;c<r.floor.length()&&!shape;c++)if(empty[c]){
+                    com.watabou.utils.PathFinder.buildDistanceMap(c,com.watabou.utils.BArray.not(r.floor.solid,null),3);
+                    boolean matches=true;
+                    for(int cell=0;cell<r.floor.length();cell++)if(r.floor.insideMap(cell)&&(r.floor.passable[cell]||cell==r.floor.entrance()))
+                        if(empty[cell]!=(com.watabou.utils.PathFinder.distance[cell]<Integer.MAX_VALUE)){matches=false;break;}
+                    if(matches)shape=true;
+                }
+                check(cleared>1&&shape,"actual original radius-three Purity area, not just single splash");
+            }else check(cleared==1,"actual original single-cell splash shatters entire physical stack once");
+            // Revisit without a new queued bottle: no repeat of native effect.
+            leave(r,LevelTransition.Type.REGULAR_ENTRANCE,1);leave(r,LevelTransition.Type.REGULAR_EXIT,2);
+            check(((Fire)r.floor.blobs.get(Fire.class)).volume==volume,"no replay of shatter on genuine return");
+        }
+        static void mixed(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);int cell=emptyChasm(r);Item strength=new PotionOfStrength().quantity(2),frost=new PotionOfFrost();
+            Item seed=new com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Seed(),honey=new com.shatteredpixel.shatteredpixeldungeon.items.Honeypot();
+            for(Item i:new Item[]{strength,frost,seed,honey})r.floor.drop(i,cell);
+            leave(r,LevelTransition.Type.REGULAR_EXIT,2);check(Dungeon.droppedItems.get(2).equals(java.util.Arrays.asList(frost,seed,honey)),"retain exact unaudited special queue in native order");
+            Heap found=null;for(Heap heap:r.floor.heaps.valueList())if(heap.items.contains(strength)){check(found==null,"native strength not duplicated");found=heap;}
+            check(found!=null&&strength.quantity()==2,"native Strength exception delivers physical stack");
+            Hero peer=r.party.heroes()[1-seat];CoopTransitionSmoke.clearThreats(r);CoopFirstShopSmoke.moveFixture(r,peer,found.pos);
+            for(int i=0;!peer.belongings.contains(strength)&&i<10;i++)CoopEquipmentSmoke.act(r,peer,Kind.PICKUP_ITEM,ground(r,found.pos),0,true);
+            check(peer.belongings.contains(strength)&&strength.quantity()==2,"actual shared Strength stack retrieved");
+            Item d3=sword();r.floor.drop(d3,emptyChasm(r));check(Dungeon.droppedItems.get(3).contains(d3),"physical other-depth queue isolated");
+            leave(r,LevelTransition.Type.REGULAR_ENTRANCE,1);Item d2=sword();r.floor.drop(d2,emptyChasm(r));leave(r,LevelTransition.Type.REGULAR_EXIT,2);
+            check(find(r,d2)>=0&&Dungeon.droppedItems.get(3).contains(d3)&&Dungeon.droppedItems.get(2).equals(java.util.Arrays.asList(frost,seed,honey)),"retained floor delivery and unrelated queued items conserved");
+            leave(r,LevelTransition.Type.REGULAR_EXIT,3);check(find(r,d3)>=0&&Dungeon.droppedItems.get(3)==null,"exact next-destination original item arrives");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String family=args[1],mode=args[2];boolean physical=family.equals("direct")||family.equals("pitfall");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-chasm-arrival-"),"0.3.2fix1",1006);
+            if(mode.startsWith("read-"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
+                r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                if(physical){Item item=null;if(mode.equals("read-queue")){item=queued();arrive(r,item);}recover(r,seat,item);}
+                else verifyBottle(r,family,seat);
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                if(family.equals("mixed"))mixed(r,seat);
+                else if(physical){prepare(r,seat,family.equals("pitfall"));Item item=queued();if(mode.equals("write-queue"))ReclaimDartSmoke.save(r,args[3]);
+                    else {arrive(r,item);if(mode.equals("write-arrival"))ReclaimDartSmoke.save(r,args[3]);else recover(r,seat,item);}}
+                else {prepareBottle(r,family);if(mode.equals("write-queue"))ReclaimDartSmoke.save(r,args[3]);else verifyBottle(r,family,seat);}
+            }
+            System.out.println("PASS native actual Chasm delivery seat="+seat+" family="+family+" mode="+mode);
         }
     }
 
