@@ -49,6 +49,7 @@ def main():
     mode.add_argument("--brawler-fixture",action="store_true",help="Equip and toggle original Force rings on both real graphical clients")
     mode.add_argument("--buff-fixture",action="store_true",help="Inspect explicitly attached native buffs on two real D1 clients")
     mode.add_argument("--follow-fixture",nargs="?",const="detour",choices=["detour","blocked"],help="Test explicit follow around a disclosed wall or refusal of an unknown path on two real D1 clients")
+    mode.add_argument("--ankh-fixture",choices=["seat0","seat1"],help="Actual owner-first paused connection, private two-item resurrection menu on real GL clients")
     mode.add_argument("--rescue-fixture",choices=["seat0","seat1","no-potion0","no-potion1"],help="Test actual rescue HUD on an explicit native lethal-damage fixture")
     mode.add_argument("--recall-fixture",choices=["seat0","seat1"],help="Test real D6 spectator and merchant recall via controlled checkpoint")
     mode.add_argument("--shop-theft-fixture",choices=["seat0","seat1"],help="Test native guaranteed theft and shared-risk cancellation using a controlled D6 checkpoint")
@@ -80,7 +81,7 @@ def main():
         subprocess.run([java,"-cp",classpath,"com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalJourneySmoke","aquatic-planner"],check=True,timeout=30)
     env={k:v for k,v in os.environ.items() if not k.startswith("TPD_NATIVE_") and k!="TPD_GRAPHICAL_TEST_TOKEN"}
     env.pop("TPD_GRAPHICAL_RESUME_DEPTH",None)
-    if args.friar_fixture or args.princess_fixture or args.champion_fixture=="seat1" or args.hawk_fixture=="seat1" or args.shadow_command_fixture=="seat1":
+    if args.friar_fixture or args.princess_fixture or args.champion_fixture=="seat1" or args.hawk_fixture=="seat1" or args.shadow_command_fixture=="seat1" or args.ankh_fixture=="seat1":
         env["TPD_GRAPHICAL_PORTRAIT"]="1"
     env["TPD_GRAPHICAL_ALLOW_RECALL"]="1" if args.allow_recall else "0"
     if args.screenshots:
@@ -112,8 +113,8 @@ def main():
                 log=root/(name+".log")
                 handle=log.open("wb");handles.append(handle);logs.append(log)
                 return subprocess.Popen(command,cwd=cwd,env=child_env,stdout=handle,stderr=subprocess.STDOUT)
-            fixture_class=("CoopGraphicalBrawlerSmoke$ShadowCloneCommandGraphicalSmoke" if args.shadow_command_fixture else "CoopGraphicalBrawlerSmoke$WarEscrowGraphicalSmoke" if args.war_escrow_fixture else "CoopGraphicalBrawlerSmoke$WarGraphicalSmoke" if args.war_fixture else "CoopGraphicalBrawlerSmoke$SpiritHawkGraphicalSmoke" if args.hawk_fixture else "CoopGraphicalBrawlerSmoke$ChampionGraphicalSmoke" if args.champion_fixture else "CoopGraphicalBuffSmoke$PrincessGraphicalSmoke" if args.princess_fixture else "CoopGraphicalBuffSmoke$FriarGraphicalSmoke" if args.friar_fixture else "CoopGraphicalBrawlerSmoke$AlchemyGraphicalSmoke" if args.alchemy_fixture else "CoopGraphicalBrawlerSmoke$FriendlyFireGraphicalSmoke" if args.friendly_fire_fixture else "CoopGraphicalBrawlerSmoke$EyeGraphicalSmoke" if args.eye_fixture else "CoopGraphicalBrawlerSmoke" if args.brawler_fixture else "CoopGraphicalBuffSmoke" if args.buff_fixture else "CoopGraphicalRescueSmoke" if args.rescue_fixture else "CoopGraphicalFollowSmoke" if args.follow_fixture else None)
-            fixture_args=([args.shadow_command_fixture[-1]] if args.shadow_command_fixture else [args.war_escrow_fixture[-1]] if args.war_escrow_fixture else [args.hawk_fixture[-1]] if args.hawk_fixture else [args.champion_fixture[-1]] if args.champion_fixture else [args.princess_fixture[-1]] if args.princess_fixture else [args.friar_fixture[-1]] if args.friar_fixture else [args.alchemy_fixture[-1],"portable" if args.alchemy_fixture.startswith("toolkit") else "station"] if args.alchemy_fixture else [args.friendly_fire_fixture[-1]] if args.friendly_fire_fixture else [args.rescue_fixture[-1],"no-potion" if args.rescue_fixture.startswith("no-potion") else "rescue"] if args.rescue_fixture else [args.follow_fixture] if args.follow_fixture else [])
+            fixture_class=("CoopGraphicalRescueSmoke$UnblessedGraphicalSmoke" if args.ankh_fixture else "CoopGraphicalBrawlerSmoke$ShadowCloneCommandGraphicalSmoke" if args.shadow_command_fixture else "CoopGraphicalBrawlerSmoke$WarEscrowGraphicalSmoke" if args.war_escrow_fixture else "CoopGraphicalBrawlerSmoke$WarGraphicalSmoke" if args.war_fixture else "CoopGraphicalBrawlerSmoke$SpiritHawkGraphicalSmoke" if args.hawk_fixture else "CoopGraphicalBrawlerSmoke$ChampionGraphicalSmoke" if args.champion_fixture else "CoopGraphicalBuffSmoke$PrincessGraphicalSmoke" if args.princess_fixture else "CoopGraphicalBuffSmoke$FriarGraphicalSmoke" if args.friar_fixture else "CoopGraphicalBrawlerSmoke$AlchemyGraphicalSmoke" if args.alchemy_fixture else "CoopGraphicalBrawlerSmoke$FriendlyFireGraphicalSmoke" if args.friendly_fire_fixture else "CoopGraphicalBrawlerSmoke$EyeGraphicalSmoke" if args.eye_fixture else "CoopGraphicalBrawlerSmoke" if args.brawler_fixture else "CoopGraphicalBuffSmoke" if args.buff_fixture else "CoopGraphicalRescueSmoke" if args.rescue_fixture else "CoopGraphicalFollowSmoke" if args.follow_fixture else None)
+            fixture_args=([args.ankh_fixture[-1]] if args.ankh_fixture else [args.shadow_command_fixture[-1]] if args.shadow_command_fixture else [args.war_escrow_fixture[-1]] if args.war_escrow_fixture else [args.hawk_fixture[-1]] if args.hawk_fixture else [args.champion_fixture[-1]] if args.champion_fixture else [args.princess_fixture[-1]] if args.princess_fixture else [args.friar_fixture[-1]] if args.friar_fixture else [args.alchemy_fixture[-1],"portable" if args.alchemy_fixture.startswith("toolkit") else "station"] if args.alchemy_fixture else [args.friendly_fire_fixture[-1]] if args.friendly_fire_fixture else [args.rescue_fixture[-1],"no-potion" if args.rescue_fixture.startswith("no-potion") else "rescue"] if args.rescue_fixture else [args.follow_fixture] if args.follow_fixture else [])
             authority_command=([java,"-cp",classpath,"com.shatteredpixel.shatteredpixeldungeon.desktop."+fixture_class,"authority",str(root/"room")]+fixture_args
                 if fixture_class else [java]+(["-Dtpd.coop.traceDamage=true"] if args.journey else [])+["-cp","lib/*","com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer",
                 "assets","room","0",str(args.seed),"WARRIOR","MAGE"])
@@ -130,7 +131,18 @@ def main():
                 time.sleep(.1)
             if port is None or not 0<port<=65535:
                 raise RuntimeError("No loopback authority port")
-            for slot in range(2):
+            first_owner=int(args.ankh_fixture[-1]) if args.ankh_fixture else None
+            for slot in ([first_owner,1-first_owner] if first_owner is not None else range(2)):
+                if first_owner is not None and slot!=first_owner:
+                    # Require the real first client to receive a paused private
+                    # offer. A sleep cannot prove that this path was exercised.
+                    join_deadline=time.monotonic()+50
+                    while time.monotonic()<join_deadline and not (root/"ankh-first-paused").is_file():
+                        if authority.poll() is not None or any(p.poll() is not None for p in seats):
+                            raise RuntimeError("Owner-first graphical fixture exited before paused offer")
+                        time.sleep(.1)
+                    if not (root/"ankh-first-paused").is_file():
+                        raise RuntimeError("Owner-first graphical fixture never received paused offer")
                 # Never let two JVMs race extracting LWJGL/libGDX native libraries
                 # into the same shared cache on a fresh executor.
                 native=root/f"native-{slot}";native.mkdir()
@@ -193,6 +205,8 @@ def main():
                 print("PASS two independent desktop GL windows: scoped native buff icon hit targets, private rows, same-icon details, no action or time spend (explicit fixture)")
             elif args.follow_fixture:
                 print("PASS two independent desktop GL windows: "+("unreachable follow relinquished without native time or movement" if args.follow_fixture=="blocked" else "known-map native follow detour, explicit start and cancel, mutual follow rejected, stationary leader")+" (explicit fixture)")
+            elif args.ankh_fixture:
+                print("PASS two actual GL clients: owner-first paused offer, private original keeper selection, no-time confirmation and owner-only resurrection (controlled closed diagnostic)")
             elif args.rescue_fixture:
                 print("PASS two independent desktop GL windows: live native rescue HUD, "+("blocked reason and no time spent" if args.rescue_fixture.startswith("no-potion") else "actual one-potion revival and synchronized receipt")+" (explicit fixture)")
             else:
