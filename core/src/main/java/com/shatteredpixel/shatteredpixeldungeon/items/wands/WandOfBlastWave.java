@@ -331,7 +331,8 @@ public class WandOfBlastWave extends DamageWand {
     public static void throwCharForGnollBoulder(Char source,Char victim,Ballistica path,Object cause){
         CoopParty party=CoopParty.active();
         if(party==null||!party.miningDiagnostic()||Dungeon.branch!=1
-                ||!(source instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper)
+                ||!(source instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer
+                ||source instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper)
                 ||!Actor.isCurrentActor(source)||victim==null||!victim.isAlive()||party.incapacitated(victim)
                 ||WarCommander.protects(victim)||path.sourcePos!=victim.pos
                 ||!(cause instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.Boulder))return;

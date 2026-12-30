@@ -1,0 +1,71 @@
+name: v122 native Gnoll Geomancer original armored encounter (diagnostic only)
+on:
+  push:
+    branches:
+      - coop/v122-mining-geomancer-diagnostic
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Native capability, original ladder geometry and all authentic protocol clients
+        run: |
+          set -euo pipefail
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          ui='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke$MiningUiSmoke'
+          terrain='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke$MiningTerrainSmoke'
+          npc='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke$MiningNpcSmoke'
+          branch='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke$MiningBranchSmoke'
+          java -Xmx600m -cp "$cp" "$ui" normal
+          for seat in 0 1; do for quest in 1 2; do
+            java -Xmx600m -cp "$cp" "$ui" npc "$seat" "$quest"
+            java -Xmx600m -cp "$cp" "$ui" terrain "$seat" "$quest"
+            java -Xmx600m -cp "$cp" "$npc" wire "$seat" "$quest" 2
+            java -Xmx600m -cp "$cp" "$terrain" wire "$seat" "$quest"
+            java -Xmx600m -cp "$cp" "$branch" wire-enter "$seat" "$quest"
+            java -Xmx600m -cp "$cp" "$branch" wire-return "$seat" "$quest"
+          done; done
+          java -Xmx600m -cp "$cp" com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke
+          crystal='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke$MiningCrystalSmoke'
+          for seat in 0 1; do
+            java -Xmx600m -cp "$cp" "$crystal" direct "$seat"
+            java -Xmx600m -cp "$cp" "$crystal" down "$seat"
+            java -Xmx600m -cp "$cp" "$crystal" write "$seat" "$RUNNER_TEMP/crystal-$seat.save"
+            java -Xmx600m -cp "$cp" "$crystal" read "$seat" "$RUNNER_TEMP/crystal-$seat.save"
+            java -Xmx600m -cp "$cp" "$crystal" return "$seat"
+            java -Xmx600m -cp "$cp" "$crystal" wire "$seat"
+          done
+          gnoll='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke$MiningGnollHazardSmoke'
+          for seat in 0 1; do
+            for mode in throw down-throw fall trap wire; do
+              java -Xmx600m -cp "$cp" "$gnoll" "$mode" "$seat"
+            done
+            for type in throw fall; do
+              java -Xmx600m -cp "$cp" "$gnoll" "write-$type" "$seat" "$RUNNER_TEMP/gnoll-$seat-$type.save"
+              java -Xmx600m -cp "$cp" "$gnoll" "read-$type" "$seat" "$RUNNER_TEMP/gnoll-$seat-$type.save"
+            done
+          done
+          geomancer='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke$MiningGeomancerSmoke'
+          for seat in 0 1; do
+            for mode in activate direct return wire throw fall; do
+              java -Xmx600m -cp "$cp" "$geomancer" "$mode" "$seat"
+            done
+            java -Xmx600m -cp "$cp" "$geomancer" write "$seat" "$RUNNER_TEMP/geomancer-$seat.save"
+            java -Xmx600m -cp "$cp" "$geomancer" read "$seat" "$RUNNER_TEMP/geomancer-$seat.save"
+            for type in throw fall; do
+              java -Xmx600m -cp "$cp" "$geomancer" "write-$type" "$seat" "$RUNNER_TEMP/geomancer-$seat-$type.save"
+              java -Xmx600m -cp "$cp" "$geomancer" "read-$type" "$seat" "$RUNNER_TEMP/geomancer-$seat-$type.save"
+            done
+          done

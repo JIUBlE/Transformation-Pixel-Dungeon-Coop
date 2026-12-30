@@ -30,6 +30,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
@@ -112,19 +113,13 @@ public class GnollGeomancer extends Mob {
 
 	@Override
 	protected boolean act() {
-		if (sapperSpawns == null){
-			sapperSpawns = new int[3];
-			int i = 0;
-			for (Mob m : Dungeon.level.mobs){
-				if (m instanceof GnollSapper){
-					sapperSpawns[i] = ((GnollSapper) m).spawnPos;
-					i++;
-				}
-				if (i == 3) break;
-			}
-		}
+		initSapperSpawns();
 
 		if (throwingRocksFromPos != null){
+			if(CoopParty.active()!=null){
+				coopRockThrows(this,throwingRocksFromPos,throwingRockToPos);
+				throwingRocksFromPos=null;throwingRockToPos=-1;spend(TICK);return true;
+			}
 			TargetedCell.clear(this);
 			boolean attacked = false;
 			for (int rock : throwingRocksFromPos) {
@@ -143,6 +138,21 @@ public class GnollGeomancer extends Mob {
 			return super.act();
 		}
 
+	}
+
+	private void initSapperSpawns(){
+		if (sapperSpawns == null){
+			sapperSpawns = new int[3];
+			if(CoopParty.active()!=null)java.util.Arrays.fill(sapperSpawns,-1);
+			int i = 0;
+			for (Mob m : Dungeon.level.mobs){
+				if (m instanceof GnollSapper){
+					sapperSpawns[i] = ((GnollSapper) m).spawnPos;
+					i++;
+				}
+				if (i == 3) break;
+			}
+		}
 	}
 
 	@Override
@@ -204,80 +214,81 @@ public class GnollGeomancer extends Mob {
 
 	int hits = 0;
 
-	@Override
-	public boolean interact(Char c) {
-		if (c != Dungeon.hero || buff(RockArmor.class) == null) {
-			return super.interact(c);
-		} else {
-			final Pickaxe p = Dungeon.hero.belongings.getItem(Pickaxe.class);
+	public boolean coopActivated(){return hits>=3;}
+	public boolean coopRockArmored(){return buff(RockArmor.class)!=null;}
+	public int[] coopThrowWarningCells(){return coopThrowWarningCells(throwingRocksFromPos,throwingRockToPos);}
+	public boolean strikeArmorForCoop(Hero owner){
+		CoopParty party=CoopParty.active();
+		if(party==null||!Actor.isCurrentActor(owner)||!party.canStrikeGeomancer(owner,this))return false;
+		strikeArmor(owner,owner.belongings.getItem(Pickaxe.class),true);return true;
+	}
+	@Override public boolean interact(Char c){
+		if(CoopParty.active()!=null)return true;
+		if(c!=Dungeon.hero||buff(RockArmor.class)==null)return super.interact(c);
+		final Hero owner=Dungeon.hero;final Pickaxe pick=owner.belongings.getItem(Pickaxe.class);
+		if(pick==null)return true;
+		owner.sprite.attack(pos,new Callback(){@Override public void call(){strikeArmor(owner,pick,false);}});
+		return false;
+	}
+	private void strikeArmor(Hero owner,Pickaxe p,boolean headless){
 
-			if (p == null){
-				return true;
-			}
+		//does its own special damage calculation that's only influenced by pickaxe level and augment
+		//we pretend the geomancer is the owner here so that properties like hero str or or other equipment do not factor in
+		int dmg = p.damageRoll(this);
 
-			Dungeon.hero.sprite.attack(pos, new Callback() {
-				@Override
-				public void call() {
-					//does its own special damage calculation that's only influenced by pickaxe level and augment
-					//we pretend the geomancer is the owner here so that properties like hero str or or other equipment do not factor in
-					int dmg = p.damageRoll(GnollGeomancer.this);
+		boolean wasSleeping = state == SLEEPING;
 
-					boolean wasSleeping = state == SLEEPING;
+		//ensure we don't do enough damage to break the armor at the start
+		if (wasSleeping) dmg = Math.min(dmg, 15);
 
-					//ensure we don't do enough damage to break the armor at the start
-					if (wasSleeping) dmg = Math.min(dmg, 15);
+		dmg = Math.min(dmg, buff(RockArmor.class).shielding());
 
-					dmg = Math.min(dmg, buff(RockArmor.class).shielding());
+		if(headless){
+			final int raw=dmg;
+			CoopParty.active().combatStats().withActorEffect(owner,this,p,()->damage(raw,p));
+		}else damage(dmg,p);
+		if(!headless){sprite.bloodBurstA(owner.sprite.center(), dmg);sprite.flash();}
 
-					damage(dmg, p);
-					sprite.bloodBurstA(Dungeon.hero.sprite.center(), dmg);
-					sprite.flash();
+		hits++;
+		if (hits == 1){
+			GLog.w( Messages.get(this, "warning"));
+		} if (hits == 3){
+			GLog.n( Messages.get(this, "alert"));
+			wasSleeping = false;
+			spend(TICK);
+			if(!headless)sprite.idle();
 
-					hits++;
-					if (hits == 1){
-						GLog.w( Messages.get(GnollGeomancer.this, "warning"));
-					} if (hits == 3){
-						GLog.n( Messages.get(GnollGeomancer.this, "alert"));
-						wasSleeping = false;
-						spend(TICK);
-						sprite.idle();
+			carveRockAndDash();
 
-						carveRockAndDash();
+			state = HUNTING;
+			enemy = owner;
+			BossHealthBar.assignBoss(this);
 
-						state = HUNTING;
-						enemy = Dungeon.hero;
-						BossHealthBar.assignBoss(GnollGeomancer.this);
-
-						for (Mob m : Dungeon.level.mobs){
-							if (m instanceof GnollGuard){
-								m.aggro(Dungeon.hero);
-								if (!((GnollGuard) m).hasSapper()){
-									m.beckon(pos);
-								}
-							} else if (m instanceof GnollSapper){
-								m.aggro(Dungeon.hero);
-							}
-						}
+			for (Mob m : Dungeon.level.mobs){
+				if (m instanceof GnollGuard){
+					m.aggro(owner);
+					if (!((GnollGuard) m).hasSapper()){
+						m.beckon(pos);
 					}
-
-					if (wasSleeping) {
-						state = SLEEPING;
-						alerted = false;
-					}
-
-					if (buff(RockArmor.class) == null){
-						Splash.around(sprite, 0x555555, 30);
-						sprite.idle();
-					}
-
-					Sample.INSTANCE.play(Assets.Sounds.MINE, 1f, Random.Float(0.85f, 1.15f));
-					Invisibility.dispel(Dungeon.hero);
-					Dungeon.hero.spendAndNext(p.delayFactor(GnollGeomancer.this));
+				} else if (m instanceof GnollSapper){
+					m.aggro(owner);
 				}
-			});
-
-			return false;
+			}
 		}
+
+		if (wasSleeping) {
+			state = SLEEPING;
+			alerted = false;
+		}
+
+		if (buff(RockArmor.class) == null){
+			if(!headless)Splash.around(sprite, 0x555555, 30);
+			if(!headless)sprite.idle();
+		}
+
+		if(!headless)Sample.INSTANCE.play(Assets.Sounds.MINE, 1f, Random.Float(0.85f, 1.15f));
+		Invisibility.dispel(owner);
+		owner.spendAndNext(p.delayFactor(this));
 	}
 
 	@Override
@@ -307,6 +318,16 @@ public class GnollGeomancer extends Mob {
 			carveRockAndDash();
 			Buff.affect(this, RockArmor.class).setShield(25);
 		}
+	}
+
+	@Override protected int limitDamageHealthLoss(int amount,Object cause){
+		int limited=super.limitDamageHealthLoss(amount,cause);
+		if(CoopParty.active()==null)return limited;
+		int bracket=Math.min(2,HP/(HT/3));
+		return bracket<=0?limited:Math.min(limited,Math.max(0,HP-((bracket-1)*(HT/3)+1)));
+	}
+	@Override protected Hero negativeTalentOwner(Char target){
+		return CoopParty.active()==null?super.negativeTalentOwner(target):target instanceof Hero&&CoopParty.active().contains(target)?(Hero)target:null;
 	}
 
 	private boolean inFinalBracket = false;
@@ -340,6 +361,8 @@ public class GnollGeomancer extends Mob {
 	}
 
 	private void carveRockAndDash(){
+		CoopParty party=CoopParty.active();
+		if(party!=null)initSapperSpawns();
 
 		//aim for closest sapper, preferring living ones within 16 tiles
 		int closestSapperPos = -1;
@@ -389,10 +412,12 @@ public class GnollGeomancer extends Mob {
 			dashPos = path.path.get(12);
 		}
 
-		if (Actor.findChar(dashPos) != null || Dungeon.level.traps.get(dashPos) != null){
+		if (Actor.findChar(dashPos) != null || Dungeon.level.traps.get(dashPos) != null
+				||party!=null&&!coopDashCell(dashPos,true)){
 			ArrayList<Integer> candidates = new ArrayList<>();
 			for (int i : PathFinder.NEIGHBOURS8){
-				if (Actor.findChar(dashPos+i) == null && Dungeon.level.traps.get(dashPos+i) == null){
+				if (Actor.findChar(dashPos+i) == null && Dungeon.level.traps.get(dashPos+i) == null
+						&&(party==null||coopDashCell(dashPos+i,true))){
 					candidates.add(dashPos+i);
 				}
 			}
@@ -401,6 +426,7 @@ public class GnollGeomancer extends Mob {
 			}
 		}
 
+		if(party!=null&&!coopDashCell(dashPos,true))return;
 		for (int i = 0; i < sapperSpawns.length; i++){
 			if (sapperSpawns[i] == closestSapperPos){
 				sapperSpawns[i] = -1;
@@ -417,11 +443,13 @@ public class GnollGeomancer extends Mob {
 		ArrayList<Integer> exteriorCells = spreadDiamondAOE(cells);
 
 		for (int i : cells){
+			if(party!=null&&(!Dungeon.level.insideMap(i)||Dungeon.level.getTransition(i)!=null||Dungeon.level.traps.get(i)!=null
+					||Dungeon.level.heaps.get(i)!=null||Dungeon.level.plants.get(i)!=null))continue;
 			if (Dungeon.level.map[i] == Terrain.WALL_DECO){
-				Dungeon.level.drop(new DarkGold(), i).sprite.drop();
+				if(party==null)Dungeon.level.drop(new DarkGold(), i).sprite.drop();else Dungeon.level.drop(new DarkGold(),i);
 				Dungeon.level.map[i] = Terrain.EMPTY_DECO;
 			} else if (Dungeon.level.solid[i]){
-				if (Random.Int(3) == 0){
+				if (Random.Int(3) == 0&&(party==null||Actor.findChar(i)==null)){
 					Dungeon.level.map[i] = Terrain.MINE_BOULDER;
 				} else {
 					Dungeon.level.map[i] = Terrain.EMPTY_DECO;
@@ -429,7 +457,7 @@ public class GnollGeomancer extends Mob {
 			} else if (Dungeon.level.map[i] == Terrain.HIGH_GRASS || Dungeon.level.map[i] == Terrain.FURROWED_GRASS){
 				Dungeon.level.map[i] = Terrain.GRASS;
 			}
-			CellEmitter.get( i - Dungeon.level.width() ).start(Speck.factory(Speck.ROCK), 0.07f, 10);
+			if(party==null)CellEmitter.get( i - Dungeon.level.width() ).start(Speck.factory(Speck.ROCK), 0.07f, 10);
 		}
 		for (int i : exteriorCells){
 			if (!Dungeon.level.solid[i]
@@ -437,7 +465,8 @@ public class GnollGeomancer extends Mob {
 					&& !Dungeon.level.adjacent(i, Dungeon.level.entrance())
 					&& Dungeon.level.traps.get(i) == null
 					&& Dungeon.level.plants.get(i) == null
-					&& Actor.findChar(i) == null){
+					&& Actor.findChar(i) == null
+					&&(party==null||Dungeon.level.getTransition(i)==null&&Dungeon.level.heaps.get(i)==null&&!Dungeon.level.pit[i])){
 				Dungeon.level.map[i] = Terrain.MINE_BOULDER;
 			}
 		}
@@ -449,16 +478,14 @@ public class GnollGeomancer extends Mob {
 		Dungeon.level.cleanWalls();
 		GameScene.updateMap();
 		GameScene.updateFog();
-		Dungeon.observe();
-
-		PixelScene.shake(3, 0.7f);
-		Sample.INSTANCE.play(Assets.Sounds.ROCKS);
+		if(party==null){Dungeon.observe();PixelScene.shake(3,0.7f);Sample.INSTANCE.play(Assets.Sounds.ROCKS);}
+		else party.refreshVision();
 
 		int oldpos = pos;
 		pos = dashPos;
 		spend(TICK);
 		abilityCooldown = 1;
-		Actor.add(new Pushing(this, oldpos, pos));
+		if(party==null)Actor.add(new Pushing(this, oldpos, pos));else Dungeon.level.occupyCell(this);
 
 		if (closestisAlive){
 			GnollSapper closest = null;
@@ -478,25 +505,36 @@ public class GnollGeomancer extends Mob {
 						if (!Dungeon.level.solid[dashPos+i]
 								&& Dungeon.level.traps.get(dashPos+i) == null
 								&& Dungeon.level.plants.get(dashPos+i) == null
-								&& Actor.findChar(dashPos+i) == null){
+								&& Actor.findChar(dashPos+i) == null
+								&&(party==null||coopDashCell(dashPos+i,false))){
 							candidates.add(dashPos+i);
 						}
 					}
 
 					if (!candidates.isEmpty()){
 						int newSapperPos = Random.element(candidates);
-						ScrollOfTeleportation.appear(closest, newSapperPos);
-						closest.spawnPos = newSapperPos;
+						if(party==null)ScrollOfTeleportation.appear(closest,newSapperPos);
+						else closest.move(newSapperPos,false);
+						if(party==null||closest.pos==newSapperPos)closest.spawnPos = newSapperPos;
 						candidates.remove((Integer)newSapperPos);
 
 						if (guard instanceof GnollGuard && !candidates.isEmpty()){
-							ScrollOfTeleportation.appear((GnollGuard)guard, Random.element(candidates));
+							int guardCell=Random.element(candidates);
+							if(party==null)ScrollOfTeleportation.appear((GnollGuard)guard,guardCell);
+							else if(coopDashCell(guardCell,false))((GnollGuard)guard).move(guardCell,false);
 						}
 
 					}
 				}
 			}
 		}
+	}
+
+	private boolean coopDashCell(int cell,boolean carve){
+		Level f=Dungeon.level;
+		return f.insideMap(cell)&&!f.pit[cell]&&f.traps.get(cell)==null&&f.plants.get(cell)==null
+				&&f.getTransition(cell)==null&&f.heaps.get(cell)==null&&Actor.findChar(cell)==null
+				&&(carve||f.passable[cell]&&!f.solid[cell]);
 	}
 
 	private ArrayList<Integer> spreadDiamondAOE(ArrayList<Integer> currentCells){
@@ -532,14 +570,13 @@ public class GnollGeomancer extends Mob {
 	public void die(Object cause) {
 		super.die(cause);
 		Blacksmith.Quest.beatBoss();
-		Sample.INSTANCE.playDelayed(Assets.Sounds.ROCKS, 0.1f);
-		PixelScene.shake( 3, 0.7f );
+		if(CoopParty.active()==null){Sample.INSTANCE.playDelayed(Assets.Sounds.ROCKS,0.1f);PixelScene.shake(3,0.7f);}
 
 		for (int i = 0; i < Dungeon.level.length(); i++){
 			if (Dungeon.level.map[i] == Terrain.MINE_BOULDER && Dungeon.level.trueDistance(i, pos) <= 6){
 				Level.set(i, Terrain.EMPTY_DECO);
 				GameScene.updateMap(i);
-				Splash.at(i, 0x555555, 15);
+				if(CoopParty.active()==null)Splash.at(i, 0x555555, 15);
 			}
 		}
 	}
@@ -569,7 +606,7 @@ public class GnollGeomancer extends Mob {
 				//if we can't see our current target, try to find a new one
 				enemy = null;
 				enemy = chooseEnemy();
-				if (enemy != null){
+				if (enemy != null&&(CoopParty.active()==null||canSeeTarget(enemy))){
 					return act(true, justAlerted);
 				} else {
 					//wait if we can't
@@ -626,19 +663,19 @@ public class GnollGeomancer extends Mob {
 
 							Ballistica warnPath = new Ballistica(aim.sourcePos, aim.collisionPos, Ballistica.STOP_SOLID);
 							for (int j : warnPath.subPath(0, warnPath.dist)){
-								sprite.parent.add(new TargetedCell(j, 0xFF0000, warningDelay).ownedBy(GnollGeomancer.this));
+								if(sprite!=null&&sprite.parent!=null)sprite.parent.add(new TargetedCell(j, 0xFF0000, warningDelay).ownedBy(GnollGeomancer.this));
 							}
 
 							aim = GnollGeomancer.prepRockThrowAttack(enemy, GnollGeomancer.this);
 						}
 
-						Dungeon.hero.interrupt();
+						if(CoopParty.active()==null)Dungeon.hero.interrupt();else if(enemy instanceof Hero)((Hero)enemy).interrupt();
 						abilityCooldown = Random.NormalIntRange(3, 5);
 						spend(warningDelay);
 						return true;
 					} else if (GnollGeomancer.prepRockFallAttack(enemy, GnollGeomancer.this, 6-2*curbracket, true)) {
 						lastAbilityWasRockfall = true;
-						Dungeon.hero.interrupt();
+						if(CoopParty.active()==null)Dungeon.hero.interrupt();else if(enemy instanceof Hero)((Hero)enemy).interrupt();
 						spend(GameMath.gate(TICK, (int)Math.ceil(enemy.cooldown()), 3*TICK));
 						abilityCooldown = Random.NormalIntRange(3, 5);
 						return true;
@@ -716,7 +753,7 @@ public class GnollGeomancer extends Mob {
 	static void coopRockThrows(Char source,int[] rocks,int to){
 		CoopParty party=CoopParty.active();Level level=Dungeon.level;
 		if(party==null||!party.miningDiagnostic()||Dungeon.branch!=1||!Actor.isCurrentActor(source)
-				||!(source instanceof GnollSapper)||rocks==null||!level.insideMap(to))return;
+				||!(source instanceof GnollSapper||source instanceof GnollGeomancer)||rocks==null||!level.insideMap(to))return;
 		java.util.HashSet<Char> knocked=new java.util.HashSet<>();
 		for(int from:rocks){
 			if(!level.insideMap(from)||level.map[from]!=Terrain.MINE_BOULDER)continue;

@@ -1030,22 +1030,24 @@ public final class CoopNativeClient implements AutoCloseable {
     private static void validateMining(JsonValue f,int w,int h,int slot){
         JsonValue targets=f.get("miningTargets"),boss=f.get("miningBossBeaten");
         int branch=f.getInt("branch"),npc=warInt(f,"miningNpcId",-1,Integer.MAX_VALUE),
-                spire=warInt(f,"miningSpireId",-1,Integer.MAX_VALUE),
+                spire=warInt(f,"miningSpireId",-1,Integer.MAX_VALUE),geomancer=warInt(f,"miningGeomancerId",-1,Integer.MAX_VALUE),
                 quest=warInt(f,"miningQuestType",0,2),stair=warInt(f,"miningStairCell",-1,w*h-1),
                 graphic=warInt(f,"miningStairGraphic",0,3),transition=warInt(f,"miningTransitionCell",-1,w*h-1),
                 ore=warInt(f,"miningTeamOre",-1,Integer.MAX_VALUE);
         if(targets==null||!targets.isArray()||targets.size>16||(targets.size&1)!=0||boss==null||!boss.isBoolean()
-                ||npc==0||npc>0&&(branch!=0||quest==0)||spire==0||spire>0&&(branch!=1||quest!=1||ore<0||boss.asBoolean())||targets.size>0&&(branch!=1||quest==0)
+                ||npc==0||npc>0&&(branch!=0||quest==0)||spire==0||spire>0&&(branch!=1||quest!=1||ore<0||boss.asBoolean())
+                ||geomancer==0||geomancer>0&&(branch!=1||quest!=2||ore<0||boss.asBoolean())||targets.size>0&&(branch!=1||quest==0)
                 ||ore>=0&&(branch!=1||quest==0)||ore<0&&boss.asBoolean()
                 ||stair<0&&graphic!=0||graphic==3&&branch!=1||graphic>0&&graphic<=2&&branch!=0
                 ||stair>=0&&(branch!=0&&branch!=1)||transition>=0&&(transition!=stair||quest==0)
                 ||quest>0&&npc<0&&transition<0&&ore<0)
             throw new IllegalArgumentException("native mining capability");
-        JsonValue me=null,smith=null,crystal=null;
+        JsonValue me=null,smith=null,crystal=null,gnoll=null;
         for(JsonValue e:f.get("entities")){
             if(e.getInt("slot",-1)==slot)me=e;
             if(e.getInt("id")==npc)smith=e;
             if(e.getInt("id")==spire)crystal=e;
+            if(e.getInt("id")==geomancer)gnoll=e;
         }
         String own=f.getString("personalFov"),render=f.getString("renderFov");
         if(stair>=0&&(!"ACTIVE".equals(me.getString("life"))||own.charAt(stair)!='1'||render.charAt(stair)!='1'))
@@ -1061,6 +1063,11 @@ public final class CoopNativeClient implements AutoCloseable {
                 ||own.charAt(crystal.getInt("cell"))!='1'||render.charAt(crystal.getInt("cell"))!='1'
                 ||!mineAdjacent(me.getInt("cell"),crystal.getInt("cell"),w)))
             throw new IllegalArgumentException("private native crystal spire capability");
+        if(geomancer>0&&(!pick||me==null||gnoll==null||!"GnollGeomancer".equals(gnoll.getString("type"))
+                ||gnoll.getInt("shield")<=0||!"ACTIVE".equals(me.getString("life"))||gnoll.getInt("cell")<0
+                ||own.charAt(gnoll.getInt("cell"))!='1'||render.charAt(gnoll.getInt("cell"))!='1'
+                ||!mineAdjacent(me.getInt("cell"),gnoll.getInt("cell"),w)))
+            throw new IllegalArgumentException("private native geomancer armor capability");
         java.util.HashSet<Integer> seen=new java.util.HashSet<>();
         for(int i=0;i<targets.size;i+=2){
             JsonValue at=targets.get(i),terrain=targets.get(i+1);

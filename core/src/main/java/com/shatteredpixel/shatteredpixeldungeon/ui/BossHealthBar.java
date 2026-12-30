@@ -275,8 +275,10 @@ public class BossHealthBar extends Component {
 	public static Mob authorityBoss() {
 		return com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null
 				&& Dungeon.level!=null && isAssigned() && (Dungeon.level.locked||
-				Dungeon.branch==1&&boss instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire
-				&&((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)boss).coopActivated())?boss:null;
+				Dungeon.branch==1&&(boss instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire
+				&&((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)boss).coopActivated()
+				||boss instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer
+				&&((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer)boss).coopActivated()))?boss:null;
 	}
 
 	public static Mob visibleBoss() {

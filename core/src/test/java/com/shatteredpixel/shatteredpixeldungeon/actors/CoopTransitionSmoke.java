@@ -1596,6 +1596,13 @@ public final class CoopTransitionSmoke {
             }
             check(first>=0&&second>=0,"multiple actual native warned floor cells");
             me.pos=first;other.pos=second;r.party.refreshVision();
+            int[] pairs=CoopWorldJournal.visibleHazards(r.floor,r.party.disclosureFov(seat));
+            boolean a=false,b=false;
+            for(int i=0;i<pairs.length;i+=2)if((pairs[i+1]&CoopNativeProtocol.TERRAIN_COLLAPSE_WARNING)!=0){
+                if(pairs[i]==first)a=true;if(pairs[i]==second)b=true;
+            }
+            check(a&&b&&CoopWorldJournal.visibleHazards(r.floor,new boolean[r.floor.length()]).length==0,
+                    "actual sapper warning visible only disclosed cells");
             for(int i=0;i<500;i++){
                 if(r.driver.due()==pending){
                     int hp0=me.HP,hp1=other.HP;
@@ -1727,6 +1734,371 @@ public final class CoopTransitionSmoke {
                 }else if(throwing)resolveThrow(r,seat,s,mode.contains("down"));else resolveFall(r,seat,s);
             }
             System.out.println("PASS actual native Gnoll "+mode+" seat="+seat);
+        }
+    }
+    /** Genuine generated Gnoll quest boss, not a synthetic boss subclass.
+     * Controlled fixture positioning, HP and upgrade isolate action phases;
+     * all native phase transitions, links, clock, kills and reward are real. */
+    public static final class MiningGeomancerSmoke {
+        static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer boss(CoopGeneratedRun r){
+            for(Mob m:r.floor.mobs)
+                if(m.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.class)
+                    return (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer)m;
+            throw new AssertionError("actual generated Geomancer");
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper linked(CoopGeneratedRun r){
+            for(Mob m:r.floor.mobs)if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper
+                    &&((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper)m).getPartner()==boss(r))
+                return (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper)m;
+            throw new AssertionError("actual linked living sapper");
+        }
+        static void approach(CoopGeneratedRun r,int seat,Mob target){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            // Relocate only fixture heroes to original native walkable cells.
+            if(!r.floor.adjacent(h.pos,target.pos)||!r.floor.passable[h.pos]){
+                int dest=-1;
+                for(int off:PathFinder.NEIGHBOURS8){
+                    int c=target.pos+off;
+                    if(r.floor.insideMap(c)&&r.floor.passable[c]&&!r.floor.pit[c]&&r.floor.traps.get(c)==null
+                            &&Actor.findChar(c)==null){dest=c;break;}
+                }
+                if(dest<0){
+                    StringBuilder msg=new StringBuilder("native approach "+target.pos+" HP="+target.HP+" state="+target.state);
+                    for(int off:PathFinder.NEIGHBOURS8){int c=target.pos+off;msg.append(" ").append(c).append(":").append(r.floor.map[c]).append("/").append(r.floor.passable[c]);}
+                    throw new AssertionError(msg);
+                }
+                h.pos=dest;
+            }
+            if(peer.pos==h.pos||!r.floor.passable[peer.pos]||r.floor.pit[peer.pos])
+                peer.pos=adjacent(r.floor,target.pos);
+            r.party.refreshVision();
+        }
+        static void openDormant(CoopGeneratedRun r,int seat){
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer m=boss(r);
+            for(int off:PathFinder.NEIGHBOURS8){
+                int c=m.pos+off;
+                if(r.floor.passable[c]&&!r.floor.pit[c]&&r.floor.traps.get(c)==null&&Actor.findChar(c)==null)return;
+            }
+            // The native dormant boss is ringed by actual boulders. Use one
+            // original physical mine action to expose it; never fake opening.
+            for(int off:PathFinder.NEIGHBOURS8){
+                int c=m.pos+off;
+                if(r.floor.map[c]!=Terrain.MINE_BOULDER)continue;
+                for(int off2:PathFinder.NEIGHBOURS8){
+                    int from=c+off2;
+                    if(!r.floor.insideMap(from)||!r.floor.passable[from]||r.floor.pit[from]
+                            ||r.floor.traps.get(from)!=null||Actor.findChar(from)!=null)continue;
+                    owner.pos=from;r.party.refreshVision();
+                    MiningTerrainSmoke.untilSeat(r,seat);
+                    if(!r.party.canUtility(owner,Kind.MINE_TERRAIN,c,Terrain.MINE_BOULDER))continue;
+                    MiningTerrainSmoke.send(r,seat,c,Terrain.MINE_BOULDER);advance(r);
+                    check(r.floor.map[c]==Terrain.EMPTY_DECO&&r.floor.passable[c],"actual native boulder mined to approach sleeping boss");
+                    owner.pos=c;
+                    // Other authenticated viewer also near opened native arena,
+                    // never in occupied/solid tile.
+                    peer.pos=from;r.party.refreshVision();return;
+                }
+            }
+            throw new AssertionError("native mineable outer boulder approach");
+        }
+        static void ready(CoopGeneratedRun r,int seat,Mob target){
+            for(int i=0;i<30;i++){
+                MiningTerrainSmoke.untilSeat(r,seat);
+                Hero h=r.party.heroes()[seat];
+                if(h.paralysed<=0&&h.HP>0){approach(r,seat,target);return;}
+                submit(r,seat,Kind.WAIT,-1);advance(r);
+            }
+            throw new AssertionError("actual recovered owner native turn");
+        }
+        static void hit(CoopGeneratedRun r,int seat){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer m=boss(r);
+            ready(r,seat,m);Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            check(r.party.canUtility(owner,Kind.INTERACT_BOSS,m.id(),0)&&!r.party.canUtility(peer,Kind.INTERACT_BOSS,m.id(),0)
+                    &&!r.party.canUtility(owner,Kind.INTERACT_BOSS,m.id(),1)
+                    &&r.party.miningGeomancerId(owner)==m.id()&&r.party.miningGeomancerId(peer)==-1,
+                    "actual private physical pick interaction");
+            int shield=m.shielding(),hp=m.HP,peerCell=peer.pos;
+            long ownerClock=owner.actionSpendCount(),peerClock=peer.actionSpendCount();
+            long output=r.party.combatStats().run(seat).dealt,peerOutput=r.party.combatStats().run(1-seat).dealt;
+            float delay=owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class).delayFactor(m);
+            submit(r,seat,Kind.INTERACT_BOSS,m.id());advance(r);
+            check(m.HP==hp&&m.shielding()<shield&&owner.actionSpendCount()>ownerClock
+                    &&peer.actionSpendCount()==peerClock&&peer.pos==peerCell,"native actual armor only and owner clock");
+            check(r.party.combatStats().run(seat).dealt-output==shield-m.shielding()
+                    &&r.party.combatStats().run(1-seat).dealt==peerOutput,"actual shield lost counted only for pick owner");
+            check(r.driver.recovery(seat)!=null&&Math.abs(owner.cooldown()-delay)<.0001f,"native exact pick time");
+        }
+        static void activate(CoopGeneratedRun r,int seat){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer m=boss(r);
+            check(m.HP==150&&!m.coopActivated()&&m.coopRockArmored(),"native dormant full boss");
+            MiningGnollHazardSmoke.isolate(r,m);openDormant(r,seat);int old=m.pos;int[] map=r.floor.map.clone();
+            for(int i=0;i<3;i++){hit(r,seat);if(i<2)check(!m.coopActivated()&&m.pos==old,"native dormant until third pick hit");}
+            check(m.coopActivated()&&m.pos!=old&&m.hasSapper()&&linked(r)!=null&&r.party.hasThreat(),"native third hit wake, physical dash and sapper link");
+            check(!java.util.Arrays.equals(map,r.floor.map)&&r.floor.passable[m.pos]&&!r.floor.pit[m.pos]
+                    &&Actor.findChar(m.pos)==m,"actual native dash excavates map and safe actor position");
+            check(r.party.miningGeomancerId(r.party.heroes()[seat])==-1,"linked native sapper invulnerability suppresses useless pick");
+        }
+        static void attack(CoopGeneratedRun r,int seat,Mob m){
+            Hero owner=r.party.heroes()[seat];
+            for(int i=0;i<35&&m.isAlive();i++){
+                ready(r,seat,m);
+                long clock=owner.actionSpendCount();int hp=m.HP,shield=m.shielding();
+                submit(r,seat,Kind.ATTACK,m.id());advance(r);
+                if(m.HP<hp||m.shielding()<shield||!m.isAlive()){
+                    check(owner.actionSpendCount()>clock,"actual melee attack spends native clock");return;
+                }
+            }
+            throw new AssertionError("real equipped melee attack caused a hit");
+        }
+        static void killLink(CoopGeneratedRun r,int seat){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer m=boss(r);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper s=linked(r);
+            check(m.hasSapper()&&m.isInvulnerable(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class),"actual living sapper protects");
+            // Controlled one-HP target, actual original physical attack and death callback.
+            s.HP=1;s.defenseSkill=0;
+            int id=s.id();attack(r,seat,s);
+            check(Actor.findById(id)==null&&!m.hasSapper()&&!m.isInvulnerable(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class),
+                    "actual native sapper death removes original armor link");
+        }
+        static void strip(CoopGeneratedRun r,int seat){
+            for(int i=0;i<15&&boss(r).coopRockArmored();i++)hit(r,seat);
+            check(!boss(r).coopRockArmored()&&!boss(r).hasSapper(),"real special pick removes original remaining rock armor");
+        }
+        static void defeat(CoopGeneratedRun r,int seat,boolean settle){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer m=boss(r);
+            Hero owner=r.party.heroes()[seat];owner.belongings.weapon().upgrade(100);
+            // Real equipped native melee damage intentionally boosted in fixture
+            // to cross original HP brackets. The native boss clamps effective
+            // damage and performs all real linked phases, not test callbacks.
+            int[] expected={51,1};
+            for(int phase=0;phase<2;phase++){
+                killLink(r,seat);strip(r,seat);
+                int hp=m.HP,before=m.pos;long dealt=r.party.combatStats().run(seat).dealt;
+                attack(r,seat,m);
+                check(m.HP==expected[phase]&&m.pos!=before&&m.hasSapper()&&m.shielding()==25
+                        &&r.party.combatStats().run(seat).dealt-dealt==hp-m.HP,
+                        "native HP bracket clamp/dash/new 25 armor and actual effective output phase "+phase+" HP "+m.HP);
+            }
+            killLink(r,seat);strip(r,seat);
+            int id=m.id(),credits=r.party.ledger().seals(),ashes=0;
+            for(Heap heap:r.floor.heaps.valueList())for(Item item:heap.items)if(item.getClass().getSimpleName().equals("SoulEmberSeal"))ashes+=item.quantity();
+            attack(r,seat,m);
+            check(Actor.findById(id)==null&&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.bossBeaten(),
+                    "actual native final branch boss defeated");
+            int after=0;for(Heap heap:r.floor.heaps.valueList())for(Item item:heap.items)if(item.getClass().getSimpleName().equals("SoulEmberSeal"))after+=item.quantity();
+            check(after-ashes+r.party.ledger().seals()-credits==1,"native one physical or fallback ash");
+            if(settle)MiningCrystalSmoke.returnReward(r,seat);
+        }
+        static com.watabou.utils.Bundle state(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer m){
+            com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();m.storeInBundle(b);return b;
+        }
+        static void prepareHazard(CoopGeneratedRun r,int seat,boolean throwing){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer m=boss(r);
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];Level floor=r.floor;
+            if(throwing){
+                // Actual original second HP bracket supports two boulders.
+                owner.belongings.weapon().upgrade(100);killLink(r,seat);strip(r,seat);attack(r,seat,m);
+                check(m.HP==51&&m.hasSapper(),"actual two-rock HP bracket");
+            }
+            MiningGnollHazardSmoke.isolate(r,m);
+            // Let any prior real warning complete instead of replacing it.
+            for(int i=0;i<500;i++){
+                if(m.coopThrowWarningCells().length==0&&m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class)==null)break;
+                MiningGnollHazardSmoke.tick(r);
+            }
+            check(m.coopThrowWarningCells().length==0&&m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class)==null,"prior native attack completes");
+            if(!throwing){
+                // Original fallback once no physical boulders remain; no
+                // artificial timers or pending actors.
+                for(int i=0;i<floor.length();i++)if(floor.map[i]==Terrain.MINE_BOULDER)Level.set(i,Terrain.EMPTY);
+            }
+            if(m.fieldOfView==null)m.fieldOfView=new boolean[floor.length()];
+            floor.updateFieldOfView(m,m.fieldOfView);
+            peer.pos=floor.entrance();
+            int chosen=-1;
+            for(int c=0;c<floor.length();c++){
+                if(!floor.insideMap(c)||!m.fieldOfView[c]||!floor.passable[c]||floor.pit[c]||floor.traps.get(c)!=null
+                        ||floor.getTransition(c)!=null||Actor.findChar(c)!=null||floor.distance(c,m.pos)<2)continue;
+                boolean barricade=false;
+                for(int off:PathFinder.NEIGHBOURS8)if(floor.map[c+off]==Terrain.BARRICADE||floor.map[c+off]==Terrain.ENTRANCE)barricade=true;
+                if(!throwing&&barricade)continue;
+                int rocks=0;
+                if(throwing){
+                    owner.pos=c;
+                    for(int i=0;i<floor.length();i++)if(m.fieldOfView[i]&&floor.map[i]==Terrain.MINE_BOULDER
+                            &&new com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica(i,c,
+                            com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica.PROJECTILE).collisionPos==c)rocks++;
+                    if(rocks<2)continue;
+                }
+                chosen=c;if(!throwing||barricade)break;
+            }
+            check(chosen>=0,"actual native multi-boulder/rockfall target geometry");
+            owner.pos=chosen;r.party.refreshVision();m.aggro(owner);
+            for(int i=0;i<1000;i++){
+                com.watabou.utils.Bundle b=state(m);
+                if(throwing&&b.contains("rock_from_pos")){
+                    int count=0;for(int c:b.getIntArray("rock_from_pos"))if(c>=0)count++;
+                    if(count==2&&b.getInt("rock_to_pos")==owner.pos)return;
+                }
+                if(!throwing&&m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class)!=null)return;
+                // If native AI first chooses fall, its actual warning and
+                // damage resolve; original alternating preference then throws.
+                // Restore the fixture target to its selected cell only when
+                // no pending attack is awaiting resolution.
+                if(m.coopThrowWarningCells().length==0&&m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class)==null
+                        &&floor.passable[chosen]&&Actor.findChar(chosen)==null){owner.pos=chosen;r.party.refreshVision();m.aggro(owner);}
+                if(throwing&&m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class)!=null){
+                    // Native warning is left to expire; don't let an earlier
+                    // random warning obstruct its own next real throw geometry.
+                    owner.pos=peer.pos==floor.entrance()?adjacent(floor,peer.pos):floor.entrance();
+                    r.party.refreshVision();
+                }
+                MiningGnollHazardSmoke.tick(r);
+            }
+            throw new AssertionError("actual native geomancer scheduled "+(throwing?"two rocks":"fall"));
+        }
+        static void resolveHazard(CoopGeneratedRun r,int seat,boolean throwing){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer m=boss(r);
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            if(throwing){
+                com.watabou.utils.Bundle b=state(m);int[] from=b.getIntArray("rock_from_pos");int count=0;
+                int to=b.getInt("rock_to_pos");
+                check(to==owner.pos&&m.coopThrowWarningCells().length>0,"native pending two rock warning target");
+                for(int c:from)if(c>=0){check(r.floor.map[c]==Terrain.MINE_BOULDER,"actual native pending physical boulder");count++;}
+                check(count==2,"original second HP bracket two rocks");
+                for(int i=0;i<500;i++){
+                    if(r.driver.due()==m){
+                        int hp=owner.HP,peerHP=peer.HP,peerCell=peer.pos;
+                        long taken=r.party.combatStats().run(seat).taken;
+                        advance(r);
+                        for(int c:from)if(c>=0)check(r.floor.map[c]==Terrain.EMPTY,"native simultaneous physical rocks consumed");
+                        check(m.coopThrowWarningCells().length==0&&owner.HP<hp&&peer.HP==peerHP&&peer.pos==peerCell
+                                &&owner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class)!=null
+                                &&r.party.combatStats().run(seat).taken>taken&&r.floor.passable[owner.pos]&&!r.floor.pit[owner.pos],
+                                "native multi-rock target hit, source/clock, only target safely displaced");
+                        return;
+                    }
+                    MiningGnollHazardSmoke.tick(r);
+                }
+            }else{
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall pending=
+                        m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class);
+                check(pending!=null&&pending.warningCells().length>0,"actual native geomancer pending fall");
+                int first=-1,second=-1;
+                for(int c:pending.warningCells())if(r.floor.passable[c]&&!r.floor.pit[c]&&r.floor.traps.get(c)==null
+                        &&(Actor.findChar(c)==null||Actor.findChar(c)==owner||Actor.findChar(c)==peer)){
+                    if(first<0)first=c;else if(c!=first){second=c;break;}
+                }
+                check(first>=0&&second>=0,"native boss warning two actual legal cells");
+                owner.pos=first;peer.pos=second;r.party.refreshVision();
+                int[] pairs=CoopWorldJournal.visibleHazards(r.floor,r.party.disclosureFov(seat));
+                boolean a=false,b=false;for(int i=0;i<pairs.length;i+=2)if((pairs[i+1]&CoopNativeProtocol.TERRAIN_COLLAPSE_WARNING)!=0){
+                    if(pairs[i]==first)a=true;if(pairs[i]==second)b=true;
+                }
+                check(a&&b&&CoopWorldJournal.visibleHazards(r.floor,new boolean[r.floor.length()]).length==0,"actual original visible delayed fall warnings and no hidden cells");
+                for(int i=0;i<500;i++){
+                    if(r.driver.due()==pending){
+                        int hp=owner.HP,peerHP=peer.HP;
+                        long taken=r.party.combatStats().run(seat).taken,other=r.party.combatStats().run(1-seat).taken;
+                        advance(r);
+                        check(owner.HP<hp&&peer.HP<peerHP&&owner.pos==first&&peer.pos==second
+                                &&r.floor.passable[first]&&r.floor.passable[second]
+                                &&r.party.combatStats().run(seat).taken>taken&&r.party.combatStats().run(1-seat).taken>other
+                                &&!m.buffs().contains(pending),"actual native boss delayed fall, both damage/provenance, no embedded heroes");
+                        return;
+                    }
+                    MiningGnollHazardSmoke.tick(r);
+                }
+            }
+            throw new AssertionError("native scheduled geomancer hazard resolves");
+        }
+        static int wireShield(com.badlogic.gdx.utils.JsonValue f,int id){
+            for(com.badlogic.gdx.utils.JsonValue e:f.get("entities"))if(e.getInt("id")==id)return e.getInt("shield");
+            return -1;
+        }
+        static void wire(int seat)throws Exception{
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
+            int[] proof=new int[3];
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-geomancer-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=MiningGnollHazardSmoke.live(seat)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer m=boss(r);
+                        MiningGnollHazardSmoke.isolate(r,m);openDormant(r,seat);ready(r,seat,m);r.party.inputs().invalidateWorldInput();
+                        proof[0]=m.id();proof[1]=m.shielding();proof[2]=r.party.heroes()[seat].id();
+                        check(r.party.miningGeomancerId(r.party.heroes()[seat])==proof[0]
+                                &&r.party.miningGeomancerId(r.party.heroes()[1-seat])==-1,"actual private physical pick wire capability");
+                        ready.countDown();server.serve(r);
+                        check(m.shielding()<proof[1]&&m.HP==150
+                                &&r.party.combatStats().run(seat).dealt==proof[1]-m.shielding()
+                                &&r.party.combatStats().run(1-seat).dealt==0,"actual native TCP owner shield loss");
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"geomancer-mine-authority");auth.start();
+            try{
+                check(ready.await(45,java.util.concurrent.TimeUnit.SECONDS),"actual geomancer native authority ready");
+                if(failure.get()!=null)throw new AssertionError(failure.get());
+                try(MiningBranchSmoke.WireSeat a=new MiningBranchSmoke.WireSeat(server.port(),0,t0);
+                    MiningBranchSmoke.WireSeat b=new MiningBranchSmoke.WireSeat(server.port(),1,t1)){
+                    MiningBranchSmoke.WireSeat me=seat==0?a:b,peer=seat==0?b:a;
+                    MiningBranchSmoke.waitWire(()->MiningBranchSmoke.stableWire(a,b),a,b);
+                    check(me.frame().getInt("protocol")==CoopNativeProtocol.VERSION&&peer.frame().getInt("protocol")==CoopNativeProtocol.VERSION
+                            &&me.frame().getInt("miningGeomancerId")==proof[0]&&peer.frame().getInt("miningGeomancerId")==-1
+                            &&me.frame().getInt("dueSlot")==seat,"strict viewer-private native armor pick both TCP seats");
+                    long action=me.client.submit(Kind.INTERACT_BOSS,proof[0],0);check(action>=0,"native authenticated pick");
+                    MiningBranchSmoke.waitWire(()->me.ack(action)&&MiningBranchSmoke.stableWire(a,b)
+                            &&wireShield(me.frame(),proof[0])<proof[1],a,b);
+                    check(wireShield(me.frame(),proof[0])==wireShield(peer.frame(),proof[0]),"shared actual shield loss");
+                    boolean recovery=false;
+                    for(com.badlogic.gdx.utils.JsonValue e:me.frame().get("entities"))
+                        if(e.getInt("id")==proof[2])recovery="INTERACT_BOSS".equals(e.getString("recoveryKind",""))
+                                &&Math.abs(e.getFloat("recoveryEnd")-e.getFloat("recoveryStarted")-1f)<.001f;
+                    check(recovery,"actual original owner wire recovery");
+                }
+            }finally{server.close();auth.join(12000);}
+            check(!auth.isAlive(),"actual native authority stopped");
+            if(failure.get()!=null)throw new AssertionError(failure.get());
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];int seat=Integer.parseInt(args[1]);
+            if(mode.equals("wire")){wire(seat);System.out.println("PASS native Geomancer wire seat="+seat);return;}
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-geomancer-native-"),"0.3.2fix1",1006);
+            if(mode.startsWith("read")){
+                com.watabou.utils.Bundle b;
+                try(java.io.InputStream in=Files.newInputStream(Paths.get(args[2]))){b=com.watabou.utils.Bundle.read(in);}
+                try(CoopGeneratedRun r=CoopGeneratedRun.restoreMiningDiagnostic(b.getBundle("room"))){
+                    check(r.party.inputs().paused()&&boss(r).id()==b.getInt("boss")&&boss(r).pos==b.getInt("cell")
+                            &&boss(r).coopActivated()&&boss(r).hasSapper()&&linked(r).id()==b.getInt("sapper")
+                            &&boss(r).shielding()==b.getInt("shield"),"fresh JVM exact native armored boss and living sapper link");
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    if(mode.equals("read"))defeat(r,seat,true);
+                    else{
+                        boolean throwing=mode.contains("throw");
+                        check(java.util.Arrays.equals(throwing?boss(r).coopThrowWarningCells():
+                            boss(r).buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class).warningCells(),
+                            b.getIntArray("warning")),"original native pending boss warning restored");
+                        resolveHazard(r,seat,throwing);
+                    }
+                }
+            }else try(CoopGeneratedRun r=MiningGnollHazardSmoke.live(seat)){
+                activate(r,seat);
+                boolean hazard=mode.contains("throw")||mode.contains("fall"),throwing=mode.contains("throw");
+                if(hazard)prepareHazard(r,seat,throwing);
+                if(mode.startsWith("write")){
+                    com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();b.put("room",r.checkpoint());b.put("boss",boss(r).id());
+                    b.put("cell",boss(r).pos);b.put("sapper",linked(r).id());b.put("shield",boss(r).shielding());
+                    if(hazard)b.put("warning",throwing?boss(r).coopThrowWarningCells():boss(r).buff(
+                            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class).warningCells());
+                    try(java.io.OutputStream out=Files.newOutputStream(Paths.get(args[2]))){com.watabou.utils.Bundle.write(b,out);}
+                }else if(hazard)resolveHazard(r,seat,throwing);
+                else if(!mode.equals("activate"))defeat(r,seat,mode.equals("return"));
+            }
+            System.out.println("PASS native Geomancer "+mode+" seat="+seat);
         }
     }
 }
