@@ -1770,6 +1770,25 @@ public final class CoopDuelistSmoke {
             Kinetic.ConservedDamage b=h.buff(Kinetic.ConservedDamage.class);return b==null?0:b.damageBonus();
         }
         static void close(float a,float b,String message){check(Math.abs(a-b)<.002f,message+": "+a+" expected "+b);}
+        static void crystalDetails(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            MeleeWeapon blade=rapier(h);
+            if(!(blade.enchantment instanceof Crystal))return;
+            String text=com.shatteredpixel.shatteredpixeldungeon.messages.Messages.get(Crystal.class,Crystal.conditionKey(blade));
+            String own=CoopEquipment.stoneEnchantDetails(r.party,h,blade);
+            check(!text.isEmpty()&&own.contains(text)&&CoopEquipment.stoneEnchantDetails(r.party,p,blade).isEmpty(),
+                    "native condition word belongs exclusively to current identified physical owner");
+            int handle=handle(r,h,blade);boolean found=false,unknown=false;
+            for(CoopWorldJournal.InventoryItem row:r.driver.journal().snapshot(seat).inventory){
+                if(row.handle==handle){found=true;check(own.equals(row.stoneEnchantDetails),"exact native condition in private owner frame");}
+                if(row.image==blade.image()&&row.handle!=handle&&row.knownType==null){
+                    unknown=true;check(row.stoneEnchantDetails.isEmpty(),"no condition or enchant identification via unknown weapon detail");
+                }
+            }
+            check(found&&unknown,"actual owner-known and unknown crystal weapons");
+            for(CoopWorldJournal.InventoryItem row:r.driver.journal().snapshot(1-seat).inventory)
+                check(!row.stoneEnchantDetails.contains(text),"peer inventory never receives other owner's crystal condition");
+        }
         static void ordinaryOverkill(CoopGeneratedRun r,Hero h,int cell){
             Char victim=Actor.findChar(cell);
             check(victim instanceof Rat&&victim.HP==1&&r.floor.adjacent(h.pos,cell),"real adjacent native attack fixture");
@@ -1798,6 +1817,9 @@ public final class CoopDuelistSmoke {
             }else{
                 w.applyCrystalWear(exhausted(kind)?w.crystalDurability():w.crystalDurability()-30f);
                 check(w.isCrystalExhausted()==exhausted(kind),"actual native crystal wear state");
+                Rapier unknown=new Rapier();unknown.enchant(new Crystal());unknown.applyCrystalWear(unknown.crystalDurability());
+                check(!unknown.isIdentified()&&unknown.collect(h.belongings.backpack)&&r.party.ownerOf(unknown)==h,
+                        "actual unidentified physical crystal remains private");
             }
             ready(r,h);
             float due=Math.max(0,h.cooldown());
@@ -1808,6 +1830,7 @@ public final class CoopDuelistSmoke {
             r.party.refreshVision();
             check(h.attackDelay()>0f&&h.attackDelay()<1f&&p.attackDelay()>=1f,
                     "actual owner Furor provides fractional ordinary attack delay");
+            crystalDetails(r,seat);
             return c;
         }
         static Bundle proof(CoopGeneratedRun r,int seat,String kind,int cell){
@@ -1821,6 +1844,7 @@ public final class CoopDuelistSmoke {
             check(b.getInt("owner")==h.id()&&bonus(h)==b.getInt("bonus")&&rapier(h).isCrystalExhausted()==b.getBoolean("exhausted")
                     &&r.party.ownerOf(rapier(h))==h,"exact personal saved native weapon/buff state");
             close(rapier(h).crystalDurability(),b.getFloat("durability"),"exact physical crystal durability");
+            crystalDetails(r,seat);
         }
         static void cast(CoopGeneratedRun r,int seat,String kind,int c,boolean friendly){
             Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];MeleeWeapon w=rapier(h);
@@ -1869,6 +1893,7 @@ public final class CoopDuelistSmoke {
             }
             if(main!=null)check(main.HP<mainHP,"real main weapon native physical attack, not cone replacement");
             if(!depleted)check(r.party.combatStats().run(seat).dealt>personalDealt,"actual cone damage attributed to owner");
+            crystalDetails(r,seat);
         }
         static void round(CoopGeneratedRun r,int seat,String kind,int cell){
             cast(r,seat,kind,cell,false);

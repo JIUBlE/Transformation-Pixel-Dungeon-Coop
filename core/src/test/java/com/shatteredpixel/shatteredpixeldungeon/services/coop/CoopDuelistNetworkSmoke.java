@@ -932,8 +932,26 @@ public final class CoopDuelistNetworkSmoke {
     }
 
     public static final class ElementalPhysicalNetworkSmoke {
+        static void detail(JsonValue own,JsonValue teammate,String stage){
+            Class<?> type=com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal.class;
+            String text=com.shatteredpixel.shatteredpixeldungeon.messages.Messages.get(type,stage);
+            boolean identified=false,unknown=false;
+            for(JsonValue row:own.get("inventory")){
+                if("Rapier".equals(row.getString("knownType",""))&&row.getInt("equippedSlot")==1){
+                    check(row.getString("stoneEnchantDetails").contains(text),"actual own native condition text");
+                    identified=true;
+                }else if(row.getInt("image")==com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.RAPIER
+                        &&row.getString("knownType","").isEmpty()){
+                    check(row.getString("stoneEnchantDetails").isEmpty(),"unknown physical blade cannot leak condition");
+                    unknown=true;
+                }
+            }
+            check(identified&&unknown,"actual own two distinct native crystal weapons in socket inventory");
+            for(JsonValue row:teammate.get("inventory"))
+                check(!row.getString("stoneEnchantDetails").contains(text),"other socket never receives private crystal condition");
+        }
         static int enemyHP(JsonValue f,int cell){return ElementalStrikeNetworkSmoke.enemy(f,cell).getInt("hp");}
-        static void hit(Remote a,Remote b,int seat,int target,boolean kinetic,boolean primary,boolean depleted,boolean friendly)throws Exception{
+        static void hit(Remote a,Remote b,int seat,int target,boolean kinetic,boolean primary,boolean depleted,boolean friendly,String stageAfter)throws Exception{
             Remote h=seat==0?a:b,p=seat==0?b:a;
             CoopMissileNetworkSmoke.due(a,b,seat);
             int center=target+1,first=enemyHP(h.f(),center),second=enemyHP(h.f(),center+1);
@@ -943,9 +961,11 @@ public final class CoopDuelistNetworkSmoke {
             long dealt=player(h.f(),seat).get("runCombat").getLong("dealt");
             long other=player(p.f(),1-seat).get("runCombat").getLong("dealt");
             if(kinetic)check(FeintNetworkSmoke.buff(player(h.f(),seat),"ConservedDamage"),"actual native conserved state before TCP crown cast");
+            else detail(h.f(),p.f(),depleted?"desc_exhausted":"desc_flawed");
             long id=ElementalDotNetworkSmoke.cast(a,b,seat,target);
             JsonValue hf=FeintNetworkSmoke.actionFrame(h,id),pf=FeintNetworkSmoke.actionFrame(p,id);
             check(Math.abs(hf.getFloat("armorCharge")-charge+25f)<.001f,"exact native physical strike armor charge");
+            if(!kinetic)detail(hf,pf,stageAfter);
             int loss=first-enemyHP(hf,center);
             for(JsonValue f:new JsonValue[]{hf,pf}){
                 float used=player(f,seat).getFloat("nextTime")-before;
@@ -989,7 +1009,7 @@ public final class CoopDuelistNetworkSmoke {
                     Remote h=seat==0?a:b,p=seat==0?b:a;
                     CoopMissileNetworkSmoke.due(a,b,seat);
                     int old=player(h.f(),seat).getInt("cell"),target=old+1;
-                    hit(a,b,seat,target,kinetic,primary,depleted,false);
+                    hit(a,b,seat,target,kinetic,primary,depleted,false,"desc_flawed");
                     if(!primary){
                         if(kinetic){
                             CoopMissileNetworkSmoke.due(a,b,seat);
@@ -1005,7 +1025,7 @@ public final class CoopDuelistNetworkSmoke {
                         long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(first,true),a,b);
                         check(!h.f().getBoolean("friendlyFire"),"one player cannot enable consent");
                         long second=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->p.ack(second,true)&&h.f().getBoolean("friendlyFire")&&p.f().getBoolean("friendlyFire"),a,b);
-                        hit(a,b,seat,target,kinetic,false,false,true);
+                        hit(a,b,seat,target,kinetic,false,false,true,depleted?"desc_flawed":"desc_fine");
                         long off=p.client.submit(Kind.FRIENDLY_FIRE_OFF,-1,0);
                         await(()->p.ack(off,true)&&!p.f().getBoolean("friendlyFire")&&!h.f().getBoolean("friendlyFire"),a,b);
                     }
@@ -1018,6 +1038,7 @@ public final class CoopDuelistNetworkSmoke {
                         check(back.f().getInt("armorAbility")==2&&player(back.f(),seat).get("runCombat").getLong("dealt")==dealt
                                 &&player(back.f(),1-seat).getInt("hp")==hp&&enemyHP(back.f(),target+1)==first,
                                 "same exact native physical result after reconnect");
+                        if(!kinetic)detail(back.f(),p.f(),!primary&&!depleted?"desc_fine":"desc_flawed");
                     }
                 }
             }finally{server.close();authority.join(15000);}
