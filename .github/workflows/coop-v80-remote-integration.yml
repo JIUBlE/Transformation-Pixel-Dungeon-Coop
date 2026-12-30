@@ -94,6 +94,10 @@ jobs:
             tasks: ":core:runCoopWaterskinSmoke :core:runCoopWaterWellSmoke :core:runCoopExpandedPackFrameSmoke :core:runCoopWarWireSmoke :core:runCoopNativeWarEntrySmoke"
           - scope: ankh-and-revival
             tasks: ":core:runCoopAnkhSmoke :core:runCoopObscuraRevivalSmoke :core:runCoopMagicFeatherSmoke"
+          - scope: native-ninja-entry-path
+            tasks: ":core:runCoopNinjaProductionPathSmoke"
+          - scope: native-ninja-entry-tcp
+            tasks: ":core:runCoopNinjaProductionNetworkSmoke"
           - scope: tatteki-enchantment
             tasks: ":core:runCoopTattekiEnchantSmoke"
           - scope: tower-construction
@@ -245,6 +249,14 @@ jobs:
             fixture: "--shadow-command-fixture seat0"
           - scope: clone-seat1
             fixture: "--shadow-command-fixture seat1"
+          - scope: ninja-starter-normal0
+            fixture: "--ninja-starter-fixture normal0"
+          - scope: ninja-starter-normal1
+            fixture: "--ninja-starter-fixture normal1"
+          - scope: ninja-starter-hardcore0
+            fixture: "--ninja-starter-fixture hardcore0"
+          - scope: ninja-starter-hardcore1
+            fixture: "--ninja-starter-fixture hardcore1"
           - scope: vision-mode-normal0
             fixture: "--vision-mode-fixture normal0"
           - scope: vision-mode-normal1

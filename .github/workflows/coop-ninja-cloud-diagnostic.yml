@@ -1,13 +1,15 @@
-name: Isolated native Ninja cloud diagnostic (not release)
+name: Isolated native Ninja cloud and starter diagnostics (not release)
 on:
   push:
     branches:
       - coop/v80-ninja-cloud-ci
+      - coop/v86-ninja-starter-diagnostic
 
 permissions:
   contents: read
 jobs:
   cloud-smoke:
+    if: github.ref_name == 'coop/v80-ninja-cloud-ci'
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:
@@ -22,3 +24,82 @@ jobs:
         run: python3 scripts/privacy_guard.py --revision HEAD
       - name: Compile, encoding, and two-seat native cloud / TCP diagnostics
         run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopNinjaCloudSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+
+
+  ninja-starter-native:
+    if: github.ref_name == 'coop/v86-ninja-starter-diagnostic'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: natural-entry-and-loss
+            task: ":core:runCoopNinjaProductionPathSmoke"
+          - scope: paired-sockets
+            task: ":core:runCoopNinjaProductionNetworkSmoke"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy gate
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Real production starter candidate, native JVM or TCP proof
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' ${{ matrix.task }} --configure-on-demand --no-problems-report --console=plain --no-daemon
+
+  ninja-starter-launcher:
+    if: github.ref_name == 'coop/v86-ninja-starter-diagnostic'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy gate and exact-source handoff checks
+        run: |
+          python3 scripts/privacy_guard.py --revision HEAD
+          python3 scripts/coop_handoff_selftest.py
+          python3 scripts/coop_release_launcher_smoke.py --menu-only
+      - name: Build the same-source native distribution
+        run: bash ./gradlew :core:coopNativeServerDist --configure-on-demand --no-problems-report --console=plain --no-daemon
+      - name: Real production CLI PTY class selection, pinned TLS and restart
+        run: python3 scripts/coop_release_launcher_smoke.py --archive core/build/distributions/tpd-coop-native-*.zip --require-lan
+
+  ninja-starter-graphics:
+    if: github.ref_name == 'coop/v86-ninja-starter-diagnostic'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [normal0, normal1, hardcore0, hardcore1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy gate
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Real server and desktop test classpath
+        run: bash ./gradlew :core:verifyMessageEncoding :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Natural Ninja initial gear and real quickslot projectile in two GL clients
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --ninja-starter-fixture ${{ matrix.scope }} --screenshots ninja-starter-screenshots
+      - name: Verify captured gameplay
+        run: test -n "$(find ninja-starter-screenshots -maxdepth 1 -type f -name 'game-*.png' -size +0c -print -quit)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ninja-starter-graphical-${{ matrix.scope }}-${{ github.sha }}
+          path: ninja-starter-screenshots/game-*.png
+          if-no-files-found: warn

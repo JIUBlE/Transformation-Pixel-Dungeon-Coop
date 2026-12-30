@@ -38,6 +38,7 @@ GAMEPLAY_TASKS = [
 # Gradle de-duplicates task dependencies within this invocation.
 COMBINED_NATIVE_TASKS = (
     "runCoopDamageGearSmoke", "runCoopDM400GasSmoke", "runCoopNinjaCloudSmoke",
+    "runCoopNinjaProductionPathSmoke", "runCoopNinjaProductionNetworkSmoke",
     "runCoopNaturesPowerSmoke", "runCoopBattlemageAttributionSmoke", "runCoopRogueSmokeBombSmoke",
     "runCoopFeintSmoke", "runCoopSpectralBladesSmoke", "runCoopChampionSmoke",
     "runCoopExtraFractionalClockSmoke", "runCoopExplorationPhaseSmoke", "runCoopDeathMarkSmoke",
@@ -66,6 +67,10 @@ SPECIAL_GRAPHICAL_FIXTURES = (
     ("war-return-seat1", ("--war-escrow-fixture", "seat1")),
     ("clone-seat0", ("--shadow-command-fixture", "seat0")),
     ("clone-seat1", ("--shadow-command-fixture", "seat1")),
+    ("ninja-starter-normal0", ("--ninja-starter-fixture", "normal0")),
+    ("ninja-starter-normal1", ("--ninja-starter-fixture", "normal1")),
+    ("ninja-starter-hardcore0", ("--ninja-starter-fixture", "hardcore0")),
+    ("ninja-starter-hardcore1", ("--ninja-starter-fixture", "hardcore1")),
     ("vision-mode-normal0", ("--vision-mode-fixture", "normal0")),
     ("vision-mode-normal1", ("--vision-mode-fixture", "normal1")),
     ("vision-mode-hardcore0", ("--vision-mode-fixture", "hardcore0")),

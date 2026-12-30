@@ -5396,4 +5396,360 @@ public final class CoopRogueSmoke {
         }
     }
 
+    /** Isolated actual factory admission proof: native D1/D2, no diagnostic
+     * item manufacture, no rank or skill gate expansion. */
+    public static final class NinjaProductionPathSmoke {
+        static final long SEED=123456789L;
+        static Hero hero(CoopGeneratedRun r,int seat){return r.party.heroes()[seat];}
+        public static Shuriken_Box box(Hero h){return h.belongings.getItem(Shuriken_Box.class);}
+        static Buff recharge(Hero h){
+            java.util.Set<Shuriken_Box.shurikenRecharge> buffs=h.buffs(Shuriken_Box.shurikenRecharge.class);
+            check(buffs.size()==1,"exactly one native recharge actor for entitled hero");
+            Buff b=buffs.iterator().next();
+            check(b.target==h&&Actor.findById(b.id())==b&&Actor.all().contains(b),
+                    "native item-bound actor actual owner/registry, id="+b.id()+" lookup="+Actor.findById(b.id()));
+            return b;
+        }
+        public static CoopGeneratedRun start(int seat,boolean dual,boolean hard){
+            return CoopGeneratedRun.startProduction(SEED,
+                    seat==0||dual?HeroClass.NINJA:HeroClass.WARRIOR,
+                    seat==1||dual?HeroClass.NINJA:HeroClass.MAGE,hard);
+        }
+        static void connect(CoopGeneratedRun r){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+        }
+        public static void initial(CoopGeneratedRun r,int seat,boolean dual,boolean hard){
+            check(Dungeon.depth==1&&r.party.hardcore()==hard&&r.party.bothActive(),"actual production D1 and selected mode");
+            CoopUnblessedProductionSmoke.origin(r.checkpoint());
+            verify(r,seat,dual);
+            for(int i=0;i<2;i++)if(i==seat||dual)
+                check(hero(r,i).lvl==1&&box(hero(r,i)).coopCharge()==10&&box(hero(r,i)).coopSoftCap()==5,
+                        "unchanged original level-1 ten-charge starter box");
+            // claimArtifact returns false without changing the pool if the
+            // native starter already reserved the globally unique reward.
+            check(!Generator.claimArtifact(Shuriken_Box.class),"two starters cannot create a third random artifact claim");
+        }
+        static void verify(CoopGeneratedRun r,int seat,boolean dual){
+            for(int i=0;i<2;i++){
+                Hero h=hero(r,i),p=hero(r,1-i);
+                if(i==seat||dual){
+                    Shuriken_Box b=box(h);
+                    check(h.heroClass==HeroClass.NINJA&&h.subClass==HeroSubClass.NONE&&h.armorAbility==null
+                            &&h.belongings.weapon instanceof Wakizashi&&h.belongings.artifact==b
+                            &&b!=null&&b.isIdentified()&&h.quickSlots().getItem(0)==b
+                            &&r.party.ownerOf(b)==h&&!p.belongings.contains(b)
+                            &&b.coopThrowAllowed(h)&&!b.coopThrowAllowed(p),
+                            "actual native starter weapon/unique artifact/quickslot and owner-only authorization, seat="+i);
+                    recharge(h);
+                }else check(h.heroClass==(i==0?HeroClass.WARRIOR:HeroClass.MAGE)&&box(h)==null
+                        &&h.buff(Shuriken_Box.shurikenRecharge.class)==null,
+                        "ordinary companion cannot obtain a foreign starter or recharge actor");
+            }
+            if(dual)check(box(hero(r,0))!=box(hero(r,1))
+                    &&recharge(hero(r,0)).id()!=recharge(hero(r,1)).id(),"independent physical boxes and scheduler ids");
+        }
+        static void frames(CoopGeneratedRun r){
+            for(int i=0;i<2;i++){
+                CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(
+                        r.driver.journal().snapshot(i),true,r.party.inputs().lastSequence(i))),i);
+            }
+        }
+        static int empty(CoopGeneratedRun r,Hero h){
+            Shuriken_Box b=box(h);
+            for(int c=0;c<r.floor.length();c++)if(r.floor.passable[c]&&Actor.findChar(c)==null
+                    &&r.floor.heaps.get(c)==null&&r.floor.traps.get(c)==null&&b.coopCanThrow(h,c))return c;
+            throw new AssertionError("native visible empty aim fixture");
+        }
+        public static int enemyFixture(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero h=hero(r,seat),p=hero(r,1-seat);
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,p,c-w);
+            Rat target=CoopWandAreaSmoke.rat(r,c,500,500);
+            target.state=target.PASSIVE;r.party.refreshVision();
+            return c;
+        }
+        static void actualThrow(CoopGeneratedRun r,int seat,boolean dual){
+            Hero h=hero(r,seat),p=hero(r,1-seat);Shuriken_Box b=box(h),other=box(p);
+            int c=enemyFixture(r,seat),otherCharge=dual?other.coopCharge():-1;
+            CoopEquipmentSmoke.act(r,p,Kind.THROW_SHURIKEN,handle(r,h,b),c,false);
+            if(dual)CoopEquipmentSmoke.act(r,h,Kind.THROW_SHURIKEN,handle(r,p,other),c,false);
+            CoopEquipmentSmoke.act(r,h,Kind.THROW_SHURIKEN,handle(r,h,b),p.pos,false);
+            Rat target=(Rat)Actor.findChar(c);
+            int old=b.coopCharge(),hp=target.HP;
+            Buff.affect(h,LuckyCoin.LuckyStrikeTracker.class,10);
+            long dealt=r.party.combatStats().run(seat).dealt,pDealt=r.party.combatStats().run(1-seat).dealt;
+            CoopEquipmentSmoke.act(r,h,Kind.THROW_SHURIKEN,handle(r,h,b),c,true);
+            check(target.HP<hp&&b.coopCharge()==old-1
+                    &&r.party.combatStats().run(seat).dealt-dealt==hp-target.HP
+                    &&r.party.combatStats().run(1-seat).dealt==pDealt&&(!dual||other.coopCharge()==otherCharge),
+                    "native actual charge, enemy hit and owner-only damage/foreign denial");
+            target.destroyWithoutRewards();r.party.refreshVision();
+        }
+        static void naturalRecharge(CoopGeneratedRun r,int seat,boolean dual){
+            Hero h=hero(r,seat),p=hero(r,1-seat);Shuriken_Box b=box(h),other=box(p);
+            int peer=dual?other.coopCharge():-1,identity=recharge(h).id();
+            while(b.coopCharge()>=b.coopSoftCap()){
+                int before=b.coopCharge();CoopEquipmentSmoke.act(r,h,Kind.THROW_SHURIKEN,handle(r,h,b),empty(r,h),true);
+                check(b.coopCharge()==before-1,"native empty cast spends one genuine starting charge");
+            }
+            int before=b.coopCharge();float t=Actor.absoluteTime();
+            for(int n=0;b.coopCharge()==before;n++){
+                check(n<100,"native real timed recharge below soft cap");
+                CoopEquipmentSmoke.act(r,h,Kind.WAIT,-1,0,true);
+            }
+            check(b.coopCharge()==before+1&&Actor.absoluteTime()>t&&recharge(h).id()==identity
+                    &&(!dual||other.coopCharge()==peer),
+                    "original scheduled recharge increases only own charge with same actor id");
+        }
+        static Bundle proof(CoopGeneratedRun r,int seat,boolean dual,boolean hard){
+            Bundle b=new Bundle();b.put("depth",Dungeon.depth);b.put("hard",hard);
+            for(int i=0;i<2;i++)if(i==seat||dual){
+                Hero h=hero(r,i);Buff re=recharge(h);b.put("id"+i,re.id());b.put("charge"+i,box(h).coopCharge());
+                b.put("cooldown"+i,re.cooldown());b.put("level"+i,box(h).level());
+            }
+            Bundle root=r.checkpoint();root.put("ninja_production",b);return root;
+        }
+        static void restoreVerify(CoopGeneratedRun r,Bundle root,int seat,boolean dual,boolean hard){
+            Bundle b=root.getBundle("ninja_production");
+            check(Dungeon.depth==b.getInt("depth")&&r.party.hardcore()==hard&&b.getBoolean("hard")==hard,
+                    "actual saved floor and selected vision mode");
+            verify(r,seat,dual);
+            for(int i=0;i<2;i++)if(i==seat||dual){
+                Hero h=hero(r,i);Buff re=recharge(h);
+                check(re.id()==b.getInt("id"+i)&&Math.abs(re.cooldown()-b.getFloat("cooldown"+i))<.001f
+                        &&box(h).coopCharge()==b.getInt("charge"+i)&&box(h).level()==b.getInt("level"+i),
+                        "new JVM exact actual charge, level, recharge actor identity and deadline");
+            }
+            CoopUnblessedProductionSmoke.origin(r.checkpoint());frames(r);
+        }
+        static void save(CoopGeneratedRun r,String path,int seat,boolean dual,boolean hard)throws Exception{
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(proof(r,seat,dual,hard));}
+        }
+        static Shuriken_Box rawBox(Hero h){
+            for(Item item:h.belongings)if(item instanceof Shuriken_Box)return (Shuriken_Box)item;
+            throw new AssertionError("physical locked starter box");
+        }
+        static Bundle lossProof(CoopGeneratedRun r,int seat,boolean dual,boolean hard){
+            Hero h=hero(r,seat);Shuriken_Box b=rawBox(h);
+            check(h.belongings.lostInventory()&&box(h)==null&&!b.coopThrowAllowed(h)
+                    &&h.buff(Shuriken_Box.shurikenRecharge.class)==null,
+                    "unselected physical box dormant without recharge during LostInventory");
+            Bundle proof=new Bundle();
+            proof.put("boxCharge",b.coopCharge());proof.put("hard",hard);
+            if(dual){
+                Hero peer=hero(r,1-seat);proof.put("peerCharge",box(peer).coopCharge());proof.put("peerId",recharge(peer).id());
+            }
+            Bundle root=r.checkpoint();root.put("ninja_loss",proof);return root;
+        }
+        static void lose(CoopGeneratedRun r,int seat,boolean dual,boolean hard,String path)throws Exception{
+            Hero h=hero(r,seat),p=hero(r,1-seat);
+            CoopTransitionSmoke.clearThreats(r);
+            // The original native entrance is intentionally not a valid
+            // LostBackpack tile. Use an ordinary adjacent safe square.
+            int cell=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,cell-1);CoopFirstShopSmoke.moveFixture(r,p,cell-w);
+            check(new Ankh().collect(h.belongings.backpack),"controlled one physical native unblessed Ankh");
+            Shuriken_Box original=box(h);
+            int charge=original.coopCharge(),oldId=recharge(h).id(),peerCharge=dual?box(p).coopCharge():-1,peerId=dual?recharge(p).id():-1;
+            // Ensure the controlled lethal boundary cannot fail due to incidental shields.
+            for(ShieldBuff shield:h.buffs(ShieldBuff.class))shield.absorbDamage(shield.shielding());
+            CoopUnblessedAscentSmoke.die(h);r.party.refreshVision();
+            CoopUnblessedAscentSmoke.expectOffer(r,seat,false);
+            CoopUnblessedAscentSmoke.confirm(r,seat,-1,false);
+            CoopUnblessedAscentSmoke.expire(r,seat);
+            check(r.party.life(seat)==CoopParty.Life.ACTIVE&&rawBox(h)==original
+                    &&original.coopCharge()==charge&&h.belongings.getItem(Ankh.class)==null,
+                    "actual consumed unblessed ankh retains dormant physical box with charge");
+            CoopUnblessedAscentSmoke.marker(r,seat);
+            if(dual)check(box(p).coopCharge()==peerCharge&&recharge(p).id()==peerId,"peer untouched by actual owner resurrection");
+            check(Actor.findById(oldId)==null,"actual death retires the old recharge actor identity");
+            frames(r);Bundle saved=lossProof(r,seat,dual,hard);saved.getBundle("ninja_loss").put("retiredId",oldId);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(saved);}
+        }
+        static void recover(CoopGeneratedRun r,Bundle root,int seat,boolean dual,boolean hard){
+            Bundle proof=root.getBundle("ninja_loss");Hero h=hero(r,seat),p=hero(r,1-seat);
+            check(Dungeon.depth==2&&r.party.hardcore()==hard&&proof.getBoolean("hard")==hard,"persisted D2/mode while lost");
+            Shuriken_Box stored=rawBox(h);
+            lossProof(r,seat,dual,hard);check(stored.coopCharge()==proof.getInt("boxCharge")
+                    &&proof.getInt("retiredId")>0&&Actor.findById(proof.getInt("retiredId"))==null,"exact fresh JVM dormant charge, no retired recharge actor");
+            if(dual)check(box(p).coopCharge()==proof.getInt("peerCharge")&&recharge(p).id()==proof.getInt("peerId"),
+                    "fresh JVM peer unchanged");
+            CoopUnblessedAscentSmoke.recover(r,seat);
+            verify(r,seat,dual);
+            check(box(h)==stored&&stored.coopCharge()==proof.getInt("boxCharge")
+                    &&recharge(h).id()!=proof.getInt("retiredId")&&Actor.findById(proof.getInt("retiredId"))==null,
+                    "original marker rebinds same object, creates legitimate new recharge identity, no free charge");
+            actualThrow(r,seat,dual);frames(r);
+        }
+        public static void main(String[] args)throws Exception{
+            String phase=args[0];int seat=Integer.parseInt(args[1]);boolean dual=Boolean.parseBoolean(args[2]);
+            boolean hard=Boolean.parseBoolean(args[3]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ninja-production-"),"0.3.2fix1",1006);
+            if("write".equals(phase)){
+                try(CoopGeneratedRun r=start(seat,dual,hard)){
+                    connect(r);initial(r,seat,dual,hard);actualThrow(r,seat,dual);naturalRecharge(r,seat,dual);
+                    if(dual)actualThrow(r,1-seat,true);
+                    frames(r);save(r,args[4],seat,dual,hard);
+                }
+            }else{
+                Bundle root;try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[4]))){root=store.read();}
+                try(CoopGeneratedRun r=CoopGeneratedRun.restoreProduction(root)){
+                    connect(r);
+                    if("recover".equals(phase)){recover(r,root,seat,dual,hard);save(r,args[5],seat,dual,hard);}
+                    else{
+                    restoreVerify(r,root,seat,dual,hard);
+                    if("lose".equals(phase))lose(r,seat,dual,hard,args[5]);
+                    else if("migrate".equals(phase)){
+                        Hero h=hero(r,seat);Shuriken_Box b=box(h);int id=recharge(h).id();
+                        check(Dungeon.depth==1,"genuine D1 before migration");
+                        CoopTransitionSmoke.clearThreats(r);CoopFirstShopSmoke.descend(r);
+                        check(Dungeon.depth==2&&box(h)==b&&recharge(h).id()==id,"native D1->D2 with same physical object/actor");
+                        verify(r,seat,dual);frames(r);save(r,args[5],seat,dual,hard);
+                    }else{
+                        check(Dungeon.depth==2,"fresh JVM actual D2");
+                        actualThrow(r,seat,dual);frames(r);
+                    }
+                    }
+                }
+            }
+            System.out.println("PASS Ninja actual production D1/D2 "+phase+" seat="+seat+" dual="+dual+" hardcore="+hard);
+        }
+    }
+
+    /** Actual Ninja legal mastery and LIGHT_BOX backpack reactivation.
+     * D2 geometry and boss-receipt/level are controlled; all native choice,
+     * equip, throwing, loss and marker operations remain authoritative. */
+    public static final class NinjaLightBoxLossSmoke {
+        static void train(CoopGeneratedRun r,int seat){
+            Hero h=NinjaProductionPathSmoke.hero(r,seat);
+            CoopTransitionSmoke.clearThreats(r);h.upLevel(19);
+            int original=Dungeon.depth;
+            try{
+                Dungeon.depth=10;
+                check(r.party.ledger().registerBoss(10,0,77997),"controlled genuine mask receipt");
+                TengusMask mask=new TengusMask();r.floor.drop(mask,h.pos);r.party.refreshVision();
+                int handle=-1;
+                for(CoopWorldJournal.HeapView row:r.driver.journal().snapshot(seat).visibleHeaps)
+                    if(row.cell==h.pos&&row.image==mask.image())handle=row.itemHandle;
+                check(handle>0,"actual physical native mastery");
+                CoopEquipmentSmoke.act(r,h,Kind.PICKUP_ITEM,handle,0,true);
+            }finally{Dungeon.depth=original;}
+            check(r.party.masteryUnlocked(),"actual mask pickup");
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.TATTEKI_NINJA.ordinal()+1,0,true);
+            check(h.subClass==HeroSubClass.TATTEKI_NINJA&&CoopNinjaSmoke.gun(h)!=null,"actual native chosen mastery kit");
+            for(int rank=0;rank<3;rank++)CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,Talent.LIGHT_BOX.ordinal()+1,rank,true);
+            Shuriken_Box b=NinjaProductionPathSmoke.box(h);Buff recharge=NinjaProductionPathSmoke.recharge(h);
+            CoopEquipmentSmoke.remove(r,h,b);
+            Buff backpack=NinjaProductionPathSmoke.recharge(h);
+            // Native Shuriken doUnequip detaches the old equipped actor and
+            // activates the backpack one; both must never remain registered.
+            check(h.rawTalentPoints(Talent.LIGHT_BOX)==3&&h.belongings.backpack.contains(b)&&!b.isEquipped(h)
+                    &&backpack!=recharge&&Actor.findById(recharge.id())==null&&b.coopThrowAllowed(h),
+                    "native actual LIGHT_BOX rank, legitimate new backpack actor and no orphan");
+            int charge=b.coopCharge();
+            CoopEquipmentSmoke.act(r,h,Kind.THROW_SHURIKEN,handle(r,h,b),NinjaProductionPathSmoke.empty(r,h),true);
+            check(b.coopCharge()==charge-1,"actual native backpack throw before death");
+        }
+        static void verify(CoopGeneratedRun r,int seat,boolean dual){
+            Hero h=NinjaProductionPathSmoke.hero(r,seat),p=NinjaProductionPathSmoke.hero(r,1-seat);
+            Shuriken_Box b=NinjaProductionPathSmoke.box(h);
+            check(h.subClass==HeroSubClass.TATTEKI_NINJA&&h.heroClass==HeroClass.NINJA
+                    &&h.rawTalentPoints(Talent.LIGHT_BOX)==3&&CoopNinjaSmoke.gun(h)!=null
+                    &&h.belongings.backpack.contains(b)&&!b.isEquipped(h)&&h.quickSlots().getItem(0)==b
+                    &&b.coopThrowAllowed(h)&&!b.coopThrowAllowed(p)&&r.party.ownerOf(b)==h,
+                    "persisted actual native rank, personal source and original private quick slot");
+            NinjaProductionPathSmoke.recharge(h);
+            if(dual)check(NinjaProductionPathSmoke.box(p).isEquipped(p)
+                    &&NinjaProductionPathSmoke.box(p)!=b&&NinjaProductionPathSmoke.recharge(p).target==p,
+                    "peer stays unchanged actual equipped starter");
+        }
+        static void recover(CoopGeneratedRun r,Bundle root,int seat,boolean dual,boolean hard,String dest)throws Exception{
+            Hero h=NinjaProductionPathSmoke.hero(r,seat),p=NinjaProductionPathSmoke.hero(r,1-seat);
+            Bundle proof=root.getBundle("ninja_loss");int retired=proof.getInt("retiredId");
+            Shuriken_Box b=NinjaProductionPathSmoke.rawBox(h);
+            NinjaProductionPathSmoke.lossProof(r,seat,dual,hard);
+            check(retired>0&&Actor.findById(retired)==null&&b.coopCharge()==proof.getInt("boxCharge")
+                    &&h.rawTalentPoints(Talent.LIGHT_BOX)==3,"fresh JVM actual dormant backpack rank/charge");
+            if(dual)check(NinjaProductionPathSmoke.recharge(p).id()==proof.getInt("peerId")
+                    &&NinjaProductionPathSmoke.box(p).coopCharge()==proof.getInt("peerCharge"),"untouched active partner");
+            CoopUnblessedAscentSmoke.recover(r,seat);
+            verify(r,seat,dual);
+            check(NinjaProductionPathSmoke.box(h)==b&&b.coopCharge()==proof.getInt("boxCharge")
+                    &&NinjaProductionPathSmoke.recharge(h).id()!=retired&&Actor.findById(retired)==null,
+                    "native marker activates new valid actor on same unbound box, charge preserved");
+            NinjaProductionPathSmoke.save(r,dest,seat,dual,hard);
+        }
+        static void keepLoss(CoopGeneratedRun r,int seat,boolean dual,boolean hard,String path)throws Exception{
+            Hero h=NinjaProductionPathSmoke.hero(r,seat),p=NinjaProductionPathSmoke.hero(r,1-seat);
+            CoopTransitionSmoke.clearThreats(r);int cell=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,cell-1);CoopFirstShopSmoke.moveFixture(r,p,cell-w);
+            check(new Ankh().collect(h.belongings.backpack),"actual physical Ankh for native keep choice");
+            Shuriken_Box b=NinjaProductionPathSmoke.box(h);
+            int charge=b.coopCharge(),retired=NinjaProductionPathSmoke.recharge(h).id();
+            int pCharge=dual?NinjaProductionPathSmoke.box(p).coopCharge():-1;
+            int pId=dual?NinjaProductionPathSmoke.recharge(p).id():-1;
+            for(ShieldBuff shield:h.buffs(ShieldBuff.class))shield.absorbDamage(shield.shielding());
+            CoopUnblessedAscentSmoke.die(h);r.party.refreshVision();
+            CoopUnblessedAscentSmoke.expectOffer(r,seat,false);
+            CoopUnblessedAscentSmoke.seqChoice(r,seat,Kind.ANKH_CONFIRM,handle(r,h,b),handle(r,h,h.belongings.armor()));
+            CoopUnblessedAscentSmoke.expire(r,seat);CoopUnblessedAscentSmoke.marker(r,seat);
+            check(h.belongings.lostInventory()&&NinjaProductionPathSmoke.box(h)==b&&b.keptThroughLostInventory(h)
+                    &&b.coopCharge()==charge&&!b.coopThrowAllowed(h)&&Actor.findById(retired)==null,
+                    "actual native retained backpack choice active recharge but blocked lost action");
+            if(dual)check(NinjaProductionPathSmoke.box(p).coopCharge()==pCharge&&NinjaProductionPathSmoke.recharge(p).id()==pId,
+                    "native loss does not mutate surviving partner");
+            Bundle root=NinjaProductionPathSmoke.proof(r,seat,dual,hard);
+            root.getBundle("ninja_production").put("retired",retired);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+        }
+        static void keepRecover(CoopGeneratedRun r,Bundle root,int seat,boolean dual,boolean hard,String dest)throws Exception{
+            Hero h=NinjaProductionPathSmoke.hero(r,seat);Shuriken_Box b=NinjaProductionPathSmoke.rawBox(h);
+            Bundle proof=root.getBundle("ninja_production");int id=proof.getInt("id"+seat),retired=proof.getInt("retired");
+            check(h.belongings.lostInventory()&&NinjaProductionPathSmoke.box(h)==b&&b.keptThroughLostInventory(h)
+                    &&!b.coopThrowAllowed(h)&&retired>0&&id!=retired&&Actor.findById(retired)==null,
+                    "fresh JVM legally kept native backpack object with no retired actor");
+            for(int i=0;i<2;i++)if(i==seat||dual){
+                Hero owner=NinjaProductionPathSmoke.hero(r,i);Buff actor=NinjaProductionPathSmoke.recharge(owner);
+                check(actor.id()==proof.getInt("id"+i)&&Math.abs(actor.cooldown()-proof.getFloat("cooldown"+i))<.001f
+                        &&NinjaProductionPathSmoke.box(owner).coopCharge()==proof.getInt("charge"+i),
+                        "exact retained and surviving actor identities, native deadlines and charges");
+            }
+            CoopUnblessedAscentSmoke.recover(r,seat);verify(r,seat,dual);
+            check(NinjaProductionPathSmoke.box(h)==b&&NinjaProductionPathSmoke.recharge(h).id()==id
+                    &&b.coopCharge()==proof.getInt("charge"+seat)&&Actor.findById(retired)==null,
+                    "actual marker preserves legitimately retained active recharge actor without duplicates/free charge");
+            NinjaProductionPathSmoke.save(r,dest,seat,dual,hard);
+        }
+        public static void main(String[] args)throws Exception{
+            String phase=args[0];int seat=Integer.parseInt(args[1]);boolean dual=Boolean.parseBoolean(args[2]);
+            boolean hard=Boolean.parseBoolean(args[3]);String path=args[4];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ninja-light-box-loss-"),"0.3.2fix1",1006);
+            Bundle root;try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){root=store.read();}
+            try(CoopGeneratedRun r=CoopGeneratedRun.restoreProduction(root)){
+                NinjaProductionPathSmoke.connect(r);
+                check(Dungeon.depth==2&&r.party.hardcore()==hard,"actual production D2 and mode");
+                if("lose".equals(phase)||"keep-write".equals(phase)){
+                    NinjaProductionPathSmoke.restoreVerify(r,root,seat,dual,hard);train(r,seat);
+                    verify(r,seat,dual);
+                    if("keep-write".equals(phase))keepLoss(r,seat,dual,hard,args[5]);
+                    else NinjaProductionPathSmoke.lose(r,seat,dual,hard,args[5]);
+                }else if("keep-recover".equals(phase))keepRecover(r,root,seat,dual,hard,args[5]);
+                else if("recover".equals(phase))recover(r,root,seat,dual,hard,args[5]);
+                else{
+                    verify(r,seat,dual);Bundle b=root.getBundle("ninja_production");
+                    for(int i=0;i<2;i++)if(i==seat||dual){
+                        Hero h=NinjaProductionPathSmoke.hero(r,i);Buff actor=NinjaProductionPathSmoke.recharge(h);
+                        check(actor.id()==b.getInt("id"+i)&&Math.abs(actor.cooldown()-b.getFloat("cooldown"+i))<.001f
+                                &&NinjaProductionPathSmoke.box(h).coopCharge()==b.getInt("charge"+i),
+                                "actual fresh JVM exact reactivated backpack id/deadline/charge");
+                    }
+                    NinjaProductionPathSmoke.actualThrow(r,seat,dual);NinjaProductionPathSmoke.frames(r);r.checkpoint();
+                }
+            }
+            System.out.println("PASS Ninja actual LIGHT_BOX backpack loss "+phase+" seat="+seat+" dual="+dual+" hardcore="+hard);
+        }
+    }
+
 }

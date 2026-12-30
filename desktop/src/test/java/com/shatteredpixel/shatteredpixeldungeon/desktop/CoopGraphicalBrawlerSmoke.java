@@ -1439,4 +1439,129 @@ public final class CoopGraphicalBrawlerSmoke {
             },config);
         }
     }
+
+    /** Genuine D1 initial admission, actual native starter equipment and
+     * two rendered clients. Recovery timing is tested separately by the
+     * actor/TCP production fixture; no artificial starter items or talents. */
+    public static final class NinjaStarterGraphicalSmoke {
+        static JsonValue inventory(JsonValue frame,String type){
+            for(JsonValue item:frame.get("inventory"))if(type.equals(item.getString("knownType","")))return item;
+            return null;
+        }
+        static void authority(Path room,int owner,boolean hardcore)throws Exception{
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room,"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.startProduction(123456789L,
+                    owner==0?HeroClass.NINJA:HeroClass.WARRIOR,owner==1?HeroClass.NINJA:HeroClass.MAGE,hardcore);
+                CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                Hero h=r.party.heroes()[owner],peer=r.party.heroes()[1-owner];
+                check(h.belongings.weapon instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Wakizashi
+                        &&h.belongings.artifact instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box,"natural native starter gear");
+                com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box box=
+                        (com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box)h.belongings.artifact;
+                r.party.refreshVision();
+                int target=-1;
+                for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                    int cell=h.pos+offset;
+                    if(r.floor.insideMap(cell)&&r.floor.passable[cell]&&!r.floor.pit[cell]&&r.floor.traps.get(cell)==null
+                            &&r.floor.getTransition(cell)==null&&com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(cell)==null
+                            &&h.fieldOfView[cell]&&peer.fieldOfView[cell]&&box.coopCanThrow(h,cell)){target=cell;break;}
+                }
+                check(target>=0,"natural shared-visible empty throw target");
+                marker(room.toAbsolutePath().getParent(),"ninja-starter-target",String.valueOf(target));
+                System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                server.serve(r);
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){authority(Paths.get(args[1]),Integer.parseInt(args[2]),Boolean.parseBoolean(args[3]));return;}
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),owner=Integer.parseInt(args[3]);
+            boolean hardcore=Boolean.parseBoolean(args[4]);
+            Path root=Paths.get(args[2]),profile=root.resolve("profile-"+slot);java.nio.file.Files.createDirectories(profile);
+            int target=Integer.parseInt(receipt(root,"ninja-starter-target").trim());
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral token");
+            String base=profile.toAbsolutePath()+File.separator;Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();config.setTitle("Coop native Ninja starter seat "+slot);
+            if("1".equals(System.getenv("TPD_GRAPHICAL_PORTRAIT")))config.setWindowedMode(360,720);else config.setWindowedMode(900,600);
+            config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Field pending=field("pending");
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+120_000_000_000L;
+                final String prefix="game-D1-ninja-"+(hardcore?"hardcore":"normal")+owner+"-";
+                int phase=0,frames=0,a=-1,b=-1;long before=-1,action=-1;
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"Ninja starter GL timeout phase="+phase+" slot="+slot);
+                        if(phase==99){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();if(f==null||f.getBoolean("paused"))return;
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        boolean ready=f.getInt("dueSlot")==slot&&pending.getLong(scene)<0&&client.ready()&&client.latest()!=null
+                                &&client.latest().getLong("revision")==f.getLong("revision")&&client.latest().getLong("inputEpoch")==f.getLong("inputEpoch");
+                        JsonValue ninja=hero(f,owner),other=hero(f,1-owner),box=inventory(f,"Shuriken_Box"),blade=inventory(f,"Wakizashi");
+                        check(f.getInt("depth")==1&&f.getBoolean("hardcore")==hardcore&&"NINJA".equals(ninja.getString("type")),"actual D1 class and mode");
+                        int pa=hero(f,0).getInt("cell"),pb=hero(f,1).getInt("cell");if(a<0){a=pa;b=pb;}
+                        check(a==pa&&b==pb,"initial throw must not move either hero");
+                        if(slot==owner)check(box!=null&&blade!=null&&box.getInt("quickSlot")==0&&box.getBoolean("equipped")&&blade.getBoolean("equipped"),"own original identified equipment and quickslot");
+                        else check(box==null&&blade==null,"no foreign physical inventory rows");
+                        if(phase==0){
+                            if(slot==owner)check(box.getInt("shurikenCharge")==10&&box.getBoolean("shurikenThrowAllowed"),"native starter box charge and action");
+                            check(other.getString("type").equals(owner==0?"MAGE":"WARRIOR"),"other actual initial class");
+                            if(++frames<5)return;
+                            Object visible=((Map<?,?>)field("drawn").get(scene)).get(ninja.getInt("id"));
+                            check(visible instanceof Image&&rendered(),"actual Ninja live GL sprite");
+                            Image reference=com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite.avatar(HeroClass.NINJA,ninja.getInt("armorTier"),ninja.getInt("appearanceSkin",0));
+                            check(((Image)visible).texture==reference.texture,"drawn native Ninja spritesheet, not substituted class");
+                            capture(root,prefix+"initial-seat-"+slot);marker(root,"ninja-starter-initial-"+slot,"ok");phase=1;frames=0;return;
+                        }
+                        if(!both(root,"ninja-starter-initial"))return;
+                        if(slot==owner&&phase==1&&ready){
+                            before=f.getLong("revision");
+                            Object[] tools=(Object[])field("quickTools").get(scene);
+                            gesture((com.shatteredpixel.shatteredpixeldungeon.ui.RedButton)tools[0],"onClick");
+                            check(field("aimedKind").get(scene)==Kind.THROW_SHURIKEN,"actual native quickslot clicked into targeting");
+                            phase=2;frames=0;return;
+                        }
+                        if(slot==owner&&phase==2){
+                            if(++frames<5)return;
+                            check(f.getString("personalFov").charAt(target)=='1',"actual personal target visibility");
+                            capture(root,prefix+"aim-seat-"+slot);
+                            marker(root,"ninja-starter-sent",String.valueOf(before));
+                            pointer(scene,target,f);phase=3;frames=0;return;
+                        }
+                        if(slot!=owner&&phase==1){
+                            if(!java.nio.file.Files.exists(root.resolve("ninja-starter-sent"))){
+                                if(ready)gesture(button(scene,"等待"),"onClick");
+                                return;
+                            }
+                            before=Long.parseLong(receipt(root,"ninja-starter-sent").trim());phase=3;
+                        }
+                        if(phase==3&&f.getLong("revision")>before){
+                            JsonValue e=f.get("event");
+                            if(e==null||!"THROW_SHURIKEN".equals(e.getString("kind","")))return;
+                            check(e.getInt("actorId")==ninja.getInt("id")&&e.getInt("targetCell")==target&&e.get("castTrace").size>0,
+                                    "real shared native projectile receipt");
+                            check(slot==owner?e.getLong("inputSequence")>=0:e.getLong("inputSequence")==-1,"private submit sequence");
+                            if(slot==owner)check(box.getInt("shurikenCharge")==9,"actual paid once original box charge");
+                            action=e.getLong("actionId");check(action>=0,"real committed action");
+                            // The rendered shot may finish before the next frame; the
+                            // screenshot is an observed post-commit state, not a fabricated effect.
+                            if(++frames<5)return;
+                            capture(root,prefix+"thrown-seat-"+slot);
+                            marker(root,"ninja-starter-throw-"+slot,String.valueOf(action));phase=4;return;
+                        }
+                        if(phase==4&&both(root,"ninja-starter-throw")&&client.rttMillis()>=0){
+                            check(receipt(root,"ninja-starter-throw-0").equals(receipt(root,"ninja-starter-throw-1")),"both clients observed same native action");
+                            marker(root,"seat-"+slot+".done",f.getString("stream")+" "+a+" "+b+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                            phase=99;System.out.println("PASS genuine GL natural Ninja native initial sprite, quickslot projectile and privacy seat="+slot+" owner="+owner+" hardcore="+hardcore);
+                        }
+                    }catch(Throwable e){e.printStackTrace();System.exit(2);}
+                }
+            },config);
+        }
+    }
+
 }

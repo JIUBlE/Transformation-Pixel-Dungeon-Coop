@@ -1513,4 +1513,65 @@ public static final class ShadowCloneAreaCurseNetworkSmoke {
             }
         }
     }
+    /** True paired TCP clients to the isolated genuine Ninja production start. */
+    public static final class NinjaProductionNetworkSmoke {
+        private static JsonValue box(Remote r){
+            for(JsonValue item:r.f().get("inventory"))if("Shuriken_Box".equals(item.getString("knownType","")))return item;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean dual=Boolean.parseBoolean(args[1]),hard=Boolean.parseBoolean(args[2]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger target=new java.util.concurrent.atomic.AtomicInteger();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ninja-production-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.NinjaProductionPathSmoke.start(seat,dual,hard)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.NinjaProductionPathSmoke.initial(r,seat,dual,hard);
+                        target.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.NinjaProductionPathSmoke.enemyFixture(r,seat));
+                        server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"actual-production-ninja");
+            authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                await(()->stable(a,b),a,b);Remote h=seat==0?a:b,p=seat==0?b:a;
+                check(h.f().getBoolean("hardcore")==hard&&p.f().getBoolean("hardcore")==hard
+                        &&"NINJA".equals(player(h.f(),seat).getString("type"))
+                        &&"NINJA".equals(player(p.f(),seat).getString("type"))
+                        &&box(h)!=null&&box(h).getBoolean("shurikenThrowAllowed")
+                        &&box(h).getInt("shurikenCharge")==10&&box(h).getBoolean("equipped"),
+                        "actual original D1 private inventory/class and negotiated shared/hardcore mode");
+                check((box(p)!=null)==dual,"private foreign starter not exposed");
+                int handle=box(h).getInt("handle"),peer=dual?box(p).getInt("handle"):-1;
+                if(dual)check(peer!=handle&&box(p).getInt("shurikenCharge")==10,"two genuinely independent starter items");
+                reachTurn(a,b,1-seat);
+                long forged=p.client.submit(Kind.THROW_SHURIKEN,handle,target.get());await(()->p.rejected(forged),a,b);
+                check(box(h).getInt("shurikenCharge")==10&&(!dual||box(p).getInt("shurikenCharge")==10),"foreign network handle denied without charge");
+                reachTurn(a,b,seat);int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision");
+                long seq=h.client.submit(Kind.THROW_SHURIKEN,handle,target.get());
+                await(()->h.event(actor,"THROW_SHURIKEN",rev)!=null&&p.event(actor,"THROW_SHURIKEN",rev)!=null,a,b);
+                JsonValue e=h.event(actor,"THROW_SHURIKEN",rev),o=p.event(actor,"THROW_SHURIKEN",rev);
+                check(e.getLong("actionId")==o.getLong("actionId")&&e.getLong("inputSequence")==seq
+                        &&o.getLong("inputSequence")==-1&&e.get("castTrace").size>0&&o.get("castTrace").size>0,
+                        "actual native throw shared trace without leaking input capability");
+                await(()->stable(a,b),a,b);
+                check(box(h).getInt("shurikenCharge")==9&&(!dual||box(p).getInt("shurikenCharge")==10),"actual single owner throw charge only");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(p,back),p,back);
+                    check(box(back).getInt("shurikenCharge")==9&&box(back).getBoolean("shurikenThrowAllowed")
+                            &&(!dual||box(p).getInt("shurikenCharge")==10),"authenticated actual production reconnect keeps private charge");
+                }
+                System.out.println("PASS dual real Ninja production TCP seat="+seat+" dual="+dual+" hardcore="+hard);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
 }

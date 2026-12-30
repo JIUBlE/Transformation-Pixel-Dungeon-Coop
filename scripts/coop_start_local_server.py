@@ -20,7 +20,7 @@ STATUS = "installable-debug-diagnostic-built-not-release"
 ENTRY = "com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer"
 HOST = "127.0.0.1"
 PORT = 27182
-HEROES = {"WARRIOR", "MAGE", "ROGUE", "HUNTRESS", "DUELIST", "CLERIC", "FREEMAN", "FRIAR", "PRINCESS", "DM400"}
+HEROES = {"WARRIOR", "MAGE", "ROGUE", "HUNTRESS", "DUELIST", "CLERIC", "FREEMAN", "FRIAR", "PRINCESS", "DM400", "NINJA"}
 
 
 def digest(path: Path) -> str:

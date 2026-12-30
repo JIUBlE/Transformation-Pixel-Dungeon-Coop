@@ -256,6 +256,12 @@ class CandidatePackageTest(unittest.TestCase):
         fixtures = re.findall(r'(?m)^          - scope: ([-\w]+)\n            fixture: "([^"]+)"$', combined)
         self.assertEqual(tuple((scope, tuple(shlex.split(args))) for scope, args in fixtures),
                          SPECIAL_GRAPHICAL_FIXTURES)
+        # The natural Ninja starter candidate needs both real native paths
+        # and all four real graphical scopes when later entering the full gate.
+        for task in ("runCoopNinjaProductionPathSmoke", "runCoopNinjaProductionNetworkSmoke"):
+            self.assertEqual(COMBINED_NATIVE_TASKS.count(task), 1)
+        for mode in ("normal0", "normal1", "hardcore0", "hardcore1"):
+            self.assertIn(("ninja-starter-" + mode, ("--ninja-starter-fixture", mode)), SPECIAL_GRAPHICAL_FIXTURES)
         self.assertEqual(dict(STEPS)[COMBINED_NATIVE_STEP], [":core:" + task for task in COMBINED_NATIVE_TASKS])
         self.assertIn(COMBINED_NATIVE_STEP, REQUIRED_STEPS)
         self.assertTrue(SPECIAL_GRAPHICAL_STEPS.issubset(REQUIRED_STEPS))

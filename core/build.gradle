@@ -1084,7 +1084,8 @@ tasks.register('runCoopRogueSmoke') {
                 systemProperty 'file.encoding','UTF-8'
             }
         }
-        // Ninja entry gate stays closed; explicit diagnostics exercise original items,
+        // Retain the original explicit diagnostics; the candidate's natural Ninja entry
+        // has a separate production-path proof below. Ninja Master remains closed.
         // legal upgrades, true D20 crown and native TCP owner state.
         ['0','1'].each { slot ->
             ['starter','armor','feint','tatteki'].each { phase ->
@@ -2976,6 +2977,74 @@ tasks.register('runCoopBattlemageAttributionSmoke') {
 }
 
 /** Isolated native Ninja SmokeScreen/StenchGas diagnostics, with production gate closed. */
+// Isolated class-entry candidate: genuine production Ninja starters, native
+// D1->D2, exact saved recharge actor, real unblessed loss/recovery and native
+// Light Box mastery backpack paths (kept/unselected). No Ninja Master gate.
+tasks.register('runCoopNinjaProductionPathSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['false','true'].each { dual ->
+                ['false','true'].each { hard ->
+                    def root = java.nio.file.Files.createTempDirectory('tpd-ninja-entry-').toFile()
+                    def d1 = new File(root,'d1')
+                    def d2 = new File(root,'d2')
+                    def lost = new File(root,'lost-equipped')
+                    def back = new File(root,'back-equipped')
+                    def lightLost = new File(root,'lost-light')
+                    def lightBack = new File(root,'back-light')
+                    def keptLost = new File(root,'lost-light-kept')
+                    def keptBack = new File(root,'back-light-kept')
+                    def phase = { String test, String name, File input, File output ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$' + test
+                            workingDir = rootProject.projectDir
+                            systemProperty 'file.encoding','UTF-8'
+                            args name,seat,dual,hard,input.absolutePath,output.absolutePath
+                        }
+                    }
+                    try {
+                        phase('NinjaProductionPathSmoke','write',d1,d1)
+                        phase('NinjaProductionPathSmoke','migrate',d1,d2)
+                        phase('NinjaProductionPathSmoke','read',d2,d2)
+                        phase('NinjaProductionPathSmoke','lose',d2,lost)
+                        phase('NinjaProductionPathSmoke','recover',lost,back)
+                        phase('NinjaProductionPathSmoke','read',back,back)
+                        phase('NinjaLightBoxLossSmoke','lose',d2,lightLost)
+                        phase('NinjaLightBoxLossSmoke','recover',lightLost,lightBack)
+                        phase('NinjaLightBoxLossSmoke','read',lightBack,lightBack)
+                        phase('NinjaLightBoxLossSmoke','keep-write',d2,keptLost)
+                        phase('NinjaLightBoxLossSmoke','keep-recover',keptLost,keptBack)
+                        phase('NinjaLightBoxLossSmoke','read',keptBack,keptBack)
+                    } finally { root.deleteDir() }
+                }
+            }
+        }
+    }
+}
+
+tasks.register('runCoopNinjaProductionNetworkSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['false','true'].each { dual ->
+                ['false','true'].each { hard ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$NinjaProductionNetworkSmoke'
+                        workingDir = rootProject.projectDir
+                        systemProperty 'file.encoding','UTF-8'
+                        args seat,dual,hard
+                    }
+                }
+            }
+        }
+    }
+}
+
 tasks.register('runCoopNinjaCloudSmoke') {
     group = 'verification'
     dependsOn testClasses, configurations.testRuntimeClasspath

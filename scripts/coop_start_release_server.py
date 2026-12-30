@@ -188,7 +188,7 @@ def tls_ready(process: subprocess.Popen, host: str, port: int, pin: str, log: Pa
 def choose_heroes(hero0: str | None, hero1: str | None) -> tuple[str, str]:
     roster=(("WARRIOR","战士"),("MAGE","法师"),("ROGUE","盗贼"),("HUNTRESS","女猎手"),
             ("DUELIST","决斗家"),("CLERIC","牧师"),("FREEMAN","绅士"),("FRIAR","修士"),
-            ("PRINCESS","矮人公主"),("DM400","DM-400"))
+            ("PRINCESS","矮人公主"),("DM400","DM-400"),("NINJA","忍者"))
     if set(key for key,_ in roster)!=HEROES:
         raise ValueError("职业列表与服务端不一致")
     print("首次创建房间：选择两名玩家的初始职业。之后重启沿用原房间。")
