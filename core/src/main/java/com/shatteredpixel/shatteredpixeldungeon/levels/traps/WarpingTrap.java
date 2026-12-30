@@ -22,6 +22,8 @@
 package com.shatteredpixel.shatteredpixeldungeon.levels.traps;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.watabou.utils.BArray;
 
@@ -34,6 +36,16 @@ public class WarpingTrap extends TeleportationTrap {
 
 	@Override
 	public void activate() {
+        CoopParty party=CoopParty.active();
+        if(party!=null){
+            Hero[] heroes=party.heroes();
+            boolean first=Dungeon.level.distance(heroes[0].pos,pos)<=1&&teleportTargetAllowed(heroes[0]);
+            boolean second=Dungeon.level.distance(heroes[1].pos,pos)<=1&&teleportTargetAllowed(heroes[1]);
+            super.activate();
+            party.forgetWarpedTerrain(first,second);
+            party.refreshVision();
+            return;
+        }
 		if (Dungeon.level.distance(Dungeon.hero.pos, pos) <= 1){
 			BArray.setFalse(Dungeon.level.visited);
 			BArray.setFalse(Dungeon.level.mapped);

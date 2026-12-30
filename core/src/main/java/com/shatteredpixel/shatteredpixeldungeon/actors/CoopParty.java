@@ -299,10 +299,33 @@ public final class CoopParty implements AutoCloseable {
     int[] personalTerrain(int slot){return personalMap(slot).terrain.clone();}
     boolean[] personalVisited(int slot){return personalMap(slot).visited.clone();}
     boolean[] personalMapped(int slot){return personalMap(slot).mapped.clone();}
+    /** Native passive-enemy immunity uses the actual caster's discovered map in
+     * private rooms. A partner having seen terrain is not that caster's discovery. */
+    public boolean ownerDiscoveredCell(Hero owner,int cell){
+        if(active()!=this||floor!=Dungeon.level||!contains(owner)||cell<0||cell>=floor.length())return false;
+        if(!privateVision)return floor.mapped[cell]||floor.visited[cell];
+        PersonalMapMemory own=personalMap(slotOf(owner));
+        return own.mapped[cell]||own.visited[cell];
+    }
     public void notePersonalMappedCell(Hero reader,int cell){
         int slot=slotOf(reader);
         if(active()==this&&slot>=0&&life[slot]==Life.ACTIVE&&cell>=0&&cell<floor.length())
             memories(floor)[slot].remember(floor,cell,true);
+    }
+    /** Original warping forgets old terrain even if relocation cannot find
+     * a safe destination. Retain an unaffected partner's personal discoveries
+     * and reconstruct shared flags; only current post-warp vision is relearned.
+     * Called after the original teleport callbacks (which can observe). */
+    public void forgetWarpedTerrain(boolean first,boolean second){
+        if(active()!=this||(!first&&!second))return;
+        PersonalMapMemory[] pair=memories(floor);
+        if(first)pair[0]=new PersonalMapMemory(floor.length());
+        if(second)pair[1]=new PersonalMapMemory(floor.length());
+        for(int cell=0;cell<floor.length();cell++){
+            floor.visited[cell]=pair[0].visited[cell]||pair[1].visited[cell];
+            floor.mapped[cell]=pair[0].mapped[cell]||pair[1].mapped[cell];
+            if(!floor.visited[cell]&&!floor.mapped[cell])mappingCells.clear(cell);
+        }
     }
     private Bundle personalMapsCheckpoint(Map<Integer,Level> visited){
         Bundle result=new Bundle();result.put("version",1);

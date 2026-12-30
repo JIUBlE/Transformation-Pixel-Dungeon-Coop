@@ -1994,4 +1994,424 @@ public final class CoopWandNetworkSmoke {
                 if(failure.get()!=null)throw new AssertionError("native ground selective authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
         }
     }
+    /** Native actor-independent cone and beam ground selection is unchanged by
+     * hidden occupancy, but actual original area delivery still resolves. */
+    public static final class PrivateAreaTargetSmoke {
+        private static Wand newWand(String type){
+            if(type.equals("fire"))return new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast();
+            if(type.equals("growth"))return new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth();
+            return new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfDisintegration();
+        }
+        private static boolean grass(CoopGeneratedRun r,int cell){
+            int tile=r.floor.map[cell];
+            return tile==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS
+                    ||tile==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.HIGH_GRASS
+                    ||tile==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.FURROWED_GRASS;
+        }
+        // A real growth cast may newly create high grass that blocks the
+        // aimed cell at the committed frame. Check the exact recipient FOV
+        // instead of demanding a stale target coordinate after disclosure.
+        private static JsonValue committed(Remote r,long revision,long action){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")==revision
+                    &&f.get("event").getLong("actionId")==action)return f;
+            return null;
+        }
+        private static void cast(Remote a,Remote b,int seat,String type,int cell)throws Exception{
+            cast(a,b,seat,type,cell,1);
+        }
+        private static void cast(Remote a,Remote b,int seat,String type,int cell,int nativeCost)throws Exception{
+            CoopFreerunnerNetworkSmoke.due(a,b,seat);Remote h=seat==0?a:b,p=seat==0?b:a;
+            JsonValue w=PrivateDirectTargetSmoke.wand(h.f(),type);int id=player(h.f(),seat).getInt("id");
+            int charge=w.getInt("wandCharges");long rev=h.f().getLong("revision");
+            float before=player(h.f(),seat).getFloat("nextTime");
+            long seq=h.client.submit(Kind.ZAP_WAND,w.getInt("handle"),cell);
+            await(()->h.rejected(seq)||h.event(id,"ZAP_WAND",rev)!=null,a,b);
+            check(h.event(id,"ZAP_WAND",rev)!=null,"actual ground area action accepted");
+            JsonValue own=PrivateDirectTargetSmoke.exact(h,id,rev),event=own.get("event");
+            long exactRevision=own.getLong("revision"),action=event.getLong("actionId");
+            await(()->committed(p,exactRevision,action)!=null&&h.ack(seq,true),a,b);
+            JsonValue peer=committed(p,exactRevision,action);
+            check(event.getLong("inputSequence")==seq&&event.getInt("targetId")==-1
+                    &&Math.abs(player(own,seat).getFloat("nextTime")-before-1f)<.001f
+                    &&peer.get("event").getLong("actionId")==event.getLong("actionId")
+                    &&peer.get("event").getLong("inputSequence")==-1
+                    &&PrivateDirectTargetSmoke.wand(own,type).getInt("wandCharges")==charge-nativeCost,
+                    "same committed true action, charge, original tick and private sequence");
+            for(JsonValue f:new JsonValue[]{own,peer}){
+                String disclosed=f.getString("renderFov");JsonValue e=f.get("event");
+                if(e.getInt("actorId")==0){
+                    check(f==peer&&f.getBoolean("privateVision")&&"WORLD".equals(e.getString("type"))
+                            &&disclosed.charAt(event.getInt("from"))=='0'&&e.getInt("from")==-1&&e.getInt("to")==-1
+                            &&e.getInt("targetId")==-1&&e.getInt("targetCell")==-1&&e.get("castTrace").size==0
+                            &&e.getInt("castColor")==0&&e.getLong("inputSequence")==-1,
+                            "anonymous peer receipt has no newly occluded spatial identity");
+                    continue;
+                }
+                check(e.getInt("actorId")==id&&"HERO".equals(e.getString("type"))
+                        &&"ZAP_WAND".equals(e.getString("kind"))&&e.getInt("targetCell")== (disclosed.charAt(cell)=='1'?cell:-1),
+                        "recipient target coordinate has exact post-cast disclosure");
+                check(e.get("castTrace").size%2==0,"native trace edges are paired");
+                for(JsonValue c:e.get("castTrace"))check(disclosed.charAt(c.asInt())=='1',
+                        "every real trace edge endpoint disclosed");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean hard=Boolean.parseBoolean(args[1]);
+            String type=args[2],mode=args[3],knownType=newWand(type).getClass().getSimpleName();
+            boolean ward=mode.endsWith("-ward"),hidden=mode.startsWith("hidden");
+            boolean peerEffect=mode.startsWith("peer-"),consent=mode.equals("peer-on");
+            boolean accepted=!ward||hard&&hidden;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            AtomicReference<int[]> proof=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-native-area-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=hard?CoopGeneratedRun.startVisionDiagnostic(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR):
+                        CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){
+                    int center=com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedCastSmoke.fixture(r,seat);
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int width=r.floor.width(),origin=center-2;
+                    h.pos=origin;r.floor.occupyCell(h);
+                    p.pos=peerEffect?center+1:origin-width;r.floor.occupyCell(p);
+                    Rat original=(Rat)Actor.findChar(center);Char victim=null;
+                    if(mode.endsWith("-hostile")){
+                        original.HP=original.HT=5000;original.state=original.PASSIVE;
+                        PrivateGroundNeutralSmoke.delay(original);if(hidden)PrivateGroundNeutralSmoke.invisible(original);victim=original;
+                    }else original.destroyWithoutRewards();
+                    if(ward){
+                        Wand peerWard=PrivateGroundPlacementSmoke.collect(p,
+                                new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding(),0);
+                        r.party.refreshVision();PrivateGroundNeutralSmoke.align(r,p);
+                        PrivateGroundNeutralSmoke.actualFixtureZap(r,p,peerWard,center);
+                        victim=Actor.findChar(center);
+                        check(victim instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward
+                                &&((com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward)victim).summonOwner()==p,
+                                "native foreign Ward really cast and owned");
+                        // The real Ward may encounter an existing native
+                        // environmental Fire tick after the committed cast. Keep
+                        // it alive to inspect the exact diagnostic damage source.
+                        victim.HP=victim.HT=5000;
+                        PrivateGroundNeutralSmoke.delay((Mob)victim);if(hidden)PrivateGroundNeutralSmoke.invisible(victim);
+                    }
+                    if(consent){
+                        java.lang.reflect.Method ff=com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.class
+                                .getDeclaredMethod("allowFriendlyFire",CoopGeneratedRun.class);
+                        ff.setAccessible(true);ff.invoke(null,r);check(r.party.friendlyFire(),"both real FF consent votes");
+                    }else check(!r.party.friendlyFire(),"default FF off");
+                    Wand wand=PrivateGroundPlacementSmoke.collect(h,newWand(type),0);
+                    wand.curCharges=1;wand.partialCharge=0;
+                    // The original beam must destroy actual flammable terrain,
+                    // independently of whether the aimed tile has a hidden actor.
+                    if(type.equals("beam"))com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(center+2,
+                            com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.BARRICADE);
+                    r.party.refreshVision();PrivateGroundNeutralSmoke.align(r,h);
+                    check(h.fieldOfView[center]&&p.fieldOfView[center]
+                            &&(victim==null||r.party.nativeActorDisclosed(victim,h.fieldOfView)!=hidden),
+                            "actual visibility and occupancy fixture");
+                    check(wand.coopCanZap(h,center)==accepted,"private area target policy for actual native fixture "+mode);
+                    int hp=victim==null?0:victim.HP,peerHP=p.HP,charges=wand.curCharges;long spend=h.actionSpendCount();
+                    proof.set(new int[]{center,victim==null?-1:victim.id(),charges,peerHP});
+                    com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinGameplayDiagnostics diagnostics=
+                            new com.shatteredpixel.shatteredpixeldungeon.custom.agentMin.control.AgentMinGameplayDiagnostics();
+                    diagnostics.install();
+                    try{ready.countDown();server.serve(r);}finally{diagnostics.close();}
+                    check(h.actionSpendCount()==spend+(accepted?1:0)&&wand.curCharges==charges-(accepted?1:0),
+                            "real owner debited exactly once iff genuine native cast");
+                    if(victim!=null){
+                        if(ward){
+                            int nativeFireLoss=0;
+                            for(JsonValue hit:new com.badlogic.gdx.utils.JsonReader().parse(diagnostics.recentDamage(256)).get("events")){
+                                if(!"damage".equals(hit.getString("type"))||hit.getInt("targetId",-1)!=victim.diagnosticId())continue;
+                                check(!knownType.equals(hit.getString("source","")),
+                                        "no actual direct wand damage on foreign Ward");
+                                if(hit.getInt("hpLost",0)>0){
+                                    check(accepted&&type.equals("fire")&&"Burning".equals(hit.getString("source","")),
+                                            "only existing native environmental flame may harm summon");
+                                    nativeFireLoss+=hit.getInt("hpLost");
+                                }
+                            }
+                            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning flame=victim.buff(
+                                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning.class);
+                            check(victim.HP==hp-nativeFireLoss&&victim.isAlive()
+                                    &&victim.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class)==null
+                                    &&(flame==null||accepted&&type.equals("fire")&&flame.responsibleChar(victim)==h),
+                                    "native foreign Ward has no direct attack delivery; actual environmental effect retains caster");
+                        }
+                        else if(type.equals("growth"))check(victim.HP==hp
+                                &&victim.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class)!=null,
+                                "actual secret hostile receives original hostile roots after paid cast");
+                        else check(victim.HP<hp,"actual secret hostile hit by real original area");
+                    }
+                    if(accepted){
+                        if(type.equals("fire"))check(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(center,
+                                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.class)>0,"actual original fire seeded");
+                        else if(type.equals("growth"))check(grass(r,center-1)||grass(r,center+1),"actual native grass geometry");
+                        else check(r.floor.map[center+2]!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.BARRICADE,
+                                "actual disintegration destroys flammable terrain");
+                    }
+                    boolean hurtsPeer=peerEffect&&consent&&!type.equals("growth");
+                    check(hurtsPeer?p.HP<peerHP:p.HP==peerHP,"actual FF or original non-damaging roots behavior");
+                    check(p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class)==null,
+                            "Regrowth retains original co-op hostile-only roots");
+                    if(type.equals("fire")&&hurtsPeer){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning fire=p.buff(
+                                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning.class);
+                        check(fire!=null&&fire.responsibleChar(p)==h,"actual ongoing fire is owned by correct caster");
+                    }
+                }
+            }catch(Throwable ex){failure.set(ex);ready.countDown();server.close();}},"private-native-area-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"native area fixture ready");
+                if(failure.get()!=null)throw new AssertionError("native area fixture failed",failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;int[] q=proof.get();
+                    CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                    JsonValue w=PrivateDirectTargetSmoke.wand(h.f(),knownType);
+                    check(h.f().getBoolean("privateVision")==hard&&w.getBoolean("zapAllowed")
+                            &&w.getString("zapAim").equals("GROUND")&&w.getInt("wandCharges")==q[2]
+                            &&h.f().getString("personalFov").charAt(q[0])=='1',"genuine ground capability and known tile");
+                    if(q[1]>=0)check((PrivateDirectTargetSmoke.entity(h,q[1])==null)==hidden
+                            &&(PrivateDirectTargetSmoke.entity(p,q[1])==null)==hidden,
+                            "both sockets disclose actual permitted actor only");
+                    if(accepted)cast(a,b,seat,knownType,q[0]);
+                    else PrivateGroundPlacementSmoke.deny(a,b,seat,knownType,q[0]);
+                }
+                System.out.println("PASS original private ground area seat="+seat+" hard="+hard+" type="+type+" mode="+mode);
+            }finally{server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("native area authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
+    /** Original passive-enemy immunity stops the beam harming undiscovered
+     * passive actors even if the peer explored those cells. */
+    public static final class PrivateBeamDiscoverySmoke {
+        private static int geometry(CoopGeneratedRun r){
+            int width=r.floor.width(),height=r.floor.height();
+            for(int y=4;y<height-4;y++)for(int x=4;x<width-5;x++){
+                int center=x+y*width;
+                if(r.floor.visited[center+2]||r.floor.mapped[center+2])continue;
+                boolean safe=true;
+                for(int dy=-3;dy<=3;dy++)for(int dx=-3;dx<=4;dx++){
+                    int c=center+dy*width+dx;
+                    if(r.floor.getTransition(c)!=null||r.floor.heaps.get(c)!=null||r.floor.plants.get(c)!=null
+                            ||r.floor.traps.get(c)!=null||Actor.findChar(c)!=null)safe=false;
+                }
+                if(!safe)continue;
+                for(int dy=-3;dy<=3;dy++)for(int dx=-3;dx<=4;dx++)
+                    com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(center+dy*width+dx,
+                            com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY);
+                return center;
+            }
+            throw new AssertionError("no actual undiscovered fixture rectangle");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean hard=Boolean.parseBoolean(args[1]),remembered=Boolean.parseBoolean(args[2]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            AtomicReference<int[]> proof=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-beam-memory-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=hard?CoopGeneratedRun.startVisionDiagnostic(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR):
+                        CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){
+                    for(Mob m:r.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+                    int center=geometry(r),width=r.floor.width(),aim=center-1,passiveCell=center+2;
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    h.pos=center-2;p.pos=passiveCell-width;r.floor.occupyCell(h);r.floor.occupyCell(p);
+                    h.viewDistance=remembered?8:2;r.party.refreshVision();
+                    if(remembered){check(h.fieldOfView[passiveCell],"actual wider personal exploration records discovery");h.viewDistance=2;}
+                    Rat target=PrivateGroundNeutralSmoke.rat(r,passiveCell);int hp=target.HP;
+                    r.party.refreshVision();
+                    check(!h.fieldOfView[passiveCell]&&p.fieldOfView[passiveCell]&&h.fieldOfView[aim]
+                            &&r.floor.visited[passiveCell]&&r.party.ownerDiscoveredCell(p,passiveCell)
+                            &&r.party.ownerDiscoveredCell(h,passiveCell)==(!hard||remembered),
+                            "actual private memory differs although shared terrain has been seen");
+                    Wand wand=PrivateGroundPlacementSmoke.collect(h,new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfDisintegration(),0);
+                    wand.curCharges=1;wand.partialCharge=0;PrivateGroundNeutralSmoke.align(r,h);
+                    int charge=wand.curCharges;long spend=h.actionSpendCount();
+                    proof.set(new int[]{aim,passiveCell,target.id(),hp});ready.countDown();server.serve(r);
+                    check(wand.curCharges==charge-1&&h.actionSpendCount()==spend+1,"actual paid original ray");
+                    check((target.HP<hp)==(!hard||remembered),"native passive immunity belongs to actual caster memory only");
+                }
+            }catch(Throwable ex){failure.set(ex);ready.countDown();server.close();}},"private-native-passive-ray-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"private passive fixture ready");
+                if(failure.get()!=null)throw new AssertionError("private passive fixture failed",failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;int[] q=proof.get();
+                    CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                    check(h.f().getString("personalFov").charAt(q[1])=='0'&&p.f().getString("personalFov").charAt(q[1])=='1'
+                            &&(PrivateDirectTargetSmoke.entity(h,q[2])==null)==hard
+                            &&PrivateDirectTargetSmoke.entity(p,q[2])!=null,"actual passive not disclosed to private caster");
+                    PrivateGroundPlacementSmoke.cast(a,b,seat,"WandOfDisintegration",q[0]);
+                }
+                System.out.println("PASS original beam private passive memory seat="+seat+" hard="+hard+" remembered="+remembered);
+            }finally{server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("private passive authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
+    /** Fresh JVM restore proof: a wall physically occludes the passive target;
+     * only the caster's originally saved personal discovery may remove its
+     * original beam immunity. No fixture modifies the actual memory array. */
+    public static final class PrivateBeamPersistenceSmoke {
+        private static void checkMemory(CoopGeneratedRun r,int seat,boolean remembered,int[] q){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int passiveCell=q[1];
+            check(!h.fieldOfView[passiveCell]&&p.fieldOfView[passiveCell]&&h.fieldOfView[q[0]]
+                    &&r.floor.visited[passiveCell]&&r.party.ownerDiscoveredCell(p,passiveCell)
+                    &&r.party.ownerDiscoveredCell(h,passiveCell)==remembered,
+                    "actual wall-occluded native memory retained at checkpoint");
+            Char rat=(Char)Actor.findById(q[2]);
+            check(rat instanceof Rat&&rat.pos==passiveCell&&rat.HP==q[3]
+                    &&((Rat)rat).state==((Rat)rat).PASSIVE,"actual saved passive actor");
+        }
+        private static Wand wand(Hero h){
+            for(com.shatteredpixel.shatteredpixeldungeon.items.Item i:h.belongings)
+                if(i instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfDisintegration)return (Wand)i;
+            throw new AssertionError("actual physical saved wand missing");
+        }
+        private static int[] prepare(CoopGeneratedRun r,int seat,boolean remembered){
+            for(Mob m:r.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+            int center=PrivateBeamDiscoverySmoke.geometry(r),width=r.floor.width(),aim=center-1,passiveCell=center+2;
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            h.pos=center-2;p.pos=passiveCell-width;r.floor.occupyCell(h);r.floor.occupyCell(p);
+            if(remembered){r.party.refreshVision();check(h.fieldOfView[passiveCell],"real caster visited before occluding wall");}
+            for(int dy=-3;dy<=3;dy++)com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(center+dy*width,
+                    com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WALL);
+            Rat target=PrivateGroundNeutralSmoke.rat(r,passiveCell);
+            Wand w=PrivateGroundPlacementSmoke.collect(h,new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfDisintegration(),0);
+            w.curCharges=1;w.partialCharge=0;r.party.refreshVision();PrivateGroundNeutralSmoke.align(r,h);
+            int[] proof={aim,passiveCell,target.id(),target.HP};checkMemory(r,seat,remembered,proof);
+            return proof;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean remembered=Boolean.parseBoolean(args[1]),read=args[2].equals("read");
+            java.nio.file.Path path=Paths.get(args[3]);
+            if(!read){
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-beam-save-"),"0.3.2fix1",1006);
+                try(CoopRoomStore room=new CoopRoomStore(path);
+                        CoopGeneratedRun r=CoopGeneratedRun.startVisionDiagnostic(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){
+                    int[] q=prepare(r,seat,remembered);
+                    com.watabou.utils.Bundle saved=r.checkpoint();saved.put("beam_fixture",q);room.write(saved);
+                }
+                System.out.println("PASS original private passive beam checkpoint seat="+seat+" remembered="+remembered);return;
+            }
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            AtomicReference<int[]> proof=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-beam-load-"),"0.3.2fix1",1006);
+                try(CoopRoomStore room=new CoopRoomStore(path)){
+                    com.watabou.utils.Bundle saved=room.read();int[] q=saved.getIntArray("beam_fixture");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restoreVisionDiagnostic(saved)){
+                        checkMemory(r,seat,remembered,q);
+                        Hero h=r.party.heroes()[seat];Wand w=wand(h);Char rat=(Char)Actor.findById(q[2]);
+                        check(r.party.ownerOf(w)==h&&r.party.knowsType(h,w.getClass())&&w.curCharges==1,
+                                "actual wand custody and identity persisted");
+                        // Restored rooms correctly stay paused until both
+                        // external seats reconnect; let the real clients align.
+                        long spend=h.actionSpendCount();
+                        proof.set(q);ready.countDown();server.serve(r);
+                        check(w.curCharges==0&&h.actionSpendCount()==spend+1
+                                &&(rat.HP<q[3])==remembered,"same real paid beam obeys restored owned map");
+                    }
+                }
+            }catch(Throwable ex){failure.set(ex);ready.countDown();server.close();}},"private-native-restored-beam-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"restored beam fixture ready");
+                if(failure.get()!=null)throw new AssertionError("restored beam fixture failed",failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;int[] q=proof.get();
+                    CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                    check(h.f().getString("personalFov").charAt(q[1])=='0'&&p.f().getString("personalFov").charAt(q[1])=='1'
+                            &&PrivateDirectTargetSmoke.entity(h,q[2])==null
+                            &&PrivateDirectTargetSmoke.entity(p,q[2])!=null,"restored native passive visibility remains private");
+                    PrivateAreaTargetSmoke.cast(a,b,seat,"WandOfDisintegration",q[0]);
+                }
+                System.out.println("PASS restored original private passive beam seat="+seat+" remembered="+remembered);
+            }finally{server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("restored beam authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
+    /** Original high-charge cone cost is separate from the one world action.
+     * Regrowth uses the native target-or-fallback Lotus placement even when
+     * the aimed tile contains an actor invisible to the requesting seat. */
+    public static final class PrivateConeChargeSmoke {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean hard=Boolean.parseBoolean(args[1]),hidden=Boolean.parseBoolean(args[3]);
+            String type=args[2];boolean growth=type.equals("growth");
+            String knownType=growth?"WandOfRegrowth":"WandOfFireblast";
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            AtomicReference<int[]> proof=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-cone-high-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=hard?CoopGeneratedRun.startVisionDiagnostic(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR):
+                        CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){
+                    int center=com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedCastSmoke.fixture(r,seat);
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int width=r.floor.width();
+                    h.pos=center-2;p.pos=h.pos-width;r.floor.occupyCell(h);r.floor.occupyCell(p);
+                    Rat rat=(Rat)Actor.findChar(center);
+                    if(hidden){rat.HP=rat.HT=5000;rat.state=rat.PASSIVE;PrivateGroundNeutralSmoke.delay(rat);PrivateGroundNeutralSmoke.invisible(rat);}
+                    else rat.destroyWithoutRewards();
+                    Wand wand=PrivateGroundPlacementSmoke.collect(h,PrivateAreaTargetSmoke.newWand(type),8);
+                    check(wand.maxCharges>=7,"actual native high capacity permits three charges");
+                    wand.curCharges=wand.maxCharges;wand.partialCharge=0;r.party.refreshVision();PrivateGroundNeutralSmoke.align(r,h);
+                    int charge=wand.curCharges;long spend=h.actionSpendCount();int hp=rat.HP;
+                    check(h.fieldOfView[center]&&(!hidden||!r.party.nativeActorDisclosed(rat,h.fieldOfView))
+                            &&wand.coopCanZap(h,center),"actual same known ground high-charge aim");
+                    proof.set(new int[]{center,hidden?rat.id():-1,charge});ready.countDown();server.serve(r);
+                    check(wand.curCharges==charge-3&&h.actionSpendCount()==spend+1,"native three actual charges exactly one action");
+                    if(growth){
+                        int lotuses=0;
+                        for(Mob m:r.floor.mobs)if(m instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth.Lotus){
+                            com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth.Lotus lotus=
+                                    (com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth.Lotus)m;
+                            check(lotus.summonOwner()==h&&Actor.findChar(lotus.pos)==lotus
+                                    &&(hidden?lotus.pos!=center&&new Ballistica(h.pos,center,Ballistica.WONT_STOP).path.contains(lotus.pos):lotus.pos==center),
+                                    "native Lotus at actual unoccupied aim or original ray fallback and correct owner");
+                            lotuses++;
+                        }
+                        check(lotuses==1,"exactly one real native high-charge Lotus");
+                        if(hidden)check(rat.HP==hp&&rat.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class)!=null,
+                                "original high-charge hostile roots");
+                    }else{
+                        check(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(center,
+                                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.class)>0,"native fire cone volume");
+                        if(hidden)check(rat.HP<hp&&rat.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class)!=null,
+                                "original three-charge fire paralysis after actual damage");
+                    }
+                    check(p.HP==p.HT,"teammate default FF protection");
+                }
+            }catch(Throwable ex){failure.set(ex);ready.countDown();server.close();}},"private-native-cone-high-charge-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"high-charge fixture ready");
+                if(failure.get()!=null)throw new AssertionError("high-charge fixture failed",failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;int[] q=proof.get();
+                    CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                    check(h.f().getBoolean("privateVision")==hard
+                            &&PrivateDirectTargetSmoke.wand(h.f(),knownType).getInt("wandCharges")==q[2]
+                            &&(!hidden||PrivateDirectTargetSmoke.entity(h,q[1])==null&&PrivateDirectTargetSmoke.entity(p,q[1])==null),
+                            "same public original high-charge aim with hidden target omitted");
+                    PrivateAreaTargetSmoke.cast(a,b,seat,knownType,q[0],3);
+                }
+                System.out.println("PASS original native high-charge cone seat="+seat+" hard="+hard+" type="+type+" hidden="+hidden);
+            }finally{server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("high-charge authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
 }

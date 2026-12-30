@@ -1,0 +1,31 @@
+name: v129 integrated cones (diagnostic)
+on:
+  push:
+    branches:
+      - coop/v129-reintegrated-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        tasks:
+          - ':core:runCoopPrivateConeFireSmoke'
+          - ':core:runCoopPrivateConeGrowthSmoke'
+          - ':core:runCoopPrivateConeBeamSmoke'
+          - ':core:runCoopPrivateGroundNeutralSmoke :core:runCoopPrivateGroundGeometrySmoke :core:runCoopPrivateDirectTargetSmoke :core:runCoopWandSmoke'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Actual area cast, private passive discovery and original ground regressions
+        run: bash ./gradlew :core:verifyMessageEncoding ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon

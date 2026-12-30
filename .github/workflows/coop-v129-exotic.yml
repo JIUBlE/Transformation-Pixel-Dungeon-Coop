@@ -1,0 +1,53 @@
+name: v129 integrated exotic (diagnostic)
+on:
+  push:
+    branches: [coop/v129-reintegrated-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual:
+    name: Native chasm exotic cloud seat ${{ matrix.seat }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Actual native exotic volumes, provenance, private witness and delayed field
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ChasmTypedBottleSmoke'
+          wire='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$ChasmTypedBottleNetworkSmoke'
+          seat='${{ matrix.seat }}'
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          for family in exotic.PotionOfCorrosiveGas exotic.PotionOfShroudingFog; do
+            java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" private false
+            java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" downed false
+            if [[ "$seat" = 0 ]]; then java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" war false; fi
+            for mixed in false true; do
+              java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" normal "$mixed"
+              for sample in queue arrival; do
+                for mode in write read; do
+                  java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" "$mode-$sample" "$mixed" "$tmp/$family-$mixed-$sample"
+                done
+              done
+              java -Xmx512m -cp "$cp" "$wire" "$seat" "$family" "$mixed"
+            done
+          done
+          for family in PotionOfLiquidFlame PotionOfToxicGas PotionOfParalyticGas PotionOfLevitation; do
+            java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" normal true
+          done

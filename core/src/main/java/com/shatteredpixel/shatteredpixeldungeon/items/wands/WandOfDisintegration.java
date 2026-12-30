@@ -28,6 +28,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Web;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -92,7 +93,8 @@ public class WandOfDisintegration extends DamageWand {
 			Char ch;
 			if ((ch = Actor.findChar( c )) != null
                     && !(cooperativePhysicalCast() && ch instanceof Hero
-                    && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().blocksFriendlyEffect(caster(),ch))) {
+                    && CoopParty.active().blocksFriendlyEffect(caster(),ch))
+                    && coopPrivateAreaDeliveryAllowed(ch)) {
 
 				//we don't want to count passed terrain after the last enemy hit. That would be a lot of bonus levels.
 				//terrainPassed starts at 2, equivalent of rounding up when /3 for integer arithmetic.
@@ -100,7 +102,7 @@ public class WandOfDisintegration extends DamageWand {
 				terrainPassed = terrainPassed%3;
 
 				if (ch instanceof Mob && ((Mob) ch).state == ((Mob) ch).PASSIVE
-						&& !(Dungeon.level.mapped[c] || Dungeon.level.visited[c])){
+						&& !discoveredForCast(c)){
 					//avoid harming undiscovered passive chars
 				} else {
 					chars.add(ch);
@@ -152,6 +154,13 @@ public class WandOfDisintegration extends DamageWand {
 	public void onHit(MagesStaff staff, Char attacker, Char defender, int damage) {
 		//no direct effect, see magesStaff.reachfactor
 	}
+
+    private boolean discoveredForCast(int cell){
+        CoopParty party=CoopParty.active();
+        if(cooperativePhysicalCast()&&party.privateVision())
+            return party.ownerDiscoveredCell(heroCaster(),cell);
+        return Dungeon.level.mapped[cell]||Dungeon.level.visited[cell];
+    }
 
     @Override protected int[] coopCastTrace(Ballistica beam){
         return coopPathTrace(beam,distance());

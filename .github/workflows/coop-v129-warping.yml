@@ -1,0 +1,41 @@
+name: v129 original warping memory (diagnostic)
+on:
+  push:
+    branches: [coop/v129-reintegrated-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  warping:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Original trap map memory, save-reload and two real TCP clients
+        run: |
+          set -euo pipefail
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          s=${{ matrix.seat }}
+          actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$WarpingMemorySmoke'
+          prior='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ReclaimSpellActorSmoke'
+          wire='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$WarpingMemoryNetworkSmoke'
+          for mode in natural-one natural-both off on self; do
+            java -Xmx600m -cp "$cp" "$actor" "$s" "$mode"
+          done
+          dir=$(mktemp -d)
+          java -Xmx600m -cp "$cp" "$actor" "$s" write "$dir"
+          java -Xmx600m -cp "$cp" "$actor" "$s" read "$dir"
+          for mode in safety friendly; do java -Xmx600m -cp "$cp" "$prior" "$s" "$mode"; done
+          for ff in false true; do java -Xmx600m -cp "$cp" "$wire" "$s" "$ff"; done
