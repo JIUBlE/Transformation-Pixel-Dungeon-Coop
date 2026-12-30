@@ -372,7 +372,8 @@ public abstract class Plant implements Bundlable {
             Class<?> type=getClass();
             return type==Sungrass.Seed.class||type==Earthroot.Seed.class||type==Starflower.Seed.class
                     ||type==Mageroyal.Seed.class||type==Swiftthistle.Seed.class
-                    ||type==Blindweed.Seed.class||type==Stormvine.Seed.class||type==Sorrowmoss.Seed.class;
+                    ||type==Blindweed.Seed.class||type==Stormvine.Seed.class||type==Sorrowmoss.Seed.class
+                    ||type==Firebloom.Seed.class||type==Rotberry.Seed.class||type==BlandfruitBush.Seed.class;
         }
         public boolean ordinaryCoopSeed(){
             return plantClass==Sungrass.class||plantClass==Earthroot.class||plantClass==Starflower.class

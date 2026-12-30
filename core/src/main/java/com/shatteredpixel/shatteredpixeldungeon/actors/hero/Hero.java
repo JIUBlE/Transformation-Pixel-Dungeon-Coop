@@ -1871,7 +1871,7 @@ public class Hero extends Char {
     public void queueCoopUtility(Kind kind, int cell, int quantity) {
         CoopParty party = CoopParty.active();
         if (party == null || !party.contains(this) || sprite != null
-                || (!kind.warAction() && kind != Kind.OPEN_CHEST && kind != Kind.SEARCH && !kind.sharedPickup() && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.STEAL_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && !kind.freemanAction() && !kind.ninjaAction() && !kind.princessAction() && !kind.sprayAction() && !kind.ritualAction() && kind != Kind.RAVENS_INSPECT && kind != Kind.DRINK_POTION && kind != Kind.LIGHT_TORCH && kind != Kind.BLESS_ANKH && kind != Kind.FIX_DAMAGE_GEAR && !kind.selectorPotionAction() && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && !kind.pendingScrollAction() && kind != Kind.ZAP_WAND && kind != Kind.CAST_CHAINS && kind != Kind.KEY_INSERT && kind != Kind.SCRY_TALISMAN && kind != Kind.STEAL_ENEMY && kind != Kind.SHOOT_BOW && kind != Kind.SHOOT_TATTEKI && kind != Kind.LOAD_TATTEKI && kind != Kind.THROW_SHURIKEN && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.ACTIVATE_EYE && !kind.beaconAction() && kind != Kind.HOURGLASS_FREEZE && kind != Kind.HOURGLASS_STOP && kind != Kind.HOURGLASS_STASIS && !kind.hornAction() && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.SUBCLASS_PRISM && kind != Kind.STAFF_IMBUE && kind != Kind.RESIN_APPLY && kind != Kind.DETACH_SEAL && kind != Kind.ACTIVATE_BERSERK && kind != Kind.ACTIVATE_FREERUN && kind != Kind.CHOOSE_FIGHT_STANCE && kind != Kind.THROW_MISSILE && kind != Kind.THROW_ITEM && kind != Kind.THROW_POTION && kind != Kind.THROW_BOMB && kind != Kind.RECLAIM_TRAP && kind != Kind.DRAGON_BREATH && !kind.honeyAction() && !kind.droneAction() && !kind.slimeAction() && kind != Kind.WEAPON_ABILITY && kind != Kind.CHAMPION_SWAP && kind != Kind.INTERACT_BOSS && kind != Kind.SLIME_ABSORB && kind != Kind.SHADOW_CLONE_SWAP && kind != Kind.DARK_HOOK && !kind.clericSpell() && !kind.alchemyAction()))
+                || (!kind.warAction() && kind != Kind.OPEN_CHEST && kind != Kind.SEARCH && kind != Kind.MINE_TERRAIN && !kind.sharedPickup() && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.STEAL_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && !kind.freemanAction() && !kind.ninjaAction() && !kind.princessAction() && !kind.sprayAction() && !kind.ritualAction() && kind != Kind.RAVENS_INSPECT && kind != Kind.DRINK_POTION && kind != Kind.LIGHT_TORCH && kind != Kind.BLESS_ANKH && kind != Kind.FIX_DAMAGE_GEAR && !kind.selectorPotionAction() && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && !kind.pendingScrollAction() && kind != Kind.ZAP_WAND && kind != Kind.CAST_CHAINS && kind != Kind.KEY_INSERT && kind != Kind.SCRY_TALISMAN && kind != Kind.STEAL_ENEMY && kind != Kind.SHOOT_BOW && kind != Kind.SHOOT_TATTEKI && kind != Kind.LOAD_TATTEKI && kind != Kind.THROW_SHURIKEN && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.ACTIVATE_EYE && !kind.beaconAction() && kind != Kind.HOURGLASS_FREEZE && kind != Kind.HOURGLASS_STOP && kind != Kind.HOURGLASS_STASIS && !kind.hornAction() && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.SUBCLASS_PRISM && kind != Kind.STAFF_IMBUE && kind != Kind.RESIN_APPLY && kind != Kind.DETACH_SEAL && kind != Kind.ACTIVATE_BERSERK && kind != Kind.ACTIVATE_FREERUN && kind != Kind.CHOOSE_FIGHT_STANCE && kind != Kind.THROW_MISSILE && kind != Kind.THROW_ITEM && kind != Kind.THROW_POTION && kind != Kind.THROW_BOMB && kind != Kind.RECLAIM_TRAP && kind != Kind.DRAGON_BREATH && !kind.honeyAction() && !kind.droneAction() && !kind.slimeAction() && kind != Kind.WEAPON_ABILITY && kind != Kind.CHAMPION_SWAP && kind != Kind.INTERACT_BOSS && kind != Kind.SLIME_ABSORB && kind != Kind.SHADOW_CLONE_SWAP && kind != Kind.DARK_HOOK && !kind.clericSpell() && !kind.alchemyAction()))
             throw new IllegalStateException("Invalid cooperative utility");
         curAction = lastAction = null;
         coopUtility = kind; coopUtilityCell = cell; coopUtilityQuantity=quantity;
@@ -2674,6 +2674,125 @@ public class Hero extends Char {
 		}
 	}
 
+	/** The original mining callback, shared by sprite-based play and
+	 * the headless room. Its pickup rebate is deliberately the native
+	 * fixed TICK, not the owner's discounted AUTO_PICK delay. */
+	private void completeMine(int cell, boolean headless) {
+		boolean crystalAdjacent = false;
+		for (int i : PathFinder.NEIGHBOURS8) {
+			if (Dungeon.level.map[cell+i] == Terrain.MINE_CRYSTAL) {
+				crystalAdjacent = true;
+				break;
+			}
+		}
+
+		if (Dungeon.level.map[cell] == Terrain.WALL_DECO) {
+			DarkGold gold = new DarkGold();
+			Hero owner = headless ? this : Dungeon.hero;
+			if (gold.doPickUp(owner)) {
+				DarkGold existing = owner.belongings.getItem(DarkGold.class);
+				if (existing != null && existing.quantity()%5 == 0) {
+					if (existing.quantity() >= 40) {
+						GLog.p(Messages.get(DarkGold.class,"you_now_have",existing.quantity()));
+					} else {
+						GLog.i(Messages.get(DarkGold.class,"you_now_have",existing.quantity()));
+					}
+				}
+				spend(-Actor.TICK);
+			} else {
+				Dungeon.level.dropAndAnimate(gold,pos);
+			}
+			if (!headless) {
+				PixelScene.shake(0.5f,0.5f);
+				CellEmitter.center(cell).burst(Speck.factory(Speck.STAR),7);
+				Sample.INSTANCE.play(Assets.Sounds.EVOKE);
+			}
+			Level.set(cell,Terrain.EMPTY_DECO);
+			crystalAdjacent = false;
+		} else if (Dungeon.level.map[cell] == Terrain.WALL) {
+			// The extra three hunger units are native, in addition to the normal turn.
+			buff(Hunger.class).affectHunger(-3);
+			if (!headless) {
+				PixelScene.shake(0.5f,0.5f);
+				CellEmitter.get(cell).burst(Speck.factory(Speck.ROCK),2);
+				Sample.INSTANCE.play(Assets.Sounds.MINE);
+			}
+			Level.set(cell,Terrain.EMPTY_DECO);
+		} else if (Dungeon.level.map[cell] == Terrain.MINE_CRYSTAL) {
+			if (!headless) {
+				Splash.at(cell,0xFFFFFF,5);
+				Sample.INSTANCE.play(Assets.Sounds.SHATTER);
+			}
+			Level.set(cell,Terrain.EMPTY);
+		} else if (Dungeon.level.map[cell] == Terrain.MINE_BOULDER) {
+			if (!headless) {
+				Splash.at(cell,0x555555,5);
+				Sample.INSTANCE.play(Assets.Sounds.MINE,0.6f);
+			}
+			Level.set(cell,Terrain.EMPTY_DECO);
+		} else if (Dungeon.level.map[cell] == Terrain.REGION_DECO
+				|| Dungeon.level.map[cell] == Terrain.REGION_DECO_ALT) {
+			// Non-mine regional actions remain exclusively native solo.
+			Splash.at(cell,0x555555,10);
+			Sample.INSTANCE.play(Assets.Sounds.MINE,0.6f);
+			if (Dungeon.depth < 6 && Dungeon.depth > 0) {
+				Level.set(cell,Terrain.WATER);
+			} else if (Dungeon.depth < 11 && Dungeon.depth > 5 && Dungeon.level.map[cell] == Terrain.REGION_DECO_ALT) {
+				Level.set(cell,Terrain.CHASM);
+			} else {
+				Level.set(cell,Terrain.EMPTY_DECO);
+				Dungeon.level.removeWallVisuals(CityLevel.GreenFlame.class,cell);
+			}
+		}
+
+		for (int i : PathFinder.NEIGHBOURS9) Dungeon.level.discoverable[cell+i] = true;
+		if (!headless) for (int i : PathFinder.NEIGHBOURS9) GameScene.updateMap(cell+i);
+		if (crystalAdjacent) {
+			if (headless) {
+				// Native delayed callback is presentation-only, never an extra actor turn.
+				// Commit the entire fracture before the room publishes/checkpoints.
+				finishMineFracture(cell,true);
+			} else {
+				sprite.parent.add(new Delayer(0.2f) {
+					@Override protected void onComplete() {
+						finishMineFracture(cell,false);
+					}
+				});
+			}
+		} else {
+			spendAndNext(TICK);
+			ready();
+		}
+		Dungeon.observe();
+	}
+
+	private void finishMineFracture(int cell, boolean headless) {
+		boolean broke = false;
+		for (int i : PathFinder.NEIGHBOURS8) {
+			if (Dungeon.level.map[cell+i] == Terrain.MINE_CRYSTAL) {
+				if (!headless) Splash.at(cell+i,0xFFFFFF,5);
+				Level.set(cell+i,Terrain.EMPTY);
+				broke = true;
+			}
+		}
+		if (!headless) {
+			if (broke) Sample.INSTANCE.play(Assets.Sounds.SHATTER);
+			for (int i : PathFinder.NEIGHBOURS9) GameScene.updateMap(cell+i);
+		}
+		spendAndNext(TICK);
+		ready();
+	}
+
+	/** No generic CELL input, no automatic approach, no solo actor alias. */
+	public boolean finishCoopMine(int cell,int terrain) {
+		CoopParty party = CoopParty.active();
+		if (party==null||sprite!=null||!Actor.isCurrentActor(this)
+				||!party.canUtility(this,Kind.MINE_TERRAIN,cell,terrain)) return false;
+		path = null;
+		completeMine(cell,true);
+		return true;
+	}
+
 	private boolean actMine(HeroAction.Mine action){
 		if (Dungeon.level.adjacent(pos, action.dst)){
 			path = null;
@@ -2685,111 +2804,8 @@ public class Hero extends Char {
 					|| Dungeon.level.map[action.dst] == Terrain.REGION_DECO_ALT)
 				&& Dungeon.level.insideMap(action.dst)){
 				sprite.attack(action.dst, new Callback() {
-					@Override
-					public void call() {
-
-						boolean crystalAdjacent = false;
-						for (int i : PathFinder.NEIGHBOURS8) {
-							if (Dungeon.level.map[action.dst + i] == Terrain.MINE_CRYSTAL){
-								crystalAdjacent = true;
-								break;
-							}
-						}
-
-						//1 hunger spent total
-						if (Dungeon.level.map[action.dst] == Terrain.WALL_DECO){
-							DarkGold gold = new DarkGold();
-							if (gold.doPickUp( Dungeon.hero )) {
-								DarkGold existing = Dungeon.hero.belongings.getItem(DarkGold.class);
-								if (existing != null && existing.quantity()%5 == 0){
-									if (existing.quantity() >= 40) {
-										GLog.p(Messages.get(DarkGold.class, "you_now_have", existing.quantity()));
-									} else {
-										GLog.i(Messages.get(DarkGold.class, "you_now_have", existing.quantity()));
-									}
-								}
-								spend(-Actor.TICK); //picking up the gold doesn't spend a turn here
-							} else {
-								Dungeon.level.drop( gold, pos ).sprite.drop();
-							}
-							PixelScene.shake(0.5f, 0.5f);
-							CellEmitter.center( action.dst ).burst( Speck.factory( Speck.STAR ), 7 );
-							Sample.INSTANCE.play( Assets.Sounds.EVOKE );
-							Level.set( action.dst, Terrain.EMPTY_DECO );
-
-							//mining gold doesn't break crystals
-							crystalAdjacent = false;
-
-						//4 hunger spent total
-						} else if (Dungeon.level.map[action.dst] == Terrain.WALL){
-							buff(Hunger.class).affectHunger(-3);
-							PixelScene.shake(0.5f, 0.5f);
-							CellEmitter.get( action.dst ).burst( Speck.factory( Speck.ROCK ), 2 );
-							Sample.INSTANCE.play( Assets.Sounds.MINE );
-							Level.set( action.dst, Terrain.EMPTY_DECO );
-
-						//1 hunger spent total
-						} else if (Dungeon.level.map[action.dst] == Terrain.MINE_CRYSTAL){
-							Splash.at(action.dst, 0xFFFFFF, 5);
-							Sample.INSTANCE.play( Assets.Sounds.SHATTER );
-							Level.set( action.dst, Terrain.EMPTY );
-
-						//1 hunger spent total
-						} else if (Dungeon.level.map[action.dst] == Terrain.MINE_BOULDER){
-							Splash.at(action.dst, 0x555555, 5);
-							Sample.INSTANCE.play( Assets.Sounds.MINE, 0.6f );
-							Level.set( action.dst, Terrain.EMPTY_DECO );
-						} else if (Dungeon.level.map[action.dst] == Terrain.REGION_DECO
-								|| Dungeon.level.map[action.dst] == Terrain.REGION_DECO_ALT){
-							Splash.at(action.dst, 0x555555, 10);
-							Sample.INSTANCE.play( Assets.Sounds.MINE, 0.6f );
-                            if (Dungeon.depth < 6 && Dungeon.depth > 0){
-                                Level.set( action.dst, Terrain.WATER );
-                            }else if(Dungeon.depth < 11 && Dungeon.depth > 5 && Dungeon.level.map[action.dst] == Terrain.REGION_DECO_ALT){
-                                Level.set( action.dst, Terrain.CHASM );
-                            }else{
-                                Level.set( action.dst, Terrain.EMPTY_DECO );
-                                Dungeon.level.removeWallVisuals(CityLevel.GreenFlame.class, action.dst);
-                            }
-
-						}
-
-						for (int i : PathFinder.NEIGHBOURS9) {
-							Dungeon.level.discoverable[action.dst + i] = true;
-						}
-						for (int i : PathFinder.NEIGHBOURS9) {
-							GameScene.updateMap( action.dst+i );
-						}
-
-						if (crystalAdjacent){
-							sprite.parent.add(new Delayer(0.2f){
-								@Override
-								protected void onComplete() {
-									boolean broke = false;
-									for (int i : PathFinder.NEIGHBOURS8) {
-										if (Dungeon.level.map[action.dst+i] == Terrain.MINE_CRYSTAL){
-											Splash.at(action.dst+i, 0xFFFFFF, 5);
-											Level.set( action.dst+i, Terrain.EMPTY );
-											broke = true;
-										}
-									}
-									if (broke){
-										Sample.INSTANCE.play( Assets.Sounds.SHATTER );
-									}
-
-									for (int i : PathFinder.NEIGHBOURS9) {
-										GameScene.updateMap( action.dst+i );
-									}
-									spendAndNext(TICK);
-									ready();
-								}
-							});
-						} else {
-							spendAndNext(TICK);
-							ready();
-						}
-
-						Dungeon.observe();
+					@Override public void call() {
+						completeMine(action.dst,false);
 					}
 				});
 			} else {
@@ -2797,15 +2813,13 @@ public class Hero extends Char {
 			}
 			return false;
 		} else if (getCloser( action.dst )) {
-
 			return true;
-
 		} else {
 			ready();
 			return false;
 		}
 	}
-	
+
 	private boolean actTransition(HeroAction.LvlTransition action ) {
 		int stairs = action.dst;
 		LevelTransition transition = Dungeon.level.getTransition(stairs);

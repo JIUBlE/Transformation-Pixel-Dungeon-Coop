@@ -1,0 +1,82 @@
+name: v118 native mining terrain and custody regression (diagnostic only)
+on:
+  push:
+    branches:
+      - coop/v126-reintegrated-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mine:
+    name: Native mining terrain quest ${{ matrix.quest }} seat ${{ matrix.seat }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+        quest: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Native physical terrain action, clock, custody, private map, fresh JVM, old protocol rejection
+        run: |
+          set -euo pipefail
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          mine='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke$MiningTerrainSmoke'
+          npc='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke$MiningNpcSmoke'
+          branch='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke$MiningBranchSmoke'
+          args=( "${{ matrix.seat }}" "${{ matrix.quest }}" )
+          save=$(mktemp -d)
+          for rank in 0 1 2; do
+            java -Xmx600m -cp "$cp" "$mine" direct "${args[@]}" "$rank" 0
+            java -Xmx600m -cp "$cp" "$mine" full "${args[@]}" "$rank" 0
+            java -Xmx600m -cp "$cp" "$npc" normal "${args[@]}" "$rank"
+            java -Xmx600m -cp "$cp" "$npc" full "${args[@]}" "$rank"
+          done
+          for speed in -1 1; do java -Xmx600m -cp "$cp" "$mine" direct "${args[@]}" 1 "$speed"; done
+          if [ "${args[1]}" = 1 ]; then java -Xmx600m -cp "$cp" "$mine" gold-crystal "${args[@]}" 2 0; fi
+          java -Xmx600m -cp "$cp" "$mine" invalid "${args[@]}" 0 0
+          java -Xmx600m -cp "$cp" "$mine" privacy "${args[@]}" 1 0
+          java -Xmx600m -cp "$cp" "$mine" transfer "${args[@]}" 1 0
+          java -Xmx600m -cp "$cp" "$mine" write "${args[@]}" 1 0 "$save/mine"
+          java -Xmx600m -cp "$cp" "$mine" read "${args[@]}" "$save/mine"
+          java -Xmx600m -cp "$cp" "$mine" write-full "${args[@]}" 2 0 "$save/mine-full"
+          java -Xmx600m -cp "$cp" "$mine" read-full "${args[@]}" "$save/mine-full"
+          java -Xmx600m -cp "$cp" "$mine" wire "${args[@]}"
+          java -Xmx600m -cp "$cp" "$npc" drop "${args[@]}" 0
+          java -Xmx600m -cp "$cp" "$npc" write-full "${args[@]}" 0 "$save/full"
+          java -Xmx600m -cp "$cp" "$npc" read-full "${args[@]}" 0 "$save/full"
+          java -Xmx600m -cp "$cp" "$npc" wire "${args[@]}" 2
+          java -Xmx600m -cp "$cp" "$branch" direct "${args[@]}"
+          java -Xmx600m -cp "$cp" "$branch" write-active "${args[@]}" "$save/active"
+          java -Xmx600m -cp "$cp" "$branch" read-active "${args[@]}" "$save/active"
+          java -Xmx600m -cp "$cp" "$branch" write-returned "${args[@]}" "$save/returned"
+          java -Xmx600m -cp "$cp" "$branch" read-returned "${args[@]}" "$save/returned"
+          java -Xmx600m -cp "$cp" "$branch" wire-enter "${args[@]}"
+          java -Xmx600m -cp "$cp" "$branch" wire-return "${args[@]}"
+  ordinary:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Ordinary mainline route unchanged
+        run: |
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          main='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke'
+          for seat in -1 0 1; do java -Xmx512m -cp "$cp" "$main" "$seat"; done
