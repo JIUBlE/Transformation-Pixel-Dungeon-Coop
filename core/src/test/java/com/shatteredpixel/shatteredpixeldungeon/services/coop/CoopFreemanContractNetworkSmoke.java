@@ -278,4 +278,77 @@ public final class CoopFreemanContractNetworkSmoke {
             }
         }
     }
+    /** Actual personal King Wisdom input, native effects, same physical enemy
+     * both clients and reconnection (full five-route clock/damage in JVM smoke). */
+    public static final class RatkingWisdomNetworkSmoke {
+        static boolean buff(Remote r,int slot,String type){return CoopMissileNetworkSmoke.hasBuff(player(r.f(),slot),type);}
+        static void commit(Remote a,Remote b,int slot,Kind k,int source,int value)throws Exception{
+            RatkingStarterNetworkSmoke.commit(a,b,slot,k,source,value);
+        }
+        static JsonValue item(Remote r,String type){return RatkingStarterNetworkSmoke.item(r,type);}
+        static int hp(Remote r,int id){return entity(r.f(),id).getInt("hp");}
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),group=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.KINGS_WISDOM.ordinal()+1;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();CountDownLatch ready=new CountDownLatch(1);
+            AtomicInteger enemyId=new AtomicInteger();
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-wisdom-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                        Rat rat=com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingWisdomSmoke.geometry(r,seat);
+                        enemyId.set(rat.id());ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"ratking-wisdom-authority");auth.start();
+            if(!ready.await(60,TimeUnit.SECONDS)||failure.get()!=null){
+                server.close();auth.join(5000);throw new AssertionError("actual Rat King wisdom fixture",failure.get());
+            }
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                int enemy=enemyId.get(),cell=entity(h.f(),enemy).getInt("cell");
+                for(int n=0;n<2;n++)commit(a,b,seat,Kind.UPGRADE_TALENT,group,n);
+                check(RatkingStarterNetworkSmoke.talent(h,group).getInt("rank")==2&&RatkingStarterNetworkSmoke.talent(p,group).getInt("rank")==0,
+                        "private actual legal grouped rank");
+                for(int n=0;n<2;n++)commit(a,b,1-seat,Kind.UPGRADE_TALENT,group,n);
+                int old=hp(h,enemy);
+                commit(a,b,seat,Kind.TOGGLE_CLOAK,item(h,"CloakOfShadows").getInt("handle"),0);
+                check(item(h,"CloakOfShadows").getBoolean("cloakActive")&&!item(p,"CloakOfShadows").getBoolean("cloakActive"),
+                        "actual native personal cloak before surprise");
+                commit(a,b,seat,Kind.ATTACK,enemy,0);
+                int first=hp(h,enemy);check(first<old&&hp(p,enemy)==first,"first native surprise and same actual enemy damage");
+                commit(a,b,1-seat,Kind.TOGGLE_CLOAK,item(p,"CloakOfShadows").getInt("handle"),0);
+                commit(a,b,1-seat,Kind.ATTACK,enemy,0);
+                check(hp(h,enemy)<first&&hp(h,enemy)==hp(p,enemy),"other original owner attacks same enemy");
+                commit(a,b,seat,Kind.SHOOT_BOW,item(h,"SpiritBow").getInt("handle"),cell);
+                check(buff(h,seat,"FollowupStrikeTracker")&&buff(p,seat,"FollowupStrikeTracker")
+                        &&!buff(h,1-seat,"FollowupStrikeTracker")&&!buff(p,1-seat,"FollowupStrikeTracker"),"both real clients see own bow followup only");
+                commit(a,b,seat,Kind.ZAP_WAND,item(h,"MagesStaff").getInt("handle"),cell);
+                commit(a,b,seat,Kind.WAIT,-1,0);
+                check(buff(h,seat,"LingeringMagicTracker")&&buff(p,seat,"LingeringMagicTracker")
+                        &&buff(h,seat,"FollowupStrikeTracker")&&buff(p,seat,"FollowupStrikeTracker")
+                        &&buff(h,seat,"PatientStrikeTracker")&&buff(p,seat,"PatientStrikeTracker")
+                        &&!buff(h,1-seat,"LingeringMagicTracker")&&!buff(p,1-seat,"LingeringMagicTracker"),
+                        "actual original wand/bow/WAIT trackers on correct owner only");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(back,p),back,p);
+                    check(RatkingStarterNetworkSmoke.talent(back,group).getInt("rank")==2
+                            &&buff(back,seat,"LingeringMagicTracker")&&buff(back,seat,"FollowupStrikeTracker")&&buff(back,seat,"PatientStrikeTracker"),
+                            "real reconnect retains each current original timed attack tracker");
+                    Remote left=seat==0?back:p,right=seat==1?back:p;
+                    int prior=hp(back,enemy);commit(left,right,seat,Kind.ATTACK,enemy,0);
+                    check(hp(back,enemy)<prior&&hp(back,enemy)==hp(p,enemy)
+                            &&!buff(back,seat,"LingeringMagicTracker")&&!buff(p,seat,"LingeringMagicTracker")
+                            &&!buff(back,seat,"FollowupStrikeTracker")&&!buff(p,seat,"FollowupStrikeTracker")
+                            &&!buff(back,seat,"PatientStrikeTracker")&&!buff(p,seat,"PatientStrikeTracker"),
+                            "actual next native attack consumes own three trackers, shared enemy damage");
+                }
+                System.out.println("PASS real TCP native Rat King Kings Wisdom seat="+seat);
+            }finally{
+                server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");
+            }
+        }
+    }
 }

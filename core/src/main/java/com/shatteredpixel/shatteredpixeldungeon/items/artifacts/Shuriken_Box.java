@@ -322,10 +322,10 @@ public class Shuriken_Box extends Artifact {
         public int proc(Char attacker, Char defender, int damage) {
             Hero owner=CoopParty.active()==null?curUser:attacker instanceof Hero?(Hero)attacker:null;
             if (defender instanceof Mob
-                    && defender.buff(Talent.SuckerPunchTracker.class) == null
+                    && Talent.suckerPunchAvailable(owner,defender)
             && Random.Int(10)<Shuriken_Box.this.level()+1){
                 Buff.affect(defender, Paralysis.class,2);
-                Buff.affect(defender, Talent.SuckerPunchTracker.class);
+                Talent.recordSuckerPunch(owner,defender);
             }
 			if (!phantomProjectile && !artifactUseReported) {
 				if(owner!=null)Talent.onArtifactUsed(owner);

@@ -11,6 +11,14 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.HighGrass;
 import com.watabou.utils.Random;
+import com.watabou.utils.Bundle;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopGeneratedRun;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHeadlessRuntime;
@@ -446,6 +454,116 @@ public final class CoopGeneratedRunSmoke {
                 }
             }
             System.out.println("PASS original Rat King Royal Intuition seat="+seat+" "+mode);
+        }
+    }
+    /** All five actual grouped attack talents; production class gate stays closed. */
+    public static final class RatkingWisdomSmoke {
+        static final Talent WISDOM=Talent.KINGS_WISDOM;
+        static final Talent[] GROUP={Talent.PROVOKED_ANGER,Talent.LINGERING_MAGIC,Talent.SUCKER_PUNCH,Talent.FOLLOWUP_STRIKE,Talent.PATIENT_STRIKE};
+        static void train(CoopGeneratedRun r,Hero h){
+            for(int n=0;n<2;n++)RatkingStarterSmoke.act(r,h,Kind.UPGRADE_TALENT,WISDOM.ordinal()+1,n,true);
+            for(Talent t:GROUP)require(h.rawTalentPoints(t)==0&&h.pointsInTalent(t)==2,"native grouped bonus "+t);
+        }
+        public static Rat geometry(CoopGeneratedRun r,int seat){
+            RatkingStarterSmoke.prepare(r,seat,true);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int c=CoopWandAreaSmoke.blastCenter(r);h.pos=c-1;p.pos=c+1;
+            h.HP=h.HT=500;p.HP=p.HT=500;r.party.refreshVision();
+            Rat rat=new Rat();rat.pos=c;rat.HT=rat.HP=500;rat.defenseSkill=0;rat.state=rat.PASSIVE;
+            r.floor.mobs.add(rat);Actor.addDelayed(rat,100);r.party.refreshVision();return rat;
+        }
+        static void due(CoopGeneratedRun r,Hero h){CoopConsumableSmoke.waitDue(r,h);}
+        static int hit(CoopGeneratedRun r,Hero h,Rat rat,boolean surprise,boolean isolatePatient){
+            due(r,h);
+            // Isolate incidental automatic test-fixture waits only for the
+            // controlled baseline. The later tested WAIT buff is untouched.
+            if(isolatePatient)Buff.detach(h,Talent.PatientStrikeTracker.class);
+            if(surprise)Buff.affect(h,Invisibility.class,20f);else Invisibility.dispel(h);
+            int before=rat.HP;Random.pushGenerator(83461973L);
+            try{RatkingStarterSmoke.act(r,h,Kind.ATTACK,rat.id(),0,true);}finally{Random.popGenerator();}
+            return before-rat.HP;
+        }
+        static boolean available(Hero h,Char t){return Talent.suckerPunchAvailable(h,t);}
+        static void verifyBoosts(Hero h,Hero p,int target){
+            Talent.FollowupStrikeTracker follow=h.buff(Talent.FollowupStrikeTracker.class);
+            require(follow!=null&&follow.object==target&&h.buff(Talent.ProvokedAngerTracker.class)!=null
+                    &&h.buff(Talent.LingeringMagicTracker.class)!=null&&h.buff(Talent.PatientStrikeTracker.class)!=null
+                    &&p.buff(Talent.FollowupStrikeTracker.class)==null&&p.buff(Talent.ProvokedAngerTracker.class)==null
+                    &&p.buff(Talent.LingeringMagicTracker.class)==null,"actual original independently retained attack trackers");
+        }
+        static void consumed(Hero h){
+            require(h.buff(Talent.FollowupStrikeTracker.class)==null&&h.buff(Talent.ProvokedAngerTracker.class)==null
+                    &&h.buff(Talent.LingeringMagicTracker.class)==null&&h.buff(Talent.PatientStrikeTracker.class)==null,
+                    "each native physical attack tracker consumed exactly once");
+        }
+        static Bundle exercise(CoopGeneratedRun r,int seat){
+            Rat rat=geometry(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Shuriken_Box box=new Shuriken_Box();box.level(10);box.identify(false);
+            require(box.collect(h.belongings.backpack),"actual physical ninja artifact");
+            CoopEquipmentSmoke.equip(r,h,box,CoopEquipment.MISC);
+            Rat other=CoopFreemanContractSmoke.target(r,h);other.HT=other.HP=300;other.defenseSkill=0;other.state=other.PASSIVE;
+            r.party.refreshVision();Invisibility.dispel(h);
+            require(!other.surprisedBy(h),"ordinary real Shuriken hit, not surprise");
+            int before=box.coopCharge();
+            RatkingStarterSmoke.act(r,h,Kind.THROW_SHURIKEN,RatkingStarterSmoke.handle(r,h,box),other.pos,true);
+            require(box.coopCharge()==before-1&&other.buff(Paralysis.class)!=null&&!available(h,other)&&available(p,other),
+                    "native actual shuriken shares only its owner's marker charge "+before+"→"+box.coopCharge()+" level "+box.level()+" hp "+other.HP+" paralysis "+other.buff(Paralysis.class)+" available="+available(h,other)+"/"+available(p,other));
+
+            // The actual unranked shuriken can consume the native marker
+            // before the player later invests in the grouped surprise talent.
+            train(r,h);train(r,p);
+            require(!available(h,other)&&available(p,other),"original shuriken mark also blocks later surprise by same owner");
+            require(available(h,rat)&&available(p,rat),"two native surprise opportunities");
+            int first=hit(r,h,rat,true,true);
+            require(!available(h,rat)&&available(p,rat),"first surprise consumes only actual own mark");
+            int repeat=hit(r,h,rat,true,true);
+            require(first==repeat+2,"actual original Sucker Punch bonus once "+first+"/"+repeat);
+            int peer=hit(r,p,rat,true,true);
+            require(!available(h,rat)&&!available(p,rat),"second owner's actual independent native surprise");
+            int peerRepeat=hit(r,p,rat,true,true);
+            require(peer==peerRepeat+2,"native peer Sucker Punch once "+peer+"/"+peerRepeat);
+            Rat legacy=CoopFreemanContractSmoke.target(r,h);legacy.state=legacy.PASSIVE;
+            Buff.affect(legacy,Talent.SuckerPunchTracker.class);
+            require(!available(h,legacy)&&!available(p,legacy),"legacy target marker conservatively spent without fabricated owner");
+            int baseline=hit(r,h,rat,false,true);
+            due(r,h);Buff.detach(h,Talent.PatientStrikeTracker.class);Invisibility.dispel(h);
+            CoopHuntressSmoke.shoot(r,h,RatkingStarterSmoke.bow(h),rat.pos,true);
+            require(h.buff(Talent.FollowupStrikeTracker.class)!=null&&h.buff(Talent.FollowupStrikeTracker.class).object==rat.id()
+                    &&p.buff(Talent.FollowupStrikeTracker.class)==null,"native bow creates own followup");
+            due(r,h);Buff.affect(h,Barrier.class).setShield(3);h.damage(12,rat,DamageTag.PHYSICAL);
+            require(h.buff(Talent.ProvokedAngerTracker.class)!=null,"native shield depletion creates provoked anger");
+            RatkingStarterSmoke.act(r,h,Kind.ZAP_WAND,RatkingStarterSmoke.handle(r,h,RatkingStarterSmoke.staff(h)),rat.pos,true);
+            require(h.buff(Talent.LingeringMagicTracker.class)!=null,"real native wand creates own lingering magic");
+            RatkingStarterSmoke.act(r,h,Kind.WAIT,-1,0,true);due(r,h);verifyBoosts(h,p,rat.id());
+            Bundle b=new Bundle();b.put("target",rat.id());b.put("shurikenTarget",other.id());b.put("legacyTarget",legacy.id());b.put("baseline",baseline);return b;
+        }
+        public static void main(String[] args)throws Exception {
+            int seat=Integer.parseInt(args[0]);String mode=args[1],path=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-wisdom-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path));
+                    CoopGeneratedRun r=CoopGeneratedRun.restore(st.read())){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Bundle witness=st.read().getBundle("wisdom");
+                    Rat rat=(Rat)Actor.findById(witness.getInt("target"));
+                    require(rat!=null&&h.rawTalentPoints(WISDOM)==2&&p.rawTalentPoints(WISDOM)==2&&!available(h,rat)&&!available(p,rat),
+                            "fresh actual personal once-only marks and grouped ranks");
+                    Rat other=(Rat)Actor.findById(witness.getInt("shurikenTarget"));
+                    require(other!=null&&!available(h,other)&&available(p,other),"fresh exact one-owner native shuriken marker");
+                    Rat legacy=(Rat)Actor.findById(witness.getInt("legacyTarget"));
+                    require(legacy!=null&&!available(h,legacy)&&!available(p,legacy),"fresh old marker conservatively remains spent");
+                    verifyBoosts(h,p,rat.id());int boosted=hit(r,h,rat,false,false);
+                    require(boosted==witness.getInt("baseline")+12,"actual four native bonuses after fresh restore "+boosted+" vs "+witness.getInt("baseline"));
+                    consumed(h);
+                }
+            } else {
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                    Bundle b=exercise(r,seat),checkpoint=r.checkpoint();checkpoint.put("wisdom",b);
+                    try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path))){st.write(checkpoint);}
+                }
+            }
+            System.out.println("PASS original Rat King Kings Wisdom seat="+seat+" "+mode);
         }
     }
 }
