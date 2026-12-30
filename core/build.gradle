@@ -4420,3 +4420,43 @@ tasks.register('runCoopTowerFuryPuritySmoke') {
     }
 }
 tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerFuryPuritySmoke') }
+
+/** Original Fury Frost breaks physical toxic/paralytic/levitation bottles;
+ * each persistent cloud executes native diffusion with exact proven source. */
+tasks.register('runCoopTowerFuryGasSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def runActor = { String mode,String seat,String mob,String thief,String bottle,File room ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerFuryGasSmoke'
+                workingDir = rootProject.projectDir
+                args mode, seat, mob, thief, bottle, room.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['ToxicGas','ParalyticGas','Levitation'].each { bottle ->
+                ['false','true'].each { mob ->
+                    def room=java.nio.file.Files.createTempDirectory('tpd-fury-gas-room-').toFile()
+                    try { ['write','read'].each { mode -> runActor(mode,seat,mob,'false',bottle,room) } }
+                    finally { delete room }
+                }
+                def room=java.nio.file.Files.createTempDirectory('tpd-fury-gas-thief-').toFile()
+                try {
+                    runActor('run',seat,'false','true',bottle,room)
+                    runActor('pvp',seat,'false','false',bottle,room)
+                } finally { delete room }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerFuryGasNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat,bottle
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerFuryGasSmoke') }

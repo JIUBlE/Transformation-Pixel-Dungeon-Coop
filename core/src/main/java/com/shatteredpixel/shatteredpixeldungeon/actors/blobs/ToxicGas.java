@@ -38,15 +38,18 @@ public class ToxicGas extends OwnedCloud implements Hero.Doom {
     public static ToxicGas seedFromCast(int cell,int amount,Hero caster){
         return seedOwned(cell,amount,ToxicGas.class,caster);
     }
+    public static ToxicGas seedFromFury(int cell,int amount,Char caster){
+        return seedFury(cell,amount,ToxicGas.class,caster);
+    }
     @Override public void storeInBundle(com.watabou.utils.Bundle bundle){
         super.storeInBundle(bundle);
         // Keep the older field only when exactly representable. A mixed or
         // multi-owner map must never masquerade as one player's whole cloud.
         if(casters!=null&&volume>0&&cur!=null){
-            int legacy=-1;
+            int legacy=0;boolean seen=false;
             for(int i=0;i<cur.length;i++)if(cur[i]>0){
                 int source=casterAt(i);
-                if(legacy==-1)legacy=source;
+                if(!seen){legacy=source;seen=true;}
                 else if(legacy!=source){legacy=0;break;}
             }
             if(legacy>0)bundle.put("proven_caster_id",legacy);
@@ -80,7 +83,7 @@ public class ToxicGas extends OwnedCloud implements Hero.Doom {
 				if (cur[cell] > 0 && (ch = Actor.findChar( cell )) != null) {
 					if (!ch.isImmune(this.getClass())) {
 						if(this.getClass()== ToxicGas.class){
-							Hero caster=owner(casterAt(cell));
+							Char caster=source(casterAt(cell),ch);
                             if(caster!=null){
                                 if(!party.blocksFriendlyEffect(caster,ch)){
                                     Char victim=ch;

@@ -373,6 +373,16 @@ public class Potion extends Item {
     // potion provenance. Unknown environmental shatters never inherit it.
     protected static Hero coopEffectOwner;
     protected static boolean restrictedFreezeShatter;
+    private static Potion furyShatterItem;
+    private static Char furyShatterCaster;
+    // An exact bottle may supply nonhero provenance only during this one
+    // validated original Fury callback; unrelated nested splashes cannot
+    // inherit the token merely from a global selected wand or curUser.
+    protected final Char furyShatterActor(){
+        return furyShatterItem==this&&curItem==this&&restrictedFreezeShatter
+                &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury.resolvingFor(furyShatterCaster)
+                ?furyShatterCaster:null;
+    }
 
     /** The native freezing callback has already removed the physical bottle.
      * Run its real shatter with scoped source, including nested callbacks.
@@ -456,7 +466,8 @@ public class Potion extends Item {
         Class<?> type=getClass();
         return type==PotionOfExperience.class||type==PotionOfHaste.class||type==PotionOfHealing.class
                 ||type==PotionOfInvisibility.class||type==PotionOfMindVision.class||type==PotionOfStrength.class
-                ||type==PotionOfPurity.class;
+                ||type==PotionOfPurity.class||type==PotionOfToxicGas.class
+                ||type==PotionOfParalyticGas.class||type==PotionOfLevitation.class;
     }
 
     public final void freezeShatterForFury(Char caster,int cell){
@@ -466,13 +477,16 @@ public class Potion extends Item {
         Char accountable=party.combatStats().originFor(Actor.findChar(cell),caster);
         Hero previousUser=curUser,previousOwner=coopEffectOwner;
         Item previousItem=curItem;boolean previousRestricted=restrictedFreezeShatter;
+        Potion previousBottle=furyShatterItem;Char previousCaster=furyShatterCaster;
         try{
+            furyShatterItem=this;furyShatterCaster=caster;
             // No voluntary item use, potion talent, primary hero alias or turn.
             curUser=null;curItem=this;coopEffectOwner=party.contains(accountable)?(Hero)accountable:null;
             restrictedFreezeShatter=true;shatter(cell);
         }finally{
             curUser=previousUser;curItem=previousItem;coopEffectOwner=previousOwner;
             restrictedFreezeShatter=previousRestricted;
+            furyShatterItem=previousBottle;furyShatterCaster=previousCaster;
         }
     }
 
