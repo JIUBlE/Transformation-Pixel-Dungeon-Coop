@@ -53,9 +53,9 @@ COMBINED_NATIVE_TASKS = (
     "runCoopShadowCloneCommandSmoke", "runCoopElementalPhysicalSmoke", "runCoopElementalBloomSmoke",
     "runCoopElementalBasicCurseSmoke",
     "runCoopAnkhSmoke", "runCoopTowerConstructionSmoke", "runCoopObscuraRevivalSmoke",
-    "runCoopMagicFeatherSmoke", "runCoopTattekiEnchantSmoke",
+    "runCoopMagicFeatherSmoke", "runCoopTattekiEnchantSmoke", "runCoopConnectionCodeSmoke",
     "runCoopElementalFatalSmoke", "runCoopShadowCloneBurstCurseSmoke", "runCoopOrdinaryTowerMigrationSmoke",
-    "runCoopElementalLootSmoke", "runCoopElementalWitnessSmoke", "runCoopTowerSpecialSmoke", "runCoopChaosTowerLifecycleSmoke",
+    "runCoopElementalLootSmoke", "runCoopElementalWitnessSmoke", "runCoopElementalExplosiveSmoke", "runCoopTowerSpecialSmoke", "runCoopChaosTowerLifecycleSmoke", "runCoopTowerPotionCustodySmoke", "runCoopTowerFuryBurnFreezeSmoke",
 )
 SPECIAL_GRAPHICAL_FIXTURES = (
     ("war-command", ("--war-fixture",)),

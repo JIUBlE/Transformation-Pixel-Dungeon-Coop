@@ -114,10 +114,16 @@ jobs:
             tasks: ":core:runCoopElementalLootSmoke"
           - scope: elemental-witness
             tasks: ":core:runCoopElementalWitnessSmoke"
+          - scope: elemental-explosive
+            tasks: ":core:runCoopElementalExplosiveSmoke"
           - scope: tower-special
             tasks: ":core:runCoopTowerSpecialSmoke"
           - scope: chaos-tower-lifecycle
             tasks: ":core:runCoopChaosTowerLifecycleSmoke"
+          - scope: tower-potion-custody
+            tasks: ":core:runCoopTowerPotionCustodySmoke"
+          - scope: tower-fury-burnfreeze
+            tasks: ":core:runCoopTowerFuryBurnFreezeSmoke"
           - scope: invitation
             tasks: ":core:runCoopConnectionCodeSmoke"
     steps:

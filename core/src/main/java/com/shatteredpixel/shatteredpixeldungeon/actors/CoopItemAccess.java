@@ -11,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.TowerPotionRules;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
@@ -307,6 +308,15 @@ final class CoopItemAccess {
             return CoopParty.active().claimMasteryMask(owner,item);
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown.class)
             return CoopParty.active().claimCrown(owner,item);
+        int accepted=TowerPotionRules.pickupAmount(item,owner.belongings.backpack);
+        if(accepted<=0)return false;
+        if(accepted<item.quantity()){
+            if(!item.pickupTowerHealingPortion(owner,owner.pos,accepted))return false;
+            // Keep the same physical remainder in the same heap, but revoke
+            // the old quantity-bound capability from both viewers.
+            invalidate(item);
+            return true;
+        }
         if(!item.doPickUp(owner,owner.pos))return false;
         heap.remove(item);
         invalidate(item);

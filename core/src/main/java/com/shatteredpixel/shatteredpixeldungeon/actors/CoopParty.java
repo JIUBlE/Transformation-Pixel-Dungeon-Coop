@@ -25,6 +25,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmberSeal;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.TowerPotionRules;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
@@ -761,6 +763,7 @@ public final class CoopParty implements AutoCloseable {
         Actor.add(companion);
         installed = party;
         try {
+            TowerPotionRules.onCoopArrival(party);
             com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicEnergy.syncForCurrentFloor();
             party.refreshVision();
         } catch (RuntimeException | Error failure) {
@@ -773,6 +776,7 @@ public final class CoopParty implements AutoCloseable {
     /** Snapshot of room-owned state, not network connections or queued user inputs. */
     public Bundle checkpoint(Map<Integer,Level> visited){
         if(active()!=this||Actor.processing())throw new IllegalStateException("Busy cooperative room");
+        TowerPotionRules.validateCoopCustody(this);
         ShadowClone.validateRestored(visited.values(),primary,companion);
         for(Level other:visited.values()){
             if(other!=floor)com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.validateCoopRetainedFloor(other);
@@ -883,6 +887,7 @@ public final class CoopParty implements AutoCloseable {
         p.inputs.restoreCheckpoint(b.getBundle("inputs"),down,lost);
         installed=p;
         try{
+            TowerPotionRules.validateCoopCustody(p);
             p.nextPendingReadToken=b.contains("next_pending_read")?b.getInt("next_pending_read"):1;
             if(p.nextPendingReadToken<=0)throw new IllegalArgumentException("Invalid read sequence");
             for(int i=0;i<2;i++){
@@ -1249,6 +1254,7 @@ public final class CoopParty implements AutoCloseable {
         companion.pos = life[1] == Life.LOST ? primary.pos : companionCell;
         Actor.add(companion);
         installed = this;
+        TowerPotionRules.onCoopArrival(this);
         floorGeneration++;
         restoreDronesAfterTransition();
         for (Hero h : heroes()) {
@@ -1529,6 +1535,7 @@ public final class CoopParty implements AutoCloseable {
         expiries[slot] = null;
         life[slot] = Life.ACTIVE;
         hero.HP = Math.max(1, (int)Math.ceil(hero.HT * .35));
+        TowerPotionRules.moveExcessToGround(hero);
         ((Char) hero).onRescuedFromZeroHP();
         Reason.afterTeamRescue(hero);
         synchronizeRevivedLock(slot);
@@ -2086,17 +2093,21 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.SELL_OFFER)return Dungeon.branch==0 && quantity==0 && shopBook.canSell(floor,h,cell);
         if(kind==Kind.STEAL_OFFER)return Dungeon.branch==0&&shopBook.canSteal(floor,h,cell,quantity);
         if(kind==Kind.BUY_OFFER)return Dungeon.branch==0 && quantity==0 && shopBook.canBuy(floor,h,cell);
-        if(kind==Kind.PICKUP_ITEM)return (Dungeon.branch==0
-                || floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel
-                && ((com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)floor).bossEncounterDefeated()
-                && com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator.WAR_KNIGHT_ID.equals(
-                    ((com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)floor).selectedBossId()))
-                && itemAccess.pickupCandidate(h,floor,cell)!=null;
+        if(kind==Kind.PICKUP_ITEM){
+            Item item=itemAccess.pickupCandidate(h,floor,cell);
+            return item!=null && (Dungeon.branch==0
+                    || normalTowerPotionCustody(item)
+                    || floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel
+                    && ((com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)floor).bossEncounterDefeated()
+                    && com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator.WAR_KNIGHT_ID.equals(
+                        ((com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)floor).selectedBossId()));
+        }
         if(kind==Kind.DROP_ITEM){
             Heap at=floor.heaps.get(h.pos);
-            return Dungeon.branch==0 && floor.insideMap(h.pos)&&floor.passable[h.pos]&&!floor.pit[h.pos]
-                    &&floor.traps.get(h.pos)==null&&(at==null||at.type==Heap.Type.HEAP)
-                    &&itemAccess.dropCandidate(h,slotOf(h),cell,quantity)!=null;
+            Item item=itemAccess.dropCandidate(h,slotOf(h),cell,quantity);
+            return item!=null && (Dungeon.branch==0 || normalTowerPotionCustody(item))
+                    &&floor.insideMap(h.pos)&&floor.passable[h.pos]&&!floor.pit[h.pos]
+                    &&floor.traps.get(h.pos)==null&&(at==null||at.type==Heap.Type.HEAP);
         }
         if(kind.sharedPickup())return quantity==0&&pickupCandidate(h,kind,cell)!=null;
         if (kind != Kind.UNLOCK || cell < 0 || cell >= floor.length()
@@ -2105,6 +2116,13 @@ public final class CoopParty implements AutoCloseable {
         if(floor.map[cell]==Terrain.HERO_LKD_DR)return true;
         Key key = keyForLock(cell);
         return key != null && Notes.keyCount(key) > 0;
+    }
+
+    private boolean normalTowerPotionCustody(Item item) {
+        return item instanceof Potion
+                && Dungeon.branch==com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH
+                && floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel
+                && !(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel);
     }
 
     public boolean executeUtility(Hero h, Kind kind, int cell, int quantity) {
@@ -2528,6 +2546,7 @@ public final class CoopParty implements AutoCloseable {
         life[slot] = Life.ACTIVE;
         target.pos = cell;
         target.HP = Math.max(1, (int)Math.ceil(target.HT * .5));
+        TowerPotionRules.moveExcessToGround(target);
         ((Char)target).onRescuedFromZeroHP();
         // The merchant returns a lost hero (full native resurrection), not
         // a temporary battlefield rescue. Remove old suffering after owner

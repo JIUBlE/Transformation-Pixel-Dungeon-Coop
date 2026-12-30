@@ -66,6 +66,7 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
 	private float left;
 	private boolean acted = false; //whether the debuff has done any damage at all yet
 	private int provenCasterId;
+    private int provenFuryActorId;
 	private int burnIncrement = 0; //for tracking burning of hero items
 	
 	private static final String LEFT	= "left";
@@ -84,6 +85,7 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
 		bundle.put( ACTED, acted );
 		bundle.put( BURN, burnIncrement );
         bundle.put("proven_caster_id",provenCasterId);
+        if(provenFuryActorId>0)bundle.put("proven_fury_actor_id",provenFuryActorId);
 	}
 	
 	@Override
@@ -93,6 +95,8 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
 		acted = bundle.getBoolean( ACTED );
 		burnIncrement = bundle.getInt( BURN );
         provenCasterId=bundle.getInt("proven_caster_id");
+        provenFuryActorId=bundle.getInt("proven_fury_actor_id");
+        if(provenFuryActorId<0||provenFuryActorId>0&&provenCasterId>0)throw new IllegalArgumentException("Invalid native burning origin");
 	}
 
 	@Override
@@ -107,7 +111,7 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
 		left = Math.max(duration, left);
 		this.acted = acted;
 		this.burnIncrement = burnIncrement;
-        provenCasterId=0;
+        provenCasterId=0;provenFuryActorId=0;
 	}
 
 	@Override
@@ -280,8 +284,24 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
 
     public void reigniteFrom(Char ch,float duration,Char caster) {
         int nextCaster=CoopParty.active()!=null&&CoopParty.active().contains(caster)?caster.id():0;
-        if(left<=0)provenCasterId=nextCaster;
-        else if(provenCasterId!=nextCaster)provenCasterId=0;
+        mergeOrigin(nextCaster,0);
+        reigniteDuration(ch,duration);
+    }
+
+    private void mergeOrigin(int heroId,int furyId){
+        if(left<=0){provenCasterId=heroId;provenFuryActorId=furyId;}
+        else if(provenCasterId!=heroId||provenFuryActorId!=furyId){provenCasterId=0;provenFuryActorId=0;}
+    }
+
+    public void reigniteFromFury(Char ch,Char caster){
+        if(!ChaosMagicFury.resolvingFor(caster))throw new IllegalStateException("Invalid deferred burning origin");
+        CoopParty party=CoopParty.active();Char accountable=party.combatStats().originFor(ch,caster);
+        int owner=party.contains(accountable)?accountable.id():0;
+        mergeOrigin(owner,owner==0&&!party.contains(caster)?caster.id():0);
+        reigniteDuration(ch,DURATION);
+    }
+
+    private void reigniteDuration(Char ch,float duration){
         duration = BronzeWatch.adjustDuration(ch, duration);
 		if (ch.isImmune(Burning.class)){
 			/*
@@ -325,21 +345,27 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
 
 	public void extend( float duration ) {
 		left += BronzeWatch.adjustDuration(target, duration);
-        if(duration>0)provenCasterId=0;
+        if(duration>0){provenCasterId=0;provenFuryActorId=0;}
 	}
 	
     /** Native additive burning with the cast owner retained only while all
      * contributing durations have provably the same source. */
     public void extendFromCast(float duration,Char caster){
         int next=CoopParty.active()!=null&&CoopParty.active().contains(caster)?caster.id():0;
-        if(left<=0)provenCasterId=next;
-        else if(provenCasterId!=next)provenCasterId=0;
+        mergeOrigin(next,0);
         left+=BronzeWatch.adjustDuration(target,duration);
     }
 
     @Override public Char responsibleChar(Char victim){
         Actor caster=provenCasterId>0?Actor.findById(provenCasterId):null;
-        return caster instanceof Char?(Char)caster:null;
+        if(caster instanceof Char)return (Char)caster;
+        CoopParty party=CoopParty.active();
+        if(party==null||provenFuryActorId<=0)return null;
+        Char actor=Actor.findCharById(provenFuryActorId);
+        // An original monster cause may not be reassigned retroactively
+        // to a hero who later converts that monster into a summon.
+        return actor!=null&&!(actor instanceof Hero)&&actor.isAlive()
+                &&(actor==victim||!party.contains(CoopParty.summonOwner(actor)))?actor:null;
     }
 
 	@Override

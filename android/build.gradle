@@ -48,6 +48,20 @@ android {
                 releaseImplementation project(':services:news:shatteredNews')
             }
         }
+        // Independent co-op app, unsigned until the owner's persistent key signs it.
+        coopRelease {
+            initWith release
+            applicationIdSuffix ".coop"
+            versionNameSuffix "-COOP"
+            manifestPlaceholders = [appName: appName + " 联机"]
+            matchingFallbacks = ['release']
+            debuggable false
+            jniDebuggable false
+            // Keep reflective actor serialization intact until shrinker acceptance.
+            minifyEnabled false
+            shrinkResources false
+            signingConfig = null
+        }
     }
 
     sourceSets {
@@ -62,6 +76,8 @@ configurations { natives }
 dependencies {
     implementation project(':core')
     testImplementation 'junit:junit:4.13.2'
+    coopReleaseImplementation project(':services:updates:debugUpdates')
+    coopReleaseImplementation project(':services:news:debugNews')
 
     // We are using the natives from 1.11.0 to maintain compatibility with Android 4.0-4.3 for now
     // The 1.12.0+ natives are compiled with a version of the NDK which drops 4.3- support

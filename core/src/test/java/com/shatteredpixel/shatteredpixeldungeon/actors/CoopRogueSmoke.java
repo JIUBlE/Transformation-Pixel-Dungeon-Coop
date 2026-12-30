@@ -4419,20 +4419,66 @@ public final class CoopRogueSmoke {
             for(Char a:actors)Buff.detach(a,Blindness.class);
             r.party.refreshVision();for(Char a:actors)eyes(r,a);
         }
+        static void scheduleDazzling(CoopGeneratedRun r,Hero h,Hero p,Rat rat,int c){
+            // The scheduler may run an autonomous clone while waiting for
+            // the commander's boundary. Isolate this one fixture contact.
+            Actor.rebaseCoopActor(copy(h),Math.max(0,h.cooldown())+60f);
+            Actor.rebaseCoopActor(copy(p),Math.max(0,h.cooldown())+60f);
+            Actor.rebaseCoopActor(rat,Math.max(0,h.cooldown())+500f);
+            CoopFirstShopSmoke.untilDue(r,h);
+            copy(h).pos=c;copy(p).pos=c+3+r.floor.width();
+            check(rat.pos==c+1&&Actor.findChar(c)==copy(h)&&Actor.findChar(c+1)==rat,
+                    "actual adjacent physical clone and native target");
+            float ready=Math.max(0,h.cooldown());
+            Actor.rebaseCoopActor(copy(h),ready+.125f);
+            Actor.rebaseCoopActor(copy(p),ready+60f);
+            Actor.rebaseCoopActor(p,ready+.25f);
+            r.party.refreshVision();eyes(r,copy(h));eyes(r,rat);
+            check(h.fieldOfView[rat.pos]&&p.fieldOfView[rat.pos]&&copy(h).fieldOfView[rat.pos]&&rat.fieldOfView[rat.pos],
+                    "actual two players, clone and native target sight");
+        }
+        static void dazzlingContact(CoopGeneratedRun r,Hero h,Hero p,Rat rat,int c,long state,
+                                    boolean hit,boolean proc,boolean consent){
+            scheduleDazzling(r,h,p,rat,c);
+            check(r.party.friendlyFire()==consent,"actual room consent");
+            ShadowCloneSmoke.command(r,h,rat.pos);
+            for(int i=0;i<100&&r.driver.due()!=copy(h);i++)CoopWandAreaSmoke.next(r);
+            check(r.driver.due()==copy(h)&&copy(h).pos==c&&rat.pos==c+1,"actual next scheduled adjacent clone contact");
+            eyes(r,copy(h));eyes(r,rat);r.party.refreshVision();
+            check(h.fieldOfView[rat.pos]&&p.fieldOfView[rat.pos]&&copy(h).fieldOfView[rat.pos]&&rat.fieldOfView[rat.pos],
+                    "exact native witness sight immediately before contact");
+            check(copy(h).buff(Blindness.class)==null&&h.buff(Blindness.class)==null
+                    &&rat.buff(Blindness.class)==null&&p.buff(Blindness.class)==null,"no previous area status can satisfy this contact");
+            int before=rat.HP,seat=r.party.slotOf(h);
+            long own=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            com.watabou.utils.Random.restoreCoopBase(state);
+            CoopWandAreaSmoke.next(r);
+            check((hit?rat.HP<before:rat.HP==before)
+                    &&r.party.combatStats().run(seat).dealt-own==before-rat.HP
+                    &&r.party.combatStats().run(1-seat).dealt==other,"actual native accuracy and physical clone damage owner");
+            check((copy(h).buff(Blindness.class)!=null)==proc&&(h.buff(Blindness.class)!=null)==proc
+                    &&(rat.buff(Blindness.class)!=null)==proc&&(p.buff(Blindness.class)!=null)==(proc&&consent),
+                    "one seeded native curse roll gives exact actual witness and bilateral consent effects");
+        }
         static void dazzling(CoopGeneratedRun r,Hero h,Hero p,Bundle v){
             ShadowCloneCurseSmoke.weapon(r,h,30,new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Dazzling());
+            CoopFirstShopSmoke.untilDue(r,h);
             int c=CoopWandAreaSmoke.blastCenter(r);
             Rat rat=position(r,h,p,c);
-            check(h.fieldOfView[rat.pos]&&p.fieldOfView[rat.pos]&&copy(h).fieldOfView[rat.pos],"actual two players and physical clone have native sight of target");
-            ShadowCloneSmoke.command(r,h,rat.pos);
-            for(int i=0;i<600&&copy(h).buff(Blindness.class)==null;i++)CoopWandAreaSmoke.next(r);
+            // Each controlled contact is a real next scheduled clone action,
+            // not a loop until RNG happens to satisfy the status assertion.
+            // The first stream misses native accuracy; the second hits but
+            // fails the native curse proc, and the third hits and procs.
+            dazzlingContact(r,h,p,rat,c,0L,false,false,false);
+            dazzlingContact(r,h,p,rat,c,314159265L,true,false,false);
+            dazzlingContact(r,h,p,rat,c,15220678820816L,true,true,false);
             check(copy(h).buff(Blindness.class)!=null&&h.buff(Blindness.class)!=null
                     &&rat.buff(Blindness.class)!=null&&p.buff(Blindness.class)==null,"real area contact blinds clone/actual owner/enemy while opt-out peer is protected");
             cleanBlind(r,h,p,copy(h),copy(p),rat);
             CoopWandAreaSmoke.allowFriendlyFire(r);
-            // Use the same original equipped weapon for a second actual
-            // physical attack, compare native full vs half-area deadlines.
-            for(int i=0;i<500&&p.buff(Blindness.class)==null;i++)ShadowCloneCurseSmoke.direct(copy(h),rat);
+            // The same original equipped weapon and actual autonomous
+            // contact now settle one identical successful native stream.
+            dazzlingContact(r,h,p,rat,c,15220678820816L,true,true,true);
             Blindness self=copy(h).buff(Blindness.class),other=p.buff(Blindness.class);
             check(self!=null&&other!=null&&h.buff(Blindness.class)!=null&&rat.buff(Blindness.class)!=null,
                     "only bilateral opt-in enables actual peer area blind");
@@ -4577,7 +4623,12 @@ public final class CoopRogueSmoke {
         public static int[] networkFixture(CoopGeneratedRun r,int seat){
             ShadowCloneGearSmoke.configure(r,seat,false);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
             ShadowCloneCurseSmoke.weapon(r,h,30,new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Dazzling());
-            Rat enemy=position(r,h,p,CoopWandAreaSmoke.blastCenter(r));return new int[]{enemy.pos,enemy.id()};
+            CoopFirstShopSmoke.untilDue(r,h);
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            Rat enemy=position(r,h,p,c);
+            scheduleDazzling(r,h,p,enemy,c);
+            com.watabou.utils.Random.restoreCoopBase(15220678820816L);
+            return new int[]{enemy.pos,enemy.id()};
         }
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]);String kind=args[3];

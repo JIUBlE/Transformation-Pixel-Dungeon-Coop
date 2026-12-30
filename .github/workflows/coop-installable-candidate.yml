@@ -119,21 +119,56 @@ jobs:
           PY
           )
           apk="${metadata[0]}"; package="${metadata[1]}"; activity="${metadata[2]}"
+          mark_install_state() {
+            INSTALL_STATE="$1" python3 - <<'PY_INNER'
+          import json, os
+          from pathlib import Path
+          p=Path(os.environ['RUNNER_TEMP'],'android-install-receipt.json')
+          r=json.loads(p.read_text(encoding='utf-8'))
+          r['status']=os.environ['INSTALL_STATE']
+          p.write_text(json.dumps(r,indent=2)+'\n',encoding='utf-8')
+          PY_INNER
+          }
+          mark_install_state emulator-start-not-passed
+          # Start adb first: the emulator must register with a running host
+          # daemon. Never wait silently on a dead emulator process.
+          adb start-server
+          emulator -version
+          emulator -accel-check
           echo no | avdmanager create avd --force -n tpd-diagnostic -k 'system-images;android-33;google_apis;x86_64' --device 'pixel_2'
           emulator -avd tpd-diagnostic -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -memory 2048 -port 5554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
-          trap 'adb -s emulator-5554 emu kill >/dev/null 2>&1 || true; kill "$emulator_pid" >/dev/null 2>&1 || true' EXIT
           device=emulator-5554
-          timeout 240 adb -s "$device" wait-for-device
+          cleanup() {
+            result=$?
+            trap - EXIT
+            if [ "$result" -ne 0 ]; then
+              echo "Android probe failed; see actual emulator and adb diagnostics."
+              adb devices -l || true
+              tail -n 80 "$RUNNER_TEMP/emulator.log" || true
+              timeout 10 adb -s "$device" logcat -d -s AndroidRuntime:E > "$RUNNER_TEMP/android-runtime-error.txt" 2>&1 || true
+              tail -n 100 "$RUNNER_TEMP/android-runtime-error.txt" || true
+            fi
+            timeout 10 adb -s "$device" emu kill >/dev/null 2>&1 || true
+            kill "$emulator_pid" >/dev/null 2>&1 || true
+            exit "$result"
+          }
+          trap cleanup EXIT
+          # A single bounded cold boot. No retrying installation or masking an
+          # application crash; distinguish a runner startup failure from app failure.
           ready=false
-          for attempt in $(seq 1 100); do
-            if [ "$(adb -s "$device" shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then ready=true; break; fi
+          deadline=$((SECONDS + 540))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            kill -0 "$emulator_pid" || { echo 'Emulator exited before Android was ready'; exit 1; }
+            if [ "$(timeout 10 adb -s "$device" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then ready=true; break; fi
             sleep 3
           done
-          test "$ready" = true
+          test "$ready" = true || { echo 'Android emulator boot deadline exceeded'; exit 1; }
+          mark_install_state apk-install-not-passed
           adb -s "$device" shell input keyevent 82
           adb -s "$device" install "$apk" | grep -F Success
           adb -s "$device" shell pm path "$package" | grep -F 'package:'
+          mark_install_state android-launch-not-passed
           adb -s "$device" shell am start -W -n "$package/$activity" | tee "$RUNNER_TEMP/android-launch.txt"
           grep -F 'Status: ok' "$RUNNER_TEMP/android-launch.txt"
           sleep 10
@@ -153,6 +188,46 @@ jobs:
         if: always()
         with:
           name: installable-ANDROID-INSTALL-RECEIPT-${{ github.sha }}
-          path: ${{ runner.temp }}/android-install-receipt.json
+          path: |
+            ${{ runner.temp }}/android-install-receipt.json
+            ${{ runner.temp }}/emulator.log
+            ${{ runner.temp }}/android-launch.txt
+            ${{ runner.temp }}/android-runtime-error.txt
           if-no-files-found: error
           retention-days: 14
+
+  release-shape:
+    name: Independent non-debuggable package and disposable signing probe (not release)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-33 build-tools;33.0.1
+      - name: Build separate unsigned co-op variant
+        run: |
+          python3 scripts/privacy_guard.py --revision HEAD
+          python3 scripts/coop_release_signing.py --self-test
+          bash ./gradlew :core:verifyMessageEncoding :android:assembleCoopRelease --no-problems-report --console=plain --no-daemon
+      - name: Verify real APK with temporary isolated signing identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(android/build/outputs/apk/coopRelease/*-unsigned.apk)
+          test "${#apks[@]}" -eq 1
+          private="$(mktemp -d "${RUNNER_TEMP}/tpd-signing-probe.XXXXXXXX")"
+          trap 'rm -rf -- "$private"' EXIT
+          version="$(sed -nE 's/^ *appVersionCode *= *([0-9]+).*$/\1/p' build.gradle)"
+          test -n "$version"
+          python3 scripts/coop_release_signing.py --init-key --key-dir "$private/keys"
+          python3 scripts/coop_release_signing.py --key-dir "$private/keys" --sdk "${ANDROID_SDK_ROOT:-$ANDROID_HOME}" --apk "${apks[0]}" --output "$private/signed.apk" --sha256 "$(sha256sum "${apks[0]}" | cut -d' ' -f1)" --version-code "$version"
+          # No temporary signing key or signed test APK is published.
+          echo 'Verified isolated non-debuggable co-op package and disposable signature, not release acceptance.'

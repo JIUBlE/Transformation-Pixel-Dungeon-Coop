@@ -4428,7 +4428,8 @@ tasks.register('runCoopConnectionCodeSmoke', JavaExec) {
 // Original crown loot/witness domains. Write/read/after in independent JVMs and dual-socket tests.
 [
     'Loot':['Lucky','LuckyMiss','LuckyPrimary','LuckyKill','Corrupting','CorruptingMiss','CorruptingPrimary'],
-    'Witness':['Eldritch','EldritchPrimary','Dazzling','DazzlingMiss','DazzlingPrimary','Annoying','AnnoyingMiss','AnnoyingPrimary']
+    'Witness':['Eldritch','EldritchPrimary','Dazzling','DazzlingMiss','DazzlingPrimary','Annoying','AnnoyingMiss','AnnoyingPrimary'],
+    'Explosive':['Explosive','ExplosiveMiss','ExplosivePrimary','ExplosivePeer','ExplosiveUnsafe']
 ].each { family, kinds ->
     tasks.register("runCoopElemental${family}Smoke") {
         group = 'verification'
@@ -4538,6 +4539,72 @@ tasks.register('runCoopChaosTowerLifecycleSmoke') {
                     }
                 } finally { room.deleteDir() }
             }
+        }
+    }
+}
+
+tasks.register('runCoopTowerPotionCustodySmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String klass, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${klass}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        def actor = 'actors.CoopTowerSpecialSmoke$TowerPotionCustodySmoke'
+        ['0','1'].each { seat ->
+            def room=java.nio.file.Files.createTempDirectory('tpd-tower-potion-').toFile()
+            try {
+                ['partial','full','write','read'].each { mode -> run(actor,[mode,seat,room.absolutePath]) }
+                run('services.coop.CoopTowerSpecialNetworkSmoke$TowerPotionCustodyNetworkSmoke',[seat])
+            } finally { room.deleteDir() }
+        }
+        def room=java.nio.file.Files.createTempDirectory('tpd-tower-potion-entry-').toFile()
+        try { ['enter','solo'].each { mode -> run(actor,[mode,'0',room.absolutePath]) } }
+        finally { room.deleteDir() }
+    }
+}
+
+tasks.register('runCoopTowerFuryBurnFreezeSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String klass, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${klass}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        def actor='actors.CoopTowerSpecialSmoke$TowerFuryBurnFreezeSmoke'
+        ['0','1'].each { seat ->
+            def one = { mode,mob,burn,kind ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-fury-burnfreeze-').toFile()
+                try { run(actor,[mode,seat,mob,burn,kind,room.absolutePath]) }
+                finally { room.deleteDir() }
+            }
+            ['Experience','Haste','Healing','Invisibility','MindVision','Strength','meat'].each { kind ->
+                one('run','false','true',kind); one('run','true','false',kind)
+            }
+            ['thief-Healing','thief-meat'].each { kind -> one('run','false','false',kind) }
+            one('run','true','true','none')
+            ['true','false'].each { burn ->
+                ['true','false'].each { revoke -> one('pvp','false',burn,revoke) }
+            }
+            ['Frost','LiquidFlame'].each { kind -> one('pending','false','true',kind) }
+            ['false','true'].each { mob ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-fury-burnfreeze-save-').toFile()
+                try { ['write','read'].each { mode -> run(actor,[mode,seat,mob,'true',mob=='true'?'none':'Healing',room.absolutePath]) } }
+                finally { room.deleteDir() }
+            }
+            run('services.coop.CoopTowerSpecialNetworkSmoke$TowerFuryBurnFreezeNetworkSmoke',[seat])
         }
     }
 }
