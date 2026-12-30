@@ -10647,4 +10647,168 @@ public final class CoopEquipmentSmoke {
             System.out.println("PASS native actual Chasm Spider seat="+seat+" method="+method+" mode="+mode);
         }
     }
+
+    /** Actual queued Aqua Brew: native random/fallback destination, full
+     * original geyser pressure or untouched whole physical deferred bottle. */
+    public static final class ChasmAquaSmoke {
+        static final String FAMILY="brews.AquaBrew";
+        static final int MARK=29;
+        static Potion queued(){
+            java.util.ArrayList<Item> q=Dungeon.droppedItems.get(2);if(q==null)return null;
+            for(Item i:q)if(i.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew.class)return (Potion)i;
+            return null;
+        }
+        static void clear(Level level){
+            level.heaps.clear();level.plants.clear();level.traps.clear();
+            for(int i=0;i<level.length();i++)if(level.insideMap(i)&&level.getTransition(i)==null){
+                int tile=level.map[i];
+                if(level.pit[i]||tile==Terrain.WELL||tile==Terrain.TRAP||tile==Terrain.SECRET_TRAP||tile==Terrain.INACTIVE_TRAP
+                        ||tile==Terrain.HIGH_GRASS||tile==Terrain.FURROWED_GRASS)Level.set(i,Terrain.EMPTY);
+            }
+        }
+        static void marker(Level level){
+            Fire f=(Fire)level.blobs.get(Fire.class);if(f!=null)f.fullyClear();
+            CursedFlame cf=(CursedFlame)level.blobs.get(CursedFlame.class);if(cf!=null)cf.fullyClear();
+            for(int i=0;i<level.length();i++)if(level.insideMap(i)&&!level.solid[i]){
+                f=Blob.seed(i,MARK,Fire.class);cf=Blob.seed(i,MARK,CursedFlame.class);
+            }
+            check(f!=null&&cf!=null,"actual native paired fire marker");ChasmTypedBottleSmoke.delay(f);ChasmTypedBottleSmoke.delay(cf);
+        }
+        public static int prepare(CoopGeneratedRun r,int seat,String mode)throws Exception{
+            CoopTransitionSmoke.clearThreats(r);ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);
+            CoopTransitionSmoke.clearThreats(r);clear(r.floor);
+            int c=r.floor.entrance();
+            if(!mode.equals("random")){
+                // Controlled retained D2 confines the original respawn search
+                // to visible entrance terrain, giving its real fallback.
+                for(int i=0;i<r.floor.length();i++)if(r.floor.insideMap(i)&&r.floor.getTransition(i)==null)
+                    Level.set(i,r.floor.distance(c,i)<=3?Terrain.EMPTY:Terrain.WALL);
+                check(r.floor.distance(c,r.floor.exit())>3,"actual distinct original exit");
+            }
+            if(mode.equals("unsafe")){
+                // Every available ray from the original entrance has an
+                // unaudited distal pressure, with a free adjacent arrival.
+                int n=0;
+                for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                    int mine=c+2*off;
+                    if(!r.floor.insideMap(mine)||r.floor.distance(c,mine)!=2||!r.floor.passable[mine])continue;
+                    Level.set(mine,Terrain.SECRET_TRAP);
+                    r.floor.setTrap(new com.shatteredpixel.shatteredpixeldungeon.levels.traps.SummoningTrap(),mine).hide();n++;
+                }
+                check(n>0,"controlled possible original center push cells");
+            }
+            LevelTransition t=CoopTransitionSmoke.stair(r.floor,LevelTransition.Type.REGULAR_ENTRANCE);
+            CoopTransitionSmoke.place(r,t);CoopTransitionSmoke.untilHero(r);marker(r.floor);
+            CoopTransitionSmoke.vote(r,t);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==1,"actual retained native destination");
+            Potion b=ChasmDeliverySmoke.bottle(FAMILY);b.quantity(3);r.floor.drop(b,ChasmDeliverySmoke.emptyChasm(r));
+            check(queued()==b&&b.quantity()==3,"exact physical three-unit Aqua queue");
+            LevelTransition next=CoopTransitionSmoke.stair(r.floor,LevelTransition.Type.REGULAR_EXIT);
+            CoopTransitionSmoke.place(r,next);CoopTransitionSmoke.untilHero(r);return next.cell();
+        }
+        static void arrival(CoopGeneratedRun r){ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);}
+        public static int verify(CoopGeneratedRun r,int seat,String mode){
+            check(Dungeon.depth==2,"actual original destination");
+            int c=r.floor.entrance();Fire f=(Fire)r.floor.blobs.get(Fire.class);CursedFlame cf=(CursedFlame)r.floor.blobs.get(CursedFlame.class);
+            check(f!=null&&cf!=null,"actual retained native fire fields");
+            java.util.BitSet cleared=new java.util.BitSet();
+            for(int i=0;i<r.floor.length();i++)if(r.floor.insideMap(i)&&!r.floor.solid[i]){
+                int a=f.cur[i],b=cf.cur[i];check(a==b&&(a==0||a==MARK),"exact original synchronous paired fire clear");
+                if(a==0)cleared.set(i);
+            }
+            if(mode.equals("unsafe")){
+                check(queued()!=null&&queued().quantity()==3&&cleared.isEmpty(),"unsafe native trajectory retained exact whole physical bottle, no partial flood");
+                int n=0;
+                for(Trap hidden:r.floor.traps.valueList())if(hidden instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.SummoningTrap){
+                    check(!hidden.visible&&hidden.active&&r.floor.map[hidden.pos]==Terrain.SECRET_TRAP,
+                            "unaudited hidden trap retained, no secret pressure or probe");n++;
+                }
+                check(n>0,"actual unaudited physical trap remained");return c;
+            }
+            check(queued()==null&&!cleared.isEmpty(),"actual environment consumed whole Aqua stack exactly once");
+            int center=-1;
+            for(int candidate=0;candidate<r.floor.length();candidate++){
+                if(!r.floor.insideMap(candidate)||r.floor.solid[candidate]||!cleared.get(candidate))continue;
+                if(mode.equals("fallback")&&candidate!=c)continue;
+                com.watabou.utils.PathFinder.buildDistanceMap(candidate,com.watabou.utils.BArray.not(r.floor.solid,null),2);
+                boolean valid=true;
+                for(int i=0;i<r.floor.length();i++)if(r.floor.insideMap(i)&&!r.floor.solid[i]){
+                    int dist=com.watabou.utils.PathFinder.distance[i];
+                    if(dist<=1&&!cleared.get(i)||dist>2&&cleared.get(i)){valid=false;break;}
+                }
+                if(valid){center=candidate;break;}
+            }
+            check(center>=0,"actual exact full inner radius and native random outer radius-two subset");
+            int water=0;
+            for(int i=cleared.nextSetBit(0);i>=0;i=cleared.nextSetBit(i+1))if(r.floor.water[i])water++;
+            check(water>0,"actual original terrain converted to water");
+            if(mode.equals("fallback")){
+                Hero a=r.party.heroes()[0],b=r.party.heroes()[1];
+                check(a.pos!=c||r.floor.distance(b.pos,c)>1,"actual native fallback displaced at least one original nearby actor");
+                check(!r.party.friendlyFire(),"natural environment unaffected by default-off consent");
+            }
+            return center;
+        }
+        static void direct(CoopGeneratedRun r,int seat,boolean downed)throws Exception{
+            CoopTransitionSmoke.clearThreats(r);int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            for(int y=-3;y<=3;y++)for(int x=-3;x<=3;x++){
+                int i=c+y*w+x;if(r.floor.insideMap(i)&&r.floor.getTransition(i)==null){
+                    r.floor.traps.remove(i);r.floor.plants.remove(i);Level.set(i,Terrain.EMPTY);}
+            }
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            CoopFirstShopSmoke.moveFixture(r,h,c+1);CoopFirstShopSmoke.moveFixture(r,peer,c-w);
+            h.HP=h.HT;peer.HP=peer.HT;
+            if(downed){h.HP=1;h.damage(1000,new RockfallTrap(),DamageTag.UNAVOIDABLE);
+                check(r.party.life(seat)==CoopParty.Life.DOWNED,"actual native downed fixture");}
+            else Buff.affect(h,Burning.class).reignite(h);
+            Buff.affect(peer,Burning.class).reignite(peer);
+            Mob fiery=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FireElemental();
+            fiery.HP=fiery.HT;fiery.pos=c-1;r.floor.mobs.add(fiery);Actor.add(fiery);
+            int hp=fiery.HP,hpos=h.pos,ppos=peer.pos;
+            long a=r.party.combatStats().run(0).dealt,b=r.party.combatStats().run(1).dealt;
+            int converted=c+w;Level.set(converted,Terrain.SECRET_TRAP);r.floor.setTrap(new AlarmTrap(),converted).hide();
+            ChasmTypedBottleSmoke.delay(Blob.seed(c,MARK,Fire.class));ChasmTypedBottleSmoke.delay(Blob.seed(c,MARK,CursedFlame.class));
+            Potion bottle=ChasmDeliverySmoke.bottle(FAMILY);
+            check(bottle.coopChasmShatterAllowed(c),"actual native complete possible push geometry");
+            CoopDM300Smoke.event(r,()->bottle.shatterForCoopChasmArrival(c));
+            check(fiery.HP<hp&&fiery.pos==c-3&&peer.pos==ppos-2*w&&peer.buff(Burning.class)==null,
+                    "actual original fiery damage, native mob and player knockback, beneficial extinguish: "+fiery.HP+"/"+fiery.pos+"/"+peer.pos);
+            if(downed)check(h.pos==hpos&&r.party.life(seat)==CoopParty.Life.DOWNED,"actual downed body does not move or get hostile status");
+            else check(h.pos==hpos+2&&h.buff(Burning.class)==null,"actual second active seat moves and extinguishes");
+            check(r.floor.water[converted]&&r.floor.traps.get(converted)==null&&Blob.volumeAt(c,Fire.class)==0
+                    &&Blob.volumeAt(c,CursedFlame.class)==0,"actual native empty inner hidden trap dissolved and both flames cleared");
+            check(r.party.combatStats().run(0).dealt==a&&r.party.combatStats().run(1).dealt==b&&!r.party.friendlyFire(),
+                    "actual ownerless native water damage not attributed to either private hero");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1],phase=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-chasm-aqua-"),"0.3.2fix1",1006);
+            if(phase.startsWith("read-"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]))){
+                com.watabou.utils.Bundle saved=room.read();
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(saved)){
+                    CoopChainsSmoke.CoopHoneySmoke.connect(r);
+                    if(phase.equals("read-queue")){check(queued()!=null&&queued().quantity()==3,"exact physical restored Aqua queue");arrival(r);}
+                    int c=verify(r,seat,mode);
+                    if(phase.equals("read-arrival"))check(c==saved.getInt("native_aqua_center")
+                            &&java.util.Arrays.equals(r.floor.map,saved.getIntArray("native_aqua_map"))
+                            &&r.party.heroes()[0].pos==saved.getInt("native_aqua_pos0")&&r.party.heroes()[1].pos==saved.getInt("native_aqua_pos1"),
+                            "actual native terrain and displacement checkpoint restored without replay");
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                if(mode.equals("direct")||mode.equals("downed"))direct(r,seat,mode.equals("downed"));
+                else {
+                    prepare(r,seat,mode);
+                    if(phase.equals("write-queue"))ReclaimDartSmoke.save(r,args[3]);
+                    else {
+                        arrival(r);int c=verify(r,seat,mode);
+                        if(phase.equals("write-arrival"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]))){
+                            com.watabou.utils.Bundle saved=r.checkpoint();saved.put("native_aqua_center",c);
+                            saved.put("native_aqua_map",r.floor.map.clone());saved.put("native_aqua_pos0",r.party.heroes()[0].pos);
+                            saved.put("native_aqua_pos1",r.party.heroes()[1].pos);room.write(saved);}
+                    }
+                }
+            }
+            System.out.println("PASS native actual Aqua Brew chasm seat="+seat+" mode="+mode+" phase="+phase);
+        }
+    }
 }

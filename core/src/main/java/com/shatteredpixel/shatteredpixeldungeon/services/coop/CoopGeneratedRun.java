@@ -237,7 +237,10 @@ public final class CoopGeneratedRun implements AutoCloseable {
             int pos=destination instanceof com.shatteredpixel.shatteredpixeldungeon.levels.HuntressBossLevel
                     ?destination.safeArrivalCell(null):destination.randomRespawnCell(null);
             if(pos==-1)pos=destination.entrance();
-            if(bottle!=null)bottle.shatterForCoopChasmArrival(pos);
+            if(bottle!=null){
+                if(bottle.coopChasmShatterAllowed(pos))bottle.shatterForCoopChasmArrival(pos);
+                else deferred.add(item);
+            }
             else if(seed!=null)destination.plant(seed,pos);
             else if(spider!=null){if(!spider.deliverCoopChasmSpider(pos))deferred.add(item);}
             else if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.class)

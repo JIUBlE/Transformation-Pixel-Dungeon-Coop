@@ -1,0 +1,48 @@
+name: v133 native chasm Aqua diagnostic (not a release)
+on:
+  push:
+    branches: [coop/v133-chasm-aqua-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual:
+    name: Native Aqua fall seat ${{ matrix.seat }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Actual original water pressure, physical queue, fresh JVM and TCP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ChasmAquaSmoke'
+          wire='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$ChasmAquaNetworkSmoke'
+          seat='${{ matrix.seat }}'
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          for mode in direct downed; do
+            java -Xmx512m -cp "$cp" "$actor" "$seat" "$mode" normal
+          done
+          for mode in random fallback unsafe; do
+            java -Xmx512m -cp "$cp" "$actor" "$seat" "$mode" normal
+            for sample in queue arrival; do
+              for phase in write read; do
+                java -Xmx512m -cp "$cp" "$actor" "$seat" "$mode" "$phase-$sample" "$tmp/$mode-$sample"
+              done
+            done
+            java -Xmx512m -cp "$cp" "$wire" "$seat" "$mode"
+          done

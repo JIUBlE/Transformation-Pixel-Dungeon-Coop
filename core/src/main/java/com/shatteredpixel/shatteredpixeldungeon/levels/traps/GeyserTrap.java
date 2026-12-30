@@ -99,6 +99,33 @@ public class GeyserTrap extends Trap {
         }
         return true;
     }
+    /**
+     * An already committed ownerless chasm bottle selects exactly one original
+     * destination before this internal check. Retain the entire physical bottle
+     * if any native push may encounter an unaudited landing; never reroll,
+     * suppress a chosen push, or reveal hidden contents through a free action.
+     */
+    public static boolean coopChasmLandingAllowed(int cell){
+        CoopParty party=CoopParty.active();
+        if(party==null||Dungeon.level==null||!Dungeon.level.insideMap(cell))return false;
+        for(int step:PathFinder.NEIGHBOURS9){
+            int affected=cell+step;
+            if(!Dungeon.level.insideMap(affected))continue;
+            Char target=Actor.findChar(affected);
+            if(target==null||coopNaturalTargetBlocked(target)||target.rooted
+                    ||Char.hasProp(target,Char.Property.IMMOVABLE))continue;
+            int strength=Char.hasProp(target,Char.Property.BOSS)?1:2;
+            // Water conversion or earlier native knockback may vacate
+            // obstructions; inspect every terrain-limited future trajectory.
+            if(step!=0){
+                if(!reclaimedPushPathAllowed(target,affected,step,strength))return false;
+            }else for(int direction:PathFinder.NEIGHBOURS8){
+                if(!reclaimedPushPathAllowed(target,affected,direction,strength))return false;
+            }
+        }
+        return true;
+    }
+
     private static boolean reclaimedPushPathAllowed(Char target,int from,int direction,int power){
         if(!Dungeon.level.insideMap(from+direction))return true;
         // WONT_STOP covers a later vacated character; audit only cells the
