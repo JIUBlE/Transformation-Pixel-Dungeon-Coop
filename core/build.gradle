@@ -8043,6 +8043,8 @@ registerPrivateDiagnostic('runCoopPrivateCursedFlamePressureSmoke') { root, run 
                 run(cls,[seat,hard,mode])
             }
         }
+        run(cls,[seat,'true','actor-ward'])
+        run(cls,[seat,'true','actor-hostile'])
         def room = new File(root, "private-green-pressure-${seat}").absolutePath
         run(cls,[seat,'true','inert-empty-web',room])
         run('services.coop.CoopWandNetworkSmoke$PrivateCursedFlamePressureRestoreSmoke',[room])

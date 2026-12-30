@@ -4000,8 +4000,47 @@ public final class CoopWandNetworkSmoke {
             PrivateDirectTargetSmoke.denied(a,b,h,cell,PrivateDirectTargetSmoke.wand(h.f(),TYPE).getInt("handle"),TYPE,
                     player(h.f(),seat).getInt("id"));
         }
+        private static void exactHiddenActorBoundary(int seat,boolean ward)throws Exception{
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-green-actor-boundary-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.startVisionDiagnostic(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){
+                int aim=com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedCastSmoke.fixture(r,seat);
+                Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int origin=aim-2;
+                h.pos=origin;p.pos=origin-r.floor.width();r.floor.occupyCell(h);r.floor.occupyCell(p);
+                Char body=Actor.findChar(aim);
+                if(ward){
+                    ((Mob)body).destroyWithoutRewards();
+                    Wand pw=PrivateGroundPlacementSmoke.collect(p,new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding(),0);
+                    r.party.refreshVision();PrivateGroundNeutralSmoke.align(r,p);
+                    PrivateGroundNeutralSmoke.actualFixtureZap(r,p,pw,aim);body=Actor.findChar(aim);
+                    check(body instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward
+                            &&((com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward)body).summonOwner()==p,
+                            "actual other owner native Ward fixture");
+                }
+                body.HP=body.HT=5000;((Mob)body).state=((Mob)body).PASSIVE;PrivateGroundNeutralSmoke.delay((Mob)body);
+                PrivateGroundNeutralSmoke.invisible(body);
+                tile(aim,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.TRAP);
+                com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap trap=r.floor.setTrap(
+                        new com.shatteredpixel.shatteredpixeldungeon.levels.traps.GrippingTrap(),aim).reveal();
+                trap.disarm();
+                Wand w=PrivateGroundPlacementSmoke.collect(h,new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCursedFlame(),2);
+                r.party.refreshVision();PrivateGroundNeutralSmoke.align(r,h);
+                int hp=body.HP;check(!r.party.nativeActorDisclosed(body,h.fieldOfView)&&w.coopCanZap(h,aim)
+                        &&body.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedBurning.class)==null,
+                        "hidden actual body at publicly inert anchor admitted independently");
+                // The existing native actor helper submits to the driver and
+                // advances exactly the one committed Hero action, with no
+                // subsequent environmental actor tick or simulated damage.
+                PrivateGroundNeutralSmoke.actualFixtureZap(r,h,w,aim);
+                check((ward?body.HP==hp:body.HP<hp)
+                        &&body.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedBurning.class)==null
+                        &&flame(r).provenOwnerAt(aim)==h&&!trap.active,
+                        "exact actual direct boundary: Ward not attacked, enemy hit, no delayed burn yet");
+            }
+            System.out.println("PASS native private green flame exact hidden actor seat="+seat+" ward="+ward);
+        }
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]);boolean hard=Boolean.parseBoolean(args[1]);String mode=args[2];
+            if(mode.startsWith("actor-")){exactHiddenActorBoundary(seat,mode.endsWith("ward"));return;}
             boolean inert=mode.startsWith("inert-"),active=mode.equals("active"),secret=mode.equals("secret"),
                     hasWeb=mode.endsWith("-web"),plant=mode.equals("inert-plant"),direct=mode.startsWith("direct-"),
                     intercept=mode.startsWith("direct-")&&!mode.equals("direct-visible"),
@@ -4077,7 +4116,18 @@ public final class CoopWandNetworkSmoke {
                         else check(selected.HP==hp||accepted&&selected.HP<hp&&paidBurn(selected,h),
                                 "only later actual attributed flame can damage a nonimpact selected actor");
                     }
-                    if(obstruction!=null)check((obstruction.HP<ohp)==(accepted&&!ward),"actual hidden impact native damage, default allied protection");
+                    if(obstruction!=null){
+                        if(accepted&&!ward)check(obstruction.HP<ohp,"actual hidden enemy direct damage");
+                        else {
+                            // Existing native environmental flame can burn
+                            // allied summons in either mode. Default FF
+                            // consent protects the two Heroes, and the actual
+                            // direct Ward guard is proved at a separate exact
+                            // native Actor boundary above.
+                            check(obstruction.HP==ohp||accepted&&ward&&obstruction.HP<ohp&&paidBurn(obstruction,h),
+                                    "protected direct impact; only actual subsequent owned environmental flame can hurt a summon");
+                        }
+                    }
                     // The socket's exact cast commit proves immediate damage
                     // below. Authority may settle a subsequent native blob
                     // tick in the same burst (especially when seat 1 acts).
