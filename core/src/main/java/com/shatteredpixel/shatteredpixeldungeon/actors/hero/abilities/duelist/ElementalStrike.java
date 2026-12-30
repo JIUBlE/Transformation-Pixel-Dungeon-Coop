@@ -298,7 +298,8 @@ public class ElementalStrike extends ArmorAbility {
                 ||ench.getClass()==Venomous.class||ench.getClass()==Vorpal.class||ench.getClass()==CorrosionEnchanted.class
                 ||ench.getClass()==Kinetic.class||ench.getClass()==Crystal.class||ench.getClass()==Blooming.class
                 ||ench.getClass()==Heavy.class||ench.getClass()==Wayward.class||ench.getClass()==Polarized.class
-                ||ench.getClass()==Grim.class||ench.getClass()==Sacrificial.class||ench.getClass()==Friendly.class;
+                ||ench.getClass()==Grim.class||ench.getClass()==Sacrificial.class||ench.getClass()==Friendly.class
+                ||ench.getClass()==Lucky.class||ench.getClass()==Corrupting.class;
     }
     private static boolean safeCoopVictim(Hero owner,Char ch){
         CoopParty party=CoopParty.active();
@@ -323,6 +324,7 @@ public class ElementalStrike extends ArmorAbility {
                 &&(ch instanceof Mimic||Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION)))return null;
         if(!safeCoopCellEffects(owner,dst,cone,weapon.enchantment))return null;
         if(weapon.enchantment instanceof Blooming&&!safeCoopBlooming(owner,dst,cone))return null;
+        if((weapon.enchantment instanceof Lucky||weapon.enchantment instanceof Corrupting)&&!safeCoopLootEffects(owner,dst,cone))return null;
         return cone;
     }
 
@@ -367,6 +369,20 @@ public class ElementalStrike extends ArmorAbility {
             Shocking.arc(owner,primary,2,affected,new ArrayList<Lightning.Arc>());
             for(Char ch:affected)if(ch instanceof NPC||ch instanceof Mimic||Char.hasProp(ch,Char.Property.BOSS)
                     ||Char.hasProp(ch,Char.Property.BOSS_MINION))return false;
+        }
+        return true;
+    }
+
+    /** Native loot or conversion can produce a physical drop at the victim.
+     * Do not begin an irreversible strike if that drop may be redirected or
+     * trigger an unaudited hazard. The same preflight is used for both seats. */
+    private static boolean safeCoopLootEffects(Hero owner,int dst,ConeAOE cone){
+        Level floor=Dungeon.level;
+        for(Char ch:Actor.chars())if(ch instanceof Mob&&safeCoopVictim(owner,ch)&&(ch.pos==dst||cone.cells.contains(ch.pos))){
+            int cell=ch.pos;
+            if(!floor.insideMap(cell)||floor.pit[cell]||floor.getTransition(cell)!=null||floor.plants.get(cell)!=null)return false;
+            Trap trap=floor.traps.get(cell);if(trap!=null&&trap.active)return false;
+            Heap heap=floor.heaps.get(cell);if(heap!=null&&heap.type!=Heap.Type.HEAP)return false;
         }
         return true;
     }
@@ -677,8 +693,8 @@ public class ElementalStrike extends ArmorAbility {
 				if (ch.alignment == Char.Alignment.ENEMY
 						&& Random.Float() < 0.125f*powerMulti
 						&& ch.buff(ElementalStrikeLuckyTracker.class) == null) {
-					Dungeon.level.drop(Lucky.genLoot(), ch.pos).sprite.drop();
-					Lucky.showFlare(ch.sprite);
+					Dungeon.level.dropAndAnimate(Lucky.genLoot(),ch.pos);
+                    if(ch.sprite!=null)Lucky.showFlare(ch.sprite);
 					Buff.affect(ch, ElementalStrikeLuckyTracker.class);
 				}
 			}

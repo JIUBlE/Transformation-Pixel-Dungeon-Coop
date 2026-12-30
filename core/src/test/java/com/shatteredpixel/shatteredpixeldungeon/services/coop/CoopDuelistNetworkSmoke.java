@@ -1375,4 +1375,97 @@ public final class CoopDuelistNetworkSmoke {
         }
     }
 
+
+    public static final class ElementalLootNetworkSmoke {
+        static boolean lucky(String k){return k.startsWith("Lucky");}
+        static boolean primary(String k){return k.endsWith("Primary")||k.endsWith("Kill");}
+        static int loot(JsonValue f,int cell){
+            int total=0;
+            for(JsonValue e:f.get("heaps"))if(e.getInt("cell")==cell)
+                total+=e.getInt("goldQuantity")+e.getInt("itemQuantity")+e.getInt("energyQuantity")+e.getInt("ashQuantity")+e.getInt("keyQuantity");
+            return total;
+        }
+        static boolean track(JsonValue e){return e!=null&&FeintNetworkSmoke.buff(e,"ElementalStrikeLuckyTracker");}
+        static boolean converted(JsonValue e,int seat){
+            return e!=null&&e.getInt("summonOwnerSlot",-1)==seat&&"ALLY".equals(e.getString("alignment"))&&FeintNetworkSmoke.buff(e,"Corruption");
+        }
+        static JsonValue enemy(JsonValue f,int c){return ElementalFatalNetworkSmoke.enemy(f,c);}
+        static int hp(JsonValue e){return ElementalFatalNetworkSmoke.hp(e);}
+        static void cast(Remote a,Remote b,int seat,int target,String k,float delay,boolean repeat)throws Exception{
+            Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+            int c=target+1,oldLoot=loot(h.f(),c),pHP=hp(player(p.f(),1-seat)),hHP=hp(player(h.f(),seat));
+            float charge=h.f().getFloat("armorCharge"),own=player(h.f(),seat).getFloat("nextTime"),peer=player(p.f(),1-seat).getFloat("nextTime");
+            long id=ElementalDotNetworkSmoke.cast(a,b,seat,target);
+            JsonValue hf=FeintNetworkSmoke.actionFrame(h,id),pf=FeintNetworkSmoke.actionFrame(p,id);
+            check(Math.abs(hf.getFloat("armorCharge")-charge+25f)<.002f,"actual original loot armor debit");
+            for(JsonValue f:new JsonValue[]{hf,pf}){
+                JsonValue mob=enemy(f,c),main=enemy(f,target);
+                check(Math.abs(player(f,seat).getFloat("nextTime")-own-delay)<.004f&&Math.abs(player(f,1-seat).getFloat("nextTime")-peer)<.002f,
+                        "actual native independent fractional deadlines");
+                check(hp(player(f,1-seat))==pHP&&hp(player(f,seat))==hHP&&player(f,1-seat).getInt("summonOwnerSlot",-1)==-1,
+                        "neither player falsely converted or looted/harmed");
+                if(lucky(k)){
+                    if(!primary(k)){
+                        if(k.endsWith("Miss"))check(loot(f,c)==0&&!track(mob),"actual failed native Lucky roll");
+                        else if(repeat)check(loot(f,c)==oldLoot&&track(mob),"same real physical heap, no repeated native drop");
+                        else check(loot(f,c)>0&&track(mob)&&hp(mob)==1,"native single loot and actual tracker both frames");
+                    }else if(k.endsWith("Kill"))check(main==null&&loot(f,target)>0,"actual primary native kill and real loot");
+                    else check(main!=null&&hp(main)<500&&FeintNetworkSmoke.buff(main,"LuckProc"),"actual primary weapon native LuckProc");
+                    check(loot(f,c)==loot(hf,c)&&loot(f,target)==loot(hf,target),"same shared physical heap quantity both projections");
+                }else{
+                    if(k.endsWith("Miss"))check(hp(mob)==10&&!converted(mob,seat),"native failed corruption roll");
+                    else if(primary(k))check(converted(main,seat)&&hp(main)==500,"actual lethal conversion and owner");
+                    else check(converted(mob,seat)&&hp(mob)>0,"native heal and conversion owner in both real frames");
+                    check(!converted(player(f,1-seat),seat),"native Corruption never converts the peer");
+                }
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String k=args[1];
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);AtomicReference<Throwable> failure=new AtomicReference<>();AtomicReference<Float> delay=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-loot-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalLootSmoke.fixture(r,seat,k);
+                        delay.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalLootSmoke.delay(r,seat));
+                        com.watabou.utils.Random.restoreCoopBase(k.endsWith("Miss")?
+                                com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalBasicCurseSmoke.MISS_STATE:0L);
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"elemental-native-loot-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native loot fixture "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                    int target=player(h.f(),seat).getInt("cell")+1,c=target+1;
+                    cast(a,b,seat,target,k,delay.get(),false);
+                    if(!primary(k)&&!k.endsWith("Miss")){
+                        await(()->stable(a,b),a,b);
+                        long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(first,true),a,b);
+                        check(!h.f().getBoolean("friendlyFire"),"one vote insufficient");
+                        long second=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                        await(()->p.ack(second,true)&&h.f().getBoolean("friendlyFire")&&p.f().getBoolean("friendlyFire"),a,b);
+                        cast(a,b,seat,target,k,delay.get(),true);
+                    }
+                    await(()->stable(a,b),a,b);
+                    int amount=loot(h.f(),c),mainAmount=loot(h.f(),target),victimHp=hp(enemy(h.f(),c)),mainHp=hp(enemy(h.f(),target));
+                    boolean ally=converted(enemy(h.f(),c),seat),mainAlly=converted(enemy(h.f(),target),seat),tracked=track(enemy(h.f(),c));
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        await(()->stable(seat==0?back:p,seat==0?p:back),back,p);
+                        check(back.f().getInt("armorAbility")==2&&loot(back.f(),c)==amount&&loot(back.f(),target)==mainAmount
+                                &&hp(enemy(back.f(),c))==victimHp&&hp(enemy(back.f(),target))==mainHp
+                                &&converted(enemy(back.f(),c),seat)==ally&&converted(enemy(back.f(),target),seat)==mainAlly
+                                &&track(enemy(back.f(),c))==tracked,"real shared loot and exact converted owner/HP after reconnect");
+                    }
+                }
+            }finally{server.close();authority.join(15000);}
+            check(!authority.isAlive()&&failure.get()==null,"authority stopped "+failure.get());
+            System.out.println("PASS real TCP ElementalStrike "+k+" actual shared loot or converted ally and reconnect seat "+seat);
+        }
+    }
 }

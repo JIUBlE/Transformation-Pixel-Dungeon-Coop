@@ -30,6 +30,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite.Glowing;
 import com.watabou.noosa.Visual;
 import com.watabou.utils.Random;
+import com.watabou.utils.Bundle;
 
 public class Lucky extends Weapon.Enchantment {
 
@@ -80,6 +81,14 @@ public class Lucky extends Weapon.Enchantment {
 	public static class LuckProc extends Buff {
 
 		public int ringLevel = -5;
+
+        @Override public void storeInBundle(Bundle bundle){
+            super.storeInBundle(bundle);
+            if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null)bundle.put("luck_ring_level",ringLevel);
+        }
+        @Override public void restoreFromBundle(Bundle bundle){
+            super.restoreFromBundle(bundle);ringLevel=bundle.contains("luck_ring_level")?bundle.getInt("luck_ring_level"):-5;
+        }
 		
 		@Override
 		public boolean act() {
