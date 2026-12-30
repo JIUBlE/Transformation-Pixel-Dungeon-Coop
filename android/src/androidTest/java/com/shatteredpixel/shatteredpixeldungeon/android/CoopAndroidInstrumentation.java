@@ -54,6 +54,7 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
     private Activity activity;
     private ClipboardManager clipboard;
     private int slot;
+    private boolean moveProbe,hardcore;
     // Test-only identities, accessed exclusively on GL thread.
     private CoopNativeScene joinedScene;
     private CoopNativeClient joinedClient;
@@ -72,6 +73,9 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
             String slotArg=arguments==null?null:arguments.getString("slot");
             require("0".equals(slotArg)||"1".equals(slotArg),"slot");
             slot=Integer.parseInt(slotArg);
+            moveProbe="1".equals(arguments.getString("moveProbe"));
+            hardcore="1".equals(arguments.getString("hardcore"));
+            require(moveProbe||!hardcore,"hardcore-only-movement-probe");
             phase="private-invite";
             String invitation=readInvitation();
             CoopConnectionCode code=CoopConnectionCode.parse(invitation);
@@ -122,22 +126,29 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
             clearClipboard();
             phase="authenticated-active-frame";
             Frame initial=awaitValue(() -> gl(() -> readFrame(true)),UI_TIMEOUT_MS);
-            writeReceipt("ready",initial.toJson("ready"));
+            writeReceipt("ready",moveProbe?initial.moveJson("move-ready"):initial.toJson("ready"));
             phase="host-action-barrier";
             await(() -> marker("go"),150000);
-            phase="native-wait-click";
+            phase=moveProbe?"native-map-pointer":"native-wait-click";
+            final int[] planned={-1};
             Frame before=awaitValue(() -> gl(() -> {
                 Frame f=readFrame(true);
                 if(f==null)return null;
                 CoopNativeScene scene=(CoopNativeScene)Game.scene();
                 if(f.dueSlot!=slot)return null;
+                if(moveProbe){
+                    planned[0]=safeMove(scene,scene.frame(),f.ownCell);
+                    require(planned[0]>=0,"visible-adjacent-move");
+                    mapPointer(scene,scene.frame(),planned[0]);
+                    return f;
+                }
                 if(!activate(scene,"coop.wait"))return null;
                 long pending=field("pending").getLong(scene);
                 Object kind=field("pendingKind").get(scene);
                 require(pending==f.sequence+1&&kind!=null&&"WAIT".equals(kind.toString()),"wait-enqueued");
                 return f;
             }),UI_TIMEOUT_MS);
-            phase="authoritative-wait";
+            phase=moveProbe?"authoritative-cell":"authoritative-wait";
             Frame after=awaitValue(() -> gl(() -> {
                 Frame f=readFrame(false);
                 if(f==null)return null;
@@ -146,10 +157,11 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
                 // when several accepted actor events are rendered in one update.
                 // Still require the current scene's settled actor clock/sequence.
                 if(f.sequence==before.sequence+1&&f.revision>before.revision&&f.nextTime>before.nextTime+0.0001f
-                        &&f.pending<0&&f.exactWaitReceipt(before))return f;
+                        &&f.pending<0&&f.exactReceipt(before,moveProbe?"CELL":"WAIT")
+                        &&(!moveProbe||f.ownCell==planned[0]&&f.ownCell!=before.ownCell))return f;
                 return null;
             }),UI_TIMEOUT_MS);
-            JSONObject done=after.toJson("wait-committed");
+            JSONObject done=moveProbe?after.moveJson("cell-committed"):after.toJson("wait-committed");
             done.put("beforeSequence",before.sequence);
             done.put("beforeRevision",before.revision);
             done.put("beforeNextTime",before.nextTime);
@@ -162,7 +174,11 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
             done.put("commitActor",commit.actorId);
             done.put("commitKind",commit.kind.name());
             done.put("commitNextTime",commit.nextTime);
-            done.put("exactAuthorityWaitReceipt",true);
+            if(moveProbe){
+                done.put("exactAuthorityCellReceipt",true);
+                done.put("beforeCell",before.ownCell);
+                done.put("plannedCell",planned[0]);
+            }else done.put("exactAuthorityWaitReceipt",true);
             writeReceipt("committed",done);
             phase="peer-stays-connected";
             // Two-phase shutdown: both seats first acknowledge the host's
@@ -170,6 +186,7 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
             // until the host has checked both exact acknowledgments. A slow
             // content-provider transfer to the other device cannot cause the
             // first instrumentation to disconnect prematurely.
+            final Frame[] witness={null};
             await(() -> {
                 final boolean released=marker("release");
                 return gl(() -> {
@@ -180,10 +197,25 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
                     require(f.stream.equals(after.stream)&&f.generation==after.generation&&f.epoch==after.epoch
                             &&f.actor==after.actor&&f.peer==after.peer&&f.sequence==after.sequence&&f.receipt==after.receipt,
                             "pair-remained-connected");
+                    if(moveProbe){
+                        require(f.ownCell==after.ownCell,"own-cell-stable");
+                        if(f.peerCell==initial.peerCell)return false;
+                        if(released)witness[0]=f;
+                    }
                     return released;
                 });
             },150000);
             phase="release-acknowledgment";
+            if(moveProbe){
+                require(witness[0]!=null,"both-moved-before-release");
+                Frame f=witness[0];
+                done.put("state","cell-released");
+                done.put("seenRevision",f.revision);
+                done.put("seenOwnCell",f.ownCell);
+                done.put("seenPeerCell",f.peerCell);
+                done.put("seenPersonalMaskSha",maskHash(f.personalMask));
+                done.put("seenRenderMaskSha",maskHash(f.renderMask));
+            }
             writeReceipt("released",done);
             phase="host-finish-barrier";
             await(() -> marker("finish"),150000);
@@ -324,6 +356,7 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
         long pending=field("pending").getLong(scene);
         if(actionable&&(pending>=0||shown.getInt("dueSlot")<0))return null;
         if(joinedScene==null){joinedScene=scene;joinedClient=client;}
+        require(shown.getBoolean("hardcore")==hardcore,"requested-room-mode");
         return new Frame(shown,own,peer,pending,client.ownActionReceipt());
     }
     private void writeReceipt(String name,JSONObject object) throws Exception {
@@ -346,23 +379,86 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
         }
         require(temp.renameTo(file),"receipt-atomic");
     }
+    /** Select only a free, personally visible adjacent plain floor cell.
+     * No server resend, scene tap reflection or injected native move. */
+    private static boolean pairContains(JsonValue frame,String key,int cell){
+        JsonValue pairs=frame.get(key);
+        for(int i=0;i<pairs.size;i+=2)if(pairs.getInt(i)==cell)return true;
+        return false;
+    }
+    private static int safeMove(CoopNativeScene scene,JsonValue f,int own)throws Exception{
+        int w=f.getInt("width"),h=f.getInt("height");
+        int[] dx={1,-1,0,0,1,-1,1,-1},dy={0,0,1,-1,1,1,-1,-1};
+        for(int i=0;i<dx.length;i++){
+            int x=own%w+dx[i],y=own/w+dy[i];
+            if(x<=0||x>=w-1||y<=0||y>=h-1)continue;
+            int c=x+y*w;
+            int tile=f.get("terrain").getInt(c);
+            if(tile!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY
+                    &&tile!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY_DECO)continue;
+            if(f.getString("personalFov").charAt(c)!='1'||f.getString("renderFov").charAt(c)!='1'
+                    ||x<field("left").getInt(scene)||x>=field("left").getInt(scene)+field("cols").getInt(scene)
+                    ||y<field("top").getInt(scene)||y>=field("top").getInt(scene)+field("rows").getInt(scene)
+                    ||pairContains(f,"hazards",c)||pairContains(f,"plants",c)||pairContains(f,"traps",c))continue;
+            boolean occupied=false;
+            for(JsonValue e:f.get("entities"))if(e.getInt("cell")==c)occupied=true;
+            for(JsonValue e:f.get("heaps"))if(e.getInt("cell")==c)occupied=true;
+            if(!occupied)return c;
+        }
+        return -1;
+    }
+    private static void mapPointer(CoopNativeScene scene,JsonValue f,int cell)throws Exception{
+        int w=f.getInt("width"),x=cell%w-field("left").getInt(scene),y=cell/w-field("top").getInt(scene);
+        require(x>=0&&x<field("cols").getInt(scene)&&y>=0&&y<field("rows").getInt(scene),"visible-pointer");
+        Group map=(Group)field("map").get(scene);
+        int tile=field("TILE").getInt(null);
+        com.watabou.utils.Point point=map.camera().cameraToScreen(field("originX").getInt(scene)+tile*x+tile/2,
+                field("originY").getInt(scene)+tile*y+tile/2);
+        require(point.x>=0&&point.x<Game.width&&point.y>=0&&point.y<Game.height,"map-pointer-in-display");
+        com.watabou.input.PointerEvent.addPointerEvent(new com.watabou.input.PointerEvent(point.x,point.y,43,
+                com.watabou.input.PointerEvent.Type.DOWN,com.watabou.input.PointerEvent.LEFT));
+        com.watabou.input.PointerEvent.addPointerEvent(new com.watabou.input.PointerEvent(point.x,point.y,43,
+                com.watabou.input.PointerEvent.Type.UP,com.watabou.input.PointerEvent.LEFT));
+    }
+    private static String maskHash(String mask)throws Exception{
+        StringBuilder b=new StringBuilder();
+        for(byte v:java.security.MessageDigest.getInstance("SHA-256").digest(mask.getBytes(StandardCharsets.US_ASCII)))
+            b.append(String.format(java.util.Locale.ROOT,"%02x",v&255));
+        return b.toString();
+    }
     private final class Frame {
         final String stream;final long revision,generation,epoch,sequence,pending;
-        final int dueSlot,actor,peer,depth,branch;final float nextTime;
+        final int dueSlot,actor,peer,depth,branch,ownCell,peerCell,width,height;final float nextTime;
+        final String personalMask,renderMask;
         final CoopNativeClient.OwnActionReceipt receipt;
         Frame(JsonValue f,JsonValue own,JsonValue other,long pending,CoopNativeClient.OwnActionReceipt receipt) {
             stream=f.getString("stream");revision=f.getLong("revision");generation=f.getLong("floorGeneration");epoch=f.getLong("inputEpoch");
             sequence=f.getLong("lastSequence");this.pending=pending;dueSlot=f.getInt("dueSlot");
             depth=f.getInt("depth");branch=f.getInt("branch");actor=own.getInt("id");peer=other.getInt("id");
             nextTime=own.getFloat("nextTime");
+            ownCell=own.getInt("cell");peerCell=other.getInt("cell");
+            width=f.getInt("width");height=f.getInt("height");
+            personalMask=f.getString("personalFov");renderMask=f.getString("renderFov");
+            if(moveProbe){
+                require(personalMask.length()==width*height&&renderMask.length()==width*height
+                        &&f.getString("teamFov").equals(renderMask),"native-mode-masks");
+                require(!hardcore||personalMask.equals(renderMask),"hardcore-personal-only");
+                for(int i=0;i<personalMask.length();i++)
+                    require(personalMask.charAt(i)!='1'||renderMask.charAt(i)=='1',"personal-visible-in-render");
+            }
             this.receipt=receipt;
         }
-        boolean exactWaitReceipt(Frame before){
-            return receipt!=null&&receipt.kind==com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind.WAIT
+        boolean exactReceipt(Frame before,String kind){
+            return receipt!=null&&receipt.kind.name().equals(kind)
                     &&receipt.stream.equals(stream)&&receipt.generation==generation&&receipt.epoch==epoch
                     &&receipt.actorId==actor&&receipt.sequence==sequence&&receipt.sequence==before.sequence+1
                     &&receipt.revision>before.revision&&receipt.revision<=revision
                     &&receipt.nextTime>before.nextTime+0.0001f&&nextTime>=receipt.nextTime;
+        }
+        JSONObject moveJson(String state)throws Exception{
+            return toJson(state).put("width",width).put("height",height).put("ownCell",ownCell)
+                    .put("peerCell",peerCell).put("hardcore",hardcore)
+                    .put("personalMaskSha",maskHash(personalMask)).put("renderMaskSha",maskHash(renderMask));
         }
         JSONObject toJson(String state) throws Exception {
             return new JSONObject().put("state",state).put("slot",slot).put("protocol",CoopNativeProtocol.VERSION)

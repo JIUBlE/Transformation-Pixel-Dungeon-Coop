@@ -12,6 +12,7 @@ on:
   push:
     branches:
       - coop/android-release-ci
+      - coop/android-movement-diagnostic
 
 permissions:
   contents: read
@@ -22,6 +23,10 @@ jobs:
     # full content acceptance or the independent candidate-build gate.
     runs-on: ubuntu-22.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        exercise: ${{ fromJSON(github.ref_name == 'coop/android-movement-diagnostic' && '["NORMAL","HARDCORE"]' || '["WAIT"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -117,11 +122,26 @@ jobs:
           }
           boot 5554
           boot 5556
-          python3 scripts/coop_android_release_probe.py --commit "$GITHUB_SHA" --unsigned-apk "${apks[0]}" --test-apk "${tests[0]}" --server "${servers[0]}" --sdk "$sdk" --devices emulator-5554 emulator-5556 --receipt "$RUNNER_TEMP/android-dual-release-emulator-receipt.json"
+          exercise="${{ matrix.exercise }}"
+          extra=()
+          case "$exercise" in
+            WAIT) ;;
+            NORMAL) extra+=(--move-probe) ;;
+            HARDCORE) extra+=(--move-probe --hardcore) ;;
+            *) exit 1 ;;
+          esac
+          python3 scripts/coop_android_release_probe.py --commit "$GITHUB_SHA" --unsigned-apk "${apks[0]}" --test-apk "${tests[0]}" --server "${servers[0]}" --sdk "$sdk" --devices emulator-5554 emulator-5556 --receipt "$RUNNER_TEMP/android-dual-release-emulator-receipt.json" "${extra[@]}"
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: success() && matrix.exercise == 'WAIT'
         with:
           name: android-NONDEBUGGABLE-DUAL-EMULATOR-TEST-RECEIPT-${{ github.sha }}
+          path: ${{ runner.temp }}/android-dual-release-emulator-receipt.json
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success() && matrix.exercise != 'WAIT'
+        with:
+          name: android-NONDEBUGGABLE-MAP-MOVE-${{ matrix.exercise }}-${{ github.sha }}
           path: ${{ runner.temp }}/android-dual-release-emulator-receipt.json
           if-no-files-found: error
           retention-days: 14

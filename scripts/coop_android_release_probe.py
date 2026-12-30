@@ -24,7 +24,10 @@ def main():
     parser.add_argument("--sdk",type=Path,required=True)
     parser.add_argument("--devices",nargs=2,required=True)
     parser.add_argument("--receipt",type=Path,required=True)
+    parser.add_argument("--move-probe",action="store_true")
+    parser.add_argument("--hardcore",action="store_true")
     args=parser.parse_args()
+    if args.hardcore and not args.move_probe:raise ValueError("Hardcore is an isolated move-probe option")
     if (not re.fullmatch(r"[0-9a-f]{40}",args.commit)
             or subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT).decode().strip()!=args.commit):
         raise ValueError("Wrong fixed source")
@@ -54,7 +57,9 @@ def main():
                                "--commit",args.commit,"--apk",str(app),"--test-apk",str(test),
                                "--server",str(args.server),"--sdk",str(args.sdk),
                                "--devices",*args.devices,"--receipt",str(args.receipt),
-                               "--variant","coop-release","--disposable-signer-sha256",fp],cwd=ROOT).returncode
+                               "--variant","coop-release","--disposable-signer-sha256",fp]
+                               +(["--move-probe"] if args.move_probe else [])
+                               +(["--hardcore"] if args.hardcore else []),cwd=ROOT).returncode
 
 
 if __name__=="__main__":

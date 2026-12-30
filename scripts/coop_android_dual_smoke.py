@@ -238,10 +238,17 @@ def read_receipt(serial, name, timeout=10):
 def validate(data, slot, protocol, state):
     exact = {"state", "slot", "protocol", "stream", "revision", "generation", "sequence", "pending",
              "depth", "branch", "dueSlot", "actor", "peer", "nextTime", "epoch"}
-    if state == "wait-committed":
+    movement=state in {"move-ready","cell-committed","cell-released"}
+    committed=state in {"wait-committed","cell-committed","cell-released"}
+    if movement:
+        exact |= {"width","height","ownCell","peerCell","hardcore","personalMaskSha","renderMaskSha"}
+    if committed:
         exact |= {"beforeSequence", "beforeRevision", "beforeNextTime", "commitStream", "commitGeneration",
                   "commitEpoch", "commitRevision", "commitSequence", "commitActor", "commitKind", "commitNextTime",
-                  "exactAuthorityWaitReceipt"}
+                  "exactAuthorityCellReceipt" if movement else "exactAuthorityWaitReceipt"}
+        if movement:exact|={"beforeCell","plannedCell"}
+    if state=="cell-released":
+        exact|={"seenRevision","seenOwnCell","seenPeerCell","seenPersonalMaskSha","seenRenderMaskSha"}
     if (set(data) != exact or data["slot"] != slot or data["protocol"] != protocol or data["state"] != state
             or data["depth"] != 1 or data["branch"] != 0 or not isinstance(data["stream"], str)
             or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", data["stream"])
@@ -252,19 +259,44 @@ def validate(data, slot, protocol, state):
         raise RuntimeError("Invalid native Android frame receipt")
     if type(data["nextTime"]) not in (int,float) or not math.isfinite(data["nextTime"]):
         raise RuntimeError("Invalid actor clock")
-    if state == "wait-committed":
+    if movement:
+        if (type(data["width"]) is not int or type(data["height"]) is not int
+                or not 0<data["width"]*data["height"]<=100000
+                or data["width"]<=0 or data["height"]<=0 or type(data["hardcore"]) is not bool
+                or any(type(data[k]) is not int or not 0<=data[k]<data["width"]*data["height"] for k in ("ownCell","peerCell"))
+                or data["ownCell"]==data["peerCell"]
+                or any(not isinstance(data[k],str) or not re.fullmatch(r"[0-9a-f]{64}",data[k]) for k in ("personalMaskSha","renderMaskSha"))
+                or data["hardcore"] and data["personalMaskSha"]!=data["renderMaskSha"]):
+            raise RuntimeError("Invalid native move/mode receipt")
+    if committed:
         if (type(data["beforeNextTime"]) not in (int,float) or not math.isfinite(data["beforeNextTime"])
                 or type(data["beforeSequence"]) is not int or type(data["beforeRevision"]) is not int
                 or data["beforeSequence"] < -1 or data["beforeRevision"] < 0
-                or data["exactAuthorityWaitReceipt"] is not True or data["sequence"] != data["beforeSequence"] + 1
+                or data["exactAuthorityCellReceipt" if movement else "exactAuthorityWaitReceipt"] is not True
+                or data["sequence"] != data["beforeSequence"] + 1
                 or any(type(data[k]) is not int for k in ("commitGeneration", "commitEpoch", "commitSequence", "commitRevision", "commitActor"))
-                or data["commitKind"] != "WAIT" or data["commitStream"] != data["stream"]
+                or data["commitKind"] != ("CELL" if movement else "WAIT") or data["commitStream"] != data["stream"]
                 or data["commitGeneration"] != data["generation"] or data["commitEpoch"] != data["epoch"]
                 or data["commitSequence"] != data["sequence"] or data["commitActor"] != data["actor"]
                 or not data["beforeRevision"] < data["commitRevision"] <= data["revision"]
                 or type(data["commitNextTime"]) not in (int,float) or not math.isfinite(data["commitNextTime"])
                 or not data["beforeNextTime"] + .0001 < data["commitNextTime"] <= data["nextTime"]):
-            raise RuntimeError("Wait was not committed by the authority")
+            raise RuntimeError("Native action was not committed by the authority")
+        if movement:
+            w,h=data["width"],data["height"]
+            before,planned=data["beforeCell"],data["plannedCell"]
+            if (type(before) is not int or type(planned) is not int or not 0<=before<w*h
+                    or not 0<=planned<w*h or planned!=data["ownCell"] or before==planned
+                    or max(abs(before%w-planned%w),abs(before//w-planned//w))!=1):
+                raise RuntimeError("Actual map pointer did not commit one adjacent step")
+    if state=="cell-released":
+        if (type(data["seenRevision"]) is not int or data["seenRevision"]<data["revision"]
+                or type(data["seenOwnCell"]) is not int or data["seenOwnCell"]!=data["ownCell"]
+                or type(data["seenPeerCell"]) is not int or not 0<=data["seenPeerCell"]<data["width"]*data["height"]
+                or data["seenPeerCell"]==data["seenOwnCell"]
+                or any(not isinstance(data[k],str) or not re.fullmatch(r"[0-9a-f]{64}",data[k]) for k in ("seenPersonalMaskSha","seenRenderMaskSha"))
+                or data["hardcore"] and data["seenPersonalMaskSha"]!=data["seenRenderMaskSha"]):
+            raise RuntimeError("Invalid final connected move observation")
     return data
 
 
@@ -303,7 +335,7 @@ def wait_receipt(serial, slot, protocol, name, phase, processes, authority, dead
     raise RuntimeError("Android paired receipt deadline exceeded")
 
 
-def paired_release_barrier(serials, protocol, committed, processes, authority):
+def paired_release_barrier(serials, protocol, committed, processes, authority, movement=False):
     # Phase 1: both acknowledgments must be written by still-connected
     # instrumentation and exactly match their prior validated WAIT receipts.
     # The host may not permit either process to finish before BOTH pass.
@@ -314,10 +346,21 @@ def paired_release_barrier(serials, protocol, committed, processes, authority):
     acknowledgments=[]
     for i,s in enumerate(serials):
         phase(f"seat{i}-connected-release-ack")
-        r=wait_receipt(s,i,protocol,"released","wait-committed",processes,authority,deadline)
-        if r!=committed[i]:raise RuntimeError("Release acknowledgment differs from exact WAIT receipt")
+        r=wait_receipt(s,i,protocol,"released","cell-released" if movement else "wait-committed",processes,authority,deadline)
+        if movement:
+            original={k:v for k,v in r.items() if not k.startswith("seen")}
+            original["state"]="cell-committed"
+            if original!=committed[i] or r["seenPeerCell"]!=committed[1-i]["ownCell"]:
+                raise RuntimeError("Both clients did not observe the other committed native move")
+        elif r!=committed[i]:raise RuntimeError("Release acknowledgment differs from exact WAIT receipt")
         acknowledgments.append(r)
     paired(*acknowledgments)
+    if movement:
+        a,b=acknowledgments
+        if (a["seenRevision"]!=b["seenRevision"] or a["seenRevision"]<max(c["commitRevision"] for c in committed)
+                or a["hardcore"]!=b["hardcore"]
+                or not a["hardcore"] and a["seenRenderMaskSha"]!=b["seenRenderMaskSha"]):
+            raise RuntimeError("Both clients did not settle on the same native movement/mode frame")
     if authority.poll() is not None or any(p.poll() is not None for p in processes):
         raise RuntimeError("Process exited before both connected release acknowledgments")
     # Phase 2: acceptance boundary is now proven for both, so sequential
@@ -325,6 +368,7 @@ def paired_release_barrier(serials, protocol, committed, processes, authority):
     for i,s in enumerate(serials):
         phase(f"seat{i}-finish-barrier")
         app_file(s,"finish",b"finish\n")
+    return acknowledgments
 
 
 def main():
@@ -342,7 +386,11 @@ def main():
     signing.add_argument("--disposable-signer-sha256")
     signing.add_argument("--owner-signer-sha256",
                          help="Pinned persistent owner fingerprint; raw measurement only, not acceptance")
+    args.add_argument("--move-probe",action="store_true",help="Isolated diagnostic: actual map pointer movement, not owner acceptance")
+    args.add_argument("--hardcore",action="store_true",help="Use a genuine hardcore room in the isolated move diagnostic")
     a = args.parse_args()
+    if a.hardcore and not a.move_probe or a.move_probe and (a.variant!="coop-release" or not a.disposable_signer_sha256 or a.owner_signer_sha256):
+        raise ValueError("Move diagnostic requires disposable nondebuggable signing; no owner acceptance substitution")
     if any(os.environ.get(k) for k in ("ADB_SERVER_SOCKET","ANDROID_ADB_SERVER_ADDRESS",
                                       "ANDROID_ADB_SERVER_PORT","ADB_SERVER_PORT")):
         raise ValueError("A standard local adb server is required")
@@ -438,7 +486,9 @@ def main():
             phase("start-loopback-tls-authority")
             with log.open("wb") as f:
                 authority=subprocess.Popen(["java","-Dfile.encoding=UTF-8","-cp","lib/*",ENTRY,"assets",
-                        str(root/"room"),"0","123456789","WARRIOR","MAGE"],cwd=runtime,env=env,stdout=f,stderr=subprocess.STDOUT)
+                        str(root/"room"),"0","123456789","WARRIOR","MAGE"]+
+                        (["HARDCORE" if a.hardcore else "NORMAL"] if a.move_probe else []),
+                        cwd=runtime,env=env,stdout=f,stderr=subprocess.STDOUT)
             deadline=time.monotonic()+60
             port=None
             while time.monotonic()<deadline:
@@ -486,7 +536,9 @@ def main():
                 phase(f"seat{slot}-instrument-start")
                 capture=(root/f"seat-{slot}.log").open("wb")
                 try:
-                    p=subprocess.Popen([str(ADB_BINARY),"-s",serial,"shell","am","instrument","-w","-e","slot",str(slot),TEST_PACKAGE+"/"+RUNNER],
+                    instrument=[str(ADB_BINARY),"-s",serial,"shell","am","instrument","-w","-e","slot",str(slot)]
+                    if a.move_probe:instrument+=["-e","moveProbe","1","-e","hardcore","1" if a.hardcore else "0"]
+                    p=subprocess.Popen(instrument+[TEST_PACKAGE+"/"+RUNNER],
                                        stdout=capture,stderr=subprocess.STDOUT)
                     processes.append(p)
                 finally:capture.close()
@@ -494,29 +546,36 @@ def main():
             ready=[]
             for i,s in enumerate(serials):
                 phase(f"seat{i}-native-menu-tls-ready")
-                ready.append(wait_receipt(s,i,protocol,"ready","ready",processes,authority,deadline))
+                ready.append(wait_receipt(s,i,protocol,"ready","move-ready" if a.move_probe else "ready",processes,authority,deadline))
             phase("paired-initial-turn")
             paired(ready[0],ready[1])
+            if a.move_probe and (any(f["hardcore"]!=a.hardcore for f in ready)
+                    or ready[0]["ownCell"]!=ready[1]["peerCell"] or ready[1]["ownCell"]!=ready[0]["peerCell"]
+                    or ready[0]["width"]!=ready[1]["width"] or ready[0]["height"]!=ready[1]["height"]):
+                raise RuntimeError("Actual initial movement/mode world disagrees between seats")
             first=ready[0]["dueSlot"]
             if first not in (0,1) or ready[1]["dueSlot"]!=first:
                 raise RuntimeError("Native initial turn boundary not agreed")
             committed=[None,None]
             for slot in (first,1-first):
-                phase(f"seat{slot}-real-wait-click")
+                phase(f"seat{slot}-real-map-pointer" if a.move_probe else f"seat{slot}-real-wait-click")
                 app_file(serials[slot],"go",b"go\n")
-                c=wait_receipt(serials[slot],slot,protocol,"committed","wait-committed",processes,authority,time.monotonic()+100)
+                c=wait_receipt(serials[slot],slot,protocol,"committed","cell-committed" if a.move_probe else "wait-committed",processes,authority,time.monotonic()+100)
                 if (c["beforeSequence"]!=ready[slot]["sequence"] or c["stream"]!=ready[slot]["stream"]
                         or c["epoch"]!=ready[slot]["epoch"] or c["generation"]!=ready[slot]["generation"]
                         or c["actor"]!=ready[slot]["actor"] or c["peer"]!=ready[slot]["peer"]
                         or c["beforeRevision"]<ready[slot]["revision"] or c["beforeNextTime"]<ready[slot]["nextTime"]):
-                    raise RuntimeError("Unexpected action before real Wait click")
+                    raise RuntimeError("Unexpected action before real native action")
+                if a.move_probe and (c["beforeCell"]!=ready[slot]["ownCell"] or c["hardcore"]!=a.hardcore
+                        or c["width"]!=ready[slot]["width"] or c["height"]!=ready[slot]["height"]):
+                    raise RuntimeError("Actual move did not start from initial authenticated actor position")
                 committed[slot]=c
-                print(f"Android emulator seat {slot+1}: menu clipboard TLS join and native Wait committed",flush=True)
+                print(f"Android emulator seat {slot+1}: menu clipboard TLS join and native {'map-pointer CELL' if a.move_probe else 'Wait'} committed",flush=True)
             phase("paired-committed-authority-receipts")
             paired(committed[0],committed[1])
             if committed[1-first]["commitRevision"]<=committed[first]["commitRevision"]:
                 raise RuntimeError("Wait commits were not in authoritative order")
-            paired_release_barrier(serials,protocol,committed,processes,authority)
+            released=paired_release_barrier(serials,protocol,committed,processes,authority,a.move_probe)
             for i,p in enumerate(processes):
                 phase(f"seat{i}-instrument-result")
                 p.wait(timeout=45)
@@ -537,6 +596,11 @@ def main():
                      "onboardingViaRealMenu":True,"tlsPinned":True,"bothNativeWaitCommitted":True,
                      "pairedReleaseAcknowledged":True,
                      "seats":committed}
+            if a.move_probe:
+                receipt["status"]="passed-two-android-emulator-native-tls-map-move"
+                receipt.pop("bothNativeWaitCommitted")
+                receipt.update(bothNativeMapMovesCommitted=True,roomMode="HARDCORE" if a.hardcore else "NORMAL",
+                               readySeats=ready,releaseSeats=released)
             if a.owner_signer_sha256 is not None:
                 # Explicit measurements only. The private owner wrapper must
                 # independently bind full CI, exact source, and unsigned APK.
