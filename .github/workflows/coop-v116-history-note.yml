@@ -1,0 +1,31 @@
+name: Reviewed historical design note (not release)
+on:
+  push:
+    branches:
+      - coop/v116-history-note
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact historical note only, reject current path and other objects
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY'
+          import sys
+          sys.path.insert(0, "scripts")
+          from privacy_guard import reviewed_history_design_note, forbidden_path
+          path = "docs/coop-fractional-action-ledger.md"
+          oid = "26c752b9107d0d84e756a738c0f547e3899c4f68"
+          assert reviewed_history_design_note(path, oid)
+          assert not reviewed_history_design_note("docs/other.md", oid)
+          assert not reviewed_history_design_note(path, "0"*40)
+          assert forbidden_path(path)
+          PY
+          python3 scripts/privacy_guard.py --revision HEAD
+          python3 scripts/privacy_guard.py --history

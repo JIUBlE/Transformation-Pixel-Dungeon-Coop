@@ -263,6 +263,22 @@ def reviewed_history_fixture(path, oid):
     return not classify(path, git("cat-file", "blob", oid))
 
 
+# One independently published, reviewed, credential-free historical design
+# note. This does not admit docs into the current tracked tree and does not
+# endorse the note as the current gameplay/implementation contract.
+def reviewed_history_design_note(path, oid):
+    if (path, oid) != ("docs/coop-fractional-action-ledger.md",
+                       "26c752b9107d0d84e756a738c0f547e3899c4f68"):
+        return False
+    if git("cat-file", "-t", oid).strip() != b"blob":
+        return False
+    if int(git("cat-file", "-s", oid)) != 1517:
+        return False
+    import hashlib
+    contents = git("cat-file", "blob", oid)
+    return hashlib.sha256(contents).hexdigest() == "2fbd9273476b4ed369822b03952aa24ba827f740637cfba175db80efd539113b"
+
+
 def scan(revision=None, history=False):
     if history:
         lines = git("rev-list", "--objects", "--all").decode("utf-8", "surrogateescape").splitlines()
@@ -278,7 +294,7 @@ def scan(revision=None, history=False):
                 continue
             if path in public_trees and git("cat-file", "-t", oid).strip() == b"tree":
                 continue
-            if reviewed_history_fixture(path, oid):
+            if reviewed_history_fixture(path, oid) or reviewed_history_design_note(path, oid):
                 continue
             paths.append(path)
     else:
