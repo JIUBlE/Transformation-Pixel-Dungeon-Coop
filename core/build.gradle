@@ -5232,6 +5232,12 @@ tasks.register('runCoopRatkingStarterSmoke') {
                         run(true,'actors.CoopGeneratedRunSmoke$RatkingRoyalMealSmoke',[seat,rank,mode,meal.absolutePath])
                     }
                     run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingRoyalMealNetworkSmoke',[seat,rank])
+                    def restoration = new File(scratch, "restoration-${seat}-${rank}")
+                    restoration.mkdirs()
+                    ['write','read'].each { mode ->
+                        run(true,'actors.CoopGeneratedRunSmoke$RatkingRestorationSmoke',[seat,rank,mode,restoration.absolutePath])
+                    }
+                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingRestorationNetworkSmoke',[seat,rank])
                 }
             }
         } finally { scratch.deleteDir() }

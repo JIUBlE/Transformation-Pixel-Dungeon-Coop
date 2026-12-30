@@ -2718,8 +2718,13 @@ public enum Talent {
 			}
 			Random.shuffle(grassCells);
 			for (int grassCell : grassCells){
+                // Preserve the native nine-cell shuffle/sample. Only filter
+                // out protected or non-playable cooperative effects, never reroll.
+                if (CoopParty.active()!=null && !Dungeon.level.insideMap(grassCell)) continue;
 				Char ch = Actor.findChar(grassCell);
-				if (ch != null && ch.alignment == Char.Alignment.ENEMY){
+				if (ch != null && ch.alignment == Char.Alignment.ENEMY
+                        && (CoopParty.active()==null || Actor.isHostile(hero,ch)
+                        && !com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch))){
 					//1/2 turns of roots
 					Buff.affect(ch, Roots.class, factor * hero.pointsInTalent(LIQUID_NATURE));
 				}
@@ -2737,6 +2742,7 @@ public enum Talent {
 				grassCells.remove(0);
 			}
 			for (int grassCell : grassCells){
+                if (CoopParty.active()!=null && !Dungeon.level.insideMap(grassCell)) continue;
 				int t = Dungeon.level.map[grassCell];
 				if ((t == Terrain.EMPTY || t == Terrain.EMPTY_DECO || t == Terrain.EMBERS
 						|| t == Terrain.GRASS || t == Terrain.FURROWED_GRASS)

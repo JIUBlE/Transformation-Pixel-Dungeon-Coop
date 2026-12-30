@@ -498,4 +498,89 @@ public final class CoopFreemanContractNetworkSmoke {
             }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
         }
     }
+    /** Native Restoration item custody, owner and terrain, over real TCP. */
+    public static final class RatkingRestorationNetworkSmoke {
+        static JsonValue item(Remote r,String type){return RatkingStarterNetworkSmoke.item(r,type);}
+        static boolean buff(JsonValue f,int seat,String name){return CoopMissileNetworkSmoke.hasBuff(player(f,seat),name);}
+        static JsonValue[] cast(Remote a,Remote b,int seat,Kind kind,int source,int value)throws Exception{
+            CoopMissileNetworkSmoke.due(a,b,seat);
+            Remote own=seat==0?a:b,peer=seat==0?b:a;
+            JsonValue before=own.f();int hero=player(before,seat).getInt("id");
+            long rev=before.getLong("revision"),seq=own.client.submit(kind,source,value);
+            await(()->FractionalClockNetworkSmoke.receipt(own,hero,kind,rev)!=null&&FractionalClockNetworkSmoke.receipt(peer,hero,kind,rev)!=null,a,b);
+            JsonValue x=FractionalClockNetworkSmoke.receipt(own,hero,kind,rev),y=FractionalClockNetworkSmoke.receipt(peer,hero,kind,rev);
+            FractionalClockNetworkSmoke.checkViews(x,y);
+            check(x.get("event").getLong("inputSequence")==seq&&y.get("event").getLong("inputSequence")==-1
+                    &&x.get("event").getLong("actionId")==y.get("event").getLong("actionId"),"one exact shared native "+kind);
+            await(()->stable(a,b),a,b);return new JsonValue[]{x,y};
+        }
+        static int terrain(JsonValue f,int c){return f.get("terrain").getInt(c);}
+        static int grass(JsonValue f,int center){
+            int n=0,w=f.getInt("width");
+            for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++)
+                if(terrain(f,center+dx+dy*w)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.HIGH_GRASS)n++;
+            return n;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]),group=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RESTORATION.ordinal()+1;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();CountDownLatch ready=new CountDownLatch(1);
+            AtomicInteger enemy=new AtomicInteger();
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-restoration-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                        Rat rat=com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingRestorationSmoke.prepare(r,seat);
+                        enemy.set(rat.id());ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"ratking-restoration-authority");auth.start();
+            if(!ready.await(60,TimeUnit.SECONDS)||failure.get()!=null){server.close();auth.join(5000);throw new AssertionError("native Rat King Restoration fixture",failure.get());}
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                for(int n=0;n<rank;n++)RatkingStarterNetworkSmoke.commit(a,b,seat,Kind.UPGRADE_TALENT,group,n);
+                check(RatkingStarterNetworkSmoke.talent(h,group).getInt("rank")==rank&&RatkingStarterNetworkSmoke.talent(p,group).getInt("rank")==0,"actual independent grouped rank");
+                JsonValue potion=item(h,"PotionOfPurity");int ownCell=player(h.f(),seat).getInt("cell");
+                JsonValue[] drink=cast(a,b,seat,Kind.DRINK_POTION,potion.getInt("handle"),0);
+                int expected=Math.round(player(drink[0],seat).getInt("maxHp")*(.035f*rank+.03f));
+                check(item(h,"PotionOfPurity").getInt("quantity")==1&&item(p,"PotionOfPurity").getInt("quantity")==2,
+                        "one exact consumed physical bottle in own inventory");
+                for(JsonValue frame:drink){
+                    check(grass(frame,ownCell)==2+2*rank&&player(frame,seat).getInt("shield")==expected
+                            &&CoopMissileNetworkSmoke.hasBuff(entity(frame,enemy.get()),"Roots")&&!buff(frame,1-seat,"Roots")
+                            &&buff(frame,seat,"LiquidAgilACCTracker")&&buff(frame,seat,"LiquidAgilEVATracker")&&!buff(frame,1-seat,"LiquidAgilACCTracker"),
+                            "actual native drink: synchronized terrain+root, owner barrier and accuracy/evasion");
+                }
+                RatkingStarterNetworkSmoke.commit(a,b,seat,Kind.ATTACK,enemy.get(),0);
+                check(!buff(h.f(),seat,"LiquidAgilACCTracker")&&!buff(p.f(),seat,"LiquidAgilACCTracker"),"one actual original melee accuracy");
+                int cell=entity(h.f(),enemy.get()).getInt("cell");
+                JsonValue[] thrown=cast(a,b,seat,Kind.THROW_POTION,item(h,"PotionOfPurity").getInt("handle"),cell);
+                check(item(h,"PotionOfPurity")==null&&item(p,"PotionOfPurity").getInt("quantity")==2,"final exact thrown bottle only");
+                for(JsonValue frame:thrown)
+                    check(frame.get("event").getInt("targetCell")==cell&&CoopMissileNetworkSmoke.hasBuff(entity(frame,enemy.get()),"Roots")
+                            &&!buff(frame,1-seat,"Roots")&&buff(frame,seat,"LiquidAgilACCTracker")&&!buff(frame,1-seat,"LiquidAgilACCTracker"),
+                            "actual native throw impact and original owner accuracy, not peer");
+                JsonValue[] scroll=cast(a,b,seat,Kind.READ_SCROLL,item(h,"ScrollOfRecharging").getInt("handle"),0);
+                check(item(h,"ScrollOfRecharging")==null&&item(p,"ScrollOfRecharging")!=null,"actual exact one personal original scroll");
+                for(JsonValue frame:scroll)check(buff(frame,seat,"ScrollEmpower")&&buff(frame,seat,"Invisibility")&&!buff(frame,1-seat,"ScrollEmpower")&&!buff(frame,1-seat,"Invisibility"),
+                        "native original personal scroll empower and stealth visible to both");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(back,p),back,p);
+                    check(RatkingStarterNetworkSmoke.talent(back,group).getInt("rank")==rank&&item(back,"PotionOfPurity")==null
+                            &&item(back,"ScrollOfRecharging")==null&&buff(back.f(),seat,"ScrollEmpower")&&!buff(back.f(),1-seat,"ScrollEmpower"),
+                            "actual reconnect retains exact native ability owner and consumed sources");
+                    Remote left=seat==0?back:p,right=seat==1?back:p;
+                    for(int n=rank+1;n>0;n--){
+                        int old=entity(back.f(),enemy.get()).getInt("hp");
+                        JsonValue[] zap=cast(left,right,seat,Kind.ZAP_WAND,item(back,"MagesStaff").getInt("handle"),cell);
+                        for(JsonValue frame:zap)check(entity(frame,enemy.get()).getInt("hp")<old&&buff(frame,seat,"ScrollEmpower")== (n>1)
+                                &&!buff(frame,1-seat,"ScrollEmpower"),"each actual boosted native zap consumes one original empowerment");
+                    }
+                }
+                System.out.println("PASS original Rat King Restoration real TCP seat="+seat+" rank="+rank);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
 }
