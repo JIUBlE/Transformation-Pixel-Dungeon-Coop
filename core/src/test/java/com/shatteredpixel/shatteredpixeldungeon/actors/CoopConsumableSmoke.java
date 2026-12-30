@@ -3307,4 +3307,248 @@ public final class CoopConsumableSmoke {
         }
     }
 
+
+    /** Native Tower healing stock is capped independently per physical backpack;
+     * both ordinary co-op custody and failure/restart preserve exact units. */
+    public static final class TowerPotionCustodySmoke {
+        public static CoopParty party;
+        public static CoopFloorDriver driver;
+        public static int groundCell;
+        private static final int LIMIT=TowerPotionRules.HEALING_LIMIT;
+        private static final String SOURCE="controlled-tower-potion-custody";
+        private static int count(Hero h){return TowerPotionRules.countHealing(h.belongings.backpack);}
+        private static PotionOfHealing sourced(int n,String id){
+            PotionOfHealing potion=new PotionOfHealing();potion.quantity(n);
+            com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();potion.storeInBundle(b);
+            b.put("generation_sources",new String[]{id});b.put("generation_source_first",new int[]{0});
+            b.put("generation_source_quantity",new int[]{n});potion.restoreFromBundle(b);
+            return potion;
+        }
+        private static void ranges(Item item,String source,int start,int length){
+            boolean[] seen=new boolean[length];
+            for(Item.GenerationSource range:item.generationSources())if(source.equals(range.id)){
+                for(int u=range.first;u<range.first+range.quantity;u++){
+                    check(u>=start&&u<start+length&&!seen[u-start],"exact original physical unit range");
+                    seen[u-start]=true;
+                }
+            }
+            for(boolean unit:seen)check(unit,"no missing source unit");
+        }
+        private static void add(Hero h,int target){
+            int n=target-count(h);if(n>0)check(new PotionOfHealing().quantity(n).collect(h.belongings.backpack),"actual owner healing stock");
+            check(count(h)==target,"actual per-owner stock");
+        }
+        private static void stripHealing(Hero h){
+            for(Item i:new java.util.ArrayList<Item>(h.belongings.backpack.items))
+                if(i.getClass()==PotionOfHealing.class)i.detachAll(h.belongings.backpack);
+            check(count(h)==0,"controlled initial no healing stock");
+        }
+        private static int cleanCell(Hero h){
+            for(int c=0;c<Dungeon.level.length();c++)if(Dungeon.level.insideMap(c)&&Dungeon.level.passable[c]
+                    &&!Dungeon.level.pit[c]&&Dungeon.level.traps.get(c)==null&&Dungeon.level.heaps.get(c)==null
+                    &&Actor.findChar(c)==null&&Dungeon.level.distance(h.pos,c)<=3)return c;
+            throw new AssertionError("actual legal clean native Tower floor cell");
+        }
+        private static Item ground(){
+            Heap heap=Dungeon.level.heaps.get(groundCell);
+            check(heap!=null&&heap.type==Heap.Type.HEAP,"actual retained native physical heap");
+            for(Item i:heap.items)if(i.getClass()==PotionOfHealing.class)return i;
+            throw new AssertionError("actual physical healing remainder");
+        }
+        private static void setup(int seat,boolean full)throws Exception{
+            TowerChaosSmoke.generation(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController.Event.FORESIGHT);
+            party=TowerChaosSmoke.party;driver=TowerChaosSmoke.driver;
+            // Warrior normally starts with healing knowledge. The controlled
+            // fixture uses the original unidentified state to audit that
+            // its public pickup permission does not disclose the potion type.
+            Potion.getKnown().remove(PotionOfHealing.class);
+            Hero own=party.heroes()[seat],other=party.heroes()[1-seat];
+            stripHealing(own);stripHealing(other);add(other,7);
+            if(!full){
+                com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier bag=new com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier();
+                check(bag.collect(own.belongings.backpack),"actual physical owner nested potion bag");
+                add(own,11);
+                check(TowerPotionRules.countHealing(bag)==11,"native potion nested storage");
+                com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier incoming=new com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier();
+                check(new PotionOfHealing().quantity(3).collect(incoming),"unowned incoming physical bag");
+                check(!TowerPotionRules.canCollectBag(incoming,own.belongings.backpack)
+                        &&!new PotionOfHealing().quantity(3).collect(bag)
+                        &&TowerPotionRules.canCollectBag(incoming,other.belongings.backpack),
+                        "actual whole bag and recursive cap with correct seat");
+            }else{
+                // Native backpack slot capacity, not a fake failure flag.
+                while(own.belongings.backpack.items.size()<own.belongings.backpack.capacity()){
+                    Item filler=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword();
+                    check(filler.collect(own.belongings.backpack),"controlled physical full backpack");
+                }
+                check(!own.belongings.backpack.canHold(new PotionOfHealing()),"native backpack is full");
+            }
+            groundCell=cleanCell(own);own.pos=groundCell;
+            // Both independently see the same actual heap.
+            other.pos=cleanCell(own);party.refreshVision();
+            Dungeon.level.drop(sourced(full?15:5,SOURCE),groundCell);party.refreshVision();
+            frame(0);frame(1);
+            check(ground().quantity()==(full?15:5),"original physical ground stack");
+        }
+        public static void networkFixture(int seat)throws Exception{setup(seat,false);}
+        private static CoopWorldJournal.Frame frame(int seat){return driver.journal().snapshot(seat);}
+        private static void action(int seat,Kind kind,int handle,int amount,boolean accepted){
+            TowerChaosSmoke.due(seat);
+            Hero owner=party.heroes()[seat];float before=Actor.absoluteTime()+owner.cooldown();
+            check(party.inputs().submit(seat,party.inputs().lastSequence(seat)+1,party.inputs().epoch(),kind,handle,amount),
+                    "actual submitted authority input");
+            CoopFloorDriver.Result result=driver.advanceOne();
+            check(result==(accepted?CoopFloorDriver.Result.ADVANCED:CoopFloorDriver.Result.INVALID_ACTION),
+                    "actual native custody action "+kind+" accepted="+accepted+" got="+result);
+            if(!accepted)check(Actor.absoluteTime()+owner.cooldown()==before,"rejected custody costs no owner time");
+        }
+        private static void partial(int seat)throws Exception{
+            setup(seat,false);
+            Hero own=party.heroes()[seat],other=party.heroes()[1-seat];Item original=ground();
+            int handle=party.itemAccess().groundHandle(original,groundCell);
+            check(party.canUtility(own,Kind.PICKUP_ITEM,handle,0),"actual own ground capability");
+            check(!party.canUtility(other,Kind.PICKUP_ITEM,handle,0),"distant other seat cannot claim");
+            action(seat,Kind.PICKUP_ITEM,handle,0,true);
+            check(count(own)==LIMIT&&count(other)==7&&ground()==original&&original.quantity()==3,
+                    "actual two accepted units and same physical three-unit remainder");
+            ranges(original,SOURCE,2,3);
+            Item picked=own.belongings.getItem(PotionOfHealing.class);
+            ranges(picked,SOURCE,0,2);
+            frame(0);frame(1);
+            int newHandle=party.itemAccess().groundHandle(original,groundCell);
+            check(handle!=newHandle,"quantity-bound old ground capability invalidated");
+            check(frame(seat).player(seat).nextTime==frame(1-seat).player(seat).nextTime,"same authority clock in both viewers");
+            action(seat,Kind.PICKUP_ITEM,handle,0,false);
+            action(seat,Kind.PICKUP_ITEM,newHandle,0,false);
+            check(count(own)==13&&original.quantity()==3,"full cap and replay preserve all units");
+            PotionOfFrost ordinary=new PotionOfFrost();
+            check(!ordinary.isKnown(),"actual unidentified non-healing Potion fixture");
+            Dungeon.level.drop(ordinary,groundCell);frame(0);frame(1);
+            int ordinaryHandle=party.itemAccess().groundHandle(ordinary,groundCell);
+            check(party.canUtility(own,Kind.PICKUP_ITEM,ordinaryHandle,0),"same ordinary hidden Potion capability");
+            action(seat,Kind.PICKUP_ITEM,ordinaryHandle,0,true);
+            check(party.ownerOf(ordinary)==own&&count(own)==13&&ground()==original,
+                    "other native Potion family unaffected by healing cap");
+            // Test physical trade: actual owner drops a single source unit,
+            // then the other seat may collect the whole shared remainder.
+            int inventory=party.itemAccess().inventoryHandle(picked,own,seat);
+            action(1-seat,Kind.DROP_ITEM,inventory,1,false);
+            action(seat,Kind.DROP_ITEM,inventory,1,true);
+            check(count(own)==12&&count(other)==7&&ground().quantity()==4,"native exact physical drop into heap");
+            // Control only location, not pickup/collection, to make the test
+            // short and avoid unrelated Tower movement/enemy admission.
+            own.pos=cleanCell(own);other.pos=groundCell;party.refreshVision();frame(0);frame(1);
+            int remainder=party.itemAccess().groundHandle(ground(),groundCell);
+            action(1-seat,Kind.PICKUP_ITEM,remainder,0,true);
+            check(count(own)==12&&count(other)==11&&Dungeon.level.heaps.get(groundCell)==null,
+                    "actual teammate owns all four collected units, no duplication/deletion");
+            System.out.println("PASS native partial pickup/full cap/replay and physical cross-seat handoff seat="+seat);
+        }
+        private static void full(int seat)throws Exception{
+            setup(seat,true);
+            Hero own=party.heroes()[seat],other=party.heroes()[1-seat];Item original=ground();
+            int handle=party.itemAccess().groundHandle(original,groundCell);
+            action(seat,Kind.PICKUP_ITEM,handle,0,false);
+            check(ground()==original&&original.quantity()==15&&count(own)==0&&count(other)==7,
+                    "failed partial native pickup restores exact quantity and identity");
+            ranges(original,SOURCE,0,15);
+            check(party.itemAccess().groundHandle(original,groundCell)==handle,"failed split leaves original capability");
+            System.out.println("PASS full native backpack transactional rejection exact source units seat="+seat);
+        }
+        private static Hero peer(){
+            Hero peer=new Hero();peer.enableIndependentQuickSlots();peer.live();
+            HeroRandomizer.setupNewRun(peer,HeroClass.WARRIOR);HeroClass.WARRIOR.initHero(peer);
+            return peer;
+        }
+        private static void init(){
+            com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=HeroClass.WARRIOR;
+            Dungeon.seed=5006L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
+            Dungeon.init();com.watabou.utils.Random.initCoopBase();
+        }
+        private static void enter(boolean solo)throws Exception{
+            init();Dungeon.branch=0;Dungeon.depth=1;
+            Hero a=Dungeon.hero,b=solo?null:peer();
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level first=Dungeon.newLevel();
+            Dungeon.installCoopInitialLevel(first);
+            if(!solo)party=CoopParty.attach(first,a,b,cleanCell(a));
+            for(Hero h:solo?new Hero[]{a}:party.heroes()){
+                stripHealing(h);
+                com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier bag=new com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier();
+                check(bag.collect(h.belongings.backpack),"native nested storage on ordinary floor");
+                Item small=sourced(3,"entry-small-"+(h==a?0:1)),large=sourced(14,"entry-large-"+(h==a?0:1));
+                // Separate physical stacks by direct controlled placement;
+                // ordinary generated healing stacks normally merge.
+                bag.items.add(small);bag.items.add(large);
+                h.quickSlots().setSlot(0,small);h.quickSlots().setSlot(1,large);
+                check(count(h)==17,"outside Tower cap not active");
+            }
+            if(solo){
+                Actor.clear();Dungeon.level=null;
+            }else{
+                java.lang.reflect.Method leave=CoopParty.class.getDeclaredMethod("leaveFloor");leave.setAccessible(true);leave.invoke(party);
+            }
+            Dungeon.branch=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH;Dungeon.depth=2;
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level next=Dungeon.newLevel();
+            check(next instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel,"actual generated Tower floor");
+            Dungeon.installCoopLevel(next,next.entrance());
+            if(solo)TowerPotionRules.moveExcessToGround(a);else party.arriveOnFloor(next,cleanCell(a));
+            for(Hero h:solo?new Hero[]{a}:party.heroes()){
+                check(count(h)==13&&h.quickSlots().getItem(0)==null&&h.quickSlots().getItem(1)!=null,
+                        "native overflow removed whole quickslot and preserved actual owner remainder");
+                Heap heap=next.heaps.get(h.pos);check(heap!=null,"overflow dropped at actual owner arrival");
+                int total=0;
+                for(Item i:heap.items)if(i.getClass()==PotionOfHealing.class){
+                    total+=i.quantity();ranges(i,"entry-small-"+(h==a?0:1),0,3);
+                    ranges(i,"entry-large-"+(h==a?0:1),0,1);
+                }
+                check(total==4,"exact physical four excess at each actual owner location");
+                check(!new PotionOfHealing().collect(h.belongings.backpack),"native cap after arrival");
+            }
+            System.out.println("PASS actual native "+(solo?"solo":"dual")+" Tower arrival, per-owner quickslots and conserved overflow");
+        }
+        private static void checkpoint(java.nio.file.Path path,int seat)throws Exception{
+            setup(seat,false);Hero owner=party.heroes()[seat];
+            action(seat,Kind.PICKUP_ITEM,party.itemAccess().groundHandle(ground(),groundCell),0,true);
+            java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();
+            visited.put(Dungeon.depth,Dungeon.level);com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();
+            b.put("game",Dungeon.coopGameBundle());b.put("peer",party.heroes()[1]);b.put("floor",Dungeon.level);
+            b.put("party",party.checkpoint(visited));b.put("schedule",Actor.coopSchedule());b.put("driver",driver.checkpoint());
+            b.put("rng",com.watabou.utils.Random.coopBaseState());b.put("cell",groundCell);
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(b);}
+            System.out.println("PASS checkpoint exact physical owner + remainder seat="+seat);
+        }
+        private static void restore(java.nio.file.Path path,int seat)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                com.watabou.utils.Bundle b=store.read();Dungeon.restoreCoopGameBundle(b.getBundle("game"));
+                Hero peer=(Hero)b.get("peer");peer.enableIndependentQuickSlots();
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=(com.shatteredpixel.shatteredpixeldungeon.levels.Level)b.get("floor");
+                java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();
+                visited.put(Dungeon.depth,floor);Dungeon.installCoopRestoredLevel(floor,peer);
+                party=CoopParty.restoreCheckpoint(floor,Dungeon.hero,peer,b.getBundle("party"),b.getBundle("schedule"),visited);
+                com.watabou.utils.Random.restoreCoopBase(b.getLong("rng"));driver=new CoopFloorDriver(party,null,b.getBundle("driver"));
+                groundCell=b.getInt("cell");party.inputs().setConnected(0,true);party.inputs().setConnected(1,true);
+                TowerChaosSmoke.party=party;TowerChaosSmoke.driver=driver;frame(0);frame(1);
+                Hero own=party.heroes()[seat];Item held=own.belongings.getItem(PotionOfHealing.class);
+                check(count(own)==13&&count(party.heroes()[1-seat])==7&&ground().quantity()==3,
+                        "fresh JVM exact owner totals and ground remainder");
+                ranges(held,SOURCE,0,2);ranges(ground(),SOURCE,2,3);
+                action(seat,Kind.PICKUP_ITEM,party.itemAccess().groundHandle(ground(),groundCell),0,false);
+                check(ground().quantity()==3&&count(own)==13,"actual restarted authority still caps without deletion");
+                System.out.println("PASS fresh JVM exact physical provenance and continued native cap seat="+seat);
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];int seat=Integer.parseInt(args[1]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-tower-custody-"),"0.3.2fix1",1006);
+            try{
+                if(mode.equals("partial"))partial(seat);
+                else if(mode.equals("full"))full(seat);
+                else if(mode.equals("enter"))enter(false);
+                else if(mode.equals("solo"))enter(true);
+                else if(mode.equals("write"))checkpoint(Paths.get(args[2]),seat);
+                else if(mode.equals("read"))restore(Paths.get(args[2]),seat);
+                else throw new AssertionError("unknown mode");
+            }finally{if(party!=null)party.close();}
+        }
+    }
 }

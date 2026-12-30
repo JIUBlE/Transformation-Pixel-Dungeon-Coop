@@ -3410,4 +3410,75 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+
+    /** Real independent authenticated socket custody of native physical Tower
+     * potions; public capabilities never reveal hidden healing identity. */
+    public static final class TowerPotionCustodyNetworkSmoke {
+        private static JsonValue potion(Remote r,int image){
+            for(JsonValue row:r.f().get("inventory"))if(row.getInt("image")==image&&row.getString("category","").equals("Potion"))return row;
+            // Category names are implementation metadata; image+stack are
+            // sufficient to identify the actual unknown public potion row.
+            for(JsonValue row:r.f().get("inventory"))if(row.getInt("image")==image&&row.getInt("quantity")>1)return row;
+            throw new AssertionError("missing actual private native potion stack");
+        }
+        private static void perform(Remote a,Remote b,int seat,Kind kind,int handle,int qty,boolean accept)throws Exception{
+            FreemanStarterNetworkSmoke.due(a,b,seat);Remote owner=seat==0?a:b,peer=seat==0?b:a;
+            int actor=player(owner.f(),seat).getInt("id");long revision=owner.f().getLong("revision");
+            float before=player(owner.f(),seat).getFloat("nextTime");
+            long seq=owner.client.submit(kind,handle,qty);check(seq>=0,"actual authenticated custody input");
+            if(accept)await(()->owner.event(actor,kind.name(),revision)!=null&&peer.event(actor,kind.name(),revision)!=null
+                    ||owner.rejected(seq)||owner.ack(seq,false),a,b);
+            else await(()->owner.rejected(seq)||owner.ack(seq,false),a,b);
+            check(!accept||owner.event(actor,kind.name(),revision)!=null&&peer.event(actor,kind.name(),revision)!=null,
+                    "actual native custody commit seen by both clients");
+            await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+            if(!accept)check(player(owner.f(),seat).getFloat("nextTime")==before,"rejected authenticated action costs no owner time");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger cell=new java.util.concurrent.atomic.AtomicInteger(-1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-tower-potion-wire-"),"0.3.2fix1",1006);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPotionCustodySmoke.networkFixture(seat);
+                    cell.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPotionCustodySmoke.groundCell);
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);
+                    ctor.setAccessible(true);
+                    try(CoopGeneratedRun run=ctor.newInstance(Dungeon.level,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPotionCustodySmoke.party)){server.serve(run);}
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"native-tower-potion-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote own=seat==0?a:b,other=seat==0?b:a;
+                FreemanStarterNetworkSmoke.due(a,b,seat);
+                JsonValue heap=FreemanStarterNetworkSmoke.heap(own,cell.get());check(heap!=null,"actual shared ground heap");
+                int image=heap.getInt("image"),handle=heap.getInt("itemHandle"),mask=heap.getInt("pickupSlotMask");
+                JsonValue privateOwn=potion(own,image),privateOther=potion(other,image);
+                check(heap.getInt("itemQuantity")==5&&mask==3&&privateOwn.getInt("quantity")==11
+                        &&privateOther.getInt("quantity")==7&&privateOwn.getInt("handle")!=privateOther.getInt("handle"),
+                        "actual independent private stock and same ordinary eligibility");
+                check(privateOwn.get("knownType")==null||privateOwn.get("knownType").isNull(),
+                        "no identity of controlled unknown healing potion exposed");
+                perform(a,b,seat,Kind.PICKUP_ITEM,handle,0,true);
+                JsonValue remainder=FreemanStarterNetworkSmoke.heap(own,cell.get());
+                check(remainder!=null&&remainder.getInt("itemQuantity")==3&&remainder.getInt("itemHandle")!=handle
+                        &&remainder.getInt("pickupSlotMask")==mask&&potion(own,image).getInt("quantity")==13
+                        &&potion(other,image).getInt("quantity")==7,
+                        "wire sees exact two-unit transfer, fresh remainder handle, unchanged unidentified capability");
+                int next=remainder.getInt("itemHandle");
+                perform(a,b,seat,Kind.PICKUP_ITEM,handle,0,false);
+                perform(a,b,seat,Kind.PICKUP_ITEM,next,0,false);
+                perform(a,b,1-seat,Kind.DROP_ITEM,potion(own,image).getInt("handle"),1,false);
+                check(potion(own,image).getInt("quantity")==13&&FreemanStarterNetworkSmoke.heap(own,cell.get()).getInt("itemQuantity")==3,
+                        "replay/full cap/wrong owner leaves exact stock");
+                perform(a,b,seat,Kind.DROP_ITEM,potion(own,image).getInt("handle"),1,true);
+                check(potion(own,image).getInt("quantity")==12&&potion(other,image).getInt("quantity")==7
+                        &&FreemanStarterNetworkSmoke.heap(own,cell.get()).getInt("itemQuantity")==4,
+                        "actual native physical drop in own floor cell, no lost/duplicated quantity");
+                System.out.println("PASS dual authenticated TCP native partial pickup, unknown-safe mask, stale/full cap and private wrong-owner drop seat="+seat);
+            }finally{server.close();authority.join(10000);check(!authority.isAlive(),"actual Tower potion authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native Tower potion authority failure",failure.get());}
+        }
+    }
 }

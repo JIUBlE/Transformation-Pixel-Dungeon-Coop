@@ -1,8 +1,8 @@
-name: Isolated native Tower Fury ooze teleport diagnostic (not release)
+name: Isolated native Tower potion physical custody diagnostic (not release)
 on:
   push:
     branches:
-      - coop/v91-fury-extra-ci
+      - coop/v92-tower-potions-ci
   workflow_dispatch:
 
 permissions:
@@ -21,5 +21,5 @@ jobs:
           java-version: '17'
       - name: Privacy check
         run: python3 scripts/privacy_guard.py --revision HEAD
-      - name: Java compile, encoding, actual Fury deferred actor and ooze teleport matrix and dual authenticated clients
-        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopTowerFurySmoke :core:runCoopTowerFuryExtraSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+      - name: Java compile, encoding, actual Tower potion custody, native deferred Fury regression and dual authenticated clients
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopTowerFurySmoke :core:runCoopTowerFuryExtraSmoke :core:runCoopTowerPotionCustodySmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
