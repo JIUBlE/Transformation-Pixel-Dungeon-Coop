@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste;
@@ -106,7 +107,8 @@ public class Electricity extends OwnedFlame {
 					}
 					Char ch = Actor.findChar( cell );
 					if (ch != null && (!ch.isImmune(this.getClass()) && !(ch instanceof GoldBoss))
-                            &&(party==null||!party.blocksFriendlyEffect(caster,ch))) {
+                            &&(party==null||(!(ch instanceof Mimic&&ch.alignment==Char.Alignment.NEUTRAL)
+                        &&!party.blocksFriendlyEffect(caster,ch)))) {
                         if(party!=null)party.noteFriendlyAction(caster,ch);
 						if (ch.buff(Paralysis.class) == null){
 							Buff.prolong( ch, Paralysis.class, cur[cell]);

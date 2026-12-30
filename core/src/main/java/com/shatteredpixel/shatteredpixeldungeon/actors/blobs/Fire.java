@@ -27,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
@@ -131,7 +132,8 @@ public class Fire extends OwnedFlame {
 		BlacksmithWebAnchor.clearAt(pos);
 		Char ch = Actor.findChar( pos );
 		if(ch!=null&&ch.isAlive()&&!ch.isImmune(Fire.class)
-                &&(CoopParty.active()==null||!CoopParty.active().blocksFriendlyEffect(caster,ch))){
+                &&(CoopParty.active()==null||(!(ch instanceof Mimic&&ch.alignment==Char.Alignment.NEUTRAL)
+                        &&!CoopParty.active().blocksFriendlyEffect(caster,ch)))){
             Buff.affect(ch,Burning.class).reigniteFrom(ch,caster);
         }
         if(ch instanceof Hero&&(CoopParty.active()==null||!CoopParty.active().blocksFriendlyEffect(caster,ch))){

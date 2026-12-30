@@ -3,6 +3,21 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.FrozenCarpaccio;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.ConeAOE;
+import com.watabou.utils.PathFinder;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
@@ -1134,6 +1149,9 @@ public final class CoopDuelistSmoke {
                 case "Blocking":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking();
                 case "Vampiric":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vampiric();
                 case "Projecting":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Projecting();
+                case "Blazing":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing();
+                case "Chilling":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling();
+                case "Shocking":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking();
                 default:throw new AssertionError("unsupported diagnostic "+kind);
             }
         }
@@ -1194,7 +1212,7 @@ public final class CoopDuelistSmoke {
             r.party.refreshVision();
             if(rejected){
                 MeleeWeapon weapon=rapier(h);Weapon.Enchantment normal=weapon.enchantment;
-                long spends=h.actionSpendCount();weapon.enchant(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing());
+                long spends=h.actionSpendCount();weapon.enchant(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Eldritch());
                 check(r.party.canActivateArmorAbility(h),"public ready does not reveal unsupported enchantment");
                 CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,false);
                 check(armor(h).charge==100&&h.actionSpendCount()==spends&&a.HP==500&&b.HP==500,
@@ -1276,6 +1294,151 @@ public final class CoopDuelistSmoke {
                 try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
                 verify(r,seat,kind,proof);
                 System.out.println("PASS native ElementalStrike diagnostic closed crown, "+kind+" original cone/effect, ranks and actual checkpoint seat "+seat);
+            }
+        }
+    }
+
+    public static final class ElementalFlameSmoke {
+        public static Class<? extends Blob> type(String kind){
+            return "Blazing".equals(kind)?Fire.class:"Chilling".equals(kind)?Freezing.class:Electricity.class;
+        }
+        static Hero proven(String kind,int cell){
+            Blob blob=Dungeon.level.blobs.get(type(kind));
+            if(blob instanceof Fire)return ((Fire)blob).provenOwnerAt(cell);
+            if(blob instanceof Freezing)return ((Freezing)blob).provenOwnerAt(cell);
+            return blob instanceof Electricity?((Electricity)blob).provenOwnerAt(cell):null;
+        }
+        static ConeAOE cone(Hero h,int dst){
+            Ballistica aim=new Ballistica(h.pos,dst,Ballistica.WONT_STOP);
+            return new ConeAOE(aim,Math.min(aim.dist,7),95,Ballistica.STOP_SOLID|Ballistica.STOP_TARGET);
+        }
+        public static int[] fixture(CoopGeneratedRun r,int seat,String kind,boolean reject){
+            ElementalStrikeSmoke.prepare(r,seat,kind);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int c=ElementalStrikeSmoke.geometry(r,seat,kind,false),w=r.floor.width();
+            ConeAOE area=cone(h,c-1);
+            check(area.cells.contains(c)&&area.cells.contains(c+1)&&area.cells.contains(p.pos),"actual seeded cone includes both rats and peer");
+            int edge=-1,spread=-1;
+            for(int cell:area.cells){
+                if(cell/w<c/w-2||cell/w>c/w+2||cell%w<c%w-2||cell%w>c%w+3||r.floor.solid[cell])continue;
+                for(int offset:PathFinder.NEIGHBOURS4){
+                    int n=cell+offset;
+                    if(!area.cells.contains(n)&&r.floor.insideMap(n)&&r.floor.map[n]==Terrain.EMPTY
+                            &&Actor.findChar(n)==null&&r.floor.heaps.get(n)==null&&r.floor.traps.get(n)==null
+                            &&r.floor.getTransition(n)==null&&r.floor.plants.get(n)==null){
+                        edge=cell;spread=n;break;
+                    }
+                }
+                if(spread>=0)break;
+            }
+            check(spread>=0,"actual native propagation edge");
+            if("Blazing".equals(kind)){
+                Level.set(edge,Terrain.GRASS);Level.set(spread,Terrain.GRASS);
+            }else if("Shocking".equals(kind)){
+                Level.set(edge,Terrain.WATER);Level.set(spread,Terrain.WATER);
+            }else{
+                Level.set(c,Terrain.WATER);r.floor.drop(new MysteryMeat(),c+1);
+            }
+            r.party.refreshVision();
+            if(reject){
+                Item unsafe="Blazing".equals(kind)?new Bomb():"Chilling".equals(kind)?new PotionOfFrost():null;
+                int cell="Blazing".equals(kind)?spread:c-1;
+                if(unsafe!=null)r.floor.drop(unsafe,cell);
+                else Level.set(c-1,Terrain.WELL);
+                long old=h.actionSpendCount();
+                CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,false);
+                check(ElementalStrikeSmoke.armor(h).charge==100&&h.actionSpendCount()==old&&Blob.volumeAt(c,type(kind))==0,
+                        "unsafe cone or extended conductive/combustible domain rejected atomically");
+                if(unsafe!=null)r.floor.heaps.get(cell).destroy();
+                else Level.set(c-1,Terrain.EMPTY);
+                r.party.refreshVision();
+            }
+            return new int[]{c,edge,spread};
+        }
+        static Bundle cast(CoopGeneratedRun r,int seat,String kind,int[] cells){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int c=cells[0],edge=cells[1],spread=cells[2];
+            ConeAOE area=cone(h,c-1);
+            long old=p.actionSpendCount();
+            float start=ElementalStrikeSmoke.deadline(h),peer=ElementalStrikeSmoke.deadline(p),delay=h.attackDelay();
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,true);
+            check(ElementalStrikeSmoke.armor(h).charge==75f&&Math.abs(ElementalStrikeSmoke.deadline(h)-start-delay)<.001f
+                    &&Math.abs(ElementalStrikeSmoke.deadline(p)-peer)<.001f&&p.actionSpendCount()==old,
+                    "original armor and physical attack timing, one owner debit");
+            for(int cell:area.cells)check(Blob.volumeAt(cell,type(kind))==15&&proven(kind,cell)==h,
+                    "each actual native cone cell seeded exact round(8*1.9), proven owner "+cell);
+            check(Blob.volumeAt(spread,type(kind))==0,"no premature propagation before native blob actor");
+            Bundle b=new Bundle();b.put("owner",h.id());b.put("cell",c);b.put("edge",edge);b.put("spread",spread);
+            b.put("rat",Actor.findChar(c).id());b.put("second",Actor.findChar(c+1).id());return b;
+        }
+        static boolean harmful(String kind,Char target){
+            if("Blazing".equals(kind))return target.buff(Burning.class)!=null;
+            if("Chilling".equals(kind))return target.buff(Chill.class)!=null||target.buff(Frost.class)!=null;
+            return target.buff(Paralysis.class)!=null;
+        }
+        static boolean heapHas(int cell,Class<? extends Item> cls){
+            Heap heap=Dungeon.level.heaps.get(cell);
+            if(heap!=null)for(Item item:heap.items)if(item.getClass()==cls)return true;
+            return false;
+        }
+        static void verify(CoopGeneratedRun r,int seat,String kind,Bundle proof){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int c=proof.getInt("cell"),spread=proof.getInt("spread");
+            Char rat=Actor.findCharById(proof.getInt("rat")),second=Actor.findCharById(proof.getInt("second"));
+            check(h.id()==proof.getInt("owner")&&rat!=null&&second!=null&&ElementalStrikeSmoke.armor(h).charge==75f
+                    &&Blob.volumeAt(c,type(kind))==15&&proven(kind,c)==h&&rapier(h).enchantment.getClass()==ElementalStrikeSmoke.enchantment(kind).getClass(),
+                    "checkpoint preserves exact original native blob cells/volume/caster and weapon");
+            // A real physical potion arrives after the cast. On the next
+            // native cold ticks it must not trigger a solo-only shatter.
+            if("Chilling".equals(kind)){
+                r.floor.drop(new PotionOfFrost(),c-1);
+                check(new PotionOfFrost().collect(p.belongings.backpack),"controlled physical late entrant frost potion");
+            }
+            long before=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            for(int i=0;!harmful(kind,rat)||(!"Chilling".equals(kind)&&Blob.volumeAt(spread,type(kind))==0);i++){
+                check(i<200,"native scheduled pulse and propagation");CoopWandAreaSmoke.next(r);
+            }
+            check(!harmful(kind,p)&&p.HP==100,"default teammate safety throughout actual native blob evolution");
+            if(!"Chilling".equals(kind))check(proven(kind,spread)==h,"authentic fire/water spread preserves attributable caster");
+            else check(heapHas(c+1,FrozenCarpaccio.class)&&heapHas(c-1,PotionOfFrost.class),
+                    "actual native frozen meat, late unreviewed physical potion preserved");
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            for(int i=0;!harmful(kind,p);i++){
+                check(i<200&&Blob.volumeAt(c,type(kind))>0,"next real pulse with both-seat consent");CoopWandAreaSmoke.next(r);
+            }
+            check(harmful(kind,p),"existing owner FF policy actually enables native status");
+            if("Chilling".equals(kind)){
+                for(int i=0;rat.buff(Frost.class)==null;i++){
+                    check(i<200,"native chill cap must become frost on ordinary enemy");CoopWandAreaSmoke.next(r);
+                }
+                check(p.buff(Chill.class)!=null&&p.buff(Frost.class)==null&&heapHas(c-1,PotionOfFrost.class),
+                        "late personal cold never enters unreviewed shatter, ordinary enemy fully frozen");
+            }else{
+                for(int i=0;r.party.combatStats().run(seat).dealt<=before;i++){
+                    check(i<250,"actual deferred elemental damage was not attributed");CoopWandAreaSmoke.next(r);
+                }
+                check(r.party.combatStats().run(1-seat).dealt==other,"no cross-seat attribution");
+            }
+            System.out.println("PASS actual native "+kind+" actor propagation, ownership, safe FF and delayed state seat "+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1],mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-flame-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                    Bundle root=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        verify(r,seat,kind,root.getBundle("flame_verify"));
+                    }
+                }
+                return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                int[] cells=fixture(r,seat,kind,true);Bundle proof=cast(r,seat,kind,cells);
+                Bundle root=r.checkpoint();root.put("flame_verify",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+                verify(r,seat,kind,proof);
             }
         }
     }

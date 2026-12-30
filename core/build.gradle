@@ -3200,3 +3200,32 @@ tasks.register('runCoopElementalStrikeSmoke') {
         }
     }
 }
+
+
+/** Diagnostic native Elemental Strike fire, cold and electricity. Production crown selection remains closed. */
+tasks.register('runCoopElementalFlameSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String smoke, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['Blazing','Chilling','Shocking'].each { enchant ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-elemental-flame-room-').toFile()
+                try {
+                    ['write','read'].each { mode ->
+                        run('actors.CoopDuelistSmoke$ElementalFlameSmoke',[seat,enchant,mode,room.absolutePath])
+                    }
+                } finally { room.deleteDir() }
+                run('services.coop.CoopDuelistNetworkSmoke$ElementalFlameNetworkSmoke',[seat,enchant])
+            }
+        }
+    }
+}

@@ -359,7 +359,15 @@ public class Heap implements Bundlable {
 		}
 	}
 	
-	public void freeze() {
+    /** Delayed co-op cold can safely preserve the native meat and fuse
+     * paths, but may not invoke an unreviewed potion's shatter callback. */
+    public boolean coopFreezeAllowed(){
+        if(type==Type.HEAP)for(Item item:items)if(item instanceof Potion&&!item.unique)return false;
+        return true;
+    }
+    public void freezeForCoop(){freeze(true);}
+	public void freeze() {freeze(false);}
+    private void freeze(boolean cooperative) {
 
 		if (type != Type.HEAP) {
 			return;
@@ -370,7 +378,7 @@ public class Heap implements Bundlable {
 			if (item instanceof MysteryMeat) {
 				replace( item, FrozenCarpaccio.cook( (MysteryMeat)item ) );
 				frozen = true;
-			} else if (item instanceof Potion && !item.unique) {
+			} else if (item instanceof Potion && !item.unique && !cooperative) {
 				items.remove(item);
 				((Potion) item).shatter(pos);
 				frozen = true;
