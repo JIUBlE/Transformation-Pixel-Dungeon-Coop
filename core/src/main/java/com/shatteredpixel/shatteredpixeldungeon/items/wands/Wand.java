@@ -657,6 +657,15 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
             if(victim==null||victim instanceof WandOfLivingEarth.EarthGuardian)
                 return earth.coopGuardianTargetAllowed(owner,target,victim);
         }
+        // The green flame's original empty impact performs a hard pressure
+        // callback. In private vision only an explicitly disclosed inert
+        // pressure anchor can substitute for an actually disclosed actor.
+        // An unknown occupant must never decide ground admission.
+        boolean privateCursedFlame=party.privateVision()&&getClass()==WandOfCursedFlame.class;
+        if(privateCursedFlame&&!party.nativeActorDisclosed(victim,owner.fieldOfView)){
+            if(!((WandOfCursedFlame)this).coopPrivatePressureAnchor(owner,target))return false;
+            victim=null;
+        }
         if(party.privateVision()&&!party.nativeActorDisclosed(victim,owner.fieldOfView)
                 &&(this instanceof WandOfFireblast||this instanceof WandOfRegrowth||this instanceof WandOfDisintegration))
             victim=null; // native ground aim, never a selection of the hidden actor
@@ -677,7 +686,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         if (this instanceof WandOfFrost && Dungeon.level.heaps.get(target) != null) return false;
         // Cursed flame may ignite adjacent obstacles; the empty center itself
         // invokes native pressCell, which is only supported on audited floor tiles.
-        if(this instanceof WandOfCursedFlame&&victim==null&&!coopSafeSummonCell(target))return false;
+        if(this instanceof WandOfCursedFlame&&victim==null&&!privateCursedFlame&&!coopSafeSummonCell(target))return false;
         Ballistica shot = new Ballistica(owner.pos,target,collisionProperties(target));
         if (this instanceof WandOfDisintegration) return ((WandOfDisintegration)this).coopReaches(shot,target);
         if (this instanceof WandOfFireblast || this instanceof WandOfRegrowth) return shot.path.indexOf(target)>0;
@@ -685,7 +694,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         if(party.privateVision()&&(getClass()==WandOfMagicMissile.class||getClass()==WandOfPrismaticLight.class
                 ||getClass()==WandOfCorruption.class||getClass()==WandOfTransfusion.class
                 ||getClass()==WandOfCorrosion.class||getClass()==WandOfFrost.class
-                ||getClass()==WandOfLightning.class))
+                ||getClass()==WandOfLightning.class||privateCursedFlame))
             return coopPrivateDisclosedRayAllowed(owner,target,shot);
         return shot.collisionPos == target;
     }

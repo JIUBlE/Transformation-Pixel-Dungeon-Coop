@@ -3928,4 +3928,233 @@ public final class CoopWandNetworkSmoke {
             }
         }
     }
+
+    /** The only newly admitted private empty pressure center is an explicitly
+     * disclosed inactive trap record. All accepted effects still execute the
+     * original green flame, original direct target, or original hard press. */
+    public static final class PrivateCursedFlamePressureSmoke {
+        private static final String TYPE="WandOfCursedFlame";
+        private static final int EMPTY=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY,
+                INERT=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.INACTIVE_TRAP;
+        private static void tile(int cell,int terrain){
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(cell,terrain);
+        }
+        private static com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame flame(CoopGeneratedRun r){
+            return (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame)r.floor.blobs.get(
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame.class);
+        }
+        private static int web(int cell){
+            return com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(cell,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Web.class);
+        }
+        private static int hazard(JsonValue f,int cell){
+            JsonValue a=f.get("hazards");for(int i=0;i<a.size;i+=2)if(a.getInt(i)==cell)return a.getInt(i+1);return 0;
+        }
+        private static int trap(JsonValue f,int cell){
+            JsonValue a=f.get("traps");for(int i=0;i<a.size;i+=2)if(a.getInt(i)==cell)return a.getInt(i+1);return -1;
+        }
+        private static void actualWeb(int cell)throws Exception{
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Web w=
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.seed(cell,8,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Web.class);
+            if(Actor.all().contains(w)){
+                java.lang.reflect.Method m=Actor.class.getDeclaredMethod("rebaseCoopActor",Actor.class,float.class);
+                m.setAccessible(true);m.invoke(null,w,120f);
+            }else Actor.addDelayed(w,120f);
+            check(web(cell)==8,"actual native Web seeded before intended original hard press");
+        }
+        private static JsonValue cast(Remote a,Remote b,int seat,int aim,int impact)throws Exception{
+            CoopFreerunnerNetworkSmoke.due(a,b,seat);Remote h=seat==0?a:b,p=seat==0?b:a;
+            int actor=player(h.f(),seat).getInt("id");JsonValue w=PrivateDirectTargetSmoke.wand(h.f(),TYPE);
+            int before=w.getInt("wandCharges");long rev=h.f().getLong("revision");float time=player(h.f(),seat).getFloat("nextTime");
+            long seq=h.client.submit(Kind.ZAP_WAND,w.getInt("handle"),aim);
+            await(()->h.rejected(seq)||h.event(actor,"ZAP_WAND",rev)!=null,a,b);
+            check(h.event(actor,"ZAP_WAND",rev)!=null,"original green flame paid");
+            await(()->p.event(actor,"ZAP_WAND",rev)!=null&&h.ack(seq,true),a,b);
+            JsonValue own=PrivateDirectTargetSmoke.exact(h,actor,rev),peer=PrivateDirectTargetSmoke.exact(p,actor,rev);
+            JsonValue e=own.get("event"),ep=peer.get("event");
+            check(e.getLong("actionId")==ep.getLong("actionId")&&e.getLong("inputSequence")==seq&&ep.getLong("inputSequence")==-1
+                    &&Math.abs(player(own,seat).getFloat("nextTime")-time-1f)<.001f
+                    &&PrivateDirectTargetSmoke.wand(own,TYPE).getInt("wandCharges")==before-1,
+                    "original one native time and physically owned charge on both sockets");
+            for(JsonValue f:new JsonValue[]{own,peer}){
+                JsonValue event=f.get("event"),trace=event.get("castTrace");
+                check(event.getInt("targetId")==-1&&event.getInt("targetCell")==aim&&trace.size>=2
+                        &&trace.getInt(trace.size-1)==impact,"actual stopped native green flame ray, no hidden actor ID");
+                for(JsonValue c:trace)check(f.getString("renderFov").charAt(c.asInt())=='1',"recipient-private actual ray");
+                check((hazard(f,impact)&64)!=0,"actual committed owned green flame visual at true impact");
+            }
+            return own;
+        }
+        private static void deny(Remote a,Remote b,int seat,int cell)throws Exception{
+            CoopFreerunnerNetworkSmoke.due(a,b,seat);Remote h=seat==0?a:b;
+            PrivateDirectTargetSmoke.denied(a,b,h,cell,PrivateDirectTargetSmoke.wand(h.f(),TYPE).getInt("handle"),TYPE,
+                    player(h.f(),seat).getInt("id"));
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean hard=Boolean.parseBoolean(args[1]);String mode=args[2];
+            boolean inert=mode.startsWith("inert-"),active=mode.equals("active"),secret=mode.equals("secret"),
+                    hasWeb=mode.endsWith("-web"),plant=mode.equals("inert-plant"),direct=mode.startsWith("direct-"),
+                    intercept=mode.startsWith("direct-")&&!mode.equals("direct-visible"),
+                    ward=mode.contains("ward"),hidden=mode.contains("hidden"),hostile=mode.contains("hostile"),
+                    hasTarget=direct||hostile||ward,
+                    validInert=inert&&!plant,visibleFriendly=ward&&!hidden,invalid=mode.endsWith("-invalid");
+            boolean accepted=hard?!invalid&&!visibleFriendly&&(validInert||direct&&(!intercept||hidden))
+                    :!invalid&&!visibleFriendly&&!intercept&&(hasTarget&&!ward||!hasTarget&&!inert&&!active&&!secret);
+            java.nio.file.Path path=args.length>3?Paths.get(args[3]):null;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            AtomicReference<int[]> proof=new AtomicReference<>();java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-green-flame-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=hard?CoopGeneratedRun.startVisionDiagnostic(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR):
+                        CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){
+                    int aim=com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedCastSmoke.fixture(r,seat);
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int width=r.floor.width(),origin=aim-2,between=aim-1;
+                    h.pos=origin;p.pos=origin-width;r.floor.occupyCell(h);r.floor.occupyCell(p);h.HP=h.HT=p.HP=p.HT=500;
+                    Rat selected=(Rat)Actor.findChar(aim);
+                    if(!direct&&!hostile){selected.destroyWithoutRewards();selected=null;}
+                    else{selected.HP=selected.HT=5000;selected.state=selected.PASSIVE;PrivateGroundNeutralSmoke.delay(selected);}
+                    Char obstruction=null;
+                    if(ward){
+                        int cell=intercept?between:aim;
+                        Wand pw=PrivateGroundPlacementSmoke.collect(p,new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding(),0);
+                        r.party.refreshVision();PrivateGroundNeutralSmoke.align(r,p);
+                        PrivateGroundNeutralSmoke.actualFixtureZap(r,p,pw,cell);obstruction=Actor.findChar(cell);
+                        check(obstruction instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward
+                                &&((com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward)obstruction).summonOwner()==p,
+                                "real p-owned native Ward");
+                        obstruction.HP=obstruction.HT=5000;PrivateGroundNeutralSmoke.delay((Mob)obstruction);
+                    }else if(intercept)obstruction=PrivateGroundNeutralSmoke.rat(r,between);
+                    else if(hostile)obstruction=selected;
+                    if(hidden)PrivateGroundNeutralSmoke.invisible(obstruction);
+                    if(invalid)com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.affect(obstruction,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.class);
+                    if(inert||active||secret){
+                        tile(aim,secret?com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.SECRET_TRAP:
+                                com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.TRAP);
+                        com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap tr=r.floor.setTrap(
+                                new com.shatteredpixel.shatteredpixeldungeon.levels.traps.GrippingTrap(),aim);
+                        if(secret)tr.hide();else tr.reveal();
+                        if(inert)tr.disarm();
+                        check((!tr.active)==inert&&tr.visible!=secret&&(!inert||r.floor.map[aim]==INERT),"actual original public trap state");
+                    }
+                    if(plant){
+                        check(r.floor.plant(new com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Seed(),aim)!=null,
+                                "actual visible plant at inert center");
+                    }
+                    if(hasWeb)actualWeb(aim);
+                    Rat neighbor=PrivateGroundNeutralSmoke.rat(r,aim+width);
+                    Wand w=PrivateGroundPlacementSmoke.collect(h,new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCursedFlame(),2);
+                    w.curCharges=3;w.partialCharge=0f;r.party.refreshVision();PrivateGroundNeutralSmoke.align(r,h);
+                    int impact=intercept?between:aim;
+                    check(h.fieldOfView[aim]&&h.fieldOfView[between]&&p.fieldOfView[aim]&&!r.party.friendlyFire()
+                            &&(obstruction==null||r.party.nativeActorDisclosed(obstruction,h.fieldOfView)!=hidden)
+                            &&new Ballistica(origin,aim,Ballistica.PROJECTILE).collisionPos==impact
+                            &&w.coopCanZap(h,aim)==accepted,"actual native geometry and disclosure-independent inert anchor authority");
+                    int hp=selected==null?0:selected.HP,ohp=obstruction==null?0:obstruction.HP,nhp=neighbor.HP,physical=w.curCharges;
+                    long spend=h.actionSpendCount();
+                    proof.set(new int[]{aim,impact,selected==null?-1:selected.id(),obstruction==null?-1:obstruction.id(),
+                            neighbor.id(),r.floor.map[aim]});
+                    ready.countDown();server.serve(r);
+                    check(w.curCharges==physical-(accepted?1:0)&&h.actionSpendCount()==spend+(accepted?1:0),
+                            "actual original time and charge only for paid native action");
+                    if(accepted){
+                        check(flame(r)!=null&&flame(r).provenOwnerAt(impact)==h
+                                &&flame(r).provenOwnerAt(neighbor.pos)==h,"actual owned original 3x3 green flame");
+                    }else check(flame(r)==null,"a refusal creates no flame actor");
+                    if(selected!=null)check((selected.HP<hp)==(accepted&&!intercept),"actual direct hit at selected actor only without earlier collision");
+                    if(obstruction!=null)check((obstruction.HP<ohp)==(accepted&&!ward),"actual hidden impact native damage, default allied protection");
+                    check(neighbor.HP==nhp,"native neighboring target does not receive original center-only direct damage");
+                    if(inert)check(r.floor.traps.get(aim)!=null&&!r.floor.traps.get(aim).active,"original inert trap not activated");
+                    if(secret)check(r.floor.hiddenTrapAt(aim),"hidden active trap remains undisclosed and never pressed by refused empty aim");
+                    if(plant)check(r.floor.plants.get(aim)!=null,"refused unsupported plant pressure leaves original plant");
+                    if(hasWeb)check(web(aim)==(accepted&&!hasTarget?0:8),
+                            "actual original hard press removes Web only on truly empty center, never manufactured on body");
+                    if(path!=null){
+                        check(hard&&accepted&&mode.equals("inert-empty-web"),"save actual paid native pressure and owned flame");
+                        com.watabou.utils.Bundle saved=r.checkpoint();saved.put("green_pressure_fixture",new int[]{seat,aim,neighbor.id(),
+                                neighbor.HP,w.curCharges});
+                        try(CoopRoomStore room=new CoopRoomStore(path)){room.write(saved);}
+                    }
+                }
+            }catch(Throwable ex){failure.set(ex);ready.countDown();server.close();}},"private-native-green-pressure-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"native green flame fixture ready");
+                if(failure.get()!=null)throw new AssertionError("green flame fixture failed",failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b;int[] q=proof.get();CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                    JsonValue frame=h.f(),w=PrivateDirectTargetSmoke.wand(frame,TYPE);
+                    check(w.getBoolean("zapAllowed")&&"GROUND".equals(w.getString("zapAim"))
+                            &&(q[3]<0||(PrivateDirectTargetSmoke.entity(h,q[3])==null)==hidden)
+                            &&(q[2]<0||q[2]==q[3]&&hidden||PrivateDirectTargetSmoke.entity(h,q[2])!=null),
+                            "actual known green flame and actor selection disclosure");
+                    // These assertions compare the exact public components of
+                    // the empty/secret/hidden and inert-empty/hidden-body pairs.
+                    check(frame.get("terrain").getInt(q[0])==(secret?EMPTY:q[5])
+                            &&(trap(frame,q[0])>=0)==(inert||active)
+                            &&(!inert||trap(frame,q[0])%16==com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.BLACK)
+                            &&((hazard(frame,q[0])&32)!=0)==hasWeb,
+                            "only actual disclosed inert/active trap and Web state; secret terrain projects as ordinary empty");
+                    if(hard&&intercept&&hidden)deny(a,b,seat,q[1]);
+                    if(accepted){
+                        JsonValue after=cast(a,b,seat,q[0],q[1]);
+                        if(hasWeb)check(((hazard(after,q[0])&32)!=0)==hasTarget,"actual private paid pressure vs body receipt");
+                    }else deny(a,b,seat,q[0]);
+                }
+                System.out.println("PASS native private green flame seat="+seat+" hard="+hard+" mode="+mode);
+            }finally{server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("green flame authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
+    public static final class PrivateCursedFlamePressureRestoreSmoke {
+        public static void main(String[] args)throws Exception{
+            java.nio.file.Path path=Paths.get(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            AtomicReference<int[]> proof=new AtomicReference<>();java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-green-restore-"),"0.3.2fix1",1006);
+                try(CoopRoomStore room=new CoopRoomStore(path)){
+                    com.watabou.utils.Bundle saved=room.read();int[] q=saved.getIntArray("green_pressure_fixture");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restoreVisionDiagnostic(saved)){
+                        Hero h=r.party.heroes()[q[0]];
+                        Wand w=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCursedFlame.class);
+                        Char victim=(Char)Actor.findById(q[2]);
+                        check(w!=null&&r.party.ownerOf(w)==h&&w.curCharges==q[4]&&victim!=null&&victim.HP==q[3]
+                                &&PrivateCursedFlamePressureSmoke.web(q[1])==0
+                                &&PrivateCursedFlamePressureSmoke.flame(r).provenOwnerAt(victim.pos)==h
+                                &&r.floor.traps.get(q[1])!=null&&r.floor.traps.get(q[1]).visible&&!r.floor.traps.get(q[1]).active
+                                &&w.coopCanZap(h,q[1]),"fresh JVM actual pressure-cleared Web, inert trap, charge and owned flame");
+                        long credit=r.party.combatStats().run(q[0]).dealt,other=r.party.combatStats().run(1-q[0]).dealt;
+                        proof.set(q);ready.countDown();server.serve(r);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedBurning burning=victim.buff(
+                                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedBurning.class);
+                        check(victim.HP<q[3]&&burning!=null&&burning.responsibleChar(victim)==h
+                                &&r.party.combatStats().run(q[0]).dealt>credit&&r.party.combatStats().run(1-q[0]).dealt==other,
+                                "actual restored native delayed flame damage and burning credited to original owner");
+                    }
+                }
+            }catch(Throwable ex){failure.set(ex);ready.countDown();server.close();}},"private-native-green-restored-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"restored native green pressure fixture ready");
+                if(failure.get()!=null)throw new AssertionError("restored green pressure fixture failed",failure.get());
+                int[] q=proof.get();
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=q[0]==0?a:b;CoopFreerunnerNetworkSmoke.due(a,b,q[0]);
+                    check(PrivateDirectTargetSmoke.wand(h.f(),PrivateCursedFlamePressureSmoke.TYPE).getInt("wandCharges")==q[4]
+                            &&PrivateCursedFlamePressureSmoke.trap(h.f(),q[1])>=0
+                            &&(PrivateCursedFlamePressureSmoke.hazard(h.f(),q[1])&32)==0,
+                            "restored inert anchor, original physical charge and cleared Web on TCP");
+                    PrivateCorrosionPathSmoke.waitDamage(a,b,q[0],q[2],false,false);
+                }
+                System.out.println("PASS restored native private green flame seat="+q[0]);
+            }finally{server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("restored green flame authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
 }

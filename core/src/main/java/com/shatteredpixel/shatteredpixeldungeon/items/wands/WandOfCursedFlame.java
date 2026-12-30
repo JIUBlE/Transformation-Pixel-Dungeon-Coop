@@ -70,6 +70,24 @@ public class WandOfCursedFlame extends DamageWand {
         return 2 + (Math.max(0, level) + 2) / 3;
     }
 
+    /** Only an explicit, personally disclosed inert trap record can safely
+     * admit the original empty-center hard press without probing secret traps.
+     * The same visible ground is legal if an undisclosed actor occupies it.
+     * Other empty ground, active traps, plants and wells remain unaudited here;
+     * an actual disclosed legal character impact is handled by Wand. */
+    boolean coopPrivatePressureAnchor(Hero owner,int cell) {
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.privateVision()||owner==null||!party.contains(owner)
+                ||!Dungeon.level.insideMap(cell)||owner.fieldOfView==null||!owner.fieldOfView[cell]
+                ||Dungeon.level.map[cell]!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.INACTIVE_TRAP
+                ||Dungeon.level.plants.get(cell)!=null)return false;
+        com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap trap=Dungeon.level.traps.get(cell);
+        // Match the recipient's native visible-trap projection exactly. A
+        // missing/hidden record is not evidence of an inert ground anchor.
+        return trap!=null&&trap.pos==cell&&trap.visible&&!trap.active
+                &&trap.shape>=0&&trap.shape<=6&&trap.color>=0&&trap.color<=8;
+    }
+
     @Override public void onZap(Ballistica bolt) {
         int center = bolt.collisionPos;
         int duration = flameDuration(buffedLvl());
@@ -85,13 +103,14 @@ public class WandOfCursedFlame extends DamageWand {
                     Blob.seed(cell,lifetime,CursedFlame.class);
             Char target = Actor.findChar(cell);
             if (target != null && processed.add(target) && !target.rejectsAttackDelivery(caster())
-                    && (!cooperativePhysicalCast()||CoopParty.attackTarget(caster(),target)))
+                    && (!cooperativePhysicalCast()||CoopParty.attackTarget(caster(),target))&&coopPrivateAreaDeliveryAllowed(target))
                 wandProc(target, chargesPerCast());
         }
         if (flame != null) GameScene.add(flame);
 
         if (direct != null) {
-            if (!direct.rejectsAttackDelivery(caster())&&(!cooperativePhysicalCast()||CoopParty.attackTarget(caster(),direct))) {
+            if (!direct.rejectsAttackDelivery(caster())&&(!cooperativePhysicalCast()||CoopParty.attackTarget(caster(),direct))
+                    &&coopPrivateAreaDeliveryAllowed(direct)) {
                 applyDirectHit(direct, damageRoll(direct));
                 Sample.INSTANCE.play(Assets.Sounds.HIT_MAGIC);
             }

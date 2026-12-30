@@ -8031,3 +8031,22 @@ registerPrivateDiagnostic('runCoopPrivateLightningPathSmoke') { root, run ->
         run('actors.CoopWandAreaSmoke$BattlemageSmoke',[seat,'lightning'])
     }
 }
+
+registerPrivateDiagnostic('runCoopPrivateCursedFlamePressureSmoke') { root, run ->
+    ['0','1'].each { seat ->
+        def cls = 'services.coop.CoopWandNetworkSmoke$PrivateCursedFlamePressureSmoke'
+        ['true','false'].each { hard ->
+            ['empty','hidden-hostile','hidden-ward','secret','active','inert-empty','inert-hidden-hostile',
+             'inert-hidden-ward','inert-visible-hostile','inert-visible-ward','inert-empty-web','inert-hidden-hostile-web',
+             'inert-hidden-ward-web','inert-plant','inert-hidden-hostile-invalid','direct-visible',
+             'direct-hidden-hostile','direct-hidden-ward','direct-visible-blocker'].each { mode ->
+                run(cls,[seat,hard,mode])
+            }
+        }
+        def room = new File(root, "private-green-pressure-${seat}").absolutePath
+        run(cls,[seat,'true','inert-empty-web',room])
+        run('services.coop.CoopWandNetworkSmoke$PrivateCursedFlamePressureRestoreSmoke',[room])
+        run('actors.CoopWandAreaSmoke',[seat,'cursedflame'])
+        run('actors.CoopWandAreaSmoke$BattlemageSmoke',[seat,'cursedflame'])
+    }
+}
