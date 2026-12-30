@@ -423,6 +423,20 @@ public class ElementalStrike extends ArmorAbility {
         return true;
     }
     public static boolean canAimForCoop(Hero owner,int dst){return coopCone(owner,dst)!=null;}
+    // Exact, non-persistent scope for the original crown's physical primary
+    // attack. Ordinary weapon attacks retain native unattributed self-cost;
+    // another actor, a copied weapon, or a later attack cannot borrow this.
+    private transient Hero coopSacrificialPrimaryOwner;
+    private transient Weapon coopSacrificialPrimaryWeapon;
+    public static boolean isCoopSacrificialPrimary(Char attacker,Weapon weapon){
+        CoopParty party=CoopParty.active();
+        if(!(attacker instanceof Hero)||party==null||!party.contains(attacker))return false;
+        Hero owner=(Hero)attacker;
+        if(!(owner.armorAbility instanceof ElementalStrike))return false;
+        ElementalStrike strike=(ElementalStrike)owner.armorAbility;
+        return strike.coopSacrificialPrimaryOwner==owner&&strike.coopSacrificialPrimaryWeapon==weapon
+                &&owner.belongings.weapon()==weapon;
+    }
     public boolean useForCoop(ClassArmor armor,Hero owner,int dst){
         CoopParty party=CoopParty.active();
         if(party==null||!party.contains(owner)||!Actor.isCurrentActor(owner)||owner.sprite!=null
@@ -442,7 +456,16 @@ public class ElementalStrike extends ArmorAbility {
         preAttackEffect(cone,owner,ench);
         if(enemy!=null){
             oldEnemyPos=enemy.pos;
-            owner.attack(enemy,1,0,Char.INFINITE_ACCURACY);
+            if(ench instanceof Sacrificial){
+                coopSacrificialPrimaryOwner=owner;
+                coopSacrificialPrimaryWeapon=weapon;
+            }
+            try{
+                owner.attack(enemy,1,0,Char.INFINITE_ACCURACY);
+            }finally{
+                coopSacrificialPrimaryOwner=null;
+                coopSacrificialPrimaryWeapon=null;
+            }
         }
         perCellEffect(cone,owner,ench);
         perCharEffect(cone,owner,enemy,ench,weapon);

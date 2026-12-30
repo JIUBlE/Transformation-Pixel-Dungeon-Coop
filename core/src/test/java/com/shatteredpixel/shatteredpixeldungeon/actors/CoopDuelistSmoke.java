@@ -2431,6 +2431,7 @@ public final class CoopDuelistSmoke {
             }else if(sacrifice(kind)){
                 check(h.HP==hHp,"sacrifice creates real delayed bleed, not instant damage");
                 exactStatus(h,h,kind,primary(kind)?hHp/8f:19f);
+                check(!ElementalStrike.isCoopSacrificialPrimary(h,rapier(h)),"exact crown primary scope cleared after actual committed attack");
                 exactStatus(a,h,kind,22.8f);exactStatus(b,h,kind,22.8f);
                 if(main!=null)check(main.HP<mainHp&&source(main,kind)==h.id()&&Math.abs(magnitude(main,kind)-22.8f)<.002f,
                         "actual native physical main + Sacrificial cone");
@@ -2494,6 +2495,32 @@ public final class CoopDuelistSmoke {
             }
             check(grim(kind)?r.party.incapacitated(p):status(p,kind)!=null,"actual two-seat consented effect");
         }
+        static void ordinaryAfterPrimary(CoopGeneratedRun r,int seat,String kind,int c){
+            if(!sacrifice(kind)||!primary(kind))return;
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Char main=Actor.findChar(c-1);
+            check(main instanceof Rat&&r.floor.adjacent(h.pos,main.pos),"actual native ordinary attack target");
+            check(!ElementalStrike.isCoopSacrificialPrimary(h,rapier(h)),"no saved or leaked crown action scope");
+            // Independent ordinary proc diagnostic: preserve the previous
+            // crown's real status proof above, then start a fresh self-cost.
+            Buff.detach(h,Bleeding.class);h.HP=h.HT=500;main.HP=main.HT=50000;
+            for(int i=0;i<100&&h.buff(Bleeding.class)==null;i++){
+                ready(r,h);CoopEquipmentSmoke.act(r,h,Kind.ATTACK,main.id(),0,true);
+            }
+            Bleeding nativeCost=h.buff(Bleeding.class);
+            check(nativeCost!=null&&nativeCost.level()>0&&nativeCost.responsibleChar(h)==null
+                    &&p.buff(Bleeding.class)==null,"real ordinary Sacrificial self-cost retains original unattributed semantics after crown");
+            boolean tick=false;
+            for(int i=0;i<300&&!tick;i++){
+                Actor due=r.driver.due();int ownHP=h.HP,peerHP=p.HP;
+                long own=r.party.combatStats().run(seat).dealt,peer=r.party.combatStats().run(1-seat).dealt;
+                long otherLoss=r.party.combatStats().run(seat).otherLoss;
+                CoopWandAreaSmoke.next(r);
+                if(due==nativeCost){check(h.HP<ownHP&&p.HP==peerHP&&r.party.combatStats().run(seat).dealt==own
+                        &&r.party.combatStats().run(1-seat).dealt==peer&&r.party.combatStats().run(seat).otherLoss>otherLoss,
+                        "native self-cost decreases only wielder HP and records non-hostile loss, never output");tick=true;}
+            }
+            check(tick,"actual native ordinary self-cost actor ticks");
+        }
         static void tickAfterRevocation(CoopGeneratedRun r,int seat,String kind){
             if(!sacrifice(kind)||primary(kind))return;
             Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
@@ -2517,7 +2544,8 @@ public final class CoopDuelistSmoke {
                 }
             }else if("after".equals(mode)){
                 try(CoopRoomStore store=new CoopRoomStore(Paths.get(path+"-after"));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
-                    connect(r);verify(r,seat,kind,store.read().getBundle("fatal"));tickAfterRevocation(r,seat,kind);
+                    connect(r);Bundle b=store.read().getBundle("fatal");verify(r,seat,kind,b);tickAfterRevocation(r,seat,kind);
+                    ordinaryAfterPrimary(r,seat,kind,b.getInt("c"));
                 }
             }else{
                 try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,
