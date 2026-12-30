@@ -3403,7 +3403,6 @@ public final class CoopRogueSmoke {
         static final int EMPTY=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY;
         static final int HIGH=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.HIGH_GRASS;
         static final int FURROW=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.FURROWED_GRASS;
-        static final int[] NEIGHBOURS=com.watabou.utils.PathFinder.NEIGHBOURS8;
         static com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly ally(Hero h){
             return ShadowCloneSmoke.clone(h);
         }
@@ -3435,6 +3434,7 @@ public final class CoopRogueSmoke {
         }
         static void elastic(CoopGeneratedRun r,Hero h,Hero p,int center){
             ShadowCloneMoreGearSmoke.blade(r,h,new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Elastic());
+            CoopFirstShopSmoke.untilDue(r,h);
             ally(p).pos=ShadowCloneSmoke.safeCell(r,p,1,1);
             if(ally(p).pos>=center&&ally(p).pos<=center+3)ally(p).pos=ShadowCloneSmoke.safeCell(r,p,2,3);
             check(Actor.findChar(center+1)==null||Actor.findChar(center+1)==ally(h),"elastic actual clear summon corridor");
@@ -3505,7 +3505,7 @@ public final class CoopRogueSmoke {
             return rat;
         }
         static Rat witness(CoopGeneratedRun r,Hero h,Rat primary){
-            for(int d:NEIGHBOURS){
+            for(int d:com.watabou.utils.PathFinder.NEIGHBOURS8){
                 int cell=primary.pos+d;
                 if(r.floor.adjacent(primary.pos,cell)&&h.fieldOfView[cell]&&InstructionTool.safeDroneCell(r.floor,cell)){
                     Rat rat=CoopWandAreaSmoke.rat(r,cell,5000,5000);
@@ -3537,6 +3537,12 @@ public final class CoopRogueSmoke {
             check(terror,"actual witnessed clone attack applied Eldritch");
             // Another actual hostile attack against the physical other clone
             // supplies the copied Charm, without advancing the witness clock.
+            int adjacent=-1;
+            for(int d:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int cell=ally(p).pos+d;
+                if(r.floor.adjacent(ally(p).pos,cell)&&InstructionTool.safeDroneCell(r.floor,cell)){adjacent=cell;break;}
+            }
+            check(adjacent>=0,"native physical clone charm attacker geometry");charmed.pos=adjacent;r.party.refreshVision();
             for(int i=0;i<60&&charmed.buff(Charm.class)==null;i++)
                 charmed.attack(ally(p),1f,0f,1000f,DamageTag.PHYSICAL);
             check(charmed.buff(Charm.class)!=null&&charmed.isCharmedBy(ally(p))&&!charmed.isCharmedBy(h)&&!charmed.isCharmedBy(p),
