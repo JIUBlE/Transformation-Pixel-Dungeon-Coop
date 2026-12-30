@@ -29,6 +29,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
@@ -696,6 +698,54 @@ public class GnollGeomancer extends Mob {
 	private static int rocksInFlight = 0;
 	private static ArrayList<Char> knockedChars = new ArrayList<>();
 
+	/** Actual native warning paths, anchored in persisted boulder cells. */
+	static int[] coopThrowWarningCells(int[] from,int to){
+		Level level=Dungeon.level;
+		if(from==null||level==null||!level.insideMap(to))return new int[0];
+		java.util.LinkedHashSet<Integer> cells=new java.util.LinkedHashSet<>();
+		for(int cell:from)if(level.insideMap(cell)&&level.map[cell]==Terrain.MINE_BOULDER){
+			Ballistica path=new Ballistica(cell,to,Ballistica.STOP_SOLID);
+			cells.addAll(path.subPath(0,path.dist));
+		}
+		int[] result=new int[cells.size()];int i=0;for(int cell:cells)result[i++]=cell;return result;
+	}
+
+	/** Resolve each originally warned boulder synchronously in native order.
+	 * One knockback per victim per multi-rock attack, exactly as the solo
+	 * animation group's knockedChars list. */
+	static void coopRockThrows(Char source,int[] rocks,int to){
+		CoopParty party=CoopParty.active();Level level=Dungeon.level;
+		if(party==null||!party.miningDiagnostic()||Dungeon.branch!=1||!Actor.isCurrentActor(source)
+				||!(source instanceof GnollSapper)||rocks==null||!level.insideMap(to))return;
+		java.util.HashSet<Char> knocked=new java.util.HashSet<>();
+		for(int from:rocks){
+			if(!level.insideMap(from)||level.map[from]!=Terrain.MINE_BOULDER)continue;
+			Level.set(from,Terrain.EMPTY);GameScene.updateMap(from);
+			Ballistica path=new Ballistica(from,to,Ballistica.MAGIC_BOLT);
+			Char ch=Actor.findChar(path.collisionPos);
+			if(ch!=null){
+				if(ch instanceof GnollGeomancer||!ch.isAlive()||party.incapacitated(ch)||WarCommander.protects(ch))continue;
+				int damage=Random.NormalIntRange(6,12);Boulder boulder=new Boulder();
+				party.combatStats().withActorEffect(source,ch,boulder,
+						()->ch.damage(damage,boulder,DamageTag.PHYSICAL,DamageTag.NO_ARMOR));
+				if(ch.isAlive()&&!party.incapacitated(ch)){
+					Buff.prolong(ch,Paralysis.class,ch instanceof GnollGuard?10:3);
+					if(knocked.add(ch)&&path.path.size()>path.dist+1){
+						Ballistica trajectory=new Ballistica(ch.pos,path.path.get(path.dist+1),Ballistica.MAGIC_BOLT);
+						WandOfBlastWave.throwCharForGnollBoulder(source,ch,trajectory,boulder);
+					}
+				}
+			}else{
+				com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap trap=level.traps.get(path.collisionPos);
+				// This actual native mine generates only GnollRockfallTrap.
+				// Other/modded callbacks are not opened by a projectile.
+				if((trap==null||trap.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.traps.GnollRockfallTrap.class)
+						&&level.plants.get(path.collisionPos)==null)level.pressCell(path.collisionPos);
+				else GLog.w("矿洞巨石命中未经适配的压力机关！");
+			}
+		}
+	}
+
 	public static void doRockThrowAttack( Char source, int from, int to ){
 
 		Level.set(from, Terrain.EMPTY);
@@ -811,7 +861,7 @@ public class GnollGeomancer extends Mob {
 		//don't want to overly punish players with slow move or attack speed
 		Buff.append(source, GnollRockFall.class, GameMath.gate(TICK, (int)Math.ceil(target.cooldown()), 3*TICK)).setRockPositions(rockCells);
 
-		source.sprite.attack(target.pos, new Callback() {
+		if(source.sprite!=null)source.sprite.attack(target.pos, new Callback() {
 			@Override
 			public void call() {
 				//do nothing
@@ -831,11 +881,15 @@ public class GnollGeomancer extends Mob {
 
 		@Override
 		public void affectChar(Char ch) {
-			ch.damage(Random.NormalIntRange(6, 12), this,
-					DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
-			if (ch.isAlive()) {
+			CoopParty party=CoopParty.active();
+			if(party!=null&&(party.incapacitated(ch)||WarCommander.protects(ch)||!ch.isAlive()))return;
+			int damage=Random.NormalIntRange(6,12);
+			if(party!=null)party.combatStats().withActorEffect(target,ch,this,
+					()->ch.damage(damage,this,DamageTag.PHYSICAL,DamageTag.NO_ARMOR));
+			else ch.damage(damage,this,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
+			if (ch.isAlive()&&(party==null||!party.incapacitated(ch))) {
 				Buff.prolong(ch, Paralysis.class, ch instanceof GnollGuard ? 10 : 3);
-			} else if (ch == Dungeon.hero){
+			} else if (party==null&&ch == Dungeon.hero){
 				Dungeon.fail( target );
 				GLog.n( Messages.get( GnollGeomancer.class, "rockfall_kill") );
 			}
@@ -843,6 +897,8 @@ public class GnollGeomancer extends Mob {
 
 		@Override
 		public void affectCell(int cell) {
+			if(CoopParty.active()!=null&&(Dungeon.level.getTransition(cell)!=null||Dungeon.level.heaps.get(cell)!=null
+					||Dungeon.level.traps.get(cell)!=null||Dungeon.level.plants.get(cell)!=null||Dungeon.level.pit[cell]))return;
 			if (Dungeon.level.map[cell] != Terrain.EMPTY_SP
 					&& !Dungeon.level.adjacent(cell, Dungeon.level.entrance())
 					&& Random.Int(3) == 0) {

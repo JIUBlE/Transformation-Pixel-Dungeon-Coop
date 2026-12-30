@@ -1489,4 +1489,244 @@ public final class CoopTransitionSmoke {
             System.out.println("PASS actual native Crystal mine "+mode+" seat="+seat);
         }
     }
+
+    /** Actual generated Gnoll mine environmental actors. This phase leaves
+     * the Geomancer's armor/dash interaction and public gate closed. */
+    public static final class MiningGnollHazardSmoke {
+        static CoopGeneratedRun live(int seat)throws Exception{
+            MiningBranchSmoke.Fixture f=MiningBranchSmoke.prepareMain(seat,2);
+            CoopGeneratedRun r=f.run;
+            try{
+                LevelTransition t=stair(r.floor,LevelTransition.Type.BRANCH_EXIT);
+                vote(r,t);check(r.party.votedTransition()==t&&r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED,"actual native Gnoll mine entry");
+                check(Dungeon.branch==1,"actual Gnoll floor");
+                return r;
+            }catch(Throwable fail){r.close();throw fail;}
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper sapper(CoopGeneratedRun r){
+            for(Mob m:r.floor.mobs)if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper)
+                return (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper)m;
+            throw new AssertionError("actual generated Gnoll sapper");
+        }
+        static void isolate(CoopGeneratedRun r,Mob source){
+            // Keep all generated actors, links, and terrain. Temporary
+            // fixture stuns isolate the chosen actual attack (not a substitute).
+            for(Mob m:r.floor.mobs)if(m!=source && !(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer))
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.prolong(m,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class,30);
+            for(Hero h:r.party.heroes())h.HT=h.HP=300;
+        }
+        static int targetPlace(CoopGeneratedRun r,int seat,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper s,boolean throwRock){
+            Hero hero=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];Level floor=r.floor;
+            if(s.fieldOfView==null)s.fieldOfView=new boolean[floor.length()];
+            floor.updateFieldOfView(s,s.fieldOfView);
+            if(!throwRock){
+                // Controlled fixture removes physically available boulders
+                // rather than fabricating a pending fall or fixing AI RNG.
+                // Original fall attack is the mandatory fallback in this
+                // native geometry once no boulder remains to throw.
+                for(int i=0;i<floor.length();i++)if(floor.map[i]==Terrain.MINE_BOULDER)
+                    Level.set(i,Terrain.EMPTY);
+                floor.updateFieldOfView(s,s.fieldOfView);
+            }
+            // Peer remains at genuine entrance, chosen target alone in FOV.
+            peer.pos=floor.entrance();
+            for(int cell=0;cell<floor.length();cell++){
+                if(!floor.insideMap(cell)||!s.fieldOfView[cell]||!floor.passable[cell]||floor.pit[cell]
+                        ||floor.traps.get(cell)!=null||cell==peer.pos||Actor.findChar(cell)!=null||floor.distance(cell,s.pos)<2
+                        ||floor.getTransition(cell)!=null)continue;
+                hero.pos=cell;
+                com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica aim=
+                        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.prepRockThrowAttack(hero,s);
+                if((aim!=null)==throwRock){
+                    boolean barricade=false;
+                    for(int off:PathFinder.NEIGHBOURS8)if(floor.map[cell+off]==Terrain.BARRICADE||floor.map[cell+off]==Terrain.ENTRANCE)barricade=true;
+                    if(throwRock!=barricade)continue;
+                    r.party.refreshVision();s.aggro(hero);return cell;
+                }
+            }
+            throw new AssertionError("actual generated native "+(throwRock?"boulder/barricade":"rockfall")+" geometry");
+        }
+        static void tick(CoopGeneratedRun r){
+            if(r.driver.due() instanceof Hero){
+                int slot=r.party.slotOf((Hero)r.driver.due());
+                if(r.driver.recovery(slot)==null)submit(r,slot,Kind.WAIT,-1);
+            }
+            advance(r);
+        }
+        static void warn(CoopGeneratedRun r,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper s,boolean throwing){
+            for(int i=0;i<900;i++){
+                boolean warned=throwing?s.throwingRockFromPos>=0:!s.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class).isEmpty();
+                if(warned)return;
+                tick(r);
+            }
+            throw new AssertionError("actual original sapper AI scheduled "+(throwing?"throw":"fall"));
+        }
+        static void resolveThrow(CoopGeneratedRun r,int seat,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper s,boolean down){
+            Hero me=r.party.heroes()[seat],other=r.party.heroes()[1-seat];
+            int boulder=s.throwingRockFromPos,to=s.throwingRockToPos;
+            check(r.floor.map[boulder]==Terrain.MINE_BOULDER&&to==me.pos&&s.coopThrowWarningCells().length>0,"actual persisted native warning from physical boulder");
+            int otherCell=other.pos;
+            for(int i=0;i<500;i++){
+                if(r.driver.due()==s){
+                    int old=me.pos;if(down)me.HP=1;
+                    int hp=me.HP,peerHP=other.HP;long taken=r.party.combatStats().run(seat).taken;
+                    advance(r);
+                    check(s.throwingRockFromPos==-1&&r.floor.map[boulder]==Terrain.EMPTY
+                            &&me.HP<hp&&r.party.combatStats().run(seat).taken>taken,"original native boulder consumed once and hits actual target");
+                    if(down)check(r.party.life(seat)==CoopParty.Life.DOWNED&&me.pos==old,"lethal boulder does not move downed hero");
+                    else check(me.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class)!=null,
+                            "actual original boulder paralysis");
+                    check(other.pos==otherCell&&other.HP==peerHP&&r.floor.passable[me.pos]&&!r.floor.pit[me.pos],
+                            "real rock only target displaced safely without peer collision");
+                    return;
+                }
+                tick(r);
+            }
+            throw new AssertionError("actual pending rock resolved");
+        }
+        static void resolveFall(CoopGeneratedRun r,int seat,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper s){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall pending=
+                    s.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class);
+            check(pending!=null&&pending.warningCells().length>0,"actual native rockfall scheduled actor");
+            Hero me=r.party.heroes()[seat],other=r.party.heroes()[1-seat];int first=-1,second=-1;
+            for(int c:pending.warningCells())if(r.floor.passable[c]&&!r.floor.pit[c]&&r.floor.traps.get(c)==null
+                    &&(Actor.findChar(c)==null||Actor.findChar(c)==me||Actor.findChar(c)==other)){
+                if(first==-1)first=c;else if(c!=first){second=c;break;}
+            }
+            check(first>=0&&second>=0,"multiple actual native warned floor cells");
+            me.pos=first;other.pos=second;r.party.refreshVision();
+            for(int i=0;i<500;i++){
+                if(r.driver.due()==pending){
+                    int hp0=me.HP,hp1=other.HP;
+                    long taken0=r.party.combatStats().run(seat).taken,taken1=r.party.combatStats().run(1-seat).taken;
+                    advance(r);
+                    check(me.HP<hp0&&other.HP<hp1&&r.party.combatStats().run(seat).taken>taken0&&r.party.combatStats().run(1-seat).taken>taken1,
+                            "actual native timed hostile rockfall damages both, source credited");
+                    check(me.pos==first&&other.pos==second&&r.floor.passable[first]&&r.floor.passable[second]
+                            &&me.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class)!=null
+                            &&other.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class)!=null
+                            &&!s.buffs().contains(pending),"native original paralysis, no solid terrain under occupied cells, completed once");
+                    return;
+                }
+                tick(r);
+            }
+            throw new AssertionError("actual delayed fall resolved");
+        }
+        static void trap(CoopGeneratedRun r,int seat){
+            isolate(r,null);Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];Level level=r.floor;
+            int target=-1,approach=-1,peerCell=-1;
+            for(com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap t:level.traps.valueList())
+                if(t.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.traps.GnollRockfallTrap.class&&t.active){
+                    boolean safe=true;
+                    for(int off:PathFinder.NEIGHBOURS9)if(level.map[t.pos+off]==Terrain.BARRICADE)safe=false;
+                    if(!safe)continue;
+                    for(int off:PathFinder.NEIGHBOURS8){
+                        int c=t.pos+off;if(!level.insideMap(c)||!level.passable[c]||level.pit[c]||level.traps.get(c)!=null||Actor.findChar(c)!=null)continue;
+                        boolean nearBarricade=false;
+                        for(int off2:PathFinder.NEIGHBOURS9)if(level.map[c+off2]==Terrain.BARRICADE)nearBarricade=true;
+                        if(nearBarricade)continue;
+                        if(approach<0)approach=c;else {peerCell=c;break;}
+                    }
+                    if(approach>=0&&peerCell>=0){target=t.pos;break;}
+                    approach=peerCell=-1;
+                }
+            check(target>=0,"actual generated trap geometry and adjacent valid both-seat targets");
+            h.pos=approach;peer.pos=peerCell;r.party.refreshVision();MiningTerrainSmoke.untilSeat(r,seat);
+            int hp=h.HP,peerHP=peer.HP;check(CoopFloorDriver.safeStep(h,target),"explicit diagnostic native gnoll trap admitted");
+            submit(r,seat,Kind.CELL,target);advance(r);
+            check(h.pos==target&&peer.pos==peerCell&&h.HP<hp&&peer.HP<peerHP
+                    &&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class)!=null
+                    &&peer.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class)!=null
+                    &&level.passable[target]&&level.passable[peerCell],"actual natural pressure hits both with original armor bypass and paralysis");
+        }
+
+        static int heroWireHP(com.badlogic.gdx.utils.JsonValue f,int slot){
+            for(com.badlogic.gdx.utils.JsonValue e:f.get("entities"))if(e.getInt("slot",-1)==slot)return e.getInt("hp");
+            return -1;
+        }
+        static void wire(int seat)throws Exception{
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
+            int[] proof=new int[4];
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-gnoll-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=live(seat)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper s=sapper(r);
+                        isolate(r,s);targetPlace(r,seat,s,true);warn(r,s,true);
+                        for(int i=0;i<500;i++){
+                            Actor due=r.driver.due();
+                            if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)break;
+                            check(s.throwingRockFromPos>=0,"pending boulder retained until next input boundary");
+                            tick(r);
+                        }
+                        check(r.driver.due() instanceof Hero&&s.throwingRockFromPos>=0,"real pending boulder at native client input boundary");
+                        proof[0]=s.throwingRockFromPos;proof[1]=r.party.heroes()[seat].HP;
+                        proof[2]=r.party.heroes()[1-seat].HP;proof[3]=s.throwingRockToPos;
+                        r.party.inputs().invalidateWorldInput();ready.countDown();server.serve(r);
+                        check(r.floor.map[proof[0]]==Terrain.EMPTY&&r.party.heroes()[seat].HP<proof[1]
+                                &&r.party.heroes()[1-seat].HP==proof[2],"actual native TCP scheduled hazard target only");
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"gnoll-mine-authority");auth.start();
+            try{
+                check(ready.await(45,java.util.concurrent.TimeUnit.SECONDS),"actual gnoll native authority ready");
+                if(failure.get()!=null)throw new AssertionError(failure.get());
+                try(MiningBranchSmoke.WireSeat a=new MiningBranchSmoke.WireSeat(server.port(),0,t0);
+                    MiningBranchSmoke.WireSeat b=new MiningBranchSmoke.WireSeat(server.port(),1,t1)){
+                    MiningBranchSmoke.WireSeat me=seat==0?a:b;
+                    MiningBranchSmoke.waitWire(()->MiningBranchSmoke.stableWire(a,b),a,b);
+                    boolean warning=false;com.badlogic.gdx.utils.JsonValue cells=me.frame().get("hazards");
+                    for(int i=0;i<cells.size;i+=2)if(cells.getInt(i)==proof[3]
+                            &&(cells.getInt(i+1)&CoopNativeProtocol.TERRAIN_COLLAPSE_WARNING)!=0)warning=true;
+                    check(warning&&heroWireHP(me.frame(),seat)==proof[1],"actual current visible native boulder warning and pre-impact HP");
+                    for(int i=0;i<20&&heroWireHP(me.frame(),seat)==proof[1];i++){
+                        MiningBranchSmoke.waitWire(()->MiningBranchSmoke.stableWire(a,b)
+                                &&(heroWireHP(me.frame(),seat)<proof[1]||me.frame().getInt("dueSlot")>=0),a,b);
+                        if(heroWireHP(me.frame(),seat)<proof[1])break;
+                        int due=me.frame().getInt("dueSlot");check(due==0||due==1,"actual pending due hero decision");
+                        MiningBranchSmoke.WireSeat who=due==0?a:b;
+                        long prior=who.frame().getLong("revision");long request=who.client.submit(Kind.WAIT,-1,0);
+                        check(request>=0,"actual authenticated native wait");
+                        MiningBranchSmoke.waitWire(()->who.ack(request)&&MiningBranchSmoke.stableWire(a,b)&&who.frame().getLong("revision")>prior,a,b);
+                    }
+                    check(heroWireHP(me.frame(),seat)<proof[1]&&heroWireHP(me.frame(),1-seat)==proof[2]
+                            &&heroWireHP(a.frame(),seat)==heroWireHP(b.frame(),seat),"actual native resolved hazard visible both clients");
+                }
+            }finally{server.close();auth.join(12000);}
+            check(!auth.isAlive(),"native Gnoll authority stopped");
+            if(failure.get()!=null)throw new AssertionError(failure.get());
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];int seat=Integer.parseInt(args[1]);boolean throwing=!mode.contains("fall");
+            if(mode.equals("wire")){wire(seat);System.out.println("PASS actual native Gnoll wire seat="+seat);return;}
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-gnoll-hazard-"),"0.3.2fix1",1006);
+            if(mode.startsWith("read")){
+                com.watabou.utils.Bundle b;try(java.io.InputStream in=Files.newInputStream(Paths.get(args[2]))){b=com.watabou.utils.Bundle.read(in);}
+                try(CoopGeneratedRun r=CoopGeneratedRun.restoreMiningDiagnostic(b.getBundle("room"))){
+                    check(r.party.inputs().paused(),"restored native authority reconnect");
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper s=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper)Actor.findById(b.getInt("sapper"));
+                    check(s!=null,"exact native sapper identity restored");
+                    if(throwing){check(s.throwingRockFromPos==b.getInt("from")&&s.throwingRockToPos==b.getInt("to"),"native pending throw bundle");resolveThrow(r,seat,s,false);}
+                    else{check(java.util.Arrays.equals(s.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class).warningCells(),b.getIntArray("fall")),"actual delayed rockfall warning persisted");resolveFall(r,seat,s);}
+                }
+            }else try(CoopGeneratedRun r=live(seat)){
+                if(mode.equals("trap")){trap(r,seat);System.out.println("PASS actual native Gnoll trap seat="+seat);return;}
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper s=sapper(r);
+                isolate(r,s);targetPlace(r,seat,s,throwing);warn(r,s,throwing);
+                if(mode.startsWith("write")){
+                    com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();b.put("room",r.checkpoint());b.put("sapper",s.id());
+                    if(throwing){b.put("from",s.throwingRockFromPos);b.put("to",s.throwingRockToPos);}
+                    else b.put("fall",s.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class).warningCells());
+                    try(java.io.OutputStream out=Files.newOutputStream(Paths.get(args[2]))){com.watabou.utils.Bundle.write(b,out);}
+                }else if(throwing)resolveThrow(r,seat,s,mode.contains("down"));else resolveFall(r,seat,s);
+            }
+            System.out.println("PASS actual native Gnoll "+mode+" seat="+seat);
+        }
+    }
 }

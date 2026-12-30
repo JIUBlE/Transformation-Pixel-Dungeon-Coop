@@ -325,6 +325,24 @@ public class WandOfBlastWave extends DamageWand {
         for(int i=1;i<=dist;i++)if(!auditedCell(trajectory.path.get(i),true,victim))return;
         throwChar(victim,trajectory,power,closeDoors,true,new ReactiveImpact(source,cause),null,null,false,true);
     }
+    /** Original mine boulder impact: native power 1, no extra collision
+     * damage, no door closing. Only the actual scheduled Gnoll actor may
+     * move its physical victim, including another gnoll hit by the rock. */
+    public static void throwCharForGnollBoulder(Char source,Char victim,Ballistica path,Object cause){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.miningDiagnostic()||Dungeon.branch!=1
+                ||!(source instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper)
+                ||!Actor.isCurrentActor(source)||victim==null||!victim.isAlive()||party.incapacitated(victim)
+                ||WarCommander.protects(victim)||path.sourcePos!=victim.pos
+                ||!(cause instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.Boulder))return;
+        for(int i=1;i<=Math.min(path.dist,1);i++){
+            int cell=path.path.get(i);
+            if(!auditedCell(cell,true,victim)||Dungeon.level.getTransition(cell)!=null
+                    ||Dungeon.level.pit[cell]||!Dungeon.level.passable[cell])return;
+        }
+        throwChar(victim,path,1,false,false,new ReactiveImpact(source,cause),null,null,false,true);
+    }
+
     /** Delayed original RapidWater uses the blob's scheduled action, not
      * the casting hero's current turn. Knockback never adds collision damage. */
     public static void throwCharForRapidWater(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall.RapidWater water,

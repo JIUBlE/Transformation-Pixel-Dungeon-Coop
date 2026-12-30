@@ -945,6 +945,9 @@ public final class CoopWorldJournal {
                 for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.Thymor)mob).coopWarningCells())
                     if(cell>=0&&cell<masks.length&&fov[cell])
                         masks[cell]|=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.Thymor.CURSE_WARNING_MASK;
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper)
+                for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper)mob).coopThrowWarningCells())
+                    if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=TERRAIN_COLLAPSE_WARNING;
             if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)
                 for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)mob).coopWarningCells())
                     if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=TERRAIN_COLLAPSE_WARNING;

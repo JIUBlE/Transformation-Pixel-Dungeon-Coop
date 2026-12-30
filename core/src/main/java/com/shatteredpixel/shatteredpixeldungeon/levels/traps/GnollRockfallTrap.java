@@ -111,6 +111,7 @@ public class GnollRockfallTrap extends RockfallTrap {
 					&& Dungeon.level instanceof MiningLevel
 					&& Dungeon.level.traps.get(cell) == null
 					&& Dungeon.level.plants.get(cell) == null
+					&& (party==null||Dungeon.level.getTransition(cell)==null&&Dungeon.level.heaps.get(cell)==null&&!Dungeon.level.pit[cell])
 					&& Random.Int(2) == 0){
 				Level.set( cell, Terrain.MINE_BOULDER );
 				if(party==null)GameScene.updateMap(cell);

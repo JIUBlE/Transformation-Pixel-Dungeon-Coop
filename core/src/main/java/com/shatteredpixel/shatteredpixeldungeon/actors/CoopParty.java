@@ -3638,6 +3638,9 @@ public final class CoopParty implements AutoCloseable {
         if(com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.hasCoopFuse(floor))return true;
         for (Mob mob : floor.mobs.toArray(new Mob[0])) {
             if (visibleThreat(mob)) return true;
+            if(miningDiagnostic&&Dungeon.branch==1&&mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper
+                    &&mob.isAlive()&&(((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper)mob).coopThrowWarningCells().length>0
+                    ||!mob.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class).isEmpty()))return true;
             if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire&&mob.isAlive()
                     &&((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)mob).coopWarningCells().length>0)return true;
             if (!mob.isAlive() || mob.alignment != Char.Alignment.ENEMY) continue;

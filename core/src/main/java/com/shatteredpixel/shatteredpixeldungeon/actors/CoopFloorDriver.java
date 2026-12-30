@@ -475,6 +475,9 @@ public final class CoopFloorDriver {
         // Exact ordinary explosive pressure, not its Abyss/tower variants.
         // The same audited native geometry applies to voluntary steps and
         // ability landings. Reject volatile/unknown callbacks before cost.
+        if(trap.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.traps.GnollRockfallTrap.class)
+            return Dungeon.branch==1&&CoopParty.active()!=null&&CoopParty.active().miningDiagnostic()
+                    &&(floor.passable[cell]||floor.avoid[cell]);
         if(trap.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.traps.ExplosiveTrap.class)
             return (floor.passable[cell]||floor.avoid[cell])&&com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.coopBlastAllowed(cell);
         if(trap.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisintegrationTrap.class)
