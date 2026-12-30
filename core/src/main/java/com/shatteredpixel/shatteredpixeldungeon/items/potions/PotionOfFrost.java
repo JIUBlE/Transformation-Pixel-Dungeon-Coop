@@ -49,7 +49,9 @@ public class PotionOfFrost extends Potion {
 		for (int offset : PathFinder.NEIGHBOURS9){
 			if ((com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null||Dungeon.level.insideMap(cell+offset))&&!Dungeon.level.solid[cell+offset]) {
 				
-				GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?Blob.seed(cell+offset,10,Freezing.class)
+                if(furyColdShatterSource()!=null)GameScene.add(Freezing.seedFromFuryCold(cell+offset,10,furyColdShatterSource()));
+                else if(furyShatterActor()!=null)GameScene.add(Freezing.seedFromFury(cell+offset,10,furyShatterActor()));
+                else GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?Blob.seed(cell+offset,10,Freezing.class)
                         :restrictedFreezeShatter?Freezing.seedFromElementalCast(cell+offset,10,coopEffectOwner)
                         :Freezing.seedFromCast(cell+offset,10,coopEffectOwner));
 				

@@ -39,6 +39,9 @@ public class ConfusionGas extends OwnedCloud {
     public static ConfusionGas seedFromFury(int cell,int amount,Char caster){
         return seedFury(cell,amount,ConfusionGas.class,caster);
     }
+    public static ConfusionGas seedFromFuryCold(int cell,int amount,Freezing cold){
+        return seedFuryCold(cell,amount,ConfusionGas.class,cold);
+    }
 
 
 	@Override

@@ -65,17 +65,55 @@ public class Freezing extends OwnedFlame {
         }
         return result;
     }
+    /** Tower Fury cold must retain its audited original-bottle policy even
+     * when mixed with an environmental or another proven source. */
+    private boolean[] furyCold;
+    private transient boolean[] nextFuryCold;
+    private transient int furyDeliveryCell=-1,furyDeliveryToken;
+    private boolean furyAt(int cell){return furyCold!=null&&furyCold[cell];}
+    public boolean provenFuryPolicyAt(int cell){return cur!=null&&cell>=0&&cell<cur.length&&cur[cell]>0&&furyAt(cell);}
+    public final boolean deliveringFuryColdAt(int cell){
+        return coopEvolving&&Actor.isCurrentActor(this)&&furyDeliveryCell==cell&&cell>=0
+                &&Dungeon.level.blobs.get(Freezing.class)==this;
+    }
+    public final int furyColdDeliveryToken(){
+        if(!deliveringFuryColdAt(furyDeliveryCell))throw new IllegalStateException("Invalid native persistent cold delivery");
+        return furyDeliveryToken;
+    }
+    public final Char furyColdDeliverySource(Char target){
+        return source(furyColdDeliveryToken(),target);
+    }
+    public static Freezing seedFromFury(int cell,int amount,Char caster){
+        Freezing result=seedFury(cell,amount,Freezing.class,caster);
+        if(amount>0){
+            if(result.furyCold==null)result.furyCold=new boolean[Dungeon.level.length()];
+            result.furyCold[cell]=true;
+        }
+        return result;
+    }
+    public static Freezing seedFromFuryCold(int cell,int amount,Freezing source){
+        if(source==null)throw new IllegalStateException("Missing native persistent cold source");
+        int token=source.furyColdDeliveryToken();
+        source.queueColdId(cell,amount,token,false,true);
+        return source;
+    }
+
     private boolean[] restrictedCold;
     private transient boolean[] nextRestricted;
     private boolean restrictedAt(int cell){return restrictedCold!=null&&restrictedCold[cell];}
     @Override public void storeInBundle(com.watabou.utils.Bundle b){
         super.storeInBundle(b);
         if(volume>0&&restrictedCold!=null)b.put("restricted_elemental_cold",restrictedCold);
+        if(volume>0&&furyCold!=null)b.put("restricted_fury_cold",furyCold);
     }
     @Override public void restoreFromBundle(com.watabou.utils.Bundle b){
         super.restoreFromBundle(b);
         restrictedCold=b.contains("restricted_elemental_cold")?b.getBooleanArray("restricted_elemental_cold"):null;
         if(restrictedCold!=null&&(cur==null||restrictedCold.length!=cur.length))restrictedCold=null;
+        furyCold=b.contains("restricted_fury_cold")?b.getBooleanArray("restricted_fury_cold"):null;
+        if(furyCold!=null&&(cur==null||furyCold.length!=cur.length))throw new IllegalArgumentException("Invalid native Fury cold policy");
+        if(casters!=null)for(int i=0;i<casters.length;i++)if(casters[i]<0&&(furyCold==null||!furyCold[i]))
+            throw new IllegalArgumentException("Unproven signed cold token");
     }
 
     // A real cold tick can burst a Frost/Purity bottle during its own
@@ -91,9 +129,12 @@ public class Freezing extends OwnedFlame {
         queueColdId(cell,amount,source,false);
     }
     private void queueColdId(int cell,int amount,int source,boolean restricted){
+        queueColdId(cell,amount,source,restricted,false);
+    }
+    private void queueColdId(int cell,int amount,int source,boolean restricted,boolean fury){
         if(amount<=0)return;
         coldOwners[cell]=off[cell]==0?source:coldOwners[cell]==source?source:0;
-        nextRestricted[cell]|=restricted;
+        nextRestricted[cell]|=restricted;nextFuryCold[cell]|=fury;
         off[cell]+=amount;
         volume+=amount;
         area.union(cell%Dungeon.level.width(),cell/Dungeon.level.width());
@@ -104,21 +145,63 @@ public class Freezing extends OwnedFlame {
     }
     @Override public void clear(int cell){
         if(restrictedCold!=null)restrictedCold[cell]=false;
+        if(furyCold!=null)furyCold[cell]=false;
         if(!coopEvolving){super.clear(cell);return;}
-        nextRestricted[cell]=false;
+        nextRestricted[cell]=false;nextFuryCold[cell]=false;
         volume-=cur[cell]+off[cell];
         cur[cell]=off[cell]=0;
         if(casters!=null)casters[cell]=0;
         coldOwners[cell]=0;
     }
     @Override public void fullyClear(){
-        if(!coopEvolving){restrictedCold=null;super.fullyClear();return;}
+        if(!coopEvolving){restrictedCold=null;furyCold=null;super.fullyClear();return;}
         if(restrictedCold!=null)java.util.Arrays.fill(restrictedCold,false);
-        java.util.Arrays.fill(nextRestricted,false);
+        if(furyCold!=null)java.util.Arrays.fill(furyCold,false);
+        java.util.Arrays.fill(nextRestricted,false);java.util.Arrays.fill(nextFuryCold,false);
         java.util.Arrays.fill(cur,0);java.util.Arrays.fill(off,0);
         if(casters!=null)java.util.Arrays.fill(casters,0);
         java.util.Arrays.fill(coldOwners,0);
         area.setEmpty();volume=0;
+    }
+
+    /** Pure preflight on the live actual footprint. Direct candidates
+     * validate their own geometry without recursively revisiting the same
+     * physical bottle. Nested cold becomes input of a later native tick. */
+    public static boolean furyFootprintAllowed(int center,Char caster){
+        for(int step:com.watabou.utils.PathFinder.NEIGHBOURS9){
+            int cell=center+step;
+            if(Dungeon.level.insideMap(cell)&&!Dungeon.level.solid[cell]&&!furyCellAllowed(cell,caster,false))return false;
+        }
+        return true;
+    }
+    private static boolean furyCellAllowed(int cell,Char caster,boolean nested){
+        CoopParty party=CoopParty.active();Char ch=Actor.findChar(cell);
+        Level floor=Dungeon.level;
+        // The initial bottle checked these original hazards. Recheck the
+        // actual live input as occupants/terrain can change before a later tick.
+        if(!floor.insideMap(cell)||floor.solid[cell]||floor.pit[cell]||floor.getTransition(cell)!=null
+                ||floor.map[cell]==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WELL
+                ||floor.plants.get(cell)!=null||floor.traps.get(cell)!=null&&floor.traps.get(cell).active)return false;
+        if(ch!=null&&ch.isAlive()&&(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic
+                ||ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC
+                ||Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION)))return false;
+        if(coldTarget(ch,caster,party)&&!ch.isImmune(Freezing.class)
+                &&!(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic&&ch.alignment==Char.Alignment.NEUTRAL)
+                &&ch.buff(Frost.class)==null&&!ch.isImmune(Frost.class)
+                &&!Frost.coopFuryColdInventoryAllowed(ch,caster,nested))return false;
+        Heap heap=Dungeon.level.heaps.get(cell);
+        return heap==null||heap.coopFuryColdAllowed(caster,nested);
+    }
+    @Override public boolean act(){
+        if(CoopParty.active()!=null&&volume>0&&furyCold!=null){
+            // Validate every actual input before spending or mutating any
+            // cell. Opposing native fire cancels cold without freezing.
+            for(int cell=0;cell<cur.length;cell++)if(cur[cell]>0&&furyAt(cell)
+                    &&Blob.volumeAt(cell,Fire.class)==0&&Blob.volumeAt(cell,CursedFlame.class)==0
+                    &&!furyCellAllowed(cell,source(casterAt(cell),Actor.findChar(cell)),true))
+                throw new IllegalStateException("Unadapted native Tower Fury cold candidate");
+        }
+        return super.act();
     }
 
     private void evolveCoop(){
@@ -126,7 +209,7 @@ public class Freezing extends OwnedFlame {
         Fire fire=(Fire)Dungeon.level.blobs.get(Fire.class);
         CursedFlame cursed=(CursedFlame)Dungeon.level.blobs.get(CursedFlame.class);
         java.util.Arrays.fill(off,0);
-        coldOwners=new int[cur.length];nextRestricted=new boolean[cur.length];
+        coldOwners=new int[cur.length];nextRestricted=new boolean[cur.length];nextFuryCold=new boolean[cur.length];
         volume=0;for(int value:cur)volume+=value;
         coopEvolving=true;
         try{
@@ -146,18 +229,23 @@ public class Freezing extends OwnedFlame {
                     continue;
                 }
                 int source=casterAt(cell);
-                boolean restricted=restrictedAt(cell);
-                freeze(cell,owner(source),restricted);
+                boolean restricted=restrictedAt(cell),fury=furyAt(cell);
+                if(fury){
+                    furyDeliveryCell=cell;furyDeliveryToken=source;
+                    try{freeze(cell,source(source,Actor.findChar(cell)),true,this);}
+                    finally{furyDeliveryCell=-1;furyDeliveryToken=0;}
+                }else freeze(cell,owner(source),restricted);
                 // Purity or another nested effect can clear this input.
                 // Newly seeded ice is already in off, not this old input.
                 int old=cur[cell];
                 cur[cell]=0;volume-=old;
-                queueColdId(cell,Math.max(0,old-1),source,restricted);
+                queueColdId(cell,Math.max(0,old-1),source,restricted,fury);
             }
             volume=0;for(int value:off)volume+=value;
-            casters=coldOwners;restrictedCold=nextRestricted;
+            casters=coldOwners;restrictedCold=nextRestricted;furyCold=nextFuryCold;
         }finally{
-            coopEvolving=false;coldOwners=null;nextRestricted=null;
+            coopEvolving=false;coldOwners=null;nextRestricted=null;nextFuryCold=null;
+            furyDeliveryCell=-1;furyDeliveryToken=0;
         }
     }
 
@@ -215,7 +303,7 @@ public class Freezing extends OwnedFlame {
 		}
 	}
 	
-    private static boolean coldTarget(Char ch,Hero caster,CoopParty party){
+    private static boolean coldTarget(Char ch,Char caster,CoopParty party){
         return ch!=null&&(party==null||ch.isAlive()&&!party.incapacitated(ch)
                 &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)
                 &&!party.blocksFriendlyEffect(caster,ch));
@@ -225,6 +313,10 @@ public class Freezing extends OwnedFlame {
     public static boolean coopFullFreezeAllowed(Char target,Hero source){return Frost.coopInventoryFreezeAllowed(target,source,true);}
     public static void freeze(int cell,Hero caster){freeze(cell,caster,false);}
     private static void freeze(int cell,Hero caster,boolean restricted){
+        freeze(cell,caster,restricted,null);
+    }
+    private static void freeze(int cell,Char caster,boolean restricted,Freezing fury){
+        Hero ordinaryCaster=caster instanceof Hero?(Hero)caster:null;
 		BlacksmithWebAnchor.clearAt(cell);
 		Char ch = Actor.findChar( cell );
 		CoopParty party=CoopParty.active();
@@ -232,7 +324,8 @@ public class Freezing extends OwnedFlame {
                 &&(!restricted||!(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic&&ch.alignment==Char.Alignment.NEUTRAL))){
             if(party!=null)party.noteFriendlyAction(caster,ch);
 			if (ch.buff(Frost.class) != null){
-				if(restricted)Frost.applyFromCoop(ch,caster,2f,false);else Frost.affectFromCast(ch,caster,2f);
+				if(fury!=null)Frost.applyFromFuryCold(ch,fury,2f);
+                else if(restricted)Frost.applyFromCoop(ch,ordinaryCaster,2f,false);else Frost.affectFromCast(ch,ordinaryCaster,2f);
 			} else {
 				Chill chill = ch.buff(Chill.class);
 				float turnsToAdd = Dungeon.level.water[cell] ? 5f : 3f;
@@ -246,14 +339,18 @@ public class Freezing extends OwnedFlame {
 				}
 				if (chill != null
 						&& chill.cooldown() >= Chill.DURATION &&
-						!ch.isImmune(Frost.class)&&(!restricted||coopFullFreezeAllowed(ch,caster))){
-                    if(restricted)Frost.applyFromCoop(ch,caster,Frost.DURATION,false);else Frost.affectFromCast(ch,caster,Frost.DURATION);
+						!ch.isImmune(Frost.class)&&(!restricted||fury!=null||coopFullFreezeAllowed(ch,ordinaryCaster))){
+                    if(fury!=null)Frost.applyFromFuryCold(ch,fury,Frost.DURATION);
+                    else if(restricted)Frost.applyFromCoop(ch,ordinaryCaster,Frost.DURATION,false);else Frost.affectFromCast(ch,ordinaryCaster,Frost.DURATION);
 				}
 			}
 		}
 		
 		Heap heap = Dungeon.level.heaps.get( cell );
-		if (heap != null){if(restricted)heap.freezeForCoop(caster);else heap.freeze(caster);}
+		if (heap != null){
+            if(fury!=null)heap.freezeForFuryCold(fury);
+            else if(restricted)heap.freezeForCoop(ordinaryCaster);else heap.freeze(ordinaryCaster);
+        }
 	}
 	
 	@Override

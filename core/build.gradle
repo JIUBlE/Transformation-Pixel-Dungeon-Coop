@@ -4363,7 +4363,7 @@ tasks.register('runCoopTowerFuryBurnFreezeSmoke') {
                 }
                 // Actual hazardous unsupported candidates explicitly block the
                 // future Tower gate; never filter into the safe splash subset.
-                ['Frost'].each { type -> runActor('pending',seat,'false','true',type,room) }
+                ['Shielding'].each { type -> runActor('pending',seat,'false','true',type,room) }
                 ['false','true'].each { mob ->
                     def checkpoint=java.nio.file.Files.createTempDirectory('tpd-fury-burn-freeze-room-').toFile()
                     try {
@@ -4521,3 +4521,53 @@ tasks.register('runCoopTowerFuryLiquidFireSmoke') {
     }
 }
 tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerFuryLiquidFireSmoke') }
+
+/** Native Fury Frost, recursive physical bottle effects and signed cold input. */
+tasks.register('runCoopTowerFuryFrostSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def runActor = { String mode,String seat,String mob,String thief,String bottle,File room ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerFuryFrostSmoke'
+                workingDir = rootProject.projectDir
+                args mode, seat, mob, thief, bottle, room.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['false','true'].each { mob ->
+                def root = java.nio.file.Files.createTempDirectory('tpd-fury-frost-checkpoint-').toFile()
+                def room = new File(root,'room')
+                try {
+                    ['write','read'].each { mode -> runActor(mode,seat,mob,'false','none',room) }
+                    runActor('read-nested',seat,mob,'false','none',new File(root,'room-nested'))
+                    ['ToxicGas','ParalyticGas','Levitation','LiquidFlame'].each { bottle ->
+                        runActor('hazard',seat,mob,'false',bottle,room)
+                    }
+                } finally { delete root }
+            }
+            def room=java.nio.file.Files.createTempDirectory('tpd-fury-frost-').toFile()
+            try {
+                runActor('mixed',seat,'false','false','ToxicGas',room)
+                runActor('purity',seat,'false','false','none',room)
+                runActor('inventory',seat,'true','false','none',room)
+                runActor('inventory',seat,'false','true','none',room)
+                runActor('pvp',seat,'false','false','none',room)
+                runActor('unsafe-initial',seat,'false','false','none',room)
+                runActor('unsafe-late',seat,'false','false','none',room)
+                runActor('unsafe-geometry',seat,'false','false','none',room)
+                if(seat=='0')runActor('solo',seat,'false','false','none',room)
+            } finally { delete room }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerFuryFrostNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args seat
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerFuryFrostSmoke') }

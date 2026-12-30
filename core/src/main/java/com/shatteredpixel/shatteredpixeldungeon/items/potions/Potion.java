@@ -375,6 +375,13 @@ public class Potion extends Item {
     protected static boolean restrictedFreezeShatter;
     private static Potion furyShatterItem;
     private static Char furyShatterCaster;
+    private static Potion furyColdShatterItem;
+    private static com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing furyColdShatterBlob;
+    private static int furyColdShatterCell=-1;
+    protected final com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing furyColdShatterSource(){
+        return this==furyColdShatterItem&&curItem==this&&restrictedFreezeShatter&&furyColdShatterBlob!=null
+                &&furyColdShatterBlob.deliveringFuryColdAt(furyColdShatterCell)?furyColdShatterBlob:null;
+    }
     // An exact bottle may supply nonhero provenance only during this one
     // validated original Fury callback; unrelated nested splashes cannot
     // inherit the token merely from a global selected wand or curUser.
@@ -460,9 +467,17 @@ public class Potion extends Item {
     public final boolean canFreezeShatterForFury(Char caster,int cell){
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
                 com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury.resolvingFor(caster))return false;
+        return canFreezeShatterForTowerCold(cell,party.combatStats().originFor(Actor.findChar(cell),caster),true);
+    }
+
+    /** Pure authority preflight; not an item action or a player-side
+     * availability probe. Check every actual candidate before drawing. */
+    public final boolean canFreezeShatterForTowerCold(int cell,Char caster,boolean nested){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
         com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=Dungeon.level;
         if(party==null||floor==null
-                ||!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury.resolvingFor(caster)
                 ||Dungeon.branch!=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH
                 ||!(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel)
                 ||floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel
@@ -473,7 +488,9 @@ public class Potion extends Item {
                 ||type==PotionOfInvisibility.class||type==PotionOfMindVision.class||type==PotionOfStrength.class
                 ||type==PotionOfPurity.class||type==PotionOfToxicGas.class
                 ||type==PotionOfParalyticGas.class||type==PotionOfLevitation.class
-                ||type==PotionOfLiquidFlame.class&&safeColdHazardFootprint(floor,cell,type);
+                ||type==PotionOfLiquidFlame.class&&safeColdHazardFootprint(floor,cell,type)
+                ||type==PotionOfFrost.class&&safeColdHazardFootprint(floor,cell,type)
+                    &&(!nested||com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing.furyFootprintAllowed(cell,caster));
     }
 
     public final void freezeShatterForFury(Char caster,int cell){
@@ -493,6 +510,31 @@ public class Potion extends Item {
             curUser=previousUser;curItem=previousItem;coopEffectOwner=previousOwner;
             restrictedFreezeShatter=previousRestricted;
             furyShatterItem=previousBottle;furyShatterCaster=previousCaster;
+        }
+    }
+
+    /** The actual currently scheduled native cold actor has already
+     * removed this physical bottle from its original target/heap. */
+    public final void freezeShatterForFuryCold(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing cold,int cell){
+        if(cold==null||!cold.deliveringFuryColdAt(cell))
+            throw new IllegalStateException("Invalid native Fury cold shatter callback");
+        Char caster=cold.furyColdDeliverySource(Actor.findChar(cell));
+        if(!canFreezeShatterForTowerCold(cell,caster,true))
+            throw new IllegalStateException("Unverified native Fury cold physical bottle");
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        Hero previousUser=curUser,previousOwner=coopEffectOwner;
+        Item previousItem=curItem;boolean previousRestricted=restrictedFreezeShatter;
+        Potion previousBottle=furyColdShatterItem;
+        com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing previousBlob=furyColdShatterBlob;
+        int previousCell=furyColdShatterCell;
+        try{
+            furyColdShatterItem=this;furyColdShatterBlob=cold;furyColdShatterCell=cell;
+            curUser=null;curItem=this;coopEffectOwner=party.contains(caster)?(Hero)caster:null;
+            restrictedFreezeShatter=true;shatter(cell);
+        }finally{
+            curUser=previousUser;curItem=previousItem;coopEffectOwner=previousOwner;restrictedFreezeShatter=previousRestricted;
+            furyColdShatterItem=previousBottle;furyColdShatterBlob=previousBlob;furyColdShatterCell=previousCell;
         }
     }
 

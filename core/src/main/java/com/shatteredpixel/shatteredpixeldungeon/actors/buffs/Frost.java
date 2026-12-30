@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.BronzeWatch;
@@ -56,21 +57,26 @@ public class Frost extends FlavourBuff {
     private transient Hero initialFreezeOwner;
     private transient boolean initialFreezeRestricted;
     private transient Char initialFuryActor;
+    private transient com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing initialFuryCold;
 
     private static Frost forCast(Char target,Hero caster){return forCast(target,caster,false);}
     private static Frost forCast(Char target,Hero caster,boolean restricted){return forCast(target,caster,restricted,null);}
     private static Frost forCast(Char target,Hero caster,boolean restricted,Char furyActor){
+        return forCast(target,caster,restricted,furyActor,null);
+    }
+    private static Frost forCast(Char target,Hero caster,boolean restricted,Char furyActor,
+                                 com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing furyCold){
         Frost frost=target.buff(Frost.class);
         if(frost!=null)return frost;
         CoopParty party=CoopParty.active();
         Frost created=new Frost();
         created.initialFreezeOwner=party!=null&&party.contains(caster)?caster:null;
         created.initialFreezeRestricted=restricted;
-        created.initialFuryActor=furyActor;
+        created.initialFuryActor=furyActor;created.initialFuryCold=furyCold;
         try{
             created.attachTo(target);
             return created;
-        }finally{created.initialFreezeOwner=null;created.initialFreezeRestricted=false;created.initialFuryActor=null;}
+        }finally{created.initialFreezeOwner=null;created.initialFreezeRestricted=false;created.initialFuryActor=null;created.initialFuryCold=null;}
     }
 
     public static Frost affectFromCast(Char target,Hero caster,float duration){
@@ -132,6 +138,29 @@ public class Frost extends FlavourBuff {
         return frost;
     }
 
+    public static boolean coopFuryColdInventoryAllowed(Char target,Char caster,boolean nested){
+        if(target instanceof Hero&&!VaultLevel.isActive()&&!((Hero)target).belongings.lostInventory()){
+            for(Item item:((Hero)target).belongings.backpack.items)
+                if(!item.unique&&item instanceof Potion&&!((Potion)item).canFreezeShatterForTowerCold(target.pos,caster,nested))return false;
+        }
+        if(target instanceof Thief){
+            Item item=((Thief)target).item;
+            if(item instanceof Potion&&!item.unique&&!((Potion)item).canFreezeShatterForTowerCold(target.pos,caster,nested))return false;
+        }
+        return true;
+    }
+
+    public static Frost applyFromFuryCold(Char target,com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing cold,float duration){
+        if(cold==null||target==null||!cold.deliveringFuryColdAt(target.pos)||Actor.findChar(target.pos)!=target)
+            throw new IllegalStateException("Invalid persistent native Fury Frost target");
+        Char caster=cold.furyColdDeliverySource(target);
+        if(target.buff(Frost.class)==null&&!coopFuryColdInventoryAllowed(target,caster,true))
+            throw new IllegalStateException("Unverified native Fury cold inventory");
+        Frost frost=forCast(target,caster instanceof Hero?(Hero)caster:null,true,null,cold);
+        if(frost.target==target)frost.spend(BronzeWatch.adjustDuration(target,duration)*target.resist(Frost.class));
+        return frost;
+    }
+
     public static boolean coopInventoryFreezeAllowed(Char target,Hero source,boolean provenContext){
         if(target instanceof Hero&&!VaultLevel.isActive()&&!((Hero)target).belongings.lostInventory()){
             for(Item item:((Hero)target).belongings.backpack.items)
@@ -153,6 +182,11 @@ public class Frost extends FlavourBuff {
         // War commander's protection similarly precedes delivery.
         if(party!=null&&(!target.isAlive()||party.incapacitated(target)
                 ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target)))return false;
+        if(initialFuryCold!=null&&(!initialFuryCold.deliveringFuryColdAt(target.pos)
+                ||!coopFuryColdInventoryAllowed(target,initialFuryCold.furyColdDeliverySource(target),true)))
+            throw new IllegalStateException("Unverified native Fury cold inventory at Frost attachment");
+        if(initialFuryActor!=null&&!furyInventoryAllowed(target,initialFuryActor))
+            throw new IllegalStateException("Unverified native Fury inventory at actual Frost delivery");
 		Buff.detach( target, Burning.class );
 
 		if (super.attachTo( target )) {
@@ -160,10 +194,8 @@ public class Frost extends FlavourBuff {
 			target.paralysed++;
 			target.onActionBlockStateChanged();
 			Buff.detach( target, Chill.class );
-            if(initialFuryActor!=null){
-                if(!furyInventoryAllowed(target,initialFuryActor))
-                    throw new IllegalStateException("Unverified native Fury inventory at actual Frost delivery");
-            }else if(initialFreezeRestricted&&party!=null&&!coopInventoryFreezeAllowed(target,initialFreezeOwner,true))return true;
+            if(initialFuryActor==null&&initialFuryCold==null&&initialFreezeRestricted&&party!=null
+                    &&!coopInventoryFreezeAllowed(target,initialFreezeOwner,true))return true;
 
 			if (target instanceof Hero && !VaultLevel.isActive()) {
 
@@ -183,6 +215,7 @@ public class Frost extends FlavourBuff {
 					GLog.w( Messages.capitalize(Messages.get(this, "freezes", toFreeze.title())) );
 					if (toFreeze instanceof Potion){
                         if(initialFuryActor!=null)((Potion)toFreeze).freezeShatterForFury(initialFuryActor,hero.pos);
+                        else if(initialFuryCold!=null)((Potion)toFreeze).freezeShatterForFuryCold(initialFuryCold,hero.pos);
                         else if(initialFreezeRestricted)((Potion)toFreeze).freezeShatterForCoop(hero.pos,initialFreezeOwner,true);
                         else ((Potion)toFreeze).shatterFromEnvironment(initialFreezeOwner,hero.pos);
 					} else if (toFreeze instanceof MysteryMeat){
@@ -204,6 +237,7 @@ public class Frost extends FlavourBuff {
                         // same carried item a second time or erase a new item.
                         ((Thief)target).item=null;
                         if(initialFuryActor!=null)((Potion)item).freezeShatterForFury(initialFuryActor,target.pos);
+                        else if(initialFuryCold!=null)((Potion)item).freezeShatterForFuryCold(initialFuryCold,target.pos);
                         else if(initialFreezeRestricted)((Potion)item).freezeShatterForCoop(target.pos,initialFreezeOwner,true);
                         else ((Potion)item).shatterFromEnvironment(initialFreezeOwner,target.pos);
                     }else{

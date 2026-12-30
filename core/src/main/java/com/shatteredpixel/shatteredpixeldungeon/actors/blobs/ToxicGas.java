@@ -41,6 +41,9 @@ public class ToxicGas extends OwnedCloud implements Hero.Doom {
     public static ToxicGas seedFromFury(int cell,int amount,Char caster){
         return seedFury(cell,amount,ToxicGas.class,caster);
     }
+    public static ToxicGas seedFromFuryCold(int cell,int amount,Freezing cold){
+        return seedFuryCold(cell,amount,ToxicGas.class,cold);
+    }
     @Override public void storeInBundle(com.watabou.utils.Bundle bundle){
         super.storeInBundle(bundle);
         // Keep the older field only when exactly representable. A mixed or

@@ -364,11 +364,29 @@ public class Heap implements Bundlable {
             if(item instanceof Potion&&!item.unique&&!((Potion)item).canFreezeShatterForCoop(pos,source,true))return false;
         return true;
     }
+    public boolean coopFuryColdAllowed(com.shatteredpixel.shatteredpixeldungeon.actors.Char caster,boolean nested){
+        if(type!=Type.HEAP)return true;
+        for(Item item:items){
+            if(item instanceof Potion&&!item.unique&&!((Potion)item).canFreezeShatterForTowerCold(pos,caster,nested))return false;
+            if(item instanceof Bomb&&((Bomb)item).fuse!=null&&!(item instanceof SpiderJar.Spider)
+                    &&(item.getClass()!=Bomb.class||!(((Bomb)item).fuse instanceof Bomb.CoopFuse)))return false;
+        }
+        return true;
+    }
+    public void freezeForFuryCold(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing source){
+        if(source==null||!source.deliveringFuryColdAt(pos))
+            throw new IllegalStateException("Invalid native Fury cold heap callback");
+        com.shatteredpixel.shatteredpixeldungeon.actors.Char caster=source.furyColdDeliverySource(
+                com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(pos));
+        if(!coopFuryColdAllowed(caster,true))throw new IllegalStateException("Unverified native Fury cold ground candidate");
+        freeze(caster instanceof Hero?(Hero)caster:null,true,source);
+    }
     public void freezeForCoop(Hero source){freeze(source,true);}
 	public void freeze() {freeze(null);}
 
     public void freeze(Hero caster) {freeze(caster,false);}
-    private void freeze(Hero caster,boolean restricted){
+    private void freeze(Hero caster,boolean restricted){freeze(caster,restricted,null);}
+    private void freeze(Hero caster,boolean restricted,com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing fury){
         boolean coop=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null;
 
 		if (type != Type.HEAP) {
@@ -384,9 +402,13 @@ public class Heap implements Bundlable {
 				replace( item, FrozenCarpaccio.cook( (MysteryMeat)item ) );
 				frozen = true;
 			} else if (item instanceof Potion && !item.unique
-                    &&(!restricted||((Potion)item).canFreezeShatterForCoop(pos,caster,true))) {
+                    &&(!restricted||fury!=null||((Potion)item).canFreezeShatterForCoop(pos,caster,true))) {
+                if(fury!=null&&!((Potion)item).canFreezeShatterForTowerCold(pos,fury.furyColdDeliverySource(
+                        com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(pos)),true))
+                    throw new IllegalStateException("Unverified nested native Fury ground bottle");
 				items.remove(item);
-                if(restricted)((Potion)item).freezeShatterForCoop(pos,caster,true);
+                if(fury!=null)((Potion)item).freezeShatterForFuryCold(fury,pos);
+                else if(restricted)((Potion)item).freezeShatterForCoop(pos,caster,true);
                 else ((Potion)item).shatterFromEnvironment(caster,pos);
 				frozen = true;
 			} else if (item instanceof Bomb && ((Bomb) item).fuse != null && !(item instanceof SpiderJar.Spider)

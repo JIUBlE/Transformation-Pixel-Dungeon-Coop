@@ -1,8 +1,8 @@
-name: Isolated native Tower Fury Liquid Flame diagnostic (not release)
+name: Isolated native Tower Fury Frost diagnostic (not release)
 on:
   push:
     branches:
-      - coop/v97-fury-liquid-fire-ci
+      - coop/v98-fury-frost-ci
   workflow_dispatch:
 
 permissions:
@@ -21,5 +21,5 @@ jobs:
           java-version: '17'
       - name: Privacy check
         run: python3 scripts/privacy_guard.py --revision HEAD
-      - name: Java compile, encoding, actual native Tower Fury Liquid Flame inheritance and War protection regression
-        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopTowerFurySmoke :core:runCoopTowerFuryExtraSmoke :core:runCoopTowerPotionCustodySmoke :core:runCoopTowerFuryBurnFreezeSmoke :core:runCoopTowerFuryPuritySmoke :core:runCoopTowerFuryGasSmoke :core:runCoopOwnedPotionCloudSmoke :core:runCoopTowerFuryLiquidFireSmoke :core:runCoopWarBurningProtectionSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+      - name: Java compile, encoding, actual native Tower Fury Frost recursive physical bottles and War protection regression
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopTowerFurySmoke :core:runCoopTowerFuryExtraSmoke :core:runCoopTowerPotionCustodySmoke :core:runCoopTowerFuryBurnFreezeSmoke :core:runCoopTowerFuryPuritySmoke :core:runCoopTowerFuryGasSmoke :core:runCoopOwnedPotionCloudSmoke :core:runCoopTowerFuryLiquidFireSmoke :core:runCoopWarBurningProtectionSmoke :core:runCoopTowerFuryFrostSmoke :core:runCoopFrozenBottleSmoke :core:runCoopColdWarProtectionSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
