@@ -5148,6 +5148,30 @@ tasks.register('runCoopUnblessedAscentSmoke') {
 // Fixed normal mainline production admission. Real CLI (not diagnostic test
 // factory), original merchant Ankh, native recovery and settlement.
 // Existing independent LostPack CLI gate task must remain registered.
+// Native format-1 production progression import, independent local JVMs.
+tasks.register('runCoopProductionProgressionRestoreSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['native','advanced','legacy','subclass','elemental','shadow','wrong-subclass'].each { kind ->
+                def room = java.nio.file.Files.createTempDirectory('tpd-production-admission-').toFile()
+                try {
+                    ['write','diagnostic','production'].each { phase ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopUnblessedProductionSmoke$AdmissionRestoreSmoke'
+                            workingDir = rootProject.projectDir
+                            systemProperty 'file.encoding','UTF-8'
+                            args phase,kind,seat,room.absolutePath
+                        }
+                    }
+                } finally { room.deleteDir() }
+            }
+        }
+    }
+}
+
 tasks.register('runCoopUnblessedProductionSmoke') {
     group='verification'
     dependsOn testClasses, configurations.testRuntimeClasspath

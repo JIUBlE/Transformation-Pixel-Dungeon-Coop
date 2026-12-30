@@ -3,6 +3,13 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown;
+import com.shatteredpixel.shatteredpixeldungeon.items.TengusMask;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Goo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
@@ -136,4 +143,126 @@ public final class CoopUnblessedProductionSmoke {
             System.out.println("PASS actual normal production unblessed "+mode+" seat="+seat);
         }
     }
+    /**
+     * Local store admission regression. No diagnostic selection is exposed to
+     * production play; closed choices are preselected only in this fixture.
+     */
+    public static final class AdmissionRestoreSmoke {
+        private static HeroClass role(String kind){
+            if("subclass".equals(kind))return HeroClass.HUNTRESS;
+            if("elemental".equals(kind))return HeroClass.DUELIST;
+            if("shadow".equals(kind))return HeroClass.ROGUE;
+            return HeroClass.WARRIOR;
+        }
+        private static HeroSubClass subclass(String kind){
+            if("native".equals(kind))return HeroSubClass.NONE;
+            if("subclass".equals(kind))return HeroSubClass.SNIPER;
+            if("wrong-subclass".equals(kind))return HeroSubClass.WARLOCK;
+            if("elemental".equals(kind))return HeroSubClass.CHAMPION;
+            if("shadow".equals(kind))return HeroSubClass.ASSASSIN;
+            return HeroSubClass.BERSERKER;
+        }
+        private static int ability(String kind){
+            if("native".equals(kind))return 0;
+            if("elemental".equals(kind))return 2;
+            if("shadow".equals(kind))return 3;
+            if("subclass".equals(kind)||"wrong-subclass".equals(kind))return 0;
+            return 1;
+        }
+        private static boolean allowed(String kind){return "native".equals(kind)||"legacy".equals(kind)||"advanced".equals(kind);}
+        private static void claim(CoopGeneratedRun r,Hero h,int depth,Item reward){
+            int previous=Dungeon.depth;
+            try{
+                Dungeon.depth=depth;
+                check(r.party.ledger().registerBoss(depth,0,97500+depth),"controlled receipt; physical progression reward");
+                r.floor.drop(reward,h.pos);r.party.refreshVision();
+                int id=-1;
+                for(CoopWorldJournal.HeapView row:r.driver.journal().snapshot(r.party.slotOf(h)).visibleHeaps)
+                    if(row.cell==h.pos&&row.image==reward.image())id=row.itemHandle;
+                check(id>0,"actual ground progression reward");
+                CoopEquipmentSmoke.act(r,h,Kind.PICKUP_ITEM,id,0,true);
+            }finally{Dungeon.depth=previous;}
+        }
+        private static void prepare(CoopGeneratedRun r,String kind,int seat){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            if("native".equals(kind))return;
+            CoopTransitionSmoke.clearThreats(r);
+            Hero h=hero(r,seat);
+            h.upLevel(29);
+            claim(r,h,10,new TengusMask());
+            check(r.party.masteryUnlocked(),"actual mask consumed");
+            HeroSubClass choice=subclass(kind);
+            boolean subAllowed=!(kind.equals("subclass")||kind.equals("wrong-subclass"));
+            check(r.party.canChooseSubclass(h,choice)==subAllowed,"unchanged original production subclass gate");
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,choice.ordinal()+1,0,subAllowed);
+            if(!subAllowed){
+                // Deliberately unadmitted save fixture; never a production input.
+                h.subClass=choice;Talent.initSubclassTalents(h);h.ensureSubclassBuffs();h.updateHT(true);
+            }
+            int a=ability(kind);
+            if(a==0)return;
+            claim(r,h,20,new KingsCrown());
+            check(r.party.crownUnlocked(),"actual crown consumed");
+            boolean crownAllowed=!(kind.equals("elemental")||kind.equals("shadow"));
+            check(r.party.canChooseArmorAbility(h,a)==crownAllowed,"unchanged original production crown gate");
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,a,0,crownAllowed);
+            if(!crownAllowed){
+                // Preselected real class armor, as used by the isolated native
+                // Elemental Strike and Shadow Clone mechanic regressions.
+                Armor old=h.belongings.armor;
+                ClassArmor upgraded=ClassArmor.upgrade(h,old);
+                int quick=h.quickSlots().getSlot(old);
+                old.suspendForVault(h);h.belongings.armor=upgraded;upgraded.activate(h);
+                if(quick>=0)h.quickSlots().setSlot(quick,upgraded);
+                h.armorAbility=h.heroClass.armorAbilities()[a-1];Talent.initArmorTalents(h);
+            }
+        }
+        private static void verify(CoopGeneratedRun r,String kind,int seat){
+            Hero h=hero(r,seat),p=hero(r,1-seat);
+            check(h.heroClass==role(kind)&&h.subClass==subclass(kind)&&Actor.findById(h.id())==h,
+                    "actual saved owner class/subclass and actor binding");
+            check(p.heroClass==HeroClass.MAGE&&p.subClass==HeroSubClass.NONE&&p.armorAbility==null
+                    &&Actor.findById(p.id())==p,"other seat remains ordinary native hero");
+            check(r.party.armorAbilityIndex(h)==ability(kind),"actual saved crown choice");
+            if(ability(kind)>0)check(h.belongings.armor instanceof ClassArmor
+                    &&h.armorAbility.getClass()==h.heroClass.armorAbilities()[ability(kind)-1].getClass(),
+                    "actual owned native class armor and saved ability");
+            check(r.party.masteryUnlocked()!=kind.equals("native")&&r.party.crownUnlocked()==(ability(kind)>0),
+                    "actual durable progression receipts");
+        }
+        public static void main(String[] args)throws Exception{
+            String phase=args[0],kind=args[1];int seat=Integer.parseInt(args[2]);Path room=Paths.get(args[3]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-admission-restore-"),"0.3.2fix1",1006);
+            if("write".equals(phase)){
+                HeroClass first=seat==0?role(kind):HeroClass.MAGE,second=seat==1?role(kind):HeroClass.MAGE;
+                CoopGeneratedRun fresh=("native".equals(kind)||"advanced".equals(kind))?CoopGeneratedRun.startProduction(98325L,first,second)
+                        :CoopGeneratedRun.start(98325L,first,second);
+                try(CoopGeneratedRun r=fresh){
+                    prepare(r,kind,seat);verify(r,kind,seat);
+                    if("native".equals(kind)||"advanced".equals(kind))origin(r.checkpoint());
+                    else check(!r.checkpoint().getBundle("party").contains("unblessed_policy"),"actual old/isolated format-1 ordinary origin");
+                    save(r,room);
+                }
+            }else{
+                Bundle b;try(CoopRoomStore store=new CoopRoomStore(room)){b=store.read();}
+                if("diagnostic".equals(phase)){
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(b)){verify(r,kind,seat);}
+                }else if(allowed(kind)){
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restoreProduction(b)){verify(r,kind,seat);origin(r.checkpoint());}
+                }else{
+                    boolean rejected=false;
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restoreProduction(b)){
+                        verify(r,kind,seat);throw new AssertionError("unavailable native subclass/crown accepted by production restore: "+kind);
+                    }catch(IllegalArgumentException e){
+                        check(e.getMessage().startsWith("Unadmitted native cooperative "),"specific production progression rejection");
+                        rejected=true;
+                    }
+                    check(rejected&&CoopParty.active()==null&&Dungeon.hero==null&&Dungeon.level==null,
+                            "production rejection cleans up authority before listen");
+                }
+            }
+            System.out.println("PASS native production progression restore "+phase+" "+kind+" seat="+seat);
+        }
+    }
+
 }
