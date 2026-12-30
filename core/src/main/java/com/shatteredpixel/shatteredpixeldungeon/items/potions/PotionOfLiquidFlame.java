@@ -50,7 +50,8 @@ public class PotionOfLiquidFlame extends Potion {
 		for (int offset : PathFinder.NEIGHBOURS9){
 			if ((com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null||Dungeon.level.insideMap(cell+offset))&&!Dungeon.level.solid[cell+offset]) {
 
-				GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null&&coopEffectOwner!=null
+                if(furyShatterActor()!=null)GameScene.add(Fire.seedFromFury(cell+offset,2,furyShatterActor()));
+                else GameScene.add(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null&&coopEffectOwner!=null
                         ?Fire.seedFromCast(cell+offset,2,coopEffectOwner):Blob.seed(cell + offset, 2, Fire.class));
 
 			}

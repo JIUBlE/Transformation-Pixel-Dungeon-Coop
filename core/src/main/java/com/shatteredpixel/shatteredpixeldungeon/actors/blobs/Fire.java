@@ -47,6 +47,35 @@ public class Fire extends OwnedFlame {
     public static Fire seedFromCast(int cell,int amount,Char caster){
         return seedOwned(cell,amount,Fire.class,caster);
     }
+    public static Fire seedFromFury(int cell,int amount,Char caster){
+        return seedFury(cell,amount,Fire.class,caster);
+    }
+
+    /** Only a real scheduled attributed Burning actor can inherit its
+     * established monster cause into a subsequently ignited ground cell. */
+    public static Fire seedFromFuryBurning(int cell,int amount,Burning burning){
+        Char actor=burning==null?null:burning.provenFuryFireSource(cell);
+        if(actor==null)throw new IllegalStateException("Invalid persistent Fury fire source");
+        return seedToken(cell,amount,Fire.class,-actor.id());
+    }
+
+    private transient Char deliveryActor,deliveryVictim;
+    private transient int deliveryCell=-1;
+    public final Char provenFuryDelivery(Char victim){
+        return Actor.isCurrentActor(this)&&victim!=null&&victim==deliveryVictim&&victim.pos==deliveryCell
+                &&Actor.findChar(deliveryCell)==victim&&deliveryActor!=null&&deliveryActor.isAlive()
+                &&!(deliveryActor instanceof Hero)&&Actor.findCharById(deliveryActor.id())==deliveryActor
+                &&Dungeon.level.blobs.get(Fire.class)==this?deliveryActor:null;
+    }
+    private void burnOwnedCell(int cell,int token){
+        Char victim=Actor.findChar(cell),caster=source(token,victim);
+        if(token<0&&caster!=null){
+            if(!Actor.isCurrentActor(this))throw new IllegalStateException("Unscheduled persistent Fury fire delivery");
+            deliveryActor=caster;deliveryVictim=victim;deliveryCell=cell;
+            try{burnCell(cell,caster,this);}
+            finally{deliveryActor=null;deliveryVictim=null;deliveryCell=-1;}
+        }else burnCell(cell,caster,null);
+    }
 
 	@Override
 	protected void evolve() {
@@ -79,7 +108,7 @@ public class Fire extends OwnedFlame {
 					}
 
                     Hero caster=owner(casterAt(cell));
-                    burn(cell,caster);
+                    burnOwnedCell(cell,casterAt(cell));
 
                     fire=cur[cell]-1;
                     Hero fireTalent=party==null?hero:caster;
@@ -106,7 +135,7 @@ public class Fire extends OwnedFlame {
 						fire = 4;
                         int source=spreadCaster(cell);
                         if(nextCasters!=null)nextCasters[cell]=source;
-                        burn(cell,owner(source));
+                        burnOwnedCell(cell,source);
 						area.union(i, j);
 					} else {
 						fire = 0;
@@ -129,14 +158,22 @@ public class Fire extends OwnedFlame {
 	public static void burn( int pos ) { burn(pos,null); }
 
     public static void burn(int pos,Hero caster) {
+        burnCell(pos,caster,null);
+    }
+    private static void burnCell(int pos,Char caster,Fire provenBlob) {
 		BlacksmithWebAnchor.clearAt(pos);
 		Char ch = Actor.findChar( pos );
+        CoopParty party=CoopParty.active();
+        boolean allowed=party==null||!party.incapacitated(ch)
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)
+                &&!party.blocksFriendlyEffect(caster,ch);
 		if(ch!=null&&ch.isAlive()&&!ch.isImmune(Fire.class)
-                &&(CoopParty.active()==null||(!(ch instanceof Mimic&&ch.alignment==Char.Alignment.NEUTRAL)
-                        &&!CoopParty.active().blocksFriendlyEffect(caster,ch)))){
-            Buff.affect(ch,Burning.class).reigniteFrom(ch,caster);
+                &&allowed&&(party==null||!(ch instanceof Mimic&&ch.alignment==Char.Alignment.NEUTRAL))){
+            Burning burning=Buff.affect(ch,Burning.class);
+            if(provenBlob!=null)burning.reigniteFromFuryFire(ch,provenBlob);
+            else burning.reigniteFrom(ch,caster);
         }
-        if(ch instanceof Hero&&(CoopParty.active()==null||!CoopParty.active().blocksFriendlyEffect(caster,ch))){
+        if(ch instanceof Hero&&allowed){
             Hero victim=(Hero)ch;
             if(victim.glyphLevel(Brimstone.class)>=0 && victim.subClass.is(HeroSubClass.COMBATMASTER)){
                 Buff.affect(victim, FireImbue.class).set(4f);

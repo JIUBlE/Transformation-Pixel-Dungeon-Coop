@@ -130,6 +130,16 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
 	public boolean act() {
         CoopParty party=CoopParty.active();
         if(party!=null&&party.blocksFriendlyEffect(responsibleChar(target),target)){detach();return true;}
+        // The live native commander protection must shield an existing
+        // periodic effect before any private inventory RNG, collateral
+        // ignition or status mutation, not merely its HP damage. Age the
+        // original timer once without incrementing the inventory burn age.
+        if(party!=null&&(party.incapacitated(target)
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target))){
+            spend(TICK);left-=TICK;
+            if(left<=0)detach();
+            return true;
+        }
 
 		if (acted && Dungeon.level.water[target.pos] && !target.flying){
 			Hero owner=target instanceof Hero?(Hero)target:null;
@@ -231,7 +241,9 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
 		
 		if (Dungeon.level.flamable[target.pos] && Blob.volumeAt(target.pos, Fire.class) == 0) {
 			Char caster=responsibleChar(target);
-            GameScene.add(CoopParty.active()!=null && caster!=null
+            if(CoopParty.active()!=null&&caster!=null&&provenFuryActorId>0&&!(caster instanceof Hero))
+                GameScene.add(Fire.seedFromFuryBurning(target.pos,4,this));
+            else GameScene.add(CoopParty.active()!=null && caster!=null
                     ? Fire.seedFromCast(target.pos,4,caster) : Blob.seed(target.pos,4,Fire.class));
 		}
 		
@@ -258,7 +270,9 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
 	public Buff.DamageEvent[] nextTurnDamage() {
         CoopParty party=CoopParty.active();
 		if (target == null || !target.isAlive() || left <= 0 || target.isImmune(getClass())
-                || party!=null&&party.blocksFriendlyEffect(responsibleChar(target),target)) {
+                || party!=null&&(party.incapacitated(target)
+                    ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target)
+                    ||party.blocksFriendlyEffect(responsibleChar(target),target))) {
 			return new Buff.DamageEvent[0];
 		}
 		if (acted && Dungeon.level != null && target.pos >= 0
@@ -299,6 +313,26 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
         int owner=party.contains(accountable)?accountable.id():0;
         mergeOrigin(owner,owner==0&&!party.contains(caster)?caster.id():0);
         reigniteDuration(ch,DURATION);
+    }
+
+    /** Native per-cell Fire delivery after the original Fury event, not a
+     * fresh wand cast or a public origin setter. */
+    public void reigniteFromFuryFire(Char ch,Fire blob){
+        Char caster=blob==null?null:blob.provenFuryDelivery(ch);
+        if(caster==null||ch==null)throw new IllegalStateException("Invalid native Fury fire delivery");
+        if(target!=ch)return; // native attach failed (e.g. actual immunity)
+        mergeOrigin(0,caster.id());reigniteDuration(ch,DURATION);
+    }
+
+    /** A real subsequent Burning tick may seed native terrain fire, using
+     * only its already-established original monster provenance. */
+    public Char provenFuryFireSource(int cell){
+        CoopParty party=CoopParty.active();
+        if(party==null||!Actor.isCurrentActor(this)||target==null||!target.isAlive()
+                ||target.pos!=cell||Actor.findChar(cell)!=target||provenFuryActorId<=0
+                ||party.incapacitated(target)||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target))return null;
+        Char actor=responsibleChar(target);
+        return actor!=null&&!(actor instanceof Hero)&&actor.id()==provenFuryActorId?actor:null;
     }
 
     private void reigniteDuration(Char ch,float duration){

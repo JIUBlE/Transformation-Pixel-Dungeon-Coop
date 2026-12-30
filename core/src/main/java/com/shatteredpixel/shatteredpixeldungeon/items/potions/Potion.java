@@ -419,6 +419,10 @@ public class Potion extends Item {
         if(type==PotionOfExperience.class||type==PotionOfHaste.class||type==PotionOfHealing.class
                 ||type==PotionOfInvisibility.class||type==PotionOfMindVision.class||type==PotionOfStrength.class)return true;
         if(!provenContext||type!=PotionOfFrost.class&&type!=PotionOfLiquidFlame.class)return false;
+        return safeColdHazardFootprint(floor,cell,type);
+    }
+
+    private static boolean safeColdHazardFootprint(com.shatteredpixel.shatteredpixeldungeon.levels.Level floor,int cell,Class<?> type){
         // These two regular bottles seed the native 3x3 cells. Fire can then
         // continue into cardinal flammable neighbours. Check the footprint
         // afresh at actual shatter time, including any late actor or trap.
@@ -449,9 +453,10 @@ public class Potion extends Item {
     }
 
     /** Deferred Tower Fury has the native initial Frost inventory callback,
-     * not a voluntary throw. Admit only the exact verified splash-only
-     * and native area-clearing families here; a hazardous unadapted candidate must not be rerolled
-     * into this subset or silently omitted from the original item draw. */
+     * not a voluntary throw. Admit exact verified splash, area clearance,
+     * cloud and bounded native fire paths; an unverified candidate must
+     * explicitly fail before mutation, never be rerolled or omitted from
+     * the original item draw. Tower admission remains independently gated. */
     public final boolean canFreezeShatterForFury(Char caster,int cell){
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
                 com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
@@ -467,7 +472,8 @@ public class Potion extends Item {
         return type==PotionOfExperience.class||type==PotionOfHaste.class||type==PotionOfHealing.class
                 ||type==PotionOfInvisibility.class||type==PotionOfMindVision.class||type==PotionOfStrength.class
                 ||type==PotionOfPurity.class||type==PotionOfToxicGas.class
-                ||type==PotionOfParalyticGas.class||type==PotionOfLevitation.class;
+                ||type==PotionOfParalyticGas.class||type==PotionOfLevitation.class
+                ||type==PotionOfLiquidFlame.class&&safeColdHazardFootprint(floor,cell,type);
     }
 
     public final void freezeShatterForFury(Char caster,int cell){

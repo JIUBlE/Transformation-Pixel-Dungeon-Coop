@@ -4363,7 +4363,7 @@ tasks.register('runCoopTowerFuryBurnFreezeSmoke') {
                 }
                 // Actual hazardous unsupported candidates explicitly block the
                 // future Tower gate; never filter into the safe splash subset.
-                ['Frost','LiquidFlame'].each { type -> runActor('pending',seat,'false','true',type,room) }
+                ['Frost'].each { type -> runActor('pending',seat,'false','true',type,room) }
                 ['false','true'].each { mob ->
                     def checkpoint=java.nio.file.Files.createTempDirectory('tpd-fury-burn-freeze-room-').toFile()
                     try {
@@ -4460,3 +4460,64 @@ tasks.register('runCoopTowerFuryGasSmoke') {
     }
 }
 tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerFuryGasSmoke') }
+
+/** The actual full native War entry must protect existing periodic fire
+ * from private inventory damage while the original duration still ages. */
+tasks.register('runCoopWarBurningProtectionSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$NativeWarEntrySmoke'
+    workingDir = rootProject.projectDir
+    args 'burn-protection', rootProject.layout.buildDirectory.dir('coop-war-burning-diagnostic').get().asFile.absolutePath
+    systemProperty 'file.encoding','UTF-8'
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopWarBurningProtectionSmoke') }
+
+/** Actual original Fury liquid flame, native initial cells/cardinal spread,
+ * periodic actor inheritance, checkpoint and live consent, no gate waiver. */
+tasks.register('runCoopTowerFuryLiquidFireSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def runActor = { String mode,String seat,String mob,String thief,File room ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerFuryLiquidFireSmoke'
+                workingDir = rootProject.projectDir
+                args mode, seat, mob, thief, room.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['false','true'].each { mob ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-fury-liquid-fire-room-').toFile()
+                try { ['write','read'].each { mode -> runActor(mode,seat,mob,'false',room) } }
+                finally { delete room }
+            }
+            def room=java.nio.file.Files.createTempDirectory('tpd-fury-liquid-fire-').toFile()
+            try {
+                runActor('run',seat,'false','true',room)
+                runActor('pvp',seat,'false','false',room)
+                runActor('unsafe',seat,'false','false',room)
+            } finally { delete room }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerFuryLiquidFireNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args seat
+                systemProperty 'file.encoding','UTF-8'
+            }
+            ['fireblast','firemix','fireinventory','firedown','firetalent','cursedfire','cursedmix','curseddown'].each { scenario ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat,scenario
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerFuryLiquidFireSmoke') }
