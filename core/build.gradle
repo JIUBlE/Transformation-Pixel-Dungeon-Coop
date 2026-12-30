@@ -4435,8 +4435,10 @@ tasks.register('runCoopConnectionCodeSmoke', JavaExec) {
     'Elastic':['Elastic','ElasticDoor','ElasticPrimary','ElasticPeer','ElasticPrimaryPeer','ElasticUnsafe'],
     'Pressure':['Pressurized','PressurizedWaterMiss','PressurizedPrimary','PressurizedPeer','PressurizedPrimaryPeer','PressurizedUnsafe','PressurizedUnsafePrimary','PressurizedFieryPrimary'],
     'UnstablePool':['Blazing','Blocking','Blooming','Chilling','Kinetic','Corrupting','Elastic','Grim','Lucky','Shocking','Vampiric','Sweeping','Venomous','Vorpal','Eldritch','Crystal','Primary','PeerCrystal'],
-    'WondrousArea':['Miss','Bubbles','SpawnRegrowth','GasConfusion','GasToxic','GasParalytic','TeleportTarget','TeleportOwner','SelfOoze','PositiveSelfOoze','HealthTarget','HealthOwner','Levitate','PositiveLevitate','MassInvuln','Alarm','PositiveHex','PositivePeerHex','Unsupported','PositiveUnsupported'],
-    'WondrousImpact':['Explosion','PositiveExplosion','ExplosionPeer','ExplosionUnsafe','LightningBolt','PositiveLightningBolt','LightningPeer','SummonSheep','PositiveSummonSheep','SummonSheepUnsafe']
+    'WondrousArea':['Miss','Bubbles','SpawnRegrowth','GasConfusion','GasToxic','GasParalytic','TeleportTarget','TeleportOwner','SelfOoze','PositiveSelfOoze','HealthTarget','HealthOwner','Levitate','PositiveLevitate','MassInvuln','Alarm','PositiveAlarm','PositiveHex','PositivePeerHex','Unsupported','PositiveUnsupported'],
+    'WondrousImpact':['Explosion','PositiveExplosion','ExplosionPeer','ExplosionUnsafe','LightningBolt','PositiveLightningBolt','LightningPeer','SummonSheep','PositiveSummonSheep','SummonSheepUnsafe'],
+    'WondrousTemperature':['Geyser','PositiveGeyser','GeyserPeer','PositiveGeyserPeer','GeyserUnsafe','FireBall','PositiveFireBall','FireBallPeer','PositiveFireBallPeer','FireBallUnsafe','BurnAndFreezeBurnTarget','BurnAndFreezeFreezeTarget','PositiveBurnAndFreezeBurnTarget','PositiveBurnAndFreezeFreezeTarget','BurnAndFreezeUnsafe'],
+    'WondrousIdentity':['SheepPolymorph','PositiveSheepPolymorph','SheepPolymorphUnsafe','ConeOfColorsFire','ConeOfColorsFrost','ConeOfColorsPoison','ConeOfColorsOoze','ConeOfColorsElectric','PositiveConeOfColorsFire','PositiveConeOfColorsFrost','PositiveConeOfColorsPoison','PositiveConeOfColorsOoze','PositiveConeOfColorsElectric','ConeOfColorsFrostPeer','PositiveConeOfColorsFrostPeer','ConeOfColorsFrostUnsafePeer','ConeOfColorsFireUnsafe','HeroShapeShift','PositiveHeroShapeShift','AbortRetryFail','PositiveAbortRetryFail']
 ].each { family, kinds ->
     tasks.register("runCoopElemental${family}Smoke") {
         group = 'verification'
@@ -5072,5 +5074,54 @@ tasks.register('runCoopUnblessedHallsSmoke') {
                 run('com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$UnblessedNetworkSmoke',[seat,'halls',d24.absolutePath])
             }
         } finally { delete root }
+    }
+}
+// Actual original D25/D26 unique Amulet custody, shared-Pulse deaths, marker
+// debt, fresh JVM and two native TCP clients. Diagnostic admission remains local.
+tasks.register('runCoopUnblessedAscentSmoke') {
+    group = 'verification'
+    dependsOn testClasses
+    doLast {
+        def actor='actors.CoopUnblessedAscentSmoke'
+        def network='services.coop.CoopUnblessedAscentNetworkSmoke'
+        def run={String clazz,List arguments ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.'+clazz
+                workingDir=rootProject.projectDir
+                systemProperty 'file.encoding','UTF-8'
+                args arguments
+            }
+        }
+        def rooms=java.nio.file.Files.createTempDirectory('tpd-post-amulet-lostpack-').toFile()
+        def dir={String name -> def f=new File(rooms,name); f.mkdirs(); f.absolutePath }
+        try {
+            def d24=dir('native-d24')
+            run('actors.CoopDwarfKingRecoverySmoke',['write-d24',d24])
+            [0,1].each { holder ->
+                def h=holder.toString()
+                def amulet=dir('amulet-'+h), high=dir('ascent-high-'+h), low=dir('ascent-low-'+h),
+                    surface=dir('surface-'+h), pending=dir('pending-'+h), surfacePending=dir('surface-pending-'+h)
+                run(actor,['make',h,h,'false',d24,amulet])
+                run(actor,['ascend-base',h,h,'false',amulet,high])
+                run(actor,['ascent-low-base',h,h,'false',amulet,low])
+                run(actor,['surface-base',h,h,'false',high,surface])
+                run(actor,['write',h,h,'true',high,pending])
+                run(actor,['write',h,h,'true',surface,surfacePending])
+                [0,1].each { death ->
+                    def s=death.toString()
+                    ['true','false'].each { keep ->
+                        run(actor,['post',s,h,keep,amulet])
+                        run(actor,['post-start',s,h,keep,amulet])
+                        run(actor,['read',s,h,keep,pending])
+                        run(actor,['read-surface',s,h,keep,surfacePending])
+                        run(network,[s,h,keep,pending])
+                    }
+                    run(actor,['rescue',s,h,'true',high])
+                    run(actor,['rescue-low',s,h,'true',low])
+                    run(actor,['gate',s,h,'true',high])
+                }
+            }
+        } finally {delete rooms}
     }
 }

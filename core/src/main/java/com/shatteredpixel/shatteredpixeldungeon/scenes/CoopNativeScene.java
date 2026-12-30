@@ -507,16 +507,32 @@ public final class CoopNativeScene extends PixelScene {
             @Override protected void onSelect(int i){if(i==0)showTalents();else if(i==1)itemMenu("inventory");else if(i==2)showBuffDetails(-1);else if(i==3&&returned)warOffers(0,0);}
         });
     }
+    /** Additive appearance metadata: older authority frames/default actors
+     * retain the actual class and ordinary skin. Never use cosmetic type
+     * in gameplay menus, authority intent, or loadout permissions. */
+    private static Image nativeHeroAvatar(JsonValue row){
+        int tier=Math.max(0,Math.min(5,row.getInt("armorTier")));
+        HeroClass actual=HeroClass.valueOf(row.getString("type"));
+        HeroClass face=actual;
+        try{
+            String name=row.getString("appearanceClass",null);
+            if(name!=null)face=HeroClass.valueOf(name);
+        }catch(IllegalArgumentException ignored){}
+        int skin=Math.max(0,Math.min(face.getSkinNums()-1,row.getInt("appearanceSkin",0)));
+        return row.getBoolean("appearanceMagicGirl",false)?HeroSprite.magicGirlAvatar(tier):HeroSprite.avatar(face,tier,skin);
+    }
+
     private void refreshSelfStatus(){
         JsonValue own=self();
         selfAvatar.visible=own!=null;
         selfHP.visible=selfShield.visible=selfXP.visible=selfHunger.visible=own!=null;
         selfBuffs.visible=own!=null;
         if(own==null){hudText(selfLevel,"");hudText(selfHealthText,"");hudText(selfAction,"");return;}
-        String avatar=own.getString("type")+":"+own.getInt("armorTier");
+        String avatar=own.getString("type")+":"+own.getInt("armorTier")+":"+own.getString("appearanceClass","")
+                +":"+own.getInt("appearanceSkin",0)+":"+own.getBoolean("appearanceMagicGirl",false);
         if(!lastAvatar.equals(avatar)){
             lastAvatar=avatar;
-            Image im=HeroSprite.avatar(HeroClass.valueOf(own.getString("type")),Math.max(0,Math.min(5,own.getInt("armorTier"))),0);
+            Image im=nativeHeroAvatar(own);
             selfAvatar.copy(im);im.destroy();
             selfAvatar.x=15-selfAvatar.width()/2;selfAvatar.y=16-selfAvatar.height()/2;
         }
@@ -1371,7 +1387,7 @@ public final class CoopNativeScene extends PixelScene {
                     &&at%w>=left&&at%w<left+cols&&at/w>=top&&at/w<top+rows;
             if((!visible(at,w,seen)&&!ownBody)||"LOST".equals(e.getString("life","")))continue;
             Image im=null;
-            if(slot>=0)try{im=HeroSprite.avatar(HeroClass.valueOf(e.getString("type")),Math.max(0,Math.min(5,e.getInt("armorTier"))),0);}catch(RuntimeException ignored){}
+            if(slot>=0)try{im=nativeHeroAvatar(e);}catch(RuntimeException ignored){}
             else if("ShadowSprite".equals(e.getString("spriteType",null))){
                 im=HeroSprite.avatar(HeroClass.ROGUE,6,0);im.alpha(.8f);im.brightness(0f);
             }

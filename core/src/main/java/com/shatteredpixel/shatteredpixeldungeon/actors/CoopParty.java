@@ -875,12 +875,17 @@ public final class CoopParty implements AutoCloseable {
                 :((HuntressBossLevel)floor).coopSealedCombatCell(c);
     }
     private boolean ankhRoomAllowed(Hero h){
-        return diagnosticUnblessed&&Dungeon.branch==0&&!ascending()
+        // Acquiring the single native Amulet or starting the shared curse does
+        // not create a new inventory or remove the native retained-item choice.
+        // Only unlocked original floors are admitted after that receipt: return
+        // encounters, tower branches and unverified sealed variants stay closed.
+        if((amuletHolder>=0||ascending())&&floor.locked)return false;
+        return diagnosticUnblessed&&Dungeon.branch==0
                 &&(!Dungeon.bossLevel()&&!floor.locked
                     &&floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel
                     ||(firstSewerArena()||firstPrisonArena()||firstCavesArena()||firstCityArena()||firstHallsArena())&&(!floor.locked
                     ||h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class)!=null)||firstLastFloor())
-                &&amuletHolder<0&&!h.belongings.lostInventory()&&nextAnkhToken<Integer.MAX_VALUE;
+                &&!h.belongings.lostInventory()&&nextAnkhToken<Integer.MAX_VALUE;
     }
 
     /** The native prison phase changes its existing map and may relocate

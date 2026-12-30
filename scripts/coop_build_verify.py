@@ -55,8 +55,8 @@ COMBINED_NATIVE_TASKS = (
     "runCoopAnkhSmoke", "runCoopTowerConstructionSmoke", "runCoopObscuraRevivalSmoke",
     "runCoopMagicFeatherSmoke", "runCoopTattekiEnchantSmoke", "runCoopConnectionCodeSmoke",
     "runCoopElementalFatalSmoke", "runCoopShadowCloneBurstCurseSmoke", "runCoopOrdinaryTowerMigrationSmoke",
-    "runCoopLostPackSmoke", "runCoopKeptItemsSmoke", "runCoopUnblessedSmoke", "runCoopUnblessedCustodySmoke", "runCoopUnblessedArenaSmoke", "runCoopLostPackCliGateSmoke", "runCoopUnblessedPrisonSmoke", "runCoopUnblessedCavesSmoke", "runCoopUnblessedCitySmoke", "runCoopUnblessedLandingSmoke", "runCoopUnblessedHallsSmoke",
-    "runCoopElementalLootSmoke", "runCoopElementalWitnessSmoke", "runCoopElementalExplosiveSmoke", "runCoopElementalDisplacementSmoke", "runCoopElementalSweepingSmoke", "runCoopElementalElasticSmoke", "runCoopElementalPressureSmoke", "runCoopElementalUnstablePoolSmoke", "runCoopElementalWondrousAreaSmoke", "runCoopElementalWondrousPoolAuditSmoke", "runCoopElementalWondrousImpactSmoke", "runCoopTowerSpecialSmoke", "runCoopChaosTowerLifecycleSmoke", "runCoopTowerPotionCustodySmoke", "runCoopTowerFuryBurnFreezeSmoke", "runCoopTowerFuryPuritySmoke", "runCoopTowerFuryGasSmoke",
+    "runCoopLostPackSmoke", "runCoopKeptItemsSmoke", "runCoopUnblessedSmoke", "runCoopUnblessedCustodySmoke", "runCoopUnblessedArenaSmoke", "runCoopLostPackCliGateSmoke", "runCoopUnblessedPrisonSmoke", "runCoopUnblessedCavesSmoke", "runCoopUnblessedCitySmoke", "runCoopUnblessedLandingSmoke", "runCoopUnblessedHallsSmoke", "runCoopUnblessedAscentSmoke",
+    "runCoopElementalLootSmoke", "runCoopElementalWitnessSmoke", "runCoopElementalExplosiveSmoke", "runCoopElementalDisplacementSmoke", "runCoopElementalSweepingSmoke", "runCoopElementalElasticSmoke", "runCoopElementalPressureSmoke", "runCoopElementalUnstablePoolSmoke", "runCoopElementalWondrousAreaSmoke", "runCoopElementalWondrousPoolAuditSmoke", "runCoopElementalWondrousImpactSmoke", "runCoopElementalWondrousTemperatureSmoke", "runCoopElementalWondrousIdentitySmoke", "runCoopTowerSpecialSmoke", "runCoopChaosTowerLifecycleSmoke", "runCoopTowerPotionCustodySmoke", "runCoopTowerFuryBurnFreezeSmoke", "runCoopTowerFuryPuritySmoke", "runCoopTowerFuryGasSmoke",
 )
 SPECIAL_GRAPHICAL_FIXTURES = (
     ("war-command", ("--war-fixture",)),
@@ -64,6 +64,8 @@ SPECIAL_GRAPHICAL_FIXTURES = (
     ("war-return-seat1", ("--war-escrow-fixture", "seat1")),
     ("clone-seat0", ("--shadow-command-fixture", "seat0")),
     ("clone-seat1", ("--shadow-command-fixture", "seat1")),
+    ("wondrous-disguise-seat0", ("--wondrous-disguise-fixture", "seat0")),
+    ("wondrous-disguise-seat1", ("--wondrous-disguise-fixture", "seat1")),
     ("hawk-seat0", ("--hawk-fixture", "seat0")),
     ("hawk-seat1", ("--hawk-fixture", "seat1")),
     ("ankh-seat0", ("--ankh-fixture", "seat0")),

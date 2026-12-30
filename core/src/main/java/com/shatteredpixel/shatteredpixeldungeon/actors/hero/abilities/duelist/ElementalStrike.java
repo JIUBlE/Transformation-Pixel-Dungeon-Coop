@@ -528,6 +528,11 @@ public class ElementalStrike extends ArmorAbility {
     // Native Fire can propagate to flammable neighbours and Electricity
     // floods connected water. Validate their whole reachable domain before
     // the physical attack and charge debit, not just visible cone cells.
+    /** Shared native null-origin FireBall/BurnAndFreeze terrain domain;
+     * no gameplay changes and no random draws in this preflight. */
+    public static boolean coopFireDomainAllowed(Hero owner,Iterable<Integer> cells){
+        return safeCoopCellEffects(owner,-1,cells,new Blazing());
+    }
     private static boolean safeCoopCellEffects(Hero owner,int dst,ConeAOE cone,Weapon.Enchantment ench){
         return safeCoopCellEffects(owner,dst,cone.cells,ench);
     }

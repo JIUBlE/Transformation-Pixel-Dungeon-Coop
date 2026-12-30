@@ -59,7 +59,9 @@ public final class CoopWorldJournal {
 
     public static final class Entity {
         public final int id, cell, hp, maxHp, slot, hunger, heroLevel, heroStrength, armorTier, summonOwnerSlot, summonTier, summonFadeTicks;
-        public final String type, spriteType, alignment;
+        public final String type, spriteType, alignment, appearanceClass;
+        public final int appearanceSkin;
+        public final boolean appearanceMagicGirl;
         public final boolean hostile, standby, following;
         public final float nextTime, recoveryStarted, recoveryEnd, bleedoutDeadline, guardUntil;
         public final long recoveryActionId, rescueActionId;
@@ -74,6 +76,14 @@ public final class CoopWorldJournal {
             id = ch.id(); cell = ch.pos; hp = ch.HP; maxHp = ch.HT; this.slot = slot;
             shield=Math.max(0,ch.shielding());
             type = ch instanceof Hero ? ((Hero) ch).heroClass.name() : ch.getClass().getSimpleName();
+            // Appearance never substitutes for the actual hero class/type,
+            // identity, permissions, equipment, or talent choices.
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HeroDisguise disguise=ch instanceof Hero?
+                    ch.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HeroDisguise.class):null;
+            appearanceClass=disguise==null||disguise.getDisguise()==null?null:disguise.getDisguise().name();
+            appearanceSkin=disguise==null?0:Math.max(0,Math.min(disguise.getDisguise()==null?0:
+                    disguise.getDisguise().getSkinNums()-1,disguise.getSkin()));
+            appearanceMagicGirl=disguise!=null&&disguise.isMagicGirlDisguise();
             heroLevel = ch instanceof Hero ? ((Hero)ch).lvl : -1;
             heroStrength = slot>=0&&ch instanceof Hero?((Hero)ch).STR():-1;
             armorTier = ch instanceof Hero ? ((Hero)ch).tier() : -1;

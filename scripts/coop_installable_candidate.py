@@ -142,7 +142,7 @@ def pack(commit: str, apk: Path, server: Path, sdk: Path, java: str) -> Path:
 5. 停服 Ctrl+C；重启仍用同一私有房间与身份。公网部署、证书和端口映射需要另行验收与授权。
 
 本包仅证明精确提交 debug APK 构建、签名/包名/SDK/ABI 检查，同版 Java authority 双席回环握手。
-未证明双 Android 真机同步、完整自然通关、全部回归或正式签名；安装探针另有独立 CI 结果，未写入本收据。
+尚未证明双 Android 端到端联机、完整机制验收、全部回归或正式签名；可控夹具必须真实执行被测原版机制，测试玩家战斗胜负不是发布门禁。安装探针另有独立 CI 结果，未写入本收据。
 源码与许可证：source.zip、{PROVENANCE_NAME}、LICENSE.txt。
 """)
         rows = []

@@ -45,7 +45,9 @@ public class HeroDisguise extends FlavourBuff {
 	public static float DURATION = 1000f;
 
 	public HeroClass getDisguise(){
-		return cls;
+        // Old headless saves might have lacked a graphical initialization.
+        // A pure reader must not roll a new face or dereference null.
+        return cls!=null?cls:target instanceof Hero?((Hero)target).heroClass:null;
 	}
 	public int getSkin(){
 		return skin;
@@ -64,25 +66,36 @@ public class HeroDisguise extends FlavourBuff {
 		return Math.max(0, (DURATION - visualcooldown()) / DURATION);
 	}
 
+    /** Same native class/skin rejection sampling, now also available
+     * at actual authority attach, not dependent on a graphical sprite. */
+    private void initializeAppearance(Hero targetHero){
+        if(cls==null){
+            if(targetHero.hasTalent(Talent.MAGIC_GIRL)){
+                cls=targetHero.heroClass;magicGirlDisguise=true;
+            }else{
+                magicGirlDisguise=false;
+                do {
+                    cls=Random.oneOf(HeroClass.values());
+                    skin=Random.Int(cls.getSkinNums());
+                }while(cls==targetHero.heroClass||cls==HeroClass.RATKING);
+            }
+        }else if(targetHero.hasTalent(Talent.MAGIC_GIRL)&&cls==targetHero.heroClass){
+            magicGirlDisguise=true;
+        }
+    }
+
+    @Override public boolean attachTo(com.shatteredpixel.shatteredpixeldungeon.actors.Char target){
+        boolean attached=super.attachTo(target);
+        if(attached&&target instanceof Hero&&com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null)
+            initializeAppearance((Hero)target);
+        return attached;
+    }
+
 	@Override
 	public void fx(boolean on) {
 		if (target instanceof Hero && target.sprite instanceof HeroSprite){
 			Hero targetHero = (Hero)target;
-			if (cls == null) {
-				if(targetHero.hasTalent(Talent.MAGIC_GIRL)){
-					cls = targetHero.heroClass;
-					magicGirlDisguise = true;
-				}else{
-					magicGirlDisguise = false;
-					//HeroClass[] canDisguise=new HeroClass[]{HeroClass.DUELIST,HeroClass.WARRIOR,HeroClass.MAGE,HeroClass.HUNTRESS,HeroClass.ROGUE};
-					do {
-						//cls = Random.oneOf(canDisguise);
-						cls = Random.oneOf(HeroClass.values());
-						skin = Random.Int(cls.getSkinNums());
-					} while (cls == targetHero.heroClass || cls == HeroClass.RATKING);}
-			} else if (targetHero.hasTalent(Talent.MAGIC_GIRL) && cls == targetHero.heroClass) {
-				magicGirlDisguise = true;
-			}
+            initializeAppearance(targetHero);
 
 			if (on) {
 				if (magicGirlDisguise){
@@ -117,7 +130,7 @@ public class HeroDisguise extends FlavourBuff {
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
-		cls = bundle.getEnum(CLASS, HeroClass.class);
+		cls = bundle.contains(CLASS)?bundle.getEnum(CLASS, HeroClass.class):null;
 		skin = bundle.getInt(SKIN);
 		magicGirlDisguise = bundle.getBoolean(MAGIC_GIRL);
 	}
