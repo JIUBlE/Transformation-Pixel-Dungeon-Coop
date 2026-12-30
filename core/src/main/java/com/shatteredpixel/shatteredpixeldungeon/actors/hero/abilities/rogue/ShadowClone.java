@@ -132,7 +132,31 @@ public class ShadowClone extends ArmorAbility {
                 &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Quarterstaff.class
                 &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Mace.class
                 &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.HandAxe.class
-                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.BattleAxe.class)return false;
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.BattleAxe.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.AssassinsBlade.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Bracer.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Cudgel.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dirk.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Gauntlet.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Glaive.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Gloves.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Greataxe.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Greatshield.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Katana.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.LatherWhip.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Rapier.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RoundShield.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RunicBlade.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sai.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Scimitar.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sickle.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.SpearOfConqueror.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.SteelWhip.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Wakizashi.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WarHammer.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WarScythe.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Whip.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WornShortsword.class)return false;
         return w.enchantment==null
                 ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling.class
                 ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking.class
@@ -159,6 +183,7 @@ public class ShadowClone extends ArmorAbility {
                 ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Friendly.class
                 ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Heavy.class
                 ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Dazzling.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Displacing.class
                 ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim.class;
     }
     private static boolean copyArmorAudited(Hero owner){
@@ -183,6 +208,8 @@ public class ShadowClone extends ArmorAbility {
                 ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Corrosion.class
                 ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.AntiEntropy.class
                 ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Stench.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Displacement.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Stone.class
                 ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Repulsion.class;
     }
     /** Original proc receiver remains the real clone. This only resolves the
@@ -224,14 +251,14 @@ public class ShadowClone extends ArmorAbility {
         return ability!=null&&audited(owner)&&(hasCoopClone(owner)||ability.coopCloneId<0&&!spawnCells(owner).isEmpty());
     }
     public static boolean canAimForCoop(Hero owner,int cell){
-        if(!hasCoopClone(owner)||!audited(owner)||!Dungeon.level.insideMap(cell)
-                ||owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
+        if(!hasCoopClone(owner)||!audited(owner)||!Dungeon.level.insideMap(cell))return false;
+        // Native DirectableAlly may defend an unexplored square. Its command
+        // acceptance never discloses unseen terrain, traps or hidden actors.
+        if(owner.fieldOfView==null||!owner.fieldOfView[cell])return true;
         Char target=Actor.findChar(cell);
-        if(target==owner)return true;
-        if(target!=null)return target.isAlive()&&target.invisible==0&&!(target instanceof Hero)
-                &&(target.alignment==Char.Alignment.ENEMY||target.alignment==Char.Alignment.ALLY);
-        return Dungeon.level.passable[cell]&&!Dungeon.level.solid[cell]&&!Dungeon.level.pit[cell]
-                &&Dungeon.level.getTransition(cell)==null&&Dungeon.level.traps.get(cell)==null;
+        // A visible second hero is not a command target: selecting a real
+        // player never changes their controls or attempts a clone swap.
+        return !(target instanceof Hero&&target!=owner&&target.invisible==0);
     }
     public boolean useForCoop(ClassArmor armor,Hero owner,int target){
         CoopParty party=CoopParty.active();
@@ -240,7 +267,12 @@ public class ShadowClone extends ArmorAbility {
         ShadowAlly ally=coopClone(owner);
         if(ally!=null){
             if(!canAimForCoop(owner,target))return false;
-            ally.directTocell(target);owner.commitCoopInstantAction();owner.next();return true;
+            Char occupant=Actor.findChar(target);
+            if(occupant==owner)ally.followHero();
+            else if(owner.fieldOfView==null||!owner.fieldOfView[target]
+                    ||occupant!=null&&(!occupant.isAlive()||occupant.invisible!=0))ally.defendPos(target);
+            else ally.directTocell(target);
+            owner.commitCoopInstantAction();owner.next();return true;
         }
         if(target!=-1||coopCloneId>=0)return false;
         ArrayList<Integer> cells=spawnCells(owner);

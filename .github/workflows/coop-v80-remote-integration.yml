@@ -81,3 +81,65 @@ jobs:
           :core:runCoopElementalFlameSmoke :core:runCoopElementalIceSmoke :core:runCoopElementalDotSmoke
           :core:runCoopFrozenBottleSmoke :core:runCoopColdWarProtectionSmoke :core:runCoopNativeWarEntrySmoke
           --configure-on-demand --no-problems-report --console=plain --no-daemon
+
+
+  v87-native-special-regressions:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: water-and-war
+            tasks: ":core:runCoopWaterskinSmoke :core:runCoopExpandedPackFrameSmoke :core:runCoopWarWireSmoke :core:runCoopNativeWarEntrySmoke"
+          - scope: clone
+            tasks: ":core:runCoopShadowCloneDisplacementSmoke :core:runCoopShadowCloneCommandSmoke"
+          - scope: elemental
+            tasks: ":core:runCoopElementalPhysicalSmoke :core:runCoopElementalBloomSmoke"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Actual controlled native action, independent JVM and real TCP tests
+        run: bash ./gradlew ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon
+
+  v87-native-special-graphics:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: war-command
+            fixture: "--war-fixture"
+          - scope: war-return-seat0
+            fixture: "--war-escrow-fixture seat0"
+          - scope: war-return-seat1
+            fixture: "--war-escrow-fixture seat1"
+          - scope: clone-seat0
+            fixture: "--shadow-command-fixture seat0"
+          - scope: clone-seat1
+            fixture: "--shadow-command-fixture seat1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Real server and desktop graphics classpath
+        run: bash ./gradlew :core:verifyMessageEncoding :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Two real local GL clients (controlled native fixtures)
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt ${{ matrix.fixture }} --screenshots v87-screenshots
+      - name: Rendered gameplay
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v87-graphical-${{ matrix.scope }}
+          path: v87-screenshots/game-*.png
+          if-no-files-found: warn

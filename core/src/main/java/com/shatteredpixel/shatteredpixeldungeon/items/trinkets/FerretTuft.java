@@ -47,6 +47,17 @@ public class FerretTuft extends Trinket {
 	}
 
 	public static float evasionMultiplier(){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty room=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(room!=null){
+            // This is an aura for ALL creatures (not a personal evasion
+            // trinket). The strongest physical room trinket supplies the
+            // original single aura; never depend on the primary seat.
+            int level=-1;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero h:room.heroes())
+                level=Math.max(level,trinketLevel(h,FerretTuft.class));
+            return evasionMultiplier(level);
+        }
 		return evasionMultiplier(trinketLevel(FerretTuft.class));
 	}
 

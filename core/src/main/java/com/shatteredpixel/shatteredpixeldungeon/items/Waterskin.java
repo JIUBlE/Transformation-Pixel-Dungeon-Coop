@@ -25,6 +25,9 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -96,44 +99,7 @@ public class Waterskin extends Item {
 
 			if (volume > 0) {
 				
-				float missingHealthPercent = 1f - (hero.HP / (float)hero.HT);
-
-				int curShield = 0;
-				if (hero.buff(Barrier.class) != null) curShield = hero.buff(Barrier.class).shielding();
-				int maxShield = Math.round(hero.HT *0.2f*hero.pointsInTalent(Talent.SHIELDING_DEW));
-				if (hero.hasTalent(Talent.SHIELDING_DEW)){
-					float missingShieldPercent = 1f - (curShield / (float)maxShield);
-					missingShieldPercent *= 0.2f*hero.pointsInTalent(Talent.SHIELDING_DEW);
-					if (missingShieldPercent > 0){
-						missingHealthPercent += missingShieldPercent;
-					}
-				}
-				if(hero.hasTalent(Talent.JASMINE_TEA)){
-					Buff.affect(hero, Bless.class,hero.pointsInTalent(Talent.JASMINE_TEA)*2+1);
-				}
-				if(hero.pointsNegative(Talent.CHILL_WATER)*3> Random.Int(20)){
-					Buff.affect(hero, Chill.class,3);
-				}
-
-				
-				//trimming off 0.01 drops helps with floating point errors
-				int dropsNeeded = (int)Math.ceil((missingHealthPercent / 0.05f) - 0.01f);
-				dropsNeeded = (int)GameMath.gate(1, dropsNeeded, volume);
-				if(hero.hasTalent(Talent.QUALITY_ABSORPTION)){
-					int dropsNeeded1 = (int)Math.ceil((missingHealthPercent/(0.05f+ (float)((hero.pointsInTalent(Talent.QUALITY_ABSORPTION)+1)/hero.HT))) - 0.01f);
-					dropsNeeded1 = (int)GameMath.gate(1, dropsNeeded1, volume);
-					dropsNeeded=Math.max(1,dropsNeeded1);
-				}
-				if (Dewdrop.consumeDew(dropsNeeded, hero, true)){
-					volume -= dropsNeeded;
-					Catalog.countUses(Dewdrop.class, dropsNeeded);
-					if(hero.pointsInTalent(Talent.WATER_ISFOOD)>=2){
-						Buff.affect(hero, Hunger.class).affectHunger(dropsNeeded*10);
-						if(hero.pointsInTalent(Talent.WATER_ISFOOD)==3){
-							Talent.onFoodEaten(hero,0,null);
-						}
-					}
-
+                if(consumeDrink(hero)){
 					hero.spend(TIME_TO_DRINK);
 					hero.busy();
 
@@ -150,6 +116,69 @@ public class Waterskin extends Item {
 
 		}
 	}
+
+    private boolean consumeDrink(Hero hero){
+		float missingHealthPercent = 1f - (hero.HP / (float)hero.HT);
+
+		int curShield = 0;
+		if (hero.buff(Barrier.class) != null) curShield = hero.buff(Barrier.class).shielding();
+		int maxShield = Math.round(hero.HT *0.2f*hero.pointsInTalent(Talent.SHIELDING_DEW));
+		if (hero.hasTalent(Talent.SHIELDING_DEW)){
+			float missingShieldPercent = 1f - (curShield / (float)maxShield);
+			missingShieldPercent *= 0.2f*hero.pointsInTalent(Talent.SHIELDING_DEW);
+			if (missingShieldPercent > 0){
+				missingHealthPercent += missingShieldPercent;
+			}
+		}
+		if(hero.hasTalent(Talent.JASMINE_TEA)){
+			Buff.affect(hero, Bless.class,hero.pointsInTalent(Talent.JASMINE_TEA)*2+1);
+		}
+		if(hero.pointsNegative(Talent.CHILL_WATER)*3> Random.Int(20)){
+			Buff.affect(hero, Chill.class,3);
+		}
+
+		
+		//trimming off 0.01 drops helps with floating point errors
+		int dropsNeeded = (int)Math.ceil((missingHealthPercent / 0.05f) - 0.01f);
+		dropsNeeded = (int)GameMath.gate(1, dropsNeeded, volume);
+		if(hero.hasTalent(Talent.QUALITY_ABSORPTION)){
+			int dropsNeeded1 = (int)Math.ceil((missingHealthPercent/(0.05f+ (float)((hero.pointsInTalent(Talent.QUALITY_ABSORPTION)+1)/hero.HT))) - 0.01f);
+			dropsNeeded1 = (int)GameMath.gate(1, dropsNeeded1, volume);
+			dropsNeeded=Math.max(1,dropsNeeded1);
+		}
+		if (Dewdrop.consumeDew(dropsNeeded, hero, true)){
+			volume -= dropsNeeded;
+			Catalog.countUses(Dewdrop.class, dropsNeeded);
+			if(hero.pointsInTalent(Talent.WATER_ISFOOD)>=2){
+				Buff.affect(hero, Hunger.class).affectHunger(dropsNeeded*10);
+				if(hero.pointsInTalent(Talent.WATER_ISFOOD)==3){
+					Talent.onFoodEaten(hero,0,null);
+				}
+			}
+
+            return true;
+        }
+        return false;
+    }
+
+    public boolean coopDrinkAllowed(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&owner.isAlive()
+                &&!party.incapacitated(owner)&&!WarCommander.protects(owner)
+                &&!owner.belongings.lostInventory()&&party.ownerOf(this)==owner
+                &&quantity()==1&&volume>0;
+    }
+
+    /** Same native drink calculation, no global selector or renderer callback. */
+    public boolean drinkForCoop(Hero owner){
+        if(!coopDrinkAllowed(owner)||!Actor.isCurrentActor(owner)||owner.sprite!=null||!consumeDrink(owner))return false;
+        updateQuickslot();
+        owner.spendAndNext(TIME_TO_DRINK);
+        return true;
+    }
+
+    public int capacityFor(Hero owner){return MAX_VOLUME+(owner==null?0:owner.pointsInTalent(Talent.MILITARY_WATERSKIN)*15);}
+    public String statusFor(Hero owner){return Messages.format(TXT_STATUS,volume,capacityFor(owner));}
 
 	@Override
 	public String info() {
@@ -188,12 +217,14 @@ public class Waterskin extends Item {
 		return volume >= 20;
 	}
 
-	public void collectDew( Dewdrop dew ) {
+	public void collectDew(Dewdrop dew) {collectDew(dew,hero);}
+
+    public void collectDew(Dewdrop dew,Hero owner){
 
 		GLog.i( Messages.get(this, "collected") );
 		volume += dew.quantity;
-		if (volume >= MAX_VOLUME+hero.pointsInTalent(Talent.MILITARY_WATERSKIN)*15) {
-			volume = MAX_VOLUME+hero.pointsInTalent(Talent.MILITARY_WATERSKIN)*15;
+		if (volume >= capacityFor(owner)) {
+			volume = capacityFor(owner);
 			GLog.p( Messages.get(this, "full") );
 		}
 

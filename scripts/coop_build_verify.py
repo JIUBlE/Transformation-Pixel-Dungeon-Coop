@@ -145,8 +145,8 @@ def probe_distribution(path: Path, java: str, environment: dict[str, str], log_p
                         def active_frame(incoming, slot):
                             welcomed = False
                             for _ in range(32):
-                                line = incoming.readline(262145)
-                                if not line or len(line) > 262144:
+                                line = incoming.readline(1024 * 1024 + 1)
+                                if not line or len(line) > 1024 * 1024 or not line.endswith(b"\n"):
                                     raise RuntimeError("Standalone native authority sent invalid frame")
                                 packet = json.loads(line)
                                 if packet["type"] == "welcome":

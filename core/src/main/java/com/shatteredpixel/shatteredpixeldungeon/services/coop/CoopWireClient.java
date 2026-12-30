@@ -14,6 +14,8 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.nio.ByteBuffer;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -30,9 +32,27 @@ import javax.net.ssl.SSLSocketFactory;
 public final class CoopWireClient implements AutoCloseable {
     public static final int PROTOCOL = 1;
     public static final int MAX_FRAME = 8192;
-    public static final int MAX_NATIVE_FRAME = 262144;
+    public static final int MAX_NATIVE_FRAME = 1024 * 1024;
+    // Preserve the small request bound and independently cap buffered native responses.
+    static final int MAX_QUEUED_NATIVE_BYTES = 16 * MAX_NATIVE_FRAME;
+    static final class ByteBudget {
+        private final long limit;
+        private final AtomicLong used = new AtomicLong();
+        ByteBudget(long limit){if(limit<=0)throw new IllegalArgumentException("byte budget");this.limit=limit;}
+        boolean reserve(int bytes){
+            if(bytes<=0||bytes>limit)return false;
+            for(;;){long previous=used.get();if(previous>limit-bytes)return false;
+                if(used.compareAndSet(previous,previous+bytes))return true;}
+        }
+        void release(int bytes){used.addAndGet(-bytes);}
+    }
+    private static final class Incoming {
+        final String message;final int bytes;
+        Incoming(String message,int bytes){this.message=message;this.bytes=bytes;}
+    }
     private final int maxReceiveFrame;
-    private final ArrayBlockingQueue<String> incoming = new ArrayBlockingQueue<>(128);
+    private final ByteBudget incomingBudget;
+    private final ArrayBlockingQueue<Incoming> incoming = new ArrayBlockingQueue<>(128);
     private final ArrayBlockingQueue<String> outgoing = new ArrayBlockingQueue<>(32);
     private final String host;
     private final int port;
@@ -62,6 +82,7 @@ public final class CoopWireClient implements AutoCloseable {
         if (maxReceiveFrame < MAX_FRAME || maxReceiveFrame > MAX_NATIVE_FRAME)
             throw new IllegalArgumentException("Frame limit");
         this.maxReceiveFrame = maxReceiveFrame;
+        incomingBudget=new ByteBudget(Math.min(MAX_QUEUED_NATIVE_BYTES,128L*maxReceiveFrame));
         if (host == null || host.trim().isEmpty() || port < 1 || port > 65535)
             throw new IllegalArgumentException("Invalid endpoint");
         this.host = host.trim();
@@ -83,10 +104,10 @@ public final class CoopWireClient implements AutoCloseable {
     }
 
     public String poll() {
-        String value = incoming.poll();
-        if (value != null) return value;
+        Incoming queued = incoming.poll();
+        if (queued != null) {incomingBudget.release(queued.bytes);return queued.message;}
         if (failure != null) {
-            value = "{\"type\":\"transport_error\",\"code\":" + quote(failure) + "}";
+            String value = "{\"type\":\"transport_error\",\"code\":" + quote(failure) + "}";
             failure = null;
             return value;
         }
@@ -158,7 +179,8 @@ public final class CoopWireClient implements AutoCloseable {
                     if (count < 0) throw new IOException("DISCONNECTED");
                     for (int i = 0; i < count; i++) {
                         if (buffer[i] == '\n') {
-                            String message = new String(frame.toByteArray(), StandardCharsets.UTF_8);
+                            int bytes=frame.size()+1;
+                            String message = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(frame.toByteArray())).toString();
                             frame.reset();
                             JsonValue packet = reader.parse(message);
                             if ("pong".equals(packet.getString("type", ""))) {
@@ -168,7 +190,10 @@ public final class CoopWireClient implements AutoCloseable {
                                     rttNanos = now - pingSent;
                                     pingSent = 0;
                                 }
-                            } else if (!incoming.offer(message)) throw new IOException("INBOX_OVERFLOW");
+                            } else {
+                                if(!incomingBudget.reserve(bytes))throw new IOException("INBOX_OVERFLOW");
+                                if(!incoming.offer(new Incoming(message,bytes))){incomingBudget.release(bytes);throw new IOException("INBOX_OVERFLOW");}
+                            }
                         } else {
                             frame.write(buffer[i]);
                             if (frame.size() >= maxReceiveFrame) throw new IOException("FRAME_TOO_LARGE");

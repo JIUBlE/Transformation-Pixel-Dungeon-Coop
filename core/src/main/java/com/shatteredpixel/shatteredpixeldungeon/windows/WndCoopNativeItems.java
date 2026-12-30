@@ -270,7 +270,9 @@ public final class WndCoopNativeItems extends Window {
             labels.add("饮用并选择天赋阶层");actions.add(()->inspirationTiers(id));
         }
         if(item.getBoolean("drinkAllowed")){
-            labels.add("饮用");actions.add(()->scene.addToFront(new WndOptions("饮用药水","确认饮用这瓶药水？未知药水可能有负面效果。","饮用","取消"){
+            labels.add("饮用");
+            if("Waterskin".equals(item.getString("knownType","")))actions.add(()->submit(Kind.DRINK_POTION,id,0));
+            else actions.add(()->scene.addToFront(new WndOptions("饮用药水","确认饮用这瓶药水？未知药水可能有负面效果。","饮用","取消"){
                 @Override protected void onSelect(int i){if(i==0)submit(Kind.DRINK_POTION,id,0);}
             }));
         }

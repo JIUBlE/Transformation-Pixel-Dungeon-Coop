@@ -871,6 +871,83 @@ public final class CoopNativeClient implements AutoCloseable {
                 throw new IllegalArgumentException("scroll action projection");
         }
         if(!matchingToolkit)throw new IllegalArgumentException("unbound personal alchemy wallet");
+        validateWar(p,w,h,privateItems,groundHandles,planIds,staffOfferIds);
+
+    }
+    private static int warInt(JsonValue v,String key,int low,int high){
+        JsonValue n=v.get(key);
+        if(n==null||!n.isLong()||n.asLong()<low||n.asLong()>high)throw new IllegalArgumentException("war "+key);
+        return n.asInt();
+    }
+    private static String warString(JsonValue v,String key,int max){
+        JsonValue s=v.get(key);
+        if(s==null||!s.isString()||s.asString().length()>max)throw new IllegalArgumentException("war "+key);
+        return s.asString();
+    }
+    private static boolean warBool(JsonValue v,String key){
+        JsonValue b=v.get(key);if(b==null||!b.isBoolean())throw new IllegalArgumentException("war "+key);
+        return b.asBoolean();
+    }
+    private static void validateWar(JsonValue p,int width,int height,java.util.Map<Integer,JsonValue> inventory,
+                                    java.util.Set<Integer> ground,java.util.Set<Integer> plans,java.util.Set<Integer> staff){
+        JsonValue war=p.get("war");if(war==null||!war.isObject()||war.size!=9)throw new IllegalArgumentException("war projection");
+        int owner=warInt(war,"ownerId",0,Integer.MAX_VALUE),wave=warInt(war,"wave",0,3),wins=warInt(war,"wins",0,3);
+        String phase=warString(war,"phase",24);boolean command=warBool(war,"command"),start=warBool(war,"start"),duel=warBool(war,"duel");
+        boolean preparation=phase.equals("PREPARATION")||phase.equals("WAVE_BREAK");
+        boolean commander=preparation||phase.equals("COMMAND");
+        if(wins>wave||owner==0&&(!phase.isEmpty()||wave!=0||wins!=0||command||start||duel)
+                ||owner>0&&(phase.isEmpty()||p.getInt("branch")!=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH)
+                ||command&&!commander||start!= (command&&preparation)||duel&&!phase.equals("DUEL_READY")
+                ||p.getBoolean("spectator")&&(command||start||duel))throw new IllegalArgumentException("war permission");
+        if(owner>0)com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.valueOf(phase);
+        JsonValue units=war.get("units"),offers=war.get("offers");
+        if(units==null||!units.isArray()||units.size>4||!commander&&units.size!=0
+                ||offers==null||!offers.isArray()||offers.size>2048||p.getBoolean("spectator")&&offers.size!=0)
+            throw new IllegalArgumentException("war menu bounds");
+        java.util.Map<Integer,JsonValue> unitMap=new java.util.HashMap<>();
+        String personal=p.getString("personalFov");
+        for(JsonValue u:units){
+            if(!u.isObject()||u.size!=10)throw new IllegalArgumentException("war unit");
+            int id=warInt(u,"id",1,Integer.MAX_VALUE),cell=warInt(u,"cell",0,width*height-1),
+                    max=warInt(u,"maxHp",1,Integer.MAX_VALUE),hp=warInt(u,"hp",1,max),
+                    slots=warInt(u,"slots",0,15),occupied=warInt(u,"occupied",0,15),
+                    goal=warInt(u,"orderCell",-1,width*height-1),target=warInt(u,"orderTarget",-1,Integer.MAX_VALUE);
+            String role=warString(u,"role",24),order=warString(u,"order",16);
+            if(id==owner||unitMap.put(id,u)!=null||personal.charAt(cell)!='1'||goal>=0&&personal.charAt(goal)!='1'
+                    ||(occupied&~slots)!=0||target==0||!role.matches("WARRIOR|MAGE|ROGUE|HUNTRESS")
+                    ||!order.matches("HOLD|ATTACK|WANDER"))throw new IllegalArgumentException("war unit projection");
+            int nativeMask=0;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.WarEquipmentLoans.Slot loan:
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.WarEquipmentLoans.slots(
+                            com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.valueOf(role)))nativeMask|=1<<loan.ordinal();
+            if(nativeMask!=slots)throw new IllegalArgumentException("war slots");
+            if(target>0){boolean visible=false;for(JsonValue e:p.get("entities"))if(e.getInt("id")==target&&personal.charAt(e.getInt("cell"))=='1')visible=true;
+                if(!visible)throw new IllegalArgumentException("war hidden target");}
+        }
+        java.util.HashSet<Integer> handles=new java.util.HashSet<>();
+        for(JsonValue o:offers){
+            if(!o.isObject()||o.size!=8)throw new IllegalArgumentException("war offer");
+            int handle=warInt(o,"handle",1,Integer.MAX_VALUE),unit=warInt(o,"unitId",0,Integer.MAX_VALUE),
+                    item=warInt(o,"itemHandle",0,Integer.MAX_VALUE),quantity=warInt(o,"quantity",1,Integer.MAX_VALUE);
+            warInt(o,"image",0,4095);String action=warString(o,"action",32),slot=warString(o,"slot",16);
+            if(warString(o,"name",256).trim().isEmpty()||!handles.add(handle)||inventory.containsKey(handle)||ground.contains(handle)
+                    ||plans.contains(handle)||staff.contains(handle))throw new IllegalArgumentException("war private handle");
+            if(action.equals("WAR_CLAIM_RETURN")){
+                if(unit!=0||item!=0||!slot.isEmpty()||command)throw new IllegalArgumentException("war escrow");
+            }else{
+                JsonValue u=unitMap.get(unit);
+                if(!command||!preparation||u==null||slot.isEmpty())throw new IllegalArgumentException("war loan permission");
+                int bit=1<<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.WarEquipmentLoans.Slot.valueOf(slot).ordinal();
+                if((u.getInt("slots")&bit)==0)throw new IllegalArgumentException("war loan slot");
+                if(action.equals("WAR_LEND")){
+                    JsonValue i=inventory.get(item);
+                    if(i==null||!i.getBoolean("curseKnown")||i.getBoolean("cursed")||i.get("knownType").isNull()
+                            ||i.getInt("quantity")!=quantity||(u.getInt("occupied")&bit)!=0)
+                        throw new IllegalArgumentException("war own item only");
+                }else if(!action.equals("WAR_RETURN_LOAN")||item!=0||(u.getInt("occupied")&bit)==0)
+                    throw new IllegalArgumentException("war return");
+            }
+        }
     }
     @Override public void close(){closed=true;wire.close();}
 }
