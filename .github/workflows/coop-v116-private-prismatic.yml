@@ -1,0 +1,29 @@
+name: Native private Prismatic Light interception (diagnostic)
+on:
+  push:
+    branches:
+      - coop/v116-private-prismatic-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        tasks:
+          - ':core:runCoopPrivatePrismaticPathSmoke'
+          - ':core:runCoopPrivateMissilePathSmoke :core:runCoopPrivateDirectTargetSmoke :core:runCoopWandSmoke'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Native original optical mapping and direct ray regressions
+        run: bash ./gradlew :core:verifyMessageEncoding ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon

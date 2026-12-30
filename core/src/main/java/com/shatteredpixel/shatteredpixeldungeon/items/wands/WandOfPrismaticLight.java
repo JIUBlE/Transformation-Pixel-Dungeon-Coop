@@ -85,7 +85,7 @@ public class WandOfPrismaticLight extends DamageWand {
 		}
 		
 		Char ch = Actor.findChar(beam.collisionPos);
-		if (ch != null && !ch.rejectsAttackDelivery(caster())){
+		if (ch != null && !ch.rejectsAttackDelivery(caster())&&coopPrivateDirectImpactAllowed(ch)){
 			wandProc(ch, chargesPerCast());
 			affectTarget(ch);
 		}

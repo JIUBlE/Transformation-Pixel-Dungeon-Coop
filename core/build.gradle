@@ -7388,3 +7388,19 @@ registerPrivateDiagnostic('runCoopPrivateMissilePathSmoke') { root, run ->
         ['ward','earth'].each { mode -> run('services.coop.CoopWandNetworkSmoke$PrivateGroundSelectiveSmoke',[seat,mode]) }
     }
 }
+
+registerPrivateDiagnostic('runCoopPrivatePrismaticPathSmoke') { root, run ->
+    ['0','1'].each { seat ->
+        def cls = 'services.coop.CoopWandNetworkSmoke$PrivatePrismaticPathSmoke'
+        ['true','false'].each { hard ->
+            ['empty','hidden-hostile','visible-hostile','hidden-ward','visible-ward','hidden-invalid-mark','wall'].each { mode ->
+                run(cls,[seat,hard,mode])
+            }
+        }
+        def room = new File(root, "private-intercepted-light-${seat}").absolutePath
+        run(cls,[seat,'true','hidden-hostile',room])
+        run('services.coop.CoopWandNetworkSmoke$PrivatePrismaticRestoreSmoke',[room])
+        run('actors.CoopWandAreaSmoke$BattlemageSmoke',[seat,'prismatic'])
+    }
+    ['true','false'].each { ally -> run('services.coop.CoopWandNetworkSmoke$PrismaticSoloEffectSmoke',[ally]) }
+}
