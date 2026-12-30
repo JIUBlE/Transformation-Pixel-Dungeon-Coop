@@ -3953,6 +3953,15 @@ public final class CoopWandNetworkSmoke {
         private static int trap(JsonValue f,int cell){
             JsonValue a=f.get("traps");for(int i=0;i<a.size;i+=2)if(a.getInt(i)==cell)return a.getInt(i+1);return -1;
         }
+        private static boolean paidBurn(Char ch,Hero owner){
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedBurning burn=ch.buff(
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CursedBurning.class);
+            return burn!=null&&burn.responsibleChar(ch)==owner;
+        }
+        private static JsonValue exactEntity(JsonValue frame,int id){
+            for(JsonValue entity:frame.get("entities"))if(entity.getInt("id")==id)return entity;
+            throw new AssertionError("visible original green flame entity missing from exact committed frame "+id);
+        }
         private static void actualWeb(int cell)throws Exception{
             com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Web w=
                     com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.seed(cell,8,
@@ -4055,7 +4064,7 @@ public final class CoopWandNetworkSmoke {
                     int hp=selected==null?0:selected.HP,ohp=obstruction==null?0:obstruction.HP,nhp=neighbor.HP,physical=w.curCharges;
                     long spend=h.actionSpendCount();
                     proof.set(new int[]{aim,impact,selected==null?-1:selected.id(),obstruction==null?-1:obstruction.id(),
-                            neighbor.id(),r.floor.map[aim]});
+                            neighbor.id(),r.floor.map[aim],nhp,hp});
                     ready.countDown();server.serve(r);
                     check(w.curCharges==physical-(accepted?1:0)&&h.actionSpendCount()==spend+(accepted?1:0),
                             "actual original time and charge only for paid native action");
@@ -4063,9 +4072,18 @@ public final class CoopWandNetworkSmoke {
                         check(flame(r)!=null&&flame(r).provenOwnerAt(impact)==h
                                 &&flame(r).provenOwnerAt(neighbor.pos)==h,"actual owned original 3x3 green flame");
                     }else check(flame(r)==null,"a refusal creates no flame actor");
-                    if(selected!=null)check((selected.HP<hp)==(accepted&&!intercept),"actual direct hit at selected actor only without earlier collision");
+                    if(selected!=null){
+                        if(accepted&&!intercept)check(selected.HP<hp,"actual direct hit on true selected impact");
+                        else check(selected.HP==hp||accepted&&selected.HP<hp&&paidBurn(selected,h),
+                                "only later actual attributed flame can damage a nonimpact selected actor");
+                    }
                     if(obstruction!=null)check((obstruction.HP<ohp)==(accepted&&!ward),"actual hidden impact native damage, default allied protection");
-                    check(neighbor.HP==nhp,"native neighboring target does not receive original center-only direct damage");
+                    // The socket's exact cast commit proves immediate damage
+                    // below. Authority may settle a subsequent native blob
+                    // tick in the same burst (especially when seat 1 acts).
+                    // Any later HP change must be the actual owned burning.
+                    check(neighbor.HP==nhp||accepted&&neighbor.HP<nhp&&paidBurn(neighbor,h),
+                            "nonimpact neighbor changes only from a real subsequent owned flame tick");
                     if(inert)check(r.floor.traps.get(aim)!=null&&!r.floor.traps.get(aim).active,"original inert trap not activated");
                     if(secret)check(r.floor.hiddenTrapAt(aim),"hidden active trap remains undisclosed and never pressed by refused empty aim");
                     if(plant)check(r.floor.plants.get(aim)!=null,"refused unsupported plant pressure leaves original plant");
@@ -4099,6 +4117,13 @@ public final class CoopWandNetworkSmoke {
                     if(hard&&intercept&&hidden)deny(a,b,seat,q[1]);
                     if(accepted){
                         JsonValue after=cast(a,b,seat,q[0],q[1]);
+                        check(exactEntity(after,q[4]).getInt("hp")==q[6],
+                                "exact paid cast frame has no original center-only direct damage to neighboring actor");
+                        if(q[2]>=0&&(q[2]!=q[3]||!hidden)){
+                            int current=exactEntity(after,q[2]).getInt("hp");
+                            check(intercept?current==q[7]:current<q[7],
+                                    "exact original visible center-only direct damage, later aura is separate");
+                        }
                         if(hasWeb)check(((hazard(after,q[0])&32)!=0)==hasTarget,"actual private paid pressure vs body receipt");
                     }else deny(a,b,seat,q[0]);
                 }
