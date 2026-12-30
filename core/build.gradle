@@ -3379,3 +3379,32 @@ tasks.register('runCoopElementalBasicCurseSmoke') {
         }
     }
 }
+
+
+tasks.register('runCoopElementalFatalSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String smoke, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['Grim','GrimPrimary','GrimMiss','Sacrificial','SacrificialPrimary',
+             'Friendly','FriendlyPrimary','FriendlyMiss'].each { kind ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-elemental-fatal-room-').toFile()
+                try {
+                    ['write','read','after'].each { mode ->
+                        run('actors.CoopDuelistSmoke$ElementalFatalSmoke',[seat,kind,mode,room.absolutePath])
+                    }
+                } finally { room.deleteDir(); new File(room.absolutePath+"-after").deleteDir() }
+                run('services.coop.CoopDuelistNetworkSmoke$ElementalFatalNetworkSmoke',[seat,kind])
+            }
+        }
+    }
+}
