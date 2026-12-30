@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
@@ -245,7 +246,29 @@ final class CoopItemAccess {
                 ? !Challenges.isItemBlocked(item)&&((com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop)item).canPickupForCoop(owner,cell)
                 : supportsPickup(item,owner);
     }
+    /** Before entering the mine only: the native unique quest pick may
+     * be handed across by a real dropped item, including full-inventory
+     * fallback. No ordinary unique equipment or inside-mine drops admitted. */
+    private static boolean miningPickCustody(Item item,Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&party.miningDiagnostic()&&owner!=null&&party.contains(owner)
+                &&!owner.belongings.lostInventory()&&Dungeon.branch==0
+                &&Dungeon.level!=null&&Dungeon.level.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.CavesLevel.class
+                &&Dungeon.depth>=12&&Dungeon.depth<=14
+                &&item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class
+                &&item.quantity()==1&&!Challenges.isItemBlocked(item)
+                &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.given()
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.started()
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.completed()
+                &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.pickaxe==null;
+    }
     static boolean supportsPickup(Item item,Hero owner) {
+        if(miningPickCustody(item,owner)){
+            if(owner.pointsNegative(Talent.BE_INCONSTANT)>0)return false;
+            for(Hero hero:CoopParty.active().heroes())for(Item held:hero.belongings)
+                if(held instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe)return false;
+            return true;
+        }
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)
             return owner!=null&&((com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)item).canRecoverForCoop(owner,owner.pos);
         if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Waterskin.class)
@@ -298,6 +321,7 @@ final class CoopItemAccess {
         return false;
     }
     static boolean supportsDrop(Item item,Hero owner) {
+        if(miningPickCustody(item,owner))return !item.isEquipped(owner)&&owner.belongings.backpack.contains(item);
         if(owner==null||owner.belongings.lostInventory()||!inventoryAvailable(owner,item)
                 ||!ordinary(item)||item.isEquipped(owner)||!owner.belongings.backpack.contains(item))return false;
         if(inertBomb(item))return true;

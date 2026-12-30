@@ -1777,7 +1777,9 @@ public abstract class Level implements Bundlable {
 					&& ((WandOfRegrowth.Lotus) ch).inRange(pos)
 					&& Actor.findChar(pos) != null){
 				plant.trigger();
-				return null;
+                // A co-op protected body leaves the actual plant intact.
+                // Report that object, rather than claiming it was consumed.
+                return CoopParty.active()!=null&&plants.get(pos)==plant?plant:null;
 			}
 		}
 		

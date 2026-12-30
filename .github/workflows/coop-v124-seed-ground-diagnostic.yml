@@ -1,0 +1,27 @@
+name: Integrated native seed and ground diagnostic (not release)
+on:
+  push:
+    branches: [coop/v124-reintegrated-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - ":core:runCoopChasmSeedSmoke"
+          - ":core:runCoopPrivateGroundGeometrySmoke"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding ${{ matrix.target }} --no-problems-report --console=plain --no-daemon

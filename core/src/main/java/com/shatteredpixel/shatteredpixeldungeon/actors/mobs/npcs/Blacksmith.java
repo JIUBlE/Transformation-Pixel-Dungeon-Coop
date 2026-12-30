@@ -30,6 +30,11 @@ import static com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth.
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+import com.shatteredpixel.shatteredpixeldungeon.levels.CavesLevel;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -45,6 +50,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ParchmentScrap;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.BlacksmithRoom;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -86,6 +92,52 @@ public class Blacksmith extends NPC {
 		return super.act();
 	}
 	
+    /** Unreleased mining diagnostic: accept the actual planned quest from this
+     * live adjacent smith, for the authenticated acting owner. The real solo
+     * dialogue and its deferred confirmation are left unchanged below. */
+    public boolean canAcceptForCoop(Hero owner){
+        CoopParty party=CoopParty.active();
+        Level floor=Dungeon.level;
+        if(getClass()!=Blacksmith.class||party==null||!party.miningDiagnostic()||owner==null||!party.contains(owner)
+                ||party.incapacitated(owner)||!owner.isAlive()||owner.paralysed>0||owner.belongings.lostInventory()
+                ||owner.pointsNegative(Talent.BE_INCONSTANT)>0||WarCommander.protects(owner)
+                ||Dungeon.branch!=0||Dungeon.depth<12||Dungeon.depth>14||floor==null||floor.getClass()!=CavesLevel.class
+                ||!floor.mobs.contains(this)||!isAlive()||Actor.findById(id())!=this
+                ||owner.fieldOfView==null||pos<0||pos>=owner.fieldOfView.length||!owner.fieldOfView[pos]
+                ||!floor.adjacent(owner.pos,pos)||!floor.insideMap(owner.pos)||!floor.passable[owner.pos]
+                ||floor.pit[owner.pos]||floor.traps.get(owner.pos)!=null
+                ||!Quest.spawned||Quest.given||Quest.started||Quest.completed
+                ||(Quest.type!=Quest.CRYSTAL&&Quest.type!=Quest.GNOLL)
+                ||Quest.pickaxe==null||Quest.pickaxe.getClass()!=Pickaxe.class||Quest.pickaxe.quantity()!=1
+                ||com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(Quest.pickaxe))
+            return false;
+        Heap heap=floor.heaps.get(owner.pos);
+        if(heap!=null&&heap.type!=Heap.Type.HEAP)return false;
+        for(Hero h:party.heroes())for(Item item:h.belongings)if(item instanceof Pickaxe)return false;
+        return true;
+    }
+    public boolean acceptForCoop(Hero owner){
+        if(!Actor.isCurrentActor(owner)||!canAcceptForCoop(owner))return false;
+        int rank=owner.pointsInTalent(Talent.DUNGEON_HERO);
+        if(rank>0&&buff(Talent.SuckerPunchTracker.class)==null){
+            for(int i=0;i<2;i++){
+                Item prize=rank==2?genMidValueConsumable():genLowValueConsumable();
+                Dungeon.level.drop(prize,owner.pos);
+            }
+            Buff.affect(this,Talent.SuckerPunchTracker.class);
+        }
+        // Native quest acceptance grants the pre-generated exact Item, never
+        // clones/re-rolls it; a full bag leaves that same item on the ground.
+        Item pick=Quest.pickaxe;
+        Quest.given=true;Quest.completed=false;
+        if(!pick.doPickUp(owner)){
+            Dungeon.level.drop(pick,owner.pos);
+            owner.spendFixedActionTime(0); // native failed pickup has no pickup delay
+        }
+        Quest.pickaxe=null;
+        return true;
+    }
+
 	@Override
 	public boolean interact(Char c) {
 		
@@ -669,6 +721,53 @@ public class Blacksmith extends NPC {
 		public static boolean completed(){
 			return given && completed;
 		}
+
+        private static Hero coopMiningPickOwner(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party){
+            Hero owner=null;
+            for(Hero h:party.heroes())for(Item item:h.belongings){
+                if(item.getClass()!=Pickaxe.class)continue;
+                if(owner!=null||item.quantity()!=1||!h.belongings.contains(item))return null;
+                owner=h;
+            }
+            return owner;
+        }
+        public static boolean coopMiningReady(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party){
+            return party!=null&&party==com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()
+                    &&party.miningDiagnostic()&&party.bothActive()&&spawned&&given&&!completed&&pickaxe==null
+                    &&(type==CRYSTAL||type==GNOLL)&&coopMiningPickOwner(party)!=null;
+        }
+        public static void completeForCoop(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party){
+            if(!coopMiningReady(party)||!started||Dungeon.branch!=1||!(Dungeon.level instanceof MiningLevel))
+                throw new IllegalStateException("Invalid cooperative mining completion");
+            Hero owner=coopMiningPickOwner(party);
+            Pickaxe pick=owner.belongings.getItem(Pickaxe.class);
+            if(pick==null||pick.getClass()!=Pickaxe.class)throw new IllegalStateException("Pickaxe not accessible");
+            long goldCount=0;
+            for(Hero h:party.heroes())for(DarkGold gold:h.belongings.getAllItems(DarkGold.class))
+                goldCount+=gold.quantity();
+            int goldValue=50,maxFavor=3000;
+            if(owner.hasTalent(Talent.MORE_FAVORS)){
+                goldValue*=1+0.5f*owner.pointsInTalent(Talent.MORE_FAVORS);
+                if(owner.pointsInTalent(Talent.MORE_FAVORS)==2)maxFavor+=1000;
+            }
+            // Native unequip, including its actual fractional time and original
+            // temporary curse removal; no actor.next() during the party boundary.
+            if(pick.isEquipped(owner)){
+                boolean cursed=pick.cursed;pick.cursed=false;
+                try{
+                    if(!pick.doUnequip(owner,false,false))throw new IllegalStateException("Cannot remove mining pick");
+                }finally{pick.cursed=cursed;}
+            }else pick.detach(owner.belongings.backpack);
+            if(owner.belongings.getItem(Pickaxe.class)!=null)
+                throw new IllegalStateException("Mining pick was not returned");
+            for(Hero h:party.heroes())for(DarkGold gold:h.belongings.getAllItems(DarkGold.class))
+                gold.detachAll(h.belongings.backpack);
+            Quest.pickaxe=pick;
+            favor=(int)Math.min(maxFavor,goldCount*goldValue+(bossBeaten?1000:0));
+            Statistics.questScores[2]+=Math.min(3000,favor);
+            if(favor>=2500)freePickaxe=true;
+            completed=true;
+        }
 
 		public static void complete(){
 			completed = true;

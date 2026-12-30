@@ -73,15 +73,21 @@ public abstract class Plant implements Bundlable {
 	public void trigger(){
 
 		Char ch = Actor.findChar(pos);
+        CoopParty party=CoopParty.active();
+        // Native environmental activation can benefit or damage a living
+        // occupant. A co-op downed body or closed War preparation lease is
+        // paused, not a legal plant recipient. Keep the real plant intact.
+        if(party!=null&&ch!=null&&(!ch.isAlive()||party.incapacitated(ch)
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)))return;
 
 		if (ch instanceof Hero){
 			((Hero) ch).interrupt();
 		}
 
-		CoopParty party=CoopParty.active();
         Hero[] observers=party==null?new Hero[]{Dungeon.hero}:party.heroes();
         for(Hero observer:observers){
-            if(observer==null)continue;
+            if(observer==null||party!=null&&(party.incapacitated(observer)
+                    ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(observer)))continue;
             boolean[] fov=party==null?Dungeon.level.heroFOV:observer.fieldOfView;
             if(observer.isAlive()&&fov!=null&&fov[pos]&&observer.hasTalent(Talent.NATURES_AID))
                 Barkskin.conditionallyAppend(observer,2,1+2*observer.pointsInTalent(Talent.NATURES_AID));
@@ -359,6 +365,14 @@ public abstract class Plant implements Bundlable {
                 Sample.INSTANCE.play(Assets.Sounds.EAT);
             }
             if(party!=null)owner.next();
+        }
+        /** Reviewed native chasm-arrival ground plants. More dangerous
+         * nested unreviewed area/freeze/teleport outcomes stay queued. */
+        public final boolean coopChasmPlantAllowed(){
+            Class<?> type=getClass();
+            return type==Sungrass.Seed.class||type==Earthroot.Seed.class||type==Starflower.Seed.class
+                    ||type==Mageroyal.Seed.class||type==Swiftthistle.Seed.class
+                    ||type==Blindweed.Seed.class||type==Stormvine.Seed.class||type==Sorrowmoss.Seed.class;
         }
         public boolean ordinaryCoopSeed(){
             return plantClass==Sungrass.class||plantClass==Earthroot.class||plantClass==Starflower.class
