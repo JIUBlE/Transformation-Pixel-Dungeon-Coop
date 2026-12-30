@@ -1099,4 +1099,57 @@ public final class CoopGeneratedRunSmoke {
             System.out.println("PASS original Rat King Pursuit seat="+seat+" rank="+rank+" "+mode);
         }
     }
+    /** Owner-private floor-arrival projection only. Raw-rank diagnostic: POWER_WITHIN remains unavailable. */
+    public static final class RatkingForesightSmoke {
+        static boolean expected(CoopGeneratedRun r,int rank){
+            if(!(r.floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel)||Dungeon.branch!=0)return false;
+            int remaining=r.floor.feeling==Level.Feeling.SECRETS?2:1;
+            for(com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room room:((com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel)r.floor).rooms())
+                if(room instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretRoom)remaining--;
+            Random.pushGenerator(Dungeon.seedCurDepth()+1);
+            try{return remaining<=0&&Random.Int(4)<2+rank;}finally{Random.popGenerator();}
+        }
+        static void check(CoopGeneratedRun r,int seat,boolean expected){
+            require(r.party.floorForesight(seat)==expected&&!r.party.floorForesight(1-seat)
+                    &&r.driver.journal().snapshot(seat).selfSecretHint==expected
+                    &&!r.driver.journal().snapshot(1-seat).selfSecretHint,"exact owner-only native floor hint projection");
+        }
+        public static void prepare(CoopGeneratedRun r,int seat,int rank){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            while(h.lvl<8)h.earnExp(h.maxExp(),null);
+            while(p.lvl<8)p.earnExp(p.maxExp(),null);
+            require(!CoopParty.portedTalent(Talent.POWER_WITHIN)&&!r.party.canUpgradeCoopTalent(h,Talent.POWER_WITHIN.ordinal()+1,0),"incomplete group remains closed");
+            h.talents.get(1).put(Talent.POWER_WITHIN,rank);
+            require(h.pointsInTalent(Talent.ROGUES_FORESIGHT)==rank&&p.pointsInTalent(Talent.ROGUES_FORESIGHT)==0,"native mapped raw diagnostic rank");
+            check(r,seat,false);
+            boolean positive=false;
+            for(int depth=2;depth<=4;depth++){
+                RatkingStarterSmoke.traverse(r,LevelTransition.Type.REGULAR_EXIT,depth);
+                boolean next=expected(r,rank);check(r,seat,next);
+                if(next){positive=true;break;}
+            }
+            require(positive,"real generated floor contains native positive hint");
+            // The original deterministic seed scopes do not consume ambient RNG.
+            Random.pushGenerator(334455L);int out;
+            try{expected(r,rank);out=Random.Int(1000000);}finally{Random.popGenerator();}
+            Random.pushGenerator(334455L);try{require(out==Random.Int(1000000),"hint native RNG isolation");}finally{Random.popGenerator();}
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]);String mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-foresight-"),"0.3.2fix1",1006);
+            if(mode.equals("write")){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                    prepare(r,seat,rank);
+                    try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path))){st.write(r.checkpoint());}
+                }
+            }else{
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path));CoopGeneratedRun r=CoopGeneratedRun.restore(st.read())){
+                    require(expected(r,rank),"same real generated regular floor on restart");
+                    check(r,seat,true);
+                    require(r.party.heroes()[seat].pointsInTalent(Talent.ROGUES_FORESIGHT)==rank,"persist actual rank");
+                }
+            }
+            System.out.println("PASS original Rat King Foresight owner-private diagnostic seat="+seat+" rank="+rank+" "+mode);
+        }
+    }
 }

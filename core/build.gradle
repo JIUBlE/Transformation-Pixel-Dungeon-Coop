@@ -5250,6 +5250,12 @@ tasks.register('runCoopRatkingStarterSmoke') {
                         run(true,'actors.CoopGeneratedRunSmoke$RatkingPursuitSmoke',[seat,rank,mode,pursuit.absolutePath])
                     }
                     run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingPursuitNetworkSmoke',[seat,rank])
+                    def foresight = new File(scratch, "foresight-${seat}-${rank}")
+                    foresight.mkdirs()
+                    ['write','read'].each { mode ->
+                        run(true,'actors.CoopGeneratedRunSmoke$RatkingForesightSmoke',[seat,rank,mode,foresight.absolutePath])
+                    }
+                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingForesightNetworkSmoke',[seat,rank])
                 }
                 run(false,'actors.CoopGeneratedRunSmoke$RatkingPursuitSmoke',[seat,'cloneDiagnostic'])
             }

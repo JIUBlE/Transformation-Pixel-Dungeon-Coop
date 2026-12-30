@@ -929,7 +929,17 @@ public final class CoopNativeScene extends PixelScene {
                 default:break;
             }
         }
-        if(frame!=shown){if(shown==null||frame==null||shown.getLong("floorGeneration")!=frame.getLong("floorGeneration")||frame.getBoolean("spectator")){zapHandle=-1;clearPath();}shown=frame;rebuildMap();}
+        if(frame!=shown){
+            boolean arrival=shown==null||frame==null||!shown.getString("stream","").equals(frame.getString("stream",""))
+                    ||shown.getLong("floorGeneration")!=frame.getLong("floorGeneration");
+            if(arrival||frame.getBoolean("spectator")){zapHandle=-1;clearPath();}
+            if(arrival){
+                String hint=Messages.get(GameScene.class,"secret_hint");
+                if(frame!=null&&frame.getBoolean("selfSecretHint",false))notice=hint;
+                else if(notice.equals(hint))notice="";
+            }
+            shown=frame;rebuildMap();
+        }
         if(shown!=null){
             int offer=shown.getInt("ankhOfferToken");
             // A first authenticated seat receives a paused frame before its peer
