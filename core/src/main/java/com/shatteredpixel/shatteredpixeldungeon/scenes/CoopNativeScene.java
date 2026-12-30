@@ -1221,6 +1221,7 @@ public final class CoopNativeScene extends PixelScene {
             case "ALCHEMY_REASON":return "理智炼金";
             case "FIX_DAMAGE_GEAR":return Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear.class,"ac_fix");
             case "LIGHT_TORCH":return "点燃火把";
+            case "BLESS_ANKH":return "祝福十字架";
             case "READ_SCROLL":case "READ_TARGET_SCROLL":case "RESOLVE_PENDING_SCROLL":case "CANCEL_PENDING_SCROLL":return "读卷";
             case "STEAL_OFFER":return "偷窃商品";
             case "STEAL_ENEMY":return "扒窃";
@@ -1600,6 +1601,10 @@ public final class CoopNativeScene extends PixelScene {
     public void beginDragonBreath(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.DRAGON_BREATH;notice="选择本人视野内的喷吐方向，取消键退出；注意当前友伤设置";
     }
+    public void beginAnkhWell(int handle){
+        beginZap(handle,"HEALTH_WELL");aimedKind=Kind.THROW_ITEM;
+        notice="选择本人可见且无占用的生命之井，祝福后拾回十字架";
+    }
     public void beginWaterskinWell(int handle){
         beginZap(handle,"HEALTH_WELL");aimedKind=Kind.THROW_ITEM;
         notice="选择本人可见且无占用的生命之井；灌满后由本人拾回水袋，取消键退出";
@@ -1778,9 +1783,10 @@ public final class CoopNativeScene extends PixelScene {
             if(aimedKind==Kind.THROW_ITEM&&"HEALTH_WELL".equals(zapAim)){
                 boolean eligible=false;
                 for(JsonValue item:shown.get("inventory"))if(item.getInt("handle")==zapHandle
-                        &&"Waterskin".equals(item.getString("knownType",""))
+                        &&("Waterskin".equals(item.getString("knownType",""))
+                        ||"Ankh".equals(item.getString("knownType",""))&&!item.getBoolean("ankhBlessed"))
                         &&item.getBoolean("throwItemAllowed"))eligible=true;
-                if(!eligible){zapHandle=-1;notice="水袋已满或目前无法投掷";return;}
+                if(!eligible){zapHandle=-1;notice="水袋已满、十字架已祝福或目前无法投掷";return;}
                 if(cell!=my&&t==Terrain.WELL&&visibleToSelf(shown,cell)){
                     for(JsonValue entity:shown.get("entities"))if(entity.getInt("cell")==cell){notice="请选择未被占用的生命之井";return;}
                     for(JsonValue heap:shown.get("heaps"))if(heap.getInt("cell")==cell){notice="请选择没有物品的生命之井";return;}

@@ -36,6 +36,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfKing;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfEnchantment;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.RuneString;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.*;
@@ -166,25 +167,26 @@ public class StoneOfEnchantment extends InventoryStone {
         long seed=com.shatteredpixel.shatteredpixeldungeon.Dungeon.seed;
         return weapon?Weapon.Enchantment.qualityPool(random,seed,quality):Armor.Glyph.qualityPool(random,seed,quality);
     }
-    private static ArrayList<Class<?>> pool(boolean weapon,boolean random,int quality,Class<?>... exclude){
+    private static ArrayList<Class<?>> pool(boolean weapon,boolean random,boolean tatteki,int quality,Class<?>... exclude){
         ArrayList<Class<?>> out=new ArrayList<>();
         if(quality<0)for(int q=0;q<3;q++)out.addAll(Arrays.asList(quality(weapon,random,q)));
         else out.addAll(Arrays.asList(quality(weapon,random,quality)));
         out.retainAll(Arrays.asList(weapon?COOP_ENCHANTS:COOP_GLYPHS));
+        if(tatteki)out.removeIf(type->!Tatteki.coopEnchantTypeAllowed(type));
         out.removeAll(Arrays.asList(exclude));
         return out;
     }
-    private static Class<?> roll(boolean weapon,boolean random,int quality,Class<?>... excluded){
+    private static Class<?> roll(boolean weapon,boolean random,boolean tatteki,int quality,Class<?>... excluded){
         if(quality<0&&!random){
             float[] weights=(weapon?Weapon.Enchantment.typeChances:Armor.Glyph.typeChances).clone();
-            for(int q=0;q<3;q++)if(pool(weapon,false,q,excluded).isEmpty())weights[q]=0;
+            for(int q=0;q<3;q++)if(pool(weapon,false,tatteki,q,excluded).isEmpty())weights[q]=0;
             if(weights[0]+weights[1]+weights[2]==0)return null;
             quality=Random.chances(weights);
         }
-        ArrayList<Class<?>> choices=pool(weapon,random,quality,excluded);
+        ArrayList<Class<?>> choices=pool(weapon,random,tatteki,quality,excluded);
         // Match native quality fallback, while still excluding old and
         // already offered types and never falling back to unaudited effects.
-        if(choices.isEmpty()&&quality>=0&&quality!=3)return roll(weapon,random,-1,excluded);
+        if(choices.isEmpty()&&quality>=0&&quality!=3)return roll(weapon,random,tatteki,-1,excluded);
         return choices.isEmpty()?null:Random.element(choices);
     }
     public static int choiceMask(int rank){return rank==1?3:rank==2?5:rank==3?7:0;}
@@ -228,9 +230,10 @@ public class StoneOfEnchantment extends InventoryStone {
         if(!royal&&weapon!=(target instanceof Weapon)||royal&&owner.pointsNegative(Talent.CURSEDMAN)>0)return false;
         Class<?> old=effectClass(target,weapon);
         int rank=owner.pointsInTalent(Talent.STR_RUNE);
-        if(rank>0)return choiceMask(rank)!=0&&pool(weapon,owner.randomMode,-1,old).size()>=3;
-        if(owner.pointsNegative(Talent.CURSEDMAN)>0)return !pool(weapon,owner.randomMode,3).isEmpty();
-        return !pool(weapon,owner.randomMode,-1,old).isEmpty();
+        boolean tatteki=target.getClass()==Tatteki.class;
+        if(rank>0)return choiceMask(rank)!=0&&pool(weapon,owner.randomMode,tatteki,-1,old).size()>=3;
+        if(owner.pointsNegative(Talent.CURSEDMAN)>0)return !pool(weapon,owner.randomMode,tatteki,3).isEmpty();
+        return !pool(weapon,owner.randomMode,tatteki,-1,old).isEmpty();
     }
 
     private static void apply(Item target,boolean weapon,Class<?> effect){
@@ -284,7 +287,7 @@ public class StoneOfEnchantment extends InventoryStone {
                     ||choices==null||choices.length!=3||targetType==null||targetType.isEmpty()||old==null)
                 throw new IllegalArgumentException("invalid saved native stone choices");
             HashSet<String> seen=new HashSet<>();
-            ArrayList<Class<?>> nativePool=pool(weapon,random,-1);
+            ArrayList<Class<?>> nativePool=pool(weapon,random,Tatteki.class.getName().equals(targetType),-1);
             for(String name:choices)if(name==null||name.equals(old)||!seen.add(name)||!nativePool.contains(coopEffect(weapon,name)))
                 throw new IllegalArgumentException("invalid saved native stone candidate");
             Item found=null;
@@ -311,15 +314,15 @@ public class StoneOfEnchantment extends InventoryStone {
         if(!stone&&!rune)return false;
         if(stone&&!(royal?((StoneOfEnchantment)source).coopRingRuneAllowed(owner):((StoneOfEnchantment)source).coopOrdinaryRuneAllowed(owner))
                 ||rune&&!(royal?((RuneString)source).coopRingRuneAllowed(owner):((RuneString)source).coopOrdinaryRuneAllowed(owner)))return false;
-        boolean random=owner.randomMode;
+        boolean random=owner.randomMode,tatteki=target.getClass()==Tatteki.class;
         Class<?> old=effectClass(target,weapon);
         int rank=owner.pointsInTalent(Talent.STR_RUNE);
         Selection selection=null;
         Class<?> effect=null;
         if(rank>0){
-            Class<?> common=roll(weapon,random,0,old);
-            Class<?> uncommon=roll(weapon,random,1,old,common);
-            Class<?> any=roll(weapon,random,-1,old,common,uncommon);
+            Class<?> common=roll(weapon,random,tatteki,0,old);
+            Class<?> uncommon=roll(weapon,random,tatteki,1,old,common);
+            Class<?> any=roll(weapon,random,tatteki,-1,old,common,uncommon);
             if(common==null||uncommon==null||any==null)return false;
             // The native RingOfKing weapon window orders common, uncommon,
             // random. All other native windows order random, common, uncommon.
@@ -327,9 +330,9 @@ public class StoneOfEnchantment extends InventoryStone {
                     :new String[]{key(any),key(common),key(uncommon)};
             selection=new Selection(target,weapon,random,royal,rank,key(old),target.getClass().getName(),choices);
         }else{
-            effect=roll(weapon,random,-1,old);
-            if(!royal&&owner.pointsInTalent(Talent.KEBI)>1&&Random.Int(5)==1)effect=roll(weapon,random,2,effect);
-            if(owner.pointsNegative(Talent.CURSEDMAN)>0)effect=roll(weapon,random,3);
+            effect=roll(weapon,random,tatteki,-1,old);
+            if(!royal&&owner.pointsInTalent(Talent.KEBI)>1&&Random.Int(5)==1)effect=roll(weapon,random,tatteki,2,effect);
+            if(owner.pointsNegative(Talent.CURSEDMAN)>0)effect=roll(weapon,random,tatteki,3);
             if(effect==null)return false;
         }
         Item paid=source.detach(owner.belongings.backpack);

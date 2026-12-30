@@ -4199,3 +4199,133 @@ tasks.register('runCoopWaterWellSmoke') {
     }
 }
 tasks.named('runCoopHuntressSmoke') { dependsOn tasks.named('runCoopWaterWellSmoke') }
+
+/** Both native seats and independent JVM persistence. */
+tasks.register('runCoopAnkhSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room = java.nio.file.Files.createTempDirectory('runcoopankhsmoke-').toFile()
+            try {
+                ['write','read'].each { mode ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke$AnkhSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat, mode, room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$AnkhNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            } finally { room.deleteDir() }
+        }
+    }
+}
+
+/** Both native seats and independent JVM persistence. */
+tasks.register('runCoopTowerConstructionSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room = java.nio.file.Files.createTempDirectory('runcooptowerconstructionsmoke-').toFile()
+            try {
+                ['direct','revisit','write','read'].each { mode ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerConstructionSmoke'
+                        workingDir = rootProject.projectDir
+                        args mode, seat, room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerConstructionNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            } finally { room.deleteDir() }
+        }
+    }
+}
+
+/** Both native seats and independent JVM persistence. */
+tasks.register('runCoopObscuraRevivalSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room = java.nio.file.Files.createTempDirectory('runcoopobscurarevivalsmoke-').toFile()
+            try {
+                ['live','write','read'].each { mode ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.CoopObscuraRevivalSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat, mode, room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            } finally { room.deleteDir() }
+        }
+    }
+}
+
+/** Both native seats and independent JVM persistence. */
+tasks.register('runCoopMagicFeatherSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room = java.nio.file.Files.createTempDirectory('runcoopmagicfeathersmoke-').toFile()
+            try {
+                ['write','read'].each { mode ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopMagicFeatherSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat, mode, room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            } finally { room.deleteDir() }
+        }
+    }
+}
+
+tasks.named('runCoopHuntressSmoke') { dependsOn tasks.named('runCoopAnkhSmoke') }
+
+/** Native Tatteki positive enchantments, actual stone choice and private TCP ownership. */
+tasks.register('runCoopTattekiEnchantSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            [[],['Blazing'],['Chilling'],['Venomous'],['Blocking'],['CorrosionEnchanted'],['Vampiric'],['Vorpal']].each { effect ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopTattekiEnchantSmoke'
+                    workingDir = rootProject.projectDir
+                    args ([seat] + effect)
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopTattekiEnchantNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args seat
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}

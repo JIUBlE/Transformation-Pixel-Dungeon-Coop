@@ -92,6 +92,12 @@ jobs:
         include:
           - scope: water-and-war
             tasks: ":core:runCoopWaterskinSmoke :core:runCoopWaterWellSmoke :core:runCoopExpandedPackFrameSmoke :core:runCoopWarWireSmoke :core:runCoopNativeWarEntrySmoke"
+          - scope: ankh-and-revival
+            tasks: ":core:runCoopAnkhSmoke :core:runCoopObscuraRevivalSmoke :core:runCoopMagicFeatherSmoke"
+          - scope: tatteki-enchantment
+            tasks: ":core:runCoopTattekiEnchantSmoke"
+          - scope: tower-construction
+            tasks: ":core:runCoopTowerConstructionSmoke"
           - scope: clone
             tasks: ":core:runCoopShadowCloneDisplacementSmoke :core:runCoopShadowCloneCommandSmoke"
           - scope: elemental

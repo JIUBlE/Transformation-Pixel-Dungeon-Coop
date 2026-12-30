@@ -75,7 +75,9 @@ final class CoopEquipment {
     }
     static boolean stoneEnchantTarget(CoopParty party,Hero h,Item item){
         return !h.belongings.lostInventory()&&ordinary(item)&&h.belongings.contains(item)
-                &&party.ownerOf(item)==h&&(weapon(item)||armor(item))
+                &&party.ownerOf(item)==h&&(weapon(item)||armor(item)
+                ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.class
+                &&((com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki)item).coopRuneTarget(h))
                 &&com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfEnchantment.enchantable(item);
     }
     static String stoneEnchantDetails(CoopParty party,Hero h,Item item){

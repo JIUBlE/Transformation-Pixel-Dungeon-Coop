@@ -234,6 +234,12 @@ public final class WndCoopNativeItems extends Window {
             labels.add(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear.class,"ac_fix"));
             actions.add(()->submit(Kind.FIX_DAMAGE_GEAR,id,0));
         }
+        if(item.getBoolean("ankhBlessAllowed",false)){
+            labels.add("祝福十字架 · 20滴露水");
+            actions.add(()->scene.addToFront(new WndOptions("祝福十字架","消耗本人水袋20滴露水及1回合，祝福后可触发原生濒死复活。","祝福","取消"){
+                @Override protected void onSelect(int i){if(i==0)submit(Kind.BLESS_ANKH,id,0);}
+            }));
+        }
         if(item.getBoolean("torchAllowed",false)){
             labels.add("点燃火把");actions.add(()->submit(Kind.LIGHT_TORCH,id,0));
         }
@@ -376,8 +382,9 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("abilityAllowed",false)){labels.add("施展武器技");actions.add(()->{scene.beginWeaponAbility(id);hide();});}
         if(item.getBoolean("throwItemAllowed",false)){
             final boolean well="Waterskin".equals(item.getString("knownType",""));
-            labels.add(well?"投向生命之井":"瞄准空地投掷");
-            actions.add(()->{if(well)scene.beginWaterskinWell(id);else scene.beginGroundThrow(id);hide();});
+            final boolean ankh="Ankh".equals(item.getString("knownType",""));
+            labels.add(well||ankh?"投向生命之井":"瞄准空地投掷");
+            actions.add(()->{if(well)scene.beginWaterskinWell(id);else if(ankh)scene.beginAnkhWell(id);else scene.beginGroundThrow(id);hide();});
         }
         if(item.getBoolean("missileAllowed",false)){labels.add("瞄准投掷");actions.add(()->{scene.beginMissile(id);hide();});}
         if(item.getBoolean("ritualAttackAllowed",false)){

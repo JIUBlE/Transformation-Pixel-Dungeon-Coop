@@ -414,10 +414,11 @@ public final class CoopNativeClient implements AutoCloseable {
         com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] nativeTalents=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.values();
         java.util.HashSet<Integer> talentIds=new java.util.HashSet<>();
         int runeExpertRank=0;
-        boolean ownPrincess=false,ownDM400=false;
+        boolean ownPrincess=false,ownDM400=false,ownTatteki=false;
         for(JsonValue e:p.get("entities"))if(e.getInt("slot",-1)==slot){
             ownPrincess="PRINCESS".equals(e.getString("type",""));
             ownDM400="DM400".equals(e.getString("type",""));
+            ownTatteki="NINJA".equals(e.getString("type",""))&&"TATTEKI_NINJA".equals(subclass.asString());
         }
         boolean lightBox=false,quickTool=false,lightCloak=false;
         for(JsonValue row:talents){
@@ -599,6 +600,13 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue torch=item.get("torchAllowed");
             if(torch==null||!torch.isBoolean()||torch.asBoolean()&&!"Torch".equals(throwType))
                 throw new IllegalArgumentException("native torch permission");
+            JsonValue ankhBless=item.get("ankhBlessAllowed"),ankhBlessed=item.get("ankhBlessed");
+            if(ankhBless==null||!ankhBless.isBoolean()||ankhBlessed==null||!ankhBlessed.isBoolean()
+                    ||(ankhBless.asBoolean()||ankhBlessed.asBoolean())&&(!"Ankh".equals(throwType)
+                        ||item.getInt("image")!=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.ANKH
+                        ||item.getInt("quantity")!=1||item.getBoolean("equipped"))
+                    ||ankhBless.asBoolean()&&ankhBlessed.asBoolean())
+                throw new IllegalArgumentException("native personal ankh blessing permission");
             JsonValue raven=item.get("ravenInspectCost");
             if(raven==null||!raven.isLong()||(raven.asLong()!=0&&raven.asLong()!=20&&raven.asLong()!=30)
                     ||raven.asLong()>0&&(item.getBoolean("curseKnown")||throwType!=null&&!throwType.isEmpty()))
@@ -619,7 +627,9 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue enchant=item.get("stoneEnchantAllowed"),enchantTarget=item.get("stoneEnchantTarget"),enchantDetails=item.get("stoneEnchantDetails");
             if(enchant==null||!enchant.isBoolean()||enchantTarget==null||!enchantTarget.isBoolean()||enchantDetails==null||!enchantDetails.isString()
                     ||enchant.asBoolean()&&(!"StoneOfEnchantment".equals(throwType)&&!"RuneString".equals(throwType)||item.getBoolean("equipped"))
-                    ||enchantTarget.asBoolean()&&(item.getInt("equipmentTier",-1)<1||item.getInt("quantity")!=1)
+                    ||enchantTarget.asBoolean()&&(item.getInt("quantity")!=1
+                    ||item.getInt("equipmentTier",-1)<1&&!(ownTatteki&&"Tatteki".equals(throwType)
+                       &&item.getBoolean("curseKnown")&&!item.getBoolean("cursed")))
                     ||!enchantDetails.asString().isEmpty()&&(!enchantTarget.asBoolean()||throwType.isEmpty())
                     ||enchantDetails.asString().length()>1024)throw new IllegalArgumentException("stone enchant permission");
             JsonValue imbue=item.get("staffImbueOffers"),preserve=item.get("staffImbuePreserve"),
@@ -681,7 +691,9 @@ public final class CoopNativeClient implements AutoCloseable {
                     &&item.getInt("quantity")==1&&!item.getBoolean("dropAllowed");
             if(throwItem==null||!throwItem.isBoolean()||throwItem.asBoolean()
                     &&(item.getBoolean("equipped")||!waterskinWell&&!item.getBoolean("dropAllowed")
-                    ||"Waterskin".equals(throwType)&&!waterskinWell))
+                    ||"Waterskin".equals(throwType)&&!waterskinWell
+                    ||"Ankh".equals(throwType)&&(ankhBlessed.asBoolean()||item.getInt("quantity")!=1
+                        ||item.getInt("image")!=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.ANKH)))
                 throw new IllegalArgumentException("ordinary throw permission");
             JsonValue throwPotion=item.get("throwPotionAllowed");
             if(throwPotion==null||!throwPotion.isBoolean()||throwPotion.asBoolean()&&!item.getBoolean("drinkAllowed")
