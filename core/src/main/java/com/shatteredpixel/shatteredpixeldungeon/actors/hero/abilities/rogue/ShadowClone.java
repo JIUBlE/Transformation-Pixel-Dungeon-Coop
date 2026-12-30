@@ -128,7 +128,11 @@ public class ShadowClone extends ArmorAbility {
         return w.enchantment==null
                 ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling.class
                 ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking.class
-                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing.class;
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Venomous.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Kinetic.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vampiric.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim.class;
     }
     private static boolean copyArmorAudited(Hero owner){
         com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor a=owner.belongings.armor();
@@ -136,7 +140,10 @@ public class ShadowClone extends ArmorAbility {
         if(a.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.armor.RogueArmor.class)return false;
         return a.glyph==null
                 ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Thorns.class
-                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Brimstone.class;
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Brimstone.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Viscosity.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Entanglement.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Repulsion.class;
     }
     /** Original proc receiver remains the real clone. This only resolves the
      * current, physically equipped item owner's native talent/buff context. */
