@@ -36,6 +36,9 @@ public class ConfusionGas extends OwnedCloud {
     public static ConfusionGas seedFromCast(int cell,int amount,Hero caster){
         return seedOwned(cell,amount,ConfusionGas.class,caster);
     }
+    public static ConfusionGas seedFromFury(int cell,int amount,Char caster){
+        return seedFury(cell,amount,ConfusionGas.class,caster);
+    }
 
 
 	@Override
@@ -50,7 +53,7 @@ public class ConfusionGas extends OwnedCloud {
 				cell = i + j*Dungeon.level.width();
 				if (cur[cell] > 0 && (ch = Actor.findChar( cell )) != null) {
 					CoopParty party=CoopParty.active();
-                    Hero caster=owner(casterAt(cell));
+                    Char caster=source(casterAt(cell),ch);
                     if(!ch.isImmune(getClass())&&(party==null||!party.incapacitated(ch)
                             &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)
                             &&!party.blocksFriendlyEffect(caster,ch))){

@@ -932,9 +932,15 @@ public final class CoopNativeScene extends PixelScene {
         if(frame!=shown){if(shown==null||frame==null||shown.getLong("floorGeneration")!=frame.getLong("floorGeneration")||frame.getBoolean("spectator")){zapHandle=-1;clearPath();}shown=frame;rebuildMap();}
         if(shown!=null){
             int offer=shown.getInt("ankhOfferToken");
-            if(offer!=lastAnkhToken){
+            // A first authenticated seat receives a paused frame before its peer
+            // joins. Do not mark an unresolved offer as presented until the room
+            // is interactive. Reopen only on a new offer or after room pause.
+            if(offer==0||shown.getBoolean("paused")||disconnected){
+                if(lastAnkhToken!=0||ankhSelectionWindow!=null)closeAnkhWindow();
+                lastAnkhToken=0;
+            }else if(offer!=lastAnkhToken){
                 lastAnkhToken=offer;closeAnkhWindow();
-                if(offer>0&&!shown.getBoolean("ankhConfirmed")){clearPath();ankhMenu();}
+                if(!shown.getBoolean("ankhConfirmed")){clearPath();ankhMenu();}
             }
             int readToken=shown.getInt("pendingScrollToken",0);
             if(readToken!=lastReadToken){

@@ -132,6 +132,12 @@ jobs:
             tasks: ":core:runCoopElementalSweepingSmoke"
           - scope: tower-fury-purity
             tasks: ":core:runCoopTowerFuryPuritySmoke"
+          - scope: friendly-revocation
+            tasks: ":core:runCoopFriendlyFireNetworkSmoke"
+          - scope: tower-fury-gas
+            tasks: ":core:runCoopTowerFuryGasSmoke"
+          - scope: war-burning-protection
+            tasks: ":core:runCoopWarBurningProtectionSmoke"
           - scope: private-invitation
             tasks: ":core:runCoopNativeTlsSmoke"
           - scope: tower-chaos
@@ -164,6 +170,10 @@ jobs:
             fixture: "--war-escrow-fixture seat0"
           - scope: war-return-seat1
             fixture: "--war-escrow-fixture seat1"
+          - scope: ankh-seat0
+            fixture: "--ankh-fixture seat0"
+          - scope: ankh-seat1
+            fixture: "--ankh-fixture seat1"
           - scope: clone-seat0
             fixture: "--shadow-command-fixture seat0"
           - scope: clone-seat1

@@ -170,7 +170,14 @@ public final class CoopActorInputs {
             s.lastSequence=sequence;s.pendingAnkh=new Intent(kind,cell,quantity,sequence,epoch,false);return true;
         }
         if(kind!=null&&kind.friendlyFireOption()){
-            if(sequence<0||expectedEpoch!=epoch||sequence<=s.lastSequence||!s.connected||cell!=-1||quantity!=0)return false;
+            // Enabling is a current-epoch mutual proposal. Revocation only
+            // removes permission: a valid, fresh sequence from the authenticated
+            // seat must not be defeated by a native displacement/turn boundary
+            // that occurred while that opt-out packet was in flight. A future
+            // epoch, malformed payload, disconnected seat or replay still fails;
+            // the server separately verifies the current room stream.
+            boolean invalidEpoch=kind==Kind.FRIENDLY_FIRE_ON?expectedEpoch!=epoch:expectedEpoch<0||expectedEpoch>epoch;
+            if(sequence<0||invalidEpoch||sequence<=s.lastSequence||!s.connected||cell!=-1||quantity!=0)return false;
             if(kind==Kind.FRIENDLY_FIRE_ON){
                 if(paused()||slots[0].spectator||slots[1].spectator||slots[0].downed||slots[1].downed||!slots[0].hero.isAlive()||!slots[1].hero.isAlive())return false;
                 s.lastSequence=sequence;s.pending=null;

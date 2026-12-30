@@ -1,0 +1,36 @@
+name: Integrated v94 scoped native regression (not release)
+on:
+  push:
+    branches:
+      - coop/v94-integrated-staging
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual-native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: prison-custody
+            tasks: ":core:runCoopUnblessedPrisonSmoke :core:runCoopUnblessedArenaSmoke"
+          - scope: revocation
+            tasks: ":core:runCoopFriendlyFireNetworkSmoke :core:runCoopElementalDotSmoke"
+          - scope: original-splash
+            tasks: ":core:runCoopTowerFuryGasSmoke :core:runCoopTowerFuryPuritySmoke :core:runCoopFrozenBottleSmoke"
+          - scope: war-and-sweeping
+            tasks: ":core:runCoopWarBurningProtectionSmoke :core:runCoopColdWarProtectionSmoke :core:runCoopElementalSweepingSmoke"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Exact candidate privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Actual original native fixtures, separate JVM and authenticated TCP
+        run: bash ./gradlew :core:verifyMessageEncoding ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon

@@ -1270,4 +1270,78 @@ public final class CoopChainsNetworkSmoke {
             }
         }
     }
+
+
+    /** No forced state change: actual native displacement invalidates the old
+     * input epoch while a previously sent, authenticated opt-out is in flight. */
+    public static final class FriendlyFireRevocationNetworkSmoke {
+        private static void send(Remote r,String stream,long epoch,long seq,Kind kind)throws Exception{
+            java.lang.reflect.Field f=CoopNativeClient.class.getDeclaredField("wire");f.setAccessible(true);
+            CoopWireClient wire=(CoopWireClient)f.get(r.client);
+            check(wire.send(CoopNativeProtocol.encode(CoopNativeProtocol.object(
+                    "type","input","stream",stream,"epoch",epoch,"sequence",seq,
+                    "kind",kind.name(),"cell",-1,"quantity",0))),"authenticated test packet sent");
+        }
+        private static boolean ackAfter(Remote r,long seq,int begin,boolean ok){
+            for(int i=begin;i<r.packets.size();i++){
+                JsonValue p=r.packets.get(i);
+                if("input_ack".equals(p.getString("type"))&&p.getLong("sequence")==seq)
+                    return p.getBoolean("queued")==ok;
+            }
+            return false;
+        }
+        private static void result(Remote r,Remote a,Remote b,long seq,int begin,boolean expected)throws Exception{
+            await(()->ackAfter(r,seq,begin,true)||ackAfter(r,seq,begin,false),a,b);
+            check(ackAfter(r,seq,begin,expected),"exact epoch revocation ack expected="+expected+" seq="+seq);
+        }
+        public static void main(String[] args)throws Exception{
+            int caster=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-friendly-revoke-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        for(Mob m:run.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+                        for(int i=0;i<2;i++){
+                            EtherealChains c=new EtherealChains();c.identify(false);
+                            check(c.collect(run.party.heroes()[i].belongings.backpack),"native chains fixture");
+                        }
+                        CoopChainsSmoke.FriendlyFireSmoke.fixture(run,caster);server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"friendly-revocation-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=caster==0?a:b,p=caster==0?b:a;
+                due(a,b,caster);equip(a,b,caster,6);due(a,b,caster);
+                check(!h.f().getBoolean("friendlyFire"),"safe default");
+                long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                await(()->h.ack(first,true),a,b);
+                long second=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                await(()->p.ack(second,true)&&stable(a,b)&&h.f().getBoolean("friendlyFire")&&p.f().getBoolean("friendlyFire"),a,b);
+                long before=p.f().getLong("inputEpoch");
+                int target=player(p.f(),1-caster).getInt("cell");
+                JsonValue e=BeaconNetworkSmoke.action(a,b,caster,Kind.CAST_CHAINS,chains(h).getInt("handle"),target);
+                check(e.get("displacements").size==3,"actual original pull displaces teammate");
+                await(()->stable(a,b)&&p.f().getLong("inputEpoch")>before,a,b);
+                long epoch=p.f().getLong("inputEpoch"),rev=p.f().getLong("revision");
+                float time=p.f().getFloat("time");
+                String stream=p.f().getString("stream");
+                long seq=p.f().getLong("lastSequence")+1;
+                int begin=p.packets.size();
+                send(p,stream,before,seq,Kind.FRIENDLY_FIRE_ON);result(p,a,b,seq,begin,false);
+                check(p.f().getBoolean("friendlyFire"),"stale proposal does not change setting");
+                begin=p.packets.size();send(p,stream,epoch+1,++seq,Kind.FRIENDLY_FIRE_OFF);result(p,a,b,seq,begin,false);
+                begin=p.packets.size();send(p,"foreign-room",before,++seq,Kind.FRIENDLY_FIRE_OFF);result(p,a,b,seq,begin,false);
+                check(p.f().getBoolean("friendlyFire"),"future epoch and foreign room cannot change setting");
+                begin=p.packets.size();send(p,stream,before,++seq,Kind.FRIENDLY_FIRE_OFF);result(p,a,b,seq,begin,true);
+                await(()->stable(a,b)&&!h.f().getBoolean("friendlyFire")&&!p.f().getBoolean("friendlyFire"),a,b);
+                check(p.f().getFloat("time")==time&&p.f().getLong("revision")==rev&&p.f().getLong("inputEpoch")>epoch,
+                        "safe opt-out is no-time and invalidates old queued input");
+                begin=p.packets.size();send(p,stream,before,seq,Kind.FRIENDLY_FIRE_OFF);result(p,a,b,seq,begin,false);
+                check(!p.f().getBoolean("friendlyFire"),"replay of consumed request denied");
+                System.out.println("PASS real TCP actual epoch displacement, stale consent/future/foreign/replay rejected, stale opt-out accepted seat="+(1-caster));
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError(failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
 }

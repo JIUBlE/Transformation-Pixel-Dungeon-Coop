@@ -5032,3 +5032,75 @@ tasks.register('runCoopUnblessedPrisonSmoke') {
     }
 }
 tasks.named('runCoopLostPackSmoke') { dependsOn tasks.named('runCoopUnblessedPrisonSmoke') }
+
+/** Original Fury Frost breaks physical toxic/paralytic/levitation bottles;
+ * each persistent cloud executes native diffusion with exact proven source. */
+tasks.register('runCoopTowerFuryGasSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def runActor = { String mode,String seat,String mob,String thief,String bottle,File room ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerFuryGasSmoke'
+                workingDir = rootProject.projectDir
+                args mode, seat, mob, thief, bottle, room.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['ToxicGas','ParalyticGas','Levitation'].each { bottle ->
+                ['false','true'].each { mob ->
+                    def room=java.nio.file.Files.createTempDirectory('tpd-fury-gas-room-').toFile()
+                    try { ['write','read'].each { mode -> runActor(mode,seat,mob,'false',bottle,room) } }
+                    finally { delete room }
+                }
+                def room=java.nio.file.Files.createTempDirectory('tpd-fury-gas-thief-').toFile()
+                try {
+                    runActor('run',seat,'false','true',bottle,room)
+                    runActor('pvp',seat,'false','false',bottle,room)
+                } finally { delete room }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerFuryGasNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat,bottle
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerFuryGasSmoke') }
+
+/** The actual full native War entry must protect existing periodic fire
+ * from private inventory damage while the original duration still ages. */
+tasks.register('runCoopWarBurningProtectionSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$NativeWarEntrySmoke'
+    workingDir = rootProject.projectDir
+    args 'burn-protection', rootProject.layout.buildDirectory.dir('coop-war-burning-diagnostic').get().asFile.absolutePath
+    systemProperty 'file.encoding','UTF-8'
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopWarBurningProtectionSmoke') }
+
+
+/** Real stale-epoch authenticated unilateral opt-out after native displacement. */
+tasks.register('runCoopFriendlyRevocationSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopChainsNetworkSmoke$FriendlyFireRevocationNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args seat
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+tasks.named('runCoopFriendlyFireNetworkSmoke') { dependsOn tasks.named('runCoopFriendlyRevocationSmoke') }
