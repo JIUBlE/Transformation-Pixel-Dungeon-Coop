@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=78;
+    public static final int VERSION=79;
     public static final int ETERNAL_FIRE_WALL=1<<26, ETERNAL_FIRE_HEAT=1<<27;
     public static final int KEY_WALL=1<<28;
     public static final int SMOKE_SCREEN=1<<29, STORM_CLOUD=1<<30;
@@ -141,10 +141,14 @@ public final class CoopNativeProtocol {
                         "displacements",snapshot?new int[0]:e.displacements())));
     }
 
+    /** Distinguish an unpublishable bounded projection from invalid incoming requests. */
+    public static final class FrameLimitException extends IllegalStateException {
+        private FrameLimitException(){super("Frame too large or invalid");}
+    }
     public static String encode(JsonValue object) {
         String json=object.toJson(JsonWriter.OutputType.json);
         if(json.getBytes(StandardCharsets.UTF_8).length+1>MAX_FRAME||json.indexOf('\n')>=0)
-            throw new IllegalStateException("Frame too large or invalid");
+            throw new FrameLimitException();
         return json;
     }
 

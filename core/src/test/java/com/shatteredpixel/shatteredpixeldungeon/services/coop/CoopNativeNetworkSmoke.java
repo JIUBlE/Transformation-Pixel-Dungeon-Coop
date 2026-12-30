@@ -2584,4 +2584,169 @@ public final class CoopNativeNetworkSmoke {
             }
         }
     }
+    /** Legal, fully expanded native inventories stressed through two authenticated sockets.
+     * No test bags/tools, artificial payload rows, or production admission changes. */
+    public static final class ExpandedPackFrameSmoke {
+        private static void fill(com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag bag,
+                                 Collection<Class<?>> choices)throws Exception{
+            for(Class<?> type:choices){
+                if(bag.items.size()>=bag.capacity())break;
+                if(!Item.class.isAssignableFrom(type)||java.lang.reflect.Modifier.isAbstract(type.getModifiers()))continue;
+                Item i=(Item)type.getDeclaredConstructor().newInstance();i.identify(false);i.cursed=false;i.cursedKnown=true;i.collect(bag);
+            }
+        }
+        private static void repeated(com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag bag,Class<? extends Item> type)throws Exception{
+            for(int n=0;n<200&&bag.items.size()<bag.capacity();n++){
+                Item i=type.getDeclaredConstructor().newInstance();i.identify(false);i.cursed=false;i.cursedKnown=true;
+                if(!i.collect(bag))break;
+            }
+        }
+        private static Collection<Class<?>> types(Class<?>[] a,Collection<? extends Class<?>> b){
+            ArrayList<Class<?>> out=new ArrayList<>(Arrays.asList(a));out.addAll(b);return out;
+        }
+        private static void pack(Hero h,int seat)throws Exception{
+            com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier potions=new com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier();
+            com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder scrolls=new com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder();
+            com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster magic=new com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster();
+            com.shatteredpixel.shatteredpixeldungeon.items.bags.HikingBackpack hiking=new com.shatteredpixel.shatteredpixeldungeon.items.bags.HikingBackpack();
+            com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch velvet=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch.class);
+            for(com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag bag:new com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag[]{potions,scrolls,magic,hiking})
+                check(bag.collect(h.belongings.backpack),"legal normal bag acquired");
+            Shortsword marker=new Shortsword();marker.level(seat+4);marker.identify(false);marker.cursed=false;marker.cursedKnown=true;
+            check(marker.collect(h.belongings.backpack),"actual owner marker");
+            fill(potions,types(com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.POTION.classes,
+                    com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.ExoticPotion.regToExo.values()));
+            fill(scrolls,types(com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.SCROLL.classes,
+                    com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ExoticScroll.regToExo.values()));
+            fill(velvet,types(com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.SEED.classes,
+                    Arrays.asList(com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.STONE.classes)));
+            repeated(magic,com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile.class);
+            repeated(hiking,Shortsword.class);repeated(h.belongings.backpack,Shortsword.class);
+            for(com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag bag:new com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag[]{potions,scrolls,magic,hiking,velvet,h.belongings.backpack})
+                check(bag.items.size()==bag.capacity(),"legal original capacity full "+bag.getClass().getSimpleName());
+        }
+        private static int frameBytes(JsonValue f){return f.toJson(com.badlogic.gdx.utils.JsonWriter.OutputType.json).getBytes(StandardCharsets.UTF_8).length+1;}
+        private static void verify(Remote a,Remote b){
+            Set<Integer> all=new HashSet<>();
+            for(Remote r:new Remote[]{a,b}){
+                int seat=r.client.slot(),own=0,foreign=0;
+                JsonValue f=r.f();int bytes=frameBytes(f);
+                check(f.get("inventory").size>=120&&bytes>262144&&bytes<=MAX_FRAME,"real legal fully expanded inventory exceeds old wire cap within new bound "+bytes);
+                for(JsonValue row:f.get("inventory")){
+                    check(all.add(row.getInt("handle")),"recipient inventory handles physically independent");
+                    if("Shortsword".equals(row.getString("knownType",""))){
+                        if(row.getInt("displayedLevel")==seat+4)own++;
+                        if(row.getInt("displayedLevel")==5-seat)foreign++;
+                    }
+                }
+                check(own==1&&foreign==0,"legal full-size frame does not leak other seat's identified physical item");
+                System.out.println("PASS actual legal fully expanded inventory "+seat+" rows="+f.get("inventory").size+" bytes="+bytes);
+            }
+        }
+        private static String line(java.io.InputStream in,int cap)throws Exception{
+            java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+            for(int c;(c=in.read())>=0;){if(c=='\n')return new String(bytes.toByteArray(),StandardCharsets.UTF_8);
+                if(bytes.size()>=cap)throw new AssertionError("test line bound");bytes.write(c);}
+            return null;
+        }
+        private static void oversizedRequest(int port,String token)throws Exception{
+            try(Socket old=new Socket("127.0.0.1",port)){
+                old.setSoTimeout(8000);
+                old.getOutputStream().write((encode(object("type","hello","protocol",VERSION-1,"slot",0,"token",token))+"\n").getBytes(StandardCharsets.UTF_8));
+                old.getOutputStream().flush();check(old.getInputStream().read()==-1,"old smaller receive-cap protocol rejected");
+            }
+            try(Socket raw=new Socket("127.0.0.1",port)){
+                raw.setSoTimeout(8000);
+                raw.getOutputStream().write((encode(object("type","hello","protocol",VERSION,"slot",0,"token",token))+"\n").getBytes(StandardCharsets.UTF_8));raw.getOutputStream().flush();
+                String welcome=line(raw.getInputStream(),MAX_FRAME);
+                check(welcome!=null&&new com.badlogic.gdx.utils.JsonReader().parse(welcome).getString("type").equals("welcome"),"actual authenticated slot before oversize request");
+                byte[] request=new byte[MAX_REQUEST+1];Arrays.fill(request,(byte)'x');
+                raw.getOutputStream().write(request);raw.getOutputStream().flush();
+                int count=0;while(raw.getInputStream().read()>=0)check(++count<=2*MAX_FRAME,"bounded previously queued reply");
+                System.out.println("PASS oversized authenticated request disconnects only peer; old protocol rejected");
+            }
+        }
+        private static void responseBound(int cap,boolean overflow)throws Exception{
+            // A stand-alone loopback test peer sends invalid transport-sized data; it is not a game server or fixture.
+            try(java.net.ServerSocket listener=new java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1"))){
+                AtomicReference<Throwable> failure=new AtomicReference<>();
+                java.util.concurrent.atomic.AtomicBoolean eof=new java.util.concurrent.atomic.AtomicBoolean();
+                Thread peer=new Thread(()->{
+                    try(Socket s=listener.accept()){
+                        s.setSoTimeout(25000);
+                        byte[] content=new byte[cap];Arrays.fill(content,(byte)'x');
+                        if(overflow){
+                            byte[] prefix="{\"type\":\"probe\",\"padding\":\"".getBytes(StandardCharsets.UTF_8),suffix="\"}\n".getBytes(StandardCharsets.UTF_8);
+                            System.arraycopy(prefix,0,content,0,prefix.length);System.arraycopy(suffix,0,content,content.length-suffix.length,suffix.length);
+                        }
+                        try{
+                            if(overflow){for(int i=0;i<20;i++){s.getOutputStream().write(content);s.getOutputStream().flush();}}
+                            else {s.getOutputStream().write(content);s.getOutputStream().write('\n');s.getOutputStream().flush();}
+                        }catch(java.io.IOException expected){/* A deliberately overflowed transport may close during the write. */}
+                        try{while(s.getInputStream().read()>=0){}eof.set(true);}
+                        catch(java.net.SocketTimeoutException timeout){throw timeout;}
+                        catch(java.io.IOException disconnected){eof.set(true);}
+                    }catch(Throwable t){failure.set(t);}
+                },"bounded-frame-peer");peer.start();
+                try(CoopWireClient wire=new CoopWireClient("127.0.0.1",listener.getLocalPort(),"",cap)){
+                    check(!wire.send(new String(new char[MAX_REQUEST]).replace('\0','x')),"wire request limit unchanged");
+                    peer.join(30000);check(!peer.isAlive()&&failure.get()==null&&eof.get(),"actual oversized/aggregate response closes client");
+                    long queued=0;boolean rejected=false;
+                    for(String packet;(packet=wire.poll())!=null;){
+                        if(packet.contains("\"type\":\"transport_error\"")){rejected=true;break;}
+                        queued+=packet.getBytes(StandardCharsets.UTF_8).length+1;
+                    }
+                    check(rejected&&(overflow?queued>0&&queued<=CoopWireClient.MAX_QUEUED_NATIVE_BYTES:queued==0),
+                            "no oversized response delivered and bounded queued bytes "+queued);
+                    System.out.println("PASS actual "+(overflow?"aggregate native response queue budget":"overlong response rejection")+" bytes="+queued+" cap="+cap);
+                }finally{listener.close();peer.join(1000);}
+            }
+        }
+        private static void full()throws Exception{
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-full-native-bags-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){
+                        pack(run.party.heroes()[0],0);pack(run.party.heroes()[1],1);run.party.refreshVision();server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"legal-full-native-authority");authority.start();
+            Remote a=null,b=null,rejoin=null;
+            try{
+                oversizedRequest(server.port(),t0);
+                // The malformed authenticated peer is gone; both full-size real players authenticate normally.
+                Thread.sleep(100);
+                a=new Remote(server.port(),0,t0);b=new Remote(server.port(),1,t1);final Remote aa=a,bb=b;
+                await(()->stable(aa,bb),a,b);verify(a,b);
+                long streamRevision=a.f().getLong("revision");int seat=a.f().getInt("dueSlot");
+                Remote due=seat==0?a:b;int actor=player(due.f(),seat).getInt("id");
+                check(due.client.submit(Kind.WAIT,-1,0)>=0,"actual native full-pack input still permitted");
+                await(()->due.event(actor,"WAIT",streamRevision)!=null,a,b);await(()->stable(aa,bb),a,b);
+                verify(a,b);
+                b.close();b=null;
+                await(()->aa.f().getBoolean("paused"),a);
+                rejoin=new Remote(server.port(),1,t1);final Remote rr=rejoin;
+                await(()->stable(aa,rr),a,rejoin);verify(a,rejoin);
+                System.out.println("PASS legal full native frames accepted on both authenticated seats after action and reconnect");
+            }finally{
+                if(a!=null)a.close();if(b!=null)b.close();if(rejoin!=null)rejoin.close();
+                server.close();authority.join(10000);check(!authority.isAlive(),"actual full native authority stopped");
+                if(failure.get()!=null)throw new AssertionError("expanded inventory authority failed",failure.get());
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            check(MAX_REQUEST==8192&&CoopWireClient.MAX_FRAME==8192&&MAX_FRAME==1024*1024,"bounded independent request and response caps");
+            boolean tooLarge=false;
+            try{encode(object("type","probe","padding",new String(new char[MAX_FRAME]).replace('\0','x')));}
+            catch(CoopNativeProtocol.FrameLimitException expected){tooLarge=true;}
+            check(tooLarge,"server encoder refuses unpublishable frame before send");
+            CoopWireClient.ByteBudget budget=new CoopWireClient.ByteBudget(CoopWireClient.MAX_QUEUED_NATIVE_BYTES);
+            for(int i=0;i<16;i++)check(budget.reserve(MAX_FRAME),"bounded exact queued response");
+            check(!budget.reserve(1),"aggregate response cap enforced");budget.release(MAX_FRAME);check(budget.reserve(MAX_FRAME),"released byte capacity reused");
+            responseBound(CoopWireClient.MAX_FRAME,false);responseBound(MAX_FRAME,false);responseBound(MAX_FRAME,true);
+            full();
+        }
+    }
 }

@@ -3123,3 +3123,15 @@ tasks.register('runCoopWarWireSmoke') {
     }
 }
 tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopWarWireSmoke') }
+
+/** Fully expanded original legal inventory and bounded authenticated framing regression. */
+tasks.register('runCoopExpandedPackFrameSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$ExpandedPackFrameSmoke'
+    workingDir = rootProject.projectDir
+    systemProperty 'file.encoding','UTF-8'
+}
+tasks.named('runCoopNativeNetworkSmoke') { dependsOn tasks.named('runCoopExpandedPackFrameSmoke') }
+tasks.named('runCoopWarWireSmoke') { dependsOn tasks.named('runCoopExpandedPackFrameSmoke') }
