@@ -404,6 +404,10 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("tattekiLoadAllowed",false)){labels.add("装填炸弹");actions.add(()->tattekiBombs(id));}
         if(item.getBoolean("tattekiAllowed",false)){labels.add("铁炮瞄准");actions.add(()->{scene.beginTatteki(id);hide();});}
         if(item.getBoolean("bowAllowed",false)){labels.add("拉弓瞄准");actions.add(()->{scene.beginBow(id);hide();});}
+        if(item.get("resinApplyOffers")!=null&&item.get("resinApplyOffers").size>0){
+            labels.add(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin.class,"ac_apply"));
+            actions.add(()->resinTargets(id));
+        }
         if(item.get("staffImbueOffers")!=null&&item.get("staffImbueOffers").size>0){
             labels.add("注入魔杖");actions.add(()->staffImbueTargets(id));
         }
@@ -525,6 +529,28 @@ public final class WndCoopNativeItems extends Window {
             @Override protected void onSelect(int i){
                 JsonValue item=live("inventory",source);
                 if(i==0&&item!=null&&item.getInt("royalStoneCost",-1)==cost)submit(Kind.ROYAL_RUNE_TRANSFORM,source,cost);
+            }
+        });
+    }
+    private void resinTargets(final int source){
+        JsonValue src=live("inventory",source);if(src==null)return;
+        JsonValue offers=src.get("resinApplyOffers");if(offers==null||offers.size==0)return;
+        ArrayList<Integer> targets=new ArrayList<>(),costs=new ArrayList<>();ArrayList<String> names=new ArrayList<>();
+        for(int i=0;i<offers.size;i+=2){
+            int id=offers.getInt(i),cost=offers.getInt(i+1);JsonValue target=live("inventory",id);
+            if(target!=null){targets.add(id);costs.add(cost);names.add(target.getString("displayName")+" · "+cost);}
+        }
+        if(targets.isEmpty())return;
+        scene.addToFront(new WndOptions(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin.class,"name"),
+                Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin.class,"prompt"),names.toArray(new String[0])){
+            @Override protected void onSelect(int i){
+                if(i<0||i>=targets.size())return;
+                JsonValue latest=live("inventory",source),wand=live("inventory",targets.get(i));
+                if(latest==null||wand==null)return;
+                JsonValue row=latest.get("resinApplyOffers");if(row==null)return;
+                for(int j=0;j<row.size;j+=2)if(row.getInt(j)==targets.get(i)&&row.getInt(j+1)==costs.get(i)){
+                    submit(Kind.RESIN_APPLY,source,targets.get(i));return;
+                }
             }
         });
     }

@@ -127,6 +127,30 @@ public final class CoopParty implements AutoCloseable {
     boolean takeCoopMapping(){boolean value=mappingRevealed;mappingRevealed=false;return value;}
     private long floorGeneration;
     public long floorGeneration() { return floorGeneration; }
+    // A floor-arrival signal is owner-private. Learning a talent mid-floor
+    // does not disclose secret generation, and no count or cell is exposed.
+    private final boolean[] floorForesight = new boolean[2];
+    public boolean floorForesight(int slot){
+        return slot>=0&&slot<2&&life[slot]==Life.ACTIVE&&floorForesight[slot];
+    }
+    private void refreshFloorForesight(){
+        java.util.Arrays.fill(floorForesight,false);
+        if(Dungeon.branch!=0||!(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel))return;
+        if(!primary.hasTalent(Talent.ROGUES_FORESIGHT)&&!companion.hasTalent(Talent.ROGUES_FORESIGHT))return;
+        int reqSecrets=floor.feeling==Level.Feeling.SECRETS?2:1;
+        for(com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room room:((com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel)floor).rooms())
+            if(room instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretRoom)reqSecrets--;
+        if(reqSecrets>0)return;
+        for(int i=0;i<2;i++){
+            if(life[i]!=Life.ACTIVE)continue;
+            int rank=heroes()[i].pointsInTalent(Talent.ROGUES_FORESIGHT);
+            if(rank<=0)continue;
+            com.watabou.utils.Random.pushGenerator(Dungeon.seedCurDepth()+1);
+            try{floorForesight[i]=com.watabou.utils.Random.Int(4)<2+rank;}
+            finally{com.watabou.utils.Random.popGenerator();}
+        }
+    }
+
     private final CoopActorInputs inputs;
     private final Item[] pendingReads=new Item[2];
     private final com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.Selection[] pendingStones=
@@ -1249,6 +1273,7 @@ public final class CoopParty implements AutoCloseable {
         try {
             TowerPotionRules.onCoopArrival(party);
             com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicEnergy.syncForCurrentFloor();
+            party.refreshFloorForesight();
             party.refreshVision();
         } catch (RuntimeException | Error failure) {
             party.close();
@@ -1491,6 +1516,7 @@ public final class CoopParty implements AutoCloseable {
             Actor.restoreCoopClock(schedule);
             Actor.validateCoopSchedule(schedule);
             if(p.won&&Math.abs(p.victoryTime-Actor.absoluteTime())>.0001f)throw new IllegalArgumentException("Victory clock changed");
+            p.refreshFloorForesight();
             p.refreshVision();
             return p;
         }catch(RuntimeException|Error failure){installed=null;throw failure;}
@@ -1787,6 +1813,7 @@ public final class CoopParty implements AutoCloseable {
         Actor.add(companion);
         installed = this;
         TowerPotionRules.onCoopArrival(this);
+        refreshFloorForesight();
         floorGeneration++;
         restoreDronesAfterTransition();
         for (Hero h : heroes()) {
@@ -2208,6 +2235,9 @@ public final class CoopParty implements AutoCloseable {
         h.spendFixedActionTime(0);
         return true;
     }
+    public boolean canApplyResin(Hero owner){
+        return canTrade(owner)&&!hasPendingRead(owner)&&Dungeon.branch==0;
+    }
     boolean canTrade(Hero buyer) {
         int slot = slotOf(buyer);
         return slot >= 0 && active() == this && !won && life[slot] == Life.ACTIVE && buyer.isAlive() && !frozen(buyer);
@@ -2532,6 +2562,11 @@ public final class CoopParty implements AutoCloseable {
         if(kind.slimeAction())return Dungeon.branch==0&&CoopSlime.canUse(h,kind,quickSlotItem(h,cell),quantity);
         if(kind==Kind.SET_QUICK_SLOT)return quantity>=0&&quantity<com.shatteredpixel.shatteredpixeldungeon.QuickSlot.SIZE
                 &&(cell==-1||quickSlotItem(h,cell)!=null);
+        if(kind==Kind.RESIN_APPLY){
+            Item item=quickSlotItem(h,cell);
+            return item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin.class
+                    &&((com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin)item).coopApplyCost(h,quickSlotItem(h,quantity))>0;
+        }
         if(kind==Kind.STAFF_IMBUE)return itemAccess.staffQuote(h,slotOf(h),cell,quantity)!=null;
         if(kind==Kind.SUBCLASS_PRISM){
             Item item=quickSlotItem(h,cell);
@@ -2802,6 +2837,12 @@ public final class CoopParty implements AutoCloseable {
             if(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.MarchForward)
                 return ((com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.MarchForward)h.armorAbility).useForCoop(armor,h);
             return false;
+        }
+        if(kind==Kind.RESIN_APPLY){
+            Item source=quickSlotItem(h,cell),target=quickSlotItem(h,quantity);
+            if(source==null||source.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin.class
+                    ||!((com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin)source).applyForCoop(h,target))return false;
+            itemAccess.invalidate(source);itemAccess.invalidate(target);return true;
         }
         if(kind==Kind.STAFF_IMBUE){
             CoopItemAccess.StaffImbueQuote q=itemAccess.staffQuote(h,slotOf(h),cell,quantity);

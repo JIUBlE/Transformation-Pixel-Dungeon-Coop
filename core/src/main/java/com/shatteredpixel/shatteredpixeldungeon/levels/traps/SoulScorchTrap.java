@@ -16,7 +16,7 @@ public class SoulScorchTrap extends Trap {
     }
 
     @Override public void activate() {
-        CursedFlameTrap.seedArea(Dungeon.level, pos, AREA_SIZE, FLAME_DURATION);
+        CursedFlameTrap.seedArea(Dungeon.level, pos, AREA_SIZE, FLAME_DURATION,coopReclaimOwner());
         Sample.INSTANCE.play(Assets.Sounds.BURNING);
     }
 }

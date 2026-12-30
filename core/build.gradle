@@ -5754,6 +5754,18 @@ tasks.register('runCoopRatkingStarterSmoke') {
                         run(true,'actors.CoopGeneratedRunSmoke$RatkingPursuitSmoke',[seat,rank,mode,pursuit.absolutePath])
                     }
                     run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingPursuitNetworkSmoke',[seat,rank])
+                    def foresight = new File(scratch, "foresight-${seat}-${rank}")
+                    foresight.mkdirs()
+                    ['write','read'].each { mode ->
+                        run(true,'actors.CoopGeneratedRunSmoke$RatkingForesightSmoke',[seat,rank,mode,foresight.absolutePath])
+                    }
+                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingForesightNetworkSmoke',[seat,rank])
+                    def resin = new File(scratch, "resin-${seat}-${rank}")
+                    resin.mkdirs()
+                    ['write','read'].each { mode ->
+                        run(true,'actors.CoopGeneratedRunSmoke$RatkingResinSmoke',[seat,rank,mode,resin.absolutePath])
+                    }
+                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingResinNetworkSmoke',[seat,rank])
                 }
                 run(false,'actors.CoopGeneratedRunSmoke$RatkingPursuitSmoke',[seat,'cloneDiagnostic'])
             }
@@ -6085,7 +6097,7 @@ tasks.register('runCoopReclaimTrapSmoke') {
             ['0','1'].each { seat ->
                 run(false,[seat,'grip','gate'])
                 run(true,[seat,'grip','unsupported'])
-                def newClouds=['shock','storm','toxic','confusion','corrosion','chill','blaze']
+                def newClouds=['shock','storm','toxic','confusion','corrosion','chill','blaze','cursefire','soulfire']
                 def newDirect=['weak','flash','rock']
                 (['grip','ooze','fire','frost']+newClouds+newDirect).each { trap ->
                     def room=new File(scratch,seat+'-'+trap);room.mkdirs()
@@ -6119,6 +6131,25 @@ tasks.register('runCoopReclaimTrapSmoke') {
                     }
                     if(trap=='worn')runDart(false,[seat,trap,'natural'])
                 }
+                def runRime = { boolean isolated, List argv ->
+                    javaexec {
+                        classpath = isolated?files(overlay)+sourceSets.test.runtimeClasspath:sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ReclaimRimeSmoke'
+                        workingDir = rootProject.projectDir
+                        args argv
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+                ['gate','direct','ff','revoked','owner-down','natural','removed','away','tcp'].each { mode ->
+                    runRime(!['gate','natural','removed','away'].contains(mode),[seat,mode])
+                }
+                ['pending','cloud','natural','away'].each { phase ->
+                    def room=new File(scratch,seat+'-rime-'+phase);room.mkdirs()
+                    ['write','read'].each { mode ->
+                        runRime(!['natural','away'].contains(phase),[seat,mode+'-'+phase,room.absolutePath])
+                    }
+                }
+
             }
         } finally { scratch.deleteDir() }
     }

@@ -58,6 +58,36 @@ public class ArcaneResin extends Item {
 	}
 
 	private static final String AC_APPLY = "APPLY";
+    /** Exact ordinary physical wand, never an imbued wand or shared loan.
+     * No native permission is broadened to the room's unidentified types. */
+    public static boolean coopPhysicalWand(Hero owner,Item item) {
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&owner.isAlive()&&!party.incapacitated(owner)
+                &&!owner.belongings.lostInventory()&&item instanceof Wand&&item.quantity()==1
+                &&item.whaleOwner()==0&&!item.isExtractionRaidLoot()&&!com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(item)
+                &&owner.belongings.backpack.contains(item)&&owner.belongings.contains(item)&&party.ownerOf(item)==owner;
+    }
+    public int coopApplyCost(Hero owner,Item item){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!party.canApplyResin(owner)
+                ||owner.paralysed>0||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
+                ||getClass()!=ArcaneResin.class||com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(this)||quantity()<=0||whaleOwner()!=0||isExtractionRaidLoot()
+                ||!owner.belongings.backpack.contains(this)||party.ownerOf(this)!=owner||!coopPhysicalWand(owner,item)
+                ||!item.isIdentified())return -1;
+        int level=item.level();return level>=0&&level<3&&quantity()>=level+1?level+1:-1;
+    }
+    public boolean applyForCoop(Hero owner,Item item){
+        if(!Actor.isCurrentActor(owner))return false;
+        int cost=coopApplyCost(owner,item);if(cost<1)return false;
+        if(cost==quantity()){
+            if(detachAll(owner.belongings.backpack)!=this)throw new IllegalStateException("Lost resin custody");
+        }else quantity(quantity()-cost);
+        Catalog.countUses(ArcaneResin.class,cost);
+        Wand wand=(Wand)item;wand.resinBonus++;wand.curCharges++;wand.updateLevel();Item.updateQuickslot();
+        owner.spend(Actor.TICK);
+        return true;
+    }
+
 
 	@Override
 	public ArrayList<String> actions(Hero hero ) {
@@ -174,6 +204,20 @@ public class ArcaneResin extends Item {
 
 			return result;
 		}
+
+        /** Authority already detached the exact accepted physical wand. */
+        public Item brewForCoop(Hero owner,ArrayList<Item> ingredients){
+            if(!testIngredients(ingredients))throw new IllegalArgumentException("Invalid resin recipe");
+            Wand w=(Wand)ingredients.get(0);
+            long level=(long)w.level()-w.resinBonus;
+            if(level<0||2*(level+1)+3>Integer.MAX_VALUE/32)throw new IllegalArgumentException("Invalid native resin quantity");
+            int quantity=(int)(2*(level+1));
+            if(owner.heroClass!=HeroClass.MAGE)quantity+=owner.pointsInTalent(Talent.WAND_PRESERVATION);
+            Item result=new ArcaneResin();
+            result.quantity(quantity+Talent.miracleAlchemyBonus(owner,result));
+            if(result.quantity()<=0)throw new IllegalStateException("Invalid resin yield");
+            w.quantity(0);return result;
+        }
 
 		@Override
 		public Item sampleOutput(ArrayList<Item> ingredients) {

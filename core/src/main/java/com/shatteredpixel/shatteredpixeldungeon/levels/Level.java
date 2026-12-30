@@ -255,6 +255,7 @@ public abstract class Level implements Bundlable {
 	// Shared by the actor and render threads; iterate a toArray snapshot outside the monitor.
 	public Set<Mob> mobs;
     public final ArrayList<com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap.PendingDart> coopPendingDarts = new ArrayList<>();
+    public final ArrayList<com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap.PendingRime> coopPendingRimes = new ArrayList<>();
 	public HashSet<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot> sweeperReboots = new HashSet<>();
 
 	public boolean registerSweeperReboot(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot record) {
@@ -799,6 +800,15 @@ public abstract class Level implements Bundlable {
 			}
 		}
 		
+        coopPendingRimes.clear();
+        if(bundle.contains("coop_pending_rimes"))for(Bundlable b:bundle.getCollection("coop_pending_rimes")){
+            if(!(b instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap.PendingRime))
+                throw new IllegalStateException("invalid saved cooperative rime record");
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap.PendingRime rime=
+                    (com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap.PendingRime)b;
+            if(!rime.validForLevel(this))throw new IllegalStateException("invalid saved cooperative rime cell");
+            coopPendingRimes.add(rime);
+        }
         coopPendingDarts.clear();
         if(bundle.contains("coop_pending_darts"))for(Bundlable b:bundle.getCollection("coop_pending_darts")){
             if(!(b instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap.PendingDart))
@@ -876,6 +886,7 @@ public abstract class Level implements Bundlable {
 		bundle.put( CUSTOM_WALLS, customWalls );
 		bundle.put( MOBS, mobs );
 		bundle.put("sweeper_reboots", sweeperReboots);
+        if(!coopPendingRimes.isEmpty())bundle.put("coop_pending_rimes",coopPendingRimes);
         if(!coopPendingDarts.isEmpty())bundle.put("coop_pending_darts",coopPendingDarts);
 		bundle.put( BLOBS, blobs.values() );
 		bundle.put( FEELING, feeling );

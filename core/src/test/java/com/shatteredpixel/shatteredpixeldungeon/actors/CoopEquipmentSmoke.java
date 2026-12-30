@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ConfusionGas;
@@ -27,6 +28,8 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BlazingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.WeakeningTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.FlashingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.RockfallTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.CursedFlameTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.SoulScorchTrap;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.TabooMagic;
@@ -4289,6 +4292,8 @@ public final class CoopEquipmentSmoke {
                 case "weak":return new WeakeningTrap();
                 case "flash":return new FlashingTrap();
                 case "rock":return new RockfallTrap();
+                case "cursefire":return new CursedFlameTrap();
+                case "soulfire":return new SoulScorchTrap();
                 default:throw new AssertionError(type);
             }
         }
@@ -4337,6 +4342,7 @@ public final class CoopEquipmentSmoke {
         static Class<? extends Blob> blobType(String type) {
             switch(type){
                 case "fire": case "blaze": return Fire.class;
+                case "cursefire": case "soulfire": return CursedFlame.class;
                 case "frost": case "chill": return Freezing.class;
                 case "shock": case "storm": return Electricity.class;
                 case "toxic": return ToxicGas.class;
@@ -4347,6 +4353,7 @@ public final class CoopEquipmentSmoke {
         }
         static Hero blobOwner(Blob b,int c){
             if(b instanceof Fire)return ((Fire)b).provenOwnerAt(c);
+            if(b instanceof CursedFlame)return ((CursedFlame)b).provenOwnerAt(c);
             if(b instanceof Freezing)return ((Freezing)b).provenOwnerAt(c);
             if(b instanceof Electricity)return ((Electricity)b).provenOwnerAt(c);
             if(b instanceof ToxicGas)return ((ToxicGas)b).provenOwnerAt(c);
@@ -4357,6 +4364,7 @@ public final class CoopEquipmentSmoke {
         static boolean blobEffect(String type,Char target,int before){
             switch(type){
                 case "fire": case "blaze": return target.buff(Burning.class)!=null;
+                case "cursefire":case "soulfire":return target.buff(CursedBurning.class)!=null;
                 case "frost":case "chill":return target.buff(Chill.class)!=null||target.buff(Frost.class)!=null;
                 case "shock":case "storm":return target.buff(Paralysis.class)!=null;
                 case "toxic":return target.HP<before;
@@ -4406,8 +4414,17 @@ public final class CoopEquipmentSmoke {
             }else{
                 Blob b=blobType(type).cast(r.floor.blobs.get(blobType(type)));
                 check(b!=null&&blobOwner(b,c)==h,"actual native seed source");
+                if(b instanceof CursedFlame){
+                    check(b.cur[c]==(type.equals("cursefire")?2:5),"original cursed flame duration");
+                    check(r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat(),c)!=null,"physical meat on native flame");
+                }
                 advanceBlob(r,b);
                 check(blobEffect(type,rat,ratBefore),"actual blob enemy effect: "+type);
+                if(b instanceof CursedFlame){
+                    check(rat.HP<ratBefore&&rat.buff(CursedBurning.class).responsibleChar(rat)==h,"actual cursed flame damage and delayed ownership");
+                    check(r.party.combatStats().run(ownerSeat).dealt-ownOut==ratBefore-rat.HP&&r.party.combatStats().run(1-ownerSeat).dealt==peerOut,"owner receives exactly actual damage credit");
+                    check(r.floor.heaps.get(c)!=null&&r.floor.heaps.get(c).peek() instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.SoulRoastMeat,"original physical soul roast");
+                }
                 if(type.equals("corrosion"))check(rat.buff(Corrosion.class).responsibleChar(rat)==h,"original corrosion delayed source");
                 if(hitPeer&&(b instanceof ToxicGas||b instanceof ConfusionGas||b instanceof CorrosiveGas)){
                     // Original gases act on the previous cur cells, not the
@@ -4435,6 +4452,7 @@ public final class CoopEquipmentSmoke {
                 if(b instanceof ToxicGas||b instanceof ConfusionGas||b instanceof CorrosiveGas)advanceBlob(r,b);
                 check(!blobEffect(type,peer,peerBefore),"restored native peer protection");
                 if(type.equals("corrosion"))check(enemy.buff(Corrosion.class).responsibleChar(enemy)==h,"restored corrosion owner");
+                if(b instanceof CursedFlame)check(enemy.HP<enemyBefore&&enemy.buff(CursedBurning.class).responsibleChar(enemy)==h,"restored native cursed flame delayed source");
             }else if(mode.equals("read"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
                 r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
                 CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
@@ -4717,6 +4735,282 @@ public final class CoopEquipmentSmoke {
                 }
             }
             System.out.println("PASS native reclaim dart "+seat+" "+args[1]+" "+mode);
+        }
+    }
+
+    /** Original delayed Rime trap, native fixed gas geometry and level-local
+     * persistence with exact caster attribution on both real cloud actors. */
+    public static final class ReclaimRimeSmoke {
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap> TYPE=
+                com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard> BLIZZARD=
+                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard.class;
+        private static final com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type DOWN=
+                com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT,UP=
+                com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_ENTRANCE;
+        private static com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap.PendingRime pending(CoopGeneratedRun r,Hero owner){
+            check(r.floor.coopPendingRimes.size()==1,"exactly one original native pending Rime record");
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap.PendingRime event=r.floor.coopPendingRimes.get(0);
+            check(event.ownerId()==(owner==null?0:owner.id())&&Actor.findById(event.id())==event,
+                    "actual registered single native pending Rime and caster ID");
+            return event;
+        }
+        private static int prepare(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            h.HP=h.HT=p.HP=p.HT=100;
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-3);CoopFirstShopSmoke.moveFixture(r,p,c+w);
+            Level.set(c+2*w+1,Terrain.WALL);Level.set(c-2*w-2,Terrain.WALL);
+            return c;
+        }
+        private static void noCloud(CoopGeneratedRun r){
+            Blob confusion=r.floor.blobs.get(ConfusionGas.class),blizzard=r.floor.blobs.get(BLIZZARD);
+            check((confusion==null||confusion.volume==0)&&(blizzard==null||blizzard.volume==0),"no premature or off-floor native cloud release");
+        }
+        private static void ff(CoopGeneratedRun r,int seat,boolean enabled){
+            if(enabled)for(int i=0;i<2;i++)check(r.party.inputs().submit(i,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1,0),"actual individual consent");
+            else check(r.party.inputs().submit(seat,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_OFF,-1,0),"actual consent withdrawal");
+            check(r.party.friendlyFire()==enabled,"actual room consent");
+        }
+        private static void next(CoopGeneratedRun r,Actor actor){
+            for(int i=0;i<1000;i++){
+                Actor due=r.driver.due();
+                if(due==actor){check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native Rime/cloud actor");return;}
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                    CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                CoopTransitionSmoke.advance(r);
+            }
+            throw new AssertionError("native Rime or cloud actor never due");
+        }
+        private static void geometry(CoopGeneratedRun r,Hero owner,int center){
+            ConfusionGas g=(ConfusionGas)r.floor.blobs.get(ConfusionGas.class);
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard b=BLIZZARD.cast(r.floor.blobs.get(BLIZZARD));
+            check(g!=null&&b!=null&&g.volume==1000&&b.volume==1080,"actual native exact mass of both clouds including center compensation");
+            int w=r.floor.width(),nonzero=0;
+            for(int c=0;c<r.floor.length();c++){
+                int dx=c%w-center%w,dy=c/w-center/w;
+                boolean in=Math.abs(dx)<=2&&Math.abs(dy)<=2;
+                boolean wall=c==center+2*w+1||c==center-2*w-2;
+                int gv=in&&!wall?(c==center?120:40):0;
+                int bv=in&&!wall?(c==center?200:40):0;
+                check(g.cur[c]==gv&&b.cur[c]==bv,"actual native exact reachable five-by-five seed cell "+c+" g="+g.cur[c]+" b="+b.cur[c]+" expected="+gv+"/"+bv);
+                if(gv>0){
+                    nonzero++;
+                    check(g.provenOwnerAt(c)==owner&&b.provenOwnerAt(c)==owner,"both original clouds retain exact source or environmental origin in every cell");
+                }
+            }
+            check(nonzero==23,"two real blocked cells redistributed to the original center");
+        }
+        private static void release(CoopGeneratedRun r,Hero owner,int center){
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap.PendingRime event=pending(r,owner);
+            check(event.cell()==center&&event.cooldown()>=0f&&event.cooldown()<=1.0001f,"original native one-world-tick warning");
+            float deadline=Actor.absoluteTime()+event.cooldown();noCloud(r);
+            next(r,event);
+            check(Math.abs(Actor.absoluteTime()-deadline)<.001f&&r.floor.coopPendingRimes.isEmpty()&&Actor.findById(event.id())==null,
+                    "actual native release occurs exactly at persisted deadline and retires once");
+            geometry(r,owner,center);
+        }
+        private static boolean cold(Char ch){return ch.buff(Chill.class)!=null||ch.buff(Frost.class)!=null;}
+        private static void effects(CoopGeneratedRun r,int seat,boolean affectPeer,boolean natural,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Char enemy=Actor.findChar(c);
+            check(enemy instanceof Rat&&p.pos==c+r.floor.width(),"actual original enemy/peer positions inside cloud");
+            ConfusionGas g=(ConfusionGas)r.floor.blobs.get(ConfusionGas.class);
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard b=BLIZZARD.cast(r.floor.blobs.get(BLIZZARD));
+            check(enemy.buff(Vertigo.class)==null&&p.buff(Vertigo.class)==null&&!cold(enemy)&&!cold(p),"no synthetic pre-applied effects");
+            next(r,g);check(enemy.buff(Vertigo.class)!=null&&(p.buff(Vertigo.class)!=null)==affectPeer,"actual native confusion and exact friendly consent");
+            // Both original blob actors share a boundary; Blizzard may have
+            // resolved already while reaching the confusion actor.
+            if(!cold(enemy))next(r,b);
+            check(cold(enemy)&&cold(p)==affectPeer,"actual original chilling/freezing and exact friendly consent");
+            if(natural)check(g.provenOwnerAt(c)==null&&b.provenOwnerAt(c)==null,"natural gas remains environmental");
+        }
+        private static void save(CoopGeneratedRun r,String path,int center,int id)throws Exception{
+            try(CoopRoomStore room=new CoopRoomStore(Paths.get(path))){
+                com.watabou.utils.Bundle root=r.checkpoint();root.put("rime_test_center",center);root.put("rime_test_id",id);room.write(root);
+            }
+        }
+        private static void travel(CoopGeneratedRun r,com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type type){
+            CoopTransitionSmoke.clearThreats(r);
+            com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition t=CoopTransitionSmoke.stair(r.floor,type);
+            CoopTransitionSmoke.place(r,t);CoopTransitionSmoke.untilHero(r);CoopTransitionSmoke.vote(r,t);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED,"actual both-vote ordinary stair preserves native pending floor effect");
+        }
+        private static boolean status(com.badlogic.gdx.utils.JsonValue e,String type){
+            if(e==null)return false;
+            for(com.badlogic.gdx.utils.JsonValue b:e.get("buffs"))if(type.equals(b.asString()))return true;
+            return false;
+        }
+        private static boolean cloudStatuses(com.badlogic.gdx.utils.JsonValue e){
+            return status(e,"Vertigo")&&(status(e,"Chill")||status(e,"Frost"));
+        }
+        private static com.badlogic.gdx.utils.JsonValue firstBoth(ReclaimDartSmoke.DartClient c,long rev,int target){
+            for(com.badlogic.gdx.utils.JsonValue f:c.packets)
+                if("frame".equals(f.getString("type"))&&f.getLong("revision")>rev&&cloudStatuses(c.actor(f,target)))return f;
+            return null;
+        }
+        private static boolean quietBoundary(ReclaimDartSmoke.DartClient a,ReclaimDartSmoke.DartClient b,int[] fixture){
+            if(a.frame().getLong("revision")!=b.frame().getLong("revision")||a.frame().getBoolean("paused")||b.frame().getBoolean("paused"))return false;
+            int due=a.frame().getInt("dueSlot");
+            if(due<0||due>1||b.frame().getInt("dueSlot")!=due)return false;
+            for(com.badlogic.gdx.utils.JsonValue e:a.frame().get("entities"))if(e.getInt("slot",-1)==due){
+                com.badlogic.gdx.utils.JsonValue recovery=e.get("recoveryKind");
+                return recovery==null||recovery.isNull();
+            }
+            return false;
+        }
+        private static void tcp(int seat)throws Exception{
+            String t0=com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer.newToken(),t1=com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer.newToken();
+            com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer server=
+                    new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer(0,t0,t1);
+            java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            int[] fixture=new int[4]; // actual center, enemy, original caster and peer actor IDs
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-rime-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        int c=prepare(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                        ReclaimTrap item=new ReclaimTrap();item.quantity(2);check(item.collect(h.belongings.backpack),"actual private Rime storage item");
+                        ReclaimTrap spell=h.belongings.getItem(ReclaimTrap.class);Trap trap=new com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap();
+                        Level.set(c-1,Terrain.TRAP);r.floor.setTrap(trap,c-1).reveal();r.party.refreshVision();
+                        ReclaimTrapSmoke.cast(r,h,spell,c-1,true,2);
+                        check(spell.coopStoredFor(h)==TYPE&&!trap.active,"actual private stored Rime before socket cast");
+                        for(int i=0;r.driver.due()!=h||r.driver.recovery(seat)!=null;i++){
+                            check(i<1000,"actual owner reaches native input boundary");Actor due=r.driver.due();
+                            if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                                CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                            CoopTransitionSmoke.advance(r);
+                        }
+                        Rat enemy=CoopWandAreaSmoke.rat(r,c,100,100);Actor.rebaseCoopActor(enemy,1000);
+                        r.party.refreshVision();fixture[0]=c;fixture[1]=enemy.id();fixture[2]=h.id();fixture[3]=p.id();
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"actual-rime-authority");auth.start();
+            try{
+                check(ready.await(40,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual Rime authority "+failure.get());
+                try(ReclaimDartSmoke.DartClient a=new ReclaimDartSmoke.DartClient(server.port(),0,t0);
+                    ReclaimDartSmoke.DartClient b=new ReclaimDartSmoke.DartClient(server.port(),1,t1)){
+                    ReclaimDartSmoke.DartClient one=seat==0?a:b,other=seat==0?b:a;
+                    ReclaimDartSmoke.await(a,b,()->quietBoundary(a,b,fixture)&&one.frame().getInt("dueSlot")==seat
+                            &&one.spell(one.frame())!=null&&a.actor(a.frame(),fixture[1])!=null&&b.actor(b.frame(),fixture[1])!=null);
+                    com.badlogic.gdx.utils.JsonValue row=one.spell(one.frame());
+                    check(row.getInt("quantity")==2&&other.spell(other.frame())==null,"actual private physical Rime item");
+                    long seq=one.client.submit(Kind.THROW_ITEM,row.getInt("handle"),fixture[0]);
+                    check(seq>=0,"authenticated actual native Rime cast");
+                    ReclaimDartSmoke.await(a,b,()->one.ack(seq)&&one.launch(seq,fixture[2])!=null);
+                    com.badlogic.gdx.utils.JsonValue launched=one.launch(seq,fixture[2]);long rev=launched.getLong("revision");
+                    float start=launched.getFloat("time");
+                    check(one.spell(launched).getInt("quantity")==1&&!cloudStatuses(one.actor(launched,fixture[1]))
+                            &&!status(one.actor(launched,fixture[1]),"Vertigo")&&!status(one.actor(launched,fixture[1]),"Chill"),
+                            "actual committed launch consumes only once without immediate Rime effects");
+                    for(int i=0;firstBoth(one,rev,fixture[1])==null;i++){
+                        check(i<24,"real personal waits reach native one-turn release");
+                        ReclaimDartSmoke.await(a,b,()->firstBoth(one,rev,fixture[1])!=null||quietBoundary(a,b,fixture));
+                        if(firstBoth(one,rev,fixture[1])!=null)break;
+                        int due=a.frame().getInt("dueSlot");
+                        ReclaimDartSmoke.DartClient active=due==0?a:b;
+                        long before=a.frame().getLong("revision"),wait=active.client.submit(Kind.WAIT,-1,0);
+                        check(wait>=0,"actual personal wait");
+                        ReclaimDartSmoke.await(a,b,()->active.ack(wait)&&(a.frame().getLong("revision")>before||firstBoth(one,rev,fixture[1])!=null));
+                    }
+                    com.badlogic.gdx.utils.JsonValue effect=firstBoth(one,rev,fixture[1]);long at=effect.getLong("revision");
+                    check(effect.getFloat("time")-start>=1f-.001f,"actual wire status cannot precede original one-turn native timer");
+                    ReclaimDartSmoke.await(a,b,()->other.revision(at)!=null);
+                    for(ReclaimDartSmoke.DartClient client:new ReclaimDartSmoke.DartClient[]{a,b}){
+                        com.badlogic.gdx.utils.JsonValue frame=client.revision(at),enemy=client.actor(frame,fixture[1]),peer=client.actor(frame,fixture[3]);
+                        check(cloudStatuses(enemy)&&enemy.getInt("hp")==100&&peer.getInt("hp")==100&&!status(peer,"Vertigo")&&!status(peer,"Chill")&&!status(peer,"Frost"),
+                                "same actual native dual cloud status revision and default protected teammate");
+                    }
+                }
+            }finally{server.close();auth.join(15000);}
+            if(failure.get()!=null)throw new AssertionError("actual Rime authority failed",failure.get());
+            check(!auth.isAlive(),"actual authority finished");
+            System.out.println("PASS native ReclaimRime actual dual TCP "+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            if(mode.equals("tcp")){tcp(seat);return;}
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-reclaim-rime-"),"0.3.2fix1",1006);
+            if(mode.startsWith("read-"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]))){
+                com.watabou.utils.Bundle root=room.read();int center=root.getInt("rime_test_center"),id=root.getInt("rime_test_id");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero h=r.party.heroes()[seat];boolean natural=mode.equals("read-natural")||mode.equals("read-away");
+                    if(mode.equals("read-away")){
+                        check(com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth==2&&r.floor.coopPendingRimes.isEmpty()&&Actor.findById(id)==null,"fresh JVM never registers inactive-floor native pending event");
+                        noCloud(r);travel(r,UP);check(com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth==1,"actual return to old native floor");
+                        com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap.PendingRime d=pending(r,null);
+                        check(d.id()==id&&Math.abs(d.cooldown()-1f)<.001f,"restored retained-floor native ID/deadline");
+                        release(r,null,center);
+                    }else if(mode.equals("read-cloud")){
+                        check(r.floor.coopPendingRimes.isEmpty(),"restored completed original release cannot repeat");
+                        geometry(r,h,center);effects(r,seat,false,false,center);
+                    }else{
+                        com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap.PendingRime d=pending(r,natural?null:h);
+                        check(d.id()==id&&Math.abs(d.cooldown()-1f)<.001f,"exact fresh-JVM pending ID and one-tick native deadline");
+                        release(r,natural?null:h,center);effects(r,seat,natural,natural,center);
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                int c=prepare(r,seat);boolean natural=mode.equals("natural")||mode.equals("write-natural")||mode.equals("away")||mode.equals("write-away")||mode.equals("removed");
+                if(natural){
+                    Trap t=new com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap();
+                    Level.set(c,Terrain.TRAP);r.floor.setTrap(t,c).reveal();
+                    if(!mode.endsWith("away")&&!mode.equals("removed")){Rat enemy=CoopWandAreaSmoke.rat(r,c,100,100);Actor.rebaseCoopActor(enemy,1000);}
+                    CoopDM300Smoke.event(r,()->{t.trigger();t.activate();});
+                    check(!t.active,"actual native trap activation disarms once");
+                }else{
+                    ReclaimTrap item=new ReclaimTrap();item.quantity(2);check(item.collect(h.belongings.backpack),"actual owned ReclaimTrap");
+                    ReclaimTrap spell=h.belongings.getItem(ReclaimTrap.class);Trap t=new com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap();
+                    Level.set(c-1,Terrain.TRAP);r.floor.setTrap(t,c-1).reveal();r.party.refreshVision();
+                    check(spell.coopCanCast(h,c-1)&&!spell.coopCanCast(p,c-1),"actual private storage capability");
+                    if(mode.equals("gate")){
+                        ReclaimTrapSmoke.cast(r,h,spell,c-1,false,0);
+                        check(t.active&&spell.quantity()==2&&spell.coopStoredFor(h)==null&&r.floor.coopPendingRimes.isEmpty(),"production spell route stays closed");
+                        System.out.println("PASS native ReclaimRime "+seat+" "+mode);return;
+                    }
+                    ReclaimTrapSmoke.cast(r,h,spell,c-1,true,2);
+                    check(!t.active&&spell.quantity()==2&&spell.coopStoredFor(h)==TYPE&&spell.coopStoredFor(p)==null,"actual private one native stored trap");
+                    Rat enemy=CoopWandAreaSmoke.rat(r,c,100,100);Actor.rebaseCoopActor(enemy,1000);
+                    if(mode.equals("ff")||mode.equals("revoked"))ff(r,seat,true);
+                    ReclaimTrapSmoke.cast(r,h,spell,c,true,1);
+                    check(spell.quantity()==1&&spell.coopStoredFor(h)==null&&r.driver.recovery(seat)!=null,"actual consumed one native cast with personal recovery, no early stair");
+                }
+                com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap.PendingRime event=pending(r,natural?null:h);int id=event.id();
+                check(event.cell()==c&&Math.abs(event.cooldown()-1f)<.001f,"exact original one world-tick delay");
+                noCloud(r);
+                if(mode.equals("write-pending")||mode.equals("write-natural"))save(r,args[2],c,id);
+                else if(mode.equals("removed")){
+                    r.floor.traps.remove(c);Level.set(c,Terrain.EMPTY);next(r,event);
+                    check(r.floor.coopPendingRimes.isEmpty()&&Actor.findById(id)==null,"removed natural trap retires its old native event");
+                    noCloud(r);
+                }else if(mode.endsWith("away")){
+                    // Both legal hero decision boundaries before the actual
+                    // delayed natural event. The old local timer must freeze.
+                    Actor.rebaseCoopActor(h,0);Actor.rebaseCoopActor(p,0);
+                    Level old=r.floor;travel(r,DOWN);
+                    check(com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth==2&&r.floor!=old&&r.floor.coopPendingRimes.isEmpty()&&old.coopPendingRimes.size()==1
+                            &&Actor.findById(id)==null,"actual two-party departure retains event only on old floor");noCloud(r);
+                    if(mode.equals("write-away"))save(r,args[2],c,id);
+                    else{
+                        travel(r,UP);check(r.floor==old&&pending(r,null)==event&&event.id()==id&&Math.abs(event.cooldown()-1f)<.001f,"original retained native actor, exact local deadline on return");
+                        release(r,null,c);
+                    }
+                }else{
+                    if(mode.equals("revoked"))ff(r,seat,false);
+                    if(mode.equals("owner-down")){
+                        h.HP=1;h.damage(h.HT*4,new com.shatteredpixel.shatteredpixeldungeon.levels.traps.RockfallTrap(),DamageTag.UNAVOIDABLE);
+                        check(r.party.life(seat)==CoopParty.Life.DOWNED,"actual caster downed after native release commitment");
+                    }
+                    release(r,natural?null:h,c);
+                    if(mode.equals("write-cloud"))save(r,args[2],c,id);
+                    else effects(r,seat,natural||mode.equals("ff"),natural,c);
+                }
+            }
+            System.out.println("PASS native ReclaimRime "+seat+" "+mode);
         }
     }
 }

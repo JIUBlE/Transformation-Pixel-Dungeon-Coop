@@ -717,4 +717,112 @@ public final class CoopFreemanContractNetworkSmoke {
             }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
         }
     }
+    public static final class RatkingForesightNetworkSmoke {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();CountDownLatch ready=new CountDownLatch(1);
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-foresight-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingForesightSmoke.prepare(r,seat,rank);
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"ratking-foresight-authority");auth.start();
+            if(!ready.await(60,TimeUnit.SECONDS)||failure.get()!=null){server.close();auth.join(5000);throw new AssertionError("native Foresight fixture",failure.get());}
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;
+                await(()->stable(a,b),a,b);
+                check(h.f().getBoolean("selfSecretHint")&&!p.f().getBoolean("selfSecretHint"),"private native arrival signal, not shared");
+                int group=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.POWER_WITHIN.ordinal()+1;
+                check(!RatkingStarterNetworkSmoke.talent(h,group).getBoolean("upgradeAllowed"),"group remains blocked");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(back,p),back,p);
+                    check(back.f().getBoolean("selfSecretHint")&&!p.f().getBoolean("selfSecretHint"),"reconnect preserves only original owner's private signal");
+                }
+                System.out.println("PASS original Rat King Foresight owner-private TCP diagnostic seat="+seat+" rank="+rank);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
+    /** Exact native physical wand/resin ownership through private TCP plans and application. */
+    public static final class RatkingResinNetworkSmoke {
+        static JsonValue item(Remote r,String type){return RatkingStarterNetworkSmoke.item(r,type);}
+        static JsonValue plan(Remote r,int ingredient){
+            for(JsonValue plan:r.f().get("alchemyPlans"))
+                if(plan.get("materials").size==1&&plan.get("materials").getInt(0)==ingredient)return plan;
+            throw new AssertionError("actual private resin plan");
+        }
+        static void reject(Remote a,Remote b,int seat,Kind kind,int source,int value)throws Exception{
+            CoopMissileNetworkSmoke.due(a,b,seat);Remote h=seat==0?a:b;
+            long seq=h.client.submit(kind,source,value);await(()->h.rejected(seq),a,b);await(()->stable(a,b),a,b);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();CountDownLatch ready=new CountDownLatch(1);
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-resin-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingResinSmoke.prepare(r,seat,rank);
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"ratking-resin-authority");auth.start();
+            if(!ready.await(60,TimeUnit.SECONDS)||failure.get()!=null){server.close();auth.join(5000);throw new AssertionError("native resin fixture",failure.get());}
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;
+                await(()->stable(a,b),a,b);
+                int ownWand=-1;
+                if(rank==2){
+                    for(JsonValue row:h.f().get("inventory"))if(row.getString("knownType","").isEmpty()&&row.getBoolean("curseKnown")&&!row.getBoolean("levelKnown")&&row.getInt("equipmentTier",-1)==-1){
+                        check(ownWand==-1,"one actual curse-known unidentified ingredient");
+                        ownWand=row.getInt("handle");
+                    }
+                    check(ownWand>0&&item(h,"WandOfFrost")==null,"do not leak ingredient's actual identity/level before native conversion");
+                }else ownWand=item(h,"WandOfFrost").getInt("handle");
+                final int physical=ownWand;
+                int peerWand=item(p,"WandOfFrost").getInt("handle");
+                JsonValue own=plan(h,ownWand),peer=plan(p,peerWand);
+                check(own.getInt("cost")==5&&peer.getInt("cost")==5&&own.getInt("id")!=peer.getInt("id"),"two exact owner-private native recipes");
+                reject(a,b,seat,Kind.ALCHEMY_PLAN,peer.getInt("id"),6);
+                check(h.f().getInt("energy")==20&&plan(h,physical)!=null&&item(p,"WandOfFrost")!=null,"no foreign debit or custody leak");
+                RatkingRestorationNetworkSmoke.cast(a,b,seat,Kind.ALCHEMY_PLAN,own.getInt("id"),6);
+                check(item(h,"WandOfFrost")==null&&item(h,"ArcaneResin").getInt("quantity")==4+rank
+                        &&item(p,"WandOfFrost")!=null&&h.f().getInt("energy")==15&&p.f().getInt("energy")==15,"native personal recipe output and one shared energy debit");
+                RatkingRestorationNetworkSmoke.cast(a,b,1-seat,Kind.ALCHEMY_PLAN,peer.getInt("id"),6);
+                check(item(p,"ArcaneResin").getInt("quantity")==4&&item(h,"ArcaneResin").getInt("quantity")==4+rank,"unranked actual peer native yield");
+                int source=item(h,"ArcaneResin").getInt("handle"),target=item(h,"WandOfLightning").getInt("handle"),foreign=item(p,"WandOfLightning").getInt("handle");
+                JsonValue offers=item(h,"ArcaneResin").get("resinApplyOffers");
+                check(offers.size==2&&offers.getInt(0)==target&&offers.getInt(1)==1&&item(p,"ArcaneResin").get("resinApplyOffers").getInt(0)==foreign,
+                        "only exact own identified eligible wand and original cost");
+                reject(a,b,seat,Kind.RESIN_APPLY,source,foreign);
+                check(item(h,"ArcaneResin").getInt("quantity")==4+rank&&item(p,"WandOfLightning").getInt("displayedLevel")==0,"foreign target rejected");
+                CoopMissileNetworkSmoke.due(a,b,seat);
+                float before=player(h.f(),seat).getFloat("nextTime"),other=player(h.f(),1-seat).getFloat("nextTime");
+                JsonValue[] frames=RatkingRestorationNetworkSmoke.cast(a,b,seat,Kind.RESIN_APPLY,source,target);
+                for(JsonValue f:frames)check(Math.abs(player(f,seat).getFloat("nextTime")-before-1f)<.001f
+                        &&player(f,1-seat).getFloat("nextTime")==other&&f.get("event").getInt("targetCell")==-1
+                        &&f.get("event").getInt("targetId")==-1,"one native turn, private handles never in public target "+
+                        (player(f,seat).getFloat("nextTime")-before)+"/"+(player(f,1-seat).getFloat("nextTime")-other)+"/"+f.get("event").getInt("targetCell")+"/"+f.get("event").getInt("targetId"));
+                check(item(h,"ArcaneResin").getInt("quantity")==3+rank&&item(h,"WandOfLightning").getInt("displayedLevel")==1
+                        &&item(p,"ArcaneResin").getInt("quantity")==4&&item(p,"WandOfLightning").getInt("displayedLevel")==0,"both real client private inventories");
+                reject(a,b,seat,Kind.RESIN_APPLY,source,target);
+                check(item(h,"ArcaneResin").getInt("quantity")==3+rank,"stale handles cannot replay consumption");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(back,p),back,p);
+                    JsonValue result=item(back,"ArcaneResin");int refreshed=item(back,"WandOfLightning").getInt("handle");
+                    check(result.getInt("quantity")==3+rank&&result.get("resinApplyOffers").getInt(0)==refreshed&&result.get("resinApplyOffers").getInt(1)==2
+                            &&item(p,"WandOfLightning").getInt("displayedLevel")==0,"reconnect exact physical custody and recalculated native next cost");
+                }
+                System.out.println("PASS original Rat King resin native private TCP diagnostic seat="+seat+" rank="+rank);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
 }

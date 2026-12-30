@@ -253,7 +253,11 @@ public abstract class Actor implements Bundlable {
 			if (record.isPending()) add(record);
 		}
 		
-        if(CoopParty.active()!=null)for(com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap.PendingDart dart:Dungeon.level.coopPendingDarts)
+        // The next cooperative floor's party is installed after Actor.init.
+        // These level-owned collections are empty in ordinary solo saves.
+        for(com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap.PendingRime rime:Dungeon.level.coopPendingRimes)
+            add(rime);
+        for(com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap.PendingDart dart:Dungeon.level.coopPendingDarts)
             add(dart);
 		for (Blob blob : Dungeon.level.blobs.values()) {
 			add( blob );
@@ -274,6 +278,8 @@ public abstract class Actor implements Bundlable {
         for (Mob mob : Dungeon.level.mobs) mob.restoreEnemy();
         for (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot record : Dungeon.level.sweeperReboots)
             if (record.isPending()) add(record);
+        for(com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap.PendingRime rime:Dungeon.level.coopPendingRimes)
+            add(rime);
         for(com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap.PendingDart dart:Dungeon.level.coopPendingDarts)
             add(dart);
         for (Blob blob : Dungeon.level.blobs.values()) add(blob);

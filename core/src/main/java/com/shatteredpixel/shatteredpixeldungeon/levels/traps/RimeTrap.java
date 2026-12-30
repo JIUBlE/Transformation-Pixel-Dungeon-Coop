@@ -16,6 +16,8 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.traps;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ConfusionGas;
@@ -46,6 +48,16 @@ public class RimeTrap extends Trap {
 
 	@Override
 	public void activate() {
+        if(CoopParty.active()!=null){
+            // The level-owned native actor is the sole cooperative pending
+            // record. Do not also persist/schedule the solo trap's boolean.
+            Hero owner=coopReclaimOwner();
+            if(owner==null){
+                for(PendingRime event:Dungeon.level.coopPendingRimes)
+                    if(event.ownerId()==0&&event.cell()==pos)return;
+            }
+            PendingRime.schedule(this,owner);return;
+        }
 		if (!pending) {
 			pending = true;
 			PendingRime delayed = new PendingRime(pos);
@@ -68,7 +80,8 @@ public class RimeTrap extends Trap {
 		bundle.put(PENDING, pending);
 	}
 
-	private void release() {
+	private void release(){release(null);}
+    private void release(Hero owner){
 		if (Dungeon.level == null || !Dungeon.level.insideMap(pos)) return;
 
 		if (Dungeon.level.heroFOV != null && Dungeon.level.heroFOV[pos]) {
@@ -94,8 +107,10 @@ public class RimeTrap extends Trap {
 			int y = i / AREA_SIZE - 2;
 			int cell = pos + x + y * width;
 			if (openCells[i]) {
-				GameScene.add(Blob.seed(cell, confusionVolumes[i], ConfusionGas.class));
-				GameScene.add(Blob.seed(cell, blizzardVolumes[i], Blizzard.class));
+				GameScene.add(owner==null?Blob.seed(cell,confusionVolumes[i],ConfusionGas.class)
+                        :ConfusionGas.seedFromCast(cell,confusionVolumes[i],owner));
+				GameScene.add(owner==null?Blob.seed(cell,blizzardVolumes[i],Blizzard.class)
+                        :Blizzard.seedFromCast(cell,blizzardVolumes[i],owner));
 			}
 		}
 	}
@@ -119,16 +134,38 @@ public class RimeTrap extends Trap {
 		return volumes;
 	}
 
-	static class PendingRime extends Actor {
+    /** Original one-tick native release. A cooperative level retains the
+     * same actor and remaining local deadline, including on floor departure. */
+	public static class PendingRime extends Actor {
 
 		private static final String CELL = "cell";
 		private int cell;
+        private boolean cooperative;
+        private int ownerId,depth,branch;
+
+        static void schedule(RimeTrap trap,Hero owner){
+            CoopParty party=CoopParty.active();
+            if(party==null||Dungeon.level==null||!Dungeon.level.insideMap(trap.pos)
+                    ||trap.reclaimed!=(owner!=null)||owner!=null&&!party.contains(owner)
+                    ||owner==null&&Dungeon.level.traps.get(trap.pos)!=trap)
+                throw new IllegalStateException("invalid cooperative native rime");
+            PendingRime event=new PendingRime(trap.pos);
+            event.cooperative=true;event.ownerId=owner==null?0:owner.id();
+            event.depth=Dungeon.depth;event.branch=Dungeon.branch;
+            Dungeon.level.coopPendingRimes.add(event);
+            Actor.addDelayed(event,Actor.TICK);
+        }
+        public int cell(){return cell;}
+        public int ownerId(){return ownerId;}
+        public boolean validForLevel(com.shatteredpixel.shatteredpixeldungeon.levels.Level level){
+            return cooperative&&ownerId>=0&&depth>=1&&level!=null&&level.insideMap(cell);
+        }
 
 		{
 			actPriority = VFX_PRIO;
 		}
 
-		PendingRime() {
+		public PendingRime() {
 		}
 
 		PendingRime(int cell) {
@@ -138,6 +175,26 @@ public class RimeTrap extends Trap {
 		@Override
 		protected boolean act() {
 			spend(TICK);
+            if(cooperative){
+                CoopParty party=CoopParty.active();
+                if(party==null||!validForLevel(Dungeon.level)||Dungeon.depth!=depth||Dungeon.branch!=branch
+                        ||!Dungeon.level.coopPendingRimes.remove(this))
+                    throw new IllegalStateException("invalid cooperative rime release boundary");
+                if(ownerId==0){
+                    // Preserve the ordinary native map trap lookup; a removed
+                    // or replaced non-rime trap never releases old gas.
+                    Trap trap=Dungeon.level.traps.get(cell);
+                    if(trap instanceof RimeTrap)((RimeTrap)trap).release();
+                }else{
+                    Hero owner=null;
+                    for(Hero h:party.heroes())if(h.id()==ownerId){owner=h;break;}
+                    if(owner==null)throw new IllegalStateException("missing native rime caster");
+                    // Reclaim's original ephemeral trap is not installed in
+                    // the map. Its own native gas must resolve at the cast cell.
+                    RimeTrap trap=new RimeTrap();trap.pos=cell;trap.reclaimed=true;trap.release(owner);
+                }
+                Actor.remove(this);return true;
+            }
 			if (Dungeon.level != null && Dungeon.level.traps != null) {
 				Trap trap = Dungeon.level.traps.get(cell);
 				if (trap instanceof RimeTrap) {
@@ -154,12 +211,21 @@ public class RimeTrap extends Trap {
 		public void storeInBundle(Bundle bundle) {
 			super.storeInBundle(bundle);
 			bundle.put(CELL, cell);
+            if(cooperative){
+                bundle.put("coop_event",true);bundle.put("owner",ownerId);
+                bundle.put("depth",depth);bundle.put("branch",branch);
+            }
 		}
 
 		@Override
 		public void restoreFromBundle(Bundle bundle) {
 			super.restoreFromBundle(bundle);
 			cell = bundle.getInt(CELL);
+            cooperative=bundle.getBoolean("coop_event");
+            if(cooperative){
+                ownerId=bundle.getInt("owner");depth=bundle.getInt("depth");branch=bundle.getInt("branch");
+                if(cell<0||ownerId<0||depth<1)throw new IllegalStateException("invalid saved native rime");
+            }
 		}
 	}
 }

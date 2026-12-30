@@ -27,13 +27,15 @@ public class CursedFlameTrap extends Trap {
     }
 
     @Override public void activate() {
-        seedArea(Dungeon.level, pos, AREA_SIZE, FLAME_DURATION);
+        seedArea(Dungeon.level, pos, AREA_SIZE, FLAME_DURATION,coopReclaimOwner());
         Sample.INSTANCE.play(Assets.Sounds.BURNING);
     }
 
-    static void seedArea(Level level, int center, int size, int duration) {
+    static void seedArea(Level level,int center,int size,int duration){seedArea(level,center,size,duration,null);}
+
+    static void seedArea(Level level, int center, int size, int duration,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner) {
         for (int cell : affectedCells(level, center, size)) {
-            GameScene.add(Blob.seed(cell, duration, CursedFlame.class));
+            GameScene.add(owner==null?Blob.seed(cell, duration, CursedFlame.class):CursedFlame.seedFromCast(cell,duration,owner));
             if (Actor.findChar(cell) instanceof Mob) {
                 Buff.prolong(Actor.findChar(cell), Trap.HazardAssistTracker.class,
                         Trap.HazardAssistTracker.DURATION);

@@ -55,7 +55,8 @@ public abstract class Trap implements Bundlable {
                 ||type==ConfusionTrap.class||type==CorrosionTrap.class||type==ChillingTrap.class
                 ||type==WornDartTrap.class||type==PoisonDartTrap.class
                 ||type==BlazingTrap.class||type==WeakeningTrap.class
-                ||type==FlashingTrap.class||type==RockfallTrap.class;
+                ||type==FlashingTrap.class||type==RockfallTrap.class||type==RimeTrap.class
+                ||type==CursedFlameTrap.class||type==SoulScorchTrap.class;
     }
 
     public final boolean activateReclaimedForCoop(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner){
