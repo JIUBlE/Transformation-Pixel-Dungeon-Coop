@@ -3606,3 +3606,32 @@ tasks.register('runCoopElementalUnstablePoolSmoke') {
     }
 }
 
+
+
+tasks.register('runCoopElementalWondrousAreaSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String smoke, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['Bubbles','SpawnRegrowth','GasConfusion','GasToxic','GasParalytic','TeleportTarget','TeleportOwner','SelfOoze','PositiveSelfOoze','HealthTarget','HealthOwner','Levitate','PositiveLevitate','MassInvuln','Alarm','PositiveHex','PositivePeerHex','Miss','Unsupported','PositiveUnsupported'].each { kind ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-elemental-wondrous-room-').toFile()
+                try {
+                    ['write','read','after'].each { mode ->
+                        run('actors.CoopDuelistSmoke$ElementalWondrousAreaSmoke',[seat,kind,mode,room.absolutePath])
+                    }
+                } finally { room.deleteDir(); new File(room.absolutePath+"-after").deleteDir() }
+                run('services.coop.CoopDuelistNetworkSmoke$ElementalWondrousAreaNetworkSmoke',[seat,kind])
+            }
+        }
+    }
+}
+

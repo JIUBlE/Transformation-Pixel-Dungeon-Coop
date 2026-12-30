@@ -86,6 +86,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfCha
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfSirensSong;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.WondrousResin;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BurningTrap;
@@ -230,6 +231,111 @@ public class CursedWand {
             Wand.wandProc(owner,target,origin.buffedLvl(),1);
     }
 
+    private static boolean elementalWondrousOwner(Hero owner){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||!party.contains(owner)||party.incapacitated(owner)
+                ||!(owner.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike)
+                ||!(owner.belongings.weapon() instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Rapier))return false;
+        Weapon weapon=(Weapon)owner.belongings.weapon();
+        return party.ownerOf(weapon)==owner&&owner.belongings.weapon==weapon
+                &&weapon.enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Wondrous;
+    }
+
+    /** Keep the original null-origin category and validity rejection.
+     * Unadapted native selections must fail before any irreversible action,
+     * never be resampled into a narrowed physical-wand subset. */
+    public static boolean canPreviewElementalWondrous(Hero owner,Char victim,float power){
+        if(!elementalWondrousOwner(owner))return false;
+        return Random.previewCoopBase(()->{
+            boolean positive=Random.Float()<WondrousResin.positiveCurseEffectChance(owner);
+            if(victim==null||Random.Float()>=power/2f)return true;
+            Ballistica bolt=new Ballistica(owner.pos,victim.pos,Ballistica.STOP_TARGET);
+            if(Actor.findChar(bolt.collisionPos)!=victim)return false;
+            CursedEffect effect=randomValidEffect(null,owner,bolt,positive,owner.randomMode);
+            return supportedElementalWondrous(effect,positive);
+        });
+    }
+
+    private static boolean supportedElementalWondrous(CursedEffect effect,boolean positive){
+        return effect instanceof Bubbles||effect instanceof SpawnRegrowth||effect instanceof RandomGas
+                ||effect instanceof RandomTeleport||effect instanceof SelfOoze||effect instanceof HealthTransfer
+                ||effect instanceof Levitate||effect instanceof MassInvuln||effect instanceof Alarm&&!positive
+                ||effect instanceof CurseEquipment&&positive;
+    }
+
+    /** Actual original native selection and effect. This is null-origin
+     * Crown magic, never a fabricated wand proc or another weapon attack. */
+    public static boolean applyElementalWondrous(Hero owner,Char victim,boolean positive){
+        if(!elementalWondrousOwner(owner)||!Actor.isCurrentActor(owner)||victim==null||!victim.isAlive())
+            throw new IllegalStateException("Invalid elemental curse recipient");
+        CoopParty party=CoopParty.active();
+        Ballistica bolt=new Ballistica(owner.pos,victim.pos,Ballistica.STOP_TARGET);
+        if(Actor.findChar(bolt.collisionPos)!=victim)
+            throw new IllegalStateException("Unsettled elemental curse aim");
+        CursedEffect effect=randomValidEffect(null,owner,bolt,positive,owner.randomMode);
+        if(!supportedElementalWondrous(effect,positive))
+            throw new IllegalStateException("Unadapted elemental curse selection");
+        if(effect instanceof Bubbles){
+            // Original occupied-cell bubbles are cosmetic; null origin
+            // has no wand proc and does not press an occupied cell.
+            return true;
+        }else if(effect instanceof SpawnRegrowth){
+            GameScene.add(Regrowth.seedFromCast(victim.pos,30,owner));
+        }else if(effect instanceof RandomGas){
+            switch(Random.Int(3)){
+                default:case 0:GameScene.add(ConfusionGas.seedFromCast(victim.pos,800,owner));break;
+                case 1:GameScene.add(ToxicGas.seedFromCast(victim.pos,500,owner));break;
+                case 2:GameScene.add(ParalyticGas.seedFromCast(victim.pos,200,owner));break;
+            }
+        }else if(effect instanceof RandomTeleport){
+            if(!Char.hasProp(victim,Char.Property.IMMOVABLE)&&(positive||Random.Int(2)==0))
+                ScrollOfTeleportation.teleportDisplacedForCoop(owner,victim);
+            else if(!positive&&!Char.hasProp(owner,Char.Property.IMMOVABLE))
+                ScrollOfTeleportation.teleportBeaconForCoop(owner,owner);
+        }else if(effect instanceof SelfOoze){
+            // Original radius-two domain around the caster; positive-only
+            // excludes the complete allied faction, not only the owner.
+            PathFinder.buildDistanceMap(owner.pos,BArray.not(Dungeon.level.solid,null),2);
+            for(int i=0;i<PathFinder.distance.length;i++)if(PathFinder.distance[i]<Integer.MAX_VALUE){
+                Char ch=Actor.findChar(i);
+                if(ch!=null&&ch.isAlive()&&(!positive||ch.alignment!=Char.Alignment.ALLY)
+                        &&!party.incapacitated(ch)&&!party.blocksFriendlyEffect(owner,ch)
+                        &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)){
+                    Buff.affect(ch,Ooze.class).setFrom(Ooze.DURATION,owner);
+                    party.noteFriendlyAction(owner,ch);
+                }
+            }
+        }else if(effect instanceof HealthTransfer){
+            // The original heal is a fixed native depth amount, independent
+            // of the reciprocal recipient's actual mitigation or HP loss.
+            int damage=Dungeon.scalingDepth()*2;
+            boolean harmTarget=positive||Random.Int(2)==0;
+            Char toHeal=harmTarget?owner:victim,toDamage=harmTarget?victim:owner;
+            toHeal.heal(damage/2,false);
+            CursedWand source=new CursedWand();
+            party.combatStats().withActorEffect(owner,toDamage,source,()->toDamage.damage(damage,source,DamageTag.MAGICAL));
+        }else if(effect instanceof Levitate){
+            Char recipient=(!positive||victim instanceof Piranha)&&!victim.flying&&!Char.hasProp(victim,Char.Property.IMMOVABLE)
+                    ?victim:owner;
+            if(!party.incapacitated(recipient))effect.effect(null,owner,bolt,positive);
+        }else if(effect instanceof MassInvuln){
+            for(Char ch:Actor.chars())if(ch.isAlive()&&!party.incapacitated(ch)){
+                Buff.affect(ch,Invulnerability.class,10f);
+                Buff.affect(ch,Bless.class,Bless.DURATION);
+            }
+            GLog.p(Messages.get(CursedWand.class,"mass_invuln"));
+        }else if(effect instanceof Alarm){
+            // Negative native alarm beckons every mob, not just enemies.
+            for(Mob mob:new ArrayList<>(Dungeon.level.mobs))if(mob.isAlive())mob.beckon(owner.pos);
+        }else if(effect instanceof CurseEquipment){
+            // Original positive-only Hex, not negative equipment cursing.
+            Buff.affect(victim,Hex.class,Hex.DURATION);
+        }
+        party.noteFriendlyAction(owner,victim);
+        return true;
+    }
+
+
 	//*** Cursed Effects ***
 
 	public static abstract class CursedEffect {
@@ -271,8 +377,13 @@ public class CursedWand {
 	}
 
 	public static CursedEffect randomValidEffect(Item origin, Char user, Ballistica bolt, boolean positiveOnly){
-		if (Dungeon.hero != null && Dungeon.hero.randomMode) {
-			CursedEffect effect;
+        return randomValidEffect(origin,user,bolt,positiveOnly,Dungeon.hero != null && Dungeon.hero.randomMode);
+    }
+
+    private static CursedEffect randomValidEffect(Item origin, Char user, Ballistica bolt, boolean positiveOnly,
+            boolean randomMode) {
+        if(randomMode) {
+            CursedEffect effect;
 			do {
 				effect = Random.element(allEffects());
 			} while (!effect.valid(origin, user, bolt, positiveOnly));
@@ -1335,7 +1446,7 @@ public class CursedWand {
 
 		@Override
 		public boolean valid(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
-			return user == Dungeon.hero;
+			return user == Dungeon.hero || CoopParty.active()!=null && origin==null && CoopParty.active().contains(user);
 		}
 
 		@Override
