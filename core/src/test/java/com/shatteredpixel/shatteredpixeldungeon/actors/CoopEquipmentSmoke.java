@@ -11335,6 +11335,38 @@ public final class CoopEquipmentSmoke {
                 check(queued()!=null&&queued().quantity()==3&&cleared.isEmpty(),
                         "whole unsafe physical stack deferred, no partial status or item callback");return -1;
             }
+            if(queued()!=null||cleared.isEmpty()){
+                java.util.Map<String,Integer> reasons=new java.util.TreeMap<>();
+                int blocked=0,legal=0;
+                for(int center=0;center<r.floor.length();center++)if(r.floor.insideMap(center)&&!r.floor.solid[center]){
+                    if(Freezing.coopChasmSnapAllowed(center)){legal++;continue;}
+                    blocked++;
+                    for(int off:com.watabou.utils.PathFinder.NEIGHBOURS9){
+                        int cell=center+off;if(cell<0||cell>=r.floor.length()||r.floor.solid[cell])continue;
+                        if(!r.floor.insideMap(cell))reasons.merge("boundary",1,Integer::sum);
+                        Char ch=Actor.findChar(cell);
+                        if(ch!=null&&ch.isAlive()&&!r.party.incapacitated(ch)&&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)){
+                            if(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic||
+                                    ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC||
+                                    Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION))
+                                reasons.merge(ch.getClass().getSimpleName()+"@"+ch.pos,1,Integer::sum);
+                            if(ch.buff(Frost.class)==null&&!Frost.coopInventoryFreezeAllowed(ch,null,false)){
+                                reasons.merge("candidate:"+ch.getClass().getSimpleName()+"@"+ch.pos,1,Integer::sum);
+                                if(ch instanceof Hero)for(Item item:((Hero)ch).belongings.backpack.items)
+                                    if(item instanceof Potion&&!item.unique&&!((Potion)item).canFreezeShatterForCoop(cell,null,false))
+                                        reasons.merge("inventory:"+item.getClass().getSimpleName(),1,Integer::sum);
+                            }
+                        }
+                        Heap heap=r.floor.heaps.get(cell);
+                        if(heap!=null&&heap.type==Heap.Type.HEAP)for(Item item:heap.items)
+                            if(item instanceof Potion&&!item.unique&&!((Potion)item).canFreezeShatterForCoop(cell,null,false))
+                                reasons.merge("heap:"+item.getClass().getSimpleName()+"@"+cell,1,Integer::sum);
+                    }
+                }
+                System.out.println("CONTROLLED SNAP QUEUE DIAGNOSTIC depth="+Dungeon.depth+" branch="+Dungeon.branch
+                        +" pending="+(queued()==null?0:queued().quantity())+" cleared="+cleared.cardinality()+" eligible="+legal
+                        +" denied="+blocked+" exact="+reasons);
+            }
             check(queued()==null&&!cleared.isEmpty(),"actual complete original SnapFreeze field consumed entire queue stack");
             int center=-1;
             for(int c=cleared.nextSetBit(0);c>=0;c=cleared.nextSetBit(c+1)){

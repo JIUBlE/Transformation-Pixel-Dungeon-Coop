@@ -1,0 +1,28 @@
+name: v136 integrated SnapFreeze diagnostic triage (not a release)
+on:
+  push:
+    branches: [coop/v136-snap-integration-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Reproduce positive fixture with exact world state
+        run: |
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ChasmSnapSmoke'
+          for seat in 0 1; do
+            java -Xmx512m -cp "$cp" "$actor" "$seat" random normal
+          done
