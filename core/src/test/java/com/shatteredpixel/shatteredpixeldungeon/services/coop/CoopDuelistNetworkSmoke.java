@@ -930,4 +930,325 @@ public final class CoopDuelistNetworkSmoke {
             System.out.println("PASS actual TCP ElementalStrike "+kind+" secondary status, consent/deferred attribution/reconnect seat "+seat);
         }
     }
+
+    public static final class ElementalPhysicalNetworkSmoke {
+        static void detail(JsonValue own,JsonValue teammate,String stage){
+            Class<?> type=com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal.class;
+            String text=com.shatteredpixel.shatteredpixeldungeon.messages.Messages.get(type,stage);
+            boolean identified=false,unknown=false;
+            for(JsonValue row:own.get("inventory")){
+                if("Rapier".equals(row.getString("knownType",""))&&row.getInt("equippedSlot")==1){
+                    check(row.getString("stoneEnchantDetails").contains(text),"actual own native condition text");
+                    identified=true;
+                }else if(row.getInt("image")==com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.RAPIER
+                        &&row.getString("knownType","").isEmpty()){
+                    check(row.getString("stoneEnchantDetails").isEmpty(),"unknown physical blade cannot leak condition");
+                    unknown=true;
+                }
+            }
+            check(identified&&unknown,"actual own two distinct native crystal weapons in socket inventory");
+            for(JsonValue row:teammate.get("inventory"))
+                check(!row.getString("stoneEnchantDetails").contains(text),"other socket never receives private crystal condition");
+        }
+        static int enemyHP(JsonValue f,int cell){return ElementalStrikeNetworkSmoke.enemy(f,cell).getInt("hp");}
+        static void hit(Remote a,Remote b,int seat,int target,boolean kinetic,boolean primary,boolean depleted,boolean friendly,String stageAfter)throws Exception{
+            Remote h=seat==0?a:b,p=seat==0?b:a;
+            CoopMissileNetworkSmoke.due(a,b,seat);
+            int center=target+1,first=enemyHP(h.f(),center),second=enemyHP(h.f(),center+1);
+            int main=primary?enemyHP(h.f(),target):0,peerHP=player(p.f(),1-seat).getInt("hp");
+            float charge=h.f().getFloat("armorCharge"),before=player(h.f(),seat).getFloat("nextTime"),
+                    peer=player(p.f(),1-seat).getFloat("nextTime");
+            long dealt=player(h.f(),seat).get("runCombat").getLong("dealt");
+            long other=player(p.f(),1-seat).get("runCombat").getLong("dealt");
+            if(kinetic)check(FeintNetworkSmoke.buff(player(h.f(),seat),"ConservedDamage"),"actual native conserved state before TCP crown cast");
+            else detail(h.f(),p.f(),depleted?"desc_exhausted":"desc_flawed");
+            long id=ElementalDotNetworkSmoke.cast(a,b,seat,target);
+            JsonValue hf=FeintNetworkSmoke.actionFrame(h,id),pf=FeintNetworkSmoke.actionFrame(p,id);
+            check(Math.abs(hf.getFloat("armorCharge")-charge+25f)<.001f,"exact native physical strike armor charge");
+            if(!kinetic)detail(hf,pf,stageAfter);
+            int loss=first-enemyHP(hf,center);
+            for(JsonValue f:new JsonValue[]{hf,pf}){
+                float used=player(f,seat).getFloat("nextTime")-before;
+                check(used>0&&used<1&&Math.abs(player(f,1-seat).getFloat("nextTime")-peer)<.001f,
+                        "native actual Furor fractional cost, teammate clock unchanged");
+                check(first-enemyHP(f,center)==loss&&second-enemyHP(f,center+1)>=0,
+                        "same real enemy HP on both sockets");
+                if(kinetic)check(loss>0&&second-enemyHP(f,center+1)==loss
+                        &&!FeintNetworkSmoke.buff(player(f,seat),"ConservedDamage"),"native saved overkill spill consumed on actual authority");
+                else if(depleted)check(loss==0&&enemyHP(f,center+1)==second,"original exhausted crystal excludes damage before repair");
+                else check(loss>=19&&loss<=38&&second-enemyHP(f,center+1)>=19&&second-enemyHP(f,center+1)<=38,
+                        "native crystal secondary magical bounds");
+                if(primary)check(enemyHP(f,target)<main,"actual primary native physical attack");
+                if(friendly)check(peerHP-player(f,1-seat).getInt("hp")>0,"bilateral consent true primary effect on peer");
+                else check(player(f,1-seat).getInt("hp")==peerHP,"default friendly effect off");
+                check(player(f,1-seat).get("runCombat").getLong("dealt")==other,"no false other-seat damage");
+                if(!depleted)check(player(f,seat).get("runCombat").getLong("dealt")>dealt,"actual source attribution");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1];
+            boolean kinetic=kind.startsWith("Kinetic"),primary=kind.endsWith("Primary"),depleted="CrystalExhausted".equals(kind);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-physical-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,
+                            seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalPhysicalSmoke.fixture(run,seat,kind);
+                        ready.countDown();server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"elemental-physical-native-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native physical strike fixture "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    CoopMissileNetworkSmoke.due(a,b,seat);
+                    int old=player(h.f(),seat).getInt("cell"),target=old+1;
+                    hit(a,b,seat,target,kinetic,primary,depleted,false,"desc_flawed");
+                    if(!primary){
+                        if(kinetic){
+                            CoopMissileNetworkSmoke.due(a,b,seat);
+                            int spawn=old-h.f().getInt("width"),victim=ElementalStrikeNetworkSmoke.enemy(h.f(),spawn).getInt("id");
+                            int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision");
+                            long seq=h.client.submit(Kind.ATTACK,victim,0);
+                            await(()->h.event(actor,"ATTACK",rev)!=null&&p.event(actor,"ATTACK",rev)!=null,a,b);
+                            JsonValue e=h.event(actor,"ATTACK",rev);
+                            check(e.getLong("inputSequence")==seq&&FeintNetworkSmoke.buff(player(FeintNetworkSmoke.actionFrame(h,e.getLong("actionId")),seat),"ConservedDamage"),
+                                    "actual second TCP normal overkill creates original actor buff");
+                        }
+                        await(()->stable(a,b),a,b);
+                        long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(first,true),a,b);
+                        check(!h.f().getBoolean("friendlyFire"),"one player cannot enable consent");
+                        long second=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->p.ack(second,true)&&h.f().getBoolean("friendlyFire")&&p.f().getBoolean("friendlyFire"),a,b);
+                        hit(a,b,seat,target,kinetic,false,false,true,depleted?"desc_flawed":"desc_fine");
+                        long off=p.client.submit(Kind.FRIENDLY_FIRE_OFF,-1,0);
+                        await(()->p.ack(off,true)&&!p.f().getBoolean("friendlyFire")&&!h.f().getBoolean("friendlyFire"),a,b);
+                    }
+                    await(()->stable(a,b),a,b);
+                    int hp=player(p.f(),1-seat).getInt("hp"),first=enemyHP(h.f(),target+1);
+                    long dealt=player(h.f(),seat).get("runCombat").getLong("dealt");
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        Remote x=seat==0?back:p,y=seat==0?p:back;await(()->stable(x,y),x,y);
+                        check(back.f().getInt("armorAbility")==2&&player(back.f(),seat).get("runCombat").getLong("dealt")==dealt
+                                &&player(back.f(),1-seat).getInt("hp")==hp&&enemyHP(back.f(),target+1)==first,
+                                "same exact native physical result after reconnect");
+                        if(!kinetic)detail(back.f(),p.f(),!primary&&!depleted?"desc_fine":"desc_flawed");
+                    }
+                }
+            }finally{server.close();authority.join(15000);}
+            check(!authority.isAlive()&&failure.get()==null,"authority stopped "+failure.get());
+            System.out.println("PASS real TCP ElementalStrike "+kind+" original overkill/crystal, fractional action, peer consent and reconnect seat "+seat);
+        }
+    }
+
+
+    public static final class ElementalBloomNetworkSmoke {
+        static int changed(JsonValue previous,JsonValue current,int type){
+            JsonValue before=previous.get("terrain"),after=current.get("terrain");int count=0;
+            check(before.size==after.size,"same real floor map");
+            for(int i=0;i<before.size;i++)if(before.getInt(i)!=type&&after.getInt(i)==type)count++;
+            return count;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1];
+            boolean cap="cap".equals(kind),primary="primary".equals(kind)||"locked".equals(kind),locked="locked".equals(kind);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-bloom-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,
+                            seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalBloomSmoke.fixture(run,seat,kind);
+                        ready.countDown();server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"elemental-bloom-native-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native growing fixture "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    CoopMissileNetworkSmoke.due(a,b,seat);
+                    int target=player(h.f(),seat).getInt("cell")+1;
+                    float charge=h.f().getFloat("armorCharge"),peerTime=player(p.f(),1-seat).getFloat("nextTime");
+                    JsonValue oldH=h.f(),oldP=p.f();
+                    long id=ElementalDotNetworkSmoke.cast(a,b,seat,target);
+                    JsonValue hf=FeintNetworkSmoke.actionFrame(h,id),pf=FeintNetworkSmoke.actionFrame(p,id);
+                    check(Math.abs(hf.getFloat("armorCharge")-charge+25f)<.001f,"exact native grass action debit");
+                    int high=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.HIGH_GRASS,
+                            furrow=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.FURROWED_GRASS;
+                    int wanted=cap?furrow:high;
+                    check(changed(oldH,hf,wanted)>0&&changed(oldP,pf,wanted)>0,
+                            "both actual clients observe genuine native growing map changes");
+                    if(cap)check(changed(oldH,hf,high)==0&&changed(oldP,pf,high)==0,"native anti-farming cap forbids high-grass regrowth");
+                    if(primary){
+                        int expected=locked?furrow:high;
+                        check(hf.get("terrain").getInt(target)==expected&&pf.get("terrain").getInt(target)==expected,
+                                "actual primary proc uses original personal regeneration allowance on both clients");
+                        check(ElementalStrikeNetworkSmoke.enemy(hf,target).getInt("hp")<500
+                                &&FeintNetworkSmoke.buff(ElementalStrikeNetworkSmoke.enemy(hf,target),"Roots"),"actual native physical primary and roots");
+                    }
+                    for(JsonValue f:new JsonValue[]{hf,pf})check(player(f,1-seat).getInt("hp")==100
+                            &&!FeintNetworkSmoke.buff(player(f,1-seat),"Roots")
+                            &&Math.abs(player(f,1-seat).getFloat("nextTime")-peerTime)<.001f,"default peer protection and unchanged deadline");
+                    if("combat".equals(kind)){
+                        await(()->stable(a,b),a,b);
+                        long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(first,true),a,b);
+                        check(!h.f().getBoolean("friendlyFire"),"single vote cannot enable root");
+                        long second=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->p.ack(second,true)&&h.f().getBoolean("friendlyFire")&&p.f().getBoolean("friendlyFire"),a,b);
+                        CoopMissileNetworkSmoke.due(a,b,seat);
+                        id=ElementalDotNetworkSmoke.cast(a,b,seat,target);
+                        hf=FeintNetworkSmoke.actionFrame(h,id);pf=FeintNetworkSmoke.actionFrame(p,id);
+                        check(FeintNetworkSmoke.buff(player(hf,1-seat),"Roots")&&FeintNetworkSmoke.buff(player(pf,1-seat),"Roots")
+                                &&player(pf,1-seat).getInt("hp")==100,"both sockets see true consented native roots without invented damage");
+                    }
+                    await(()->stable(a,b),a,b);
+                    int known=h.f().get("terrain").getInt(target);
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        Remote x=seat==0?back:p,y=seat==0?p:back;await(()->stable(x,y),x,y);
+                        check(back.f().getInt("armorAbility")==2&&back.f().get("terrain").getInt(target)==known
+                                &&player(back.f(),1-seat).getInt("hp")==100,"native personal map and safe health persist after reconnect");
+                        if("combat".equals(kind))check(FeintNetworkSmoke.buff(player(back.f(),1-seat),"Roots"),
+                                "native ongoing consented status retained across reconnect");
+                    }
+                }
+            }finally{server.close();authority.join(15000);}
+            check(!authority.isAlive()&&failure.get()==null,"authority stopped "+failure.get());
+            System.out.println("PASS real TCP native ElementalStrike Blooming "+kind+" map, roots/consent, ownership and reconnect seat "+seat);
+        }
+    }
+
+
+    public static final class ElementalBasicCurseNetworkSmoke {
+        static String status(String kind){return kind.startsWith("Heavy")?"Weakness":kind.startsWith("Wayward")?"Hex":"";}
+        static boolean effect(JsonValue entity,String kind,int before){
+            return kind.startsWith("Polarized")?entity.getInt("hp")<before:FeintNetworkSmoke.buff(entity,status(kind));
+        }
+        static void validate(JsonValue entity,String kind,int before,boolean affected){
+            if(kind.startsWith("Polarized")){
+                int loss=before-entity.getInt("hp");
+                check(affected?loss==24||loss==36:loss==0,"actual owner Clover native secondary extreme / no proc: "+loss);
+            }else check(FeintNetworkSmoke.buff(entity,status(kind))==affected&&entity.getInt("hp")==before,
+                    "actual native curse status and no fictitious damage");
+        }
+        static boolean cast(Remote a,Remote b,int seat,int target,String kind,float expected,boolean consent,boolean first)throws Exception{
+            Remote h=seat==0?a:b,p=seat==0?b:a;boolean primary=kind.endsWith("Primary"),miss=kind.endsWith("Miss");
+            CoopMissileNetworkSmoke.due(a,b,seat);
+            int center=target+1,firstHP=ElementalStrikeNetworkSmoke.enemy(h.f(),center).getInt("hp"),
+                    secondHP=ElementalStrikeNetworkSmoke.enemy(h.f(),center+1).getInt("hp"),
+                    mainHP=primary?ElementalStrikeNetworkSmoke.enemy(h.f(),target).getInt("hp"):0,
+                    peerHP=player(p.f(),1-seat).getInt("hp");
+            float charge=h.f().getFloat("armorCharge"),own=player(h.f(),seat).getFloat("nextTime"),
+                    peer=player(p.f(),1-seat).getFloat("nextTime");
+            long ownDealt=player(h.f(),seat).get("runCombat").getLong("dealt"),
+                    otherDealt=player(p.f(),1-seat).get("runCombat").getLong("dealt");
+            long id=ElementalDotNetworkSmoke.cast(a,b,seat,target);
+            JsonValue hf=FeintNetworkSmoke.actionFrame(h,id),pf=FeintNetworkSmoke.actionFrame(p,id);
+            check(Math.abs(hf.getFloat("armorCharge")-charge+25f)<.002f,"exact native original charge");
+            boolean hitA=effect(ElementalStrikeNetworkSmoke.enemy(hf,center),kind,firstHP),
+                    hitB=effect(ElementalStrikeNetworkSmoke.enemy(hf,center+1),kind,secondHP),
+                    hitPeer=effect(player(hf,1-seat),kind,peerHP);
+            if(first&&!primary)check(hitA==!miss&&hitB==!miss,"actual original deterministic native probability branches");
+            if(primary)check(hitA||hitB,"actual secondary after primary native proc");
+            for(JsonValue f:new JsonValue[]{hf,pf}){
+                check(Math.abs(player(f,seat).getFloat("nextTime")-own-expected)<.004f
+                        &&Math.abs(player(f,1-seat).getFloat("nextTime")-peer)<.002f,
+                        "actual fractional/native Heavy delay and untouched other-seat deadline");
+                validate(ElementalStrikeNetworkSmoke.enemy(f,center),kind,firstHP,hitA);
+                validate(ElementalStrikeNetworkSmoke.enemy(f,center+1),kind,secondHP,hitB);
+                validate(player(f,1-seat),kind,peerHP,hitPeer);
+                if(!consent)check(!hitPeer,"default teammate protected");
+                if(primary){
+                    int mainLoss=mainHP-ElementalStrikeNetworkSmoke.enemy(f,target).getInt("hp");
+                    check(mainLoss>(kind.startsWith("Polarized")?36:0),"actual primary physical attack and original proc");
+                    if(kind.startsWith("Wayward"))check(FeintNetworkSmoke.buff(player(f,seat),"WaywardBuff")
+                            &&!FeintNetworkSmoke.buff(player(f,1-seat),"WaywardBuff"),"self curse only true owner");
+                }
+                if(kind.startsWith("Polarized")&&(hitA||hitB||hitPeer))
+                    check(player(f,seat).get("runCombat").getLong("dealt")>ownDealt,"actual owner attribution");
+                check(player(f,1-seat).get("runCombat").getLong("dealt")==otherDealt,"no false other owner damage");
+            }
+            return hitPeer;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1];
+            boolean primary=kind.endsWith("Primary"),miss=kind.endsWith("Miss");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            AtomicReference<Float> expected=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-basic-curse-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,
+                            seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalBasicCurseSmoke.fixture(run,seat,kind);
+                        expected.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalBasicCurseSmoke.nativeDelay(
+                                run.party.heroes()[seat],kind,primary,primary?4:2));
+                        com.watabou.utils.Random.restoreCoopBase(miss?
+                                com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalBasicCurseSmoke.MISS_STATE:0L);
+                        ready.countDown();server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"elemental-basic-curse-native-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native curse fixture "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    CoopMissileNetworkSmoke.due(a,b,seat);
+                    int target=player(h.f(),seat).getInt("cell")+1;
+                    cast(a,b,seat,target,kind,expected.get(),false,true);
+                    if(!primary&&!miss){
+                        await(()->stable(a,b),a,b);
+                        long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(first,true),a,b);
+                        check(!h.f().getBoolean("friendlyFire"),"single vote cannot permit harmful curse");
+                        long second=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->p.ack(second,true)&&h.f().getBoolean("friendlyFire")&&p.f().getBoolean("friendlyFire"),a,b);
+                        boolean hit=false;
+                        // This is the native 95% random secondary effect.
+                        // A real failed roll is allowed and costs charge,
+                        // so permit another actual cast with remaining charge.
+                        for(int attempts=0;!hit&&attempts<3;attempts++)
+                            hit=cast(a,b,seat,target,kind,expected.get(),true,false);
+                        check(hit,"actual explicitly consented native peer effect within available charge");
+                    }
+                    await(()->stable(a,b),a,b);
+                    int hp=player(p.f(),1-seat).getInt("hp"),enemy=ElementalStrikeNetworkSmoke.enemy(h.f(),target+1).getInt("hp");
+                    boolean peerBuff=!kind.startsWith("Polarized")&&FeintNetworkSmoke.buff(player(p.f(),1-seat),status(kind));
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        Remote x=seat==0?back:p,y=seat==0?p:back;await(()->stable(x,y),x,y);
+                        check(back.f().getInt("armorAbility")==2&&player(back.f(),1-seat).getInt("hp")==hp
+                                &&ElementalStrikeNetworkSmoke.enemy(back.f(),target+1).getInt("hp")==enemy
+                                &&(kind.startsWith("Polarized")||FeintNetworkSmoke.buff(player(back.f(),1-seat),status(kind))==peerBuff),
+                                "actual curse result, HP and status reconnect");
+                        if(kind.startsWith("Wayward")&&primary){
+                            check(FeintNetworkSmoke.buff(player(back.f(),seat),"WaywardBuff"),"restored actual native self curse");
+                            CoopMissileNetworkSmoke.due(x,y,seat);
+                            int actor=player(back.f(),seat).getInt("id"),victim=ElementalStrikeNetworkSmoke.enemy(back.f(),target).getInt("id");
+                            long rev=back.f().getLong("revision");long seq=back.client.submit(Kind.ATTACK,victim,0);
+                            await(()->back.event(actor,"ATTACK",rev)!=null&&p.event(actor,"ATTACK",rev)!=null,x,y);
+                            JsonValue event=back.event(actor,"ATTACK",rev),f=FeintNetworkSmoke.actionFrame(back,event.getLong("actionId"));
+                            check(event.getLong("inputSequence")==seq&&!FeintNetworkSmoke.buff(player(f,seat),"WaywardBuff"),
+                                    "actual next ordinary attack cancels the original owner self curse");
+                        }
+                    }
+                }
+            }finally{server.close();authority.join(15000);}
+            check(!authority.isAlive()&&failure.get()==null,"authority stopped "+failure.get());
+            System.out.println("PASS real TCP ElementalStrike "+kind+" actual native chance/owner/peer consent/clock/reconnect seat "+seat);
+        }
+    }
+
 }

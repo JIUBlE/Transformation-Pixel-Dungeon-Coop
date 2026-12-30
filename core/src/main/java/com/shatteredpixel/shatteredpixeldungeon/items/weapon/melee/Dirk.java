@@ -58,7 +58,7 @@ public class Dirk extends MeleeWeapon {
                 damage = Math.max(super.damageRoll(owner),damage);
 				int exStr = hero.STR() - STRReq();
 				if (exStr > 0) {
-					damage += Hero.heroDamageIntRange(0, exStr);
+					damage += Hero.heroDamageIntRange(hero, 0, exStr);
 				}
 				return damage;
 			}

@@ -911,4 +911,360 @@ public final class CoopGraphicalBrawlerSmoke {
             },config);
         }
     }
+    /** Actual independent desktop windows for owner-private War menus and native commands. */
+    public static final class WarGraphicalSmoke {
+        private static JsonValue sword(JsonValue frame,int seat){
+            for(JsonValue item:frame.get("inventory"))if("Shortsword".equals(item.getString("knownType",""))
+                    &&item.getInt("displayedLevel")==seat+4)return item;
+            return null;
+        }
+        private static JsonValue offer(JsonValue frame,String action,int unit,int item){
+            for(JsonValue o:frame.get("war").get("offers"))
+                if(action.equals(o.getString("action"))&&(unit<0||unit==o.getInt("unitId"))
+                        &&(item<0||item==o.getInt("itemHandle")))return o;
+            return null;
+        }
+        private static void pick(CoopNativeScene scene,String prefix){
+            WndOptions menu=window(scene,WndOptions.class);
+            com.shatteredpixel.shatteredpixeldungeon.ui.Button[] buttons=menu.agentMinCliOptionButtons();
+            for(int i=0;i<buttons.length;i++)if(buttons[i].agentMinControlText().startsWith(prefix)){
+                check(menu.agentMinSelectOption(i),"actual native War dialog "+prefix);return;
+            }
+            throw new AssertionError("missing War option "+prefix);
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){
+                Class<?> fixture=Class.forName("com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$NativeWarNetworkSmoke");
+                Method testFixture=fixture.getDeclaredMethod("fixture",boolean.class);testFixture.setAccessible(true);
+                try(CoopGeneratedRun r=(CoopGeneratedRun)testFixture.invoke(null,false);
+                    CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                    System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                    server.serve(r);
+                }return;
+            }
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]);Path root=Paths.get(args[2]);
+            Path profile=root.resolve("profile-"+slot);java.nio.file.Files.createDirectories(profile);
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral token");
+            String base=profile.toAbsolutePath()+File.separator;
+            Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();config.setTitle("Native war seat "+slot);
+            config.setWindowedMode(slot==0?360:900,slot==0?720:600);
+            config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Method tap=CoopNativeScene.class.getDeclaredMethod("tap",int.class);tap.setAccessible(true);
+            Field pending=field("pending");
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+100_000_000_000L;
+                int phase=0,settled=0,unit=-1,cell=-1;
+                float instant;
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"native War graphical timeout phase "+phase);
+                        if(phase==6){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();
+                        if(f==null||f.getBoolean("paused"))return;
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        boolean ready=f.getInt("dueSlot")==slot&&pending.getLong(scene)<0&&client.ready()
+                                &&client.latest().getLong("revision")==f.getLong("revision");
+                        JsonValue item=sword(f,slot);
+                        JsonValue row=null;for(JsonValue u:f.get("war").get("units"))if(u.getString("role").equals(slot==0?"WARRIOR":"ROGUE"))row=u;
+                        if(phase<5){check(row!=null&&f.get("war").getBoolean("command"),"actual native local visible unit and command lease");
+                            unit=row.getInt("id");cell=row.getInt("cell");}
+                        if(phase==0&&ready){
+                            instant=f.getFloat("decisionTime");
+                            check(item!=null&&offer(f,"WAR_LEND",unit,item.getInt("handle"))!=null,"exact native personal sword offer");
+                            tap.invoke(scene,cell);pick(scene,"借用 / 取回装备");
+                            JsonValue loan=offer(f,"WAR_LEND",unit,item.getInt("handle"));
+                            pick(scene,"借出 武器 · "+loan.getString("name"));pick(scene,"确认");phase=1;return;
+                        }
+                        if(phase==1&&ready&&item==null){
+                            JsonValue loan=offer(f,"WAR_RETURN_LOAN",unit,-1);
+                            check(loan!=null&&f.getFloat("decisionTime")==instant,"physical native zero-time loan, private return menu");
+                            tap.invoke(scene,cell);pick(scene,"借用 / 取回装备");phase=2;return;
+                        }
+                        if(phase==2){
+                            if(++settled<4)return;capture(root,"game-War-private-loan-seat-"+slot);
+                            JsonValue loan=offer(f,"WAR_RETURN_LOAN",unit,-1);check(loan!=null,"private actual original loan remains");
+                            pick(scene,"取回 · "+loan.getString("name"));pick(scene,"确认");phase=3;return;
+                        }
+                        if(phase==3&&ready&&item!=null&&offer(f,"WAR_RETURN_LOAN",unit,-1)==null){
+                            check(f.getFloat("decisionTime")==instant,"native zero-time return");
+                            tap.invoke(scene,cell);pick(scene,"下达命令");tap.invoke(scene,cell);phase=4;return;
+                        }
+                        if(phase==4&&ready&&row!=null&&row.getString("order").equals("HOLD")){
+                            check(f.getFloat("decisionTime")==instant&&item!=null,"actual native zero-time HOLD and physical item returned");
+                            scene.showWarMenu();capture(root,"game-War-command-seat-"+slot);
+                            pick(scene,"返回");marker(root,"war-complete-"+slot,"ok");phase=5;return;
+                        }
+                        if(phase==5){
+                            if(both(root,"war-complete")&&client.rttMillis()>=0){
+                                int a=hero(f,0).getInt("cell"),b=hero(f,1).getInt("cell");
+                                marker(root,"seat-"+slot+".done",f.getString("stream")+" "+a+" "+b+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                                phase=6;System.out.println("PASS real native GL War unit target, owner-only loan/return, zero-time HOLD seat "+slot);return;
+                            }
+                            if(ready&&!both(root,"war-complete"))check(scene.send(Kind.WAIT,-1,0),"completed commander allows peer turn");
+                        }
+                    }catch(Throwable e){e.printStackTrace();System.exit(2);}
+                }
+            },config);
+        }
+    }
+    /** Post-exit real owner-only graphical escrow; roles tested with separate rendered pairs. */
+    public static final class WarEscrowGraphicalSmoke {
+        private static void more(CoopNativeScene scene)throws Exception{gesture(button(scene,"更多"),"onClick");}
+        private static void claim(CoopNativeScene scene,JsonValue receipt)throws Exception{
+            more(scene);WarGraphicalSmoke.pick(scene,"战塔指挥 / 装备返还");
+            WarGraphicalSmoke.pick(scene,"领取本人待归还装备");
+            WarGraphicalSmoke.pick(scene,"领取 · "+receipt.getString("name"));WarGraphicalSmoke.pick(scene,"确认");
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){
+                int owner=Integer.parseInt(args[2]);
+                Class<?> fixture=Class.forName("com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$NativeWarNetworkSmoke");
+                Method testFixture=fixture.getDeclaredMethod("fixture",int.class,int.class);testFixture.setAccessible(true);
+                try(CoopGeneratedRun r=(CoopGeneratedRun)testFixture.invoke(null,owner,-1);
+                    CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                    System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                    server.serve(r);
+                }return;
+            }
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),owner=Integer.parseInt(args[3]);Path root=Paths.get(args[2]);
+            Path profile=root.resolve("profile-"+slot);java.nio.file.Files.createDirectories(profile);
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral token");
+            String base=profile.toAbsolutePath()+File.separator;
+            Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();config.setTitle("Native private return seat "+slot);
+            config.setWindowedMode(slot==0?360:900,slot==0?720:600);
+            config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Field pending=field("pending");
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+100_000_000_000L;
+                int phase=0,settled=0;float instant;
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"native escrow graphical timeout phase "+phase);
+                        if(phase==6){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();
+                        if(f==null||f.getBoolean("paused"))return;
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        boolean ready=f.getInt("dueSlot")==slot&&pending.getLong(scene)<0&&client.ready()
+                                &&client.latest().getLong("revision")==f.getLong("revision");
+                        JsonValue receipt=WarGraphicalSmoke.offer(f,"WAR_CLAIM_RETURN",-1,-1);
+                        JsonValue item=WarGraphicalSmoke.sword(f,owner);
+                        if(slot!=owner){
+                            check(receipt==null&&item==null,"foreign seat cannot see the private original return or item");
+                            if(phase==0){
+                                more(scene);WndOptions menu=window(scene,WndOptions.class);
+                                for(com.shatteredpixel.shatteredpixeldungeon.ui.Button btn:menu.agentMinCliOptionButtons())
+                                    check(!btn.agentMinControlText().startsWith("战塔指挥"),"foreign menu contains no private return");
+                                WarGraphicalSmoke.pick(scene,"返回");marker(root,"war-escrow-complete-"+slot,"ok");phase=5;return;
+                            }
+                        }else{
+                            if(phase==0&&ready){
+                                check(receipt!=null&&item==null,"owner has the exact original private return offer");
+                                instant=f.getFloat("decisionTime");more(scene);WarGraphicalSmoke.pick(scene,"战塔指挥 / 装备返还");
+                                WarGraphicalSmoke.pick(scene,"领取本人待归还装备");phase=1;return;
+                            }
+                            if(phase==1){
+                                if(++settled<4)return;capture(root,"game-War-escrow-owner-seat-"+slot);
+                                WarGraphicalSmoke.pick(scene,"领取 · "+receipt.getString("name"));WarGraphicalSmoke.pick(scene,"确认");phase=2;return;
+                            }
+                            if(phase==2&&ready){
+                                check(receipt!=null&&item==null&&f.getFloat("decisionTime")==instant,"full bag rejection preserves exact private return");
+                                int drop=0;for(JsonValue i:f.get("inventory"))if(!i.getBoolean("equipped")&&i.getBoolean("dropAllowed")&&i.getInt("quantity")==1){drop=i.getInt("handle");break;}
+                                check(drop>0,"actual owner bag drop available");
+                                gesture(button(scene,"背包"),"onClick");window(scene,WndCoopNativeItems.class).openHandle(drop);
+                                WarGraphicalSmoke.pick(scene,"丢弃 1 件");phase=3;return;
+                            }
+                            if(phase==3&&ready){
+                                check(receipt!=null&&item==null,"actual drop relieves one physical slot without taking return");
+                                instant=f.getFloat("decisionTime");claim(scene,receipt);phase=4;return;
+                            }
+                            if(phase==4&&ready&&receipt==null&&item!=null){
+                                check(f.getFloat("decisionTime")==instant,"actual exact owner reclaim spends zero turns");
+                                marker(root,"war-escrow-complete-"+slot,"ok");phase=5;return;
+                            }
+                        }
+                        if(phase==5){
+                            if(both(root,"war-escrow-complete")&&client.rttMillis()>=0){
+                                int a=hero(f,0).getInt("cell"),b=hero(f,1).getInt("cell");
+                                marker(root,"seat-"+slot+".done",f.getString("stream")+" "+a+" "+b+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                                phase=6;System.out.println("PASS live private War return menu owner "+owner+" viewing seat "+slot);return;
+                            }
+                            if(ready&&!both(root,"war-escrow-complete"))check(scene.send(Kind.WAIT,-1,0),"other seat permits actual owner pickup");
+                        }
+                    }catch(Throwable e){e.printStackTrace();System.exit(2);}
+                }
+            },config);
+        }
+    }
+
+    // The crown copy-rank gate stays closed. This graphical fixture verifies
+    // the actual map command UI on the native owned actor already summoned.
+    public static final class ShadowCloneCommandGraphicalSmoke {
+        static JsonValue cloneEntity(JsonValue f,int owner){
+            for(JsonValue e:f.get("entities"))if("ShadowAlly".equals(e.getString("type"))&&e.getInt("summonOwnerSlot",-1)==owner)return e;
+            return null;
+        }
+        static void unknown(JsonValue f,int cell){
+            check(f.getString("personalFov").charAt(cell)=='0'&&f.getString("teamFov").charAt(cell)=='0'
+                    &&f.getString("renderFov").charAt(cell)=='0'&&f.get("terrain").getInt(cell)<0,
+                    "native clone command cannot reveal unknown terrain or pretend to be Hawk vision");
+        }
+        static void sprite(CoopNativeScene scene,JsonValue ally)throws Exception{
+            check(ally!=null&&"ShadowSprite".equals(ally.getString("spriteType")),"original native ShadowAlly and ShadowSprite");
+            java.util.Map<?,?> drawn=(java.util.Map<?,?>)field("drawn").get(scene);
+            Object obj=drawn.get(ally.getInt("id"));
+            check(obj instanceof com.watabou.noosa.Image&&((com.watabou.noosa.Image)obj).visible
+                    &&((com.watabou.noosa.Image)obj).width==12f&&((com.watabou.noosa.Image)obj).height==15f,
+                    "real original shadow visual, not fallback cell rectangle");
+            check(rendered(),"actual native GL framebuffer");
+        }
+        static void pointer(CoopNativeScene scene,int cell,JsonValue f)throws Exception{
+            int w=f.getInt("width"),x=cell%w-field("left").getInt(scene),y=cell/w-field("top").getInt(scene);
+            check(x>=0&&x<field("cols").getInt(scene)&&y>=0&&y<field("rows").getInt(scene),"actual target lies in displayed native map");
+            com.watabou.noosa.Group map=(com.watabou.noosa.Group)field("map").get(scene);
+            com.watabou.utils.Point point=map.camera().cameraToScreen(field("originX").getInt(scene)+16*x+8,
+                    field("originY").getInt(scene)+16*y+8);
+            check(point.x>=0&&point.x<Game.width&&point.y>=0&&point.y<Game.height,"actual rendered map pointer center within display");
+            com.watabou.input.PointerEvent.addPointerEvent(new com.watabou.input.PointerEvent(point.x,point.y,43,
+                    com.watabou.input.PointerEvent.Type.DOWN,com.watabou.input.PointerEvent.LEFT));
+            com.watabou.input.PointerEvent.addPointerEvent(new com.watabou.input.PointerEvent(point.x,point.y,43,
+                    com.watabou.input.PointerEvent.Type.UP,com.watabou.input.PointerEvent.LEFT));
+        }
+
+        static void aim(CoopNativeScene scene,JsonValue f,Method status)throws Exception{
+            status.invoke(scene,10f,12f);choose(scene,"天赋与能力");
+            choose(scene,"护甲能力 · "+(int)f.getFloat("armorCharge")+"%");
+            choose(scene,"选择目标");
+        }
+        static void nearTime(float a,float b,String msg){check(Math.abs(a-b)<.001f,msg+" "+a+" vs "+b);}
+        static void authority(Path room,int owner)throws Exception{
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room,"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE);
+                CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                int target=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowCloneCommandSmoke.socketFixture(r,owner);
+                marker(room.toAbsolutePath().getParent(),"shadow-command-target",String.valueOf(target));
+                System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                server.serve(r);
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){authority(Paths.get(args[1]),Integer.parseInt(args[2]));return;}
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),owner=Integer.parseInt(args[3]);
+            Path root=Paths.get(args[2]),profile=root.resolve("profile-"+slot);java.nio.file.Files.createDirectories(profile);
+            int target=Integer.parseInt(receipt(root,"shadow-command-target").trim());
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral test token");
+            String base=profile.toAbsolutePath()+File.separator;Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();config.setTitle("Coop native Shadow Clone seat "+slot);
+            if("1".equals(System.getenv("TPD_GRAPHICAL_PORTRAIT")))config.setWindowedMode(360,720);else config.setWindowedMode(900,600);
+            config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Method status=CoopNativeScene.class.getDeclaredMethod("statusTap",float.class,float.class);status.setAccessible(true);
+            Field pending=field("pending");
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+120_000_000_000L;
+                int phase=0,frames=0,waited=0,a=-1,b=-1,cloneId=-1;long rev;float ownTime,mateTime,clock,charge;
+                final String prefix="game-D1-shadow-command-"+owner+"-";
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                void before(JsonValue f){rev=f.getLong("revision");ownTime=hero(f,owner).getFloat("nextTime");
+                    mateTime=hero(f,1-owner).getFloat("nextTime");clock=f.getFloat("decisionTime");charge=f.getFloat("armorCharge");}
+                void instant(JsonValue f){
+                    check(f.getLong("revision")>rev&&"TARGET_ARMOR_ABILITY".equals(f.get("event").getString("kind",""))
+                            &&f.get("event").getInt("actorId")==hero(f,owner).getInt("id"),"actual native command event belongs to owner");
+                    nearTime(hero(f,owner).getFloat("nextTime"),ownTime,"original zero-time command");
+                    nearTime(hero(f,1-owner).getFloat("nextTime"),mateTime,"peer clock unchanged");
+                    nearTime(f.getFloat("decisionTime"),clock,"decision boundary unchanged");
+                    nearTime(f.getFloat("armorCharge"),charge,"original zero charge");
+                }
+                void waitTurn(CoopNativeScene scene,boolean ready)throws Exception{if(ready){gesture(button(scene,"等待"),"onClick");waited++;}}
+                void finish(JsonValue f,CoopNativeClient client)throws Exception{
+                    if(both(root,"shadow-recalled")&&client.rttMillis()>=0){
+                        marker(root,"seat-"+slot+".done",f.getString("stream")+" "+a+" "+b+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                        phase=99;System.out.println("PASS genuine shadow clone actual GL unknown pointer, private visual and self recall seat="+slot+" owner="+owner);
+                    }
+                }
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"Shadow Clone GL timeout phase="+phase+" slot="+slot);
+                        if(phase==99){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();if(f==null||f.getBoolean("paused"))return;
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        boolean ready=f.getInt("dueSlot")==slot&&pending.getLong(scene)<0&&client.ready()
+                                &&client.latest().getLong("revision")==f.getLong("revision")&&client.latest().getLong("inputEpoch")==f.getLong("inputEpoch");
+                        int pa=hero(f,0).getInt("cell"),pb=hero(f,1).getInt("cell");if(a<0){a=pa;b=pb;}
+                        check(a==pa&&b==pb,"actual original clone commands move neither hero");
+                        unknown(f,target);JsonValue ally=cloneEntity(f,owner);
+                        if(phase==0){
+                            check(f.getBoolean("crownUnlocked")&&f.getInt("armorAbility")==3&&f.getBoolean("armorTargeting"),"native physical Crown controlled preselected fixture, not production unlocked");
+                            if(++frames<5)return;
+                            sprite(scene,ally);cloneId=ally.getInt("id");capture(root,prefix+"initial-seat-"+slot);
+                            marker(root,"shadow-initial-"+slot,"ok");phase=1;frames=0;return;
+                        }
+                        if(!both(root,"shadow-initial"))return;
+                        if(ally!=null)check(ally.getInt("id")==cloneId,"same original native actor ID");
+                        if(slot!=owner){
+                            if(phase==1){
+                                if(!java.nio.file.Files.exists(root.resolve("shadow-unknown-command"))||ally!=null){waitTurn(scene,ready);return;}
+                                if(++frames<5){waitTurn(scene,ready);return;}
+                                check(!((java.util.Map<?,?>)field("drawn").get(scene)).containsKey(cloneId)&&rendered(),"no unseen live native sprite leaked");
+                                capture(root,prefix+"hidden-seat-"+slot);marker(root,"shadow-hidden-"+slot,"ok");
+                                phase=2;frames=0;return;
+                            }
+                            if(phase==2){
+                                if(!java.nio.file.Files.exists(root.resolve("shadow-recall-command"))||ally==null
+                                        ||!near(ally.getInt("cell"),hero(f,owner).getInt("cell"),f.getInt("width"))){waitTurn(scene,ready);return;}
+                                if(++frames<5)return;
+                                sprite(scene,ally);capture(root,prefix+"recalled-seat-"+slot);marker(root,"shadow-recalled-"+slot,"ok");
+                                phase=3;return;
+                            }
+                            if(phase==3)finish(f,client);
+                            return;
+                        }
+                        if(phase==1&&ready){aim(scene,f,status);phase=2;frames=0;return;}
+                        if(phase==2){
+                            if(++frames<5)return;
+                            check(field("aimedKind").get(scene)==Kind.TARGET_ARMOR_ABILITY,"actual armor menu entered native aim");
+                            capture(root,prefix+"unknown-aim-seat-"+slot);before(f);pointer(scene,target,f);phase=3;return;
+                        }
+                        if(phase==3&&ready&&f.getLong("revision")>rev){
+                            instant(f);marker(root,"shadow-unknown-command","ok");phase=4;frames=0;waited=0;return;
+                        }
+                        if(phase==4){
+                            if(ally!=null||waited<20){waitTurn(scene,ready);return;}
+                            if(++frames<5)return;
+                            check(!((java.util.Map<?,?>)field("drawn").get(scene)).containsKey(cloneId)&&rendered(),"actual owner's unknown live clone not exposed");
+                            capture(root,prefix+"hidden-seat-"+slot);marker(root,"shadow-hidden-"+slot,"ok");phase=5;return;
+                        }
+                        if(phase==5&&both(root,"shadow-hidden")&&ready){aim(scene,f,status);phase=6;frames=0;return;}
+                        if(phase==6){
+                            if(++frames<5)return;
+                            capture(root,prefix+"recall-aim-seat-"+slot);before(f);pointer(scene,hero(f,owner).getInt("cell"),f);phase=7;return;
+                        }
+                        if(phase==7&&ready&&f.getLong("revision")>rev){
+                            instant(f);marker(root,"shadow-recall-command","ok");phase=8;frames=0;return;
+                        }
+                        if(phase==8){
+                            if(ally==null||!near(ally.getInt("cell"),hero(f,owner).getInt("cell"),f.getInt("width"))){waitTurn(scene,ready);return;}
+                            if(++frames<5)return;
+                            sprite(scene,ally);capture(root,prefix+"recalled-seat-"+slot);marker(root,"shadow-recalled-"+slot,"ok");phase=9;return;
+                        }
+                        if(phase==9)finish(f,client);
+                    }catch(Throwable e){e.printStackTrace();System.exit(2);}
+                }
+            },config);
+        }
+    }
 }

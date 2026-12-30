@@ -270,7 +270,9 @@ public final class WndCoopNativeItems extends Window {
             labels.add("饮用并选择天赋阶层");actions.add(()->inspirationTiers(id));
         }
         if(item.getBoolean("drinkAllowed")){
-            labels.add("饮用");actions.add(()->scene.addToFront(new WndOptions("饮用药水","确认饮用这瓶药水？未知药水可能有负面效果。","饮用","取消"){
+            labels.add("饮用");
+            if("Waterskin".equals(item.getString("knownType","")))actions.add(()->submit(Kind.DRINK_POTION,id,0));
+            else actions.add(()->scene.addToFront(new WndOptions("饮用药水","确认饮用这瓶药水？未知药水可能有负面效果。","饮用","取消"){
                 @Override protected void onSelect(int i){if(i==0)submit(Kind.DRINK_POTION,id,0);}
             }));
         }
@@ -372,7 +374,11 @@ public final class WndCoopNativeItems extends Window {
             });
         }
         if(item.getBoolean("abilityAllowed",false)){labels.add("施展武器技");actions.add(()->{scene.beginWeaponAbility(id);hide();});}
-        if(item.getBoolean("throwItemAllowed",false)){labels.add("瞄准空地投掷");actions.add(()->{scene.beginGroundThrow(id);hide();});}
+        if(item.getBoolean("throwItemAllowed",false)){
+            final boolean well="Waterskin".equals(item.getString("knownType",""));
+            labels.add(well?"投向生命之井":"瞄准空地投掷");
+            actions.add(()->{if(well)scene.beginWaterskinWell(id);else scene.beginGroundThrow(id);hide();});
+        }
         if(item.getBoolean("missileAllowed",false)){labels.add("瞄准投掷");actions.add(()->{scene.beginMissile(id);hide();});}
         if(item.getBoolean("ritualAttackAllowed",false)){
             labels.add(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.class,"ac_attack"));

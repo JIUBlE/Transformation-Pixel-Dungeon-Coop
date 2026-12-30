@@ -81,8 +81,17 @@ final class CoopEquipment {
     static String stoneEnchantDetails(CoopParty party,Hero h,Item item){
         if(!stoneEnchantTarget(party,h,item)||!item.isIdentified())return "";
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon){
-            com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Enchantment e=
-                    ((com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon)item).enchantment;
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon weapon=
+                    (com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon)item;
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Enchantment e=weapon.enchantment;
+            if(e instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal){
+                // The native item inspection shows a condition bucket, not
+                // internal numeric durability. This is the existing
+                // identified, exact-owner inventory detail only.
+                return e.name()+"\n\n"+com.shatteredpixel.shatteredpixeldungeon.messages.Messages.get(
+                        com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal.class,
+                        com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal.conditionKey(weapon));
+            }
             return e==null?"":e.name();
         }
         Armor.Glyph g=((Armor)item).glyph;

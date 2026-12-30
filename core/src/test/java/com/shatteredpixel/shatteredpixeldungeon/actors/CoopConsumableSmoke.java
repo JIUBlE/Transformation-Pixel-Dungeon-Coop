@@ -1915,12 +1915,15 @@ public final class CoopConsumableSmoke {
             int deathCell=boss.pos;
             java.util.ArrayList<Item> drops=new java.util.ArrayList<>();
             for(Heap heap:tower.heaps.valueList())for(Item item:heap.items)if(!former.contains(item))drops.add(item);
-            int scrolls=0,rewards=0;
+            int scrolls=0,rewards=0,ashes=0;
+            Item ash=null;
             for(Item item:drops){
+                if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmberSeal){ashes++;ash=item;}
                 if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis)scrolls++;
                 else if(item.getClass()==planned.getClass()&&item.level()==planned.level()&&item.isIdentified())rewards++;
             }
             check(scrolls==1&&rewards==1,"one native shared planned loot and one guaranteed scroll, never doubled");
+            check(ashes==1&&ash!=null&&ash.quantity()==1,"exactly one shared boss ash seal after native War victory");
             boss.die(b);
             int total=0;for(Heap heap:tower.heaps.valueList())for(Item item:heap.items)if(!former.contains(item))total++;
             check(total==drops.size(),"repeat dead boss cannot create another native reward");
@@ -1928,6 +1931,30 @@ public final class CoopConsumableSmoke {
             java.util.ArrayList<Item> filler=new java.util.ArrayList<>();
             for(Item item:b.belongings.backpack)if(item instanceof Shortsword||item instanceof Wand)filler.add(item);
             for(Item item:filler)item.detachAll(b.belongings.backpack);
+            // The seal is its own shared resource, even if a different native reward is on top of the heap.
+            b.pos=deathCell;if(a.pos==deathCell)a.pos=tower.entrance();
+            party.refreshVision();driver.journal().snapshot(1);
+            Heap ashHeap=tower.heaps.get(deathCell);
+            check(ashHeap!=null&&CoopItemAccess.sharedGroundItem(ashHeap,Kind.PICKUP_ASH)==ash,
+                    "actual native physical shared seal at boss death");
+            int ashHandle=party.itemAccess().groundHandle(ash,deathCell),beforeAsh=party.ledger().seals();
+            check(ashHandle>0&&party.canUtility(b,Kind.PICKUP_ASH,ashHandle),"native companion can collect actual seal capability");
+            boolean ashPicked=false;
+            for(int step=0;step<2500;step++){
+                Actor due=driver.due();check(due!=null,"native seal pickup scheduler");
+                if(due==b&&driver.recovery(1)==null){
+                    check(party.inputs().submit(1,++sequence[0],party.inputs().epoch(),Kind.PICKUP_ASH,ashHandle),"actual companion seal pickup input");
+                    check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native seal pickup");ashPicked=true;break;
+                }
+                if(due instanceof Hero&&driver.recovery(party.slotOf((Hero)due))==null)
+                    check(party.inputs().submit(party.slotOf((Hero)due),++sequence[0],party.inputs().epoch(),Kind.WAIT,-1),"actual other seat waits for seal pickup");
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual shared seal pickup advance");
+            }
+            check(ashPicked&&party.ledger().seals()==beforeAsh+1
+                            &&!party.canUtility(b,Kind.PICKUP_ASH,ashHandle)
+                            &&driver.journal().snapshot(0).ashCredits==beforeAsh+1&&driver.journal().snapshot(1).ashCredits==beforeAsh+1,
+                    "one native physically collected ash shared once in both seat receipts; stale replay denied");
+            System.out.println("PASS actual War boss exactly one seal dropped and collected through companion actor; shared ash receipt both seats");
             for(int received=0;received<2;received++){
                 Hero owner=party.heroes()[received];
                 Heap heap=tower.heaps.get(deathCell);check(heap!=null,"physical shared native reward heap");

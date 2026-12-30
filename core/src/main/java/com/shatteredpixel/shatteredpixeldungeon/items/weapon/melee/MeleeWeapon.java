@@ -489,7 +489,8 @@ public class MeleeWeapon extends Weapon {
 	/** Also used by talent-specific damage rolls that replace the ordinary base roll. */
 	public int excessStrengthDamage(Hero owner) {
 		int extraStrength = owner.STR() - STRReq();
-		return extraStrength > 0 ? Hero.heroDamageIntRange(owner, 0, extraStrength) : 0;
+		return extraStrength > 0 ? (CoopParty.active()==null?Hero.heroDamageIntRange(0,extraStrength)
+                :Hero.heroDamageIntRange(owner,0,extraStrength)) : 0;
 	}
 
 	/**

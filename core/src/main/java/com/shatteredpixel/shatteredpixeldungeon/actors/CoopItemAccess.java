@@ -119,6 +119,7 @@ final class CoopItemAccess {
     }
     void retainAlchemy(int slot,java.util.Set<String> keys){(slot==0?alchemy0:alchemy1).keySet().retainAll(keys);}
 
+    int allocatePrivateHandle(){return allocate();}
     private int allocate(){if(next==Integer.MAX_VALUE)throw new IllegalStateException("Item handle space exhausted");return next++;}
     static boolean closedContainer(Heap heap){return heap!=null&&!heap.isEmpty()&&heap.type!=Heap.Type.HEAP&&heap.type!=Heap.Type.FOR_SALE;}
     int containerHandle(Heap heap,long generation){
@@ -223,7 +224,16 @@ final class CoopItemAccess {
                 ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon&&((com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon)item).coopOrdinaryMissile()));
     }
 
+    static boolean supportsPickupAt(Item item,Hero owner,int cell){
+        return item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop.class
+                ? !Challenges.isItemBlocked(item)&&((com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop)item).canPickupForCoop(owner,cell)
+                : supportsPickup(item,owner);
+    }
     static boolean supportsPickup(Item item,Hero owner) {
+        if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Waterskin.class)
+            return !Challenges.isItemBlocked(item)&&((com.shatteredpixel.shatteredpixeldungeon.items.Waterskin)item).canRecoverCoopWell(owner);
+        if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop.class)
+            return owner!=null&&supportsPickupAt(item,owner,owner.pos);
         if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Amulet.class){
             CoopParty party=CoopParty.active();return party!=null&&party.availableAmulet(owner,item);
         }
@@ -276,7 +286,7 @@ final class CoopItemAccess {
         Heap heap=floor.heaps.get(owner.pos);
         if(heap==null||heap.type!=Heap.Type.HEAP)return null;
         Item item=selectedGroundItem(heap);
-        return handle>0&&groundHandle(item,owner.pos)==handle&&supportsPickup(item,owner)?item:null;
+        return handle>0&&groundHandle(item,owner.pos)==handle&&supportsPickupAt(item,owner,owner.pos)?item:null;
     }
 
     Item dropCandidate(Hero owner,int slot,int handle,int amount) {
@@ -291,7 +301,7 @@ final class CoopItemAccess {
 
     boolean pickup(Hero owner,Level floor,Item item) {
         Heap heap=floor.heaps.get(owner.pos);
-        if(heap==null||heap.type!=Heap.Type.HEAP||selectedGroundItem(heap)!=item||!supportsPickup(item,owner))return false;
+        if(heap==null||heap.type!=Heap.Type.HEAP||selectedGroundItem(heap)!=item||!supportsPickupAt(item,owner,owner.pos))return false;
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.TengusMask.class)
             return CoopParty.active().claimMasteryMask(owner,item);
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown.class)

@@ -53,10 +53,7 @@ public final class CoopNativeServer implements AutoCloseable {
     // native burst in one checkpoint before any of its frames become observable.
     private final ArrayList<Publication> unpublished=new ArrayList<>(4);
     private static final class Publication {
-        final boolean snapshot;
-        final CoopWorldJournal.Frame[] frames=new CoopWorldJournal.Frame[2];
-        final long[] sequences=new long[2];
-        Publication(boolean snapshot){this.snapshot=snapshot;}
+        final String[] packets=new String[2];
     }
 
     public CoopNativeServer(int port,String firstToken,String secondToken)throws IOException {
@@ -210,13 +207,17 @@ public final class CoopNativeServer implements AutoCloseable {
     }
     private boolean capturePublication(boolean snapshot){
         try{
-            Publication next=new Publication(snapshot);
+            Publication next=new Publication();
             for(int slot=0;slot<2;slot++){
-                next.frames[slot]=room.driver.journal().snapshot(slot);
-                next.sequences[slot]=room.party.inputs().lastSequence(slot);
+                // Validate and bound both recipient packets before the burst becomes durable.
+                // Never emit half a native revision if one seat's projection exceeds the cap.
+                next.packets[slot]=CoopNativeProtocol.frame(room.driver.journal().snapshot(slot),
+                        snapshot,room.party.inputs().lastSequence(slot));
             }
             unpublished.add(next);
             return true;
+        }catch(CoopNativeProtocol.FrameLimitException failure){
+            freezeFrameLimit();return false;
         }catch(RuntimeException|Error failure){
             unpublished.clear();frozen=true;unsafeNativeState=true;terminalCode="NATIVE_FAILURE";
             failure.printStackTrace(System.err);status(terminalCode);return false;
@@ -232,7 +233,7 @@ public final class CoopNativeServer implements AutoCloseable {
         if(!persist()){unpublished.clear();return false;}
         for(Publication next:unpublished)for(Peer peer:slots){
             if(peer!=null&&!peer.closed.get())
-                peer.send(CoopNativeProtocol.frame(next.frames[peer.slot],next.snapshot,next.sequences[peer.slot]));
+                peer.send(next.packets[peer.slot]);
         }
         unpublished.clear();
         return true;
@@ -347,10 +348,18 @@ public final class CoopNativeServer implements AutoCloseable {
     private void publish(boolean snapshot){
         for(Peer p:slots)if(p!=null&&!p.closed.get())publishOne(p,snapshot);
     }
+    private void freezeFrameLimit(){
+        // Native state cannot be safely represented. Stop progression; preserve the last durable
+        // checkpoint and existing process, rather than sending a partial revision or crashing.
+        if(!unsafeNativeState)System.err.println("Native projection exceeded bounded frame; room frozen");
+        unpublished.clear();frozen=true;unsafeNativeState=true;terminalCode="NATIVE_FRAME_LIMIT";status(terminalCode);
+    }
     private void publishOne(Peer p,boolean snapshot){
-        if(p.closed.get())return;
-        CoopWorldJournal.Frame frame=room.driver.journal().snapshot(p.slot);
-        p.send(CoopNativeProtocol.frame(frame,snapshot,room.party.inputs().lastSequence(p.slot)));
+        if(p.closed.get()||unsafeNativeState)return;
+        try{
+            CoopWorldJournal.Frame frame=room.driver.journal().snapshot(p.slot);
+            p.send(CoopNativeProtocol.frame(frame,snapshot,room.party.inputs().lastSequence(p.slot)));
+        }catch(CoopNativeProtocol.FrameLimitException failure){freezeFrameLimit();}
     }
     private void status(String code){for(Peer p:slots)if(p!=null&&!p.closed.get())send(p,object("type","status","code",code));}
     private void send(Peer p,JsonValue v){p.send(encode(v));}
@@ -362,7 +371,8 @@ public final class CoopNativeServer implements AutoCloseable {
     private final class Peer implements AutoCloseable{
         final Socket socket;
         final AtomicBoolean closed=new AtomicBoolean();
-        final ArrayBlockingQueue<String> outgoing=new ArrayBlockingQueue<>(MAX_OUT);
+        final ArrayBlockingQueue<byte[]> outgoing=new ArrayBlockingQueue<>(MAX_OUT);
+        final CoopWireClient.ByteBudget outgoingBudget=new CoopWireClient.ByteBudget(CoopWireClient.MAX_QUEUED_NATIVE_BYTES);
         final long created=System.nanoTime();
         volatile long lastReceived=created;
         volatile int slot=-1;
@@ -373,7 +383,12 @@ public final class CoopNativeServer implements AutoCloseable {
             reader.setDaemon(true);writer.setDaemon(true);
         }
         void start(){writer.start();reader.start();}
-        void send(String json){if(!closed.get()&&!outgoing.offer(json))close();}
+        synchronized void send(String json){
+            if(closed.get())return;
+            byte[] packet=json.getBytes(StandardCharsets.UTF_8);int bytes=packet.length+1;
+            if(bytes>MAX_FRAME||!outgoingBudget.reserve(bytes)){close();return;}
+            if(!outgoing.offer(packet)){outgoingBudget.release(bytes);close();}
+        }
         void read(){
             try{
                 if(socket instanceof SSLSocket){
@@ -409,14 +424,16 @@ public final class CoopNativeServer implements AutoCloseable {
             try{
                 OutputStream out=socket.getOutputStream();
                 while(!closed.get()){
-                    String packet=outgoing.poll(1,TimeUnit.SECONDS);
+                    byte[] packet=outgoing.poll(1,TimeUnit.SECONDS);
                     if(packet==null)continue;
-                    out.write((packet+"\n").getBytes(StandardCharsets.UTF_8));out.flush();
+                    try{out.write(packet);out.write('\n');out.flush();}
+                    finally{outgoingBudget.release(packet.length+1);}
                 }
             }catch(IOException|InterruptedException ignored){}finally{close();}
         }
-        @Override public void close(){
+        @Override public synchronized void close(){
             if(!closed.compareAndSet(false,true))return;
+            byte[] queued;while((queued=outgoing.poll())!=null)outgoingBudget.release(queued.length+1);
             peers.remove(this);
             try{socket.close();}catch(IOException ignored){}
             reader.interrupt();writer.interrupt();

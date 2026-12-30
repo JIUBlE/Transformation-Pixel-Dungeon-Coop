@@ -18,7 +18,8 @@ import sys
 import tempfile
 import zipfile
 
-from coop_build_verify import ROOT, digest, verify_archive, one
+from coop_build_verify import (ROOT, digest, verify_archive, one, COMBINED_NATIVE_STEP,
+                               SPECIAL_GRAPHICAL_STEPS)
 from coop_portable_handoff import (PROVENANCE_NAME, PORTABLE_NAME, PORTABLE_DOC, PLAN_NAME,
                                    CONFIG_NAME, UNIT_NAME, PREFLIGHT_NAME, SOURCE_INPUT_NAME, verify_provenance,
                                    verify_source_archive, verify_package)
@@ -37,13 +38,14 @@ REQUIRED_STEPS = {
     "native-alchemy-seat1", "native-alchemy-toolkit0", "native-alchemy-toolkit1",
     "native-friar-admission", "native-friar-seat0", "native-friar-seat1",
     "native-princess-admission", "native-princess-seat0", "native-princess-seat1",
+    COMBINED_NATIVE_STEP, *SPECIAL_GRAPHICAL_STEPS,
 }
 DOCS = (
     "START_HERE.md", "AGENT_PROMPT.md", "LOCAL_BUILD_HANDOFF.md",
     "FINAL_DELIVERY_CONTRACT.md", "ACCEPTANCE_MATRIX.md", "NATIVE_SERVER_RUNTIME.md",
 )
 CI_CHECKS = {
-    "economy", "late-game", "full-regressions", "privacy", "build-artifacts",
+    "combined-native-integration", "economy", "late-game", "full-regressions", "privacy", "build-artifacts",
     "standalone-native-probe", "graphical-runtime-classpath",
     "two-real-desktop-clients", "assisted-full-dungeon", "native-solo-graphical-save",
     "native-friendly-fire-seat0", "native-friendly-fire-seat1", "native-alchemy-seat0",

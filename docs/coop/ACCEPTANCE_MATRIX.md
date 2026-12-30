@@ -186,3 +186,23 @@ v63 强制坠坑与便携交接：真实 Hero.move/Level.occupyCell、漂浮自�
 - [DM400 Routine / HoneyComb](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52656007693) 隔离提交 `12702a848c8a25d1beed43ebbc08d7d631d79191` 成功，两席实际皇冠、四回合超载只限制本人、独立队友行动时间轴、原版恐惧来源与护盾、无人机死亡回血与充能、fresh JVM/TCP 重连。在下一轮联合源码中，本地 6 项再次通过。
 - 下一轮联合源码：影分身范围诅咒、元素打击火/冰/雷及持续伤害、战塔原版三波与真实终局；保留此前普通冻结碎瓶路径，与元素打击受限的冻结来源区分并可跨层/存档。联合本地两席冰霜/碎瓶 34 条 PASS，战斗/诅咒 60 条 PASS；战塔原版指挥、物资借还、护卫、存档、奖励及末阶段实际击杀/两席凭证拾取路径均通过，其中测试按需使用受控 HT 与落点，真实伤害、物理奖励与实际 authority 输入不跳过。新联合远端矩阵仍待执行，尚不宣称通过。
 - 未开放的 ShadowClone / ElementalStrike、尚未完善的其他原版职业与特殊能力、完整战塔指挥 UI，以及 Android 实机双客户端、最终发布验收均为剩余工作。开发过程中不访问 VPS，不将任何真实服务器凭证写入公开仓库。测试数包含重复回归，不是完整玩法覆盖率。
+
+
+## v87 接手候选：同一固定源码联合验收门槛（2026-12-30，非发布）
+
+- 已核对上一公开开发基线 `dc06a20057ba8f9c578af4c046721c6c3588c72e`：[完整构建及回归](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52657261771) 11 个任务成功、[联合专项](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52657261680) 3 个任务成功。以上只证明旧提交；继承该基线的水袋独立提交 `d77c4277a7069b60ff0814babb7ec26edb18c374` [专项 CI](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52659618091) 成功。战塔烬印独立提交 `60baa7c8f8a5e145f1dc9ecb9f15e0f9e8305f0c` 仅有隐私 CI，不能把它当成联合运行成功。
+- 本次接手保留 v87 合并树的大帧、影分身和元素打击等专项变更，不把尚未固定、重新构建和复测的本地覆盖层冒充公开发布 SHA。只有新提交的同源联合原版 Actor、实际 TCP、独立 JVM 读档、双桌面 GL、原完整矩阵和候选构建通过才允许生成本地测试候选包。CI 中 `combined-native-integration` 作为候选打包的强制依赖，同一 Git SHA，不引用旧运行；本地一键验收也执行相同的专项集合。
+
+| 必须执行的新增专项 | 固定源码验收内容（具体结果以原始运行记录为准） |
+|---|---|
+| `runCoopWaterskinSmoke` | 两席原版露珠、个人水袋真实容量及饮用原版时间；分别写入和新 JVM 恢复，实际 TCP 两席 |
+| `runCoopWaterWellSmoke` | 真实原版水井及所属英雄结算，双方角色各自写入和新 JVM 恢复，实际 TCP 两席 |
+| `runCoopExpandedPackFrameSmoke` | 原版全部合法袋容量、两席实际大背包投影、物理句柄与私密等级、行动和重连；大于旧 256 KiB 的合法帧，原生响应上限 1 MiB、请求仍为 8 KiB、聚合预算和超限/旧协议拒绝 |
+| `runCoopShadowCloneDisplacementSmoke` / `runCoopShadowCloneCommandSmoke` | 双席真正分身、原版位移和装备效果、未知格私人指令、独立新 JVM 及双 TCP；延续全部已注册的普通/诅咒装备专项 |
+| `runCoopElementalPhysicalSmoke` / `runCoopElementalBloomSmoke` / `runCoopElementalBasicCurseSmoke` | 双席原版元素物理及生长效果、重量/失准/极性等审计过的基本诅咒、受限制目标和触发条件、读档与真实 TCP；保留元素火/冰/雷/持续效果及冻结二次碎瓶原回归 |
+| `runCoopNativeWarEntrySmoke` / `runCoopWarWireSmoke` | 原版战塔、命令、物理借还、角色和席位、原版三波/末阶段、烬印真实掉落一次及共享拾取、胜负、跨 JVM 双席状态、实际 TCP 两个席位的终段及返还 |
+| 九组真实桌面 GL 专项 | 战塔指挥 1 组、战塔道具返还 2 席、分身私有命令 2 席，原版飞鹰与 Champion 旧图形回归各 2 席。保留原生两窗口渲染、受控夹具和实际玩家输入；截图需在运行中实际生成。 |
+
+- 接手候选的本地第一轮联合专项实际 100/100 个独立进程成功，包括元素 Heavy/Wayward/Polarized、物理及生长效果、水袋、水井、战塔各阶段、大帧。该结果是当前合并过程中的局部实测，不是最终固定树完整 CI；水井安全边界收紧后的复测及分身路径修复后的最终快照仍需覆盖。此处不把这些有重叠的进程数当作玩法总覆盖率或全量准入。
+- 此表是必测清单，**不是通过清单，更不是正式职业、冠技或战塔分支全部准入的证明**。保留未审计高级能力、危险目标/装备和战塔生产准入门禁；不得为了使测试通过而打开诊断用开关、扩大原版可见视野、替换原版伤害和时间结算，或放宽断言。
+- 完整物品组合、原版未适配能力、Android 两台实机输入/画面/联机、最终发布门槛仍由独立验收逐项确认。真实桌面受控夹具和 headless 测试不构成 Android 真机或完整自然通关。当前不生成最终交付，不访问 VPS。

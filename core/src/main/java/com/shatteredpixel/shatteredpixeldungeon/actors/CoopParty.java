@@ -516,6 +516,8 @@ public final class CoopParty implements AutoCloseable {
     public CoopResurrectionLedger ledger() { return ledger; }
     private final CoopCombatStats combatStats = new CoopCombatStats(this);
     private final CoopItemAccess itemAccess = new CoopItemAccess();
+    private final CoopWarActions warActions=new CoopWarActions(this);
+    CoopWarActions.View warMenu(Hero owner){return warActions.view(owner);}
     CoopItemAccess itemAccess(){return itemAccess;}
     private final CoopShopBook shopBook = new CoopShopBook(this);
     CoopShopBook shopBook(){return shopBook;}
@@ -1842,6 +1844,7 @@ public final class CoopParty implements AutoCloseable {
 
     public boolean canUtility(Hero h, Kind kind, int cell, int quantity) {
         if(kind==Kind.CHAMPION_SWAP)return championSwapMatches(h,cell,quantity);
+        if(kind.warAction())return warActions.can(h,kind,cell,quantity);
         if(kind==Kind.HOURGLASS_STOP)return Dungeon.branch==0&&quantity==0&&contains(h)&&!incapacitated(h)
                 &&!hasPendingRead(h)&&CoopEquipment.hourglassCandidate(this,h,cell,true)!=null;
         if(kind.pendingScrollAction())return Dungeon.branch==0&&contains(h)&&!incapacitated(h)
@@ -2057,6 +2060,7 @@ public final class CoopParty implements AutoCloseable {
 
     public boolean executeUtility(Hero h, Kind kind, int cell, int quantity) {
         if (!Actor.isCurrentActor(h) || !canUtility(h, kind, cell, quantity)) return false;
+        if(kind.warAction()){if(!warActions.execute(h,kind,cell,quantity))return false;h.spendFixedActionTime(0);return true;}
         if(kind==Kind.NINJA_TRANSPORT)return com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Transported.coopUse(h,cell,quantity);
         if(kind==Kind.NINJA_TAIJUTSU)return com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Taijutsu.coopUse(h,cell,quantity);
         if(kind==Kind.NINJA_THROW_PREPARE)return com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Throw.coopPrepare(h,cell,quantity);

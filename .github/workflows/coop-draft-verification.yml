@@ -7,6 +7,7 @@ on:
       - coop/ci-release-candidate
       - coop/development
       - coop/v80-remote-integration-ci
+      - coop/v87-takeover-ci
   workflow_dispatch:
 
 permissions:
@@ -172,8 +173,15 @@ jobs:
       - name: Actual production-gated Princess, both specializations, all three armors and both final routes
         run: bash ./gradlew :core:runCoopPrincessAdmissionSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
 
+  # Run all native and controlled graphical feature diagnostics against
+  # this candidate's very same commit; a separately green older run is not enough.
+  combined-native-integration:
+    uses: ./.github/workflows/coop-v80-remote-integration.yml
+    permissions:
+      contents: read
+
   candidate-build:
-    needs: [economy, late-game, full-regressions, friar-admission, princess-admission]
+    needs: [economy, late-game, full-regressions, friar-admission, princess-admission, combined-native-integration]
     runs-on: ubuntu-22.04
     timeout-minutes: 55
     steps:
@@ -259,7 +267,7 @@ jobs:
       - name: Generate full-source offline test candidate (never a release)
         env:
           TPD_COOP_CI_CHECKS: >-
-            {"economy":"${{ needs.economy.result }}","late-game":"${{ needs['late-game'].result }}","full-regressions":"${{ needs['full-regressions'].result }}","privacy":"${{ steps.privacy.outcome }}","build-artifacts":"${{ steps.artifacts.outcome }}","standalone-native-probe":"${{ steps.probe.outcome }}","graphical-runtime-classpath":"${{ steps.classpath.outcome }}","two-real-desktop-clients":"${{ steps.coop_graphics.outcome }}","assisted-full-dungeon":"${{ steps.assisted_full.outcome }}","native-solo-graphical-save":"${{ steps.solo_graphics.outcome }}","native-friendly-fire-seat0":"${{ steps.friendly0.outcome }}","native-friendly-fire-seat1":"${{ steps.friendly1.outcome }}","native-alchemy-seat0":"${{ steps.alchemy0.outcome }}","native-alchemy-seat1":"${{ steps.alchemy1.outcome }}","native-alchemy-toolkit0":"${{ steps.toolkit0.outcome }}","native-alchemy-toolkit1":"${{ steps.toolkit1.outcome }}","native-friar-admission":"${{ needs['friar-admission'].result }}","native-friar-seat0":"${{ steps.friar0.outcome }}","native-friar-seat1":"${{ steps.friar1.outcome }}","native-princess-admission":"${{ needs['princess-admission'].result }}","native-princess-seat0":"${{ steps.princess0.outcome }}","native-princess-seat1":"${{ steps.princess1.outcome }}"}
+            {"combined-native-integration":"${{ needs['combined-native-integration'].result }}","economy":"${{ needs.economy.result }}","late-game":"${{ needs['late-game'].result }}","full-regressions":"${{ needs['full-regressions'].result }}","privacy":"${{ steps.privacy.outcome }}","build-artifacts":"${{ steps.artifacts.outcome }}","standalone-native-probe":"${{ steps.probe.outcome }}","graphical-runtime-classpath":"${{ steps.classpath.outcome }}","two-real-desktop-clients":"${{ steps.coop_graphics.outcome }}","assisted-full-dungeon":"${{ steps.assisted_full.outcome }}","native-solo-graphical-save":"${{ steps.solo_graphics.outcome }}","native-friendly-fire-seat0":"${{ steps.friendly0.outcome }}","native-friendly-fire-seat1":"${{ steps.friendly1.outcome }}","native-alchemy-seat0":"${{ steps.alchemy0.outcome }}","native-alchemy-seat1":"${{ steps.alchemy1.outcome }}","native-alchemy-toolkit0":"${{ steps.toolkit0.outcome }}","native-alchemy-toolkit1":"${{ steps.toolkit1.outcome }}","native-friar-admission":"${{ needs['friar-admission'].result }}","native-friar-seat0":"${{ steps.friar0.outcome }}","native-friar-seat1":"${{ steps.friar1.outcome }}","native-princess-admission":"${{ needs['princess-admission'].result }}","native-princess-seat0":"${{ steps.princess0.outcome }}","native-princess-seat1":"${{ steps.princess1.outcome }}"}
         run: |
           python3 scripts/coop_make_handoff.py --commit "$GITHUB_SHA" --ci-candidate
           (cd "build/coop-handoff/ci-$GITHUB_RUN_ID" && sha256sum TPD-coop-CANDIDATE-*.zip > SHA256SUMS.txt)

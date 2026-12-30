@@ -6,11 +6,15 @@ import hashlib
 import subprocess
 import json
 from pathlib import Path
+import re
+import shlex
 import sys
 import tempfile
 import unittest
 import zipfile
 
+from coop_build_verify import (COMBINED_NATIVE_TASKS, COMBINED_NATIVE_STEP, SPECIAL_GRAPHICAL_FIXTURES,
+                               SPECIAL_GRAPHICAL_STEPS, STEPS)
 from coop_make_handoff import (ARTIFACTS, REQUIRED_STEPS, CI_CHECKS, ci_receipt, check_report,
                               digest, source_snapshot, write_candidate, require_checkout, DOCS)
 from coop_portable_handoff import (PROVENANCE_NAME, SOURCE_INPUT_NAME, PORTABLE_NAME, PLAN_NAME, CONFIG_NAME,
@@ -224,6 +228,48 @@ class CandidatePackageTest(unittest.TestCase):
                            ("GITHUB_JOB", "another"), ("TPD_COOP_CI_CHECKS", "{}")):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 ci_receipt(self.commit, dict(env, **{key: value}))
+
+    def test_combined_gate_keeps_local_and_ci_requirements_in_sync(self):
+        root = Path(__file__).resolve().parents[1]
+        work = root / ".github" / "workflows"
+        combined = (work / "coop-v80-remote-integration.yml").read_text(encoding="utf-8")
+        full = (work / "coop-draft-verification.yml").read_text(encoding="utf-8")
+        self.assertIn("workflow_call:", combined)
+        self.assertIn("uses: ./.github/workflows/coop-v80-remote-integration.yml", full)
+        candidate_needs = re.search(r"(?m)^  candidate-build:\n    needs: \[([^\]]+)\]", full)
+        self.assertIsNotNone(candidate_needs)
+        self.assertIn("combined-native-integration", candidate_needs[1].split(", "))
+        self.assertEqual(set(re.findall(r":core:(runCoop\w+)", combined)), set(COMBINED_NATIVE_TASKS))
+        fixtures = re.findall(r'(?m)^          - scope: ([-\w]+)\n            fixture: "([^"]+)"$', combined)
+        self.assertEqual(tuple((scope, tuple(shlex.split(args))) for scope, args in fixtures),
+                         SPECIAL_GRAPHICAL_FIXTURES)
+        self.assertEqual(dict(STEPS)[COMBINED_NATIVE_STEP], [":core:" + task for task in COMBINED_NATIVE_TASKS])
+        self.assertIn(COMBINED_NATIVE_STEP, REQUIRED_STEPS)
+        self.assertTrue(SPECIAL_GRAPHICAL_STEPS.issubset(REQUIRED_STEPS))
+        ci_env = re.search(r"(?m)^          TPD_COOP_CI_CHECKS: >-\n            (.+)$", full)
+        self.assertIsNotNone(ci_env)
+        checks = json.loads(ci_env[1])
+        self.assertEqual(set(checks), CI_CHECKS)
+        self.assertEqual(checks["combined-native-integration"],
+                         "${{ needs['combined-native-integration'].result }}")
+        missing_native = copy.deepcopy(self.report)
+        missing_native["steps"] = [step for step in missing_native["steps"]
+                                   if step["name"] != COMBINED_NATIVE_STEP]
+        with self.assertRaises(ValueError):
+            self.validate(missing_native)
+        missing_graphics = copy.deepcopy(self.report)
+        missing_graphics["steps"] = [step for step in missing_graphics["steps"]
+                                     if step["name"] != "native-special-graphics-war-command"]
+        with self.assertRaises(ValueError):
+            self.validate(missing_graphics)
+        checks = {key: "success" for key in CI_CHECKS}
+        checks["combined-native-integration"] = "failure"
+        env = {"GITHUB_ACTIONS": "true", "GITHUB_SHA": self.commit,
+               "GITHUB_REPOSITORY": "JIUBlE/Transformation-Pixel-Dungeon-Coop",
+               "GITHUB_JOB": "candidate-build", "GITHUB_RUN_ID": "123",
+               "TPD_COOP_CI_CHECKS": json.dumps(checks)}
+        with self.assertRaises(ValueError):
+            ci_receipt(self.commit, env)
 
     def test_missing_or_tampered_binary(self):
         f = self.root / self.report["artifacts"][0]["filename"]

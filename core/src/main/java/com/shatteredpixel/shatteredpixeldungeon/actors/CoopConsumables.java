@@ -71,7 +71,10 @@ final class CoopConsumables {
     }
     static boolean canDrink(Hero h,Item item) {
         return portable(h,item)&&h.belongings.backpack.contains(item)
-                &&item instanceof Potion&&((Potion)item).drinkableCoopPotion()&&!WarCommander.protects(h);
+                &&!WarCommander.protects(h)
+                &&(item instanceof Potion&&((Potion)item).drinkableCoopPotion()
+                    ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Waterskin.class
+                      &&((com.shatteredpixel.shatteredpixeldungeon.items.Waterskin)item).coopDrinkAllowed(h));
     }
     static boolean canThrow(Hero h,Item item) {
         return portable(h,item)&&h.belongings.backpack.contains(item)
@@ -207,7 +210,9 @@ final class CoopConsumables {
         }else if(kind==Kind.USE_INSPIRATION){
             if(!((PotionOfDivineInspiration)from).selectForCoop(h,target))return false;
         }else if(kind==Kind.DRINK_POTION){
-            if(!((Potion)from).drinkForCoop(h))return false;
+            if(from instanceof com.shatteredpixel.shatteredpixeldungeon.items.Waterskin){
+                if(!((com.shatteredpixel.shatteredpixeldungeon.items.Waterskin)from).drinkForCoop(h))return false;
+            }else if(!((Potion)from).drinkForCoop(h))return false;
         } else if(kind==Kind.DRAGON_BREATH){
             if(!((PotionOfDragonsBreath)from).breatheForCoop(h,target))return false;
         } else if(kind==Kind.THROW_POTION){
