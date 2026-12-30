@@ -8046,7 +8046,7 @@ registerPrivateDiagnostic('runCoopPrivateCursedFlamePressureSmoke') { root, run 
         def room = new File(root, "private-green-pressure-${seat}").absolutePath
         run(cls,[seat,'true','inert-empty-web',room])
         run('services.coop.CoopWandNetworkSmoke$PrivateCursedFlamePressureRestoreSmoke',[room])
-        run('actors.CoopWandAreaSmoke',[seat,'cursedflame'])
+        run('actors.CoopWandAreaSmoke',[seat,'cursedfire'])
         run('actors.CoopWandAreaSmoke$BattlemageSmoke',[seat,'cursedflame'])
     }
 }
