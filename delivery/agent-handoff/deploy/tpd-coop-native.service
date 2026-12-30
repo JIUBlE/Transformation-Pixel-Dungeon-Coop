@@ -1,0 +1,37 @@
+[Unit]
+Description=TPD Native Cooperative Authority
+After=network.target
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=tpd-coop-native
+Group=tpd-coop-native
+WorkingDirectory=/opt/tpd-coop-native/current
+EnvironmentFile=/etc/tpd-coop-native/room.env
+ExecStart=/usr/bin/java -Xms128m -Xmx384m -cp lib/* com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer assets /var/lib/tpd-coop-native/room 27182 ${TPD_NATIVE_SEED} ${TPD_NATIVE_CLASS0} ${TPD_NATIVE_CLASS1}
+StateDirectory=tpd-coop-native
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=640M
+CPUQuota=50%
+CPUWeight=25
+MemoryHigh=512M
+TasksMax=128
+Nice=10
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

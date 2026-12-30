@@ -1,0 +1,114 @@
+{
+  "deploy/ACCEPTANCE_MATRIX.md": {
+    "sha256": "727dc3927ee00ab5f07a6285d64806acde3826fab60b50ab9ec71e354e8b9261",
+    "bytes": 88599
+  },
+  "deploy/AGENT_PROMPT.md": {
+    "sha256": "a85281d73b83229fcc0dd76413c3551bde0500f3cef2adef71fc8fdf087b104f",
+    "bytes": 4700
+  },
+  "deploy/FINAL_DELIVERY_CONTRACT.md": {
+    "sha256": "d1db94f79fb8c742db378b58d890f86a2747a91241d5c051c1c6aee2b55d76a9",
+    "bytes": 2856
+  },
+  "deploy/acceptance-template.json": {
+    "sha256": "b50e85e987f3749c586259c4a8685e2f354ca2c7a2ec50660d6e9168e8833ec1",
+    "bytes": 1358
+  },
+  "deploy/agent-deploy.py": {
+    "sha256": "7654ee5292005e08e7d4d108ccbd05f987789d87877735b7291e9f3ac90ea582",
+    "bytes": 15896
+  },
+  "deploy/guard.py": {
+    "sha256": "490cb12d2b2d73435e9afbd3134275a145bc55eb7c2123f37e012be72f15d057",
+    "bytes": 4177
+  },
+  "deploy/install-vps.sh": {
+    "sha256": "0a8ac0c76fd85ba71ba4251f4decaa139fcc062f7533c27804187cc7c0f3b060",
+    "bytes": 5875
+  },
+  "deploy/local-android-room.py": {
+    "sha256": "f06c6b2bfd27d0ac434dac970f7b55a1b6e21c13a9e11170b661c85c05f968ba",
+    "bytes": 4128
+  },
+  "deploy/private-config-template.json": {
+    "sha256": "f3bdcb8c16c4085b5a94b6ad5cd02a131d854a15cb986f28a36d308880d7aa5f",
+    "bytes": 332
+  },
+  "deploy/private-deployment.example.json": {
+    "sha256": "c053b032a0e817bb111db87cce294f251db27f2797c344666340282195c21bfb",
+    "bytes": 325
+  },
+  "deploy/rollback-vps.sh": {
+    "sha256": "84ad0f413bceca224c69e77bc8a71f1e529673eb179b5177e4da82429e587f76",
+    "bytes": 659
+  },
+  "deploy/selftest.py": {
+    "sha256": "91f25a65f34efc36aa31df6735c99d0b3d7748f4a4efbeca2b334ddf3e56533c",
+    "bytes": 1507
+  },
+  "deploy/tpd-coop-native-preflight.sh": {
+    "sha256": "a84dda83788c79e501808d00b755f3f2725881e3779c5d290b3a5ac5fee035ff",
+    "bytes": 2106
+  },
+  "deploy/tpd-coop-native.service": {
+    "sha256": "776238e8eda52284205bf350bc6a84197718de5377493f04502e1f1262332c4b",
+    "bytes": 953
+  },
+  "payload/LICENSE.txt": {
+    "sha256": "d0495053051967ebe76fb1facd287d79d1ed800da1be75cf501a556bc39a0472",
+    "bytes": 32471
+  },
+  "payload/LOCAL_BUILD_HANDOFF.md": {
+    "sha256": "3e3e3db6067454d329e6b018152024df0d31233c6156a79ba630f2f7d4eb2d4c",
+    "bytes": 20300
+  },
+  "payload/NATIVE_SERVER_RUNTIME.md": {
+    "sha256": "6d7e6ffccbd5bea57f7088bf3c9ee3104ca759f36204317523efb7d81de98ff7",
+    "bytes": 5787
+  },
+  "payload/PAIR-PASS.json": {
+    "sha256": "14e720ac87bf3805b604c8502a204f1767fa647f36ef9c273317ca4eddb0197f",
+    "bytes": 553
+  },
+  "payload/README.txt": {
+    "sha256": "c01e4c2ef4d3e156925ba8fbf070b3dbfb91f1b6fff7558e625fcbfb3ef2f6a1",
+    "bytes": 865
+  },
+  "payload/SHA256SUMS.txt": {
+    "sha256": "367cf199f9b85af72f036b41df09776e7b0f1ca9dcae3fd395f0699feed6744a",
+    "bytes": 825
+  },
+  "payload/TPD-coop-local.apk": {
+    "sha256": "14b9b519435558f72202a8d2fc0607bf83492a97d687f91a4ad8c062fcf1c0ee",
+    "bytes": 71102239
+  },
+  "payload/TPD-coop-native-server.zip": {
+    "sha256": "df14e402d53881ad6b52bcedf9dbb411710b8a055abd75eb92e821ef93fd7d0c",
+    "bytes": 25230597
+  },
+  "payload/seat-0.png": {
+    "sha256": "dbf5dd6da84fc7183edc668a488e1667388cda0edade90742e851467a321d259",
+    "bytes": 69126
+  },
+  "payload/seat-1.png": {
+    "sha256": "bb9d526bc7927a6e22df277c8c828a982050058844d20fd53797f89ca95c68f7",
+    "bytes": 69987
+  },
+  "payload/source.zip": {
+    "sha256": "38624d0dc6d7adfab681b181d7eee508f1157d8e6a7c258bddfcc1cfe4eb8d69",
+    "bytes": 115682111
+  },
+  "先看我.txt": {
+    "sha256": "ee121159424f064cc1a95b4337e72e9a87c105359c188745c4517aa463deb3a7",
+    "bytes": 1561
+  },
+  "本次已验证和未验证.txt": {
+    "sha256": "bc7e006c8b59419988ae1d038dd6363439f232a13dab183791c535cd3484b8ce",
+    "bytes": 1112
+  },
+  "给本地Agent的任务.md": {
+    "sha256": "6bc00b4b0c2532a538b3412a1b9034cc5b55ca736e3abe8f053c806e9d240c15",
+    "bytes": 9933
+  }
+}

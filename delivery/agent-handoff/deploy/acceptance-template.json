@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "commit": "d254ce301cb954ebe6083864c5359101e5e5fc5c",
+  "protocol": 91,
+  "apkSha256": "14b9b519435558f72202a8d2fc0607bf83492a97d687f91a4ad8c062fcf1c0ee",
+  "serverSha256": "df14e402d53881ad6b52bcedf9dbb411710b8a055abd75eb92e821ef93fd7d0c",
+  "sourceSha256": "38624d0dc6d7adfab681b181d7eee508f1157d8e6a7c258bddfcc1cfe4eb8d69",
+  "releaseReady": false,
+  "deploymentAllowed": false,
+  "ownerApproval": false,
+  "reviewedBy": "",
+  "checks": {
+    "exact-source-mandatory-encoding-and-full-regressions": {
+      "passed": false,
+      "evidence": "",
+      "sha256": ""
+    },
+    "all-classes-items-boss-mechanics-and-economy": {
+      "passed": false,
+      "evidence": "",
+      "sha256": ""
+    },
+    "assisted-mainline-and-ascent-real-engine": {
+      "passed": false,
+      "evidence": "",
+      "sha256": ""
+    },
+    "two-actual-android-client-tls-invites-and-gameplay": {
+      "passed": false,
+      "evidence": "",
+      "sha256": ""
+    },
+    "two-seat-reconnect-persistence-and-revive": {
+      "passed": false,
+      "evidence": "",
+      "sha256": ""
+    },
+    "original-solo-save-reload-and-compatibility": {
+      "passed": false,
+      "evidence": "",
+      "sha256": ""
+    },
+    "reviewed-full-acceptance-matrix-and-no-release-blockers": {
+      "passed": false,
+      "evidence": "",
+      "sha256": ""
+    }
+  }
+}

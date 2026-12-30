@@ -1,0 +1,79 @@
+name: Publish exact Android co-op agent handoff ZIP
+
+on:
+  push:
+    branches: [coop/agent-handoff-d254ce3]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: coop-agent-handoff-d254ce3
+  cancel-in-progress: false
+
+jobs:
+  assemble:
+    if: github.ref_name == 'coop/agent-handoff-d254ce3'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check source privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Download the exact prior passing Android pair artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: local-ANDROID-PAIR-INSTALLABLE-CANDIDATE-d254ce301cb954ebe6083864c5359101e5e5fc5c
+          repository: JIUBlE/Transformation-Pixel-Dungeon-Coop
+          run-id: 52738201052
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/tpd-original-pair
+      - name: Package and verify every original handoff file
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          python3 delivery/agent-handoff/package_handoff.py --payload "$RUNNER_TEMP/tpd-original-pair" --output "$RUNNER_TEMP/tpd-out/TPD-coop-agent-handoff-d254ce3.zip"
+          cd "$RUNNER_TEMP/tpd-out"
+          sha256sum TPD-coop-agent-handoff-d254ce3.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TPD-coop-agent-handoff-d254ce3
+          path: ${{ runner.temp }}/tpd-out/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  publish-prerelease:
+    if: github.ref_name == 'coop/agent-handoff-d254ce3'
+    needs: assemble
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: TPD-coop-agent-handoff-d254ce3
+          path: ${{ runner.temp }}/tpd-publish
+      - name: Publish non-production handoff attachment (no deployment)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tpd-publish"
+          sha256sum -c SHA256SUMS.txt
+          gh release create agent-handoff-d254ce3 \
+            --repo "$REPO" --target "$GITHUB_SHA" --prerelease \
+            --title '双人联机本地 Agent 一键交接包（候选版 d254ce3）' \
+            --notes '匹配原始已通过双 Android 模拟器测试的 APK、Java 权威服务端、完整源码、隔离 VPS 部署脚本及中文本地 Agent 指令。内含 28 个文件，与已交付 ZIP 逐文件 SHA-256 一致。协议 91，二进制来源固定提交 d254ce301cb954ebe6083864c5359101e5e5fc5c。尚未完成完整正式验收及真实公网部署，不是生产发布；必须先执行交接包验收闸门，绝不影响用户已有服务。请解压后让本地 Agent 阅读《给本地Agent的任务.md》。' \
+            TPD-coop-agent-handoff-d254ce3.zip SHA256SUMS.txt
