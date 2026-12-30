@@ -202,11 +202,11 @@ public class WarEquipmentLoans {
     public boolean takeBack(Hero requester,long loanId) {
         Loan loan=records.get(loanId); if(loan==null || loan.state==State.RETURNED || !permitted(requester) || lender(loan)!=requester) return false;
         Rejection invalid=configuration(loan.unitId); if(invalid!=null) throw new LoanFailure(invalid);
-        giveBack(loan); drainRemovedCarriers(); return true;
+        giveBack(loan,false); drainRemovedCarriers(); return true;
     }
     /** A native collect/drop has not yet committed its loan record. */
     public boolean returnInProgress() { return returning; }
-    private void giveBack(Loan loan) {
+    private void giveBack(Loan loan,boolean automatic) {
         if(loan.state==State.RETURNED || returning) return;
         if(!sameSource()) throw new LoanFailure(Rejection.SOURCE);
         Hero hero=lender(loan); Item item=loan.item;
@@ -220,13 +220,19 @@ public class WarEquipmentLoans {
         returning=true;
         try {
             if(!item.collect(hero.belongings.backpack)) {
-                if(party!=null) throw new LoanFailure(Rejection.NO_DESTINATION);
-                if(Dungeon.level==null || hero.pos<0 || hero.pos>=Dungeon.level.length()
-                        || Dungeon.level.heaps==null || Dungeon.level.pit[hero.pos]) throw new LoanFailure(Rejection.NO_DESTINATION);
-                Heap returned = Dungeon.level.drop(item, hero.pos);
-                if (item instanceof Wand && controller.protectsHero()
-                        && returned != null && returned.items.contains(item)) {
-                    ((Wand) item).markWarChargeReturn(controller.encounterToken());
+                if(party!=null) {
+                    // A manual failed request remains in the native loan. Automatic retirement must
+                    // not block a wave or floor leave, and must never leak private equipment on the ground.
+                    if(!automatic) throw new LoanFailure(Rejection.NO_DESTINATION);
+                    party.retainWarReturn(controller,loan,hero);
+                } else {
+                    if(Dungeon.level==null || hero.pos<0 || hero.pos>=Dungeon.level.length()
+                            || Dungeon.level.heaps==null || Dungeon.level.pit[hero.pos]) throw new LoanFailure(Rejection.NO_DESTINATION);
+                    Heap returned = Dungeon.level.drop(item, hero.pos);
+                    if (item instanceof Wand && controller.protectsHero()
+                            && returned != null && returned.items.contains(item)) {
+                        ((Wand) item).markWarChargeReturn(controller.encounterToken());
+                    }
                 }
             }
             loan.state=State.RETURNED; loan.item=null;
@@ -235,13 +241,13 @@ public class WarEquipmentLoans {
     }
     public void returnForUnit(int unitId) {
         if(returning) return;
-        for(Loan loan:records.values().toArray(new Loan[0])) if(loan.unitId==unitId) giveBack(loan);
+        for(Loan loan:records.values().toArray(new Loan[0])) if(loan.unitId==unitId) giveBack(loan,true);
         drainRemovedCarriers();
     }
     public void returnAll(ReturnReason reason) {
         if(reason==null) throw new IllegalArgumentException("Missing return reason");
         if(returning) return;
-        for(Loan loan:records.values().toArray(new Loan[0])) giveBack(loan);
+        for(Loan loan:records.values().toArray(new Loan[0])) giveBack(loan,true);
         drainRemovedCarriers();
     }
     /** Saved loans from before the narrower slots never supply combat equipment. Return them if safe. */
@@ -253,7 +259,7 @@ public class WarEquipmentLoans {
             if (holder == null || !controller.controls(holder) || accepts(holder.heroClass(), loan.slot, loan.item))
                 continue;
             try {
-                giveBack(loan);
+                giveBack(loan,true);
             } catch (LoanFailure failure) {
                 // Leave the real item in custody if native return cannot commit.
                 if (failure.reason != Rejection.NO_DESTINATION && failure.reason != Rejection.INVALIDATED)

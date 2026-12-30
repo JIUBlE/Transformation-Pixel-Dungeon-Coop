@@ -102,6 +102,108 @@ public final class CoopParty implements AutoCloseable {
     private final int[] pendingReadTokens=new int[2];
     private final CoopMetamorph.Selection[] pendingMetamorphs=new CoopMetamorph.Selection[2];
     private int nextPendingReadToken=1;
+    /** Detached real War equipment that could not be returned to a full original backpack.
+     * It has no heap, combat carrier, or client-visible peer inventory. The party owns it across floors. */
+    public static final class WarReturn implements com.watabou.utils.Bundlable {
+        private long id,loanId;
+        private int seat,heroId,sourceOwner;
+        private String token;
+        private com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.WarEquipmentLoans.Slot slot;
+        private Item item;
+        public WarReturn() {}
+        @Override public void storeInBundle(Bundle b){
+            b.put("id",id);b.put("loan",loanId);b.put("seat",seat);b.put("hero",heroId);b.put("source",sourceOwner);
+            b.put("token",token);b.put("slot",slot);b.put("item",item);
+        }
+        @Override public void restoreFromBundle(Bundle b){
+            id=b.getLong("id");loanId=b.getLong("loan");seat=b.getInt("seat");heroId=b.getInt("hero");
+            sourceOwner=b.getInt("source");token=b.getString("token");
+            slot=b.getEnum("slot",com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.WarEquipmentLoans.Slot.class);
+            item=(Item)b.get("item");
+        }
+    }
+    private final java.util.LinkedHashMap<Long,WarReturn> warReturns=new java.util.LinkedHashMap<>();
+    private long nextWarReturnId=1L;
+    private transient boolean claimingWarReturn;
+
+    private static boolean validWarReturnItem(WarReturn r){
+        if(r.item==null||r.item.quantity()<=0||r.item.whaleOwner()!=0||r.item.isExtractionRaidLoot()
+                ||r.slot==null)return false;
+        switch(r.slot){
+            case WEAPON:return com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.WarEquipmentLoans.accepts(HeroClass.WARRIOR,r.slot,r.item);
+            case ARMOR:return com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.WarEquipmentLoans.accepts(HeroClass.WARRIOR,r.slot,r.item);
+            case WAND:return com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.WarEquipmentLoans.accepts(HeroClass.MAGE,r.slot,r.item);
+            case MISSILE:return com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.WarEquipmentLoans.accepts(HeroClass.HUNTRESS,r.slot,r.item);
+            default:return false;
+        }
+    }
+    private void validateWarReturns(){
+        if(nextWarReturnId<=0)throw new IllegalStateException("Invalid War return sequence");
+        java.util.Set<Item> objects=java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Item,Boolean>());
+        java.util.Set<String> sources=new java.util.HashSet<>();
+        for(WarReturn r:warReturns.values()){
+            if(r.id<=0||r.id>=nextWarReturnId||r.loanId<=0||r.seat<0||r.seat>1
+                    ||r.heroId!=heroes()[r.seat].id()||r.sourceOwner<=0||r.token==null||r.token.isEmpty()
+                    ||!validWarReturnItem(r)||ownerOf(r.item)!=null||!objects.add(r.item)
+                    ||r.item==pendingReads[0]||r.item==pendingReads[1]
+                    ||!sources.add(r.sourceOwner+":"+r.token+":"+r.loanId))
+                throw new IllegalStateException("Invalid private War return custody");
+        }
+    }
+    /** Only an actual, in-progress native loan return can transfer custody into this room. */
+    public void retainWarReturn(com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController battle,
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.WarEquipmentLoans.Loan loan,Hero lender){
+        if(active()!=this||battle==null||loan==null||lender==null||!contains(lender)
+                ||!(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)
+                ||!battle.loans().returnInProgress()||battle.loans().loan(loan.id())!=loan
+                ||loan.state()!=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.WarEquipmentLoans.State.HELD
+                ||loan.lenderSeat()!=slotOf(lender)||loan.lenderId()!=lender.id()
+                ||nextWarReturnId==Long.MAX_VALUE)throw new IllegalStateException("Invalid native War return transfer");
+        WarReturn r=new WarReturn();r.id=nextWarReturnId;r.loanId=loan.id();r.seat=slotOf(lender);r.heroId=lender.id();
+        r.sourceOwner=battle.ownerId();r.token=battle.encounterToken();r.slot=loan.slot();r.item=loan.item();
+        if(r.sourceOwner<=0||r.token==null||r.token.isEmpty()||!validWarReturnItem(r)||ownerOf(r.item)!=null
+                ||r.item==pendingReads[0]||r.item==pendingReads[1])throw new IllegalStateException("Invalid detached War return item");
+        for(WarReturn held:warReturns.values())
+            if(held.item==r.item||held.sourceOwner==r.sourceOwner&&held.token.equals(r.token)&&held.loanId==r.loanId)
+                throw new IllegalStateException("Duplicate War return custody");
+        warReturns.put(r.id,r);nextWarReturnId++;
+    }
+    private WarReturn ownWarReturn(Hero owner,long id){
+        WarReturn r=warReturns.get(id);
+        return active()==this&&r!=null&&owner!=null&&slotOf(owner)==r.seat&&owner.id()==r.heroId?r:null;
+    }
+    public java.util.List<Long> warReturnIds(Hero owner){
+        java.util.List<Long> ids=new java.util.ArrayList<>();
+        for(WarReturn r:warReturns.values())if(ownWarReturn(owner,r.id)!=null)ids.add(r.id);
+        return java.util.Collections.unmodifiableList(ids);
+    }
+    /** Authority-side owner-only projection; this is not a carried or tradable inventory item. */
+    public Item warReturnItem(Hero owner,long id){
+        WarReturn r=ownWarReturn(owner,id);return r==null?null:r.item;
+    }
+    /** Native zero-time recovery of the exact physical equipment; if still full retain the same object. */
+    public boolean claimWarReturn(Hero owner,long id){
+        WarReturn r=ownWarReturn(owner,id);
+        if(claimingWarReturn||r==null||incapacitated(owner)||!owner.isAlive()||WarCommander.protects(owner)
+                ||hasPendingRead(owner)||owner.belongings.lostInventory()||ownerOf(r.item)!=null)return false;
+        if(r.item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon
+                &&!com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon.UpgradedSetTracker.custodyReturnValid(
+                owner,(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon)r.item))return false;
+        claimingWarReturn=true;
+        try {
+            if(!r.item.collect(owner.belongings.backpack))return false;
+            warReturns.remove(id);return true;
+        }finally{claimingWarReturn=false;}
+    }
+    /** A returning wand is still the original owner's asset for this specific native reward. */
+    public java.util.List<Item> warReturnsForBattle(Hero owner,
+            com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController battle){
+        java.util.List<Item> items=new java.util.ArrayList<>();
+        if(battle!=null)for(WarReturn r:warReturns.values())if(ownWarReturn(owner,r.id)!=null
+                &&r.sourceOwner==battle.ownerId()&&r.token.equals(battle.encounterToken()))items.add(r.item);
+        return java.util.Collections.unmodifiableList(items);
+    }
+
 
     com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll pendingRead(Hero h){
         Item item=pendingReadSource(h);return item instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll
@@ -650,6 +752,8 @@ public final class CoopParty implements AutoCloseable {
             if(found<0)throw new IllegalStateException("Rescue potion no longer owned");
             timer.put("potion",found);b.put("rescue",timer);
         }
+        validateWarReturns();
+        b.put("next_war_return",nextWarReturnId);b.put("war_returns",warReturns.values());
         b.put("next_pending_read",nextPendingReadToken);
         for(int i=0;i<2;i++)if(pendingReads[i]!=null){
             if(life[i]!=Life.ACTIVE||pendingReadTokens[i]<=0||heroes()[i].belongings.contains(pendingReads[i]))
@@ -738,6 +842,13 @@ public final class CoopParty implements AutoCloseable {
                 }
                 p.pendingReads[i]=unit;p.pendingReadTokens[i]=token;p.inputs.setPendingRead(i,true);
             }
+            p.nextWarReturnId=b.contains("next_war_return")?b.getLong("next_war_return"):1L;
+            if(b.contains("war_returns"))for(com.watabou.utils.Bundlable entry:b.getCollection("war_returns")){
+                if(!(entry instanceof WarReturn))throw new IllegalArgumentException("Invalid War return record");
+                WarReturn r=(WarReturn)entry;
+                if(p.warReturns.put(r.id,r)!=null)throw new IllegalArgumentException("Duplicate War return identity");
+            }
+            p.validateWarReturns();
             for(int i=0;i<2;i++)if(b.contains("divination_"+i)){
                 Bundle report=b.getBundle("divination_"+i);
                 int serial=report.getInt("serial");

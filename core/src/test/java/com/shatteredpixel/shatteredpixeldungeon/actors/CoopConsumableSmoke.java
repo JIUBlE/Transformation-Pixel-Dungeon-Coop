@@ -1258,6 +1258,8 @@ public final class CoopConsumableSmoke {
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-war-entry-"),"0.3.2fix1",1006);
             if(mode.equals("read")){restoreAndFinish(path);return;}
             if(mode.equals("solo")){soloLoanRegression();return;}
+            if(mode.equals("escrow-read")){restorePrivateEscrow(path);return;}
+            boolean escrow=mode.equals("escrow-write");
             boolean exit=mode.equals("exit");
             com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=HeroClass.WARRIOR;
             Dungeon.seed=exit?987654321L:123456789L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
@@ -1319,6 +1321,7 @@ public final class CoopConsumableSmoke {
                 WarEquipmentLoans loans=battle.loans();
                 long[] loanIds=exerciseLoans(party,battle);
                 long[] rangedIds=exerciseRangedLoans(party,battle);
+                if(escrow){exercisePrivateEscrow(path,party,tower,battle,loanIds,rangedIds);return;}
                 if(exit){
                     Item[] held={loans.loan(loanIds[0]).item(),loans.loan(loanIds[1]).item()};
                     Item wand=loans.loan(rangedIds[0]).item();
@@ -1494,6 +1497,155 @@ public final class CoopConsumableSmoke {
             check(Actor.absoluteTime()==before,"native loan and return remain zero-time during preparation");
             System.out.println("PASS both real native command seats, crossed-bag/return and spectator rejection, physical shared-book loans and owner return");
             return result;
+        }
+        private static void fillNativePack(Hero owner){
+            for(int i=0;i<200;i++){
+                Item filler=new Shortsword();
+                if(!filler.collect(owner.belongings.backpack))return;
+            }
+            throw new AssertionError("controlled native inventory never became full");
+        }
+        private static void exercisePrivateEscrow(java.nio.file.Path path,CoopParty party,
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower,
+                WarBattleController battle,long[] loanIds,long[] rangedIds)throws Exception{
+            Hero a=party.heroes()[0],b=party.heroes()[1];WarEquipmentLoans book=battle.loans();
+            Item weapon=book.loan(loanIds[0]).item(),armor=book.loan(loanIds[1]).item(),wand=book.loan(rangedIds[0]).item();
+            fillNativePack(a);fillNativePack(b);
+            int heaps=groundItemCount(weapon);
+            int armorHeaps=groundItemCount(armor);
+            check(battle.startWave(a),"real native wave starts with controlled full packs");
+            PrimordialHero warrior=nativeUnit(HeroClass.WARRIOR);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye core=null;
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob enemy=null;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:tower.mobs){
+                if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye)core=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye)mob;
+                if(Actor.isHostile(warrior,mob)&&!(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight))enemy=mob;
+            }
+            check(enemy!=null&&core!=null,"actual native wave enemy and core");
+            final com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob actualEnemy=enemy;
+            final com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye actualCore=core;
+            final PrimordialHero actualMage=nativeUnit(HeroClass.MAGE);
+            Actor.addDelayed(new Actor(){
+                {actPriority=VFX_PRIO;}
+                @Override protected boolean act(){
+                    warrior.damage(10000,actualEnemy,DamageTag.PHYSICAL);
+                    Actor.remove(this);return true;
+                }
+            },0);
+            CoopFloorDriver driver=new CoopFloorDriver(party);long sequence=0;
+            for(int n=0;n<500&&book.loan(loanIds[0]).state()==WarEquipmentLoans.State.HELD;n++){
+                Actor due=driver.due();check(due!=null,"native carrier death scheduler");
+                if(due instanceof Hero&&driver.recovery(party.slotOf((Hero)due))==null)
+                    check(party.inputs().submit(party.slotOf((Hero)due),++sequence,party.inputs().epoch(),Kind.WAIT,-1),"actual commander WAIT");
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"native carrier retirement");
+            }
+            check(book.loan(loanIds[0]).state()==WarEquipmentLoans.State.RETURNED
+                    &&book.loan(loanIds[1]).state()==WarEquipmentLoans.State.RETURNED
+                    &&book.loan(loanIds[0]).item()==null&&book.loan(loanIds[1]).item()==null,
+                    "actual native carrier death retires both physical loans without blocking");
+            java.util.List<Long> first=party.warReturnIds(a),second=party.warReturnIds(b);
+            check(first.size()==1&&second.size()==1&&party.warReturnItem(a,first.get(0))==weapon
+                    &&party.warReturnItem(b,second.get(0))==armor
+                    &&party.warReturnItem(a,second.get(0))==null&&party.warReturnItem(b,first.get(0))==null
+                    &&!party.claimWarReturn(b,first.get(0))&&!party.claimWarReturn(a,second.get(0))
+                    &&!party.claimWarReturn(a,first.get(0))
+                    &&party.ownerOf(weapon)==null&&party.ownerOf(armor)==null
+                    &&groundItemCount(weapon)==heaps&&groundItemCount(armor)==armorHeaps,
+                    "actual automatic return becomes independent private escrow, no ground or protected manual claim");
+            Actor.addDelayed(new Actor(){
+                {actPriority=VFX_PRIO;}
+                @Override protected boolean act(){
+                    actualCore.damage(10000,actualMage,DamageTag.PHYSICAL);Actor.remove(this);return true;
+                }
+            },0);
+            for(int n=0;n<500&&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.COMMAND;n++){
+                Actor due=driver.due();check(due!=null,"native escrow wave scheduler");
+                if(due instanceof Hero&&driver.recovery(party.slotOf((Hero)due))==null)
+                    check(party.inputs().submit(party.slotOf((Hero)due),++sequence,party.inputs().epoch(),Kind.WAIT,-1),"actual escrow wave WAIT");
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual escrow wave commit");
+            }
+            check(battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.WAVE_BREAK
+                    &&battle.wins()==1&&party.warReturnItem(a,first.get(0))==weapon
+                    &&party.warReturnItem(b,second.get(0))==armor&&battle.startWave(b),
+                    "native wave resolution and next wave progress while full-pack private custody remains");
+            // Actual original floor departure tears down command units and transfers remaining loans.
+            tower.onBeforeLevelLeave();
+            check(battle.cleanupComplete()&&book.loan(rangedIds[0]).state()==WarEquipmentLoans.State.RETURNED
+                    &&book.loan(rangedIds[1]).state()==WarEquipmentLoans.State.RETURNED
+                    &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(b),
+                    "native cleanup and restriction release are not blocked by full inventories");
+            first=party.warReturnIds(a);second=party.warReturnIds(b);
+            check(first.size()==1&&second.size()==2&&party.warReturnItem(a,first.get(0))==weapon
+                    &&party.warReturnItem(b,second.get(0))==armor&&party.warReturnItem(b,second.get(1))==wand
+                    &&!party.claimWarReturn(a,first.get(0))&&!party.claimWarReturn(b,second.get(1)),
+                    "post-command full packs preserve exact weapon armor and wand, no shared item");
+            groundItemCount(weapon);groundItemCount(armor);groundItemCount(wand);
+            check(storedKnife(a).quantity()==3&&storedKnife(a).normalDurabilityLeft()==37f,
+                    "native stack merge still succeeds for full-pack original seat");
+            // Controlled diagnostic branch-floor transfer, using the actual departure hook above and
+            // ordinary live party detachment/arrival; production Tower entry remains gated.
+            Dungeon.detachCoopFloor();Dungeon.branch=0;Dungeon.depth=1;
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level destination=Dungeon.newLevel();
+            Dungeon.installCoopLevel(destination,destination.entrance());
+            int companionCell=-1;
+            for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int cell=a.pos+offset;
+                if(destination.insideMap(cell)&&destination.passable[cell]&&!destination.pit[cell]
+                        &&destination.traps.get(cell)==null&&Actor.findChar(cell)==null){companionCell=cell;break;}
+            }
+            check(companionCell>=0,"actual next native floor companion cell");
+            party.arriveOnFloor(destination,companionCell);
+            check(party.warReturnItem(a,first.get(0))==weapon&&party.warReturnItem(b,second.get(0))==armor
+                    &&party.warReturnItem(b,second.get(1))==wand,"same physical private objects cross native floor boundary");
+            java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();
+            visited.put(Dungeon.depth,destination);
+            com.watabou.utils.Bundle save=new com.watabou.utils.Bundle();
+            save.put("game",Dungeon.coopGameBundle());save.put("companion",b);save.put("floor",destination);
+            save.put("party",party.checkpoint(visited));save.put("schedule",Actor.coopSchedule());
+            save.put("hp",new int[]{a.HP,b.HP});
+            save.put("return0",first.get(0));save.put("return1",second.get(0));save.put("return2",second.get(1));
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                store.write(save);
+            }
+            System.out.println("PASS native carrier death, real wave break/next wave, full-pack command exit and new-floor private escrow checkpoint");
+        }
+        private static void restorePrivateEscrow(java.nio.file.Path path)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                com.watabou.utils.Bundle saved=store.read();Dungeon.restoreCoopGameBundle(saved.getBundle("game"));
+                Hero b=(Hero)saved.get("companion");b.enableIndependentQuickSlots();
+                Hero a=Dungeon.hero;int[] hp=saved.getIntArray("hp");a.HP=hp[0];b.HP=hp[1];
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=(com.shatteredpixel.shatteredpixeldungeon.levels.Level)saved.get("floor");
+                java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();
+                visited.put(Dungeon.depth,floor);Dungeon.installCoopRestoredLevel(floor,b);
+                try(CoopParty party=CoopParty.restoreCheckpoint(floor,a,b,saved.getBundle("party"),saved.getBundle("schedule"),visited)){
+                    Actor.validateCoopSchedule(saved.getBundle("schedule"));
+                    long[] ids={saved.getLong("return0"),saved.getLong("return1"),saved.getLong("return2")};
+                    Hero[] owners={a,b,b};
+                    Item[] items=new Item[3];
+                    for(int i=0;i<3;i++){
+                        Hero owner=owners[i],other=owner==a?b:a;Item item=party.warReturnItem(owner,ids[i]);items[i]=item;
+                        check(item!=null&&item.level()==(i==0?4:i==1?3:2)&&party.ownerOf(item)==null
+                                &&party.warReturnItem(other,ids[i])==null&&!party.claimWarReturn(other,ids[i])
+                                &&!party.claimWarReturn(owner,ids[i]),"fresh JVM exact private escrow owner and full inventory rejection "+i);
+                        groundItemCount(item);
+                    }
+                    check(items[0] instanceof Shortsword&&items[1] instanceof LeatherArmor&&items[2] instanceof WandOfMagicMissile
+                            &&((Wand)items[2]).curCharges==1&&((Wand)items[2]).partialCharge==0.375f,"fresh JVM real exact equipment and charge state");
+                    for(Hero owner:owners){
+                        java.util.List<Item> fillers=new java.util.ArrayList<>();
+                        for(Item item:owner.belongings)if(item instanceof Shortsword&&item.level()==0)fillers.add(item);
+                        for(Item filler:fillers)filler.detachAll(owner.belongings.backpack);
+                    }
+                    for(int i=0;i<3;i++)check(party.claimWarReturn(owners[i],ids[i])
+                            &&party.ownerOf(items[i])==owners[i]&&!party.claimWarReturn(owners[i],ids[i]),
+                            "real original owner native claim, no duplicate after exact physical transfer "+i);
+                    check(party.warReturnIds(a).isEmpty()&&party.warReturnIds(b).isEmpty()
+                            &&a.buffs(Wand.Charger.class).isEmpty()&&b.buffs(Wand.Charger.class).size()==1,
+                            "all private records retired and native wand charger restored only to original seat");
+                    check(party.checkpoint(visited).getCollection("war_returns").isEmpty(),"claimed custody no longer persisted");
+                    System.out.println("PASS fresh JVM cross-floor original-owner only private escrow reclamation, exact identities and native wand charger");
+                }finally{Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
+            }
         }
         private static int groundItemCount(Item absent){
             int count=0;
