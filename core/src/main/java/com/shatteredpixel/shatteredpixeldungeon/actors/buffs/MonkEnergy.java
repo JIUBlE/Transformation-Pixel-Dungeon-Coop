@@ -102,7 +102,7 @@ public class MonkEnergy extends Buff implements ActionIndicator.Action {
 		if (cooldown > 0){
 			cooldown--;
 			if (cooldown == 0 && energy >= 1){
-				ActionIndicator.setAction(this);
+				if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null)ActionIndicator.setAction(this);
 			}
 			BuffIndicator.refreshHero();
 		}
@@ -140,7 +140,9 @@ public class MonkEnergy extends Buff implements ActionIndicator.Action {
 	public void gainEnergy(Mob enemy ){
 		if (target == null) return;
 
-		if (!Regeneration.regenOn()){
+		boolean regen=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null&&target instanceof Hero
+                ?Regeneration.regenOn((Hero)target):Regeneration.regenOn();
+		if (!regen){
 			return; //to prevent farming boss minions
 		}
 
@@ -196,7 +198,7 @@ public class MonkEnergy extends Buff implements ActionIndicator.Action {
 			energy = Math.min(energy, energyCap());
 		}
 
-		if (energy >= 1 && cooldown == 0){
+		if (energy >= 1 && cooldown == 0&&com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null){
 			ActionIndicator.setAction(this);
 		}
 		BuffIndicator.refreshHero();
@@ -260,7 +262,8 @@ public class MonkEnergy extends Buff implements ActionIndicator.Action {
 
 	//10 at base, 20 at level 30
 	public int energyCap(){
-		return Math.max(10, 5 + Dungeon.hero.lvl/2);
+        Hero owner=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null&&target instanceof Hero?(Hero)target:Dungeon.hero;
+		return Math.max(10, owner==null?10:5 + owner.lvl/2);
 	}
 
 	public void abilityUsed( MonkAbility abil ){

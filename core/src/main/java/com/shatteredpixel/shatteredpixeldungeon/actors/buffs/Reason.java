@@ -294,7 +294,7 @@ public class Reason extends Buff implements ActionIndicator.Action {
     @Override
     public boolean attachTo(Char target) {
         if (super.attachTo(target)) {
-            ActionIndicator.setAction(this);
+            if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null)ActionIndicator.setAction(this);
             return true;
         } else {
             return false;

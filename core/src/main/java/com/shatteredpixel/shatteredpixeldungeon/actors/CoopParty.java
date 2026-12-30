@@ -484,6 +484,7 @@ public final class CoopParty implements AutoCloseable {
         return false;
     }
     private boolean subclassKitAvailable(Hero h,HeroSubClass subclass){
+        if(subclass==HeroSubClass.KING)return kingKitAvailable(h);
         if(subclass==HeroSubClass.TATTEKI_NINJA)return h.heroClass==HeroClass.NINJA&&!h.belongings.lostInventory()
                 &&h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.class)==null
                 &&h.belongings.backpack.canHold(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki());
@@ -496,7 +497,45 @@ public final class CoopParty implements AutoCloseable {
                 &&h.belongings.getItem(SprayGun.class)!=null&&h.buff(Reason.class)!=null
                 &&(h.belongings.getItem(RitualDagger.class)!=null||h.belongings.backpack.canHold(new RitualDagger()));
     }
+    /** KING is intentionally not admitted by portedSubclass. This native
+     * initialization boundary is separately qualified with a test-only gate.
+     * The original mask grants one new Tatteki and an absent RitualDagger;
+     * require combined direct capacity rather than anonymous ground rewards. */
+    private boolean kingKitAvailable(Hero h){
+        if(h==null||h.heroClass!=HeroClass.RATKING||h.subClass!=HeroSubClass.NONE
+                ||h.belongings.lostInventory()||h.belongings.backpack.owner!=h)return false;
+        int required=h.belongings.getItem(RitualDagger.class)==null?2:1;
+        return h.belongings.backpack.capacity()-h.belongings.backpack.items.size()>=required;
+    }
+    private boolean completeKingChoice(Hero h){
+        if(!portedSubclass(HeroSubClass.KING)||!Actor.isCurrentActor(h)||!kingKitAvailable(h))return false;
+        com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki gun=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki();
+        gun.identify(false);
+        RitualDagger dagger=h.belongings.getItem(RitualDagger.class)==null?new RitualDagger():null;
+        if(dagger!=null)dagger.identify(false);
+        // Both nonstackable, ordinary backpack items; single authority actor
+        // and reservation preclude partial collection under normal rules.
+        if(!gun.collect(h.belongings.backpack))return false;
+        if(dagger!=null&&!dagger.collect(h.belongings.backpack)){
+            gun.detachAll(h.belongings.backpack);itemAccess.invalidate(gun);
+            return false;
+        }
+        if(ownerOf(gun)!=h||dagger!=null&&ownerOf(dagger)!=h)
+            throw new IllegalStateException("Native King mastery custody changed");
+        // Native discovery is committed only after both real items are secured.
+        // The solo identification callback remains unchanged and never uses the peer.
+        gun.identifyForCoopNative(h);
+        if(dagger!=null)dagger.identifyForCoopNative(h);
+        h.subClass=HeroSubClass.KING;
+        Talent.initSubclassTalents(h);
+        h.ensureSubclassBuffs();
+        if(dagger!=null)dagger.resetRitual(h);
+        h.updateHT(true);
+        h.spend(Actor.TICK);
+        return true;
+    }
     private boolean completeSubclassChoice(Hero h,HeroSubClass subclass){
+        if(subclass==HeroSubClass.KING)return completeKingChoice(h);
         if(!subclassKitAvailable(h,subclass))return false;
         RitualDagger granted=null;
         if(subclass==HeroSubClass.PIOUS&&h.belongings.getItem(RitualDagger.class)==null){

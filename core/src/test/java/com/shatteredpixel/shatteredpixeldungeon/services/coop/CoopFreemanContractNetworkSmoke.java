@@ -986,4 +986,86 @@ public final class CoopFreemanContractNetworkSmoke {
             }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
         }
     }
+    /** Test-only KING entry over two actual TCP clients. Production still
+     * denies the specialization and all unaudited active abilities. */
+    public static final class RatkingKingInitNetworkSmoke {
+        private static final int KING=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.KING.ordinal()+1;
+        private static final String[] NATIVE_BUFFS={"DarkHook","Ninja_Energy","MonkEnergy","FightStance","Reason","RitualTracker"};
+        static JsonValue item(Remote r,String type){return RatkingStarterNetworkSmoke.item(r,type);}
+        static void deny(Remote a,Remote b,int seat,Kind kind,int source,int value)throws Exception{
+            RatkingAdmissionNetworkSmoke.deny(a,b,seat,kind,source,value);await(()->stable(a,b),a,b);
+        }
+        static int chargers(Remote r,int slot){
+            int n=0;for(JsonValue b:player(r.f(),slot).get("buffs"))if("Charger".equals(b.asString()))n++;return n;
+        }
+        static void verify(Remote h,Remote peer,boolean selected){
+            check(chargers(h,h.client.slot())==chargers(peer,h.client.slot()),"both clients see same native charger count");
+            check((selected?"KING":"NONE").equals(h.f().getString("subclass")),"personal native KING wire choice");
+            check((selected==(item(h,"Tatteki")!=null))&&(selected==(item(h,"RitualDagger")!=null)),
+                    "exact private physical mastery kit once");
+            for(String buff:NATIVE_BUFFS){
+                check(RatkingStarterNetworkSmoke.buff(h,h.client.slot(),buff)==selected&&
+                        RatkingStarterNetworkSmoke.buff(peer,h.client.slot(),buff)==selected,
+                        "both clients same native entity buff state "+buff);
+            }
+            if(selected){
+                check(h.f().get("availableSubclasses").size==0,"no repeat grant option");
+                JsonValue rank=RatkingStarterNetworkSmoke.talent(h,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RK_BERSERKER.ordinal()+1);
+                check(rank!=null&&rank.getInt("rank")==0&&!rank.getBoolean("upgradeAllowed"),"original T3 is(NONE) zero point rule unchanged");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();CountDownLatch ready=new CountDownLatch(1);
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-king-init-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.MasterySmoke.tenguSeed(),
+                            HeroClass.RATKING,HeroClass.RATKING)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingKingInitSmoke.prepare(r,seat);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingKingInitSmoke.fill(r.party.heroes()[seat],1);
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"king-init-test-authority");auth.start();
+            if(!ready.await(60,TimeUnit.SECONDS)||failure.get()!=null){server.close();auth.join(5000);throw new AssertionError("native D1-D11 KING fixture",failure.get());}
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;await(()->stable(a,b),a,b);
+                verify(h,p,false);verify(p,h,false);
+                int hCharge=chargers(h,seat),pCharge=chargers(p,1-seat);
+                check(h.f().getBoolean("masteryUnlocked")&&p.f().getBoolean("masteryUnlocked")
+                        &&h.f().get("availableSubclasses").size==0&&p.f().get("availableSubclasses").size==1
+                        &&p.f().get("availableSubclasses").getInt(0)==KING,"actual combined physical slots private permission");
+                int filler=item(h,"Dagger").getInt("handle");
+                deny(a,b,1-seat,Kind.DROP_ITEM,filler,1);
+                deny(a,b,seat,Kind.CHOOSE_SUBCLASS,KING,0);
+                verify(h,p,false);verify(p,h,false);
+                RatkingStarterNetworkSmoke.commit(a,b,seat,Kind.DROP_ITEM,filler,1);
+                check(h.f().get("availableSubclasses").size==1&&h.f().get("availableSubclasses").getInt(0)==KING,
+                        "physical native drop frees combined slots");
+                RatkingStarterNetworkSmoke.commit(a,b,seat,Kind.CHOOSE_SUBCLASS,KING,0);
+                verify(h,p,true);verify(p,h,false);
+                check(chargers(h,seat)==hCharge+1&&chargers(p,1-seat)==pCharge,"new native weapon charger in addition to preexisting wand charger");
+                deny(a,b,seat,Kind.CHOOSE_SUBCLASS,KING,0);
+                deny(a,b,seat,Kind.UPGRADE_TALENT,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RK_BERSERKER.ordinal()+1,0);
+                deny(a,b,seat,Kind.CHOOSE_FIGHT_STANCE,1,0);
+                deny(a,b,seat,Kind.NINJA_THROW_PREPARE,-1,0);
+                deny(a,b,seat,Kind.ACTIVATE_BERSERK,-1,0);
+                deny(a,b,seat,Kind.DARK_HOOK,player(p.f(),1-seat).getInt("cell"),0);
+                RatkingStarterNetworkSmoke.commit(a,b,1-seat,Kind.CHOOSE_SUBCLASS,KING,0);
+                verify(h,p,true);verify(p,h,true);
+                check(chargers(h,seat)==hCharge+1&&chargers(p,1-seat)==pCharge+1,"both native weapon chargers independently installed");
+                check(item(h,"Tatteki").getInt("handle")!=item(p,"Tatteki").getInt("handle")&&
+                        item(h,"RitualDagger").getInt("handle")!=item(p,"RitualDagger").getInt("handle"),"independent physical kit ownership");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(back,p),back,p);verify(back,p,true);verify(p,back,true);
+                    check(item(back,"Tatteki").getInt("handle")!=item(p,"Tatteki").getInt("handle"),"private kit reconnect");
+                }
+                System.out.println("PASS test-only native KING initialization actual two TCP clients seat="+seat);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
 }

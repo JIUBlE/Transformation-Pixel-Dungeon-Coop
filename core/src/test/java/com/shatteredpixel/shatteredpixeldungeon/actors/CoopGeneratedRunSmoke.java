@@ -1596,4 +1596,184 @@ public final class CoopGeneratedRunSmoke {
             System.out.println("PASS actual Rat King Rejuvenating Steps original lock, cooldown expiry and cap seat="+seat+" rank="+rank);
         }
     }
+    /** Test-only gate for the native composite KING initialization. Every
+     * production specialization/restore gate remains closed. */
+    public static final class RatkingKingInitSmoke {
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki> GUN=com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger> DAGGER=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.class;
+        private static final Talent[] ORIGINAL={Talent.RK_BERSERKER,Talent.RK_GLADIATOR,Talent.RK_BATTLEMAGE,Talent.RK_WARLOCK,
+                Talent.RK_ASSASSIN,Talent.RK_FREERUNNER,Talent.RK_SNIPER,Talent.RK_WARDEN,Talent.RK_CHAMPION,Talent.RK_MONK,
+                Talent.RK_PRIEST,Talent.RK_PALADIN,Talent.RK_WATERSLIME,Talent.RK_DARKSLIME,Talent.RK_TATTEKI_NINJA,
+                Talent.RK_NINJA_MASTER,Talent.RK_AT400,Talent.RK_AU400,Talent.RK_RUNEMAGE,Talent.RK_COMBATMASTER};
+        private static final Class<?>[] BUFFS={com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DarkHook.class,
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.class,
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MonkEnergy.class,
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FightStance.class,
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason.class,
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon.Charger.class};
+        static int count(Hero h,Class<?> type){int n=0;for(Item i:h.belongings)if(i.getClass()==type)n++;return n;}
+        static int buffCount(Hero h,Class<?> type){int n=0;for(Buff b:h.buffs())if(b.getClass()==type){require(b.target==h,"native buff owner");n++;}return n;}
+        public static int free(Hero h){return h.belongings.backpack.capacity()-h.belongings.backpack.items.size();}
+        public static Item fill(Hero h,int left){
+            Item last=null;
+            for(int n=0;free(h)>left&&n<100;n++){
+                last=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger();
+                last.identify(false);require(last.collect(h.belongings.backpack),"physical backpack filler");
+            }
+            require(free(h)==left&&last!=null,"actual reserved backpack capacity "+left);return last;
+        }
+        static int nativeHT(Hero h){
+            int base=20+5*(h.lvl-1)+h.HTBoost+(int)Math.round(.5*h.lvl);
+            // No rings/other HT boosts in the genuine native starter fixture.
+            return Math.max(1,(int)(base*.8f));
+        }
+        static void verify(Hero h,boolean hasDaggerTracker){
+            require(h.heroClass==HeroClass.RATKING&&h.subClass==HeroSubClass.KING&&h.HT==nativeHT(h)&&h.HP<=h.HT,
+                    "actual composite original WaterSlime HP bonus and DarkSlime multiplier "+h.HT+"/"+nativeHT(h));
+            require(count(h,GUN)==1&&count(h,DAGGER)==1&&h.belongings.getItem(GUN).isIdentified()&&h.belongings.getItem(DAGGER).isIdentified(),
+                    "exact native physical identified mastery rewards, not duplicate/drop");
+            require(h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome.class)==null
+                    &&h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.class)==null
+                    &&h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun.class)==null,
+                    "ordinary Rat King mask does not grant randomized class tools");
+            for(Class<?> type:BUFFS)require(buffCount(h,type)==1,"one actual native composite buff "+type.getSimpleName());
+            require(buffCount(h,com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.RitualTracker.class)==(hasDaggerTracker?1:0),
+                    "original dagger reset/tracker only when newly granted");
+            require(h.talentPointsAvailable(3)==0&&h.talents.get(2).size()==ORIGINAL.length+1&&h.talents.get(2).containsKey(Talent.BOSS_TALENT_SLOT_5),
+                    "original KING.is(NONE) tier-three points="+h.talentPointsAvailable(3)+" actual layout="+h.talents.get(2));
+            for(Talent t:ORIGINAL)require(h.talents.get(2).containsKey(t)&&h.rawTalentPoints(t)==0,"exact native 20-slot layout "+t);
+            require(h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MonkEnergy.class).energyCap()==Math.max(10,5+h.lvl/2),
+                    "actual owner Monk energy cap");
+        }
+        public static void prepare(CoopGeneratedRun r,int first){
+            require(CoopParty.portedSubclass(HeroSubClass.KING),"test-only KING admission overlay must be active");
+            CoopTenguSmoke.MasterySmoke.prepareUnlocked(r);
+            require(Dungeon.depth==11&&r.party.masteryUnlocked(),"actual physical D10 mastery entitlement in test overlay");
+            for(int s=0;s<2;s++){
+                Hero h=r.party.heroes()[s];int lvl=s==first?16:12;
+                while(h.lvl<lvl)h.earnExp(h.maxExp(),null);
+                h.updateHT(false);h.HP=Math.max(1,h.HT/2);
+                require(h.subClass==HeroSubClass.NONE&&count(h,GUN)==0&&count(h,DAGGER)==0,"original base inventory, no pre-granted mastery");
+                for(Class<?> type:BUFFS)require(buffCount(h,type)==0,"no unselected composite buff "+type.getSimpleName());
+            }
+            CoopTransitionSmoke.clearThreats(r);r.party.refreshVision();
+        }
+        static void choose(CoopGeneratedRun r,Hero h,Hero peer,boolean newlyGranted){
+            CoopConsumableSmoke.waitDue(r,h);
+            float due=Actor.absoluteTime()+h.cooldown(),other=Actor.absoluteTime()+peer.cooldown();
+            long peerEvents=peer.actionSpendCount();int hp=h.HP,oldHT=h.HT;
+            require(r.party.canChooseSubclass(h,HeroSubClass.KING),"test-only native combined-kit choice available");
+            RatkingStarterSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.KING.ordinal()+1,0,true);
+            require(h.HP==Math.min(h.HT,hp+Math.max(0,h.HT-oldHT))
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-due-1)<.001f
+                    &&Math.abs(Actor.absoluteTime()+peer.cooldown()-other)<.001f&&peer.actionSpendCount()==peerEvents,
+                    "exact native HT/HP and one-turn owner mastery, no peer time advance");
+            verify(h,newlyGranted);
+            require(com.shatteredpixel.shatteredpixeldungeon.Statistics.itemTypesDiscovered.contains(GUN)
+                    &&(!newlyGranted||com.shatteredpixel.shatteredpixeldungeon.Statistics.itemTypesDiscovered.contains(DAGGER)),
+                    "native mastery physical item discovery after committed custody");
+            require(!r.party.canChooseSubclass(h,HeroSubClass.KING),"no repeat granting");
+            RatkingStarterSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.KING.ordinal()+1,0,false);
+            RatkingStarterSmoke.act(r,h,Kind.UPGRADE_TALENT,Talent.RK_BERSERKER.ordinal()+1,0,false);
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MonkEnergy monk(Hero h){return h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MonkEnergy.class);}
+        static com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy ninja(Hero h){return h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.class);}
+        static com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason reason(Hero h){return h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason.class);}
+        static com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FightStance stance(Hero h){return h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FightStance.class);}
+        static com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon.Charger charger(Hero h){return h.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon.Charger.class);}
+        static void values(CoopGeneratedRun r,Hero h,Hero p){
+            // Real native energy/Reason APIs and scheduled Buff clocks, with
+            // controlled enemy and lock allowance witnesses. No ability gate is opened.
+            boolean wasLocked=r.floor.locked;r.floor.locked=true;
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor hpLock=Buff.affect(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class);
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor pLock=Buff.affect(p,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class);
+            pLock.removeTime(100);float pe=monk(p).energy,ne=ninja(p).energy;
+            for(int i=0;i<30;i++){monk(h).gainEnergy(new Rat());monk(p).gainEnergy(new Rat());}
+            require(monk(h).energy==monk(h).energyCap()&&monk(p).energy==pe,"native personal monk regen and distinct level cap");
+            float own=ninja(h).energy,part=ninja(h).partenergy,peerPart=ninja(p).partenergy;
+            ninja(h).gainEnergy(new Rat());ninja(p).gainEnergy(new Rat());
+            require(ninja(h).energy==own&&ninja(h).partenergy==part&&ninja(p).energy==ne&&ninja(p).partenergy==peerPart,
+                    "ungrouped native SOUL_HUNTING grants no kill energy");
+            RatkingStarterSmoke.act(r,h,Kind.WAIT,-1,0,true);
+            CoopConsumableSmoke.waitDue(r,h);
+            require(ninja(h).energy+ninja(h).partenergy>own+part&&ninja(p).energy==ne&&ninja(p).partenergy==peerPart,
+                    "native personally scheduled Ninja regen and peer exhausted lock");
+            int before=reason(h).reason,other=reason(p).reason;
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason.loseReason(h,5);
+            require(reason(h).reason<before&&reason(p).reason==other,"native personal Reason effect");
+            hpLock.detach();pLock.detach();r.floor.locked=wasLocked;
+            float duration=stance(h).duration;RatkingStarterSmoke.act(r,h,Kind.WAIT,-1,0,true);
+            CoopConsumableSmoke.waitDue(r,h);
+            require(stance(h).duration>duration,"real scheduled FightStance actor");
+            require(charger(h).charges>=0&&charger(p).charges>=0,"personal scheduled original weapon charger");
+        }
+        static Bundle state(Hero h){
+            Bundle b=new Bundle();int[] ids=new int[BUFFS.length];
+            for(int i=0;i<ids.length;i++)for(Buff buff:h.buffs())if(buff.getClass()==BUFFS[i])ids[i]=buff.id();
+            b.put("ids",ids);b.put("monk",monk(h).energy);b.put("ninja",ninja(h).energy);b.put("partNinja",ninja(h).partenergy);
+            b.put("reason",reason(h).reason);b.put("stance",stance(h).stance);b.put("duration",stance(h).duration);
+            b.put("charge",charger(h).charges);b.put("partial",charger(h).partialCharge);
+            b.put("HP",h.HP);b.put("HT",h.HT);return b;
+        }
+        static void stateEquals(Hero h,Bundle before){
+            Bundle a=state(h);require(java.util.Arrays.equals(a.getIntArray("ids"),before.getIntArray("ids")),"same registered native buff ids after JVM");
+            for(String key:new String[]{"monk","ninja","partNinja","duration","partial"})require(Math.abs(a.getFloat(key)-before.getFloat(key))<.001f,"exact saved native "+key);
+            for(String key:new String[]{"reason","stance","charge","HP","HT"})require(a.getInt(key)==before.getInt(key),"exact saved native "+key);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];Path path=Paths.get(args[2]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-king-init-"),"0.3.2fix1",1006);
+            if(mode.equals("reject")){
+                require(!CoopParty.portedSubclass(HeroSubClass.KING),"production gate must remain closed");
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                    Bundle actual=store.read();
+                    try(CoopGeneratedRun ignored=CoopGeneratedRun.restore(actual)){
+                        throw new AssertionError("actual diagnostic KING checkpoint cannot enter production");
+                    }catch(java.io.IOException expected){
+                        require(expected.getCause() instanceof IllegalArgumentException&&Dungeon.hero==null&&CoopParty.active()==null,
+                                "production rejects actual diagnostic native KING checkpoint");
+                    }
+                }
+            }else if(mode.equals("read")){
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path);CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    Bundle saved=store.read().getBundle("king_init");
+                    for(int s=0;s<2;s++){
+                        Hero h=r.party.heroes()[s];verify(h,true);stateEquals(h,saved.getBundle("seat"+s));r.party.inputs().setConnected(s,true);
+                    }
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    for(Hero h:r.party.heroes()){
+                        RatkingStarterSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.KING.ordinal()+1,0,false);verify(h,true);
+                    }
+                }
+            }else{
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopTenguSmoke.MasterySmoke.tenguSeed(),HeroClass.RATKING,HeroClass.RATKING)){
+                    prepare(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    if(mode.equals("existing")){
+                        com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger existing=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger();
+                        existing.identify(false);require(existing.collect(h.belongings.backpack),"existing legitimate dagger custody");
+                        fill(h,1);choose(r,h,p,false);
+                        require(h.belongings.getItem(DAGGER)==existing,"preexisting dagger neither reset nor duplicated");
+                    }else{
+                        Item filler=fill(h,1);require(!r.party.canChooseSubclass(h,HeroSubClass.KING),"combined capacity must reject one free slot");
+                        RatkingStarterSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.KING.ordinal()+1,0,false);
+                        require(h.subClass==HeroSubClass.NONE&&count(h,GUN)==0&&count(h,DAGGER)==0&&free(h)==1,"no partial mastery kit when blocked");
+                        for(Class<?> type:BUFFS)require(buffCount(h,type)==0,"no partial initialized buff "+type.getSimpleName());
+                        require(filler.detachAll(h.belongings.backpack)==filler&&free(h)==2,"two exact physical slots freed");
+                        RatkingStarterSmoke.act(r,h,Kind.TOGGLE_CLOAK,RatkingStarterSmoke.handle(r,h,RatkingStarterSmoke.cloak(h)),0,true);
+                        require(h.invisible>0&&p.invisible==0,"actual own cloak before choice");
+                        choose(r,h,p,true);
+                        require(h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Preparation.class)!=null
+                                &&p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Preparation.class)==null,"native invisible KING Assassin preparation and peer isolation");
+                        require(p.subClass==HeroSubClass.NONE&&count(p,GUN)==0&&count(p,DAGGER)==0,"peer remains base until own choice");
+                        choose(r,p,h,true);values(r,h,p);
+                        Bundle root=r.checkpoint(),saved=new Bundle();
+                        for(int i=0;i<2;i++)saved.put("seat"+i,state(r.party.heroes()[i]));
+                        root.put("king_init",saved);
+                        try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(root);}
+                    }
+                }
+            }
+            System.out.println("PASS test-only native KING initialization "+mode+" seat="+seat);
+        }
+    }
 }

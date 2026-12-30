@@ -1,0 +1,24 @@
+name: Native KING initialization diagnostic, production closed
+on:
+  push:
+    branches:
+      - coop/v80-ratking-king-init-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  king-init:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy scan exact diagnostic candidate
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Native KING atomic kit and ownership diagnostic, actual two seats and production refusal
+        run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopRatkingKingInitSmoke :core:runCoopFriarAdmissionSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon

@@ -866,7 +866,7 @@ public class Hero extends Char {
 
 		if (subClass.is(HeroSubClass.MONK)) {
 			MonkEnergy monkEnergy = Buff.affect(this, MonkEnergy.class);
-			ActionIndicator.setAction(monkEnergy);
+			if(CoopParty.active()==null)ActionIndicator.setAction(monkEnergy);
 		}
 
 		if (subClass.is(HeroSubClass.COMBATMASTER)) {
@@ -876,7 +876,7 @@ public class Hero extends Char {
 
 		if (subClass.is(HeroSubClass.PIOUS)) {
 			Reason reason = Buff.affect(this, Reason.class);
-			ActionIndicator.setAction(reason);
+			if(CoopParty.active()==null)ActionIndicator.setAction(reason);
 		}
 
 		ensureWeaponAbilityBuffs();

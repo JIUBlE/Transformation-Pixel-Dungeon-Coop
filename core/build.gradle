@@ -5270,3 +5270,58 @@ tasks.register('runCoopRatkingStarterSmoke') {
         } finally { scratch.deleteDir() }
     }
 }
+
+// Isolated diagnostic for native composite initialization; never used by
+// production runtime, packaging, installation, or ordinary test tasks.
+tasks.register('runCoopRatkingKingInitSmoke') {
+    group = 'verification'
+    description = 'Original KING physical two-item atomic mastery, native buff state, two-seat fresh JVM and TCP; production gate remains closed'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def scratch = java.nio.file.Files.createTempDirectory('tpd-king-init-diagnostic-').toFile()
+        try {
+            def overlay = new File(scratch, 'overlay')
+            def classes = new File(scratch, 'classes')
+            overlay.mkdirs()
+            classes.mkdirs()
+            def party = file('src/main/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopParty.java')
+            def generated = file('src/main/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopGeneratedRun.java')
+            def isolate = { File source, String oldText, String newText ->
+                def body = source.getText('UTF-8')
+                if (body.count(oldText) != 1) throw new GradleException("KING gate diagnostic anchor changed: " + source.name)
+                def out = new File(overlay, source.name)
+                out.setText(body.replace(oldText, newText), 'UTF-8')
+                return out.absolutePath
+            }
+            def sources = [
+                isolate(party, 'return subclass==HeroSubClass.BATTLEMAGE||',
+                        'return subclass==HeroSubClass.KING||subclass==HeroSubClass.BATTLEMAGE||'),
+                isolate(generated, 'hero.heroClass==HeroClass.RATKING?hero.subClass==HeroSubClass.NONE:hero.subClass!=HeroSubClass.KING',
+                        'hero.heroClass==HeroClass.RATKING?(hero.subClass==HeroSubClass.NONE||hero.subClass==HeroSubClass.KING):hero.subClass!=HeroSubClass.KING')
+            ]
+            def compiler = javax.tools.ToolProvider.systemJavaCompiler
+            if (compiler == null) throw new GradleException('JDK required for isolated KING gate diagnostic')
+            def compilerArgs = ['-source','8','-target','8','-encoding','UTF-8','-classpath',
+                                sourceSets.test.runtimeClasspath.asPath,'-d',classes.absolutePath] + sources
+            if (compiler.run(null, System.out, System.err, compilerArgs as String[]) != 0)
+                throw new GradleException('Isolated KING gate diagnostic compilation failed')
+            def run = { boolean diagnostic, String entry, List arguments -> javaexec {
+                classpath = diagnostic ? files(classes) + sourceSets.test.runtimeClasspath : sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.' + entry
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding', 'UTF-8'
+            } }
+            ['0','1'].each { seat ->
+                def room = new File(scratch, "king-${seat}")
+                room.mkdirs()
+                ['write','read','existing'].each { mode ->
+                    run(true, 'actors.CoopGeneratedRunSmoke$RatkingKingInitSmoke',[seat,mode,room.absolutePath])
+                }
+                run(false, 'actors.CoopGeneratedRunSmoke$RatkingKingInitSmoke',[seat,'reject',room.absolutePath])
+                run(false, 'actors.CoopGeneratedRunSmoke$RatkingAdmissionSmoke',[seat,'forged',room.absolutePath])
+                run(true, 'services.coop.CoopFreemanContractNetworkSmoke$RatkingKingInitNetworkSmoke',[seat])
+            }
+        } finally { scratch.deleteDir() }
+    }
+}
