@@ -3461,3 +3461,35 @@ tasks.register('runCoopShadowClonePositiveFinishSmoke') {
     }
 }
 tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopShadowClonePositiveFinishSmoke') }
+
+/** Verified native copied original curses. */
+tasks.register('runCoopShadowCloneCurseSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['blade','armor','friendly'].each { kind ->
+                def room = java.nio.file.Files.createTempDirectory('tpd-shadow-curse-room-').toFile()
+                try {
+                    ['write','read'].each { phase ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$ShadowCloneCurseSmoke'
+                            workingDir = rootProject.projectDir
+                            args seat, phase, room.absolutePath, kind
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { delete room }
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$ShadowCloneCurseNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args seat
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopShadowCloneCurseSmoke') }
