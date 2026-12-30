@@ -7454,3 +7454,20 @@ registerPrivateDiagnostic('runCoopPrivateCorrosionPathSmoke') { root, run ->
         run('actors.CoopWandAreaSmoke$BattlemageSmoke',[seat,'corrosion'])
     }
 }
+
+registerPrivateDiagnostic('runCoopPrivateFrostPathSmoke') { root, run ->
+    ['0','1'].each { seat ->
+        def cls = 'services.coop.CoopWandNetworkSmoke$PrivateFrostPathSmoke'
+        ['true','false'].each { hard ->
+            ['empty','hidden-hostile','visible-hostile','hidden-ward','visible-ward','hidden-invalid-mark','wall','hidden-water','hidden-frozen',
+             'hidden-trap','hidden-fire','hidden-ward-fire','heap-between-empty','heap-between-hidden','heap-target'].each { mode ->
+                run(cls,[seat,hard,mode])
+            }
+        }
+        def room = new File(root, "private-frost-water-${seat}").absolutePath
+        run(cls,[seat,'true','hidden-water',room])
+        run('services.coop.CoopWandNetworkSmoke$PrivateFrostRestoreSmoke',[room])
+        run('actors.CoopWandSmoke',[seat])
+        run('actors.CoopWandAreaSmoke$BattlemageSmoke',[seat,'frost'])
+    }
+}
