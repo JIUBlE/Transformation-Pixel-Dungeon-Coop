@@ -5,6 +5,7 @@ on:
     branches:
       - coop/android-pair-delivery-integrated
       - coop/android-hazard-final-audit
+      - coop/android-pair-lost-cell-fix
   workflow_dispatch:
 
 permissions:
@@ -32,9 +33,33 @@ jobs:
           python3 scripts/privacy_guard.py --revision HEAD
           bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --no-problems-report --console=plain --no-daemon
           bash ./gradlew -I scripts/coop_delivery_hazard_tests.gradle :core:runCoopDeliveryHazardDisclosureSmoke --no-problems-report --console=plain --no-daemon
+  lost-cell-regression:
+    name: Lost teammate coordinates never intercept a real map tap
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build native checkpoints and real GL clients
+        run: |
+          python3 scripts/privacy_guard.py --revision HEAD
+          bash ./gradlew :core:verifyMessageEncoding :core:prepareCoopRecallFixtures :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Both lost-seat directions; move to former body cell and recall through actual HUD
+        env:
+          TPD_GRAPHICAL_PORTRAIT: '1'
+        run: |
+          set -euo pipefail
+          for seat in 0 1; do
+            xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --recall-fixture "seat$seat" --recall-checkpoint "core/build/coop-graphics/recall-$seat" --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt
+          done
   paired-local-install:
-    if: github.ref_name != 'coop/android-hazard-final-audit'
-    needs: hazard-disclosure-regression
+    if: github.ref_name == 'coop/android-pair-lost-cell-fix'
+    needs: [hazard-disclosure-regression, lost-cell-regression]
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:

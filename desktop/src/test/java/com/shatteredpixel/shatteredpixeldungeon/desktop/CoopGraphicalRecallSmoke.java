@@ -43,9 +43,10 @@ public final class CoopGraphicalRecallSmoke {
         if("1".equals(System.getenv("TPD_GRAPHICAL_PORTRAIT")))config.setWindowedMode(360,720);else config.setWindowedMode(900,600);
         config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
         Method tap=CoopNativeScene.class.getDeclaredMethod("partyStatusTap");tap.setAccessible(true);
+        Method mapTap=CoopNativeScene.class.getDeclaredMethod("tap",int.class);mapTap.setAccessible(true);
         new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
             final long deadline=System.nanoTime()+60_000_000_000L;
-            int phase=0,frames=0,ownId,mateId;String ownInventory;float time;long sequence;
+            int phase=0,frames=0,ownId,mateId,originCell,lostCell;String ownInventory;float time;long sequence;
             @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
             @Override public void render(){
                 super.render();
@@ -81,7 +82,28 @@ public final class CoopGraphicalRecallSmoke {
                         check(f.getFloat("time")==time&&f.getLong("lastSequence")==sequence&&f.getInt("gold")==499,"no time/gold/action for viewing blocked quote");
                         if(!java.nio.file.Files.exists(root.resolve("recall-readonly-"+slot)))marker(root,"recall-readonly-"+slot,"read-only");
                         if(survivor&&!both(root,"recall-readonly"))return;
-                        if(survivor){window(scene,WndMessage.class).hide();menuAction(scene,"拾取");}
+                        if(survivor){
+                            window(scene,WndMessage.class).hide();
+                            originCell=own.getInt("cell");lostCell=lost.getInt("cell");
+                            check(lostCell!=originCell&&f.getString("renderFov").charAt(lostCell)=='1',
+                                    "lost coordinate fixture is a visible empty tile");
+                            mapTap.invoke(scene,lostCell);
+                            check(field("pending").getLong(scene)>=0,"normal map tap into lost coordinate submits movement, not recall");
+                            phase=6;
+                        }else phase=2;
+                        frames=0;return;
+                    }
+                    if(phase==6){
+                        if(f.getInt("dueSlot")!=slot||field("pending").getLong(scene)>=0)return;
+                        check(own.getInt("cell")==lostCell&&f.getInt("gold")==499&&"LOST".equals(lost.getString("life")),
+                                "actual authority movement through lost coordinate without recall or gold changes");
+                        mapTap.invoke(scene,originCell);
+                        phase=7;return;
+                    }
+                    if(phase==7){
+                        if(f.getInt("dueSlot")!=slot||field("pending").getLong(scene)>=0||own.getInt("cell")!=originCell)return;
+                        if(f.getInt("gold")==499)menuAction(scene,"拾取");
+                        else check(f.getInt("gold")==500,"only the actual one-gold pile was picked up");
                         phase=2;frames=0;return;
                     }
                     if(phase==2){

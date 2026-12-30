@@ -513,6 +513,22 @@ public final class CoopFirstShopSmoke {
                     // isolate wallet at 499 so the GUI must pick up one physical
                     // coin before native recall. No invented production drops.
                     Dungeon.gold=499;
+                    // Retain a lost hero coordinate on an adjacent empty tile.
+                    // The actual actor is absent; ordinary map taps must not
+                    // mistake this spectator record for a blocking teammate.
+                    int lostCell=-1;
+                    for(int d:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                        int cell=buyer.pos+d;
+                        if(!r.floor.insideMap(cell)||!r.floor.adjacent(buyer.pos,cell)
+                                ||!r.floor.passable[cell]||r.floor.pit[cell]||r.floor.traps.get(cell)!=null
+                                ||r.floor.heaps.get(cell)!=null||r.floor.plants.get(cell)!=null
+                                ||r.floor.getTransition(cell)!=null||Actor.findChar(cell)!=null)continue;
+                        int terrain=r.floor.map[cell];
+                        if(terrain!=Terrain.EMPTY&&terrain!=Terrain.EMPTY_SP&&terrain!=Terrain.EMPTY_DECO)continue;
+                        lostCell=cell;break;
+                    }
+                    check(lostCell>=0,"actual adjacent empty lost-coordinate fixture");
+                    heroes[lostSlot].pos=lostCell;
                     r.floor.drop(new Gold(1),buyer.pos);
                     r.party.inputs().setConnected(lostSlot,true);
                     r.party.refreshVision();

@@ -1891,6 +1891,10 @@ public final class CoopNativeScene extends PixelScene {
             return;
         }
         for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell&&shown.getString("renderFov").charAt(cell)=='1'){
+            // A lost teammate's retained coordinate is a spectator/HUD record,
+            // not an occupying actor. Keep recall on the party HUD, and let a
+            // tap on that ordinary floor tile proceed to the normal map action.
+            if("LOST".equals(e.getString("life","")))continue;
             if(e.getBoolean("hostile")){
                 if(visibleToSelf(shown,cell))send(Kind.ATTACK,e.getInt("id"),0);
                 else notice="请接近队友发现的敌人后攻击";
