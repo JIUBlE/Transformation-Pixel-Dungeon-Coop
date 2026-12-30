@@ -1367,7 +1367,7 @@ public final class CoopHuntressSmoke {
             int staleHandle=handle(r,h,heal);
             Item weapon=h.belongings.weapon(),bow=h.belongings.getItem(SpiritBow.class),armor=h.belongings.armor();
             check(weapon!=null&&bow!=null&&armor!=null&&h.id()>0,"native starting inventory/owner");
-            weapon.keptThoughLostInvent=true;bow.keptThoughLostInvent=true;
+            check(h.belongings.selectKeptForCoop(weapon,bow),"exact physical keep selection");
             Buff.affect(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory.class);
             check(h.belongings.lostInventory()&&h.belongings.weapon()==weapon&&h.belongings.armor()==null
                     &&h.belongings.getItem(SpiritBow.class)==bow&&r.party.ownerOf(heal)==h
@@ -1388,7 +1388,7 @@ public final class CoopHuntressSmoke {
         private static void twin(CoopGeneratedRun r,int seat,int first){
             Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
             Item peerWeapon=peer.belongings.weapon(),peerBow=peer.belongings.getItem(SpiritBow.class);
-            peerWeapon.keptThoughLostInvent=true;peerBow.keptThoughLostInvent=true;
+            check(peer.belongings.selectKeptForCoop(peerWeapon,peerBow),"independent physical keep selection");
             Buff.affect(peer,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory.class);
             com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack a=
                     (com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)r.floor.heaps.get(first).peek();
@@ -1466,6 +1466,190 @@ public final class CoopHuntressSmoke {
                 else recover(r,seat);
             }
             System.out.println("PASS native cooperative LostInventory/physical LostBackpack owner seat="+seat+" "+phase);
+        }
+    }
+
+    /** Actual native retained item actions after the owner-local Hero.resurrect
+     * body. The lethal/decision scheduler remains gated. */
+    public static final class KeptItemsSmoke {
+        private static <T extends Item> T raw(Hero h,Class<T> kind){
+            for(Item item:h.belongings)if(kind.isInstance(item))return kind.cast(item);
+            return null;
+        }
+        private static void collect(Hero h,Item i){check(i.collect(h.belongings.backpack),"physical fixture "+i.getClass().getSimpleName());}
+        public static int fixture(CoopGeneratedRun r,int seat,String mode){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            CoopTransitionSmoke.clearThreats(r);int c=CoopWandAreaSmoke.blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,peer,c+r.floor.width());
+            Item first=null,second=null,locked=h.belongings.armor;
+            if("consumable".equals(mode)){
+                if(raw(h,com.shatteredpixel.shatteredpixeldungeon.items.food.Food.class)==null)
+                    collect(h,new com.shatteredpixel.shatteredpixeldungeon.items.food.Food());
+                first=raw(h,com.shatteredpixel.shatteredpixeldungeon.items.food.Food.class);
+                first.quantity(3);
+                com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing heal=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing();
+                heal.identify(false);heal.quantity(3);collect(h,heal);
+                second=raw(h,heal.getClass());
+            }else if("scroll".equals(mode)){
+                com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade source=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade();
+                source.identify(false);source.quantity(2);collect(h,source);
+                first=raw(h,source.getClass());second=h.belongings.weapon();
+            }else if("gear".equals(mode)){
+                first=h.belongings.weapon();
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword sword=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword();
+                sword.identify(false);collect(h,sword);second=sword;
+            }else if("armor".equals(mode)){
+                first=h.belongings.armor();
+                com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor armor=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor();
+                armor.identify(false);collect(h,armor);second=armor;locked=h.belongings.weapon();
+            }else if("ring".equals(mode)){
+                first=h.belongings.weapon();
+                com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste ring=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste();
+                ring.identify(false);collect(h,ring);second=ring;
+            }else if("wand".equals(mode)){
+                first=CoopWandAreaSmoke.collect(h,new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile(),0);
+                locked=CoopWandAreaSmoke.collect(h,new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost(),0);
+                second=h.belongings.weapon();CoopWandAreaSmoke.rat(r,c+1,100,100);
+            }else if("staff".equals(mode)){
+                first=h.belongings.weapon();
+                check(first instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff,"native starter staff");
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff staff=
+                    (com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff)first;
+                staff.identify(false);staff.wand().identify(false);staff.wand().curCharges=staff.wand().maxCharges;
+                second=h.belongings.armor();
+                CoopWandAreaSmoke.rat(r,c+1,100,100);
+                locked=CoopWandAreaSmoke.collect(h,new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost(),0);
+            }else if("bow".equals(mode)){
+                first=raw(h,SpiritBow.class);second=h.belongings.weapon();
+                CoopWandAreaSmoke.rat(r,c+1,100,100);
+            }else throw new IllegalArgumentException(mode);
+            check(first!=null&&second!=null&&locked!=null,"two distinct actual keep items and one locked item");
+            Ankh forbidden=new Ankh();collect(h,forbidden);
+            check(h.belongings.selectKeptForCoop(null,null)
+                    &&!first.keptThroughLostInventory(h)&&!second.keptThroughLostInventory(h)
+                    &&h.belongings.selectKeptForCoop(first,null)&&first.keptThroughLostInventory(h)
+                    &&!second.keptThroughLostInventory(h)
+                    &&!h.belongings.selectKeptForCoop(first,first)
+                    &&!h.belongings.selectKeptForCoop(first,peer.belongings.weapon())
+                    &&!h.belongings.selectKeptForCoop(first,forbidden)
+                    &&h.belongings.selectKeptForCoop(first,second),"native 0-2 unique physical items, rejects foreign/duplicate/ankh");
+            int stale=handle(r,h,locked);
+            h.resurrect();
+            check(h.belongings.lostInventory()&&h.belongings.contains(first)&&h.belongings.contains(second)
+                    &&!h.belongings.contains(locked)&&r.party.ownerOf(locked)==h
+                    &&r.party.itemAccess().inventoryHandle(locked,h,seat)==-1,"actual owner-local native resurrection body locks all other physical items");
+            check(peer.belongings.weapon()!=null&&!peer.belongings.lostInventory(),"peer untouched");
+            if("consumable".equals(mode)){
+                Item split=second.split(1);
+                check(split!=null&&split.keptThroughLostInventory(h)&&!split.keptThroughLostInventory(peer),"split physical unit retains original authority owner");
+                Buff.affect(peer,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory.class);
+                check(!peer.belongings.backpack.canHold(split)&&!split.collect(peer.belongings.backpack),"foreign retained unit cannot bypass another seat lock");
+                Buff.detach(peer,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory.class);
+                check(split.collect(h.belongings.backpack)&&second.quantity()==3,"original owner combines only same retained scope");
+                h.HP=Math.max(1,h.HT/2);
+            }
+            if("wand".equals(mode)||"staff".equals(mode)){
+                check(!charges(h,(com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand)locked),"unkept original wand no longer recharges");
+                CoopEquipmentSmoke.act(r,h,Kind.ZAP_WAND,stale,c+1,false);
+            }
+            check(r.floor.heaps.get(c)==null,"safe marker fixture");
+            r.floor.drop(com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.forCoop(h),c);
+            r.party.refreshVision();return c;
+        }
+        private static void use(CoopGeneratedRun r,int seat,String mode){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            check(h.belongings.lostInventory()&&r.driver.journal().snapshot(seat).inventory.size()==2,"private projection contains exactly kept items");
+            int peerHP=peer.HP,peerInventory=r.driver.journal().snapshot(1-seat).inventory.size();
+            if("consumable".equals(mode)){
+                Item food=raw(h,com.shatteredpixel.shatteredpixeldungeon.items.food.Food.class);
+                Item heal=raw(h,com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing.class);
+                int fid=handle(r,h,food),hid=handle(r,h,heal);
+                act(r,peer,Kind.DRINK_POTION,hid,0,false);
+                act(r,h,Kind.EAT_RATION,fid,0,true);
+                act(r,h,Kind.DRINK_POTION,handle(r,h,heal),0,true);
+                check(food.quantity()==2&&heal.quantity()==2&&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing.class)!=null,
+                        "actual original ration and healing potion consume exactly one selected unit");
+            }else if("scroll".equals(mode)){
+                Item scroll=raw(h,com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade.class);
+                Item gear=h.belongings.weapon();int lv=gear.level();
+                act(r,h,Kind.READ_TARGET_SCROLL,handle(r,h,scroll),handle(r,h,gear),true);
+                check(scroll.quantity()==1&&gear.level()==lv+1&&h.belongings.armor()==null,
+                        "actual native scroll upgrades only retained physical weapon");
+            }else if("gear".equals(mode)){
+                Item old=h.belongings.weapon(),sword=raw(h,com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword.class);
+                act(r,h,Kind.EQUIP_ITEM,handle(r,h,sword),CoopEquipment.PRIMARY,true);
+                check(h.belongings.weapon()==sword&&h.belongings.contains(old),"native replacement retains both originally selected physical objects");
+                act(r,h,Kind.UNEQUIP_ITEM,handle(r,h,sword),0,true);
+                act(r,h,Kind.EQUIP_ITEM,handle(r,h,old),CoopEquipment.PRIMARY,true);
+                check(h.belongings.weapon()==old&&h.belongings.contains(sword)&&h.belongings.armor()==null,"native re-equip retains original lock");
+            }else if("armor".equals(mode)){
+                Item old=h.belongings.armor(),armor=raw(h,com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor.class);
+                act(r,h,Kind.EQUIP_ITEM,handle(r,h,armor),CoopEquipment.ARMOR,true);
+                check(h.belongings.armor()==armor&&h.belongings.contains(old),"native retained armor equip");
+                act(r,h,Kind.UNEQUIP_ITEM,handle(r,h,armor),0,true);
+                act(r,h,Kind.EQUIP_ITEM,handle(r,h,old),CoopEquipment.ARMOR,true);
+                check(h.belongings.armor()==old&&h.belongings.contains(armor)&&h.belongings.weapon()==null,"native armor restoration preserves locked weapon");
+            }else if("ring".equals(mode)){
+                Item ring=raw(h,com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste.class);
+                act(r,h,Kind.EQUIP_ITEM,handle(r,h,ring),CoopEquipment.RING,true);
+                check(h.belongings.ring()==ring&&h.buff(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste.Haste.class)!=null,
+                        "native physical retained ring activates only owner");
+                act(r,h,Kind.UNEQUIP_ITEM,handle(r,h,ring),0,true);
+                check(h.belongings.ring()==null&&h.belongings.contains(ring)&&peer.belongings.ring()==null,"native ring deactivation preserves ownership");
+            }else{
+                Rat rat=null;for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
+                    if(m instanceof Rat)rat=(Rat)m;
+                check(rat!=null,"actual retained native ranged target");
+                if("bow".equals(mode)){
+                    SpiritBow bow=raw(h,SpiritBow.class);shoot(r,h,bow,rat.pos,true);
+                }else{
+                    Item source="staff".equals(mode)?h.belongings.weapon():raw(h,com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile.class);
+                    com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand wand=CoopWands.wand(source);
+                    com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand frost=raw(h,com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost.class);
+                    check(charges(h,wand)&&!charges(h,frost)&&!h.belongings.contains(frost),"actual native recharge custody survives restore");
+                    int before=wand.curCharges,hp=rat.HP;
+                    act(r,h,Kind.ZAP_WAND,handle(r,h,source),rat.pos,true);
+                    check(wand.curCharges==before-1&&rat.HP<hp,"native retained wand or embedded staff hits and spends one charge");
+                }
+            }
+            check(h.belongings.lostInventory()&&peer.HP==peerHP&&!peer.belongings.lostInventory()
+                    &&r.driver.journal().snapshot(1-seat).inventory.size()==peerInventory,"retained action does not change peer inventory or unlock owner");
+            if("wand".equals(mode)||"staff".equals(mode)){
+                com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand frost=raw(h,com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost.class);
+                int marker=-1;
+                for(Heap heap:r.floor.heaps.valueList())if(heap.peek() instanceof com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)marker=heap.pos;
+                check(marker>=0,"owner marker remains after use");
+                CoopFirstShopSmoke.moveFixture(r,h,marker);
+                act(r,h,Kind.PICKUP_ITEM,ground(r,marker),0,true);
+                check(!h.belongings.lostInventory()&&h.belongings.contains(frost)&&charges(h,frost),"actual persisted inactive wand reactivated after physical marker");
+                int before=frost.curCharges;
+                act(r,h,Kind.ZAP_WAND,handle(r,h,frost),marker+1,true);
+                check(frost.curCharges==before-1,"formerly locked native wand now actually casts");
+            }
+        }
+        public static HeroClass classFor(int slot,int seat,String mode){
+            return slot==seat&&"staff".equals(mode)?HeroClass.MAGE:HeroClass.HUNTRESS;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1],phase=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-kept-items-"),"0.3.2fix1",1006);
+            if("read".equals(phase)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    use(r,seat,mode);
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,classFor(0,seat,mode),classFor(1,seat,mode))){
+                fixture(r,seat,mode);
+                if("write".equals(phase))try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}
+                else use(r,seat,mode);
+            }
+            System.out.println("PASS actual retained native "+mode+" owner seat="+seat+" "+phase);
         }
     }
 }

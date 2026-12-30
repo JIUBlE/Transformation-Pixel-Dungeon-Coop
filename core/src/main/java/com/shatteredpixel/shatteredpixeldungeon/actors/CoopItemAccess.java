@@ -197,7 +197,7 @@ final class CoopItemAccess {
      * owner's LostInventory buff is active. A previously issued handle must
      * cease to authorize an unavailable object even before refresh. */
     static boolean inventoryAvailable(Hero owner,Item item){
-        return owner!=null&&item!=null&&(!owner.belongings.lostInventory()||item.keptThroughLostInventory());
+        return owner!=null&&item!=null&&(!owner.belongings.lostInventory()||item.keptThroughLostInventory(owner));
     }
     int inventoryHandle(Item item,Hero owner,int slot){
         return inventoryAvailable(owner,item)?id(item,inventoryLocation(slot),item.isEquipped(owner)):-1;
@@ -293,7 +293,8 @@ final class CoopItemAccess {
         return false;
     }
     static boolean supportsDrop(Item item,Hero owner) {
-        if(!inventoryAvailable(owner,item)||!ordinary(item)||item.isEquipped(owner)||!owner.belongings.backpack.contains(item))return false;
+        if(owner==null||owner.belongings.lostInventory()||!inventoryAvailable(owner,item)
+                ||!ordinary(item)||item.isEquipped(owner)||!owner.belongings.backpack.contains(item))return false;
         if(inertBomb(item))return true;
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot.class)return true;
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon){

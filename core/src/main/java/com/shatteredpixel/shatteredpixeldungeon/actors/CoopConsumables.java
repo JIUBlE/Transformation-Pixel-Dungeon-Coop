@@ -54,7 +54,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDiv
 final class CoopConsumables {
     private static boolean portable(Hero h,Item item) {
         return item!=null&&item.quantity()>0&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()
-                &&!h.belongings.lostInventory()&&h.belongings.contains(item);
+                &&h.belongings.contains(item);
     }
     static boolean masteryPotionAllowed(Hero h,Item item){
         return portable(h,item)&&h.belongings.backpack.contains(item)
@@ -77,11 +77,11 @@ final class CoopConsumables {
                       &&((com.shatteredpixel.shatteredpixeldungeon.items.Waterskin)item).coopDrinkAllowed(h));
     }
     static boolean canThrow(Hero h,Item item) {
-        return portable(h,item)&&h.belongings.backpack.contains(item)
+        return !h.belongings.lostInventory()&&portable(h,item)&&h.belongings.backpack.contains(item)
                 &&item instanceof Potion&&((Potion)item).throwableCoopPotion()&&!WarCommander.protects(h);
     }
     static boolean canBreathe(Hero h,Item item){
-        return portable(h,item)&&item instanceof PotionOfDragonsBreath&&((PotionOfDragonsBreath)item).coopAimAllowed(h);
+        return !h.belongings.lostInventory()&&portable(h,item)&&item instanceof PotionOfDragonsBreath&&((PotionOfDragonsBreath)item).coopAimAllowed(h);
     }
     static boolean canRead(Hero h,Item item) {
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis)return CoopMetamorph.readable(h,item);
@@ -118,6 +118,12 @@ final class CoopConsumables {
         if(!portable(h,item)||!h.belongings.backpack.contains(item)||!(item instanceof Scroll)
                 ||WarCommander.protects(h)
                 ||h.buff(MagicImmune.class)!=null||h.buff(Blindness.class)!=null)return false;
+        // While an inventory is locked, only audited native effects that
+        // retain physical target identity are available. Unknown scrolls all
+        // share the same unavailable state (no hidden-type side channel).
+        if(h.belongings.lostInventory()&&(!((Scroll)item).isKnown()
+                ||!(item instanceof ScrollOfRecharging||item instanceof ScrollOfUpgrade
+                     ||item instanceof ScrollOfIdentify||item instanceof ScrollOfRemoveCurse)))return false;
         UnstableSpellbook.bookRecharge book=h.buff(UnstableSpellbook.bookRecharge.class);
         return book==null||!book.isCursed();
     }

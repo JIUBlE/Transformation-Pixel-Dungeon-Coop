@@ -4603,23 +4603,23 @@ public class Hero extends Char {
 		for (Item i : belongings){
 			if (i instanceof EquipableItem && i.isEquipped(this)){
 				((EquipableItem) i).activate(this);
-			} else if (i instanceof CloakOfShadows && i.keptThroughLostInventory() && hasTalent(Talent.LIGHT_CLOAK)){
+			} else if (i instanceof CloakOfShadows && i.keptThroughLostInventory(this) && hasTalent(Talent.LIGHT_CLOAK)){
 				((CloakOfShadows) i).activate(this);
-			} else if (i instanceof HolyTome  && i.keptThroughLostInventory() && hasTalent(Talent.LIGHT_READING)) {
+			} else if (i instanceof HolyTome  && i.keptThroughLostInventory(this) && hasTalent(Talent.LIGHT_READING)) {
 				((HolyTome) i).activate(this);
-			} else if (i instanceof Shuriken_Box  && i.keptThroughLostInventory() && hasTalent(Talent.LIGHT_BOX)) {
+			} else if (i instanceof Shuriken_Box  && i.keptThroughLostInventory(this) && hasTalent(Talent.LIGHT_BOX)) {
 				((Shuriken_Box) i).activate(this);
-			}else if (i instanceof InstructionTool  && i.keptThroughLostInventory() && hasTalent(Talent.QUICK_TOOL)) {
+			}else if (i instanceof InstructionTool  && i.keptThroughLostInventory(this) && hasTalent(Talent.QUICK_TOOL)) {
 				((InstructionTool) i).activate(this);
-			} else if (i instanceof Wand && i.keptThroughLostInventory()){
+			} else if (i instanceof Wand && i.keptThroughLostInventory(this)){
 				if (holster != null && holster.contains(i)){
 					((Wand) i).charge(this, MagicalHolster.HOLSTER_SCALE_FACTOR);
 				} else {
 					((Wand) i).charge(this);
 				}
-			} else if (i instanceof MagesStaff && i.keptThroughLostInventory()){
+			} else if (i instanceof MagesStaff && i.keptThroughLostInventory(this)){
 				((MagesStaff) i).applyWandChargeBuff(this);
-			}else if(i instanceof RitualDagger && i.keptThroughLostInventory()){
+			}else if(i instanceof RitualDagger && i.keptThroughLostInventory(this)){
                 ritual=true;
             }
 		}

@@ -581,7 +581,7 @@ public class Potion extends Item {
                 com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
         if (party == null || !party.contains(hero) || hero.sprite != null
                 || !com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isCurrentActor(hero)
-                || !drinkableCoopPotion() || quantity() <= 0 || !hero.belongings.backpack.contains(this)) return false;
+                || !drinkableCoopPotion() || quantity() <= 0 || !hero.belongings.contains(this) || !hero.belongings.backpack.contains(this)) return false;
         // Several legacy shatter effects read curUser. Keep that selector context strictly scoped.
         Hero previousUser = curUser;
         Item previousItem = curItem;

@@ -2967,7 +2967,7 @@ public final class CoopConsumableSmoke {
                 }while(e instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.CursedWand.AbortRetryFail
                         ||e instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.CursedWand.InterFloorTeleport);
                 if(e.getClass().getSimpleName().equals(choice)
-                        &&(!choice.equals("HealthTransfer")||(com.watabou.utils.Random.Int(2)==0)==harmTarget)){
+                        &&(!(choice.equals("HealthTransfer")||choice.equals("RandomTeleport"))||(com.watabou.utils.Random.Int(2)==0)==harmTarget)){
                     com.watabou.utils.Random.restoreCoopBase(state);
                     return state;
                 }
@@ -3124,6 +3124,180 @@ public final class CoopConsumableSmoke {
                                 "downed caster cancels queued effect before next actor");
                     }else{
                         arm(choice);resolve(choice);
+                    }
+                }
+            }finally{
+                if(party!=null)party.close();
+                Actor.clear();Dungeon.hero=null;Dungeon.level=null;
+            }
+        }
+    }
+
+    public static final class TowerFuryExtraSmoke {
+        private static Hero owner;
+        private static Char victim,caster;
+        private static CoopParty party;
+        private static CoopFloorDriver driver;
+        private static int seat;
+        private static void prepare(int s)throws Exception{
+            seat=s;TowerFurySmoke.prepare(s);
+            owner=TowerFurySmoke.owner;victim=TowerFurySmoke.target;caster=owner;party=TowerFurySmoke.party;driver=TowerFurySmoke.driver;
+        }
+        private static void attack(boolean mob)throws Exception{
+            if(!mob){TowerFurySmoke.cast();return;}
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)victim;
+            caster=m;victim=owner;
+            m.state=m.HUNTING;m.aggro(owner);Buff.detach(m,Amok.class);
+            java.lang.reflect.Field evasion=Hero.class.getDeclaredField("defenseSkill");evasion.setAccessible(true);evasion.setInt(owner,0);
+            for(Hero h:party.heroes())Actor.rebaseCoopActor(h,1f);
+            Actor.rebaseCoopActor(m,0f);
+            for(int i=0;i<100&&driver.due()!=m;i++)TowerChaosSmoke.step();
+            check(driver.due()==m,"actual scheduled native monster");
+            int hp=owner.HP;
+            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&owner.HP<hp
+                    &&TowerFurySmoke.pending()!=null&&driver.due()==TowerFurySmoke.pending(),
+                    "actual monster attack schedules Fury before the next actor");
+        }
+        private static void arm(String effect,boolean harmTarget){
+            long seed=TowerFurySmoke.nativeSeed(effect,caster,victim.pos,harmTarget);
+            com.watabou.utils.Random.restoreCoopBase(seed);
+        }
+        /** Compute the test-only initial native RNG state from the original
+         * seven draws of the controlled physical Disintegration action. */
+        public static long wireSeed(String effect,boolean harmTarget)throws Exception {
+            Char c=TowerFurySmoke.owner,t=TowerFurySmoke.target;
+            long seed=TowerFurySmoke.nativeSeed(effect,c,t.pos,harmTarget);
+            for(int i=0;i<7;i++)seed=((seed-11)*246154705703781L)&((1L<<48)-1);
+            return seed;
+        }
+        private static void settle(String effect,boolean harmTarget,boolean blocked){
+            int beforeCaster=caster.pos,beforeVictim=victim.pos,beforeOther=party.heroes()[1-seat].pos;
+            long spend0=party.heroes()[0].actionSpendCount(),spend1=party.heroes()[1].actionSpendCount();
+            float now=Actor.absoluteTime();
+            check(!ChaosMagicFury.resolvingFor(caster)
+                    &&!ScrollOfTeleportation.teleportFuryForCoop(caster,victim)&&victim.pos==beforeVictim,
+                    "external call cannot use the deferred permission");
+            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&TowerFurySmoke.pending()==null
+                    &&!ChaosMagicFury.resolvingFor(caster)&&Actor.absoluteTime()==now
+                    &&party.heroes()[0].actionSpendCount()==spend0&&party.heroes()[1].actionSpendCount()==spend1,
+                    "actual deferred action consumes no extra physical time/action and releases its permission");
+            if(effect.equals("SelfOoze")){
+                Ooze a=caster.buff(Ooze.class),b=victim.buff(Ooze.class);
+                check(a!=null&&(blocked?b==null:b!=null),"original radius around actual caster, including self, with live friendly option");
+                for(Ooze ooze:new Ooze[]{a,b})if(ooze!=null){
+                    check(caster instanceof Hero ? ooze.provenOwner()==caster&&ooze.provenFuryActor()==null
+                            : ooze.provenOwner()==null&&ooze.provenFuryActor()==caster,
+                            "actual native persistent curse source is not borrowed from primary");
+                    check(ooze.iconTextDisplay().equals("20"),"native exact 20-turn ooze dose");
+                }
+                if(victim!=party.heroes()[1-seat])check(party.heroes()[1-seat].buff(Ooze.class)==null,"far peer unaffected by radius");
+            }else{
+                Char moved=harmTarget?victim:caster;
+                if(blocked)check(caster.pos==beforeCaster&&victim.pos==beforeVictim,"revoked teammate teleport does not reroll onto self");
+                else{
+                    check(moved.pos!=(harmTarget?beforeVictim:beforeCaster)
+                            &&(harmTarget?caster.pos==beforeCaster:victim.pos==beforeVictim)
+                            &&Dungeon.level.insideMap(moved.pos)&&Dungeon.level.passable[moved.pos]&&!Dungeon.level.pit[moved.pos]
+                            &&moved.buff(Roots.class)==null,"native selected recipient moved, other unchanged, roots removed");
+                    if(moved instanceof Hero){
+                        com.watabou.utils.PathFinder.buildDistanceMap(harmTarget?beforeVictim:beforeCaster,Dungeon.level.passable);
+                        check(com.watabou.utils.PathFinder.distance[moved.pos]!=Integer.MAX_VALUE,"actual hero connected landing");
+                    }
+                }
+                if(victim!=party.heroes()[1-seat])check(party.heroes()[1-seat].pos==beforeOther,"distant other seat unchanged");
+            }
+            System.out.println("PASS actual "+effect+" caster="+caster.getClass().getSimpleName()+" seat="+seat+" targetRoll="+harmTarget+" blocked="+blocked);
+        }
+        private static void pvp(String effect,boolean revokeAfter)throws Exception{
+            Hero peer=party.heroes()[1-seat];
+            peer.pos=victim.pos;
+            ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)victim).destroyWithoutRewards();
+            victim=peer;TowerFurySmoke.target=peer;TowerFurySmoke.aim=peer.pos;
+            party.refreshVision();
+            for(int s=0;s<2;s++)check(party.inputs().submit(s,party.inputs().lastSequence(s)+1,party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1,0),"actual two seats consent");
+            driver.journal().snapshot(seat);driver.journal().snapshot(1-seat);
+            TowerFurySmoke.cast();
+            if(!revokeAfter)revoke();
+            arm(effect,true);settle(effect,true,!revokeAfter);
+            if(revokeAfter){
+                check(effect.equals("SelfOoze"),"actual persistent dose case");
+                Ooze dose=peer.buff(Ooze.class);check(dose!=null&&dose.provenOwner()==owner,"actual consent dose");
+                revoke();
+                check(dose.nextTurnDamage().length==0,"current option suppresses persistent hostile dose");
+                int hp=peer.HP;
+                tick(dose);
+                check(peer.HP==hp,"actual scheduled revoked dose does not damage teammate");
+                System.out.println("PASS revocation after original applied ooze suppresses actual damage tick");
+            }
+        }
+        private static void revoke(){
+            check(party.inputs().submit(1-seat,party.inputs().lastSequence(1-seat)+1,party.inputs().epoch(),Kind.FRIENDLY_FIRE_OFF,-1,0)
+                    &&!party.friendlyFire(),"actual immediate option revocation");
+        }
+        private static void tick(Ooze dose){
+            for(int i=0;i<1000&&driver.due()!=dose;i++)TowerChaosSmoke.step();
+            check(driver.due()==dose&&driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native ooze scheduled tick");
+        }
+        private static void checkpoint(java.nio.file.Path path,boolean isMob,String effect,boolean harmTarget)throws Exception{
+            java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();visited.put(Dungeon.depth,Dungeon.level);
+            com.watabou.utils.Bundle saved=new com.watabou.utils.Bundle();
+            saved.put("game",Dungeon.coopGameBundle());saved.put("peer",party.heroes()[1]);saved.put("floor",Dungeon.level);
+            saved.put("party",party.checkpoint(visited));saved.put("schedule",Actor.coopSchedule());saved.put("driver",driver.checkpoint());
+            saved.put("rng",com.watabou.utils.Random.coopBaseState());saved.put("caster",caster.id());saved.put("victim",victim.id());
+            saved.put("casterCell",caster.pos);saved.put("victimCell",victim.pos);saved.put("time",Actor.absoluteTime());
+            if(effect.equals("SelfOoze"))saved.put("dose",victim.buff(Ooze.class).id());
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(saved);}
+            System.out.println("PASS checkpoint after actual effect, exact physical positions and native actor graph");
+        }
+        private static void restore(java.nio.file.Path path,String effect,boolean isMob)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                com.watabou.utils.Bundle saved=store.read();Dungeon.restoreCoopGameBundle(saved.getBundle("game"));
+                Hero peer=(Hero)saved.get("peer");peer.enableIndependentQuickSlots();
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=(com.shatteredpixel.shatteredpixeldungeon.levels.Level)saved.get("floor");
+                java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();visited.put(Dungeon.depth,floor);
+                Dungeon.installCoopRestoredLevel(floor,peer);
+                party=CoopParty.restoreCheckpoint(floor,Dungeon.hero,peer,saved.getBundle("party"),saved.getBundle("schedule"),visited);
+                com.watabou.utils.Random.restoreCoopBase(saved.getLong("rng"));
+                driver=new CoopFloorDriver(party,null,saved.getBundle("driver"));owner=party.heroes()[seat];
+                caster=Actor.findCharById(saved.getInt("caster"));victim=Actor.findCharById(saved.getInt("victim"));
+                check(caster!=null&&victim!=null&&caster.pos==saved.getInt("casterCell")&&victim.pos==saved.getInt("victimCell")
+                        &&Actor.absoluteTime()==saved.getFloat("time")&&TowerFurySmoke.pending()==null,
+                        "fresh JVM exact physical effect positions and no replay");
+                party.inputs().setConnected(0,true);party.inputs().setConnected(1,true);
+                TowerChaosSmoke.party=party;TowerChaosSmoke.driver=driver;
+                if(effect.equals("SelfOoze")){
+                    Ooze dose=victim.buff(Ooze.class);
+                    check(dose!=null&&dose.id()==saved.getInt("dose")&&dose.iconTextDisplay().equals("20")
+                            &&(isMob?dose.provenFuryActor()==caster&&dose.provenOwner()==null:dose.provenOwner()==caster),
+                            "fresh JVM native persistent curse exact actor/source and duration");
+                    int before=victim.HP;
+                    long dealt=party.combatStats().run(seat).dealt,taken=party.combatStats().run(seat).taken;
+                    long other=party.combatStats().run(1-seat).dealt;
+                    tick(dose);
+                    int loss=before-victim.HP;
+                    check(loss>0&&party.combatStats().run(1-seat).dealt==other
+                            &&(isMob?party.combatStats().run(seat).taken==taken+loss:party.combatStats().run(seat).dealt==dealt+loss),
+                            "actual persisted native damage tick attributed to actual source, not primary seat; loss="+loss);
+                }
+                System.out.println("PASS fresh JVM actual "+effect+" source/positions and no replay seat="+seat+" mob="+isMob);
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0],effect=args[1];seat=Integer.parseInt(args[2]);boolean isMob=Boolean.parseBoolean(args[3]),harmTarget=Boolean.parseBoolean(args[4]);
+            java.nio.file.Path path=Paths.get(args[5]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-fury-extra-"),"0.3.2fix1",1006);
+            try{
+                if(mode.equals("read"))restore(path,effect,isMob);
+                else{
+                    prepare(seat);
+                    if(mode.equals("revoke-before"))pvp(effect,false);
+                    else if(mode.equals("revoke-after"))pvp(effect,true);
+                    else{
+                        attack(isMob);
+                        if(effect.equals("RandomTeleport"))Buff.affect(harmTarget?victim:caster,Roots.class,5f);
+                        arm(effect,harmTarget);
+                        settle(effect,harmTarget,false);
+                        if(mode.equals("write"))checkpoint(path,isMob,effect,harmTarget);
                     }
                 }
             }finally{

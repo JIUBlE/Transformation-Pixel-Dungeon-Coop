@@ -43,6 +43,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Regrowth;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GravityChaosTracker;
@@ -130,8 +131,7 @@ public class CursedWand {
 				|| !user.isAlive() || targetCell < 0 || targetCell >= Dungeon.level.length()) return;
         CoopParty party = CoopParty.active();
         if (party == null && (user.sprite == null || user.sprite.parent == null)) return;
-        if (party != null && (party.incapacitated(user) || party.failed()
-                || Actor.findById(user.id()) != user)) return;
+        if (party != null && !ChaosMagicFury.resolvingFor(user)) return;
 		Ballistica bolt = new Ballistica(user.pos, targetCell, Ballistica.MAGIC_BOLT);
 		CursedEffect effect;
 		do {
@@ -176,6 +176,31 @@ public class CursedWand {
         } else if (effect instanceof Alarm) {
             // Do not filter by faction: original beckons every native mob.
             for (Mob mob : new ArrayList<>(Dungeon.level.mobs)) mob.beckon(user.pos);
+        } else if (effect instanceof SelfOoze) {
+            // Original radius-two passable propagation around the actual
+            // caster, including self, not a radius around the impact.
+            PathFinder.buildDistanceMap(user.pos,BArray.not(Dungeon.level.solid,null),2);
+            ArrayList<Char> victims=new ArrayList<>();
+            for(int i=0;i<PathFinder.distance.length;i++)if(PathFinder.distance[i]<Integer.MAX_VALUE){
+                Char ch=Actor.findChar(i);
+                if(ch!=null)victims.add(ch);
+            }
+            for(Char ch:victims){
+                Char accountable=party.combatStats().originFor(ch,user);
+                if(ch.isAlive()&&!party.incapacitated(ch)&&!party.blocksFriendlyEffect(accountable,ch)
+                        &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)){
+                    Ooze ooze=Buff.affect(ch,Ooze.class);
+                    if(ooze.target==ch)ooze.setFromFury(Ooze.DURATION,user);
+                    party.noteFriendlyAction(accountable,ch);
+                }
+            }
+        } else if (effect instanceof RandomTeleport) {
+            // Preserve the original collision-target versus caster coin flip.
+            // A blocked displacement does not select a different recipient.
+            if(target!=null&&!Char.hasProp(target,Char.Property.IMMOVABLE)&&Random.Int(2)==0)
+                ScrollOfTeleportation.teleportFuryForCoop(user,target);
+            else if(!Char.hasProp(user,Char.Property.IMMOVABLE))
+                ScrollOfTeleportation.teleportFuryForCoop(user,user);
         } else {
             throw new IllegalStateException("Unadapted native Tower Fury selection: " + effect.getClass().getSimpleName());
         }

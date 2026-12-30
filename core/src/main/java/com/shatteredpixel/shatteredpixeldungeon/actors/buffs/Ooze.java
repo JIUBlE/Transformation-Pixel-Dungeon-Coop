@@ -27,6 +27,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
@@ -49,6 +50,7 @@ public class Ooze extends Buff implements Buff.TotalDamage {
 
 	private float left;
 	private int provenCasterId;
+    private int provenFuryActorId;
     private boolean acted = false; //whether the debuff has done any damage at all yet
 
 	private static final String LEFT	= "left";
@@ -60,6 +62,7 @@ public class Ooze extends Buff implements Buff.TotalDamage {
 		bundle.put( LEFT, left );
 		bundle.put( ACTED, acted );
         bundle.put("proven_caster_id",provenCasterId);
+        if(provenFuryActorId>0)bundle.put("proven_fury_actor_id",provenFuryActorId);
 	}
 	
 	@Override
@@ -68,6 +71,8 @@ public class Ooze extends Buff implements Buff.TotalDamage {
 		left = bundle.getFloat(LEFT);
 		acted = bundle.getBoolean(ACTED);
         provenCasterId=bundle.getInt("proven_caster_id");
+        provenFuryActorId=bundle.getInt("proven_fury_actor_id");
+        if(provenFuryActorId<0||provenFuryActorId>0&&provenCasterId>0)throw new IllegalArgumentException("Invalid native ooze origin");
 	}
 	
 	@Override
@@ -98,6 +103,28 @@ public class Ooze extends Buff implements Buff.TotalDamage {
         acted=false;
         CoopParty party=CoopParty.active();
         provenCasterId=party!=null&&party.contains(caster)?caster.id():0;
+        provenFuryActorId=0;
+    }
+
+    /** A deferred native curse may be cast by a player or monster. Only the
+     * current genuine event can bind a non-player provenance. A dead or
+     * unloaded monster never becomes a different hero's persistent curse. */
+    public void setFromFury(float duration,Char caster){
+        if(!ChaosMagicFury.resolvingFor(caster))throw new IllegalStateException("Invalid deferred ooze origin");
+        CoopParty party=CoopParty.active();
+        Char accountable=party.combatStats().originFor(target,caster);
+        setFrom(duration,party.contains(accountable)?(Hero)accountable:null);
+        if(provenCasterId==0&&!party.contains(caster))provenFuryActorId=caster.id();
+    }
+
+    public Char provenFuryActor(){
+        CoopParty party=CoopParty.active();
+        if(party==null||provenFuryActorId<=0)return null;
+        Char caster=Actor.findCharById(provenFuryActorId);
+        // Conversion after the original monster dose must not credit a new
+        // owner retroactively. Already-proven player sources live separately.
+        return caster!=null&&!(caster instanceof Hero)&&caster.isAlive()
+                &&(caster==target||!party.contains(CoopParty.summonOwner(caster)))?caster:null;
     }
 
     public Hero provenOwner(){
@@ -115,7 +142,8 @@ public class Ooze extends Buff implements Buff.TotalDamage {
     }
 
     private void oozeDamage(int amount){
-        CoopParty party=CoopParty.active();Hero caster=provenOwner();
+        CoopParty party=CoopParty.active();Hero owner=provenOwner();
+        Char caster=owner!=null?owner:provenFuryActor();
         Char victim=target;
         if(party!=null&&caster!=null)
             party.combatStats().withActorEffect(caster,victim,this,()->victim.damage(amount,this,DamageTag.PHYSICAL,DamageTag.OOZE));
@@ -124,7 +152,7 @@ public class Ooze extends Buff implements Buff.TotalDamage {
 
 	/** Restores a saved state without applying BronzeWatch a second time. */
 	void setUnadjusted(float duration, boolean acted) {
-		if(duration>left)provenCasterId=0;
+		if(duration>left){provenCasterId=0;provenFuryActorId=0;}
         left = Math.max(duration, left);
 		this.acted = acted;
 	}

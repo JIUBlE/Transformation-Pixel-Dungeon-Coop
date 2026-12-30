@@ -109,7 +109,9 @@ final class CoopEquipment {
         return false;
     }
     static boolean canUnequip(Hero h,Item item) {
-        return !h.belongings.lostInventory()&&ordinary(item)&&slot(h,item)!=0
+        return h.belongings.contains(item)&&ordinary(item)&&slot(h,item)!=0
+                &&(!h.belongings.lostInventory()||h.belongings.backpack.canHold(item)
+                &&(weapon(item)||armor(item)||ring(item)))
                 &&(weapon(item)||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki||armor(item)&&!((Armor)item).isPermanentlyBound()||ring(item)||Artifact.coopEquipmentSupported(item))
                 &&(!item.cursed||h.buff(MagicImmune.class)!=null);
     }
@@ -125,7 +127,8 @@ final class CoopEquipment {
     /** Bits 0–5 are native slots; bits 6–7 are explicit armor transfer choices.
      * Never reveal a hidden curse/glyph via the availability of those choices. */
     static int mask(Hero h,Item item) {
-        if(h.belongings.lostInventory()||!ordinary(item)||slot(h,item)!=0||!h.belongings.backpack.contains(item)
+        if(!h.belongings.contains(item)||!ordinary(item)||slot(h,item)!=0||!h.belongings.backpack.contains(item)
+                ||h.belongings.lostInventory()&&!(weapon(item)||armor(item)||ring(item))
                 ||item instanceof RingOfKing&&h.heroClass!=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.PRINCESS)return 0;
         int m=0;
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.class){

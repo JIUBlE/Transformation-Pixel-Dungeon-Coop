@@ -110,6 +110,8 @@ jobs:
             tasks: ":core:runCoopGearWellSmoke"
           - scope: lost-pack
             tasks: ":core:runCoopLostPackSmoke"
+          - scope: kept-items
+            tasks: ":core:runCoopKeptItemsSmoke"
           - scope: clone-overgrowth
             tasks: ":core:runCoopShadowCloneOvergrowthSmoke"
           - scope: elemental-loot
@@ -120,6 +122,8 @@ jobs:
             tasks: ":core:runCoopTowerChaosSmoke"
           - scope: tower-fury
             tasks: ":core:runCoopTowerFurySmoke"
+          - scope: tower-fury-extra
+            tasks: ":core:runCoopTowerFuryExtraSmoke"
     steps:
       - uses: actions/checkout@v4
         with:

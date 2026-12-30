@@ -4564,3 +4564,78 @@ tasks.register('runCoopElementalWitnessSmoke') {
         }
     }
 }
+
+
+tasks.register('runCoopKeptItemsSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['consumable','scroll','gear','armor','ring','wand','staff','bow'].each { mode ->
+                def room = java.nio.file.Files.createTempDirectory('tpd-kept-items-room-').toFile()
+                try {
+                    ['write','read'].each { phase ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke$KeptItemsSmoke'
+                            workingDir = rootProject.projectDir
+                            args seat,mode,phase,room.absolutePath
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { delete room }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$KeptItemsNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat,mode
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        }
+    }
+}
+tasks.named('runCoopLostPackSmoke') { dependsOn tasks.named('runCoopKeptItemsSmoke') }
+
+
+tasks.register('runCoopTowerFuryExtraSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def runActor = { String mode, String effect, String seat, String mob, String target, File room ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerFuryExtraSmoke'
+                workingDir = rootProject.projectDir
+                args mode, effect, seat, mob, target, room.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['false','true'].each { mob ->
+                ['SelfOoze','RandomTeleport'].each { effect ->
+                    (effect=='SelfOoze'?['true']:['true','false']).each { target ->
+                        def room=java.nio.file.Files.createTempDirectory('tpd-fury-extra-room-').toFile()
+                        try { ['write','read'].each { phase -> runActor(phase,effect,seat,mob,target,room) } }
+                        finally { delete room }
+                    }
+                }
+            }
+            def pvp=java.nio.file.Files.createTempDirectory('tpd-fury-extra-pvp-').toFile()
+            try {
+                ['SelfOoze','RandomTeleport'].each { effect -> runActor('revoke-before',effect,seat,'false','true',pvp) }
+                runActor('revoke-after','SelfOoze',seat,'false','true',pvp)
+            } finally { delete pvp }
+            ['SelfOoze','RandomTeleport'].each { effect ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerFuryExtraNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat,effect
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerFuryExtraSmoke') }

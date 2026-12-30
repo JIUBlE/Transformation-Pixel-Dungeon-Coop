@@ -187,6 +187,9 @@ public class Item implements Bundlable {
 	// These items are preserved even if the hero's inventory is lost via unblessed ankh
 	// this is largely set by the resurrection window, items can override this to always be kept
 	public boolean keptThoughLostInvent = false;
+    // The cooperative keep choice belongs to a physical hero actor, not any
+    // future carrier of a split or transferred item.
+    private int coopKeptOwnerId;
 
 	// whether an item can be included in heroes remains
 	public boolean bones = false;
@@ -295,12 +298,32 @@ public class Item implements Bundlable {
 
 	//resets an item's properties, to ensure consistency between runs
 	public void reset(){
-		keptThoughLostInvent = false;
+        clearKeptForCoop();
 	}
 
 	public boolean keptThroughLostInventory(){
 		return keptThoughLostInvent;
 	}
+
+    /** A native always-retained item still follows its intrinsic solo rule.
+     * A selected object retains its physical co-op owner across bundle/split. */
+    public final boolean keptThroughLostInventory(Hero owner){
+        return keptThroughLostInventory()&&(coopKeptOwnerId==0||owner!=null&&owner.id()==coopKeptOwnerId);
+    }
+
+    public final void markKeptForCoop(Hero owner){
+        CoopParty party=CoopParty.active();
+        if(owner==null||party==null||party.ownerOf(this)!=owner||quantity()<=0
+                ||this instanceof Ankh||this instanceof Bag)
+            throw new IllegalArgumentException("Invalid retained physical item");
+        keptThoughLostInvent=true;coopKeptOwnerId=owner.id();
+    }
+    public final void clearKeptForCoop(){
+        keptThoughLostInvent=false;coopKeptOwnerId=0;
+    }
+    public final boolean sameCoopKeepScope(Item other){
+        return other!=null&&coopKeptOwnerId==other.coopKeptOwnerId;
+    }
 
 	public void doThrow( Hero hero ) {
 		GameScene.selectCell(thrower);
@@ -505,7 +528,9 @@ public class Item implements Bundlable {
 		
 		if (stackable) {
 			for (Item item:items) {
-				if (hasSameStackOrigins(item) && isSimilar( item )) {
+				if (hasSameStackOrigins(item) && isSimilar( item )&&sameCoopKeepScope(item)
+                        &&(CoopParty.active()==null||hero==null||!hero.belongings.lostInventory()
+                           ||keptThroughLostInventory(hero)&&item.keptThroughLostInventory(hero))) {
 					int sourceQuantityBefore = quantity;
 					int destinationQuantityBefore = item.quantity;
 					item.merge( this );
@@ -1012,6 +1037,7 @@ public class Item implements Bundlable {
 			bundle.put( QUICKSLOT, Dungeon.quickslot.getSlot(this) );
 		}
 		bundle.put( KEPT_LOST, keptThoughLostInvent );
+        if(coopKeptOwnerId>0)bundle.put("coop_kept_owner",coopKeptOwnerId);
 		if (customNoteID != -1)     bundle.put(CUSTOM_NOTE_ID, customNoteID);
 	}
 	
@@ -1063,6 +1089,9 @@ public class Item implements Bundlable {
 		}
 
 		keptThoughLostInvent = bundle.getBoolean( KEPT_LOST );
+        coopKeptOwnerId=bundle.getInt("coop_kept_owner");
+        if(coopKeptOwnerId<0||coopKeptOwnerId>0&&!keptThoughLostInvent)
+            throw new IllegalArgumentException("Invalid retained physical item owner");
 		if (bundle.contains(CUSTOM_NOTE_ID))    customNoteID = bundle.getInt(CUSTOM_NOTE_ID);
 	}
 

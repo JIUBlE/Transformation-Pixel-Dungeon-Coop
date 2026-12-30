@@ -92,7 +92,7 @@ public class Food extends Item {
 	}
 	public static boolean canCoopEat(Hero hero,Item item) {
 		return supportedCoopFood(item)&&item.quantity()>0&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()
-				&&!hero.belongings.lostInventory()&&hero.belongings.backpack.contains(item)
+				&&hero.belongings.contains(item)&&hero.belongings.backpack.contains(item)
 				&&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(hero);
 	}
 

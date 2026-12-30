@@ -18,6 +18,7 @@ public class ChaosMagicFury extends FlavourBuff {
     // concrete owner-bound actors rather than anonymous closures which cannot
     // survive a checkpoint taken between the hit and the deferred effect.
     private Deferred deferred;
+    private static Deferred resolvingDeferred;
     public static final class Deferred extends Actor {
         private int ownerId, furyId, depth, branch, targetCell;
         private transient ChaosMagicFury fury;
@@ -46,7 +47,9 @@ public class ChaosMagicFury extends FlavourBuff {
         }
 
         @Override protected boolean act() {
-            Actor.remove(this);
+            // Keep the *real* VFX actor current through synchronous delivery,
+            // never impersonate the earlier physical caster.
+            Actor.removeButKeepCurrent(this);
             ChaosMagicFury parent = fury;
             if (parent == null || parent.deferred != this) return true;
             parent.deferred = null;
@@ -56,7 +59,10 @@ public class ChaosMagicFury extends FlavourBuff {
                     || caster == null || !caster.isAlive() || party.incapacitated(caster)
                     || Actor.findById(ownerId) != caster || caster.buff(ChaosMagicFury.class) != parent)
                 return true;
-            resolve(caster, targetCell);
+            if (resolvingDeferred != null) throw new IllegalStateException("Nested native Fury event");
+            resolvingDeferred = this;
+            try { resolve(caster, targetCell); }
+            finally { resolvingDeferred = null; }
             return true;
         }
 
@@ -116,6 +122,19 @@ public class ChaosMagicFury extends FlavourBuff {
             ChaosMagicFury parent = caster.buff(ChaosMagicFury.class);
             if (parent != null) parent.cancelDeferred();
         }
+    }
+
+    /** Native deferred effect authority: the scheduled event is current, the
+     * actual recorded caster is still registered, and the original 50% roll
+     * has reached delivery. Not a player command or a transferable lease. */
+    public static boolean resolvingFor(Char caster) {
+        Deferred d = resolvingDeferred;
+        CoopParty party = CoopParty.active();
+        return applyingCurse && d != null && Actor.isCurrentActor(d) && party != null
+                && caster != null && caster.isAlive() && !party.incapacitated(caster)
+                && d.fury != null && d.fury.target == caster
+                && d.ownerId == caster.id() && Actor.findById(d.ownerId) == caster
+                && Dungeon.level == d.level;
     }
 
     private static void resolve(Char caster, int targetCell) {

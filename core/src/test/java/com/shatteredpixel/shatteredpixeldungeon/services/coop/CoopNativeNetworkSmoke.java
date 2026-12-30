@@ -3469,4 +3469,149 @@ public final class CoopNativeNetworkSmoke {
             System.out.println("PASS actual dual TCP cooperative LostInventory/physical LostBackpack owner seat="+seat);
         }
     }
+
+    /** Actual retained native item capabilities from both authenticated seats. */
+    public static final class KeptItemsNetworkSmoke {
+        private static JsonValue item(Remote r,String name){
+            JsonValue row=FreemanStarterNetworkSmoke.item(r,name);
+            check(row!=null,"expected retained item "+name);return row;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] c={-1};
+            Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-kept-items-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.KeptItemsSmoke.classFor(0,seat,mode),
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.KeptItemsSmoke.classFor(1,seat,mode))){
+                    c[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.KeptItemsSmoke.fixture(run,seat,mode);
+                    ready.countDown();server.serve(run);
+                }
+            }catch(Throwable t){failure.set(t);ready.countDown();server.close();}},"native-kept-items-authority");auth.start();
+            try{
+                check(ready.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual retained native fixture");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote r=seat==0?a:b,p=seat==0?b:a;
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    check(r.f().get("inventory").size==2,"exactly two retained physical objects");
+                    int peerCount=p.f().get("inventory").size;
+                    if("consumable".equals(mode)){
+                        JsonValue heal=item(r,"PotionOfHealing"),food=null;
+                        for(JsonValue row:r.f().get("inventory"))if(row!=heal)food=row;
+                        check(food!=null,"own retained ration");
+                        AnkhNetworkSmoke.act(a,b,1-seat,Kind.DRINK_POTION,heal.getInt("handle"),0,false);
+                        AnkhNetworkSmoke.act(a,b,seat,Kind.EAT_RATION,food.getInt("handle"),0,true);
+                        AnkhNetworkSmoke.act(a,b,seat,Kind.DRINK_POTION,item(r,"PotionOfHealing").getInt("handle"),0,true);
+                        check(item(r,"PotionOfHealing").getInt("quantity")==2,"actual retained potion stack consumed once");
+                    }else if("scroll".equals(mode)){
+                        JsonValue scroll=item(r,"ScrollOfUpgrade"),gear=null;
+                        for(JsonValue row:r.f().get("inventory"))if(row!=scroll)gear=row;
+                        check(gear!=null,"retained weapon");int level=gear.getInt("displayedLevel");
+                        AnkhNetworkSmoke.act(a,b,seat,Kind.READ_TARGET_SCROLL,scroll.getInt("handle"),gear.getInt("handle"),true);
+                        check(item(r,"ScrollOfUpgrade").getInt("quantity")==1,"actual retained native upgrade scroll consumed");
+                        for(JsonValue row:r.f().get("inventory"))if(row!=item(r,"ScrollOfUpgrade"))
+                            check(row.getInt("displayedLevel")==level+1,"native retained weapon level");
+                    }else if("gear".equals(mode)){
+                        JsonValue sword=item(r,"Shortsword");AnkhNetworkSmoke.act(a,b,seat,Kind.EQUIP_ITEM,sword.getInt("handle"),1,true);
+                        check(item(r,"Shortsword").getBoolean("equipped"),"native retained same-owner equipment replacement");
+                        AnkhNetworkSmoke.act(a,b,seat,Kind.UNEQUIP_ITEM,item(r,"Shortsword").getInt("handle"),0,true);
+                        check(!item(r,"Shortsword").getBoolean("equipped"),"native retained equipment unequip");
+                    }else if("armor".equals(mode)){
+                        JsonValue armor=item(r,"LeatherArmor");
+                        AnkhNetworkSmoke.act(a,b,seat,Kind.EQUIP_ITEM,armor.getInt("handle"),3,true);
+                        check(item(r,"LeatherArmor").getBoolean("equipped"),"actual retained native armor equipped");
+                        AnkhNetworkSmoke.act(a,b,seat,Kind.UNEQUIP_ITEM,item(r,"LeatherArmor").getInt("handle"),0,true);
+                        check(!item(r,"LeatherArmor").getBoolean("equipped"),"actual retained native armor unequipped");
+                    }else if("ring".equals(mode)){
+                        JsonValue ring=item(r,"RingOfHaste");
+                        AnkhNetworkSmoke.act(a,b,seat,Kind.EQUIP_ITEM,ring.getInt("handle"),4,true);
+                        check(item(r,"RingOfHaste").getBoolean("equipped"),"actual retained native ring equipped");
+                        AnkhNetworkSmoke.act(a,b,seat,Kind.UNEQUIP_ITEM,item(r,"RingOfHaste").getInt("handle"),0,true);
+                        check(!item(r,"RingOfHaste").getBoolean("equipped"),"actual retained native ring unequipped");
+                    }else if("bow".equals(mode)){
+                        JsonValue bow=item(r,"SpiritBow");
+                        AnkhNetworkSmoke.act(a,b,seat,Kind.SHOOT_BOW,bow.getInt("handle"),c[0]+1,true);
+                    }else if("wand".equals(mode)||"staff".equals(mode)){
+                        String name="staff".equals(mode)?"MagesStaff":"WandOfMagicMissile";
+                        JsonValue wand=item(r,name);int before=wand.getInt("wandCharges");
+                        check(FreemanStarterNetworkSmoke.item(r,"WandOfFrost")==null,"locked wand never receives active capability");
+                        AnkhNetworkSmoke.act(a,b,seat,Kind.ZAP_WAND,wand.getInt("handle"),c[0]+1,true);
+                        check(item(r,name).getInt("wandCharges")==before-1,"actual native retained wand charge consumed");
+                    }
+                    check(p.f().get("inventory").size==peerCount,"peer private inventory stays intact");
+                    AnkhNetworkSmoke.act(a,b,seat,Kind.CELL,c[0],0,true);
+                    JsonValue marker=FreemanStarterNetworkSmoke.heap(r,c[0]);
+                    check(marker!=null&&marker.getInt("pickupSlotMask")==(1<<seat),"same original owner marker after kept item use");
+                    AnkhNetworkSmoke.act(a,b,seat,Kind.PICKUP_ITEM,marker.getInt("itemHandle"),0,true);
+                    check(r.f().get("inventory").size>2&&p.f().get("inventory").size==peerCount,"native physical recovery restores the still-locked objects");
+                    if("wand".equals(mode)||"staff".equals(mode)){
+                        JsonValue restored=item(r,"WandOfFrost");
+                        int before=restored.getInt("wandCharges");
+                        check(restored.getBoolean("zapAllowed"),"formerly locked native wand reactivated");
+                        AnkhNetworkSmoke.act(a,b,seat,Kind.ZAP_WAND,restored.getInt("handle"),c[0]+1,true);
+                        check(item(r,"WandOfFrost").getInt("wandCharges")==before-1,"formerly locked native wand casts after actual marker");
+                    }
+                }
+            }finally{server.close();auth.join(10000);}
+            if(failure.get()!=null)throw new AssertionError(failure.get());
+            System.out.println("PASS actual dual TCP native retained "+mode+" owner seat="+seat);
+        }
+    }
+    public static final class TowerFuryExtraNetworkSmoke {
+        private static JsonValue effectFrame(Remote r,int seat,String effect,int from,long after){
+            for(JsonValue frame:r.packets)if("frame".equals(frame.getString("type"))&&frame.getLong("revision")>after){
+                JsonValue p=player(frame,seat);
+                if(effect.equals("SelfOoze")?CoopSlimeNetworkSmoke.buff(p,"Ooze"):p.getInt("cell")!=from)return frame;
+            }
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String effect=args[1];
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger aim=new java.util.concurrent.atomic.AtomicInteger(-1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-fury-extra-wire-"),"0.3.2fix1",1006);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFurySmoke.prepare(seat);
+                    aim.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFurySmoke.aim);
+                    long seed=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFuryExtraSmoke.wireSeed(effect,false);
+                    com.watabou.utils.Random.restoreCoopBase(seed);
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);
+                    ctor.setAccessible(true);
+                    try(CoopGeneratedRun run=ctor.newInstance(Dungeon.level,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFurySmoke.party)){server.serve(run);}
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"native-fury-extra-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                check(a.f().getInt("dueSlot")==seat,"actual native scheduled caster");
+                Remote own=seat==0?a:b,peer=seat==0?b:a;
+                JsonValue w=TowerChaosNetworkSmoke.wand(own),other=TowerChaosNetworkSmoke.wand(peer);
+                int from=player(own.f(),seat).getInt("cell"),peerFrom=player(peer.f(),1-seat).getInt("cell");
+                int charge=w.getInt("wandCharges"),otherCharge=other.getInt("wandCharges"),actor=player(own.f(),seat).getInt("id");
+                float due=player(own.f(),seat).getFloat("nextTime");
+                long rev=own.f().getLong("revision");
+                long seq=own.client.submit(Kind.ZAP_WAND,w.getInt("handle"),aim.get());
+                check(seq>=0,"actual authenticated original wand command");
+                await(()->own.event(actor,"ZAP_WAND",rev)!=null&&peer.event(actor,"ZAP_WAND",rev)!=null,a,b);
+                await(()->effectFrame(a,seat,effect,from,rev)!=null&&effectFrame(b,seat,effect,from,rev)!=null,a,b);
+                JsonValue x=effectFrame(a,seat,effect,from,rev),y=effectFrame(b,seat,effect,from,rev);
+                check(x.getLong("revision")==y.getLong("revision")&&x.getFloat("time")==due&&y.getFloat("time")==due
+                        &&player(x,seat).getInt("cell")==player(y,seat).getInt("cell")
+                        &&player(x,1-seat).getInt("cell")==peerFrom&&player(y,1-seat).getInt("cell")==peerFrom
+                        &&!CoopSlimeNetworkSmoke.buff(player(x,1-seat),"Ooze")&&!CoopSlimeNetworkSmoke.buff(player(y,1-seat),"Ooze"),
+                        "real same event revision, shared actual due time, both perspectives and unaffected peer");
+                await(()->stable(a,b),a,b);
+                check(TowerChaosNetworkSmoke.wand(own).getInt("wandCharges")==charge-1
+                        &&TowerChaosNetworkSmoke.wand(peer).getInt("wandCharges")==otherCharge,"native deferred effect does not consume another charge or peer charge");
+                System.out.println("PASS real dual TCP native "+effect+" caster seat="+seat+" same world event and actual perspective");
+            }finally{
+                server.close();authority.join(10000);check(!authority.isAlive(),"native extra authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native extra authority failure",failure.get());
+            }
+        }
+    }
+
 }

@@ -265,8 +265,23 @@ public class Belongings implements Iterable<Item> {
 		return lostInvent;
 	}
 
+    /** Native retained-object choice, prepared atomically before the eventual
+     * authority unblessed-resurrection transaction. No item is cloned or moved. */
+    public boolean selectKeptForCoop(Item first,Item second){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!party.contains(owner)||lostInventory()||first!=null&&first==second)return false;
+        for(Item item:new Item[]{first,second})if(item!=null&&(
+                item instanceof com.shatteredpixel.shatteredpixeldungeon.items.Ankh
+                ||item instanceof Bag||item.quantity()<=0||party.ownerOf(item)!=owner||!contains(item)))return false;
+        for(Item item:this)item.clearKeptForCoop();
+        if(first!=null)first.markKeptForCoop(owner);
+        if(second!=null)second.markKeptForCoop(owner);
+        return true;
+    }
+
 	public KindOfWeapon weapon(){
-		if (!lostInventory() || (weapon != null && weapon.keptThroughLostInventory())){
+		if (!lostInventory() || (weapon != null && weapon.keptThroughLostInventory(owner))){
 			return weapon;
 		} else {
 			return null;
@@ -274,7 +289,7 @@ public class Belongings implements Iterable<Item> {
 	}
 
 	public Armor armor(){
-		if (!lostInventory() || (armor != null && armor.keptThroughLostInventory())){
+		if (!lostInventory() || (armor != null && armor.keptThroughLostInventory(owner))){
 			return armor;
 		} else {
 			return null;
@@ -282,7 +297,7 @@ public class Belongings implements Iterable<Item> {
 	}
 
 	public KindofMisc artifact(){
-		if (!lostInventory() || (artifact != null && artifact.keptThroughLostInventory())){
+		if (!lostInventory() || (artifact != null && artifact.keptThroughLostInventory(owner))){
 			return  artifact;
 		} else {
 			return null;
@@ -290,7 +305,7 @@ public class Belongings implements Iterable<Item> {
 	}
 
 	public KindofMisc misc(){
-		if (!lostInventory() || (misc != null && misc.keptThroughLostInventory())){
+		if (!lostInventory() || (misc != null && misc.keptThroughLostInventory(owner))){
 			return misc;
 		} else {
 			return null;
@@ -298,7 +313,7 @@ public class Belongings implements Iterable<Item> {
 	}
 
 	public Ring ring(){
-		if (!lostInventory() || (ring != null && ring.keptThroughLostInventory())){
+		if (!lostInventory() || (ring != null && ring.keptThroughLostInventory(owner))){
 			return ring;
 		} else {
 			return null;
@@ -306,7 +321,7 @@ public class Belongings implements Iterable<Item> {
 	}
 
 	public KindOfWeapon secondWep(){
-		if (!lostInventory() || (secondWep != null && secondWep.keptThroughLostInventory())){
+		if (!lostInventory() || (secondWep != null && secondWep.keptThroughLostInventory(owner))){
 			return secondWep;
 		} else {
 			return null;
@@ -508,7 +523,7 @@ public class Belongings implements Iterable<Item> {
 
 		for (Item item : this) {
 			if (itemClass.isInstance( item )) {
-				if (!lostInvent || item.keptThroughLostInventory()) {
+				if (!lostInvent || item.keptThroughLostInventory(owner)) {
 					return (T) item;
 				}
 			}
@@ -524,7 +539,7 @@ public class Belongings implements Iterable<Item> {
 
 		for (Item item : this) {
 			if (itemClass.isInstance( item )) {
-				if (!lostInvent || item.keptThroughLostInventory()) {
+				if (!lostInvent || item.keptThroughLostInventory(owner)) {
 					result.add((T) item);
 				}
 			}
@@ -539,7 +554,7 @@ public class Belongings implements Iterable<Item> {
 		
 		for (Item item : this) {
 			if (contains == item) {
-				if (!lostInvent || item.keptThroughLostInventory()) {
+				if (!lostInvent || item.keptThroughLostInventory(owner)) {
 					return true;
 				}
 			}
@@ -554,7 +569,7 @@ public class Belongings implements Iterable<Item> {
 		
 		for (Item item : this) {
 			if (similar != item && similar.isSimilar(item)) {
-				if (!lostInvent || item.keptThroughLostInventory()) {
+				if (!lostInvent || item.keptThroughLostInventory(owner)) {
 					return item;
 				}
 			}
@@ -570,7 +585,7 @@ public class Belongings implements Iterable<Item> {
 		
 		for (Item item : this) {
 			if (item != similar && similar.isSimilar(item)) {
-				if (!lostInvent || item.keptThroughLostInventory()) {
+				if (!lostInvent || item.keptThroughLostInventory(owner)) {
 					result.add(item);
 				}
 			}

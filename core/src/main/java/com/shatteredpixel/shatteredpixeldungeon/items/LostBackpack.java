@@ -103,7 +103,9 @@ public class LostBackpack extends Item {
 
 		MagicalHolster holster = hero.belongings.getItem(MagicalHolster.class);
 		for (Item i : hero.belongings){
-			if (i.keptThroughLostInventory()){
+            boolean wasKept=party==null?i.keptThroughLostInventory():i.keptThroughLostInventory(hero);
+            if(party!=null)i.clearKeptForCoop();
+			if (wasKept){
 				i.keptThoughLostInvent = false; //don't reactivate, was previously activated
 			} else {
 				if (i instanceof EquipableItem && i.isEquipped(hero)){
