@@ -704,8 +704,8 @@ public final class CoopTalismanNetworkSmoke {
                     ownerInfo=r.party.withKnowledgeView(creator,physical::info),peerInfo=r.party.withKnowledgeView(recipient,physical::info);
             check(ownerName.equals(peerName)==(!hard||afterIdentify),"native wrapper name scoped to reader");
             String ownerStatus=r.party.withKnowledgeView(creator,physical::status),peerStatus=r.party.withKnowledgeView(recipient,physical::status);
-            check(physical.wand().curChargeKnown&&physical.wand().maxCharges==5&&ownerStatus!=null&&ownerStatus.endsWith("/5")
-                    &&(hard&&!afterIdentify?peerStatus==null:peerStatus!=null&&peerStatus.endsWith("/5")),
+            check(physical.wand().curChargeKnown&&physical.wand().maxCharges==6&&ownerStatus!=null&&ownerStatus.endsWith("/6")
+                    &&(hard&&!afterIdentify?peerStatus==null:peerStatus!=null&&peerStatus.endsWith("/6")),
                     "physical staff charge examination stays intact, unknown native status hides actual capacity");
             if(hard){
                 check(r.party.knowsType(creator,physical.wand().getClass())
@@ -722,7 +722,7 @@ public final class CoopTalismanNetworkSmoke {
                     &&target.getString("displayName").equals(learned)!=hard,
                     "physical +3 staff retains real examination but private embedded identity only after genuine identification");
             if(hard)check(target.get("zapAim").isNull(),"no unknown embedded aim/class-specific oracle");
-            check(target.getBoolean("wandChargesKnown")!=hard&&target.getInt("wandMaxCharges")== (hard?-1:5)
+            check(target.getBoolean("wandChargesKnown")!=hard&&target.getInt("wandMaxCharges")== (hard?-1:6)
                     &&(hard?target.getInt("wandCharges")==-1:target.getInt("wandCharges")>=0),"embedded private capacity stays hidden before own discovery");
         }
         public static void main(String[] args)throws Exception{
@@ -783,7 +783,7 @@ public final class CoopTalismanNetworkSmoke {
                         check(identified.getString("displayName").equals(name.get())&&identified.getBoolean("zapAllowed")
                                 &&"ENEMY".equals(identified.getString("zapAim"))&&!identified.getBoolean("identifyTargetAllowed")
                                 &&knownScroll(peer).getInt("quantity")==count-1
-                                &&identified.getBoolean("wandChargesKnown")&&identified.getInt("wandMaxCharges")==5,
+                                &&identified.getBoolean("wandChargesKnown")&&identified.getInt("wandMaxCharges")==6,
                                 "actual receiver scroll consumes once and learns embedded class after fresh JVM");
                         peer.close();await(()->owner.f().getBoolean("paused"),owner);
                         try(Remote back=new Remote(server.port(),1-seat,seat==0?t1:t0)){
