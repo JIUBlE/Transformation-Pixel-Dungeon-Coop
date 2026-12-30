@@ -72,8 +72,8 @@ public class ReclaimTrap extends TargetedSpell {
 	}
 
 
-    /** Partial native authority adapter, intentionally no public input kind
-     * until all original trap activations and private presentation are audited. */
+    /** Scoped native owner authority. Only explicitly audited trap activation
+     * implementations may be reclaimed in a networked run. */
     private Class<? extends Trap> storedFor(Hero owner){
         ReclaimedTrap personal=owner==null?null:owner.buff(ReclaimedTrap.class);
         return storedTrap!=null?storedTrap:personal==null?null:personal.trap;
@@ -85,15 +85,32 @@ public class ReclaimTrap extends TargetedSpell {
         return party!=null&&owner!=null&&party.ownerOf(this)==owner?storedFor(owner):null;
     }
 
-    public boolean coopCanCast(Hero owner,int target){
+    public boolean coopTransferable(){return storedTrap==null;}
+
+    public String coopStoredName(Hero owner){
+        Class<? extends Trap> stored=coopStoredFor(owner);
+        if(stored==null)return "";
+        String name=Messages.get(stored,"name");
+        if(name==null||name.isEmpty()||name.equals(Messages.NO_TEXT_FOUND))name=stored.getSimpleName();
+        return name.length()>96?name.substring(0,96):name;
+    }
+
+    /** Private readiness is independent of unknown map contents. A target
+     * is revalidated on the authoritative actor boundary. */
+    public boolean coopCanBegin(Hero owner){
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
                 com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
-        if(party==null||owner==null||!party.mayGroundThrow(owner)||party.ownerOf(this)!=owner
-                ||!owner.belongings.contains(this)||owner.belongings.lostInventory()&&!keptThroughLostInventory(owner)
-                ||quantity<=0||owner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune.class)!=null
-                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
-                ||Dungeon.branch!=0||Dungeon.bossLevel()||Dungeon.level.locked
-                ||!Dungeon.level.insideMap(target)||owner.fieldOfView==null||!owner.fieldOfView[target]
+        return party!=null&&owner!=null&&party.mayGroundThrow(owner)&&party.ownerOf(this)==owner
+                &&owner.belongings.backpack.contains(this)&&(!owner.belongings.lostInventory()||keptThroughLostInventory(owner))
+                &&quantity>0&&whaleOwner()==0&&!isExtractionRaidLoot()
+                &&owner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune.class)==null
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
+                &&Dungeon.branch==0&&!Dungeon.bossLevel()&&!Dungeon.level.locked
+                &&(storedFor(owner)==null||Trap.coopReclaimTypeSupported(storedFor(owner)));
+    }
+
+    public boolean coopCanCast(Hero owner,int target){
+        if(!coopCanBegin(owner)||!Dungeon.level.insideMap(target)||owner.fieldOfView==null||!owner.fieldOfView[target]
                 ||new Ballistica(owner.pos,target,collisionProperties).collisionPos!=target)return false;
         Class<? extends Trap> stored=storedFor(owner);
         if(stored==null){
@@ -108,6 +125,13 @@ public class ReclaimTrap extends TargetedSpell {
         if(!com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isCurrentActor(owner)
                 ||owner.sprite!=null||!coopCanCast(owner,target))return false;
         Class<? extends Trap> stored=storedFor(owner);
+        // Native targeted spell follows the same Ballistica path as solo.
+        // The journal clips every edge to each recipient's own vision.
+        Ballistica bolt=new Ballistica(owner.pos,target,collisionProperties);
+        int count=Math.min(Math.min(bolt.dist,bolt.path.size()-1),256);
+        int[] edges=new int[count*2];
+        for(int n=0;n<count;n++){edges[2*n]=bolt.path.get(n);edges[2*n+1]=bolt.path.get(n+1);}
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().recordWandTrace(owner,edges,0xFFD4E9FF);
         if(stored==null){
             Trap t=Dungeon.level.traps.get(target);
             // Original increments the stack before common detach and pays
@@ -263,6 +287,12 @@ public class ReclaimTrap extends TargetedSpell {
 			Catalog.countUse(MetalShard.class);
 			return super.brew(ingredients);
 		}
+
+        public Item brewForCoop(Hero owner,ArrayList<Item> ingredients){
+            Item result=super.brewFor(owner,ingredients);
+            if(result!=null)Catalog.countUse(MetalShard.class);
+            return result;
+        }
 	}
 
 	public static class ReclaimedTrap extends Buff {

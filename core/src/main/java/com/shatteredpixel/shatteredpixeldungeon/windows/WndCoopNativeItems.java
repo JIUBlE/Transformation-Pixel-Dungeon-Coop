@@ -286,6 +286,10 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("dragonBreathAllowed",false)){
             labels.add("饮用 · 瞄准龙息");actions.add(()->{scene.beginDragonBreath(id);hide();});
         }
+        if(item.getBoolean("reclaimTrapAllowed",false)){
+            labels.add(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.spells.Spell.class,"ac_cast"));
+            actions.add(()->{scene.beginReclaimTrap(id);hide();});
+        }
         if(item.getBoolean("bombThrowAllowed",false)){
             labels.add(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.class,"ac_lightthrow"));
             actions.add(()->{scene.beginBomb(id);hide();});

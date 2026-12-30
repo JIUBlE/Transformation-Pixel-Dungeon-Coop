@@ -222,6 +222,9 @@ final class CoopItemAccess {
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Ankh.class&&item.quantity()==1
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin.class
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.quest.GooBlob.class
+                ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.quest.MetalShard.class
+                ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.spells.ReclaimTrap.class
+                    &&((com.shatteredpixel.shatteredpixeldungeon.items.spells.ReclaimTrap)item).coopTransferable()
                 ||inertBomb(item)
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.class
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot.class

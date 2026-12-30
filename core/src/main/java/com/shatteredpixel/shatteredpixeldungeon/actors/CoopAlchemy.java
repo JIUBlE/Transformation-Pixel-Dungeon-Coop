@@ -158,7 +158,7 @@ final class CoopAlchemy {
         if(resinMaterial(owner,item))return true;
         return material(owner,item)||item!=null&&item.quantity()>0&&owner.belongings.backpack.contains(item)
                 &&!item.isEquipped(owner)&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()&&!Challenges.isItemBlocked(item)
-                &&item.isIdentified()&&!item.cursed&&(item.getClass()==GooBlob.class||item.getClass()==Honeypot.ShatteredPot.class||item.getClass()==Food.class
+                &&item.isIdentified()&&!item.cursed&&(item.getClass()==GooBlob.class||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.quest.MetalShard.class||item.getClass()==Honeypot.ShatteredPot.class||item.getClass()==Food.class
                 ||item.getClass()==Pasty.class||item.getClass()==StewedMeat.class||item.getClass()==ChargrilledMeat.class
                 ||item.getClass()==FrozenCarpaccio.class||item.getClass()==Blandfruit.class&&((Blandfruit)item).potionAttrib==null);
     }
@@ -166,7 +166,8 @@ final class CoopAlchemy {
             new BlizzardBrew.Recipe(),new InfernalBrew.Recipe(),new AquaBrew.Recipe(),new ShockingBrew.Recipe(),
             new ElixirOfDragonsBlood.Recipe(),new ElixirOfIcyTouch.Recipe(),new ElixirOfToxicEssence.Recipe(),
             new ElixirOfMight.Recipe(),new ElixirOfFeatherFall.Recipe(),new CausticBrew.Recipe(),
-            new com.shatteredpixel.shatteredpixeldungeon.items.spells.MetamorphosisPrism.Recipe(),new ElixirOfArcaneArmor.Recipe(),new ElixirOfAquaticRejuvenation.Recipe(),new ElixirOfHoneyedHealing.Recipe()
+            new com.shatteredpixel.shatteredpixeldungeon.items.spells.MetamorphosisPrism.Recipe(),
+            new com.shatteredpixel.shatteredpixeldungeon.items.spells.ReclaimTrap.Recipe(),new ElixirOfArcaneArmor.Recipe(),new ElixirOfAquaticRejuvenation.Recipe(),new ElixirOfHoneyedHealing.Recipe()
     };
     private static ArrayList<Item> units(Map<Class<?>,ArrayList<Item>> owned,Class<?> type,int qty){
         ArrayList<Item> out=new ArrayList<>();List<Item> list=owned.get(type);
@@ -255,6 +256,7 @@ final class CoopAlchemy {
         else if(recipe instanceof MeatPie.Recipe)result=((MeatPie.Recipe)recipe).brewFor(owner,inputs);
         else if(recipe.getClass()==ElixirOfMight.Recipe.class)result=CoopResourceBudget.brewMight(owner,(ElixirOfMight.Recipe)recipe,inputs);
         else if(recipe instanceof ArcaneResin.Recipe)result=((ArcaneResin.Recipe)recipe).brewForCoop(owner,inputs);
+        else if(recipe instanceof com.shatteredpixel.shatteredpixeldungeon.items.spells.ReclaimTrap.Recipe)result=((com.shatteredpixel.shatteredpixeldungeon.items.spells.ReclaimTrap.Recipe)recipe).brewForCoop(owner,inputs);
         else if(recipe instanceof Blandfruit.CookFruit)result=recipe.brew(inputs);
         else result=((Recipe.SimpleRecipe)recipe).brewFor(owner,inputs);
         if(result==null||result.quantity()<=0)throw new IllegalStateException("native recipe did not produce output");

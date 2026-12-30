@@ -7591,4 +7591,177 @@ public final class CoopEquipmentSmoke {
         }
     }
 
+    /** Published scoped native ReclaimTrap action, rather than the closed
+     * diagnostic THROW_ITEM route. Fixture positions and threats only. */
+    public static final class ReclaimSpellActorSmoke {
+        static ReclaimTrap spell(Hero h){return h.belongings.getItem(ReclaimTrap.class);}
+        static void cast(CoopGeneratedRun r,Hero h,int id,int cell,boolean valid,int ticks){
+            for(int i=0;r.driver.due()!=h||r.driver.recovery(r.party.slotOf(h))!=null;i++){
+                check(i<1000,"native recovery boundary");Actor due=r.driver.due();
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                    CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                CoopTransitionSmoke.advance(r);
+            }
+            Hero p=r.party.heroes()[1-r.party.slotOf(h)];
+            float time=Actor.absoluteTime()+h.cooldown(),pt=Actor.absoluteTime()+p.cooldown();
+            long spent=h.actionSpendCount();
+            CoopItemTransferSmoke.act(r,h,Kind.RECLAIM_TRAP,id,cell,valid);
+            check(Math.abs(Actor.absoluteTime()+h.cooldown()-time-ticks)<.001f
+                    &&Math.abs(Actor.absoluteTime()+p.cooldown()-pt)<.001f
+                    &&h.actionSpendCount()-spent==ticks,"actual personal native "+ticks+" tick spell time");
+        }
+        public static int prepare(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            for(int j=0;j<2;j++){
+                Hero h=r.party.heroes()[j];int pos=c+(j==seat?-2:2),loc=c+(j==seat?-1:1);
+                CoopFirstShopSmoke.moveFixture(r,h,pos);
+                ReclaimTrap item=new ReclaimTrap();item.quantity(2);
+                check(item.collect(h.belongings.backpack),"native physical spell stack");
+                Trap t=j==seat?new GrippingTrap():new WeakeningTrap();
+                Level.set(loc,Terrain.TRAP);r.floor.setTrap(t,loc).reveal();
+            }
+            r.party.refreshVision();return c;
+        }
+        public static int networkRat(CoopGeneratedRun r,int c){return CoopWandAreaSmoke.rat(r,c,100,100).id();}
+        static void privacy(CoopGeneratedRun r,int seat,Class<? extends Trap> type){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            ReclaimTrap i=spell(h);CoopWorldJournal.Frame f=r.driver.journal().snapshot(seat);
+            check(i.coopStoredFor(h)==type&&i.coopStoredFor(p)==null,"physical owner-only native storage");
+            boolean found=false;
+            for(CoopWorldJournal.InventoryItem row:f.inventory)if(row.knownType.equals("ReclaimTrap")){
+                found=true;check(row.reclaimTrapAllowed&&row.reclaimTrapStoredName.equals(i.coopStoredName(h))
+                        &&row.reclaimTrapStoredName.isEmpty()==(type==null)&&row.quantity==i.quantity(),
+                        "exact owner-private native stored display and physical qty");
+                if(type!=null)check(row.displayName.contains(row.reclaimTrapStoredName),"private stored label");
+            }
+            check(found,"native private spell projection");
+            for(CoopWorldJournal.Entity e:f.entities)check(!e.buffs.contains("ReclaimedTrap"),"no public stored buff leak");
+        }
+        static void store(CoopGeneratedRun r,int seat,int c){
+            for(int n=0;n<2;n++){
+                int s=n==0?seat:1-seat;Hero h=r.party.heroes()[s],p=r.party.heroes()[1-s];
+                ReclaimTrap i=spell(h);int loc=c+(s==seat?-1:1);
+                int id=handle(r,h,i);
+                check(!i.coopCanCast(p,loc),"foreign physical item never selectable");
+                cast(r,h,handle(r,p,spell(p)),loc,false,0);
+                Trap t=r.floor.traps.get(loc);Level.set(loc,Terrain.SECRET_TRAP);t.hide();r.party.refreshVision();
+                cast(r,h,id,loc,false,0);
+                check(t.active&&i.quantity()==2&&i.coopStoredFor(h)==null,"hidden trap no side effect");
+                Level.set(loc,Terrain.TRAP);t.reveal();r.party.refreshVision();
+                cast(r,h,id,loc,true,2);
+                check(!t.active&&r.floor.map[loc]==Terrain.INACTIVE_TRAP&&i.quantity()==2,
+                        "original capture disarms and preserves stack");
+                privacy(r,s,t.getClass());
+            }
+            privacy(r,seat,GrippingTrap.class);privacy(r,1-seat,WeakeningTrap.class);
+        }
+        static void release(CoopGeneratedRun r,int seat,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            ReclaimTrap i=spell(h),j=spell(p);privacy(r,seat,GrippingTrap.class);privacy(r,1-seat,WeakeningTrap.class);
+            Rat rat=CoopWandAreaSmoke.rat(r,c,100,100);
+            cast(r,h,handle(r,h,i),c,true,1);
+            Bleeding b=rat.buff(Bleeding.class);
+            check(b!=null&&b.responsibleChar(rat)==h&&rat.buff(Cripple.class)!=null,"actual native Gripping effect belongs to caster");
+            check(i.quantity()==1&&h.buff(ReclaimTrap.ReclaimedTrap.class)==null&&j.quantity()==2
+                    &&j.coopStoredFor(p)==WeakeningTrap.class,"only casting seat consumes one");
+            cast(r,p,handle(r,p,j),rat.pos,true,1);
+            check(rat.buff(Weakness.class)!=null&&j.quantity()==1&&p.buff(ReclaimTrap.ReclaimedTrap.class)==null,
+                    "second seat original independent weakness");
+            privacy(r,seat,null);privacy(r,1-seat,null);
+        }
+        static void custody(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            ReclaimTrap i=spell(h),j=spell(p);int cell=h.pos;
+            CoopEquipmentSmoke.act(r,h,Kind.DROP_ITEM,handle(r,h,i),1,true);
+            check(i.quantity()==1&&j.quantity()==2&&i.coopStoredFor(h)==GrippingTrap.class
+                    &&j.coopStoredFor(p)==WeakeningTrap.class,"physical drop does not transfer modern personal captured trap");
+            CoopFirstShopSmoke.moveFixture(r,h,h.pos-r.floor.width());
+            CoopFirstShopSmoke.moveFixture(r,p,cell);r.party.refreshVision();
+            int ground=-1;for(CoopWorldJournal.HeapView item:r.driver.journal().snapshot(1-seat).visibleHeaps)if(item.cell==cell)ground=item.itemHandle;
+            check(ground>0,"actual modern ReclaimTrap physical heap handle");
+            CoopEquipmentSmoke.act(r,p,Kind.PICKUP_ITEM,ground,0,true);
+            check(i.quantity()==1&&spell(p).quantity()==3&&i.coopStoredFor(h)==GrippingTrap.class
+                    &&spell(p).coopStoredFor(p)==WeakeningTrap.class,"actual pickup/merge preserves owner-private captures and four spells");
+            privacy(r,seat,GrippingTrap.class);privacy(r,1-seat,WeakeningTrap.class);
+        }
+        static void safety(CoopGeneratedRun r,int seat,int c,boolean ff){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];ReclaimTrap item=spell(h);
+            int target=c-1;
+            Trap old=r.floor.traps.get(target);r.floor.traps.remove(target);
+            Trap unsupported=new com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisarmingTrap();
+            check(!Trap.coopReclaimTypeSupported(unsupported.getClass()),"actual closed, unsupported native trap type");
+            Level.set(target,Terrain.TRAP);r.floor.setTrap(unsupported,target).reveal();r.party.refreshVision();
+            cast(r,h,handle(r,h,item),target,false,0);
+            check(unsupported.active&&item.quantity()==2&&item.coopStoredFor(h)==null,"unsupported native store is free and atomic");
+            r.floor.traps.remove(target);Level.set(target,Terrain.TRAP);r.floor.setTrap(old,target).reveal();
+            r.party.refreshVision();
+            store(r,seat,c);
+            if(ff){
+                check(r.party.inputs().submit(0,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1,0),"seat0 consent");
+                check(!r.party.friendlyFire(),"one seat cannot enable FF");
+                check(r.party.inputs().submit(1,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1,0),"seat1 consent");
+                check(r.party.friendlyFire(),"mutual consent");
+            }
+            cast(r,h,handle(r,h,item),p.pos,true,1);
+            check((p.buff(Cripple.class)!=null)==ff&&(p.buff(Bleeding.class)!=null)==ff&&item.quantity()==1,
+                    "actual native peer Cripple/Bleeding follows FF consent");
+            if(ff)check(p.buff(Bleeding.class).responsibleChar(p)==h,"native bleed owner seat");
+            check(spell(p).coopStoredFor(p)==WeakeningTrap.class,"no target private capture changed");
+            // Original save compatibility: an item-embedded pre-3.0 trap
+            // is deliberately restored through its real bundle API, not
+            // invented as a public action. It may be cast, not traded.
+            com.watabou.utils.Bundle legacy=new com.watabou.utils.Bundle();item.storeInBundle(legacy);
+            legacy.put("stored_trap",GrippingTrap.class);item.restoreFromBundle(legacy);
+            check(!item.coopTransferable()&&item.coopStoredFor(h)==GrippingTrap.class,"real legacy embedded capture");
+            CoopEquipmentSmoke.act(r,h,Kind.DROP_ITEM,handle(r,h,item),1,false);
+            check(item.quantity()==1&&item.coopStoredFor(h)==GrippingTrap.class&&item.coopStoredFor(p)==null,
+                    "legacy physical capture cannot be dropped or disclosed");
+            Rat rat=CoopWandAreaSmoke.rat(r,c,100,100);
+            cast(r,h,handle(r,h,item),c,true,1);
+            check(spell(h)==null&&rat.buff(Bleeding.class)!=null&&rat.buff(Bleeding.class).responsibleChar(rat)==h,
+                    "legacy physical stored trap remains natively castable and consumes final item");
+        }
+        static void recipe(CoopGeneratedRun r,int seat){
+            CoopChainsSmoke.AlchemySmoke.fixture(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.energy=8;
+            com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping scroll=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping();
+            scroll.identify();check(scroll.collect(h.belongings.backpack),"actual mapping scroll");
+            com.shatteredpixel.shatteredpixeldungeon.items.quest.MetalShard shard=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.quest.MetalShard();
+            check(shard.collect(h.belongings.backpack),"actual metal shard");
+            r.driver.journal().snapshot(seat);
+            CoopAlchemy.Plan plan=null;for(CoopAlchemy.Plan a:CoopAlchemy.plans(r.party,h))if(a.recipe.getClass()==ReclaimTrap.Recipe.class)plan=a;
+            check(plan!=null&&plan.cost==8,"original recipe with exact cost");
+            CoopEquipmentSmoke.act(r,p,Kind.ALCHEMY_PLAN,plan.id,9,false);
+            CoopEquipmentSmoke.act(r,h,Kind.ALCHEMY_PLAN,plan.id,9,true);
+            check(com.shatteredpixel.shatteredpixeldungeon.Dungeon.energy==0&&spell(h)!=null&&spell(h).quantity()==5
+                    &&spell(p)==null&&!h.belongings.backpack.contains(scroll)&&!h.belongings.backpack.contains(shard),
+                    "original two physical ingredients and 8 shared energy make five private spells");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-reclaim-spell-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
+                    r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    release(r,seat,r.party.heroes()[seat].pos+2);
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                if(mode.equals("recipe"))recipe(r,seat);
+                else{
+                    int c=prepare(r,seat);
+                    if(mode.equals("safety")||mode.equals("friendly")){safety(r,seat,c,mode.equals("friendly"));System.out.println("PASS published native ReclaimTrap seat="+seat+" mode="+mode);return;}
+                    store(r,seat,c);
+                    if(mode.equals("write"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]))){room.write(r.checkpoint());}
+                    else if(mode.equals("custody"))custody(r,seat);
+                    else release(r,seat,c);
+                }
+            }
+            System.out.println("PASS published native ReclaimTrap seat="+seat+" mode="+mode);
+        }
+    }
+
 }

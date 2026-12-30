@@ -2761,6 +2761,10 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.THROW_MISSILE)return Dungeon.branch==0&&CoopMissiles.canThrow(this,h,cell,quantity);
         if(kind==Kind.THROW_ITEM){Item item=quickSlotItem(h,cell);return item!=null&&item.coopCanGroundThrow(h,quantity);}
         if(kind==Kind.THROW_BOMB)return Dungeon.branch==0&&CoopMissiles.canThrowBomb(this,h,cell,quantity);
+        if(kind==Kind.RECLAIM_TRAP){Item item=quickSlotItem(h,cell);
+            return item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.spells.ReclaimTrap.class
+                    &&((com.shatteredpixel.shatteredpixeldungeon.items.spells.ReclaimTrap)item).coopCanCast(h,quantity);
+        }
         if(kind.clericSpell())return Dungeon.branch==0&&CoopClericSpells.canCast(this,h,kind,cell,quantity);
         if(kind==Kind.WEAPON_ABILITY)return Dungeon.branch==0&&CoopMeleeAbilities.canUse(this,h,cell,quantity);
         if(kind==Kind.DRINK_POTION||kind.selectorPotionAction()||kind==Kind.THROW_POTION||kind==Kind.DRAGON_BREATH||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL)
@@ -3115,6 +3119,10 @@ public final class CoopParty implements AutoCloseable {
         if (kind==Kind.THROW_MISSILE)return CoopMissiles.throwItem(this,h,cell,quantity);
         if (kind==Kind.THROW_ITEM){Item item=quickSlotItem(h,cell);return item!=null&&item.coopGroundThrow(h,quantity);}
         if (kind==Kind.THROW_BOMB)return CoopMissiles.throwBomb(this,h,cell,quantity);
+        if(kind==Kind.RECLAIM_TRAP){Item item=quickSlotItem(h,cell);
+            return item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.spells.ReclaimTrap.class
+                    &&((com.shatteredpixel.shatteredpixeldungeon.items.spells.ReclaimTrap)item).coopCast(h,quantity);
+        }
         if (kind.clericSpell())return CoopClericSpells.cast(this,h,kind,cell,quantity);
         if(kind==Kind.CHAMPION_SWAP)return championSwap(h,cell,quantity);
         if (kind==Kind.WEAPON_ABILITY)return CoopMeleeAbilities.use(this,h,cell,quantity);

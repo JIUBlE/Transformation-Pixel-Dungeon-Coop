@@ -643,6 +643,7 @@ public final class CoopNativeScene extends PixelScene {
         else if(row.getBoolean("zapAllowed"))beginZap(id,row.getString("zapAim","ENEMY"));
         else if(row.getBoolean("missileAllowed"))beginMissile(id);
         else if(row.getBoolean("bombThrowAllowed",false))beginBomb(id);
+        else if(row.getBoolean("reclaimTrapAllowed",false))beginReclaimTrap(id);
         else if(row.getBoolean("cloakAllowed"))send(Kind.TOGGLE_CLOAK,id,0);
         else if(row.getBoolean("keyInsertAllowed",false))beginKey(id);
         else if(row.getBoolean("beaconZapAllowed",false))beginBeacon(id);
@@ -1233,6 +1234,7 @@ public final class CoopNativeScene extends PixelScene {
             case "THROW_POTION":return "投掷药水";
             case "THROW_ITEM":return "投掷物品";
             case "THROW_BOMB":return Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.class,"ac_lightthrow");
+            case "RECLAIM_TRAP":return Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.spells.ReclaimTrap.class,"name");
             case "HONEY_SHATTER":return "打碎蜂蜜罐";
             case "HONEY_THROW":return "投掷蜂蜜罐";
             case "HONEY_EAT":return "食用碎罐";
@@ -1624,6 +1626,15 @@ public final class CoopNativeScene extends PixelScene {
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_BOMB;
         notice="选择视野内落点 · 引信两回合 · 注意爆炸范围";
     }
+    public void beginReclaimTrap(int handle){
+        if(shown==null||shown.getBoolean("spectator"))return;
+        for(JsonValue item:shown.get("inventory"))if(item.getInt("handle")==handle&&item.getBoolean("reclaimTrapAllowed",false)){
+            beginZap(handle,"GROUND");aimedKind=Kind.RECLAIM_TRAP;
+            String trap=item.getString("reclaimTrapStoredName","");
+            notice=trap.isEmpty()?"选择本人视野内已显现的未触发陷阱以储存":"选择本人视野内释放落点 · "+trap+" · 注意友伤";
+            return;
+        }
+    }
     public void beginPotion(int handle){beginPotion(handle,false);}
     public void beginPotion(int handle,boolean brew){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_POTION;
@@ -1815,6 +1826,10 @@ public final class CoopNativeScene extends PixelScene {
                         send(aimedKind,e.getInt("id"),0);return;
                     }
                 notice="请选择本人视野内有效目标";return;
+            }
+            if(aimedKind==Kind.RECLAIM_TRAP){
+                if(!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
+                send(aimedKind,zapHandle,cell);return;
             }
             if(aimedKind==Kind.DRONE_GUIDE||aimedKind==Kind.DRONE_RECYCLE){
                 if(!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}

@@ -5557,4 +5557,85 @@ public final class CoopNativeNetworkSmoke {
             }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("actual D20 authority failure",failure.get());check(!authority.isAlive(),"authority stopped");}
         }
     }
+    public static final class ReclaimSpellNetworkSmoke {
+        private static JsonValue row(Remote r){
+            for(JsonValue i:r.f().get("inventory"))if("ReclaimTrap".equals(i.getString("knownType","")))return i;
+            throw new AssertionError("native physical private spell missing");
+        }
+        private static void privacy(Remote r,String expected,int quantity){
+            JsonValue i=row(r);check(i.getBoolean("reclaimTrapAllowed")&&i.getInt("quantity")==quantity,"private exact native spell readiness");
+            String stored=i.getString("reclaimTrapStoredName");check(expected==null?stored.isEmpty():!stored.isEmpty(),"private native stored label readiness");
+            if(expected!=null)check(i.getString("displayName").contains(stored),"private stored trap in native item label");
+            for(JsonValue e:r.f().get("entities"))for(JsonValue b:e.get("buffs"))
+                check(!"ReclaimedTrap".equals(b.asString()),"no private captured trap buff in public entity");
+        }
+        private static JsonValue commit(Remote a,Remote b,int seat,int target,float cost)throws Exception{
+            FreemanStarterNetworkSmoke.due(a,b,seat);Remote r=seat==0?a:b,p=seat==0?b:a;
+            int actor=player(r.f(),seat).getInt("id");float before=player(r.f(),seat).getFloat("nextTime"),other=player(r.f(),1-seat).getFloat("nextTime");
+            long rev=r.f().getLong("revision"),seq=r.client.submit(Kind.RECLAIM_TRAP,row(r).getInt("handle"),target);
+            await(()->FractionalClockNetworkSmoke.receipt(r,actor,Kind.RECLAIM_TRAP,rev)!=null
+                    &&FractionalClockNetworkSmoke.receipt(p,actor,Kind.RECLAIM_TRAP,rev)!=null,a,b);
+            JsonValue f=FractionalClockNetworkSmoke.receipt(r,actor,Kind.RECLAIM_TRAP,rev),
+                    g=FractionalClockNetworkSmoke.receipt(p,actor,Kind.RECLAIM_TRAP,rev);
+            FractionalClockNetworkSmoke.checkViews(f,g);
+            FractionalClockNetworkSmoke.exact(player(f,seat).getFloat("nextTime"),before+cost,"exact personal native spell time");
+            FractionalClockNetworkSmoke.exact(player(f,1-seat).getFloat("nextTime"),other,"untouched partner clock");
+            JsonValue event=f.get("event"),peer=g.get("event");
+            check(event.getLong("inputSequence")==seq&&peer.getLong("inputSequence")==-1
+                    &&event.getInt("targetId")==-1&&peer.getInt("targetId")==-1&&event.getInt("targetCell")==target,
+                    "same public spell geometry, private sequence and handle");
+            check(event.getInt("castColor")!=0&&event.get("castTrace").size>=2,"actual native cast trace from original Ballistica");
+            for(JsonValue z:new JsonValue[]{f,g})for(JsonValue q:z.get("event").get("castTrace"))
+                check(z.getString("renderFov").charAt(q.asInt())=='1',"cast cannot reveal unseen geometry");
+            await(()->stable(a,b),a,b);
+            return f;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();int[] fixture=new int[2];
+            Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-reclaim-spell-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    fixture[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ReclaimSpellActorSmoke.prepare(r,seat);
+                    fixture[1]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ReclaimSpellActorSmoke.networkRat(r,fixture[0]);
+                    server.serve(r);
+                }
+            }catch(Throwable e){failure.set(e);server.close();}},"native-reclaim-spell-auth");auth.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;
+                FreemanStarterNetworkSmoke.due(a,b,seat);privacy(h,null,2);privacy(p,null,2);
+                int c=fixture[0];
+                float before=player(h.f(),seat).getFloat("nextTime");
+                long seq=h.client.submit(Kind.RECLAIM_TRAP,row(p).getInt("handle"),c-1);
+                await(()->h.ack(seq,true)&&h.rejected(seq),a,b);
+                check(player(h.f(),seat).getFloat("nextTime")==before,"foreign handle free rejection");
+                commit(a,b,seat,c-1,2);privacy(h,"capture",2);privacy(p,null,2);
+                String first=row(h).getString("reclaimTrapStoredName");
+                commit(a,b,1-seat,c+1,2);privacy(h,"capture",2);privacy(p,"capture",2);
+                check(!first.equals(row(p).getString("reclaimTrapStoredName"))&&first.equals(row(h).getString("reclaimTrapStoredName")),
+                        "two actual native private captures, distinct labels");
+                // Close/re-authenticate only one seat using its assigned token;
+                // no other seat's storage or spell state may enter the snapshot.
+                h.close();await(()->p.f()!=null&&p.f().getBoolean("paused"),p);
+                try(Remote rejoined=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    Remote x=seat==0?rejoined:p,y=seat==0?p:rejoined;
+                    await(()->stable(x,y)&&x.client.ready()&&y.client.ready(),x,y);
+                    privacy(rejoined,"capture",2);privacy(p,"capture",2);
+                    check(first.equals(row(rejoined).getString("reclaimTrapStoredName")),"authenticated resume preserves exactly its own stored trap");
+                    JsonValue f=commit(x,y,seat,c,1);privacy(rejoined,null,1);privacy(p,"capture",2);
+                    JsonValue enemy=null;for(JsonValue e:f.get("entities"))if(e.getInt("id")==fixture[1])enemy=e;
+                    check(enemy!=null&&TowerCrocodileNetworkSmoke.buff(enemy,"Bleeding")&&TowerCrocodileNetworkSmoke.buff(enemy,"Cripple"),
+                            "actual native Gripping effect in two-seat TCP");
+                    f=commit(x,y,1-seat,c,1);privacy(rejoined,null,1);privacy(p,null,1);
+                    enemy=null;for(JsonValue e:f.get("entities"))if(e.getInt("id")==fixture[1])enemy=e;
+                    check(enemy!=null&&TowerCrocodileNetworkSmoke.buff(enemy,"Weakness"),"actual independently consumed original Weakening trap");
+                }
+                System.out.println("PASS native ReclaimTrap private two-seat TCP/reconnect/clock seat="+seat);
+            }finally{
+                server.close();auth.join(10000);check(!auth.isAlive(),"native spell authority stopped");if(failure.get()!=null)throw new AssertionError("native spell authority",failure.get());
+            }
+        }
+    }
+
 }

@@ -781,6 +781,12 @@ public final class CoopNativeClient implements AutoCloseable {
             if(bombThrow==null||!bombThrow.isBoolean()||bombThrow.asBoolean()
                     &&(!"Bomb".equals(item.getString("knownType",""))||item.getBoolean("equipped")||item.getInt("quantity")<=0))
                 throw new IllegalArgumentException("bomb throw permission");
+            JsonValue reclaim=item.get("reclaimTrapAllowed"),storedTrap=item.get("reclaimTrapStoredName");
+            boolean nativeReclaim="ReclaimTrap".equals(throwType);
+            if(reclaim==null||!reclaim.isBoolean()||storedTrap==null||!storedTrap.isString()||storedTrap.asString().length()>96
+                    ||!nativeReclaim&&(reclaim.asBoolean()||!storedTrap.asString().isEmpty())
+                    ||reclaim.asBoolean()&&(item.getBoolean("equipped")||item.getInt("quantity")<=0))
+                throw new IllegalArgumentException("private reclaim trap permission and storage");
             JsonValue honeyShatter=item.get("honeyShatterAllowed"),honeyThrow=item.get("honeyThrowAllowed"),honeyEat=item.get("honeyEatAllowed");
             if(honeyShatter==null||!honeyShatter.isBoolean()||honeyThrow==null||!honeyThrow.isBoolean()||honeyEat==null||!honeyEat.isBoolean()
                     ||honeyShatter.asBoolean()&&!"Honeypot".equals(throwType)
