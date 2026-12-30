@@ -11300,6 +11300,36 @@ public final class CoopEquipmentSmoke {
         public static int prepare(CoopGeneratedRun r,int seat,String mode)throws Exception{
             CoopTransitionSmoke.clearThreats(r);ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);
             CoopTransitionSmoke.clearThreats(r);ChasmAquaSmoke.clear(r.floor);
+            String retainedNpc=mode.startsWith("npc-")?mode.substring(4):null;
+            Mob actualNpc=null;
+            // The generated D2 retains neutral Ghost and Sentry. They are
+            // intentionally not an admitted SnapFreeze callback. Earlier
+            // random positive fixtures were therefore intermittently unsafe.
+            // Remove these unrelated actual actors only in this controlled
+            // fixture, or retain the exact original NPC for a negative case.
+            for(Mob mob:r.floor.mobs.toArray(new Mob[0])){
+                if(!(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC)
+                        &&!(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic)
+                        &&!Char.hasProp(mob,Char.Property.BOSS)&&!Char.hasProp(mob,Char.Property.BOSS_MINION))continue;
+                if(retainedNpc!=null&&actualNpc==null&&mob.getClass().getSimpleName().equals(retainedNpc))actualNpc=mob;
+                else {mob.destroyWithoutRewards();check(!r.floor.mobs.contains(mob),"controlled fixture removed unrelated original NPC");}
+            }
+            if(retainedNpc!=null){
+                check(actualNpc!=null,"actual generated native NPC for rejected footprint: "+retainedNpc);
+                int entrance=r.floor.entrance();
+                // Constrain the original native respawn search to visible
+                // entrance terrain, so its real fallback overlaps this NPC.
+                for(int i=0;i<r.floor.length();i++)if(r.floor.insideMap(i)&&r.floor.getTransition(i)==null)
+                    Level.set(i,r.floor.distance(entrance,i)<=3?Terrain.EMPTY:Terrain.WALL);
+                check(r.floor.distance(entrance,r.floor.exit())>3,"actual distinct original exit");
+                int target=-1;
+                for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                    int cell=entrance+off;
+                    if(r.floor.insideMap(cell)&&r.floor.passable[cell]&&r.floor.getTransition(cell)==null&&Actor.findChar(cell)==null){target=cell;break;}
+                }
+                check(target>=0,"actual controlled adjacent NPC cell");
+                actualNpc.pos=target;Actor.rebaseCoopActor(actualNpc,1000f);r.party.refreshVision();
+            }
             for(Hero h:r.party.heroes())clearInventory(h);
             // Every legitimate native random arrival has exact physical
             // ground candidates, including a whole unaudited sample in the
@@ -11310,6 +11340,16 @@ public final class CoopEquipmentSmoke {
             }
             LevelTransition t=CoopTransitionSmoke.stair(r.floor,LevelTransition.Type.REGULAR_ENTRANCE);
             CoopTransitionSmoke.place(r,t);CoopTransitionSmoke.untilHero(r);ChasmAquaSmoke.marker(r.floor);
+            if(retainedNpc==null){
+                int centers=0;
+                for(int c=0;c<r.floor.length();c++)if(r.floor.insideMap(c)&&!r.floor.solid[c]){
+                    check(Freezing.coopChasmSnapAllowed(c)==!mode.equals("unsafe"),
+                            "every controlled actual native possible center has the expected complete preflight: "+c);
+                    centers++;
+                }
+                check(centers>0,"actual original native candidate cells");
+            }else check(!Freezing.coopChasmSnapAllowed(r.floor.entrance())&&Actor.findChar(actualNpc.pos)==actualNpc,
+                    "actual native unreviewed NPC inside the original fallback footprint");
             CoopTransitionSmoke.vote(r,t);
             check(r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==1,"actual retained native SnapFreeze destination");
             Potion b=ChasmDeliverySmoke.bottle(FAMILY);b.quantity(3);r.floor.drop(b,ChasmDeliverySmoke.emptyChasm(r));
@@ -11331,9 +11371,18 @@ public final class CoopEquipmentSmoke {
                         "actual exact physical ground potion shatter and two meats frozen only in original affected footprint cell="+c);
                 if(mode.equals("unsafe"))check(count(heap,UNSTABLE)==1,"actual unreviewed ground sample neither drawn nor destroyed");
             }
-            if(mode.equals("unsafe")){
+            if(mode.equals("unsafe")||mode.startsWith("npc-")){
                 check(queued()!=null&&queued().quantity()==3&&cleared.isEmpty(),
-                        "whole unsafe physical stack deferred, no partial status or item callback");return -1;
+                        "whole unsafe physical stack deferred, no partial status or item callback");
+                if(mode.startsWith("npc-")){
+                    Mob found=null;
+                    for(Mob mob:r.floor.mobs)if(mob.getClass().getSimpleName().equals(mode.substring(4)))found=mob;
+                    check(found!=null&&found.isAlive()&&r.floor.distance(found.pos,r.floor.entrance())==1
+                            &&found.buff(Frost.class)==null&&found.buff(Roots.class)==null
+                            &&!Freezing.coopChasmSnapAllowed(r.floor.entrance()),
+                            "actual original native NPC retained without unsafe control; no partial footprint");
+                }
+                return -1;
             }
             check(queued()==null&&!cleared.isEmpty(),"actual complete original SnapFreeze field consumed entire queue stack");
             int center=-1;
