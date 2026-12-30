@@ -101,6 +101,8 @@ public final class CoopWandSmoke {
                 hp=rat.HP;charge=w.curCharges;
                 act(r,owner,Kind.ZAP_WAND,handle(r,owner,item),pos,true);
                 check(rat.HP<hp&&w.curCharges==charge-1,"physical native "+w.getClass().getSimpleName()+" effect and cost");
+                if(w==light)check(r.party.personalMapped(slot)[pos]&&!r.party.personalMapped(1-slot)[pos],
+                        "actual Prismatic Light native mapping from the real caster only");
             }
             // Explicitly empty the charge fixture after the next owner boundary so recharge
             // cannot change it before validation.

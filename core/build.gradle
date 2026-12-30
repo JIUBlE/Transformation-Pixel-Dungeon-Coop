@@ -1494,62 +1494,62 @@ tasks.register('runCoopCoreSmoke') {
             // DarkSlime native zero-time hook, rooted kill rewards, gas ranks and owner-only proof.
             ['0','1','2','3'].each { rank ->
                 ['hook','gas'].each { scenario ->
-                    run('CoopEquipmentSmoke$DarkSlimeSmoke',[slot,rank,scenario,'-','fixture'])
+                    run('CoopEquipmentSmoke$DarkSlimeSmoke',[slot,rank,scenario,'-','actual'])
                 }
             }
-            run('CoopEquipmentSmoke$DarkSlimeSmoke',[slot,'0','cooldown','-','fixture'])
+            run('CoopEquipmentSmoke$DarkSlimeSmoke',[slot,'0','cooldown','-','actual'])
             ['enemy','pvp'].each { scenario ->
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$DarkSlimeNetworkSmoke'
                     workingDir = rootProject.projectDir
-                    args slot, scenario, 'fixture'
+                    args slot, scenario, 'actual'
                     systemProperty 'file.encoding','UTF-8'
                 }
             }
-            // Native Slime base talents and bound Spring healing, without opening the class gate.
+            // Native Slime base talents and bound Spring healing, through the actual class admission.
             ['live','downed','selection','heroic'].each { scenario ->
-                run('CoopEquipmentSmoke$SlimeBaseSpringSmoke',[slot,scenario,'-'])
+                run('CoopEquipmentSmoke$SlimeBaseSpringSmoke',[slot,scenario,'-','actual'])
             }
             ['base','bonus','under','heroic'].each { scenario ->
-                run('CoopEquipmentSmoke$MadSlimeSmoke',[slot,scenario,'live','-'])
+                run('CoopEquipmentSmoke$MadSlimeSmoke',[slot,scenario,'live','-','actual'])
             }
             javaexec {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$MadSlimeNetworkSmoke'
                 workingDir = rootProject.projectDir
-                args slot, 'fixture'
+                args slot, 'actual'
                 systemProperty 'file.encoding','UTF-8'
             }
             ['0','4'].each { rank ->
-                run('CoopEquipmentSmoke$RapidWaterSmoke',[slot,rank,'live','-'])
+                run('CoopEquipmentSmoke$RapidWaterSmoke',[slot,rank,'live','-','actual'])
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$RapidWaterNetworkSmoke'
                     workingDir = rootProject.projectDir
-                    args slot,rank,'fixture'
+                    args slot,rank,'actual'
                     systemProperty 'file.encoding','UTF-8'
                 }
             }
-            run('CoopEquipmentSmoke$RapidWaterSmoke',[slot,'0','mixed','-'])
+            run('CoopEquipmentSmoke$RapidWaterSmoke',[slot,'0','mixed','-','actual'])
             ['0','1','2','3'].each { rank ->
-                run('CoopEquipmentSmoke$WaterSlimeSmoke',[slot,rank,'live','none','fixture'])
+                run('CoopEquipmentSmoke$WaterSlimeSmoke',[slot,rank,'live','none','actual'])
             }
             ['decay','downed'].each { scenario ->
-                run('CoopEquipmentSmoke$WaterSlimeSmoke',[slot,'3',scenario,'none','fixture'])
+                run('CoopEquipmentSmoke$WaterSlimeSmoke',[slot,'3',scenario,'none','actual'])
             }
             javaexec {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$WaterSlimeNetworkSmoke'
                 workingDir = rootProject.projectDir
-                args slot, '3', 'fixture'
+                args slot, '3', 'actual'
                 systemProperty 'file.encoding','UTF-8'
             }
             javaexec {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$SlimeBaseSpringNetworkSmoke'
                 workingDir = rootProject.projectDir
-                args slot, 'fixture'
+                args slot, 'actual'
                 systemProperty 'file.encoding','UTF-8'
             }
             def sealDir=java.nio.file.Files.createTempDirectory('tpd-coop-seal-').toFile()
@@ -5924,8 +5924,8 @@ tasks.register('runCoopGoldThymorSmoke') {
 }
 tasks.named('runCoopLostPackSmoke') { dependsOn tasks.named('runCoopGoldThymorSmoke') }
 
-/** Scheduled native RapidWater trap conversion; the spell and class gate stay
- * closed until the complete original storage/activation actions are ported. */
+/** Test-only forged New Trap rank evaluates original scheduled reward.
+ * Production class/crowns are admitted; unsafe reclaimed-trap rank stays closed. */
 tasks.register('runCoopRapidWaterReclaimSmoke') {
     group = 'verification'
     dependsOn testClasses, configurations.testRuntimeClasspath
@@ -5934,15 +5934,15 @@ tasks.register('runCoopRapidWaterReclaimSmoke') {
         try {
             def source = file('src/main/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopGeneratedRun.java')
             String original = source.getText('UTF-8')
-            String needle = '|| type==HeroClass.DM400 || type==HeroClass.RATKING;'
-            if (original.count(needle) != 1) throw new GradleException('Expected exact closed Slimegirl gate')
+            String needle = '&&hero.rawTalentPoints(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.NEW_TRAP)==0'
+            if (original.count(needle) != 1) throw new GradleException('Expected exact closed New Trap restore gate')
             def diagnostic = new File(scratch, 'CoopGeneratedRun.java')
-            diagnostic.setText(original.replace(needle, '|| type==HeroClass.DM400 || type==HeroClass.RATKING || type==HeroClass.SLIMEGIRL;'), 'UTF-8')
+            diagnostic.setText(original.replace(needle, ''), 'UTF-8')
             def overlay = new File(scratch, 'classes'); overlay.mkdirs()
             def compiler = javax.tools.ToolProvider.systemJavaCompiler
             if (compiler == null || compiler.run(null,null,null,'-encoding','UTF-8','-source','8','-target','8',
                     '-classpath',sourceSets.test.runtimeClasspath.asPath,'-d',overlay.absolutePath,diagnostic.absolutePath)!=0)
-                throw new GradleException('Test-only native Slimegirl compilation failed')
+                throw new GradleException('Test-only New Trap restore gate diagnostic compilation failed')
             ['0','1'].each { seat ->
                 def room=new File(scratch,"room-"+seat);room.mkdirs()
                 ['zero','mixed','write','read'].each { mode ->
@@ -6763,5 +6763,161 @@ tasks.register('runCoopStenchRestartDiagnostic') {
                 }
             } finally { delete room }
         }
+    }
+}
+
+// Native per-seat remembered map foundation only. Public room mode remains normal.
+tasks.register('runCoopPersonalMapMemorySmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room=java.nio.file.Files.createTempDirectory('tpd-private-map-').toFile()
+            try {
+                ['write','read','legacy-read','malformed'].each { mode -> javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke$PersonalMapMemorySmoke'
+                    workingDir = rootProject.projectDir
+                    args seat,mode,room.absolutePath
+                    systemProperty 'file.encoding','UTF-8'
+                } }
+            } finally { room.deleteDir() }
+        }
+    }
+}
+
+// Actual unlit ordinary physical bomb ignition from scheduled native typed flames.
+tasks.register('runCoopNativeFireBombSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room=java.nio.file.Files.createTempDirectory('tpd-firebomb-').toFile()
+            try {
+                ['natural','owned','ff','blocked','variant','fused','downed','inferno','cursed','exact','tcp','write','read','write-owned','read-owned'].each { mode ->
+                    javaexec {
+                        classpath=sourceSets.test.runtimeClasspath
+                        mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$NativeFireBombSmoke'
+                        workingDir=rootProject.projectDir
+                        args seat,mode,new File(room,mode.endsWith('owned')?'owned':'ordinary').absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            } finally { delete room }
+        }
+        javaexec {
+            classpath=sourceSets.test.runtimeClasspath
+            mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$NativeFireBombSmoke'
+            workingDir=rootProject.projectDir
+            args 'war'
+            systemProperty 'file.encoding','UTF-8'
+        }
+    }
+}
+
+/** Actual production Slimegirl admission, both original specializations,
+ * physical D10/D20 mastery rewards, all three supported crown paths. */
+tasks.register('runCoopSlimeProductionAdmissionSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def scratch=java.nio.file.Files.createTempDirectory('tpd-slime-production-').toFile()
+        try {
+            def run={String entry,List argv ->
+                javaexec {
+                    classpath=sourceSets.test.runtimeClasspath
+                    mainClass=entry
+                    workingDir=rootProject.projectDir
+                    args argv
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+            def actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$'
+            def route='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke$'
+            def wire='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$'
+            ['0','1'].each { seat ->
+                ['0','1','2','3'].each { rank ->
+                    run(actor+'WaterSlimeSmoke',[seat,rank,'live','-','actual'])
+                    ['hook','gas'].each { mode -> run(actor+'DarkSlimeSmoke',[seat,rank,mode,'-','actual']) }
+                }
+                ['decay','downed','cross'].each { mode -> run(actor+'WaterSlimeSmoke',[seat,'3',mode,'-','actual']) }
+                run(actor+'DarkSlimeSmoke',[seat,'0','cooldown','-','actual'])
+                def mucus=new File(scratch,seat+'-mucus');mucus.mkdirs()
+                ['write','read'].each { mode -> run(actor+'WaterSlimeSmoke',[seat,'3',mode,mucus.absolutePath,'actual']) }
+                run(wire+'WaterSlimeNetworkSmoke',[seat,'3','actual'])
+                ['','mixed-'].each { phase ->
+                    def state=new File(scratch,seat+'-'+phase+'dark');state.mkdirs()
+                    ['write','read'].each { mode -> run(actor+'DarkSlimeSmoke',[seat,'3',phase+mode,state.absolutePath,'actual']) }
+                }
+                ['enemy','pvp'].each { mode -> run(wire+'DarkSlimeNetworkSmoke',[seat,mode,'actual']) }
+                ['mixed','dual'].each { layout ->
+                    ['Water','Dark'].each { specialist ->
+                        def room=new File(scratch,seat+'-'+layout+'-'+specialist);room.mkdirs()
+                        ['write','read'].each { mode -> run(route+specialist+'SlimeAdmissionSmoke',[seat,layout,mode,room.absolutePath]) }
+                    }
+                }
+                def joint=new File(scratch,seat+'-joint');joint.mkdirs()
+                ['write','read'].each { mode -> run(route+'SlimeJointAdmissionSmoke',[seat,mode,joint.absolutePath]) }
+                def d20=new File(scratch,seat+'-d20');d20.mkdirs()
+                run(route+'SlimeCrownAdmissionSmoke',[seat,'prepare',joint.absolutePath,d20.absolutePath])
+                ['0','1'].each { caster ->
+                    ['spring','mad','rapid'].each { ability ->
+                        def out=new File(scratch,seat+'-'+caster+'-'+ability);out.mkdirs()
+                        run(route+'SlimeCrownAdmissionSmoke',[caster,ability,d20.absolutePath,out.absolutePath])
+                        run(route+'SlimeCrownAdmissionSmoke',[caster,'read-'+ability,out.absolutePath])
+                        run(wire+'SlimeCrownActualNetworkSmoke',[caster,ability,d20.absolutePath])
+                        if(seat=='0'&&ability=='rapid')run(route+'SlimeAdmissionGateSmoke',[caster,'rank',out.absolutePath])
+                    }
+                }
+                ['subclass','crown'].each { mode -> run(route+'SlimeAdmissionGateSmoke',[seat,mode,'-']) }
+                def d25=new File(scratch,seat+'-d25');d25.mkdirs()
+                def spring=new File(scratch,seat+'-'+seat+'-spring')
+                run(route+'SlimeTerminalAdmissionSmoke',[seat,'prepare',spring.absolutePath,d25.absolutePath])
+                ['settle','ascent'].each { mode ->
+                    def end=new File(scratch,seat+'-'+mode);end.mkdirs()
+                    run(route+'SlimeTerminalAdmissionSmoke',[seat,mode,d25.absolutePath,end.absolutePath])
+                    run(route+'SlimeTerminalAdmissionSmoke',[seat,'read-'+mode,end.absolutePath])
+                }
+            }
+        } finally { scratch.deleteDir() }
+    }
+}
+tasks.named('runCoopRapidWaterReclaimSmoke') { dependsOn tasks.named('runCoopSlimeProductionAdmissionSmoke') }
+
+// Native map-triggered fire, delayed fields, ground bomb ignition and restore.
+tasks.register('runCoopNativeFireLandingSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['blaze','inferno','cursefire','soulfire'].each { type ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-fire-landing-').toFile()
+                try {
+                    ['direct','wet','ability','rescue','tcp','bomb','write','read'].each { mode ->
+                        javaexec {
+                            classpath=sourceSets.test.runtimeClasspath
+                            mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$NaturalFireLandingSmoke'
+                            workingDir=rootProject.projectDir
+                            args seat,type,mode,room.absolutePath
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { delete room }
+            }
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$NaturalFireLandingSmoke'
+                workingDir=rootProject.projectDir
+                args seat,'inferno','interrupt'
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['blaze','inferno','cursefire','soulfire'].each { type -> javaexec {
+            classpath=sourceSets.test.runtimeClasspath
+            mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$NaturalFireLandingSmoke'
+            workingDir=rootProject.projectDir
+            args 'war',type
+            systemProperty 'file.encoding','UTF-8'
+        } }
     }
 }

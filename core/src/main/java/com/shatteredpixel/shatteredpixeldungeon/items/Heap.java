@@ -245,7 +245,13 @@ public class Heap implements Bundlable {
 		burn(true);
 	}
 
-	private void burn(boolean cursedFlame) {
+    public void burnFromCoopFlame(com.shatteredpixel.shatteredpixeldungeon.actors.Char source,boolean cursedFlame){
+        burn(cursedFlame,source,true);
+    }
+
+    private void burn(boolean cursedFlame){burn(cursedFlame,null,false);}
+
+	private void burn(boolean cursedFlame,com.shatteredpixel.shatteredpixeldungeon.actors.Char source,boolean typedFlame) {
 		hidden = false;
 
 		if (type != Type.HEAP) {
@@ -268,9 +274,13 @@ public class Heap implements Bundlable {
 					: ChargrilledMeat.cook(item.quantity) );
 				burnt = true;
 			} else if (item instanceof Bomb) {
-                // Until each explosive path is authoritative, do not consume or detonate
-                // a native bomb via fire in cooperative rooms. Its fuse/state is untouched.
-                if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null)continue;
+                if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null){
+                    // Only a real scheduled native Fire/Inferno/CursedFlame
+                    // callback may ignite an audited ordinary unlit ground
+                    // bomb. Dynamic unsafe/unknown/fused items remain intact.
+                    if(typedFlame&&((Bomb)item).igniteFromCoopFlame(this,source))return;
+                    continue;
+                }
 				items.remove( item );
 				((Bomb) item).explode( pos );
 				if (((Bomb) item).explodesDestructively()) {

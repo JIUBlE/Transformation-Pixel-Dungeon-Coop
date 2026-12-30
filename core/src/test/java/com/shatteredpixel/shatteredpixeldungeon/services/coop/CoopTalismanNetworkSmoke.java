@@ -54,7 +54,11 @@ public final class CoopTalismanNetworkSmoke {
                         TalismanOfForesight t=new TalismanOfForesight();t.identify(false);t.fillBattleCharge();
                         check(t.collect(run.party.heroes()[i].belongings.backpack),"native talisman fixture");
                     }
-                    CoopTalismanSmoke.fixture(run,slot);server.serve(run);
+                    CoopTalismanSmoke.Fixture fixture=CoopTalismanSmoke.fixture(run,slot);
+                    server.serve(run);
+                    // Access private memory here on the actual authority thread,
+                    // after the two real TCP clients have completed paid scry.
+                    CoopTalismanSmoke.verifyPersonalScanMemory(run,slot,fixture);
                 }
             }catch(Throwable t){failure.set(t);server.close();}
         },"talisman-authority");
@@ -82,7 +86,8 @@ public final class CoopTalismanNetworkSmoke {
                 check(r.f().get("terrain").getInt(door)==Terrain.DOOR&&r.f().get("terrain").getInt(trap)==Terrain.TRAP,
                         "native team map disclosed door and trap");
                 check(hostile(r,rat)!=null&&r.f().getString("teamFov").charAt(rat)=='1'
-                        &&render.charAt(rat)==(r==d?'1':'0'),"team awareness and owner-only rendering");
+                        &&render.charAt(rat)=='1'&&r.f().getString("personalFov").charAt(rat)==(r==d?'1':'0'),
+                        "normal shared render, actual awareness stays owner-only");
                 check(trace.size>0&&trace.size%2==0,"actual clipped native ray");
                 for(int i=0;i<trace.size;i++)check(render.charAt(trace.getInt(i))=='1',"never leak non-rendered cone path");
                 int target=evt.getInt("targetCell");
@@ -91,13 +96,21 @@ public final class CoopTalismanNetworkSmoke {
             check(talisman(d).getInt("talismanCharge")==95&&talisman(d).getInt("displayedLevel")==1
                     &&talisman(d).getInt("talismanRange")==7&&talisman(o).getInt("talismanCharge")==100
                     &&talisman(o).getInt("displayedLevel")==0,"only actual owner charge and experience");
+            due(a,b,1-slot);
+            JsonValue remoteFoe=hostile(o,rat);int hp=remoteFoe.getInt("hp");
+            long remoteAttack=o.client.submit(Kind.ATTACK,remoteFoe.getInt("id"),0);
+            await(()->o.rejected(remoteAttack),a,b);
+            check(hostile(o,rat).getInt("hp")==hp&&o.f().getString("personalFov").charAt(rat)=='0'
+                    &&o.f().getString("renderFov").charAt(rat)=='1',"normal display does not grant actual remote attack authority");
             due(a,b,slot);
             long stale=d.client.submit(Kind.SCRY_TALISMAN,handle,dir);await(()->d.rejected(stale),a,b);
             d.close();await(()->o.f().getBoolean("paused"),o);
             try(Remote rejoin=new Remote(server.port(),slot,slot==0?t0:t1)){
                 await(()->stable(o,rejoin),o,rejoin);
                 check(talisman(rejoin).getInt("talismanCharge")==95&&rejoin.f().getString("renderFov").charAt(rat)=='1'
-                        &&o.f().getString("renderFov").charAt(rat)=='0'&&rejoin.f().get("event").get("castTrace").size==0,"private native awareness on reconnect without effect replay");
+                        &&o.f().getString("renderFov").charAt(rat)=='1'
+                        &&rejoin.f().getString("personalFov").charAt(rat)=='1'&&o.f().getString("personalFov").charAt(rat)=='0'
+                        &&rejoin.f().get("event").get("castTrace").size==0,"native shared renderer and private awareness on reconnect without effect replay");
             }
             System.out.println("PASS dual TCP Talisman exact map, private vision/charge, clipped trace, forged/stale rejection, reconnect seat="+slot);
         }finally{

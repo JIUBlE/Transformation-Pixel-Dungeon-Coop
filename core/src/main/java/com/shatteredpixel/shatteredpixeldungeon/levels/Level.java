@@ -1842,6 +1842,7 @@ public abstract class Level implements Bundlable {
         discover(cell);
         CoopParty party = CoopParty.active();
         if (party != null && discoverer instanceof Hero && party.contains(discoverer) && old != map[cell]) {
+            party.notePersonalMappedCell((Hero)discoverer,cell);
             if (old == Terrain.SECRET_DOOR && map[cell] == Terrain.DOOR)
                 com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason.gainReason(discoverer,5);
             else if (old == Terrain.SECRET_TRAP && map[cell] == Terrain.TRAP)

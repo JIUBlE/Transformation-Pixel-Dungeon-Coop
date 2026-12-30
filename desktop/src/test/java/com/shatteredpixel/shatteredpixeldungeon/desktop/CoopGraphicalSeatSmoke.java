@@ -48,7 +48,7 @@ public final class CoopGraphicalSeatSmoke {
         HashSet<Integer> occupied=new HashSet<>();for(JsonValue e:frame.get("entities"))occupied.add(e.getInt("cell"));
         for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
             int x=pos%width+dx,y=pos/width+dy,cell=x+y*width;
-            if(x<=0||y<=0||x>=width-1||y>=height-1||occupied.contains(cell)||frame.getString("renderFov").charAt(cell)!='1')continue;
+            if(x<=0||y<=0||x>=width-1||y>=height-1||occupied.contains(cell)||frame.getString("personalFov").charAt(cell)!='1')continue;
             int t=frame.get("terrain").getInt(cell);
             if(t==Terrain.EMPTY||t==Terrain.EMPTY_DECO||t==Terrain.GRASS||t==Terrain.HIGH_GRASS)return cell;
         }

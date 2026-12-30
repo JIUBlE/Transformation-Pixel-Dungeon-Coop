@@ -633,7 +633,10 @@ public final class CoopWorldJournal {
             selfSecretHint=party.floorForesight(slot);
             int cameraSlot = spectator && !partyFailed ? 1-slot : slot;
             cameraTargetId = party.heroes()[cameraSlot].id();
-            renderFov = party.heroes()[cameraSlot].fieldOfView.clone();
+            // Normal/default: a common rendered map and views of discovered
+            // non-party actors. Personal FOV still governs native actions.
+            // A lost spectator keeps the existing survivor camera target.
+            renderFov = level.heroFOV.clone();
             hazards = visibleHazards(level,renderFov);
             challengeArenas = visibleChallengeArenas(party,renderFov);
             plants=visiblePlants(level,renderFov);
@@ -1018,10 +1021,10 @@ public final class CoopWorldJournal {
         Frame[] pair = new Frame[2];
         for (int slot = 0; slot < 2; slot++) {
             long seq = source == party.heroes()[slot] ? inputSequence : -1;
-            int viewer=party.life(slot)==CoopParty.Life.LOST&&!party.failed()?1-slot:slot;
-            int[] edges=trace==null?new int[0]:visibleTrace(trace.edges,party.heroes()[viewer].fieldOfView);
-            int[] pushes=trace==null?new int[0]:visibleDisplacements(trace.displacements,party.heroes()[viewer].fieldOfView);
-            Event event = new Event(type, actionId, seq, publicId, publicFrom, publicTo, publicTarget, (kind==Kind.UNLOCK||kind==Kind.OPEN_CHEST||kind==Kind.NINJA_TRANSPORT||kind==Kind.TARGET_ARMOR_ABILITY||kind==Kind.SCRY_TALISMAN || kind==Kind.STEAL_ENEMY||kind==Kind.SHOOT_BOW || kind==Kind.SHOOT_TATTEKI||kind==Kind.THROW_SHURIKEN||kind==Kind.SPRAY_GUN||(kind!=null&&kind.ritualAction())||kind==Kind.THROW_MISSILE || kind == Kind.THROW_ITEM || kind==Kind.THROW_POTION || kind == Kind.THROW_BOMB||kind==Kind.DRAGON_BREATH||kind==Kind.HONEY_THROW||kind==Kind.DRONE_GUIDE||kind==Kind.WEAPON_ABILITY||(kind!=null&&kind.clericSpell()))&&targetCell>=0&&!party.heroes()[viewer].fieldOfView[targetCell]?-1:targetCell, kind,edges,trace==null?0:trace.color,pushes,theft);
+            boolean[] disclosure=floor.heroFOV;
+            int[] edges=trace==null?new int[0]:visibleTrace(trace.edges,disclosure);
+            int[] pushes=trace==null?new int[0]:visibleDisplacements(trace.displacements,disclosure);
+            Event event = new Event(type, actionId, seq, publicId, publicFrom, publicTo, publicTarget, (kind==Kind.UNLOCK||kind==Kind.OPEN_CHEST||kind==Kind.NINJA_TRANSPORT||kind==Kind.TARGET_ARMOR_ABILITY||kind==Kind.SCRY_TALISMAN || kind==Kind.STEAL_ENEMY||kind==Kind.SHOOT_BOW || kind==Kind.SHOOT_TATTEKI||kind==Kind.THROW_SHURIKEN||kind==Kind.SPRAY_GUN||(kind!=null&&kind.ritualAction())||kind==Kind.THROW_MISSILE || kind == Kind.THROW_ITEM || kind==Kind.THROW_POTION || kind == Kind.THROW_BOMB||kind==Kind.DRAGON_BREATH||kind==Kind.HONEY_THROW||kind==Kind.DRONE_GUIDE||kind==Kind.WEAPON_ABILITY||(kind!=null&&kind.clericSpell()))&&targetCell>=0&&(targetCell>=disclosure.length||!disclosure[targetCell])?-1:targetCell, kind,edges,trace==null?0:trace.color,pushes,theft);
             if(kind!=null&&kind.ankhDecision()&&source!=party.heroes()[slot])
                 event=new Event(EventType.WORLD,actionId,-1,0,-1,-1,-1,-1,null,new int[0],0,new int[0],0);
             pair[slot] = new Frame(stream, revision, slot, floor, event, party, driver, known, entities, heaps);

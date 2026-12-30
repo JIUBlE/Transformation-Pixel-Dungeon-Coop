@@ -3244,8 +3244,10 @@ public final class CoopNativeNetworkSmoke {
                 int hitCell=player(owner.f(),victim).getInt("cell"),safeCell=player(peer.f(),1-victim).getInt("cell");
                 int hp=player(owner.f(),victim).getInt("hp"),safeHP=player(peer.f(),1-victim).getInt("hp");
                 check(owner.f().getFloat("time")==13f&&peer.f().getFloat("time")==13f
-                        &&mine.contains(hitCell)&&!other.contains(hitCell)&&!other.contains(safeCell)
-                        &&!mine.equals(other),"actual exact t13 private rock warnings over both sockets");
+                        &&mine.contains(hitCell)&&other.contains(hitCell)&&!other.contains(safeCell)
+                        &&mine.equals(other)&&owner.f().getString("personalFov").charAt(hitCell)=='1'
+                        &&peer.f().getString("personalFov").charAt(hitCell)=='0',
+                        "actual exact t13 shared rock warnings, disjoint personal vision over both sockets");
                 for(int i=0;i<16&&impact(owner,victim,hp)==null;i++){
                     await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
                     Remote due=a.f().getInt("dueSlot")==0?a:b;
@@ -4641,8 +4643,10 @@ public final class CoopNativeNetworkSmoke {
                     int wh=w.getInt("handle"),ph=p.getInt("handle");
                     check(!TowerFuryBurnFreezeNetworkSmoke.hasHandle(peer.f(),wh)&&!TowerFuryBurnFreezeNetworkSmoke.hasHandle(own.f(),ph)
                             &&own.f().getString("renderFov").charAt(proof[1])=='1'
-                            &&peer.f().getString("renderFov").charAt(proof[1])=='0',
-                            "actual different personal sight and private capability; world discovery shared");
+                            &&peer.f().getString("renderFov").charAt(proof[1])=='1'
+                            &&own.f().getString("personalFov").charAt(proof[1])=='1'
+                            &&peer.f().getString("personalFov").charAt(proof[1])=='0',
+                            "actual different personal sight and private capability; normal rendering shared");
                     check(child(own.f(),proof[0],rare)==null&&child(peer.f(),proof[0],rare)==null,"no original offspring before native observation");
                     long revision=own.f().getLong("revision");
                     for(int n=0;n<24;n++){
@@ -5469,4 +5473,88 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+
+    /** True double TCP clients from a physical, real D20 Crown checkpoint. */
+    public static final class SlimeCrownActualNetworkSmoke {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1],path=args[2];
+            int index=mode.equals("spring")?1:mode.equals("rapid")?2:3;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] center={-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-slime-crown-actual-wire-"),"0.3.2fix1",1006);
+                    com.watabou.utils.Bundle saved;try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){saved=store.read();}
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(saved)){
+                        center[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.SlimeCrownAdmissionSmoke.wireFixture(r,seat,mode);
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);server.close();ready.countDown();}
+            },"actual-d20-slime-authority");authority.start();
+            if(!ready.await(60,java.util.concurrent.TimeUnit.SECONDS)||failure.get()!=null){server.close();authority.join(10000);throw new AssertionError("actual D20 authority fixture",failure.get());}
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote own=seat==0?a:b,peer=seat==0?b:a;
+                FreemanStarterNetworkSmoke.due(a,b,seat);
+                check(own.f().getBoolean("crownUnlocked")&&peer.f().getBoolean("crownUnlocked")
+                        &&own.f().get("availableArmorChoices").size==3&&peer.f().get("availableArmorChoices").size==3,"actual both physical native D20 choices");
+                FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.CHOOSE_ARMOR_ABILITY,index,0);
+                check(own.f().getInt("armorAbility")==index&&peer.f().getInt("armorAbility")==0
+                        &&FreemanStarterNetworkSmoke.item(own,"SlimeGirlArmor")!=null&&FreemanStarterNetworkSmoke.item(peer,"SlimeGirlArmor")==null
+                        &&FreemanStarterNetworkSmoke.item(peer,"SlimeArmor")!=null,"authentic private physical evolved armor and choice");
+                JsonValue inspiration=FreemanStarterNetworkSmoke.item(own,"PotionOfDivineInspiration");
+                FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.USE_INSPIRATION,inspiration.getInt("handle"),4);
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] ranks;
+                if(index==1)ranks=new com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[]{com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.POTENT_HEALING,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.EFFICIENT_HEALING,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.MASS_HEALING};
+                else if(index==2)ranks=new com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[]{com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.VIOLENT_STORM,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.HOLY_BATH,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.HEROIC_ENERGY};
+                else ranks=new com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[]{com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.FOOD_BONUS,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.DELICIOUS_DIGESTION};
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent talent:ranks)PrincessStarterNetworkSmoke.rank(a,b,seat,talent,4);
+                if(index==3)PrincessStarterNetworkSmoke.rank(a,b,seat,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.NO_PICK,1);
+                FreemanStarterNetworkSmoke.due(a,b,1-seat);
+                StoneChoiceNetworkSmoke.rejected(peer,peer.client.submit(index==3?Kind.TARGET_ARMOR_ABILITY:Kind.ACTIVATE_ARMOR_ABILITY,index==3?center[0]:-1,0),a,b);
+                FreemanStarterNetworkSmoke.due(a,b,seat);
+                if(index==3){
+                    for(int i=0;i<12&&own.f().getFloat("armorCharge")<100f;i++){
+                        PrincessStarterNetworkSmoke.publicAction(a,b,seat,Kind.WAIT,-1);FreemanStarterNetworkSmoke.due(a,b,seat);
+                    }
+                    check(own.f().getFloat("armorCharge")==100f,"native physical RingOfEnergy and original charger reached full charge for Mad discount");
+                }
+                check(own.f().getBoolean("armorActionAllowed")&&!peer.f().getBoolean("armorActionAllowed")&&own.f().getBoolean("armorTargeting")== (index==3),"actual chosen native crown action only owner: charge="+own.f().getFloat("armorCharge")+" cost="+own.f().getFloat("armorChargeUse"));
+                float charge=own.f().getFloat("armorCharge"),cost=own.f().getFloat("armorChargeUse");int peerHP=player(peer.f(),1-seat).getInt("hp");
+                check(Math.abs(cost-(index==1?50f:index==2?21f:90f*Math.pow(.84,4)))<.001f,"exact actual native crown charge at selected ranks");
+                Kind action=index==3?Kind.TARGET_ARMOR_ABILITY:Kind.ACTIVATE_ARMOR_ABILITY;
+                long rev=own.f().getLong("revision");int id=player(own.f(),seat).getInt("id");
+                PrincessStarterNetworkSmoke.publicAction(a,b,seat,action,index==3?center[0]:-1);
+                JsonValue receipt=FractionalClockNetworkSmoke.receipt(own,id,action,rev);
+                check(receipt!=null&&Math.abs(receipt.getFloat("armorCharge")-(charge-cost))<.001f,"actual exact native action receipt charge consumed before independent subsequent charger tick");
+                if(index==1){
+                    check(SlimeBaseSpringNetworkSmoke.treatment(own)>55&&SlimeBaseSpringNetworkSmoke.treatment(peer)>55
+                            &&CoopSlimeNetworkSmoke.buff(player(own.f(),seat),"Health")&&CoopSlimeNetworkSmoke.buff(player(peer.f(),seat),"Health"),"both TCP recipients see native Spring treatment");
+                }else if(index==3){
+                    check((MadSlimeNetworkSmoke.enemy(own,center[0])==null||MadSlimeNetworkSmoke.enemy(own,center[0]).getInt("hp")==0)
+                            &&(MadSlimeNetworkSmoke.enemy(peer,center[0])==null||MadSlimeNetworkSmoke.enemy(peer,center[0]).getInt("hp")==0)
+                            &&player(peer.f(),1-seat).getInt("hp")==peerHP&&CoopSlimeNetworkSmoke.buff(player(own.f(),seat),"ChallengeArena"),"both TCP actual native D20 devour/arena");
+                }else{
+                    for(int i=0;i<16&&RapidWaterNetworkSmoke.elemental(own).getInt("cell")==center[0]+1;i++){
+                        int due=own.f().getInt("dueSlot");if(due<0){await(()->own.f().getInt("dueSlot")>=0,a,b);due=own.f().getInt("dueSlot");}
+                        PrincessStarterNetworkSmoke.publicAction(a,b,due,Kind.WAIT,-1);
+                    }
+                    JsonValue e=RapidWaterNetworkSmoke.elemental(own),f=RapidWaterNetworkSmoke.elemental(peer);int water=Terrain.WATER;
+                    check(e!=null&&f!=null&&e.getInt("cell")==center[0]+3&&f.getInt("cell")==center[0]+3&&e.getInt("hp")==95&&f.getInt("hp")==95
+                            &&own.f().get("terrain").getInt(center[0]-1)==water&&peer.f().get("terrain").getInt(center[0]-1)==water
+                            &&player(peer.f(),1-seat).getInt("hp")==peerHP,"both TCP actual D20 native depth-scaled 5 water damage, knockback and trap conversion");
+                    int blocked=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.NEW_TRAP.ordinal()+1;JsonValue talent=FreemanStarterNetworkSmoke.talent(own,blocked);
+                    check(talent!=null&&talent.getInt("rank")==0&&!talent.getBoolean("ported")&&!talent.getBoolean("upgradeAllowed"),"unverified New Trap remains visibly disabled and rank zero");
+                    FreemanStarterNetworkSmoke.due(a,b,seat);StoneChoiceNetworkSmoke.rejected(own,own.client.submit(Kind.UPGRADE_TALENT,blocked,0),a,b);
+                }
+                own.close();await(()->peer.f().getBoolean("paused"),peer);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(peer,back),peer,back);
+                    check(back.f().getInt("armorAbility")==index&&peer.f().getInt("armorAbility")==0
+                            &&FreemanStarterNetworkSmoke.item(back,"SlimeGirlArmor")!=null&&FreemanStarterNetworkSmoke.talent(back,ranks[0].ordinal()+1).getInt("rank")==4
+                            &&FreemanStarterNetworkSmoke.talent(peer,ranks[0].ordinal()+1)==null,"authenticated reconnect actual crown owner and private native rank without reassignment");
+                }
+                System.out.println("PASS actual D20 mixed-class native dual TCP crown seat="+seat+" mode="+mode);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("actual D20 authority failure",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
 }

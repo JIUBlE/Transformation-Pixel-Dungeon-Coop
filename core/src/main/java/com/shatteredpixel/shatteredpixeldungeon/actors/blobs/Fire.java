@@ -185,7 +185,8 @@ public class Fire extends OwnedFlame {
 		
 		Heap heap = Dungeon.level.heaps.get( pos );
 		if (heap != null) {
-			heap.burn();
+            if(party==null)heap.burn();
+            else heap.burnFromCoopFlame(caster,false);
 		}
 
 		Plant plant = Dungeon.level.plants.get( pos );

@@ -141,11 +141,15 @@ public class WandOfPrismaticLight extends DamageWand {
 						ScrollOfMagicMapping.discover(cell);
 					}
 
-					noticed = true;
-				}
-			}
+                    noticed = true;
+                }
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+                if(party!=null&&heroCaster()!=null&&Dungeon.level.discoverable[cell])
+                    party.notePersonalMappedCell(heroCaster(),cell);
+            }
 
-			if (hasCastVisuals()) CellEmitter.center(c).burst( RainbowParticle.BURST, Random.IntRange( 1, 2 ) );
+            if (hasCastVisuals()) CellEmitter.center(c).burst( RainbowParticle.BURST, Random.IntRange( 1, 2 ) );
 		}
 		if (noticed)
 			Sample.INSTANCE.play( Assets.Sounds.SECRET );

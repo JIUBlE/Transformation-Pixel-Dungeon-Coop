@@ -2808,16 +2808,17 @@ public final class CoopConsumableSmoke {
             int privateCount=0;
             for(int s=0;s<2;s++){
                 CoopWorldJournal.Frame f=driver.journal().snapshot(s);
-                boolean[] fov=f.renderFov(),other=driver.journal().snapshot(1-s).renderFov();
+                boolean[] fov=f.renderFov(),personal=f.personalFov(),other=driver.journal().snapshot(1-s).personalFov();
+                check(java.util.Arrays.equals(fov,f.teamFov()),"normal native warnings use actual shared view");
                 java.util.BitSet marks=new java.util.BitSet();
                 int[] hazards=f.hazards();
                 for(int i=0;i<hazards.length;i+=2)if((hazards[i+1]&ROCK)!=0)marks.set(hazards[i]);
                 for(int c=0;c<fov.length;c++){
                     check(marks.get(c)==(actual.get(c)&&fov[c]),"exact per-recipient visible rock geometry seat="+s+" cell="+c);
-                    if(marks.get(c)&&!other[c])privateCount++;
+                    if(marks.get(c)&&personal[c]&&!other[c])privateCount++;
                 }
             }
-            check(privateCount>0,"private FOV warning exclusion actually exercised");
+            check(privateCount>0,"actual disjoint personal FOV warnings still shared in normal rendering");
         }
         public static void impact(int victim){
             Hero hit=party.heroes()[victim],safe=party.heroes()[1-victim];

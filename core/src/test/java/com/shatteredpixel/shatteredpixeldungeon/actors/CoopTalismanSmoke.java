@@ -104,6 +104,8 @@ public final class CoopTalismanSmoke {
             b.buff(TalismanOfForesight.Foresight.class).checkAwareness();
             check(a.buff(TalismanOfForesight.Foresight.class).icon()==BuffIndicator.NONE
                     &&b.buff(TalismanOfForesight.Foresight.class).icon()==BuffIndicator.FORESIGHT,"warning follows personal FOV not team union");
+            check(r.floor.visited[q.loot]&&!r.floor.mapped[q.loot]&&r.party.personalVisited(1-slot)[q.loot],
+                    "native peer had seen shared-unmapped terrain before paid scan");
             b.pos=matePos;r.party.refreshVision();
             b.buff(TalismanOfForesight.Foresight.class).checkAwareness();
             // The partner had legitimately seen the trap from the fixture side,
@@ -126,11 +128,20 @@ public final class CoopTalismanSmoke {
                     &&a.fieldOfView[q.rat.pos]&&!b.fieldOfView[q.rat.pos]&&r.floor.heroFOV[q.rat.pos],"owner timed awareness plus shared explored map");
             check(r.driver.journal().snapshot(slot).terrain()[q.door]==Terrain.DOOR
                     &&r.driver.journal().snapshot(1-slot).terrain()[q.trap]==Terrain.TRAP,"both maps disclose discovered terrain");
+            verifyPersonalScanMemory(r,slot,q);
+            check(r.party.personalMapped(slot)[q.loot]&&!r.party.personalMapped(1-slot)[q.loot],
+                    "paid cone reveals own private memory even when global visited was already true");
             check(!r.party.canUtility(a,Kind.SCRY_TALISMAN,id,q.dir),"old handle invalidated");
             t.charge(a,.25f);check(t.coopCharge()==95&&fraction(t)>=.5f&&fraction(t)<1,"native fractional charge");
             try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
             System.out.println("PASS native Talisman exact cone, hidden door/trap/rat/heap, private vision and upgrade/clock/guard seat="+slot);
         }
+    }
+
+    public static void verifyPersonalScanMemory(CoopGeneratedRun r,int slot,Fixture q){
+        check(r.party.personalMapped(slot)[q.door]&&r.party.personalMapped(slot)[q.trap]
+                &&r.party.personalTerrain(slot)[q.door]==Terrain.DOOR&&!r.party.personalMapped(1-slot)[q.door]
+                &&!r.party.personalMapped(1-slot)[q.trap],"actual paid native cone recorded only in reader's private mapping memory");
     }
 
     /** Native charging and actual attack delivery, both seat orientations. */

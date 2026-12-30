@@ -171,6 +171,10 @@ public final class CoopNativeClient implements AutoCloseable {
             String mask=p.getString(field);
             if(mask.length()!=w*h||!mask.matches("[01]*"))throw new IllegalArgumentException("map mask");
         }
+        String teamMask=p.getString("teamFov"),personalMask=p.getString("personalFov");
+        if(!teamMask.equals(p.getString("renderFov")))throw new IllegalArgumentException("normal shared render mask");
+        for(int cell=0;cell<personalMask.length();cell++)if(personalMask.charAt(cell)=='1'&&teamMask.charAt(cell)!='1')
+            throw new IllegalArgumentException("personal view outside shared native vision");
         int holder=p.getInt("amuletHolder"),victoryDepth=p.getInt("victoryDepth");
         float victoryTime=p.getFloat("victoryTime");
         JsonValue ff=p.get("friendlyFire"),fv0=p.get("firstFriendlyVote"),fv1=p.get("secondFriendlyVote");

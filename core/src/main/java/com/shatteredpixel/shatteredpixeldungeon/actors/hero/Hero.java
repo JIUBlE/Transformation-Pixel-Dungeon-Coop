@@ -4431,10 +4431,11 @@ public class Hero extends Char {
 		boolean foresight = buff(Foresight.class) != null;
 		boolean foresightScan = foresight && !Dungeon.level.mapped[pos];
 
-		if (foresightScan){
-			Dungeon.level.mapped[pos] = true;
+        if (foresightScan){
+            Dungeon.level.mapped[pos] = true;
             if(coop)CoopParty.active().noteCoopMappedCell(this,pos);
-		}
+        }
+        if(coop&&foresight)CoopParty.active().notePersonalMappedCell(this,pos);
 
 		if (foresight) {
 			distance = Foresight.DISTANCE;

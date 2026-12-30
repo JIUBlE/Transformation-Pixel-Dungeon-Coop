@@ -527,6 +527,37 @@ public class Bomb extends Item {
         explodeNative(trap.pos,null,party);
     }
 
+    /** Native delayed ground flame ignites an exact, physically present,
+     * ordinary unlit bomb stack once. A stack is consumed as one blast in
+     * the original Heap.burn path; no synthetic split or fuse is created.
+     * Other variants, active fuses and currently unsafe volatile callbacks
+     * retain their actual physical state for their own audited route. */
+    public final boolean igniteFromCoopFlame(Heap heap,Char source){
+        CoopParty party=CoopParty.active();Level floor=Dungeon.level;
+        if(party==null||floor==null||heap==null||!floor.insideMap(heap.pos)
+                ||floor.heaps.get(heap.pos)!=heap||heap.type!=Heap.Type.HEAP
+                ||!heap.items.contains(this)||party.ownerOf(this)!=null
+                ||getClass()!=Bomb.class||fuse!=null||quantity()<=0||coopBlastResolved
+                ||whaleOwner()!=0||isExtractionRaidLoot()||Challenges.isItemBlocked(this)
+                ||source!=null&&(!(source instanceof Hero)||!party.contains(source)
+                    ||Actor.findById(source.id())!=source))return false;
+        // No raw direct heap burn, client input or other scripted source
+        // may use this narrow callback. Inferno invokes the original Fire
+        // cell routine while its own registered native blob actor is current.
+        Actor fire=floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.class);
+        Actor inferno=floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno.class);
+        Actor cursed=floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame.class);
+        if(!(Actor.isCurrentActor(fire)&&fire.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.class)
+                &&!(Actor.isCurrentActor(inferno)&&inferno.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno.class)
+                &&!(Actor.isCurrentActor(cursed)&&cursed.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame.class))return false;
+        if(auditedBlastCells(heap.pos,this)==null)return false;
+        int center=heap.pos;
+        coopBlastResolved=true;
+        heap.remove(this);
+        explodeNative(center,(Hero)source,party);
+        return true;
+    }
+
 	public void explode(int cell){
         explodeNative(cell,Dungeon.hero,null);
     }
@@ -583,7 +614,8 @@ public class Bomb extends Item {
 			for (Char ch : affectedChars){
 
 				//if they have already been killed by another bomb
-				if(!ch.isAlive()||environment!=null&&environment.incapacitated(ch)){
+				if(!ch.isAlive()||environment!=null&&(environment.incapacitated(ch)
+                        ||WarCommander.protects(ch)||environment.blocksFriendlyEffect(hero,ch))){
 					continue;
 				}
 
@@ -593,12 +625,15 @@ public class Bomb extends Item {
 
 
 				if (dmg > 0) {
-					ch.damage(dmg, this, DamageTag.PHYSICAL);
+                    final int hit=dmg;
+                    if(environment!=null&&hero!=null)
+                        environment.combatStats().withActorEffect(hero,ch,this,()->ch.damage(hit,this,DamageTag.PHYSICAL));
+                    else ch.damage(dmg, this, DamageTag.PHYSICAL);
 				}
-				applyShockBomb(this, hero, ch);
+                if(environment==null||ch.isAlive()&&!environment.incapacitated(ch))applyShockBomb(this, hero, ch);
 
 				
-				if (hero != null && ch == hero && !ch.isAlive()) {
+				if (environment==null && hero != null && ch == hero && !ch.isAlive()) {
 					if (this instanceof ConjuredBomb){
 						Badges.validateDeathFromFriendlyMagic();
 					}

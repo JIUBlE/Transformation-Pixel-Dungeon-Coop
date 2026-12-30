@@ -287,6 +287,7 @@ final class CoopConsumables {
                 Dungeon.level.mapped[cell]=true;
                 if((Terrain.flags[Dungeon.level.map[cell]]&Terrain.SECRET)!=0||Dungeon.level.hiddenTrapAt(cell))
                     Dungeon.level.discover(cell,reader);
+                party.notePersonalMappedCell(reader,cell);
             }
             party.noteCoopMapping();
         }else if(scroll instanceof ScrollOfAntiMagic){

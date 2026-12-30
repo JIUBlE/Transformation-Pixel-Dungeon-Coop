@@ -527,4 +527,449 @@ public final class CoopTenguSmoke {
             }
         }
     }
+    /** Actual generated native Slimegirl and physical D10 mask. Only a test classpath
+     * overlay enables the not-yet-admitted class and one reviewed specialization. */
+    public static final class WaterSlimeAdmissionSmoke {
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.SlimeBall> BALL=
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.SlimeBall.class;
+        private static void starter(CoopGeneratedRun r,Hero h){
+            Item ball=h.belongings.getItem(BALL);Item armor=h.belongings.armor,weapon=h.belongings.weapon;
+            check(h.heroClass==HeroClass.SLIMEGIRL&&h.subClass==HeroSubClass.NONE&&h.HT==25&&h.HP==25&&h.STR==9
+                    &&armor.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.SlimeArmor.class
+                    &&h.belongings.armor.isPermanentlyBound()&&weapon.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.SpearOfConqueror.class
+                    &&h.belongings.weapon().reachFactor(h)==2&&Math.abs(h.attackDelay()-1.5f)<.001f
+                    &&ball!=null&&ball.quantity()==2&&h.quickSlots().getItem(0)==ball
+                    &&r.party.ownerOf(armor)==h&&r.party.ownerOf(weapon)==h&&r.party.ownerOf(ball)==h,
+                    "actual native class creation STR/HT/physical body/spear reach and delay/projectiles/quickslot owner");
+        }
+        private static void rank(CoopGeneratedRun r,Hero h,Talent t,int amount){
+            for(int p=0;p<amount;p++){
+                check(h.rawTalentPoints(t)==p&&h.talents.get(t==Talent.ORIGINAL_MONSTER||t==Talent.WATER_BODY||t==Talent.WATER_REVIVAL||t==Talent.WATER_REGENERATION?2:
+                        t==Talent.RESILIENT_MEAL||t==Talent.LIQUID_ARMOR?0:1).containsKey(t),"actual eligible native talent list");
+                CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,p,true);
+                check(h.pointsInTalent(t)==p+1,"actual rank committed");
+            }
+        }
+        private static void learn(CoopGeneratedRun r,Hero h,Hero peer){
+            if(h.lvl<30)h.upLevel(30-h.lvl); // isolate native rank availability, not fabricated skill points
+            check(h.talentPointsAvailable(3)==0&&h.subClass==HeroSubClass.NONE,"original tier three requires a real subclass");
+            CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,Talent.ORIGINAL_MONSTER.ordinal()+1,0,false);
+            Item body=h.belongings.armor,blade=h.belongings.weapon;
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.DARKSLIME.ordinal()+1,0,false);
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.BERSERKER.ordinal()+1,0,false);
+            check(r.party.canChooseSubclass(h,HeroSubClass.WATERSLIME),"actual physical mastery entitlement reveals this native specialization");
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.WATERSLIME.ordinal()+1,0,true);
+            check(h.subClass==HeroSubClass.WATERSLIME&&h.HT==214&&h.talentPointsAvailable(3)>0&&h.belongings.armor==body&&h.belongings.weapon==blade,
+                    "real native mask specialization consumes one action, recalculates max HP, preserves body and spear");
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.WATERSLIME.ordinal()+1,0,false);
+            int dr=h.belongings.armor.DRMin(),otherDR=peer.belongings.armor.DRMin();
+            rank(r,h,Talent.RESILIENT_MEAL,2);rank(r,h,Talent.LIQUID_ARMOR,2);
+            check(h.belongings.armor.DRMin()==dr+2&&peer.belongings.armor.DRMin()==otherDR,"native liquid armor actual personal DRMin gain");
+            rank(r,h,Talent.TOUGH_MEAL,2);rank(r,h,Talent.SLIME_GREENHOUSE,2);rank(r,h,Talent.ENERGY_ABSORPTION,2);
+            rank(r,h,Talent.ORIGINAL_MONSTER,3);rank(r,h,Talent.WATER_BODY,3);rank(r,h,Talent.WATER_REVIVAL,1);rank(r,h,Talent.WATER_REGENERATION,1);
+            check(h.HT==259&&h.belongings.armor.isPermanentlyBound()&&h.belongings.armor.level()==5&&h.belongings.armor.tier==5,
+                    "real native base and subclass ranks drive max HP and permanent armor level");
+        }
+        private static void effects(CoopGeneratedRun r,Hero h,Hero peer){
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();moveFixture(r,h,c-1);moveFixture(r,peer,c-w);r.party.refreshVision();
+            h.HP=h.HT-100;Buff.detach(h,com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health.class);
+            Item food=new com.shatteredpixel.shatteredpixeldungeon.items.food.Food();check(food.collect(h.belongings.backpack),"actual physical ration fixture");
+            Item ration=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.food.Food.class);int count=ration.quantity();
+            Buff.affect(h,Hunger.class).affectHunger(-100);
+            CoopEquipmentSmoke.act(r,h,Kind.EAT_RATION,CoopItemTransferSmoke.handle(r,h,ration),0,true);
+            com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health health=h.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health.class);
+            check(ration.quantity()==count-1||count==1&&!h.belongings.backpack.contains(ration),"one physical meal consumed");
+            check(h.buff(Talent.ResilientArmor.class)!=null&&h.buff(Talent.ResilientArmor.class).left==5&&health!=null
+                    &&Integer.parseInt(health.iconTextDisplay())==22,"native resilient five armor charges and tough + original-monster actual 22 queued recovery");
+            check(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfElements.resist(h,Burning.class)<1f,"original rank2 elemental protection with health pool");
+            // Real native body seed, hunger gain and zero-time rank2 activation.
+            com.shatteredpixel.shatteredpixeldungeon.plants.Starflower.Seed seed=new com.shatteredpixel.shatteredpixeldungeon.plants.Starflower.Seed();seed.quantity(2);
+            check(seed.collect(h.belongings.backpack),"native physical seed stack");
+            com.shatteredpixel.shatteredpixeldungeon.plants.Starflower.Seed stack=h.belongings.getItem(seed.getClass());
+            int qty=stack.quantity(),hunger=h.buff(Hunger.class).hunger(),mateHunger=peer.buff(Hunger.class).hunger();
+            CoopDartSearchSmoke.untilDecision(r,h);h.buff(Hunger.class).affectHunger(-100);float when=Actor.absoluteTime()+h.cooldown();hunger=h.buff(Hunger.class).hunger();mateHunger=peer.buff(Hunger.class).hunger();
+            CoopEquipmentSmoke.act(r,h,Kind.SEED_BODY,CoopItemTransferSmoke.handle(r,h,stack),0,true);
+            check(stack.quantity()==qty-1&&h.buff(Bless.class)!=null&&h.buff(Hunger.class).hunger()==hunger-30
+                    &&peer.buff(Hunger.class).hunger()==mateHunger&&Math.abs(Actor.absoluteTime()+h.cooldown()-when)<.001f,
+                    "real rank2 greenhouse exactly one item, actual native bless, 30 own hunger and zero native time");
+            h.HP=h.HT;Buff.detach(h,com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health.class);Buff.detach(h,Talent.ResilientArmor.class);
+            int before=h.HP,other=peer.HP;h.damage(100,new com.shatteredpixel.shatteredpixeldungeon.levels.traps.RockfallTrap(),DamageTag.PHYSICAL);
+            check(before-h.HP==h.HT/8&&peer.HP==other,"actual energy absorption rank2 native max damage cap at this owner's HP");
+        }
+        private static void full(CoopGeneratedRun r,int seat,boolean dual){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];starter(r,h);if(dual)starter(r,peer);
+            check(!r.party.masteryUnlocked()&&!r.party.canChooseSubclass(h,HeroSubClass.WATERSLIME),"no mastery without D10 native physical pickup");
+            MasterySmoke.prepareUnlocked(r);check(Dungeon.depth==11&&r.party.masteryUnlocked(),"actual full Tengu stages, physical mask, actual D11 native transition");
+            if(!dual){check(!r.party.canChooseSubclass(peer,HeroSubClass.WATERSLIME),"other real class cannot steal slime subclass");}
+            learn(r,h,peer);effects(r,h,peer);
+            if(dual){learn(r,peer,h);effects(r,peer,h);check(h.subClass==HeroSubClass.WATERSLIME&&peer.subClass==HeroSubClass.WATERSLIME,"both real slime owners independently use one physical entitlement");}
+            else check(peer.subClass==HeroSubClass.NONE,"unselected peer unchanged");
+            check(Dungeon.hero==r.party.heroes()[0],"original primary pointer retained throughout native generated route");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean dual=args[1].equals("dual");String mode=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-water-mastery-actual-"),"0.3.2fix1",1006);
+            if(mode.equals("read"))try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                for(int s=0;s<2;s++)r.party.inputs().setConnected(s,true);CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                check(Dungeon.depth==11&&r.party.masteryUnlocked(),"real mastery and D11 saved across JVM");
+                for(Hero h:r.party.heroes())if(h.heroClass==HeroClass.SLIMEGIRL){check(h.subClass==HeroSubClass.WATERSLIME&&h.pointsInTalent(Talent.ORIGINAL_MONSTER)==3&&h.pointsInTalent(Talent.ENERGY_ABSORPTION)==2
+                        &&h.HT==259&&h.belongings.armor.isPermanentlyBound()&&h.quickSlots().getItem(0)==h.belongings.getItem(BALL),"saved genuine separate native actual class/choice/skills/physical body/quickslot");
+                    CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.WATERSLIME.ordinal()+1,0,false);}
+            }else{
+                HeroClass first=dual||seat==0?HeroClass.SLIMEGIRL:HeroClass.WARRIOR,second=dual||seat==1?HeroClass.SLIMEGIRL:HeroClass.MAGE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(MasterySmoke.tenguSeed(),first,second)){
+                    full(r,seat,dual);
+                    if(mode.equals("write"))try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}
+                }
+            }
+            System.out.println("PASS actual D10 WaterSlime mastery and six base talents seat="+seat+" dual="+dual+" mode="+mode);
+        }
+    }
+    /** Actual second specialization selected from the real D10 physical mask,
+     * with the original DarkHook lifecycle and shared native progression. */
+    public static final class DarkSlimeAdmissionSmoke {
+        private static void darkRank(CoopGeneratedRun r,Hero h,Talent talent,int desired){
+            for(int p=0;p<desired;p++){
+                check(h.talents.get(2).containsKey(talent)&&h.rawTalentPoints(talent)==p,"actual Dark subclass tier-three list");
+                CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,talent.ordinal()+1,p,true);
+                check(h.pointsInTalent(talent)==p+1,"native Dark rank earned");
+            }
+        }
+        private static void learn(CoopGeneratedRun r,Hero h,Hero peer){
+            if(h.lvl<30)h.upLevel(30-h.lvl);
+            check(h.talentPointsAvailable(3)==0&&h.subClass==HeroSubClass.NONE,"original tier three requires a subtype before talents");
+            CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,Talent.ORIGINAL_MONSTER.ordinal()+1,0,false);
+            Item body=h.belongings.armor,blade=h.belongings.weapon;
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.WATERSLIME.ordinal()+1,0,false);
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.BERSERKER.ordinal()+1,0,false);
+            check(r.party.canChooseSubclass(h,HeroSubClass.DARKSLIME),"physical real D10 mask enables original Dark specialization");
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.DARKSLIME.ordinal()+1,0,true);
+            check(h.subClass==HeroSubClass.DARKSLIME&&h.HT==159&&h.buff(DarkHook.class)!=null&&h.talentPointsAvailable(3)>0
+                    &&h.belongings.armor==body&&h.belongings.weapon==blade,"real Dark selection recalculates original 80% HT, installs own hook, retains physical gear");
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.DARKSLIME.ordinal()+1,0,false);
+            int dr=h.belongings.armor.DRMin(),otherDR=peer.belongings.armor.DRMin();
+            WaterSlimeAdmissionSmoke.rank(r,h,Talent.RESILIENT_MEAL,2);WaterSlimeAdmissionSmoke.rank(r,h,Talent.LIQUID_ARMOR,2);
+            check(h.belongings.armor.DRMin()==dr+2&&peer.belongings.armor.DRMin()==otherDR,"native liquid armor personal only after real Dark transition");
+            WaterSlimeAdmissionSmoke.rank(r,h,Talent.TOUGH_MEAL,2);WaterSlimeAdmissionSmoke.rank(r,h,Talent.SLIME_GREENHOUSE,2);
+            WaterSlimeAdmissionSmoke.rank(r,h,Talent.ENERGY_ABSORPTION,2);WaterSlimeAdmissionSmoke.rank(r,h,Talent.ORIGINAL_MONSTER,3);
+            darkRank(r,h,Talent.POTENT_OOZE,2);darkRank(r,h,Talent.DARK_GAS,2);darkRank(r,h,Talent.DARK_LIQUID,1);
+            check(h.HT==159&&h.belongings.armor.isPermanentlyBound()&&h.belongings.armor.level()==5&&h.belongings.armor.tier==5,
+                    "real native Dark base/subclass talents and bound scaled armor");
+        }
+        private static void hook(CoopGeneratedRun r,Hero h,Hero peer){
+            int seat=r.party.slotOf(h);com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat target=CoopEquipmentSmoke.DarkSlimeSmoke.target(r,seat);
+            CoopEquipmentSmoke.act(r,h,Kind.DARK_HOOK,peer.pos,0,false);
+            check(h.buff(Talent.DarkHookCooldown.class)==null,"default friendly fire blocks native hook without cost");
+            CoopDartSearchSmoke.untilDecision(r,h);
+            int cell=h.pos+1,previous=target.pos;
+            float time=Actor.absoluteTime()+h.cooldown(),peerTime=Actor.absoluteTime()+peer.cooldown();long own=h.actionSpendCount(),other=peer.actionSpendCount();
+            Buff peerCD=peer.buff(Talent.DarkHookCooldown.class);
+            CoopEquipmentSmoke.act(r,h,Kind.DARK_HOOK,previous,0,true);
+            check(target.pos==cell&&target.buff(Roots.class)!=null&&Math.abs(target.buff(Roots.class).cooldown()-4f)<.001f
+                    &&target.buff(Ooze.class)==null&&h.buff(Talent.DarkHookCooldown.class)!=null
+                    &&Math.abs(h.buff(Talent.DarkHookCooldown.class).cooldown()-65)<.001f&&peer.buff(Talent.DarkHookCooldown.class)==peerCD
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-time)<.001f&&Math.abs(Actor.absoluteTime()+peer.cooldown()-peerTime)<.001f
+                    &&h.actionSpendCount()==own+1&&peer.actionSpendCount()==other,"actual native rank1 Dark zero-time hook, per-owner cooldown and roots");
+            CoopEquipmentSmoke.act(r,h,Kind.DARK_HOOK,cell,0,false);
+        }
+        private static void full(CoopGeneratedRun r,int seat,boolean dual){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];WaterSlimeAdmissionSmoke.starter(r,h);if(dual)WaterSlimeAdmissionSmoke.starter(r,peer);
+            check(!r.party.masteryUnlocked()&&!r.party.canChooseSubclass(h,HeroSubClass.DARKSLIME),"no mastery without D10 physical mask");
+            MasterySmoke.prepareUnlocked(r);check(Dungeon.depth==11&&r.party.masteryUnlocked(),"actual original Tengu phases/kill/physical mask and next floor");
+            if(!dual)check(!r.party.canChooseSubclass(peer,HeroSubClass.DARKSLIME),"different genuine class cannot choose Dark");
+            learn(r,h,peer);WaterSlimeAdmissionSmoke.effects(r,h,peer);hook(r,h,peer);
+            if(dual){CoopTransitionSmoke.clearThreats(r);learn(r,peer,h);WaterSlimeAdmissionSmoke.effects(r,peer,h);hook(r,peer,h);
+                check(h.subClass==HeroSubClass.DARKSLIME&&peer.subClass==HeroSubClass.DARKSLIME&&h.buff(DarkHook.class)!=peer.buff(DarkHook.class),
+                        "both genuine Dark actors independently share one native physical mastery entitlement");}
+            else check(peer.subClass==HeroSubClass.NONE&&peer.buff(DarkHook.class)==null,"unselected other class remains separate");
+            check(Dungeon.hero==r.party.heroes()[0],"native primary retained");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean dual=args[1].equals("dual");String mode=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-dark-mastery-actual-"),"0.3.2fix1",1006);
+            if(mode.equals("read"))try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                for(int s=0;s<2;s++)r.party.inputs().setConnected(s,true);CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                check(Dungeon.depth==11&&r.party.masteryUnlocked(),"actual D11 and shared physical entitlement restored");
+                for(Hero h:r.party.heroes())if(h.heroClass==HeroClass.SLIMEGIRL){check(h.subClass==HeroSubClass.DARKSLIME&&h.pointsInTalent(Talent.ORIGINAL_MONSTER)==3
+                        &&h.pointsInTalent(Talent.ENERGY_ABSORPTION)==2&&h.pointsInTalent(Talent.DARK_LIQUID)==1&&h.HT==159
+                        &&h.buff(DarkHook.class)!=null&&h.belongings.armor.isPermanentlyBound()&&h.quickSlots().getItem(0)==h.belongings.getItem(WaterSlimeAdmissionSmoke.BALL)
+                        &&h.buff(Talent.DarkHookCooldown.class)!=null,"actual preserved independent original class/subclass/ranks/tool cooldown and physical body/quickslot");
+                    CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.DARKSLIME.ordinal()+1,0,false);}
+            }else{
+                HeroClass first=dual||seat==0?HeroClass.SLIMEGIRL:HeroClass.WARRIOR,second=dual||seat==1?HeroClass.SLIMEGIRL:HeroClass.MAGE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(MasterySmoke.tenguSeed(),first,second)){
+                    full(r,seat,dual);
+                    if(mode.equals("write"))try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}
+                }
+            }
+            System.out.println("PASS actual D10 DarkSlime mastery and six base talents seat="+seat+" dual="+dual+" mode="+mode);
+        }
+    }
+    /** Combined real class and both real native specializations in one room. */
+    public static final class SlimeJointAdmissionSmoke {
+        private static void choose(CoopGeneratedRun r,Hero h,HeroSubClass specialization){
+            if(h.lvl<30)h.upLevel(30-h.lvl);
+            check(h.subClass==HeroSubClass.NONE&&r.party.canChooseSubclass(h,HeroSubClass.WATERSLIME)&&r.party.canChooseSubclass(h,HeroSubClass.DARKSLIME),
+                    "two genuine original options on real Slimegirl after one physical D10 mask");
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,specialization.ordinal()+1,0,true);
+            check(h.subClass==specialization&&!r.party.canChooseSubclass(h,HeroSubClass.DARKSLIME)&&!r.party.canChooseSubclass(h,HeroSubClass.WATERSLIME),"native one permanent own specialization choice");
+            WaterSlimeAdmissionSmoke.rank(r,h,Talent.ORIGINAL_MONSTER,3);
+            WaterSlimeAdmissionSmoke.rank(r,h,Talent.ENERGY_ABSORPTION,2);
+            if(specialization==HeroSubClass.WATERSLIME){WaterSlimeAdmissionSmoke.rank(r,h,Talent.WATER_BODY,3);WaterSlimeAdmissionSmoke.rank(r,h,Talent.WATER_REVIVAL,1);
+                WaterSlimeAdmissionSmoke.rank(r,h,Talent.WATER_REGENERATION,1);}
+            else{DarkSlimeAdmissionSmoke.darkRank(r,h,Talent.POTENT_OOZE,2);DarkSlimeAdmissionSmoke.darkRank(r,h,Talent.DARK_GAS,2);DarkSlimeAdmissionSmoke.darkRank(r,h,Talent.DARK_LIQUID,1);}
+        }
+        private static void verify(CoopGeneratedRun r,int water){
+            Hero a=r.party.heroes()[water],b=r.party.heroes()[1-water];
+            check(r.party.masteryUnlocked()&&a.heroClass==HeroClass.SLIMEGIRL&&b.heroClass==HeroClass.SLIMEGIRL
+                    &&a.subClass==HeroSubClass.WATERSLIME&&b.subClass==HeroSubClass.DARKSLIME&&a.HT==259&&b.HT==159
+                    &&a.pointsInTalent(Talent.ORIGINAL_MONSTER)==3&&b.pointsInTalent(Talent.ORIGINAL_MONSTER)==3
+                    &&a.pointsInTalent(Talent.WATER_BODY)==3&&b.pointsInTalent(Talent.WATER_BODY)==0&&a.pointsInTalent(Talent.DARK_LIQUID)==0&&b.pointsInTalent(Talent.DARK_LIQUID)==1
+                    &&a.buff(DarkHook.class)==null&&b.buff(DarkHook.class)!=null
+                    &&r.party.ownerOf(a.belongings.armor)==a&&r.party.ownerOf(b.belongings.armor)==b
+                    &&a.belongings.armor!=b.belongings.armor&&Dungeon.hero==r.party.heroes()[0],"actual same-room distinct specializations, private talent pools, body armor and native Hook ownership");
+        }
+        private static void nativeActions(CoopGeneratedRun r,int water){
+            Hero h=r.party.heroes()[water],peer=r.party.heroes()[1-water];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.SlimeMucus m=CoopEquipmentSmoke.WaterSlimeSmoke.split(r,water,1);
+            CoopEquipmentSmoke.WaterSlimeSmoke.position(r,h,peer,m);h.HP=50;
+            CoopEquipmentSmoke.act(r,peer,Kind.SLIME_ABSORB,m.id(),0,false);
+            int before=h.HP,other=peer.HP,id=m.id();CoopDartSearchSmoke.untilDecision(r,h);before=h.HP;other=peer.HP;
+            float time=Actor.absoluteTime()+h.cooldown();CoopEquipmentSmoke.act(r,h,Kind.SLIME_ABSORB,id,0,true);
+            check(h.HP-before==(int)(h.HT*.125)&&peer.HP==other&&Actor.findById(id)==null&&Math.abs(Actor.absoluteTime()+h.cooldown()-time)<.001f,
+                    "actual Water owner alone absorbs its native unit in mixed subtype room, zero time");
+            DarkSlimeAdmissionSmoke.hook(r,peer,h);verify(r,water);
+            check(h.buff(Talent.SlimeMucusCooldown.class)!=null&&h.buff(Talent.DarkHookCooldown.class)==null
+                    &&peer.buff(Talent.DarkHookCooldown.class)!=null&&peer.buff(Talent.SlimeMucusCooldown.class)==null,"native separate simultaneous cooldowns for different specializations");
+        }
+        public static void main(String[] args)throws Exception{
+            int water=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-slime-joint-actual-"),"0.3.2fix1",1006);
+            if(mode.equals("read"))try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                verify(r,water);check(r.party.heroes()[water].buff(Talent.SlimeMucusCooldown.class)!=null
+                        &&r.party.heroes()[1-water].buff(Talent.DarkHookCooldown.class)!=null,"actual joint mixed native cooldown persistence");
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(MasterySmoke.tenguSeed(),HeroClass.SLIMEGIRL,HeroClass.SLIMEGIRL)){
+                for(Hero h:r.party.heroes())WaterSlimeAdmissionSmoke.starter(r,h);
+                MasterySmoke.prepareUnlocked(r);check(Dungeon.depth==11,"actual mixed room D10 physical mastery route");
+                choose(r,r.party.heroes()[water],HeroSubClass.WATERSLIME);choose(r,r.party.heroes()[1-water],HeroSubClass.DARKSLIME);
+                verify(r,water);nativeActions(r,water);
+                if(mode.equals("write"))try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+            }
+            System.out.println("PASS actual Water+Dark mixed native same-room admission and ownership water seat="+water+" mode="+mode);
+        }
+    }
+
+    /** Continue a genuine mixed Water+Dark D11 checkpoint through the native
+     * D15 and D20 encounters; crown abilities use the actual physical reward. */
+    public static final class SlimeCrownAdmissionSmoke {
+        private static void enterD20(CoopGeneratedRun r){
+            check(Dungeon.depth==11&&r.party.masteryUnlocked()&&!r.party.crownUnlocked(),"authentic mixed D11 route checkpoint");
+            for(int depth=11;depth<15;depth++){
+                check(Dungeon.depth==depth,"actual floor route "+depth);CoopTransitionSmoke.clearThreats(r);descend(r);
+            }
+            // Controlled vitality only; actual native bosses and phases execute.
+            for(Hero h:r.party.heroes())h.HP=h.HT=2000;
+            if(r.floor instanceof CavesBossLevel){
+                CoopDM300Smoke.enter(r);CoopDM300Smoke.abilities(r);CoopDM300Smoke.charged(r);CoopDM300Smoke.finish(r);
+            }else if(r.floor instanceof HuntressBossLevel){
+                CoopHuntressBossSmoke.enter(r);CoopHuntressBossSmoke.aim(r);CoopHuntressBossSmoke.fire(r);CoopHuntressBossSmoke.warden(r);
+                CoopHuntressBossSmoke.mark(r);CoopHuntressBossSmoke.claim(r);CoopHuntressBossSmoke.teleport(r);CoopHuntressBossSmoke.finish(r,false);
+            }else throw new AssertionError("unexpected actual D15 class "+r.floor.getClass());
+            for(int depth=16;depth<20;depth++){
+                check(Dungeon.depth==depth,"actual original floor "+depth);CoopTransitionSmoke.clearThreats(r);descend(r);
+            }
+            check(Dungeon.depth==20&&r.floor instanceof CityBossLevel,"actual D20 generated City boss");
+            for(Hero h:r.party.heroes())h.HP=h.HT=2000;
+            CoopDwarfKingRecoverySmoke.enter(r);DwarfKing boss=CoopDwarfKingRecoverySmoke.boss(r);
+            CoopDwarfKingRecoverySmoke.phase2(r,boss,false);CoopDwarfKingRecoverySmoke.phase3(r,boss);
+            CoopDwarfKingRecoverySmoke.deferred(r,boss);CoopDwarfKingRecoverySmoke.clearBoss(r,boss);
+            CoopTransitionSmoke.clearThreats(r);
+            Hero owner=r.party.heroes()[0];int c=findDrop(r,KingsCrown.class);moveFixture(r,owner,c);r.party.refreshVision();int id=-1;
+            for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(0).visibleHeaps)if(heap.cell==c)id=heap.itemHandle;
+            check(id>0,"actual D20 native physical crown handle");CoopEquipmentSmoke.act(r,owner,Kind.PICKUP_ITEM,id,0,true);
+            check(r.party.crownUnlocked()&&!r.floor.locked,"actual physical crown and native victory unlock");
+            for(Hero hero:r.party.heroes()){hero.updateHT(false);hero.HP=hero.HT;
+                Buff.detach(hero,com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health.class);
+                Buff.detach(hero,Talent.ResilientArmor.class);Buff.detach(hero,Barrier.class);Buff.detach(hero,Healing.class);}
+            System.out.println("PASS native D11→D15→D20 actual phases and real physical crown from two genuine previously selected specializations");
+        }
+        private static void learnCrown(CoopGeneratedRun r,int seat,String ability){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            check(h.subClass!=HeroSubClass.NONE&&peer.subClass!=HeroSubClass.NONE&&h.armorAbility==null&&peer.armorAbility==null
+                    &&r.party.crownUnlocked(),"both genuine native specializations preserved before independent Crown choice");
+            CoopTransitionSmoke.clearThreats(r);
+            check(new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration().identify(false).collect(h.belongings.backpack),"physical native crown inspiration fixture");
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            if(ability.equals("spring")){
+                moveFixture(r,h,c-1);moveFixture(r,peer,c-w-1);r.party.refreshVision();
+                check(new com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor().identify(false).collect(h.belongings.backpack),"native replacement forbidden fixture");
+                CoopEquipmentSmoke.SlimeBaseSpringSmoke.choose(r,seat);
+                h.HP=h.HT-100;peer.HP=12;Buff.detach(h,com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health.class);Buff.detach(peer,com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health.class);
+                com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor armor=(com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor)h.belongings.armor;armor.charge=100;
+                CoopDartSearchSmoke.untilDecision(r,h);long before=h.actionSpendCount(),other=peer.actionSpendCount();
+                CoopEquipmentSmoke.act(r,h,Kind.ACTIVATE_ARMOR_ABILITY,-1,0,true);
+                check(h.actionSpendCount()==before+1&&peer.actionSpendCount()==other&&Math.abs(armor.charge-50)<.001f
+                        &&Integer.parseInt(h.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health.class).iconTextDisplay())==67
+                        &&Integer.parseInt(peer.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health.class).iconTextDisplay())==67,
+                        "native selected actual Spring crown 50 charge/one turn/67 original healing for both living actors");
+            }else if(ability.equals("mad")){
+                moveFixture(r,h,c-1);moveFixture(r,peer,c-w-1);r.party.refreshVision();
+                CoopWandAreaSmoke.rat(r,c,31,31);
+                CoopEquipmentSmoke.MadSlimeSmoke.choose(r,seat,"bonus");CoopEquipmentSmoke.MadSlimeSmoke.cast(r,seat,c,"bonus");
+            }else{
+                check(ability.equals("rapid"),"known crown test branch");moveFixture(r,h,c);moveFixture(r,peer,c-w);
+                Elemental.FireElemental elemental=new Elemental.FireElemental();elemental.pos=c+1;elemental.HP=elemental.HT=100;elemental.state=elemental.PASSIVE;
+                r.floor.mobs.add(elemental);Actor.add(elemental);
+                Level.set(c-1,Terrain.SECRET_TRAP);r.floor.setTrap(new com.shatteredpixel.shatteredpixeldungeon.levels.traps.GrippingTrap().hide(),c-1);
+                Level.set(c+w,Terrain.GRASS);r.party.refreshVision();
+                CoopEquipmentSmoke.RapidWaterSmoke.choose(r,seat,4);CoopEquipmentSmoke.RapidWaterSmoke.launch(r,seat,c,4);
+                evolveD20(r,seat,c);
+                check(h.rawTalentPoints(Talent.NEW_TRAP)==0,"unadmitted New Trap remains closed despite real supported native crown");
+            }
+            check(h.armorAbility!=null&&peer.armorAbility==null&&h.belongings.armor.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.SlimeGirlArmor.class
+                    &&h.belongings.armor.isPermanentlyBound()&&r.party.ownerOf(h.belongings.armor)==h&&r.party.ownerOf(peer.belongings.armor)==peer,
+                    "genuine actual Crown upgrades and retains private physical body only for selected owner");
+        }
+        /** Physical target/terrain and vitality setup only on restored genuine D20.
+         * Class, mastery, Crown unlock and subsequent actions all remain native. */
+        public static int wireFixture(CoopGeneratedRun r,int seat,String ability){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            check(Dungeon.depth==20&&r.party.crownUnlocked()&&r.party.masteryUnlocked()
+                    &&h.heroClass==HeroClass.SLIMEGIRL&&peer.heroClass==HeroClass.SLIMEGIRL
+                    &&h.subClass!=peer.subClass&&h.subClass!=HeroSubClass.NONE&&peer.subClass!=HeroSubClass.NONE
+                    &&h.armorAbility==null&&peer.armorAbility==null,"restored genuine D20 specialization/crown checkpoint, no class reassignment");
+            CoopTransitionSmoke.clearThreats(r);int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            check(new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration().identify(false).collect(h.belongings.backpack),"physical inspiration fixture");
+            if(ability.equals("rapid")){
+                moveFixture(r,h,c);moveFixture(r,peer,c-w);
+                Elemental.FireElemental e=new Elemental.FireElemental();e.pos=c+1;e.HP=e.HT=100;e.state=e.PASSIVE;r.floor.mobs.add(e);Actor.add(e);
+                Level.set(c-1,Terrain.SECRET_TRAP);r.floor.setTrap(new com.shatteredpixel.shatteredpixeldungeon.levels.traps.GrippingTrap().hide(),c-1);
+                Level.set(c+w,Terrain.GRASS);
+            }else{
+                moveFixture(r,h,c-1);moveFixture(r,peer,c-w-1);
+                h.HP=h.HT-100;if(ability.equals("spring"))peer.HP=12;
+                else if(ability.equals("mad")){
+                    CoopWandAreaSmoke.rat(r,c,31,31);
+                    // Controlled charged-equipment fixture: native ring/charger ticks,
+                    // not an injected charge or bypass after the real wire choice.
+                    check(h.belongings.ring==null,"free physical ring slot in checkpoint");
+                    com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy ring=new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy();
+                    ring.level(40);ring.identify(false);h.belongings.ring=ring;ring.activate(h);
+                }
+            }
+            r.party.refreshVision();return c;
+        }
+        private static void evolveD20(CoopGeneratedRun r,int seat,int center){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];int peerCell=peer.pos,peerHP=peer.HP;
+            Char elemental=Actor.findChar(center+1);int hp=elemental.HP;long dealt=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            check(Dungeon.scalingDepth()==20&&elemental instanceof Elemental.FireElemental,"native D20 scaling depth and real elemental");
+            boolean ran=false;
+            for(int i=0;i<500;i++){
+                Actor due=r.driver.due();
+                if(due==CoopEquipmentSmoke.RapidWaterSmoke.water(r)){CoopTransitionSmoke.advance(r);ran=true;break;}
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                CoopTransitionSmoke.advance(r);
+            }
+            check(ran&&r.floor.water[center]&&r.floor.water[center-1]&&r.floor.water[center+r.floor.width()]
+                    &&r.floor.traps.get(center-1)==null&&CoopEquipmentSmoke.RapidWaterSmoke.fire(r).cur[center+r.floor.width()]==0,"actual native D20 water conversion, trap and fire removal");
+            check(elemental.pos==center+3&&elemental.HP==hp-5&&r.party.combatStats().run(seat).dealt-dealt==5
+                    &&r.party.combatStats().run(1-seat).dealt==other&&peer.pos==peerCell&&peer.HP==peerHP,
+                    "native D20 formula 1+scalingDepth/5=5, exact two-cell knockback credited only to caster, peer unchanged");
+            CoopEquipmentSmoke.StoneChoiceSmoke.frames(r);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-slime-crown-actual-"),"0.3.2fix1",1006);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                if(mode.equals("prepare")){enterD20(r);try(CoopRoomStore out=new CoopRoomStore(Paths.get(args[3]))){out.write(r.checkpoint());}}
+                else if(mode.startsWith("read-")){
+                    Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];String expected=mode.endsWith("spring")?"SpringSpell":mode.endsWith("mad")?"MadSlime":"RapidWaterfall";
+                    check(r.party.crownUnlocked()&&h.armorAbility!=null&&h.armorAbility.getClass().getSimpleName().equals(expected)&&peer.armorAbility==null
+                            &&h.belongings.armor.isPermanentlyBound()&&r.party.ownerOf(h.belongings.armor)==h,"fresh JVM actual native Crown and private body ownership");
+                }else{learnCrown(r,seat,mode);try(CoopRoomStore out=new CoopRoomStore(Paths.get(args[3]))){out.write(r.checkpoint());}}
+            }
+            System.out.println("PASS actual original Slime D20 crown seat="+seat+" mode="+mode);
+        }
+    }
+
+    /** Production admission refusal tests: never trust diagnostic forged state. */
+    public static final class SlimeAdmissionGateSmoke {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-slime-admission-gate-"),"0.3.2fix1",1006);
+            com.watabou.utils.Bundle bad;
+            if(mode.equals("rank"))try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                Hero h=r.party.heroes()[seat];check(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall&&h.rawTalentPoints(Talent.NEW_TRAP)==0,"real native pre-forge checkpoint crown");
+                h.talents.get(3).put(Talent.NEW_TRAP,4);bad=r.checkpoint();
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(MasterySmoke.tenguSeed(),HeroClass.SLIMEGIRL,HeroClass.SLIMEGIRL)){
+                Hero h=r.party.heroes()[seat];WaterSlimeAdmissionSmoke.starter(r,h);
+                if(mode.equals("subclass"))h.subClass=HeroSubClass.BERSERKER;
+                else if(mode.equals("crown"))h.armorAbility=new com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap();
+                else throw new AssertionError("unknown admission negative mode");
+                bad=r.checkpoint();
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.restore(bad)){throw new AssertionError("forged unsupported Slime state entered production");}
+            catch(java.io.IOException expected){check(expected.getCause() instanceof IllegalArgumentException&&Dungeon.hero==null&&CoopParty.active()==null,"actual invalid restored state safely refused");}
+            System.out.println("PASS production slime admission forged "+mode+" rejected seat="+seat);
+        }
+    }
+
+    /** Both actual native specialization members from an admitted, genuine D20
+     * physical Crown room through native Yog, settlement and separate ascent. */
+    public static final class SlimeTerminalAdmissionSmoke {
+        static void state(CoopGeneratedRun r,int water){
+            Hero a=r.party.heroes()[water],b=r.party.heroes()[1-water];
+            check(a.heroClass==HeroClass.SLIMEGIRL&&b.heroClass==HeroClass.SLIMEGIRL&&a.subClass==HeroSubClass.WATERSLIME&&b.subClass==HeroSubClass.DARKSLIME
+                    &&r.party.masteryUnlocked()&&r.party.crownUnlocked()&&Dungeon.hero==r.party.heroes()[0]
+                    &&a.pointsInTalent(Talent.ORIGINAL_MONSTER)==3&&b.pointsInTalent(Talent.ORIGINAL_MONSTER)==3
+                    &&a.pointsInTalent(Talent.WATER_BODY)==3&&b.pointsInTalent(Talent.WATER_BODY)==0
+                    &&a.pointsInTalent(Talent.DARK_LIQUID)==0&&b.pointsInTalent(Talent.DARK_LIQUID)==1
+                    &&a.buff(DarkHook.class)==null&&b.buff(DarkHook.class)!=null,"actual separate real Slime specializations and native talent pools");
+            check(a.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.SpringSpell
+                    &&b.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.MadSlime
+                    &&a.belongings.armor.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.SlimeGirlArmor.class
+                    &&b.belongings.armor.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.SlimeGirlArmor.class
+                    &&a.belongings.armor!=b.belongings.armor&&r.party.ownerOf(a.belongings.armor)==a&&r.party.ownerOf(b.belongings.armor)==b
+                    &&a.belongings.armor.isPermanentlyBound()&&b.belongings.armor.isPermanentlyBound(),"native different private evolved body armor and abilities across floors");
+        }
+        static void save(CoopGeneratedRun r,String path)throws Exception{try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(r.checkpoint());}}
+        public static void main(String[] args)throws Exception{
+            int water=Integer.parseInt(args[0]);String mode=args[1],path=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-slime-terminal-actual-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopYogBossSmoke.restore(Paths.get(path))){
+                if(mode.equals("prepare")){
+                    check(Dungeon.depth==20&&r.party.crownUnlocked()&&r.party.masteryUnlocked(),"actual saved D20 physical native Crown");
+                    Hero dark=r.party.heroes()[1-water];check(dark.armorAbility==null&&dark.subClass==HeroSubClass.DARKSLIME,"genuine Dark counterpart has not yet chosen Crown");
+                    CoopEquipmentSmoke.MadSlimeSmoke.chooseCrown(r,1-water);state(r,water);
+                    CoopYogBossSmoke.FriarTerminal.supply(r);CoopTransitionSmoke.clearThreats(r);
+                    // The saved real Spring recovery and second Crown spend must
+                    // drain on the scheduler before a valid team stair vote.
+                    CoopDwarfKingRecoverySmoke.waitFor(r,()->r.driver.recovery(0)==null&&r.driver.recovery(1)==null
+                            &&r.party.inputs().mode()==CoopActorInputs.Mode.EXPLORATION,"both native Crown recovery clocks drain before D21");
+                    descend(r);
+                    for(int depth=21;depth<24;depth++){
+                        check(Dungeon.depth==depth,"actual native Halls floor "+depth);CoopYogBossSmoke.FriarTerminal.supply(r);
+                        CoopTransitionSmoke.clearThreats(r);descend(r);
+                    }
+                    CoopYogBossSmoke.descendFromCheckpoint(r,0);CoopYogBossSmoke.enter(r);CoopYogBossSmoke.aim(r);CoopYogBossSmoke.finishWarning(r);CoopYogBossSmoke.phases(r);
+                    state(r,water);CoopDwarfKingRecoverySmoke.waitFor(r,()->r.driver.recovery(0)==null&&r.driver.recovery(1)==null,"actual native Slime recovery");
+                    check(Dungeon.depth==25&&countAsh(r)==1&&!r.floor.locked,"real native Yog death, exactly one material boss ash, native exit");
+                    save(r,args[3]);
+                }else if(mode.equals("settle")||mode.equals("ascent")){
+                    state(r,water);check(Dungeon.depth==25&&countAsh(r)==1,"actual saved D25 boss-death checkpoint");CoopYogBossSmoke.FriarTerminal.supply(r);
+                    if(mode.equals("settle")){CoopEndgameSmoke.prepare(r);CoopEndgameSmoke.victory(r);}
+                    else{CoopAscentSmoke.enter(r);CoopAscentSmoke.killReceipt(r);CoopAscentSmoke.returnSurface(r);}
+                    state(r,water);save(r,args[3]);
+                }else{
+                    if(mode.equals("read-settle"))CoopEndgameSmoke.verifyWon(r);
+                    else if(mode.equals("read-ascent"))CoopAscentSmoke.verifyWon(r);
+                    else throw new AssertionError("unknown native terminal mode");
+                    state(r,water);
+                }
+            }
+            System.out.println("PASS genuine Water+Dark mixed native terminal and ownership water seat="+water+" mode="+mode);
+        }
+    }
 }

@@ -1835,11 +1835,11 @@ public final class CoopNativeScene extends PixelScene {
             if(aimedKind==Kind.CAST_CHAINS&&cell!=my&&t>=0){
                 send(aimedKind,zapHandle,cell);return;
             }
-            if("PARTY".equals(zapAim)&&shown.getString("renderFov").charAt(cell)=='1'){
+            if("PARTY".equals(zapAim)&&visibleToSelf(shown,cell)){
                 for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell&&e.getInt("slot",-1)>=0&&"ACTIVE".equals(e.getString("life",""))){
                     send(aimedKind,zapHandle,cell);return;
                 }
-            }else if((cell!=my||aimedKind==Kind.THROW_POTION||aimedKind==Kind.THROW_BOMB)&&shown.getString("renderFov").charAt(cell)=='1'){
+            }else if((cell!=my||aimedKind==Kind.THROW_POTION||aimedKind==Kind.THROW_BOMB)&&visibleToSelf(shown,cell)){
                 if("GROUND".equals(zapAim)){
                     if(aimedKind==Kind.TARGET_ARMOR_ABILITY)send(aimedKind,cell,0);
                     else send(aimedKind,zapHandle,cell);
@@ -1860,7 +1860,11 @@ public final class CoopNativeScene extends PixelScene {
             return;
         }
         for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell&&shown.getString("renderFov").charAt(cell)=='1'){
-            if(e.getBoolean("hostile")){send(Kind.ATTACK,e.getInt("id"),0);return;}
+            if(e.getBoolean("hostile")){
+                if(visibleToSelf(shown,cell))send(Kind.ATTACK,e.getInt("id"),0);
+                else notice="请接近队友发现的敌人后攻击";
+                return;
+            }
             if(e.getInt("slot")>=0){
                 // An occupied stair is precisely the normal co-op confirmation
                 // case: one hero stands on it, the partner taps it from nearby.

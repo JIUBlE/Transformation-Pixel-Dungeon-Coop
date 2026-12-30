@@ -306,6 +306,9 @@ public final class CoopExoticScrollSmoke {
                 check(a.terrain()[near]==Terrain.DOOR&&b.terrain()[near]==Terrain.DOOR
                         &&a.terrain()[far]==Terrain.WALL&&b.terrain()[far]==Terrain.WALL,"share precisely scanned terrain, not distant geometry");
                 check(!reader.fieldOfView[far]&&!mate.fieldOfView[far],"no personal vision leak");
+                check(r.party.personalMapped(slot)[near]&&r.party.personalTerrain(slot)[near]==Terrain.DOOR
+                        &&!r.party.personalMapped(1-slot)[near]&&!r.party.personalMapped(slot)[far]
+                        &&!r.party.personalMapped(1-slot)[far],"native Foresight personal mapping refreshes exact scanned secret, not preexisting team map");
             }
             act(r,reader,Kind.READ_SCROLL,id,0,false);
             check(source.quantity()==1,"stale consumed source handle cannot read again");

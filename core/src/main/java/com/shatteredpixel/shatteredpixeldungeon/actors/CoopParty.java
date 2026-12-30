@@ -114,10 +114,95 @@ public final class CoopParty implements AutoCloseable {
     private Level floor;
     private transient boolean mappingRevealed;
     private final java.util.BitSet mappingCells=new java.util.BitSet();
+    // Private terrain-memory foundation. This is not a public room mode:
+    // the normal shared journal and gameplay vision remain unchanged.
+    // Key by native retained Level identity, never by floor-generation epoch.
+    private final Map<Level, PersonalMapMemory[]> personalMaps=new IdentityHashMap<>();
+    private static final class PersonalMapMemory {
+        final int[] terrain;
+        final boolean[] visited,mapped;
+        PersonalMapMemory(int length){
+            terrain=new int[length];java.util.Arrays.fill(terrain,-1);
+            visited=new boolean[length];mapped=new boolean[length];
+        }
+        void remember(Level level,int cell,boolean mapping){
+            int tile=level.map[cell];
+            terrain[cell]=tile==Terrain.SECRET_DOOR?Terrain.WALL:tile==Terrain.SECRET_TRAP?Terrain.EMPTY:tile;
+            if(mapping)mapped[cell]=true;else visited[cell]=true;
+        }
+        Bundle checkpoint(){
+            Bundle b=new Bundle();b.put("terrain",terrain);b.put("visited",visited);b.put("mapped",mapped);return b;
+        }
+        static PersonalMapMemory restore(Bundle b,int length){
+            int[] values=b.getIntArray("terrain");
+            boolean[] v=b.getBooleanArray("visited"),m=b.getBooleanArray("mapped");
+            if(values==null||v==null||m==null||values.length!=length||v.length!=length||m.length!=length)
+                throw new IllegalArgumentException("Invalid personal floor memory shape");
+            PersonalMapMemory memory=new PersonalMapMemory(length);
+            for(int cell=0;cell<length;cell++){
+                int tile=values[cell];
+                if(tile< -1||tile>=Terrain.flags.length||tile==Terrain.SECRET_DOOR||tile==Terrain.SECRET_TRAP
+                        ||(tile>=0)!=(v[cell]||m[cell]))
+                    throw new IllegalArgumentException("Invalid personal floor memory cell");
+                memory.terrain[cell]=tile;memory.visited[cell]=v[cell];memory.mapped[cell]=m[cell];
+            }
+            return memory;
+        }
+    }
+    private PersonalMapMemory[] memories(Level level){
+        PersonalMapMemory[] pair=personalMaps.get(level);
+        if(pair==null){
+            pair=new PersonalMapMemory[]{new PersonalMapMemory(level.length()),new PersonalMapMemory(level.length())};
+            personalMaps.put(level,pair);
+        }
+        return pair;
+    }
+    private PersonalMapMemory personalMap(int slot){
+        if(slot<0||slot>1||active()!=this)throw new IllegalArgumentException("Invalid personal map recipient");
+        return memories(floor)[slot];
+    }
+    // Private immutable copies, consumed by actual authority tests and future
+    // recipient-specific projection; no client access or mode switch.
+    int[] personalTerrain(int slot){return personalMap(slot).terrain.clone();}
+    boolean[] personalVisited(int slot){return personalMap(slot).visited.clone();}
+    boolean[] personalMapped(int slot){return personalMap(slot).mapped.clone();}
+    public void notePersonalMappedCell(Hero reader,int cell){
+        int slot=slotOf(reader);
+        if(active()==this&&slot>=0&&life[slot]==Life.ACTIVE&&cell>=0&&cell<floor.length())
+            memories(floor)[slot].remember(floor,cell,true);
+    }
+    private Bundle personalMapsCheckpoint(Map<Integer,Level> visited){
+        Bundle result=new Bundle();result.put("version",1);
+        for(Map.Entry<Integer,Level> entry:visited.entrySet()){
+            PersonalMapMemory[] pair=memories(entry.getValue());
+            Bundle b=new Bundle();b.put("seat0",pair[0].checkpoint());b.put("seat1",pair[1].checkpoint());
+            result.put(Integer.toString(entry.getKey()),b);
+        }
+        return result;
+    }
+    private void restorePersonalMaps(Bundle result,Map<Integer,Level> visited){
+        if(result.getInt("version")!=1||result.getKeys().size()!=visited.size()+1)
+            throw new IllegalArgumentException("Invalid personal floor memory version or retained floors");
+        for(Map.Entry<Integer,Level> entry:visited.entrySet()){
+            String key=Integer.toString(entry.getKey());
+            if(!result.contains(key))throw new IllegalArgumentException("Missing personal floor memory");
+            Bundle b=result.getBundle(key);Level level=entry.getValue();
+            personMemoryPut(level,b);
+        }
+    }
+    private void personMemoryPut(Level level,Bundle b){
+        if(!b.contains("seat0")||!b.contains("seat1")||b.getKeys().size()!=2)
+            throw new IllegalArgumentException("Invalid personal floor memory recipients");
+        personalMaps.put(level,new PersonalMapMemory[]{PersonalMapMemory.restore(b.getBundle("seat0"),level.length()),
+                PersonalMapMemory.restore(b.getBundle("seat1"),level.length())});
+    }
     /** A native Foresight scan reveals exactly its scanned cells to the team,
      * not unrelated terrain previously discovered elsewhere. */
     public void noteCoopMappedCell(Hero reader,int cell){
-        if(contains(reader)&&floor==Dungeon.level&&cell>=0&&cell<floor.length())mappingCells.set(cell);
+        if(contains(reader)&&floor==Dungeon.level&&cell>=0&&cell<floor.length()){
+            mappingCells.set(cell);
+            notePersonalMappedCell(reader,cell);
+        }
     }
     java.util.BitSet takeCoopMappedCells(){
         java.util.BitSet result=(java.util.BitSet)mappingCells.clone();
@@ -480,7 +565,7 @@ public final class CoopParty implements AutoCloseable {
         return true;
     }
     public static boolean portedSubclass(HeroSubClass subclass){
-        return subclass==HeroSubClass.BATTLEMAGE||subclass==HeroSubClass.WARLOCK||subclass==HeroSubClass.CHAMPION||subclass==HeroSubClass.BERSERKER||subclass==HeroSubClass.FREERUNNER||subclass==HeroSubClass.ASSASSIN||subclass==HeroSubClass.FREEMAN||subclass==HeroSubClass.COMBATMASTER||subclass==HeroSubClass.RUNEMAGE||subclass==HeroSubClass.TATTEKI_NINJA||subclass==HeroSubClass.PIOUS||subclass==HeroSubClass.ALCHEMIST||subclass==HeroSubClass.AT400||subclass==HeroSubClass.AU400;
+        return subclass==HeroSubClass.BATTLEMAGE||subclass==HeroSubClass.WARLOCK||subclass==HeroSubClass.CHAMPION||subclass==HeroSubClass.BERSERKER||subclass==HeroSubClass.FREERUNNER||subclass==HeroSubClass.ASSASSIN||subclass==HeroSubClass.FREEMAN||subclass==HeroSubClass.COMBATMASTER||subclass==HeroSubClass.RUNEMAGE||subclass==HeroSubClass.TATTEKI_NINJA||subclass==HeroSubClass.PIOUS||subclass==HeroSubClass.ALCHEMIST||subclass==HeroSubClass.AT400||subclass==HeroSubClass.AU400||subclass==HeroSubClass.WATERSLIME||subclass==HeroSubClass.DARKSLIME;
     }
     public boolean canChooseSubclass(Hero h,HeroSubClass subclass){
         if(!masteryUnlocked||!canTrade(h)||hasPendingRead(h)||Dungeon.branch!=0
@@ -1299,6 +1384,7 @@ public final class CoopParty implements AutoCloseable {
         SpiritHawk.validateRestored(visited.values(),primary,companion);
         validateEndgame();
         Bundle b=new Bundle();b.put("generation",floorGeneration);b.put("inputs",inputs.checkpoint());
+        b.put("personal_maps",personalMapsCheckpoint(visited));
         b.put("mastery_unlocked",masteryUnlocked);
         b.put("crown_unlocked",crownUnlocked);
         b.put("resource_budget",resourceBudgetVersion);b.put("strength_sources",sharedStrengthSources);
@@ -1385,6 +1471,9 @@ public final class CoopParty implements AutoCloseable {
         if(states==null||states.length!=2||guard==null||guard.length!=2||view==null||view.length!=2
                 ||generation<0||generation>=Long.MAX_VALUE-1)throw new IllegalArgumentException("Invalid saved party fields");
         p.floorGeneration=generation+1; // restart is a new stream; stale packets cannot cross it
+        // Legacy normal rooms never acquire retroactive private memory from
+        // team visited/mapped. Only actual observations after restore are known.
+        if(b.contains("personal_maps"))p.restorePersonalMaps(b.getBundle("personal_maps"),visited);
         boolean[] down=new boolean[2],lost=new boolean[2];
         for(int i=0;i<2;i++){
             p.life[i]=Life.valueOf(states[i]);
@@ -3180,7 +3269,10 @@ public final class CoopParty implements AutoCloseable {
                 java.util.Arrays.fill(h.fieldOfView, false);
             }
         }
+        PersonalMapMemory[] memory=memories(floor);
         for (int cell = 0; cell < floor.length(); cell++) {
+            if(primary.fieldOfView[cell])memory[0].remember(floor,cell,false);
+            if(companion.fieldOfView[cell])memory[1].remember(floor,cell,false);
             floor.heroFOV[cell] = primary.fieldOfView[cell] || companion.fieldOfView[cell];
             floor.visited[cell] |= floor.heroFOV[cell];
         }

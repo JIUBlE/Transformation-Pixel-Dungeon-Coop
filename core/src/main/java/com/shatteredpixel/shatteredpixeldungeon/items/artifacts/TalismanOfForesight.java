@@ -219,6 +219,7 @@ public class TalismanOfForesight extends Artifact {
                 if((floor.visited[cell]||floor.discoverable[cell])&&discoveredSecret)
                     floor.mapped[cell]=true;
                 if(floor.mapped[cell])party.noteCoopMappedCell(owner,cell);
+                if(floor.discoverable[cell])party.notePersonalMappedCell(owner,cell);
             }
             Char ch=Actor.findChar(cell);
             if(ch!=null&&(ch.alignment!=Char.Alignment.NEUTRAL||ch instanceof Mimic)

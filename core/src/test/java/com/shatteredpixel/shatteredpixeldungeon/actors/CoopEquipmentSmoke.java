@@ -3747,8 +3747,8 @@ public final class CoopEquipmentSmoke {
                         evolve(r,seat,center,rank);
                     }
                 }
-            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual&&seat==0?HeroClass.SLIMEGIRL:HeroClass.WARRIOR,
-                    actual&&seat==1?HeroClass.SLIMEGIRL:HeroClass.MAGE)){
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual&&(seat==0||phase.equals("mixed"))?HeroClass.SLIMEGIRL:HeroClass.WARRIOR,
+                    actual&&(seat==1||phase.equals("mixed"))?HeroClass.SLIMEGIRL:HeroClass.MAGE)){
                 if(phase.equals("mixed")){mixed(r,seat);System.out.println("PASS actual dual cast mixed provenance seat="+seat);return;}
                 int center=fixture(r,seat);choose(r,seat,rank);launch(r,seat,center,rank);
                 if(phase.equals("write")){
@@ -3787,10 +3787,8 @@ public final class CoopEquipmentSmoke {
             act(r,h,Kind.PICKUP_ITEM,handle,0,true);
             com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=depth;
             check(r.party.masteryUnlocked(),"actual physical mask claim");
-            if(!actual){
-                check(!r.party.canChooseSubclass(h,HeroSubClass.WATERSLIME),"unchanged production specialist gate");
-                h.subClass=HeroSubClass.WATERSLIME;Talent.initSubclassTalents(h);h.updateHT(true);
-            }else if(choose){
+            if(choose||!actual){
+                check(r.party.canChooseSubclass(h,HeroSubClass.WATERSLIME),"production native specialist verified after physical mask");
                 act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.WATERSLIME.ordinal()+1,0,true);
             }
             if(choose||!actual)check(h.subClass==HeroSubClass.WATERSLIME&&h.HT==214,"native level30 water body before ranks");
@@ -3970,11 +3968,8 @@ public final class CoopEquipmentSmoke {
             for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(seat).visibleHeaps)if(heap.cell==h.pos)handle=heap.itemHandle;
             act(r,h,Kind.PICKUP_ITEM,handle,0,true);
             com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=depth;
-            if(actual)act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.DARKSLIME.ordinal()+1,0,true);
-            else{
-                check(!r.party.canChooseSubclass(h,HeroSubClass.DARKSLIME),"native production subclass gate unchanged");
-                h.subClass=HeroSubClass.DARKSLIME;Talent.initSubclassTalents(h);h.ensureSubclassBuffs();h.updateHT(true);
-            }
+            check(r.party.canChooseSubclass(h,HeroSubClass.DARKSLIME),"production native DarkSlime specialist verified after physical mask");
+            act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.DARKSLIME.ordinal()+1,0,true);
             check(h.subClass==HeroSubClass.DARKSLIME&&h.HT==159&&h.buff(DarkHook.class)!=null,"native 80% HT and active hook ownership");
             check(new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration().identify(false).collect(h.belongings.backpack),"physical tier-three inspiration");
             act(r,h,Kind.USE_INSPIRATION,handle(r,h,h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration.class)),3,true);
@@ -5681,7 +5676,7 @@ public final class CoopEquipmentSmoke {
             java.util.Map<Integer,Float> out=new java.util.HashMap<>();
             if(frame!=null){
                 String visible=frame.getString("teamFov");
-                check(frame.getString("renderFov").length()==visible.length(),"unchanged personal rendering visibility mask");
+                check(frame.getString("renderFov").equals(visible),"normal rendering exactly shares the team visibility mask");
                 for(com.badlogic.gdx.utils.JsonValue e:frame.get("entities"))if("Sheep".equals(e.getString("type"))){
                     check("NEUTRAL".equals(e.getString("alignment"))&&!e.getBoolean("hostile")&&e.getInt("summonOwnerSlot")==-1
                             &&visible.charAt(e.getInt("cell"))=='1',"actual existing team-visible wire snapshot, neutral native sheep");
@@ -6996,6 +6991,603 @@ public final class CoopEquipmentSmoke {
                 else{int c=prepare(r,seat,type);boolean downed=mode.equals("downed");step(r,seat,type,c,downed);if(mode.equals("write"))save(r,c,type,args[3]);else finish(r,seat,type,c,downed);}
             }
             System.out.println("PASS actual natural cloud "+seat+" "+type+" "+mode);
+        }
+    }
+
+    /** Exact original ordinary ground bomb ignited by a genuinely scheduled typed flame. */
+    public static final class NativeFireBombSmoke {
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb> BOMB=com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno> INFERNO=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame> CURSED=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame.class;
+        private static Blob cloud(CoopGeneratedRun r,String type){return r.floor.blobs.get(type.equals("inferno")?INFERNO:type.equals("cursed")?CURSED:Fire.class);}
+        private static com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb newBomb(){return new com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb();}
+        private static int prepare(CoopGeneratedRun r,int seat,boolean owned){
+            int c=ReclaimExplosiveSmoke.prepare(r,seat),w=r.floor.width();Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            ReclaimExplosiveSmoke.rank(h,2);ReclaimExplosiveSmoke.rank(p,owned?0:2);
+            CoopFirstShopSmoke.moveFixture(r,h,owned?c-3:c-2);CoopFirstShopSmoke.moveFixture(r,p,c+w);ReclaimExplosiveSmoke.rat(r,c-w);
+            r.party.refreshVision();ReclaimGeoSmoke.ownerBoundary(r,h);return c;
+        }
+        private static Heap dropBomb(CoopGeneratedRun r,int c,boolean variant){
+            com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb bomb=variant?new com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.DoubleBomb():newBomb();
+            if(!variant)bomb.quantity(2);
+            Level.set(c+1,Terrain.GRASS);Heap heap=r.floor.drop(bomb,c);
+            check(heap.peek()==bomb&&bomb.fuse==null,"actual physical unlit ground stack before flame");
+            check(!bomb.igniteFromCoopFlame(heap,null)&&heap.items.contains(bomb),"out-of-callback invocation cannot consume physical bomb");
+            return heap;
+        }
+        private static void natural(CoopGeneratedRun r,int seat,int c,String type){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int loc=c-1;
+            Trap trap=type.equals("inferno")?new com.shatteredpixel.shatteredpixeldungeon.levels.traps.InfernalTrap():type.equals("cursed")?new com.shatteredpixel.shatteredpixeldungeon.levels.traps.CursedFlameTrap():new BurningTrap();
+            Level.set(loc,Terrain.SECRET_TRAP);r.floor.setTrap(trap,loc).hide();r.party.refreshVision();
+            if(type.equals("fire")){
+                ReclaimGeoSmoke.ownerBoundary(r,h);long spent=h.actionSpendCount();float time=Actor.absoluteTime()+h.cooldown()+1/h.speed();
+                CoopTransitionSmoke.submit(r,seat,Kind.CELL,loc);check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&h.pos==loc&&h.actionSpendCount()==spent+1&&Math.abs(Actor.absoluteTime()+h.cooldown()-time)<.001f,
+                        "actual native ordinary hidden Fire trap step and original time");
+            }else{
+                // These natural entry types intentionally stay closed. Exercise
+                // their true ambient map-trap event, not a new public action.
+                CoopFirstShopSmoke.moveFixture(r,h,loc);CoopDM300Smoke.event(r,()->trap.trigger());
+            }
+            Blob b=cloud(r,type);check(!trap.active&&b!=null&&b.cur[c]>0&&Actor.findById(b.id())==b,"actual original map pressure seeds real delayed typed flame");
+            check(p.pos==c+r.floor.width(),"actual no companion movement");
+        }
+        private static void until(CoopGeneratedRun r,Actor actor){
+            for(int i=0;r.driver.due()!=actor;i++){
+                check(i<1000,"actual typed flame actor due");Actor due=r.driver.due();
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                CoopTransitionSmoke.advance(r);
+            }
+        }
+        private static void naturalProof(CoopGeneratedRun r,int seat,int c,String type,boolean downed){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Char enemy=Actor.findChar(c-r.floor.width());
+            Blob b=cloud(r,type);Heap heap=r.floor.heaps.get(c);com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb bomb=(com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb)heap.peek();
+            check(bomb.getClass()==BOMB&&bomb.quantity()==2&&bomb.fuse==null,"actual original physical two-unit stack, no fabricated fuse");
+            if(downed){p.HP=1;p.damage(1000,new com.shatteredpixel.shatteredpixeldungeon.levels.traps.RockfallTrap(),DamageTag.UNAVOIDABLE);}
+            until(r,b);int hh=h.HP,ph=p.HP,eh=enemy.HP;long a=ReclaimExplosiveSmoke.dealt(r,seat),other=ReclaimExplosiveSmoke.dealt(r,1-seat);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual scheduled native typed ground ignition");
+            check(!heap.items.contains(bomb)&&r.floor.heaps.get(c)==null&&bomb.fuse==null&&r.floor.map[c+1]==Terrain.EMBERS,
+                    "actual entire native physical unlit stack consumed once, true blast destroys original grass");
+            int lo=4+com.shatteredpixel.shatteredpixeldungeon.Dungeon.scalingDepth(),hi=12+3*com.shatteredpixel.shatteredpixeldungeon.Dungeon.scalingDepth();
+            check(h.HP<hh&&(downed?p.HP==0:p.HP<ph)&&enemy.HP<eh,
+                    "actual environmental ground blast reaches both heroes and enemy even without consent");
+            if(!type.equals("cursed"))check(hh-h.HP>=lo-1&&hh-h.HP<=hi&&(downed||ph-p.HP>=lo-1&&ph-p.HP<=hi)
+                    &&eh-enemy.HP>=lo-1&&eh-enemy.HP<=hi,"actual original unmodified one-blast native damage range, no stack multiplier or borrowed rank");
+            check(h.buff(Paralysis.class)==null&&p.buff(Paralysis.class)==null&&enemy.buff(Paralysis.class)==null
+                    &&ReclaimExplosiveSmoke.dealt(r,seat)==a&&ReclaimExplosiveSmoke.dealt(r,1-seat)==other&&!r.party.friendlyFire(),"actual unowned ground explosion borrows no hero Shock/Bomb talent or combat credit");
+            if(downed)check(r.party.life(1-seat)==CoopParty.Life.DOWNED,"actual incapacitated body keeps original rescue state during fire");
+            check(!bomb.igniteFromCoopFlame(heap,null),"removed physical item cannot re-enter ignition");
+        }
+        private static void persistableBombRanks(Hero h){
+            // Use the actual original tier layout and metamorph replacement
+            // map in this controlled rank fixture. Arbitrarily injecting a
+            // talent into the wrong tier is not a valid saved game layout.
+            for(Talent wanted:new Talent[]{Talent.BOMB_MANIAC,Talent.SHOCK_BOMB}){
+                int tier=wanted.tier()-1;
+                java.util.ArrayList<java.util.LinkedHashMap<Talent,Integer>> layout=new java.util.ArrayList<>();
+                Talent.initClassTalents(h,layout,h.metamorphedTalents,h.sublimationTalents);
+                if(!layout.get(tier).containsKey(wanted)){
+                    Talent slot=null;
+                    for(Talent candidate:layout.get(tier).keySet())if(candidate.tier()==wanted.tier()&&candidate.isCommonTalentType()
+                            &&candidate!=Talent.BOMB_MANIAC&&candidate!=Talent.SHOCK_BOMB&&!h.metamorphedTalents.containsKey(candidate)){
+                        slot=candidate;break;
+                    }
+                    check(slot!=null,"actual equivalent common-tier metamorph fixture slot");
+                    h.metamorphedTalents.put(slot,wanted);
+                    h.talents.get(tier).remove(slot);
+                }
+                for(java.util.Map<Talent,Integer> map:h.talents)map.remove(wanted);
+                h.talents.get(tier).put(wanted,2);
+            }
+            java.util.ArrayList<java.util.LinkedHashMap<Talent,Integer>> layout=new java.util.ArrayList<>();
+            Talent.initClassTalents(h,layout,h.metamorphedTalents,h.sublimationTalents);
+            check(layout.get(Talent.BOMB_MANIAC.tier()-1).containsKey(Talent.BOMB_MANIAC)
+                    &&layout.get(Talent.SHOCK_BOMB.tier()-1).containsKey(Talent.SHOCK_BOMB),"actual native layout reconstruction retains both rank fixture talents");
+        }
+        private static int ownedPrepare(CoopGeneratedRun r,int seat,boolean ff)throws Exception{
+            int c=prepare(r,seat,true);Hero h=r.party.heroes()[seat];persistableBombRanks(h);
+            if(ff)CoopWandAreaSmoke.allowFriendlyFire(r);
+            Heap heap=dropBomb(r,c,false);com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb bomb=(com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb)heap.peek();
+            Wand wand=CoopWandAreaSmoke.collect(h,new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast(),5);
+            wand.curCharges=4;int charges=wand.curCharges;r.party.refreshVision();CoopWandAreaSmoke.zap(r,h,wand,c+1,true);
+            Fire fire=(Fire)cloud(r,"fire");check(wand.curCharges<charges&&fire!=null&&fire.provenOwnerAt(c)==h&&heap.items.contains(bomb),"actual physical wand creates owned delayed flame; no premature ground blast");
+            return c;
+        }
+        private static void ownedProof(CoopGeneratedRun r,int seat,int c,boolean ff){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Char enemy=Actor.findChar(c-r.floor.width());Heap heap=r.floor.heaps.get(c);
+            com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb bomb=(com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb)heap.peek();
+            Fire fire=(Fire)cloud(r,"fire");check(fire.provenOwnerAt(c)==h&&bomb.getClass()==BOMB&&bomb.quantity()==2&&bomb.fuse==null
+                    &&r.party.friendlyFire()==ff,"actual original proven ground fire source, consent and exact physical stack");
+            check(h.pointsInTalent(Talent.BOMB_MANIAC)==2&&h.pointsInTalent(Talent.SHOCK_BOMB)==2,"actual native owner rank after persisted layout");
+            until(r,fire);int hp=enemy.HP,peer=p.HP;long a=ReclaimExplosiveSmoke.dealt(r,seat),b=ReclaimExplosiveSmoke.dealt(r,1-seat);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&!heap.items.contains(bomb)&&r.floor.heaps.get(c)==null,"actual scheduled wand-owned fire ignites exact unlit physical stack");
+            int damage=hp-enemy.HP,lo=4+com.shatteredpixel.shatteredpixeldungeon.Dungeon.scalingDepth(),hi=12+3*com.shatteredpixel.shatteredpixeldungeon.Dungeon.scalingDepth();
+            check(damage>=(int)(lo*1.5f)-1&&damage<=(int)(hi*1.5f)&&enemy.buff(Paralysis.class)!=null
+                    &&Math.abs(enemy.buff(Paralysis.class).cooldown()-2f)<.001f,"actual true owner's native rank-two Bomb Maniac and Shock duration: damage="+damage+" shock="+(enemy.buff(Paralysis.class)==null?-1:enemy.buff(Paralysis.class).cooldown()));
+            check((p.HP<peer)==ff&&(p.buff(Paralysis.class)!=null)==ff,"actual FF consent at delayed ignition, not primary's rank");
+            check(ReclaimExplosiveSmoke.dealt(r,seat)-a==damage&&ReclaimExplosiveSmoke.dealt(r,1-seat)==b,"actual enemy blast output credited once to proven flame owner only");
+        }
+        private static void exact(CoopGeneratedRun r,int seat){
+            int c=prepare(r,seat,false),w=r.floor.width();Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopFirstShopSmoke.moveFixture(r,p,c+2*w+2);
+            CoopFirstShopSmoke.moveFixture(r,h,c-3);
+            Char enemy=Actor.findChar(c-w);Heap heap=dropBomb(r,c,false);
+            Trap t=new BurningTrap();t.pos=c-1;CoopDM300Smoke.event(r,()->t.activate());Fire fire=(Fire)cloud(r,"fire");
+            until(r,fire);long seed=56789L;
+            int lo=4+com.shatteredpixel.shatteredpixeldungeon.Dungeon.scalingDepth(),hi=12+3*com.shatteredpixel.shatteredpixeldungeon.Dungeon.scalingDepth(),expected;
+            com.watabou.utils.Random.pushGenerator(seed);
+            try{expected=Math.max(0,com.watabou.utils.Random.NormalIntRange(lo,hi)-enemy.drRoll());}
+            finally{com.watabou.utils.Random.popGenerator();}
+            int hp=enemy.HP;
+            com.watabou.utils.Random.pushGenerator(seed);
+            try{check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual original deterministic native flame actor");}
+            finally{com.watabou.utils.Random.popGenerator();}
+            check(expected>0&&hp-enemy.HP==expected&&r.floor.heaps.get(c)==null&&heap.items.isEmpty()&&h.HP==1000&&p.HP==1000,
+                    "exact original one RNG roll / original DR, two-unit ground stack explodes only once");
+        }
+        private static void blocked(CoopGeneratedRun r,int seat,boolean variant)throws Exception{
+            int c=prepare(r,seat,false),w=r.floor.width();Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Char enemy=Actor.findChar(c-w);
+            Heap heap=dropBomb(r,c,variant);com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb bomb=(com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb)heap.peek();
+            natural(r,seat,c,"fire");Fire fire=(Fire)cloud(r,"fire");
+            Item bottle=null;Heap dangerous=null;
+            if(!variant){
+                // A genuine later physical heap change after pressure; a
+                // one-time landing check would miss this volatile callback.
+                bottle=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLiquidFlame();dangerous=r.floor.drop(bottle,c+1);
+            }
+            until(r,fire);int hp=h.HP,peer=p.HP,eh=enemy.HP;
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&r.floor.heaps.get(c)==heap&&heap.items.contains(bomb)&&bomb.fuse==null
+                    &&h.HP==hp&&p.HP==peer&&enemy.HP==eh,"actual dynamic unsafe/unknown bomb callback refused without physical mutation or blast damage");
+            if(variant)return;
+            check(dangerous.items.contains(bottle),"actual unsafe late potion remains physical, not a silent destructive callback");
+            dangerous.remove(bottle);check(fire.cur[c]>0,"original native flame still has remaining time");
+            // At the next actual callback only the safe unchanged physical bomb
+            // is committed; no duplicate or invented protective disarming.
+            until(r,fire);hp=h.HP;peer=p.HP;eh=enemy.HP;
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&!heap.items.contains(bomb)&&r.floor.heaps.get(c)==null
+                    &&h.HP<hp&&p.HP<peer&&enemy.HP<eh,"actual next native safe flame callback consumes original stack once");
+        }
+        private static void fused(CoopGeneratedRun r,int seat){
+            int c=prepare(r,seat,true),w=r.floor.width();Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb carried=newBomb();
+            check(carried.collect(h.belongings.backpack),"actual physical bomb inventory");
+            act(r,h,Kind.THROW_BOMB,handle(r,h,carried),c,true);Heap heap=r.floor.heaps.get(c);
+            com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb physical=(com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb)heap.peek();
+            check(physical.fuse instanceof com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.CoopFuse,"actual existing independent native owned fuse");
+            Actor fuse=physical.fuse;float deadline=Actor.absoluteTime()+fuse.cooldown();
+            Trap trap=new BurningTrap();trap.pos=c+1;CoopDM300Smoke.event(r,()->trap.activate());Fire fire=(Fire)cloud(r,"fire");
+            until(r,fire);check(Actor.absoluteTime()<deadline,"actual flame precedes original fuse");
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&r.floor.heaps.get(c)==heap&&heap.items.contains(physical)
+                    &&physical.fuse==fuse&&Actor.findById(fuse.id())==fuse&&Math.abs(Actor.absoluteTime()+fuse.cooldown()-deadline)<.001f,
+                    "unsupported active fuse remains genuinely independent and unchanged by new unlit ignition path");
+            until(r,fuse);check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&r.floor.heaps.get(c)==null&&physical.fuse==null&&Actor.findById(fuse.id())==null,
+                    "actual native original owned fuse later resolves precisely once");
+        }
+        private static void save(CoopGeneratedRun r,int c,String path)throws Exception{
+            Fire fire=(Fire)cloud(r,"fire");try(CoopRoomStore room=new CoopRoomStore(Paths.get(path))){
+                com.watabou.utils.Bundle b=r.checkpoint();b.put("fire_bomb_cell",c);b.put("fire_bomb_actor",fire.id());b.put("fire_bomb_deadline",Actor.absoluteTime()+fire.cooldown());room.write(b);
+            }
+        }
+        private static void warBombProtection()throws Exception{
+            // Same original generated War Knight arena entry used by the
+            // native War smoke, not a fake protection buff or mocked predicate.
+            com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=HeroClass.WARRIOR;
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.seed=123456789L;com.shatteredpixel.shatteredpixeldungeon.Dungeon.daily=com.shatteredpixel.shatteredpixeldungeon.Dungeon.dailyReplay=false;com.shatteredpixel.shatteredpixeldungeon.Dungeon.customSeedText="";
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.init();com.watabou.utils.Random.initCoopBase();
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.challenges|=com.shatteredpixel.shatteredpixeldungeon.Challenges.TEST_MODE;
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.branch=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH;
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=1;int target=com.shatteredpixel.shatteredpixeldungeon.Dungeon.scheduleTowerBossOverride(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator.WAR_KNIGHT_ID);
+            check(target>0,"actual native War floor selection");com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=target;
+            Hero mate=new Hero();mate.enableIndependentQuickSlots();mate.live();com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroRandomizer.setupNewRun(mate,HeroClass.WARRIOR);HeroClass.WARRIOR.initHero(mate);
+            com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)com.shatteredpixel.shatteredpixeldungeon.Dungeon.newLevel();
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.installCoopInitialLevel(tower);Hero h=com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;int spawn=-1;
+            for(int k:com.watabou.utils.PathFinder.NEIGHBOURS8){int c=h.pos+k;if(tower.insideMap(c)&&tower.passable[c]&&!tower.pit[c]&&tower.traps.get(c)==null&&Actor.findChar(c)==null){spawn=c;break;}}
+            check(spawn>=0,"actual original entrance companion cell");mate.viewDistance=tower.viewDistance;
+            try(CoopParty party=CoopParty.attach(tower,h,mate,spawn)){
+                int arena=-1;for(int c=0;c<tower.length();c++)if(tower.isBossArenaCell(c)&&tower.insideMap(c)&&tower.passable[c]&&tower.traps.get(c)==null&&Actor.findChar(c)==null){arena=c;break;}
+                check(arena>=0,"actual original open War arena");h.pos=arena;tower.occupyCell(h);
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController battle=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(h);
+                check(battle!=null&&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.PREPARATION,"actual original War preparation");Char boss=battle.liveOwner();
+                check(boss!=null&&Actor.findById(boss.id())==boss,"actual original registered boss");
+
+
+                Char[] protectedActors={h,mate,boss};int[] hp={h.HP,mate.HP,boss.HP};
+                party.inputs().setConnected(0,true);party.inputs().setConnected(1,true);CoopFloorDriver driver=new CoopFloorDriver(party);long seq=0;
+                for(Char targetActor:protectedActors){
+                    for(Char actor:protectedActors)check(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(actor),"actual original War preparation lease");
+                    int center=targetActor.pos;
+                    check(com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.coopBlastAllowed(center),"actual safe native blast in original War arena");
+                    com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb bomb=newBomb();bomb.quantity(2);
+                    Heap heap=tower.drop(bomb,center);check(heap.items.contains(bomb),"actual physical protected arena ground bomb");
+                    boolean[] called={false};Actor event=new Actor(){{actPriority=VFX_PRIO;}@Override protected boolean act(){
+                        Trap trap=new BurningTrap();trap.pos=center;trap.activate();called[0]=true;Actor.remove(this);return true;
+                    }};Actor.addDelayed(event,0);
+                    // The real due VFX event and blob are both scheduled by
+                    // the same authority, not invoked outside their clock.
+                    for(int i=0;Actor.findById(event.id())==event;i++){
+                        check(i<1000,"actual arena VFX actor due");Actor due=driver.due();
+                        if(due instanceof Hero&&driver.recovery(party.slotOf((Hero)due))==null)party.inputs().submit(party.slotOf((Hero)due),++seq,party.inputs().epoch(),Kind.WAIT,-1,0);
+                        check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual original arena preparation clock");
+                    }
+                    check(called[0],"actual native scheduled original flame callback");
+                    Blob fire=tower.blobs.get(Fire.class);check(fire!=null&&fire.cur[center]>0,"actual original typed arena fire");
+                    for(int i=0;driver.due()!=fire;i++){
+                        check(i<1000,"actual protected arena Fire due");Actor due=driver.due();
+                        if(due instanceof Hero&&driver.recovery(party.slotOf((Hero)due))==null)party.inputs().submit(party.slotOf((Hero)due),++seq,party.inputs().epoch(),Kind.WAIT,-1,0);
+                        check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual arena preparation clock");
+                    }
+                    check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&!heap.items.contains(bomb)&&bomb.fuse==null,"actual original protected arena ground explosion");
+                    for(int j=0;j<protectedActors.length;j++)check(protectedActors[j].HP==hp[j]&&protectedActors[j].buff(Paralysis.class)==null
+                            &&protectedActors[j].buff(Burning.class)==null&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(protectedActors[j]),
+                            "actual native protected hero and boss receive neither blast damage nor Shock/Burning");
+                }
+            }
+            System.out.println("PASS actual War arena ordinary ground bombs affect no protected native hero or boss");
+        }
+
+        private static com.badlogic.gdx.utils.JsonValue blastFrame(ReclaimDartSmoke.DartClient client,long after,int[] ids){
+            for(com.badlogic.gdx.utils.JsonValue f:client.packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")>after){
+                com.badlogic.gdx.utils.JsonValue h=client.actor(f,ids[1]),p=client.actor(f,ids[2]);
+                if(h!=null&&p!=null&&h.getInt("hp")<1000&&p.getInt("hp")<1000)return f;
+            }return null;
+        }
+        private static void tcp(int seat)throws Exception{
+            String t0=com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer.newToken(),t1=com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer.newToken();
+            com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer server=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer(0,t0,t1);
+            java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] fixture=new int[3];
+            Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-fire-bomb-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    int c=prepare(r,seat,false);Heap heap=dropBomb(r,c,false);Item bomb=heap.peek();int loc=c-1;
+                    Trap t=new BurningTrap();Level.set(loc,Terrain.SECRET_TRAP);r.floor.setTrap(t,loc).hide();r.party.refreshVision();
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];fixture[0]=loc;fixture[1]=h.id();fixture[2]=p.id();
+                    ready.countDown();server.serve(r);
+                    check(h.pos==loc&&h.HP<1000&&p.HP<1000&&r.floor.heaps.get(c)==null&&!heap.items.contains(bomb),"actual authority same ground stack gone and both damaged");
+                }
+            }catch(Throwable t){failure.set(t);ready.countDown();server.close();}},"actual-native-ground-bomb-authority");auth.start();
+            try{
+                check(ready.await(40,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual authority fixture "+failure.get());
+                try(ReclaimDartSmoke.DartClient a=new ReclaimDartSmoke.DartClient(server.port(),0,t0);ReclaimDartSmoke.DartClient b=new ReclaimDartSmoke.DartClient(server.port(),1,t1)){
+                    ReclaimDartSmoke.DartClient d=seat==0?a:b,other=seat==0?b:a;
+                    ReclaimDartSmoke.await(a,b,()->ReclaimRimeSmoke.quietBoundary(a,b,fixture)&&d.frame().getInt("dueSlot")==seat);
+                    long seq=d.client.submit(Kind.CELL,fixture[0],0);
+                    ReclaimDartSmoke.await(a,b,()->d.ack(seq)&&NaturalRayLandingSmoke.stepFrame(d,seq,fixture[1])!=null);
+                    com.badlogic.gdx.utils.JsonValue launch=NaturalRayLandingSmoke.stepFrame(d,seq,fixture[1]);long rev=launch.getLong("revision");
+                    check(d.actor(launch,fixture[1]).getInt("hp")==1000&&d.actor(launch,fixture[2]).getInt("hp")==1000,"actual pressure has not yet exploded bomb");
+                    for(int i=0;blastFrame(d,rev,fixture)==null;i++){
+                        check(i<15,"actual same delayed original ground blast on both seats");
+                        ReclaimDartSmoke.await(a,b,()->blastFrame(d,rev,fixture)!=null||ReclaimRimeSmoke.quietBoundary(a,b,fixture));
+                        if(blastFrame(d,rev,fixture)!=null)break;
+                        ReclaimDartSmoke.DartClient active=a.frame().getInt("dueSlot")==0?a:b;long previous=a.frame().getLong("revision");
+                        long wait=active.client.submit(Kind.WAIT,-1,0);
+                        ReclaimDartSmoke.await(a,b,()->active.ack(wait)&&(a.frame().getLong("revision")>previous||blastFrame(d,rev,fixture)!=null));
+                    }
+                    com.badlogic.gdx.utils.JsonValue f=blastFrame(d,rev,fixture);long at=f.getLong("revision");ReclaimDartSmoke.await(a,b,()->other.revision(at)!=null);
+                    for(ReclaimDartSmoke.DartClient client:new ReclaimDartSmoke.DartClient[]{a,b}){
+                        for(int id:new int[]{fixture[1],fixture[2]}){
+                            com.badlogic.gdx.utils.JsonValue row=client.actor(client.revision(at),id);
+                            int loss=1000-row.getInt("hp");
+                            check(loss>=4&&loss<=15&&row.getInt("hp")==d.actor(f,id).getInt("hp")&&!NaturalStatusLandingSmoke.wireStatus(row,"Paralysis"),
+                                    "actual original depth-one unowned blast range/no false Shock, same exact TCP revision on both sockets");
+                        }
+                    }
+                }
+            }finally{server.close();auth.join(15000);}
+            if(failure.get()!=null)throw new AssertionError("actual native authority failed",failure.get());check(!auth.isAlive(),"actual authority retired");
+        }
+        public static void main(String[] args)throws Exception{
+            if(args[0].equals("war")){
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-fire-bomb-war-"),"0.3.2fix1",1006);
+                warBombProtection();return;
+            }
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            if(mode.equals("tcp")){tcp(seat);System.out.println("PASS actual native ground blast TCP "+seat);return;}
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-fire-bomb-"),"0.3.2fix1",1006);
+            if(mode.equals("read")||mode.equals("read-owned")){
+                try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
+                    r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    com.watabou.utils.Bundle b=room.read();int c=b.getInt("fire_bomb_cell");Fire fire=(Fire)cloud(r,"fire");
+                    check(fire.id()==b.getInt("fire_bomb_actor")&&Math.abs(Actor.absoluteTime()+fire.cooldown()-b.getFloat("fire_bomb_deadline"))<.001f,"actual original pending native Fire actor exact fresh JVM deadline");
+                    if(mode.equals("read-owned"))ownedProof(r,seat,c,true);else naturalProof(r,seat,c,"fire",false);
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                if(mode.equals("owned")||mode.equals("ff")){boolean ff=mode.equals("ff");ownedProof(r,seat,ownedPrepare(r,seat,ff),ff);}
+                else if(mode.equals("write-owned"))save(r,ownedPrepare(r,seat,true),args[2]);
+                else if(mode.equals("exact"))exact(r,seat);
+                else if(mode.equals("blocked")||mode.equals("variant"))blocked(r,seat,mode.equals("variant"));
+                else if(mode.equals("fused"))fused(r,seat);
+                else{String type=mode.equals("cursed")||mode.equals("inferno")?mode:"fire";int c=prepare(r,seat,false);dropBomb(r,c,false);natural(r,seat,c,type);
+                    if(mode.equals("write"))save(r,c,args[2]);else naturalProof(r,seat,c,type,mode.equals("downed"));}
+            }
+            System.out.println("PASS actual native ground ignition "+seat+" "+mode);
+        }
+    }
+
+    /** Actual natural original four fire-family landings and their delayed typed actors. */
+    public static final class NaturalFireLandingSmoke {
+        private static boolean cursed(String t){return t.equals("cursefire")||t.equals("soulfire");}
+        private static Trap trap(String t){switch(t){
+            case "blaze":return new com.shatteredpixel.shatteredpixeldungeon.levels.traps.BlazingTrap();
+            case "inferno":return new com.shatteredpixel.shatteredpixeldungeon.levels.traps.InfernalTrap();
+            case "cursefire":return new com.shatteredpixel.shatteredpixeldungeon.levels.traps.CursedFlameTrap();
+            case "soulfire":return new com.shatteredpixel.shatteredpixeldungeon.levels.traps.SoulScorchTrap();
+            default:throw new AssertionError(t);
+        }}
+        private static Blob cloud(CoopGeneratedRun r,String t){return r.floor.blobs.get(cursed(t)?NativeFireBombSmoke.CURSED:t.equals("inferno")?NativeFireBombSmoke.INFERNO:Fire.class);}
+        private static Buff status(Char ch,String t){return cursed(t)?ch.buff(CursedBurning.class):ch.buff(Burning.class);}
+        private static Hero owner(Blob b,int c){return b instanceof Fire?((Fire)b).provenOwnerAt(c):b instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno?((com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno)b).provenOwnerAt(c):((com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame)b).provenOwnerAt(c);}
+        private static void unowned(Blob b){for(int i=0;i<b.cur.length;i++)if(b.cur[i]>0)check(owner(b,i)==null,"actual natural fire cell has no personal source");}
+        private static void statusProof(Char ch,String t){Buff s=status(ch,t);check(s!=null&&((Char.DeathAttribution)s).responsibleChar(ch)==null,"actual original native environmental damage status unowned");}
+        private static void crown(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];h.upLevel(29);p.upLevel(29);
+            int d=com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth;com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=20;
+            check(r.party.ledger().registerBoss(20,0,54321),"controlled original crown boss receipt");
+            r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown(),h.pos);r.party.refreshVision();int index=-1;
+            for(CoopWorldJournal.HeapView item:r.driver.journal().snapshot(seat).visibleHeaps)if(item.cell==h.pos)index=item.itemHandle;
+            act(r,h,Kind.PICKUP_ITEM,index,0,true);com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=d;
+            check(r.party.crownUnlocked()&&r.party.canChooseArmorAbility(h,1),"physical Crown unlocks original Warrior selection");
+            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);
+            check(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap&&h.belongings.armor instanceof ClassArmor,"actual original native HeroicLeap equipped");
+        }
+        private static int rescueCenter(CoopGeneratedRun r){
+            // Local controlled geometry extends the ordinary blast fixture
+            // with a real dry escape corridor, without altering the native
+            // spreading actor or editing any existing item/transition.
+            CoopTransitionSmoke.clearThreats(r);int w=r.floor.width();
+            for(int y=4;y<r.floor.height()-4;y++)for(int x=4;x<w-9;x++){
+                int c=x+y*w;boolean safe=true;
+                for(int dy=-3;dy<=3;dy++)for(int dx=-3;dx<=8;dx++){
+                    int cell=c+dx+dy*w;
+                    if(r.floor.getTransition(cell)!=null||r.floor.heaps.get(cell)!=null||r.floor.plants.get(cell)!=null||r.floor.traps.get(cell)!=null||Actor.findChar(cell)!=null)safe=false;
+                }
+                if(!safe)continue;
+                for(int dy=-3;dy<=3;dy++)for(int dx=-3;dx<=8;dx++)Level.set(c+dx+dy*w,Terrain.EMPTY);
+                Level.set(c+8,Terrain.WALL);Level.set(c+3*w,Terrain.WALL);
+                return c;
+            }
+            throw new AssertionError("no controlled native escape corridor");
+        }
+        private static int prepare(CoopGeneratedRun r,int seat,String t,boolean wet,boolean rescue,boolean ability){return prepare(r,seat,t,wet,rescue,ability,false);}
+        private static int prepare(CoopGeneratedRun r,int seat,String t,boolean wet,boolean rescue,boolean ability,boolean interrupt){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Armor original=h.belongings.armor;
+            int c=rescue&&!interrupt?rescueCenter(r):ReclaimExplosiveSmoke.prepare(r,seat),w=r.floor.width();
+            if(ability||rescue){h.belongings.armor=original;crown(r,seat);h.HP=h.HT=p.HP=p.HT=1000;((ClassArmor)h.belongings.armor).charge=100;p.belongings.armor=null;}
+            CoopFirstShopSmoke.moveFixture(r,h,ability?c-2:c-1);CoopFirstShopSmoke.moveFixture(r,p,rescue?c+(interrupt?3:7)+w:c+w);
+            ReclaimExplosiveSmoke.rat(r,c-w);
+            Level.set(c-w-1,Terrain.WALL);Level.set(c+1,Terrain.GRASS);Level.set(c+w+1,Terrain.WATER);
+            if(wet)Level.set(c+w,Terrain.WATER);
+            for(Hero owner:r.party.heroes()){owner.talents.get(0).put(Talent.BONE_FIRE,1);check(owner.pointsNegative(Talent.BONE_FIRE)>0,"actual personal BONE_FIRE fixture rank");}
+            r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat(),c+1);
+            r.floor.plant(new com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Seed(),c+1);
+            r.floor.drop(new ScrollOfIdentify(),c+w-1);
+            r.floor.drop(new Shortsword(),c-w+1);
+            Heap chest=r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat(),c+w+1);chest.type=Heap.Type.CHEST;
+            if(rescue){com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing potion=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing();potion.identify(false);check(potion.collect(p.belongings.backpack),"actual personal known rescue potion");}
+            Trap trap=trap(t);Level.set(c,ability?Terrain.TRAP:Terrain.SECRET_TRAP);r.floor.setTrap(trap,c);if(ability)trap.reveal();else trap.hide();
+            r.party.refreshVision();ReclaimGeoSmoke.ownerBoundary(r,h);return c;
+        }
+        private static void initial(CoopGeneratedRun r,int c,String t,boolean wet){
+            Blob b=cloud(r,t);int w=r.floor.width();
+            check(b!=null&&Actor.findById(b.id())==b&&b.cur[c]>0&&b.cur[c-w-1]==0,"actual original typed actor/blocked solid cell");
+            if(t.equals("inferno")){
+                check(b.volume==1080&&b.cur[c]==240&&b.cur[c+w]==120&&b.cur[c+2]==0,"actual native Infernal mass redirected from solid corner into center");
+            }else if(t.equals("blaze")){
+                check(b.cur[c]==5&&b.cur[c+2]==5&&b.cur[c+3]==0&&b.cur[c+w+1]==1&&b.cur[c+w]==(wet?1:5)
+                        &&b.cur[c-2*w-2]==0,"actual original wide blazing geometry, reduced water mass and blocked corner");
+                int total=0;for(int i:b.cur)total+=i;check(total==b.volume&&b.volume==(wet?107:111),"actual exact native open cell volumes");
+            }else{
+                int duration=t.equals("cursefire")?2:5;
+                check(b.cur[c]==duration&&b.cur[c+w+1]==duration&&b.cur[c+w]==duration&&b.cur[c+2]==(t.equals("cursefire")?0:5)
+                        &&b.cur[c+3]==0&&b.volume==(t.equals("cursefire")?16:115),"actual original small/large cursed flame footprint and water unaffected");
+            }
+            unowned(b);
+        }
+        private static void step(CoopGeneratedRun r,int seat,int c,String t,boolean wet,boolean ability){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int peer=p.pos;
+            check(CoopFloorDriver.safeAbilityLanding(h,c),"actual exact audited native fire trap is legal before time");
+            if(ability){
+                ClassArmor armor=(ClassArmor)h.belongings.armor;float charge=armor.charge,cost=h.armorAbility.chargeUse(h),time=Actor.absoluteTime()+h.cooldown();
+                check(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap.canAimForCoop(h,c),"actual original leap can aim at newly supported natural trap");
+                act(r,h,Kind.TARGET_ARMOR_ABILITY,c,0,true);
+                check(Math.abs(armor.charge-(charge-cost))<.001f&&Math.abs(Actor.absoluteTime()+h.cooldown()-time-1f)<.001f,"original actual HeroicLeap charge and native time");
+            }else{
+                long spend=h.actionSpendCount();float end=Actor.absoluteTime()+h.cooldown()+1/h.speed();
+                CoopTransitionSmoke.submit(r,seat,Kind.CELL,c);check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&h.actionSpendCount()==spend+1&&Math.abs(Actor.absoluteTime()+h.cooldown()-end)<.001f,"actual hidden native ordinary fire step exact personal time");
+            }
+            check(h.pos==c&&p.pos==peer&&!r.floor.traps.get(c).active&&r.floor.traps.get(c).visible&&h.HP==1000&&p.HP==1000&&status(h,t)==null,
+                    "actual original pressure reveals/disarms and seeds, neither inline damage nor companion move");
+            initial(r,c,t,wet);
+        }
+        private static void ground(CoopGeneratedRun r,int c,String t){
+            int w=r.floor.width();Heap meat=r.floor.heaps.get(c+1),weapon=r.floor.heaps.get(c-w+1),chest=r.floor.heaps.get(c+w+1);
+            check(meat!=null&&meat.peek().getClass()==(cursed(t)?com.shatteredpixel.shatteredpixeldungeon.items.food.SoulRoastMeat.class:com.shatteredpixel.shatteredpixeldungeon.items.food.ChargrilledMeat.class)
+                    &&r.floor.heaps.get(c+w-1)==null&&weapon!=null&&weapon.peek() instanceof Shortsword
+                    &&chest!=null&&chest.type==Heap.Type.CHEST&&chest.peek() instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat
+                    &&r.floor.plants.get(c+1)==null,"actual native meat cooking, scroll loss, weapon/chest preserved and original plant wither");
+        }
+        private static void finish(CoopGeneratedRun r,int seat,int c,String t,boolean wet){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Char enemy=Actor.findChar(c-r.floor.width());Blob b=cloud(r,t);
+            long a=ReclaimExplosiveSmoke.dealt(r,seat),other=ReclaimExplosiveSmoke.dealt(r,1-seat);int initial=b.cur[c];
+            NativeFireBombSmoke.until(r,b);float end=Actor.absoluteTime()+b.cooldown()+1;
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&Math.abs(Actor.absoluteTime()+b.cooldown()-end)<.001f,"actual original typed native clock");
+            statusProof(h,t);statusProof(p,t);statusProof(enemy,t);ground(r,c,t);unowned(b);
+            if(t.equals("blaze"))check(b.cur[c]==initial-1,"natural fire decays despite either player's BONE_FIRE talent");
+            if(t.equals("inferno"))check(r.floor.map[c+1]==Terrain.EMBERS,"native inferno destroys combustible terrain on original first tick");
+            if(cursed(t))check(h.HP<1000&&p.HP<1000&&enemy.HP<1000,"actual native cursed immediate damage to both including water");
+            else check(h.HP==1000&&p.HP==1000&&enemy.HP==1000,"original standard fire only attaches damage-over-time on first field tick");
+            if(wet&&!cursed(t)){
+                // Normal fire's first periodic hit exists even in water;
+                // the actual next periodic actor uses its original acted
+                // state and extinguishes on water (inferno can reignite).
+                Buff burn=p.buff(Burning.class);NativeFireBombSmoke.until(r,burn);check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&p.HP<1000,"actual ordinary first Burning tick on water");
+                int hp=p.HP;
+                // The original Hero/terrain actor can detach Burning before
+                // its next own turn. The old Actor must not be waited on
+                // after removal; Inferno can genuinely reignite a new one.
+                for(int i=0;Actor.findById(burn.id())==burn;i++){check(i<1000,"actual ordinary water lifetime");CoopWandAreaSmoke.next(r);}
+                check(r.floor.water[p.pos]&&p.buff(CursedBurning.class)==null&&(!t.equals("blaze")||p.buff(Burning.class)==null&&p.HP==hp),
+                        "actual original ordinary wet fire actor extinguishes; sustained Inferno may apply a new actor");
+            }
+            for(int i=0;i<1000&&!(h.HP<1000&&p.HP<1000&&enemy.HP<1000);i++){check(i<999,"actual later personal burning damage");CoopWandAreaSmoke.next(r);}
+            check(h.HP<1000&&p.HP<1000&&enemy.HP<1000&&ReclaimExplosiveSmoke.dealt(r,seat)==a&&ReclaimExplosiveSmoke.dealt(r,1-seat)==other&&!r.party.friendlyFire(),
+                    "actual natural delayed environmental damage affects both seats regardless FF, never falsely credited");
+        }
+        private static int countPotion(Hero h){int n=0;for(Item i:h.belongings.backpack)if(i instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing)n+=i.quantity();return n;}
+        private static void rescue(CoopGeneratedRun r,int seat,int c,String t,boolean interrupt){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Blob b=cloud(r,t);
+            NativeFireBombSmoke.until(r,b);check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"original natural fire first field tick");statusProof(h,t);
+            int escape=c+(interrupt?3:7);check(b.cur[escape]==0&&b.cur[p.pos]==0,"actual outside original fire geometry for safe rescue");
+            check(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap.canAimForCoop(h,escape),"actual native escape leap from field");
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,escape,0,true);check(h.pos==escape&&p.pos==escape+r.floor.width(),"actual native leap away from hazard, teammate remains safe");
+            Buff effect=status(h,t);statusProof(h,t);
+            // Make the already genuinely afflicted hero vulnerable, not
+            // artificially dead. Its original scheduled effect must down it.
+            h.HP=1;int peerHp=p.HP,potions=countPotion(p);NativeFireBombSmoke.until(r,effect);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&h.HP==0&&r.party.life(seat)==CoopParty.Life.DOWNED&&p.HP==peerHp,
+                    "actual original periodic fire lethally downs only its target; no global failure");
+            float death=Actor.absoluteTime();check(Math.abs(r.party.deadline(seat)-death-CoopParty.BLEEDOUT_TIME)<.001f&&Actor.findChar(escape)==h,"actual original physical downed body and exact rescue window");
+            act(r,p,Kind.RESCUE,h.id(),0,true);check(r.party.rescue()!=null,"actual native team rescue channel");
+            for(int i=0;r.party.rescue()!=null;i++){check(i<1000,"actual scheduled rescue completion");CoopWandAreaSmoke.next(r);}
+            if(interrupt){
+                check(t.equals("inferno")&&r.party.life(seat)==CoopParty.Life.DOWNED&&h.HP==0&&countPotion(p)==potions&&p.HP<peerHp
+                        &&p.pos==escape+r.floor.width()&&h.pos==escape&&Math.abs(r.party.deadline(seat)-death-CoopParty.BLEEDOUT_TIME)<.001f,"actual original spreading inferno harms rescuer and cancels channel without using potion or resetting deadline");
+                return;
+            }
+            check(r.party.life(seat)==CoopParty.Life.ACTIVE&&h.HP==(int)Math.ceil(h.HT*.35)&&countPotion(p)==potions-1&&p.HP==peerHp
+                    &&p.pos==escape+r.floor.width()&&h.pos==escape&&r.party.deadline(seat)==-1,"actual one physical potion rescue at native 35%, both stay in place, timer removed: life="+r.party.life(seat)+" hp="+h.HP+"/"+h.HT+" potion="+countPotion(p)+"/"+potions+" peerHp="+p.HP+"/"+peerHp+" pos="+h.pos+","+p.pos+" escape="+escape+" expiry="+r.party.deadline(seat));
+            // The original recovered actor may still carry its genuine
+            // paused environmental debuff; it must regain native agency.
+            act(r,h,Kind.CELL,escape-1,0,true);check(h.pos==escape-1&&h.isAlive()&&r.party.life(seat)==CoopParty.Life.ACTIVE,"actual rescued hero can act on original shared floor");
+        }
+        private static void bomb(CoopGeneratedRun r,int seat,String type){
+            int c=NativeFireBombSmoke.prepare(r,seat,false),loc=c-1;
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            NativeFireBombSmoke.dropBomb(r,c,false);Trap t=trap(type);
+            Level.set(loc,Terrain.SECRET_TRAP);r.floor.setTrap(t,loc).hide();r.party.refreshVision();
+            ReclaimGeoSmoke.ownerBoundary(r,h);int peer=p.pos;long spent=h.actionSpendCount();float time=Actor.absoluteTime()+h.cooldown()+1/h.speed();
+            CoopTransitionSmoke.submit(r,seat,Kind.CELL,loc);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&h.pos==loc&&p.pos==peer&&h.actionSpendCount()==spent+1
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-time)<.001f&&!t.active&&t.visible&&h.HP==1000&&p.HP==1000
+                    &&cloud(r,type)!=null&&cloud(r,type).cur[c]>0,"actual newly supported hidden physical trap step seeds ordinary bomb's delayed flame, not early damage");
+            NativeFireBombSmoke.naturalProof(r,seat,c,cursed(type)?"cursed":type.equals("inferno")?"inferno":"fire",false);
+        }
+        private static void save(CoopGeneratedRun r,int c,String type,String path)throws Exception{
+            Blob b=cloud(r,type);try(CoopRoomStore room=new CoopRoomStore(Paths.get(path))){
+                com.watabou.utils.Bundle root=r.checkpoint();root.put("natural_fire_cell",c);root.put("natural_fire_actor",b.id());root.put("natural_fire_grid",b.cur.clone());root.put("natural_fire_deadline",Actor.absoluteTime()+b.cooldown());room.write(root);
+            }
+        }
+
+        private static void warFireProtection(String type)throws Exception{
+            // Same original generated War Knight arena entry used by the
+            // native War smoke, not a fake protection buff or mocked predicate.
+            com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=HeroClass.WARRIOR;
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.seed=123456789L;com.shatteredpixel.shatteredpixeldungeon.Dungeon.daily=com.shatteredpixel.shatteredpixeldungeon.Dungeon.dailyReplay=false;com.shatteredpixel.shatteredpixeldungeon.Dungeon.customSeedText="";
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.init();com.watabou.utils.Random.initCoopBase();
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.challenges|=com.shatteredpixel.shatteredpixeldungeon.Challenges.TEST_MODE;
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.branch=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH;
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=1;int target=com.shatteredpixel.shatteredpixeldungeon.Dungeon.scheduleTowerBossOverride(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator.WAR_KNIGHT_ID);
+            check(target>0,"actual native War floor selection");com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=target;
+            Hero mate=new Hero();mate.enableIndependentQuickSlots();mate.live();com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroRandomizer.setupNewRun(mate,HeroClass.WARRIOR);HeroClass.WARRIOR.initHero(mate);
+            com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)com.shatteredpixel.shatteredpixeldungeon.Dungeon.newLevel();
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.installCoopInitialLevel(tower);Hero h=com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;int spawn=-1;
+            for(int k:com.watabou.utils.PathFinder.NEIGHBOURS8){int c=h.pos+k;if(tower.insideMap(c)&&tower.passable[c]&&!tower.pit[c]&&tower.traps.get(c)==null&&Actor.findChar(c)==null){spawn=c;break;}}
+            check(spawn>=0,"actual original entrance companion cell");mate.viewDistance=tower.viewDistance;
+            try(CoopParty party=CoopParty.attach(tower,h,mate,spawn)){
+                int arena=-1;for(int c=0;c<tower.length();c++)if(tower.isBossArenaCell(c)&&tower.insideMap(c)&&tower.passable[c]&&tower.traps.get(c)==null&&Actor.findChar(c)==null){arena=c;break;}
+                check(arena>=0,"actual original open War arena");h.pos=arena;tower.occupyCell(h);
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController battle=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(h);
+                check(battle!=null&&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.PREPARATION,"actual original War preparation");Char boss=battle.liveOwner();
+                check(boss!=null&&Actor.findById(boss.id())==boss,"actual original registered boss");
+
+                Char[] protectedActors={h,mate,boss};int[] hp={h.HP,mate.HP,boss.HP};
+                for(Char ch:protectedActors)check(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch),"actual native War lease before native fire hazard");
+                boolean[] seeded={false};Actor event=new Actor(){{actPriority=VFX_PRIO;}@Override protected boolean act(){
+                    for(Char ch:protectedActors){
+                        Trap trap=trap(type);trap.pos=ch.pos;trap.activate();
+                    }
+                    seeded[0]=true;Actor.remove(this);return true;
+                }};Actor.addDelayed(event,0);
+                check(Actor.earliestScheduledActor()==event&&Actor.runCoopEvent(event)&&seeded[0],"actual scheduled native flame trap event");
+                Blob field=tower.blobs.get(cursed(type)?NativeFireBombSmoke.CURSED:type.equals("inferno")?NativeFireBombSmoke.INFERNO:Fire.class);
+                check(field!=null&&Actor.findById(field.id())==field,"actual original typed flame actor in sealed preparation arena");
+                party.inputs().setConnected(0,true);party.inputs().setConnected(1,true);CoopFloorDriver driver=new CoopFloorDriver(party);
+                int ticks=0;long sequence=Math.max(party.inputs().lastSequence(0),party.inputs().lastSequence(1));
+                for(int i=0;ticks<2;i++){
+                    check(i<1000,"actual scheduled protected arena fire becomes due");Actor due=driver.due();if(due==field)ticks++;
+                    if(due instanceof Hero&&driver.recovery(party.slotOf((Hero)due))==null)
+                        check(party.inputs().submit(party.slotOf((Hero)due),++sequence,party.inputs().epoch(),Kind.WAIT,-1,0),"actual native arena wait accepted");
+                    check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native protected arena fire scheduler advances");
+                    for(int j=0;j<protectedActors.length;j++)check(protectedActors[j].HP==hp[j]&&status(protectedActors[j],type)==null
+                            &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(protectedActors[j]),"actual native War protected hero and boss no damage or fire status");
+                }
+            }
+            System.out.println("PASS actual original War arena native fire protection "+type);
+        }
+
+        private static void tcp(int seat,String type)throws Exception{
+            String t0=com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer.newToken(),t1=com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer.newToken();
+            com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer server=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer(0,t0,t1);
+            java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] fixture=new int[3];
+            Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-fire-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    int c=prepare(r,seat,type,false,false,false);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];fixture[0]=c;fixture[1]=h.id();fixture[2]=p.id();int peer=p.pos;
+                    ready.countDown();server.serve(r);
+                    check(h.pos==c&&h.HP<1000&&p.HP<1000&&p.pos==peer&&!r.floor.traps.get(c).active,"actual authority both environmental victims and unchanged peer location");
+                }
+            }catch(Throwable t){failure.set(t);ready.countDown();server.close();}},"actual-native-fire-landing-authority");auth.start();
+            try{
+                check(ready.await(40,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual authority fixture "+failure.get());
+                try(ReclaimDartSmoke.DartClient a=new ReclaimDartSmoke.DartClient(server.port(),0,t0);ReclaimDartSmoke.DartClient b=new ReclaimDartSmoke.DartClient(server.port(),1,t1)){
+                    ReclaimDartSmoke.DartClient d=seat==0?a:b,other=seat==0?b:a;
+                    ReclaimDartSmoke.await(a,b,()->ReclaimRimeSmoke.quietBoundary(a,b,fixture)&&d.frame().getInt("dueSlot")==seat);
+                    long seq=d.client.submit(Kind.CELL,fixture[0],0);
+                    ReclaimDartSmoke.await(a,b,()->d.ack(seq)&&NaturalRayLandingSmoke.stepFrame(d,seq,fixture[1])!=null);
+                    com.badlogic.gdx.utils.JsonValue launch=NaturalRayLandingSmoke.stepFrame(d,seq,fixture[1]);long rev=launch.getLong("revision");
+                    check(d.actor(launch,fixture[1]).getInt("hp")==1000&&d.actor(launch,fixture[2]).getInt("hp")==1000,"actual original natural trap seed before delayed damage");
+                    for(int i=0;NativeFireBombSmoke.blastFrame(d,rev,fixture)==null;i++){
+                        check(i<30,"actual original delayed environmental fire damage both TCP seats");
+                        ReclaimDartSmoke.await(a,b,()->NativeFireBombSmoke.blastFrame(d,rev,fixture)!=null||ReclaimRimeSmoke.quietBoundary(a,b,fixture));
+                        if(NativeFireBombSmoke.blastFrame(d,rev,fixture)!=null)break;
+                        ReclaimDartSmoke.DartClient active=a.frame().getInt("dueSlot")==0?a:b;long previous=a.frame().getLong("revision");
+                        long wait=active.client.submit(Kind.WAIT,-1,0);
+                        ReclaimDartSmoke.await(a,b,()->active.ack(wait)&&(a.frame().getLong("revision")>previous||NativeFireBombSmoke.blastFrame(d,rev,fixture)!=null));
+                    }
+                    com.badlogic.gdx.utils.JsonValue f=NativeFireBombSmoke.blastFrame(d,rev,fixture);long at=f.getLong("revision");ReclaimDartSmoke.await(a,b,()->other.revision(at)!=null);
+                    for(ReclaimDartSmoke.DartClient client:new ReclaimDartSmoke.DartClient[]{a,b})for(int id:new int[]{fixture[1],fixture[2]}){
+                        com.badlogic.gdx.utils.JsonValue row=client.actor(client.revision(at),id);
+                        check(row.getInt("hp")==d.actor(f,id).getInt("hp")&&row.getInt("hp")<1000
+                                &&NaturalStatusLandingSmoke.wireStatus(row,cursed(type)?"CursedBurning":"Burning"),
+                                "both sockets share exact actual native damage/buff revision");
+                    }
+                }
+            }finally{server.close();auth.join(15000);}
+            if(failure.get()!=null)throw new AssertionError("actual native authority failed",failure.get());check(!auth.isAlive(),"actual authority retired");
+        }
+        public static void main(String[] args)throws Exception{
+            if(args[0].equals("war")){
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-natural-fire-war-"),"0.3.2fix1",1006);
+                warFireProtection(args[1]);return;
+            }
+            int seat=Integer.parseInt(args[0]);String type=args[1],mode=args[2];
+            if(mode.equals("tcp")){tcp(seat,type);System.out.println("PASS actual natural fire TCP "+seat+" "+type);return;}
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-natural-fire-landing-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
+                    r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    com.watabou.utils.Bundle root=room.read();int c=root.getInt("natural_fire_cell");Blob b=cloud(r,type);
+                    check(b.id()==root.getInt("natural_fire_actor")&&java.util.Arrays.equals(b.cur,root.getIntArray("natural_fire_grid"))&&Math.abs(Actor.absoluteTime()+b.cooldown()-root.getFloat("natural_fire_deadline"))<.001f,"actual original typed natural fire exact grid, actor clock and identity restored");
+                    finish(r,seat,c,type,false);
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,mode.equals("ability")||mode.equals("rescue")||mode.equals("interrupt")?HeroClass.WARRIOR:HeroClass.MAGE)){
+                if(mode.equals("bomb"))bomb(r,seat,type);else{
+                boolean wet=mode.equals("wet"),ability=mode.equals("ability"),interrupt=mode.equals("interrupt"),rescue=mode.equals("rescue")||interrupt;int c=prepare(r,seat,type,wet,rescue,ability,interrupt);
+                step(r,seat,c,type,wet,ability);
+                if(mode.equals("write"))save(r,c,type,args[3]);else if(rescue)rescue(r,seat,c,type,interrupt);else finish(r,seat,c,type,wet);
+                }
+            }
+            System.out.println("PASS actual natural fire "+seat+" "+type+" "+mode);
         }
     }
 

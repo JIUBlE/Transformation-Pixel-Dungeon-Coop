@@ -114,7 +114,10 @@ public class CursedFlame extends OwnedFlame implements Hero.Doom, Char.DeathAttr
             if (target.isAlive()) CursedBurning.applyFrom(target, CursedBurning.DURATION,caster);
         }
         Heap heap = Dungeon.level.heaps.get(cell);
-        if (heap != null) heap.burnWithCursedFlame();
+        if (heap != null) {
+            if(party==null)heap.burnWithCursedFlame();
+            else heap.burnFromCoopFlame(caster,true);
+        }
         Plant plant = Dungeon.level.plants.get(cell);
         if (plant != null){
             if(CoopParty.active()!=null)plant.wither(caster);

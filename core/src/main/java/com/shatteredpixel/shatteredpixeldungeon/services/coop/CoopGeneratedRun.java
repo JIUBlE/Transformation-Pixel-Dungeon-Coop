@@ -283,11 +283,19 @@ public final class CoopGeneratedRun implements AutoCloseable {
                     &&(hero.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword
                     ||hero.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy
                     ||hero.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar)));
+        // Admit only the actual verified native Slime mastery and crown paths.
+        // Imported unaudited ReclaimTrap talent ranks must not enter a live room.
+        if(hero.heroClass==HeroClass.SLIMEGIRL)
+            return (hero.subClass==HeroSubClass.NONE||hero.subClass==HeroSubClass.WATERSLIME||hero.subClass==HeroSubClass.DARKSLIME)
+                    &&hero.rawTalentPoints(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.NEW_TRAP)==0
+                    &&(hero.armorAbility==null||hero.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.SpringSpell
+                    ||hero.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.MadSlime
+                    ||hero.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall);
         return hero.subClass!=HeroSubClass.KING&&hero.subClass!=HeroSubClass.NINJA_MASTER;
     }
 
     private static boolean supported(HeroClass type) {
-        return type == HeroClass.WARRIOR || type == HeroClass.MAGE || type==HeroClass.HUNTRESS || type==HeroClass.ROGUE || type==HeroClass.DUELIST || type==HeroClass.CLERIC || type==HeroClass.FREEMAN || type==HeroClass.FRIAR || type==HeroClass.PRINCESS || type==HeroClass.DM400 || type==HeroClass.RATKING || type==HeroClass.NINJA;
+        return type == HeroClass.WARRIOR || type == HeroClass.MAGE || type==HeroClass.HUNTRESS || type==HeroClass.ROGUE || type==HeroClass.DUELIST || type==HeroClass.CLERIC || type==HeroClass.FREEMAN || type==HeroClass.FRIAR || type==HeroClass.PRINCESS || type==HeroClass.DM400 || type==HeroClass.RATKING || type==HeroClass.NINJA || type==HeroClass.SLIMEGIRL;
     }
 
     private static int spawnBeside(Level floor, int primary) {

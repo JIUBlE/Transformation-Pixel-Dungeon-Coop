@@ -298,10 +298,10 @@ public final class CoopGeneratedRunSmoke {
             int seat=Integer.parseInt(args[0]);boolean dual=Boolean.parseBoolean(args[1]);String mode=args[2],path=args[3];
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-native-"),"0.3.2fix1",1006);
             if(mode.equals("gate")){
-                for(HeroClass closed:new HeroClass[]{HeroClass.SLIMEGIRL,HeroClass.NINJA}){
-                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?closed:HeroClass.RATKING,seat==1?closed:HeroClass.RATKING)){
-                        throw new AssertionError("unported native class must not enter cooperative room");
-                    }catch(IllegalArgumentException expected){require(Dungeon.hero==null&&CoopParty.active()==null,"unported classes remain closed");}
+                for(HeroClass admitted:new HeroClass[]{HeroClass.SLIMEGIRL,HeroClass.NINJA}){
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?admitted:HeroClass.RATKING,seat==1?admitted:HeroClass.RATKING)){
+                        require(r.party.heroes()[seat].heroClass==admitted&&r.party.heroes()[1-seat].heroClass==HeroClass.RATKING,"actual new class compatible with Rat King without substitution");
+                    }
                 }
                 require(!CoopParty.portedSubclass(HeroSubClass.KING),"native mixed KING specialization remains closed");
             }else if(mode.equals("read")){
@@ -1594,6 +1594,129 @@ public final class CoopGeneratedRunSmoke {
                         "actual native 200-grass cap only owner, still native cooldown");
             }
             System.out.println("PASS actual Rat King Rejuvenating Steps original lock, cooldown expiry and cap seat="+seat+" rank="+rank);
+        }
+    }
+
+    /** This checks the private authority memory foundation, NOT a live
+     * hardcore policy. Public normal frames remain team-wide. */
+    public static final class PersonalMapMemorySmoke {
+        static int handle(CoopGeneratedRun r,Hero h,Item item){
+            return CoopItemTransferSmoke.handle(r,h,item);
+        }
+        static void transition(CoopGeneratedRun r,LevelTransition.Type type,int depth){
+            CoopTransitionSmoke.clearThreats(r);
+            for(int n=0;r.driver.recovery(0)!=null||r.driver.recovery(1)!=null||!(r.driver.due() instanceof Hero);n++){
+                require(n<500,"drain actual pending native recovery before a stair vote");
+                Actor due=r.driver.due();
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                    CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                CoopTransitionSmoke.advance(r);
+            }
+            LevelTransition stair=CoopTransitionSmoke.stair(r.floor,type);
+            CoopTransitionSmoke.place(r,stair);
+            CoopTransitionSmoke.vote(r,stair);
+            require(r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==depth,
+                    "actual native stair migration for personal memory");
+        }
+        static void normalFrame(CoopGeneratedRun r,int cell,int tile){
+            for(int i=0;i<2;i++){
+                CoopWorldJournal.Frame frame=r.driver.journal().snapshot(i);
+                require(frame.terrain()[cell]==tile,"normal disclosure remains shared");
+                String wire=com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(frame,true,r.party.inputs().lastSequence(i));
+                com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(new com.badlogic.gdx.utils.JsonReader().parse(wire),i);
+            }
+        }
+        static void write(CoopGeneratedRun r,int seat,Path path)throws Exception{
+            CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int origin=h.pos,entry=r.floor.entrance(),exit=r.floor.exit();
+            int cell=-1;
+            int[] a=r.party.personalTerrain(seat),b=r.party.personalTerrain(1-seat);
+            // Choose actual generated traversable terrain neither player has
+            // observed, away from both real staircase viewing areas.
+            for(int i=0;i<r.floor.length();i++)if(r.floor.insideMap(i)&&r.floor.discoverable[i]&&r.floor.passable[i]
+                    &&r.floor.map[i]==Terrain.EMPTY&&r.floor.traps.get(i)==null&&r.floor.heaps.get(i)==null
+                    &&Actor.findChar(i)==null&&a[i]<0&&b[i]<0&&r.floor.distance(entry,i)>r.floor.viewDistance+2
+                    &&r.floor.distance(exit,i)>r.floor.viewDistance+2){cell=i;break;}
+            require(cell>=0,"actual remote generated plain terrain");
+            CoopFirstShopSmoke.moveFixture(r,h,cell);r.party.refreshVision();
+            require(h.fieldOfView[cell]&&!peer.fieldOfView[cell]&&r.floor.heroFOV[cell]
+                    &&r.party.personalTerrain(seat)[cell]==Terrain.EMPTY&&r.party.personalVisited(seat)[cell]
+                    &&r.party.personalTerrain(1-seat)[cell]<0&&!r.party.personalVisited(1-seat)[cell],
+                    "native disjoint observer memory and unchanged union threat visibility");
+            int[] copy=r.party.personalTerrain(seat);copy[cell]=-1;
+            require(r.party.personalTerrain(seat)[cell]==Terrain.EMPTY,"immutable private map copies");
+            CoopFirstShopSmoke.moveFixture(r,h,origin);r.party.refreshVision();
+            require(!h.fieldOfView[cell]&&!peer.fieldOfView[cell]&&!r.floor.heroFOV[cell],"actual later unseen remembered terrain");
+            Level.set(cell,Terrain.GRASS,r.floor);r.party.refreshVision();
+            require(r.party.personalTerrain(seat)[cell]==Terrain.EMPTY&&r.party.personalTerrain(1-seat)[cell]<0,
+                    "unseen physical terrain mutation never refreshes private memory");
+            com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping scroll=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping();
+            scroll.identify();require(scroll.collect(h.belongings.backpack),"actual physical mapping scroll");
+            CoopEquipmentSmoke.act(r,h,Kind.READ_SCROLL,handle(r,h,scroll),0,true);
+            require(r.floor.mapped[cell]&&r.party.personalMapped(seat)[cell]&&r.party.personalTerrain(seat)[cell]==Terrain.GRASS
+                    &&!r.party.personalMapped(1-seat)[cell]&&r.party.personalTerrain(1-seat)[cell]<0
+                    &&!h.fieldOfView[cell]&&!peer.fieldOfView[cell],"actual reader mapping only in private memory, not combat FOV");
+            normalFrame(r,cell,Terrain.GRASS);
+            transition(r,LevelTransition.Type.REGULAR_EXIT,2);
+            require(r.party.personalTerrain(seat).length==r.floor.length(),"new floor personal memory has native shape");
+            Bundle state=r.checkpoint();state.put("test_cell",cell);
+            Bundle floor=state.getBundle("party").getBundle("personal_maps").getBundle("1");
+            require(floor.getBundle("seat"+seat).getIntArray("terrain")[cell]==Terrain.GRASS
+                    &&floor.getBundle("seat"+(1-seat)).getIntArray("terrain")[cell]<0,"retained real first floor stores independent maps");
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=
+                        new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path.resolve("current"))){store.write(state);}
+            Bundle party=state.getBundle("party");party.remove("personal_maps");state.put("party",party);
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=
+                        new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path.resolve("legacy"))){store.write(state);}
+        }
+        static void read(int seat,Path path,boolean legacy)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=
+                        new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path.resolve(legacy?"legacy":"current"))){
+                Bundle state=store.read();int cell=state.getInt("test_cell");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(state)){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    require(Dungeon.depth==2,"fresh JVM second native floor");
+                    transition(r,LevelTransition.Type.REGULAR_ENTRANCE,1);
+                    require(r.floor.map[cell]==Terrain.GRASS&&!r.party.heroes()[seat].fieldOfView[cell]
+                            &&!r.party.heroes()[1-seat].fieldOfView[cell],"real old floor revisited away from observed cell");
+                    require(r.party.personalTerrain(seat)[cell]==(legacy?-1:Terrain.GRASS)
+                            &&r.party.personalMapped(seat)[cell]!=legacy&&r.party.personalVisited(seat)[cell]!=legacy
+                            &&r.party.personalTerrain(1-seat)[cell]<0&&!r.party.personalMapped(1-seat)[cell]
+                            &&!r.party.personalVisited(1-seat)[cell],
+                            "exact own fresh/revisit memory; legacy cannot borrow team history");
+                    normalFrame(r,cell,Terrain.GRASS);
+                }
+            }
+        }
+        static void malformed(int seat,Path path)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=
+                    new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path.resolve("current"))){
+                Bundle state=store.read();
+                Bundle party=state.getBundle("party"),maps=party.getBundle("personal_maps"),first=maps.getBundle("1");
+                Bundle privateMap=first.getBundle("seat"+seat);int[] terrain=privateMap.getIntArray("terrain");
+                terrain[state.getInt("test_cell")]=Terrain.SECRET_DOOR;
+                privateMap.put("terrain",terrain);first.put("seat"+seat,privateMap);maps.put("1",first);
+                party.put("personal_maps",maps);state.put("party",party);
+                try(CoopGeneratedRun ignored=CoopGeneratedRun.restore(state)){
+                    throw new AssertionError("tampered hidden terrain must not enter private memory");
+                }catch(java.io.IOException expected){
+                    require(expected.getCause() instanceof IllegalArgumentException&&Dungeon.hero==null&&CoopParty.active()==null,
+                            "corrupt retained private memory rejected safely by actual fresh-room restore");
+                }
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];Path path=Paths.get(args[2]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-personal-map-"),"0.3.2fix1",1006);
+            if("write".equals(mode)){
+                Files.createDirectories(path.resolve("current"));Files.createDirectories(path.resolve("legacy"));
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){write(r,seat,path);}
+            }else if("malformed".equals(mode))malformed(seat,path);
+            else read(seat,path,"legacy-read".equals(mode));
+            System.out.println("PASS real personal map memory seat="+seat+" "+mode);
         }
     }
 }

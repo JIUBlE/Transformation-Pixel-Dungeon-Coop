@@ -799,11 +799,18 @@ public final class CoopGraphicalBrawlerSmoke {
                                 check(f.getString("personalFov").charAt(scout)=='0'&&f.getString("teamFov").charAt(scout)=='1',
                                         "shared native exploration, not forged peer personal sight");
                                 if(++frames<5)return;
-                                // Existing projection shares explored terrain, never an unseen live sprite.
-                                check(f.get("terrain").getInt(scout)>=0&&f.getString("renderFov").charAt(scout)=='0',
-                                        "peer gets actual shared explored terrain but retains its original personal rendering mask");
+                                // Normal room disclosure follows the native union, while
+                                // the prior assertion still proves no personal sight.
+                                check(f.get("terrain").getInt(scout)>=0&&f.getString("renderFov").charAt(scout)=='1',
+                                        "peer renders shared native explored terrain");
                                 java.util.Map<?,?> drawn=(java.util.Map<?,?>)field("drawn").get(scene);
-                                check(!drawn.containsKey(ally.getInt("id"))&&rendered(),"no unseen live hawk sprite in peer framebuffer");
+                                int width=f.getInt("width");
+                                int left=field("left").getInt(scene),top=field("top").getInt(scene);
+                                int cols=field("cols").getInt(scene),rows=field("rows").getInt(scene);
+                                boolean inViewport=scout%width>=left&&scout%width<left+cols
+                                        &&scout/width>=top&&scout/width<top+rows;
+                                check(drawn.containsKey(ally.getInt("id"))==inViewport&&rendered(),
+                                        "native shared-visible hawk sprite follows actual viewport bounds");
                                 capture(root,prefix+"scouted-seat-"+slot);marker(root,"hawk-revealed-"+slot,"ok");
                                 phase=3;frames=0;return;
                             }

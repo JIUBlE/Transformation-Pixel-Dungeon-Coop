@@ -1,0 +1,38 @@
+name: v108 shared vision true dual graphical verification (not release)
+on:
+  push:
+    branches: [coop/v108-integrated-staging]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hawk-native-gl:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [seat0,seat1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Native server and real desktop test classpath
+        run: bash ./gradlew :core:verifyMessageEncoding :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Two actual graphical seats with original Crown, summon, scout and recall
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --hawk-fixture ${{ matrix.seat }} --screenshots hawk-screenshots
+      - name: Actual rendered gameplay images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v108-shared-hawk-${{ matrix.seat }}
+          path: hawk-screenshots/game-*.png
+          if-no-files-found: warn
+      - name: Scope
+        run: echo "Controlled actual Crown fixture on D1; no natural D20 route, Android acceptance or deployment."
