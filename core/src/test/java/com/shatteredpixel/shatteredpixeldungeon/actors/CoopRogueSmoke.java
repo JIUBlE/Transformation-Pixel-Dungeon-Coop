@@ -312,6 +312,36 @@ public final class CoopRogueSmoke {
             CoopFirstShopSmoke.moveFixture(r,h,center-1);CoopFirstShopSmoke.moveFixture(r,p,center-w);
             r.party.refreshVision();
         }
+        // Controlled progress only: native two independent DM400 starters;
+        // actual physical Mask pickup and authority subclass actions.
+        static void nativeMasteries(CoopGeneratedRun r,int seat,HeroSubClass own,HeroSubClass peerClass){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            for(Hero h:r.party.heroes()){
+                InstructionTool starter=tool(h);
+                check(h.heroClass==HeroClass.DM400&&h.belongings.artifact==starter&&starter!=null
+                        &&recharge(h)!=null&&recharge(h).target==h&&h.properties().contains(Char.Property.INORGANIC),
+                        "native original class artifact, inorganic property and recharge owner");
+                h.upLevel(15);
+                ScrollOfUpgrade upgrade=new ScrollOfUpgrade();upgrade.identify(false);
+                check(upgrade.collect(h.belongings.backpack),"controlled physical upgrade");
+            }
+            check(tool(owner)!=tool(peer)&&recharge(owner)!=recharge(peer),"two independent original kits");
+            int depth=Dungeon.depth;Dungeon.depth=10;
+            check(r.party.ledger().registerBoss(10,0,97125),"controlled boss receipt");
+            r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.TengusMask(),owner.pos);
+            int id=-1;
+            for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(seat).visibleHeaps)if(heap.cell==owner.pos)id=heap.itemHandle;
+            act(r,owner,Kind.PICKUP_ITEM,id,0,true);Dungeon.depth=depth;
+            for(Hero h:r.party.heroes()){
+                InstructionTool starter=tool(h);HeroSubClass choice=h==owner?own:peerClass;
+                act(r,h,Kind.CHOOSE_SUBCLASS,choice.ordinal()+1,0,true);
+                check(h.subClass==choice&&tool(h)==starter,"native mastery selects own subclass without duplicating artifact");
+            }
+            int center=CoopWandAreaSmoke.blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,owner,center-1);CoopFirstShopSmoke.moveFixture(r,peer,center-r.floor.width());
+            r.party.refreshVision();
+        }
         private static void act(CoopGeneratedRun r,Hero h,Kind action,int id,int quantity,boolean valid){
             CoopEquipmentSmoke.act(r,h,action,id,quantity,valid);
         }
@@ -1933,7 +1963,32 @@ public final class CoopRogueSmoke {
                 com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRage.class,
                 com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTerror.class};
         public static void fixture(CoopGeneratedRun r,int seat,int model){
-            QuickToolSmoke.fixture(r,seat);
+            fixture(r,seat,model,false);
+        }
+        public static void fixture(CoopGeneratedRun r,int seat,int model,boolean actual){
+            if(actual) {
+                CoopTransitionSmoke.clearThreats(r);
+                Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                for(Hero owner:r.party.heroes()){
+                    check(owner.heroClass==HeroClass.DM400&&owner.belongings.artifact instanceof InstructionTool,"actual original DM400 starter");
+                    owner.upLevel(15);
+                }
+                int depth=Dungeon.depth;Dungeon.depth=10;
+                check(r.party.ledger().registerBoss(10,0,97125),"real native mastery item fixture");
+                r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.TengusMask(),h.pos);
+                int id=-1;
+                for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(seat).visibleHeaps)if(heap.cell==h.pos)id=heap.itemHandle;
+                act(r,h,Kind.PICKUP_ITEM,id,0,true);
+                Dungeon.depth=depth;
+                for(Hero owner:r.party.heroes()){
+                    InstructionTool starter=QuickToolSmoke.tool(owner);
+                    act(r,owner,Kind.CHOOSE_SUBCLASS,HeroSubClass.AT400.ordinal()+1,0,true);
+                    check(owner.subClass==HeroSubClass.AT400&&QuickToolSmoke.tool(owner)==starter,"native AT400 Mask selection retains exact starter");
+                }
+                int c=CoopWandAreaSmoke.blastCenter(r);
+                CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,peer,c-r.floor.width());
+                r.party.refreshVision();
+            }else QuickToolSmoke.fixture(r,seat);
             for(Hero h:r.party.heroes()){
                 Item scroll=(Item)com.watabou.utils.Reflection.newInstance(PROGRAMS[model-1]);
                 scroll.identify(false);check(scroll.collect(h.belongings.backpack),"physical native programming scroll");
@@ -1951,8 +2006,8 @@ public final class CoopRogueSmoke {
             for(InstructionTool.Drone d:InstructionTool.coopDrones(h))if(MODELS[model-1].equals(d.getClass().getSimpleName()))return d;
             return null;
         }
-        private static void live(CoopGeneratedRun r,int seat,int model,String path)throws Exception{
-            fixture(r,seat,model);
+        private static void live(CoopGeneratedRun r,int seat,int model,String path,boolean actual)throws Exception{
+            fixture(r,seat,model,actual);
             Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
             rank(r,h,Talent.QUICK_TOOL,1);rank(r,p,Talent.QUICK_TOOL,1);
             rank(r,h,Talent.RECOVER_CHARGE,1);rank(r,h,Talent.FLY_DRONE,1);
@@ -2026,7 +2081,7 @@ public final class CoopRogueSmoke {
             check(!oldFloor.mobs.contains(d)&&!oldFloor.mobs.contains(peer)&&r.floor.mobs.contains(d)&&r.floor.mobs.contains(peer)
                     &&Actor.findById(id)==d&&Actor.findById(peerId)==peer&&d.summonOwner()==h&&peer.summonOwner()==p
                     &&InstructionTool.coopDrones(h).size()==2,"native advanced and base actor migrate once with real owners");
-            for(int i=0;i<2;i++){
+            if(!actual)for(int i=0;i<2;i++){
                 Hero owner=r.party.heroes()[i];owner.heroClass=i==0?HeroClass.WARRIOR:HeroClass.MAGE;owner.subClass=HeroSubClass.NONE;
                 owner.metamorphedTalents.put(i==0?Talent.HOLD_FAST:Talent.DESPERATE_POWER,Talent.QUICK_TOOL);
             }
@@ -2039,11 +2094,13 @@ public final class CoopRogueSmoke {
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]),model=Integer.parseInt(args[1]);
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-combat-drone-"),"0.3.2fix1",1006);
-            if("write".equals(args[2]))try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){live(r,seat,model,args[3]);}
+            boolean actual=args.length>4&&"actual".equals(args[4]);
+            if("write".equals(args[2]))try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual?HeroClass.DM400:HeroClass.WARRIOR,actual?HeroClass.DM400:HeroClass.MAGE)){live(r,seat,model,args[3],actual);}
             else try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
                 Bundle root=store.read(),proof=root.getBundle("combatDroneProof");
                 try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
                     Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    if(actual)check(h.heroClass==HeroClass.DM400&&p.heroClass==HeroClass.DM400&&h.subClass==HeroSubClass.AT400&&p.subClass==HeroSubClass.AT400,"real DM400 class and mastery restored");
                     InstructionTool tool=QuickToolSmoke.tool(h),other=QuickToolSmoke.tool(p);
                     InstructionTool.Drone d=(InstructionTool.Drone)Actor.findById(proof.getInt("id"));
                     check(d!=null&&d.summonOwner()==h&&MODELS[model-1].equals(d.getClass().getSimpleName())
@@ -2056,7 +2113,7 @@ public final class CoopRogueSmoke {
                     check(tool.canRecycleForCoop(h,d.id()),"restored own advanced drone visible and recyclable");
                     act(r,h,Kind.DRONE_RECYCLE,handle(r,h,tool),d.id(),true);
                     check(Actor.findById(d.id())==null&&InstructionTool.coopDrones(h).size()==1&&InstructionTool.coopDrones(p).size()==1,"actual advanced drone recycle after restore");
-                    System.out.println("PASS fresh JVM combat drone "+MODELS[model-1]+" seat="+seat);
+                    System.out.println("PASS fresh JVM combat drone "+MODELS[model-1]+" seat="+seat+" actual="+actual);
                 }
             }
         }
@@ -2338,7 +2395,11 @@ public final class CoopRogueSmoke {
     /** Native DM400 class talents through real owner decisions, including zero-time nourishment. */
     public static final class DM400TalentSmoke {
         public static void fixture(CoopGeneratedRun r,int seat){
-            QuickToolSmoke.fixture(r,seat);
+            fixture(r,seat,false);
+        }
+        public static void fixture(CoopGeneratedRun r,int seat,boolean actual){
+            if(actual)QuickToolSmoke.nativeMasteries(r,seat,HeroSubClass.AT400,HeroSubClass.AU400);
+            else QuickToolSmoke.fixture(r,seat);
             for(Hero h:r.party.heroes()){
                 Food food=new Food();food.quantity(5);
                 check(food.collect(h.belongings.backpack),"controlled physical provisions");
@@ -2384,14 +2445,16 @@ public final class CoopRogueSmoke {
             for(int i=0;i<n;i++)act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,i,true);
         }
         public static void main(String[] args)throws Exception{
-            int seat=Integer.parseInt(args[0]);
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&"actual".equals(args[1]);
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-dm-talents-"),"0.3.2fix1",1006);
-            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
-                fixture(r,seat);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual?HeroClass.DM400:HeroClass.WARRIOR,actual?HeroClass.DM400:HeroClass.MAGE)){
+                fixture(r,seat,actual);
                 Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
-                p.subClass=HeroSubClass.AU400;
-                for(Talent t:new Talent[]{Talent.SUSTAIN_MARK,Talent.BATTLE_UPGRADE,Talent.FLY_DRONE})p.talents.get(2).remove(t);
-                Talent.initSubclassTalents(p);
+                if(!actual){
+                    p.subClass=HeroSubClass.AU400;
+                    for(Talent t:new Talent[]{Talent.SUSTAIN_MARK,Talent.BATTLE_UPGRADE,Talent.FLY_DRONE})p.talents.get(2).remove(t);
+                    Talent.initSubclassTalents(p);
+                }
                 com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty horn=new com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty();
                 check(horn.collect(h.belongings.backpack),"owned native horn");
                 CoopEquipmentSmoke.equip(r,h,horn,CoopEquipment.ARTIFACT);horn.charge(h,100);
@@ -2463,12 +2526,14 @@ public final class CoopRogueSmoke {
             for(int n=0;n<count;n++)act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,n,true);
         }
         public static void main(String[] args)throws Exception{
-            int seat=Integer.parseInt(args[0]);
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>3&&"actual".equals(args[3]);
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-dm-mark-"),"0.3.2fix1",1006);
             if("read".equals(args[1])){
                 try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){
                     Bundle root=store.read(),proof=root.getBundle("dmMarkProof");
                     try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        if(actual)check(r.party.heroes()[seat].heroClass==HeroClass.DM400&&r.party.heroes()[seat].subClass==HeroSubClass.AT400
+                                &&r.party.heroes()[1-seat].heroClass==HeroClass.DM400&&r.party.heroes()[1-seat].subClass==HeroSubClass.AU400,"real mixed native subclasses in fresh JVM");
                         Rat enemy=(Rat)Actor.findById(proof.getInt("enemy"));
                         for(int i=0;i<2;i++){
                             Hero owner=r.party.heroes()[i];r.party.inputs().setConnected(i,true);
@@ -2489,10 +2554,11 @@ public final class CoopRogueSmoke {
                 }
                 return;
             }
-            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
-                QuickToolSmoke.fixture(r,seat);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual?HeroClass.DM400:HeroClass.WARRIOR,actual?HeroClass.DM400:HeroClass.MAGE)){
+                if(actual)QuickToolSmoke.nativeMasteries(r,seat,HeroSubClass.AT400,HeroSubClass.AU400);
+                else QuickToolSmoke.fixture(r,seat);
                 Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
-                peer.subClass=HeroSubClass.AU400;
+                if(!actual)peer.subClass=HeroSubClass.AU400;
                 rank(r,owner,Talent.MARK_MEAL,2);
                 rank(r,owner,Talent.TARGET_TARGETING,2);
                 rank(r,peer,Talent.TARGET_TARGETING,1);
@@ -2517,7 +2583,7 @@ public final class CoopRogueSmoke {
                 check(mark(enemy,owner)==own&&mark(enemy,peer)==other&&left(other)<=before
                         &&owner.buff(Talent.MarkMeal.class).left==1&&peer.buff(Talent.MarkMeal.class)==null,"refresh does not extend or consume partner mark");
                 // Restore supported admission class pair for this diagnostic only.
-                for(int i=0;i<2;i++){
+                if(!actual)for(int i=0;i<2;i++){
                     Hero h=r.party.heroes()[i];h.heroClass=i==0?HeroClass.WARRIOR:HeroClass.MAGE;h.subClass=HeroSubClass.NONE;
                     h.talents.clear();Talent.initClassTalents(h);
                 }

@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesi
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 import java.util.IdentityHashMap;
 import java.util.ArrayList;
@@ -325,7 +326,7 @@ public final class CoopParty implements AutoCloseable {
         return true;
     }
     public static boolean portedSubclass(HeroSubClass subclass){
-        return subclass==HeroSubClass.BATTLEMAGE||subclass==HeroSubClass.WARLOCK||subclass==HeroSubClass.CHAMPION||subclass==HeroSubClass.BERSERKER||subclass==HeroSubClass.FREERUNNER||subclass==HeroSubClass.ASSASSIN||subclass==HeroSubClass.FREEMAN||subclass==HeroSubClass.COMBATMASTER||subclass==HeroSubClass.RUNEMAGE||subclass==HeroSubClass.TATTEKI_NINJA||subclass==HeroSubClass.PIOUS||subclass==HeroSubClass.ALCHEMIST;
+        return subclass==HeroSubClass.BATTLEMAGE||subclass==HeroSubClass.WARLOCK||subclass==HeroSubClass.CHAMPION||subclass==HeroSubClass.BERSERKER||subclass==HeroSubClass.FREERUNNER||subclass==HeroSubClass.ASSASSIN||subclass==HeroSubClass.FREEMAN||subclass==HeroSubClass.COMBATMASTER||subclass==HeroSubClass.RUNEMAGE||subclass==HeroSubClass.TATTEKI_NINJA||subclass==HeroSubClass.PIOUS||subclass==HeroSubClass.ALCHEMIST||subclass==HeroSubClass.AT400||subclass==HeroSubClass.AU400;
     }
     public boolean canChooseSubclass(Hero h,HeroSubClass subclass){
         if(!masteryUnlocked||!canTrade(h)||hasPendingRead(h)||Dungeon.branch!=0
@@ -338,6 +339,8 @@ public final class CoopParty implements AutoCloseable {
         if(subclass==HeroSubClass.TATTEKI_NINJA)return h.heroClass==HeroClass.NINJA&&!h.belongings.lostInventory()
                 &&h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.class)==null
                 &&h.belongings.backpack.canHold(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki());
+        if(subclass==HeroSubClass.AT400||subclass==HeroSubClass.AU400)
+            return h.heroClass==HeroClass.DM400&&!h.belongings.lostInventory();
         if(subclass!=HeroSubClass.PIOUS)return true;
         // Coop mastery rewards must not become anonymously dropped items.
         // Reserve room for the personal dagger and retain both existing native tools.
@@ -356,6 +359,18 @@ public final class CoopParty implements AutoCloseable {
             com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki gun=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki();
             gun.identify();
             if(!gun.collect(h.belongings.backpack))return false;
+        }
+        // The original Mask only issues a missing tool if the artifact pool still
+        // permits it. Both real DM400 starters already claim the artifact, so
+        // intentionally dropping a class tool must never mint another copy.
+        if((subclass==HeroSubClass.AT400||subclass==HeroSubClass.AU400)
+                &&h.belongings.getItem(InstructionTool.class)==null){
+            InstructionTool tool=new InstructionTool();
+            if(h.belongings.backpack.canHold(tool)
+                    &&com.shatteredpixel.shatteredpixeldungeon.items.Generator.claimArtifact(InstructionTool.class)){
+                tool.identify();
+                if(!tool.collect(h.belongings.backpack))throw new IllegalStateException("reserved mastery tool cannot collect");
+            }
         }
         h.subClass=subclass;
         if(subclass==HeroSubClass.FREEMAN){

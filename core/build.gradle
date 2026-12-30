@@ -3610,3 +3610,42 @@ tasks.register('runCoopElementalStrikeSmoke') {
         }
     }
 }
+
+/** Candidate admission only: real native DM400 class, physical mask and crown;
+ * no hero-class transplant or scratch source mutation. */
+tasks.register('runCoopDM400AdmissionSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath, tasks.named('runCoopDM400GasPersistenceSmoke')
+    doLast {
+        def runNative = { String main, List parameters ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = main
+                workingDir = rootProject.projectDir
+                args parameters
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { slot ->
+            runNative('com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$DM400TalentSmoke',[slot,'actual'])
+            def mark=java.nio.file.Files.createTempDirectory('tpd-native-dm400-mark-').toFile()
+            try {
+                ['write','read'].each { phase ->
+                    runNative('com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$DM400MarkSmoke',[slot,phase,mark.absolutePath,'actual'])
+                }
+            } finally { delete mark }
+            runNative('com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopDamageGearNetworkSmoke$GasCrownNetworkSmoke',[slot,'actual'])
+            (1..9).each { n ->
+                String model = n.toString()
+                String type = n<=5?'CombatDrone':'AuxiliaryDrone'
+                def room=java.nio.file.Files.createTempDirectory('tpd-native-dm400-drone-').toFile()
+                try {
+                    ['write','read'].each { phase ->
+                        runNative('com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$'+type+'Smoke',[slot,model,phase,room.absolutePath,'actual'])
+                    }
+                } finally { delete room }
+                runNative('com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$'+type+'NetworkSmoke',[slot,model,'actual'])
+            }
+        }
+    }
+}

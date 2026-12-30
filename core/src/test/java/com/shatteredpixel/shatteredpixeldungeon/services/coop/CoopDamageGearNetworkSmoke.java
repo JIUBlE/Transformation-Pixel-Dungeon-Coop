@@ -109,7 +109,7 @@ public final class CoopDamageGearNetworkSmoke {
             return null;
         }
         public static void main(String[] args)throws Exception{
-            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            int seat=Integer.parseInt(args[0]);boolean actual=args.length>1&&"actual".equals(args[1]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);
             AtomicReference<Throwable> failure=new AtomicReference<>();
             AtomicReference<CoopDamageGearSmoke.GasCrownSmoke.Fixture> fixture=new AtomicReference<>();
@@ -117,8 +117,8 @@ public final class CoopDamageGearNetworkSmoke {
             Thread authority=new Thread(()->{
                 try{
                     CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-gas-crown-wire-"),"0.3.2fix1",1006);
-                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
-                        fixture.set(CoopDamageGearSmoke.GasCrownSmoke.fixture(r,seat,false));
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,actual?HeroClass.DM400:HeroClass.WARRIOR,actual?HeroClass.DM400:HeroClass.MAGE)){
+                        fixture.set(CoopDamageGearSmoke.GasCrownSmoke.fixture(r,seat,actual));
                         ready.countDown();server.serve(r);
                     }
                 }catch(Throwable ex){failure.set(ex);server.close();ready.countDown();}

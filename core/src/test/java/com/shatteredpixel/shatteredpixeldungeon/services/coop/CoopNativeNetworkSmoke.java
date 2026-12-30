@@ -1526,19 +1526,22 @@ public final class CoopNativeNetworkSmoke {
         }
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]),model=Integer.parseInt(args[1]);
+            boolean actual=args.length>2&&"actual".equals(args[2]);
             String type=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.CombatDroneSmoke.MODELS[model-1];
             String scrollType=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.CombatDroneSmoke.scrollType(model);
             String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
             Thread authority=new Thread(()->{
                 try{
                     CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-drone-model-tcp-"),"0.3.2fix1",1006);
-                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
-                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.CombatDroneSmoke.fixture(run,seat,model);
-                        server.serve(run);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,actual?HeroClass.DM400:HeroClass.WARRIOR,actual?HeroClass.DM400:HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.CombatDroneSmoke.fixture(run,seat,model,actual);
+                        ready.countDown();server.serve(run);
                     }
-                }catch(Throwable ex){failure.set(ex);server.close();}
+                }catch(Throwable ex){failure.set(ex);ready.countDown();server.close();}
             },"combat-drone-authority");authority.start();
+            check(ready.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native AT400 authority ready "+failure.get());
             try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
                 Remote own=seat==0?a:b,peer=seat==0?b:a;
                 int quick=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.QUICK_TOOL.ordinal()+1;
