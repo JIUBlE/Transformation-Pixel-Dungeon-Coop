@@ -102,6 +102,14 @@ jobs:
             tasks: ":core:runCoopTowerPrismaticSourceSmoke"
           - scope: slime-water-closed-diagnostic
             tasks: ":core:runCoopRapidWaterReclaimSmoke"
+          - scope: native-virtual-equipment
+            tasks: ":core:runCoopTowerReplicaExplosiveSmoke :core:runCoopTowerReplicaProcSmoke"
+          - scope: greatshoper-closed-diagnostic
+            tasks: ":core:runCoopGreatShoperSmoke"
+          - scope: reclaim-trap-closed-diagnostic
+            tasks: ":core:runCoopReclaimTrapSmoke"
+          - scope: native-d15-unblessed
+            tasks: ":core:runCoopUnblessedCavesSmoke"
           - scope: merchant-actual-phases
             tasks: ":core:runCoopGoldMonkSmoke :core:runCoopGoldElementalSmoke :core:runCoopGoldGolemSmoke :core:runCoopGoldThymorSmoke"
           - scope: halls-return-gold

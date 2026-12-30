@@ -10,6 +10,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DeceptiveHeroTarget;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingBonusProvider;
@@ -35,6 +37,11 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 	private transient boolean replicaPrepared;
 	private static final String REPLICA_SNAPSHOT = "coop_replica_snapshot";
 	private transient Bundle pendingReplicaSnapshot;
+	// The physical item pointer is only an identity comparison, never the
+	// actual proc target. Preserve virtual proc history on the same item.
+	private transient Weapon virtualSourceWeapon;
+	private transient Weapon.Enchantment virtualSourceEnchant;
+	private transient int virtualSourceOwnerId;
 
 	protected abstract HeroEquipmentReplica.Scope replicaScope();
 
@@ -72,7 +79,58 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	protected HeroEquipmentReplica.EquipmentSource equipmentSource() {
 		return CoopParty.active() == null ? HeroEquipmentReplica.dungeonHeroSource()
-				: HeroEquipmentReplica.observedHeroSource(observedHero(), this);
+				: HeroEquipmentReplica.observedHeroSource(observedHero(), this, null);
+	}
+
+	/** Exact already-bound nonphysical weapon on the current native actor.
+	 * Neither the observed hero nor that hero's item can be a proc owner. */
+	public boolean coopVirtualWeapon(Weapon weapon) {
+		return CoopParty.active()!=null && Actor.isCurrentActor(this)
+				&& isAlive() && replicaPrepared && weapon!=null && replica.weapon()==weapon;
+	}
+
+	private Bundle snapshotWithSource() {
+		Bundle snapshot=replica.checkpoint();
+		if (!(replica.weapon() instanceof Weapon)
+				|| !((Weapon)replica.weapon()).snapshotEffectState().hasExplosiveFuse()
+				|| virtualSourceWeapon==null || virtualSourceEnchant==null
+				|| virtualSourceWeapon.enchantment!=virtualSourceEnchant || virtualSourceOwnerId<=0)
+			return snapshot;
+		Actor owner=Actor.findById(virtualSourceOwnerId);
+		CoopParty party=CoopParty.active();
+		if (!(owner instanceof Hero) || !party.contains((Hero)owner)) return snapshot;
+		int index=0;
+		for (Item item:((Hero)owner).belongings) {
+			if (item==virtualSourceWeapon) {
+				snapshot.put("source_owner", virtualSourceOwnerId);
+				snapshot.put("source_index", index);
+				snapshot.put("source_type", item.getClass().getName());
+				snapshot.put("source_enchant", virtualSourceEnchant.getClass().getName());
+				break;
+			}
+			index++;
+		}
+		return snapshot;
+	}
+
+	private void resolveSourceReference(Bundle snapshot) {
+		virtualSourceWeapon=null;virtualSourceEnchant=null;virtualSourceOwnerId=0;
+		int id=snapshot.getInt("source_owner");
+		Actor actor=id<=0?null:Actor.findById(id);
+		CoopParty party=CoopParty.active();
+		if (!(actor instanceof Hero) || !party.contains((Hero)actor)) return;
+		int index=0;
+		for (Item item:((Hero)actor).belongings) {
+			if (index++!=snapshot.getInt("source_index")) continue;
+			if (item instanceof Weapon && item.getClass().getName().equals(snapshot.getString("source_type"))
+					&& ((Weapon)item).enchantment!=null
+					&& ((Weapon)item).enchantment.getClass().getName().equals(snapshot.getString("source_enchant"))) {
+				virtualSourceWeapon=(Weapon)item;
+				virtualSourceEnchant=virtualSourceWeapon.enchantment;
+				virtualSourceOwnerId=id;
+			}
+			break;
+		}
 	}
 
 	private void refreshNativeReplica() {
@@ -83,9 +141,22 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 		} else {
 			// Creating an isolated execution view is not a gameplay random
 			// action: preserve the original native RNG stream.
+			Hero source=observedHero();
+			KindOfWeapon physical=source==null?null:source.belongings.attackingWeapon();
+			Weapon.EffectState previous=null;
+			if (physical instanceof Weapon && source.id()==virtualSourceOwnerId
+					&& physical==virtualSourceWeapon
+					&& ((Weapon)physical).enchantment==virtualSourceEnchant
+					&& replica.weapon() instanceof Weapon) {
+				Weapon.EffectState effect=((Weapon)replica.weapon()).snapshotEffectState();
+				if (effect.hasExplosiveFuse()) previous=effect;
+			}
 			long rng = Random.coopBaseState();
-			try { replica.refresh(equipmentSource(), replicaScope()); }
+			try { replica.refresh(HeroEquipmentReplica.observedHeroSource(source, this, previous), replicaScope()); }
 			finally { Random.restoreCoopBase(rng); }
+			virtualSourceWeapon=physical instanceof Weapon?(Weapon)physical:null;
+			virtualSourceEnchant=virtualSourceWeapon==null?null:virtualSourceWeapon.enchantment;
+			virtualSourceOwnerId=source==null?0:source.id();
 		}
 	}
 
@@ -96,6 +167,7 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 				long rng = Random.coopBaseState();
 				try {
 					replica.restoreCheckpoint(pendingReplicaSnapshot, this, replicaScope());
+					resolveSourceReference(pendingReplicaSnapshot);
 					replicaPrepared = true;
 					pendingReplicaSnapshot = null;
 				} finally { Random.restoreCoopBase(rng); }
@@ -105,6 +177,7 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	protected void refreshReplica() {
 		if (CoopParty.active() != null) {
+			if (pendingReplicaSnapshot!=null) ensureReplica();
 			Hero source = visibleReplicaHero();
 			if (source != null) observedHeroId = source.id();
 			else if (observedHero() == null) observedHeroId = 0;
@@ -140,7 +213,7 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 		if (observedHeroId > 0) bundle.put(OBSERVED_HERO, observedHeroId);
 		if (pendingReplicaSnapshot != null) bundle.put(REPLICA_SNAPSHOT, pendingReplicaSnapshot);
 		else if (replicaPrepared && CoopParty.active() != null)
-			bundle.put(REPLICA_SNAPSHOT, replica.checkpoint());
+			bundle.put(REPLICA_SNAPSHOT, snapshotWithSource());
 	}
 
 	@Override public void restoreFromBundle(Bundle bundle) {

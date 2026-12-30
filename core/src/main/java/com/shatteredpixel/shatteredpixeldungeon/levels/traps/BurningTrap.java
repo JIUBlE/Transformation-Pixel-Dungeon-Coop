@@ -48,7 +48,7 @@ public class BurningTrap extends Trap {
 		for( int i : PathFinder.NEIGHBOURS9) {
 			int p = pos + i;
 			if (!Dungeon.level.solid[p]) {
-				GameScene.add( Blob.seed( pos+i, 2, Fire.class ) );
+				GameScene.add(coopReclaimOwner()==null?Blob.seed(pos+i,2,Fire.class):Fire.seedFromCast(pos+i,2,coopReclaimOwner()));
 				if (CoopParty.active()==null) CellEmitter.get( pos+i ).burst( FlameParticle.FACTORY, 5 );
 				if (Actor.findChar(p) instanceof Mob){
 					Buff.prolong(Actor.findChar(pos+i), Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);

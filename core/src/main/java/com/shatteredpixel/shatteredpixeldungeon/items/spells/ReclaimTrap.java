@@ -71,6 +71,72 @@ public class ReclaimTrap extends TargetedSpell {
 		return actions;
 	}
 
+
+    /** Partial native authority adapter, intentionally no public input kind
+     * until all original trap activations and private presentation are audited. */
+    private Class<? extends Trap> storedFor(Hero owner){
+        ReclaimedTrap personal=owner==null?null:owner.buff(ReclaimedTrap.class);
+        return storedTrap!=null?storedTrap:personal==null?null:personal.trap;
+    }
+
+    public Class<? extends Trap> coopStoredFor(Hero owner){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        return party!=null&&owner!=null&&party.ownerOf(this)==owner?storedFor(owner):null;
+    }
+
+    public boolean coopCanCast(Hero owner,int target){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||owner==null||!party.mayGroundThrow(owner)||party.ownerOf(this)!=owner
+                ||!owner.belongings.contains(this)||owner.belongings.lostInventory()&&!keptThroughLostInventory(owner)
+                ||quantity<=0||owner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune.class)!=null
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
+                ||Dungeon.branch!=0||Dungeon.bossLevel()||Dungeon.level.locked
+                ||!Dungeon.level.insideMap(target)||owner.fieldOfView==null||!owner.fieldOfView[target]
+                ||new Ballistica(owner.pos,target,collisionProperties).collisionPos!=target)return false;
+        Class<? extends Trap> stored=storedFor(owner);
+        if(stored==null){
+            Trap t=Dungeon.level.traps.get(target);
+            return t!=null&&t.active&&t.visible&&Trap.coopReclaimTypeSupported(t.getClass());
+        }
+        return Trap.coopReclaimTypeSupported(stored)&&!Dungeon.level.solid[target]&&!Dungeon.level.pit[target]
+                &&Dungeon.level.getTransition(target)==null;
+    }
+
+    public boolean coopCast(Hero owner,int target){
+        if(!com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isCurrentActor(owner)
+                ||owner.sprite!=null||!coopCanCast(owner,target))return false;
+        Class<? extends Trap> stored=storedFor(owner);
+        if(stored==null){
+            Trap t=Dungeon.level.traps.get(target);
+            // Original increments the stack before common detach and pays
+            // both its storage and common completion time debts.
+            quantity++;
+            t.disarm();
+            ScrollOfRecharging.charge(owner);
+            Buff.affect(owner,ReclaimedTrap.class).trap=t.getClass();
+            Bestiary.setSeen(t.getClass());
+            Invisibility.dispel(owner);
+            owner.spendAndNext(timeToCast());
+        }else{
+            if(storedTrap!=null){storedTrap=null;}
+            else owner.buff(ReclaimedTrap.class).detach();
+            if(Random.Int(2+owner.pointsInTalent(Talent.TRAP_MASTER))!=0&&owner.pointsInTalent(Talent.TRAP_MASTER)>0)quantity++;
+            Trap t=Reflection.newInstance(stored);
+            t.pos=target;t.reclaimed=true;
+            Bestiary.countEncounter(t.getClass());
+            if(!t.activateReclaimedForCoop(owner))throw new IllegalStateException("validated native trap activation changed");
+        }
+        detach(owner.belongings.backpack);
+        Invisibility.dispel(owner);
+        updateQuickslot();
+        owner.spendAndNext(timeToCast());
+        Catalog.countUse(getClass());
+        if(Random.Float()<talentChance)Talent.onScrollUsed(owner,owner.pos,talentFactor,getClass());
+        return true;
+    }
+
 	@Override
 	protected void affectTarget(Ballistica bolt, Hero hero) {
 		Class<?extends Trap> storedTrap = null;

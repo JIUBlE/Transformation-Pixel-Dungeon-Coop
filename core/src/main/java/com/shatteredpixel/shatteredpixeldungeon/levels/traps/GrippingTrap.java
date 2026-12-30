@@ -46,12 +46,13 @@ public class GrippingTrap extends Trap {
 
 		Char c = Actor.findChar( pos );
 
-		if (c != null && !c.flying) {
+		if (c != null && !c.flying && !coopReclaimBlocks(c)) {
 			if (c instanceof Mob) {
 				Buff.prolong(c, Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);
 			}
 			int damage = Math.max( 0,  (2 + scalingDepth()/2) - c.drRoll()/2 );
-			Buff.affect( c, Bleeding.class ).set( damage );
+			if(coopReclaimOwner()==null)Buff.affect(c,Bleeding.class).set(damage);
+			else Buff.affect(c,Bleeding.class).setFromCast(damage,null,coopReclaimOwner());
 			Buff.prolong( c, Cripple.class, Cripple.DURATION);
 			if (CoopParty.active()==null) Wound.hit( c );
 		} else {

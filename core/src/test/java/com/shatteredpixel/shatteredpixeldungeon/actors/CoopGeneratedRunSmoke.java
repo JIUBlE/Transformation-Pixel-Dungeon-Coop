@@ -658,4 +658,198 @@ public final class CoopGeneratedRunSmoke {
             System.out.println("PASS original Rat King Noble Cause seat="+seat+" "+mode);
         }
     }
+    /** Original second-tier Royal Meal group; actual food and actor timing. */
+    public static final class RatkingRoyalMealSmoke {
+        static final Talent MEAL=Talent.RK_ROYAL_MEAL;
+        static final Talent[] GROUP={Talent.IRON_STOMACH,Talent.ENERGIZING_MEAL,Talent.MYSTICAL_MEAL,Talent.INVIGORATING_MEAL,Talent.FOCUSED_MEAL};
+        public static Rat prepare(CoopGeneratedRun r,int seat){
+            Rat rat=RatkingWisdomSmoke.geometry(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            for(Hero a:new Hero[]{h,p})while(a.lvl<8)a.earnExp(a.maxExp(),null);
+            // Controlled health and charge witnesses, not a production shortcut.
+            for(Hero a:new Hero[]{h,p}){
+                a.HP=a.HT;RatkingStarterSmoke.staff(a).wand().curCharges=1;
+                RatkingStarterSmoke.staff(a).wand().partialCharge=0;
+            }
+            r.party.refreshVision();return rat;
+        }
+        static void action(CoopGeneratedRun r,Hero h,Kind k,int source,int value){RatkingStarterSmoke.act(r,h,k,source,value,true);}
+        static void train(CoopGeneratedRun r,Hero h,int rank){
+            int budget=h.talentPointsAvailable(2);require(budget>=rank,"native earned second-tier budget");
+            for(int n=0;n<rank;n++)action(r,h,Kind.UPGRADE_TALENT,MEAL.ordinal()+1,n);
+            require(h.rawTalentPoints(MEAL)==rank&&h.talentPointsAvailable(2)==budget-rank,"actual grouped native investment");
+            for(Talent t:GROUP)require(h.rawTalentPoints(t)==0&&h.pointsInTalent(t)==rank,"native grouped meal rank "+t);
+        }
+        static float meal(CoopGeneratedRun r,Hero h){
+            CoopConsumableSmoke.waitDue(r,h);
+            Food ration=h.belongings.getItem(Food.class);
+            require(ration!=null&&ration.quantity()==1,"exact original physical ration");
+            float due=Actor.absoluteTime()+h.cooldown();
+            action(r,h,Kind.EAT_RATION,RatkingStarterSmoke.handle(r,h,ration),0);
+            require(h.belongings.getItem(Food.class)==null,"one actual native food spent");
+            return Actor.absoluteTime()+h.cooldown()-due;
+        }
+        static int total(Hero h){return h.HP+h.shielding();}
+        static int boost(Hero h){
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PhysicalEmpower b=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PhysicalEmpower.class);
+            return b==null?-1:b.dmgBoost;
+        }
+        static void buffs(Hero h,Hero p,int rank,boolean immediate){
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PhysicalEmpower physical=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PhysicalEmpower.class);
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArtifactRecharge a=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArtifactRecharge.class);
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging w=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging.class);
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste speed=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste.class);
+            require(physical!=null&&physical.dmgBoost==Math.round(h.lvl/(4f-rank))&&physical.left==1
+                    &&a!=null&&!a.ignoreHornOfPlenty&&w!=null&&speed!=null
+                    &&p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PhysicalEmpower.class)==null
+                    &&p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArtifactRecharge.class)==null
+                    &&p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging.class)==null
+                    &&p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste.class)==null,
+                    "actual original physical boost, artifact/wand charges, and haste are owned");
+            if(immediate)require(h.buff(Talent.WarriorFoodImmunity.class)!=null&&p.buff(Talent.WarriorFoodImmunity.class)==null
+                    &&a.left()==1+2*rank&&Math.abs(w.cooldown()-(2+3*rank))<0.001f
+                    &&Math.abs(speed.cooldown()-(0.67f+rank))<0.001f,"original personal immunity and exact durations "+a.left()+"/"+w.cooldown()+"/"+speed.cooldown());
+        }
+        static Bundle exercise(CoopGeneratedRun r,int seat,int rank){
+            Rat rat=prepare(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            train(r,h,rank);
+            int totalP=total(p);
+            float normal=meal(r,p);require(Math.abs(normal-3f)<.001f,"unranked native food takes three turns "+normal);
+            p.damage(8,rat,DamageTag.PHYSICAL);require(totalP-total(p)==8,"other seat no actual meal damage immunity");
+            float fast=meal(r,h);require(Math.abs(fast-1f)<.001f,"ranked native meal takes one real turn "+fast);
+            buffs(h,p,rank,true);
+            int before=total(h);h.damage(8,rat,DamageTag.PHYSICAL);
+            require(before-total(h)==(rank==1?2:0),"actual owner damage mitigation, original rank "+rank+" lost "+(before-total(h)));
+            Bundle b=new Bundle();b.put("target",rat.id());return b;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]);String mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-royalmeal-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path));CoopGeneratedRun r=CoopGeneratedRun.restore(st.read())){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Rat rat=(Rat)Actor.findById(st.read().getBundle("royalmeal").getInt("target"));
+                    require(h.rawTalentPoints(MEAL)==rank&&p.rawTalentPoints(MEAL)==0&&rat!=null&&h.belongings.getItem(Food.class)==null&&p.belongings.getItem(Food.class)==null,"fresh exact rank, physical ration and target");
+                    buffs(h,p,rank,true);
+                    float charge=RatkingStarterSmoke.staff(h).wand().curCharges+RatkingStarterSmoke.staff(h).wand().partialCharge;
+                    int damage=boost(h),before=rat.HP;
+                    action(r,h,Kind.ATTACK,rat.id(),0);
+                    require(rat.HP<before&&boost(h)==-1&&damage>0,"actual post-restore native next hit consumes focused meal");
+                    for(int n=0;n<4;n++)action(r,h,Kind.WAIT,-1,0);
+                    require(h.buff(Talent.WarriorFoodImmunity.class)==null&&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste.class)==null
+                            &&RatkingStarterSmoke.staff(h).wand().curCharges+RatkingStarterSmoke.staff(h).wand().partialCharge>charge,
+                            "actual original timed immunity/haste expire and owned wand recharge advances");
+                }
+            }else{
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                    Bundle b=exercise(r,seat,rank),checkpoint=r.checkpoint();checkpoint.put("royalmeal",b);
+                    try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path))){st.write(checkpoint);}
+                }
+            }
+            System.out.println("PASS original Rat King second-tier Royal Meal seat="+seat+" rank="+rank+" "+mode);
+        }
+    }
+    /** Rat King Restoration: native drink/throw, scroll and next actual hits. */
+    public static final class RatkingRestorationSmoke {
+        static final Talent RESTORE=Talent.RESTORATION;
+        static final Talent[] GROUP={Talent.LIQUID_WILLPOWER,Talent.INSCRIBED_POWER,Talent.INSCRIBED_STEALTH,Talent.LIQUID_NATURE,Talent.LIQUID_AGILITY};
+        public static Rat prepare(CoopGeneratedRun r,int seat){
+            Rat rat=RatkingRoyalMealSmoke.prepare(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            for(Hero a:new Hero[]{h,p}){
+                // Two actual known native bottles in each inventory. This
+                // fixture proves the physical custody of both input routes.
+                com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity potion=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity();
+                potion.quantity(2);potion.identify(false);require(potion.collect(a.belongings.backpack),"two original physical purity bottles");
+                com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRecharging scroll=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRecharging();
+                scroll.identify(false);require(scroll.collect(a.belongings.backpack),"actual owned native scroll");
+                RatkingStarterSmoke.staff(a).wand().curCharges=RatkingStarterSmoke.staff(a).wand().maxCharges;
+            }
+            r.party.refreshVision();return rat;
+        }
+        static void action(CoopGeneratedRun r,Hero h,Kind k,int source,int value){RatkingStarterSmoke.act(r,h,k,source,value,true);}
+        static void train(CoopGeneratedRun r,Hero h,int rank){
+            int budget=h.talentPointsAvailable(2);require(budget>=rank,"real second-tier point budget");
+            for(int n=0;n<rank;n++)action(r,h,Kind.UPGRADE_TALENT,RESTORE.ordinal()+1,n);
+            require(h.rawTalentPoints(RESTORE)==rank&&h.talentPointsAvailable(2)==budget-rank,"actual grouped investment");
+            for(Talent t:GROUP)require(h.rawTalentPoints(t)==0&&h.pointsInTalent(t)==rank,"native mapped Restoration "+t);
+        }
+        static Item potion(Hero h){return h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity.class);}
+        static Item scroll(Hero h){return h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRecharging.class);}
+        static int barrier(Hero h){Barrier b=h.buff(Barrier.class);return b==null?0:b.shielding();}
+        static int shieldAmount(Hero h,int rank){return Math.round(h.HT*(.035f*rank+.03f));}
+        static int grass(Level l,int c){
+            int n=0;for(int delta:PathFinder.NEIGHBOURS9)if(l.map[c+delta]==Terrain.HIGH_GRASS)n++;return n;
+        }
+        static void verifyGrass(Level l,int c,int rank){
+            require(grass(l,c)==2+2*rank,"exact native nine-cell randomized growth count");
+            for(int delta:PathFinder.NEIGHBOURS9)require(l.map[c+delta]==Terrain.HIGH_GRASS||l.map[c+delta]==Terrain.GRASS,"original all eligible surrounding grass");
+        }
+        static void resetGrass(Level l,int center){
+            // Isolate the second real potion's native area geometry and
+            // leave the surrounding generated floor and all actors intact.
+            for(int delta:PathFinder.NEIGHBOURS9)Level.set(center+delta,Terrain.EMPTY);
+        }
+        static int empowered(Hero h){
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ScrollEmpower b=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ScrollEmpower.class);
+            return b==null?0:Integer.parseInt(b.iconTextDisplay());
+        }
+        static Bundle exercise(CoopGeneratedRun r,int seat,int rank){
+            Rat rat=prepare(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            train(r,h,rank);CoopConsumableSmoke.waitDue(r,h);
+            int defense=h.defenseSkill(rat);
+            action(r,h,Kind.DRINK_POTION,RatkingStarterSmoke.handle(r,h,potion(h)),0);
+            require(potion(h).quantity()==1&&potion(p).quantity()==2&&barrier(h)==shieldAmount(h,rank)&&barrier(p)==0,
+                    "actual original personal drink, exact native willpower shield");
+            verifyGrass(r.floor,h.pos,rank);
+            require(rat.rooted&&rat.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class)!=null&&!p.rooted&&
+                    h.buff(Talent.LiquidAgilACCTracker.class)!=null&&h.buff(Talent.LiquidAgilACCTracker.class).uses==1&&h.buff(Talent.LiquidAgilEVATracker.class)!=null
+                    &&p.buff(Talent.LiquidAgilACCTracker.class)==null&&p.buff(Talent.LiquidAgilEVATracker.class)==null,
+                    "original native root and owner liquid agility; no peer or friendly debuff");
+            require(h.defenseSkill(rat)==(rank==1?defense*3:Char.INFINITE_EVASION),"native actual defensive multiplier");
+            action(r,h,Kind.ATTACK,rat.id(),0);
+            require(h.buff(Talent.LiquidAgilACCTracker.class)==null,"physical original melee consumes accuracy once");
+            resetGrass(r.floor,rat.pos);
+            action(r,h,Kind.THROW_POTION,RatkingStarterSmoke.handle(r,h,potion(h)),rat.pos);
+            require(potion(h)==null&&potion(p).quantity()==2&&barrier(h)==shieldAmount(h,rank)&&barrier(p)==0,
+                    "exact remaining physical projectile, native caster shield");
+            verifyGrass(r.floor,rat.pos,rank);
+            require(rat.rooted&&rat.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class)!=null&&!p.rooted
+                    &&h.buff(Talent.LiquidAgilACCTracker.class)!=null&&h.buff(Talent.LiquidAgilACCTracker.class).uses==1
+                    &&p.buff(Talent.LiquidAgilACCTracker.class)==null,"actual throw impact native root+personal accuracy independent of peer");
+            int oldLvl=RatkingStarterSmoke.staff(h).wand().buffedLvl(),peerLvl=RatkingStarterSmoke.staff(p).wand().buffedLvl();
+            action(r,h,Kind.READ_SCROLL,RatkingStarterSmoke.handle(r,h,scroll(h)),0);
+            require(scroll(h)==null&&scroll(p)!=null&&empowered(h)==1+rank&&empowered(p)==0&&h.invisible>0&&p.invisible==0
+                    &&RatkingStarterSmoke.staff(h).wand().buffedLvl()==oldLvl+2&&RatkingStarterSmoke.staff(p).wand().buffedLvl()==peerLvl,
+                    "one original actual scroll grants own native invisible and +2 wand level for 2/3 zaps");
+            Bundle b=new Bundle();b.put("target",rat.id());b.put("oldLvl",oldLvl);b.put("peerLvl",peerLvl);return b;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]);String mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-restoration-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path));CoopGeneratedRun r=CoopGeneratedRun.restore(st.read())){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Bundle b=st.read().getBundle("restoration");
+                    Rat rat=(Rat)Actor.findById(b.getInt("target"));
+                    require(h.rawTalentPoints(RESTORE)==rank&&p.rawTalentPoints(RESTORE)==0&&rat!=null&&potion(h)==null&&potion(p).quantity()==2&&scroll(h)==null&&scroll(p)!=null
+                            &&empowered(h)==1+rank&&empowered(p)==0&&h.invisible>0&&p.invisible==0&&RatkingStarterSmoke.staff(h).wand().buffedLvl()==b.getInt("oldLvl")+2,
+                            "fresh JVM original Restoration private level, timed effects and exact custody");
+                    for(int n=1+rank;n>0;n--){
+                        int before=rat.HP;
+                        action(r,h,Kind.ZAP_WAND,RatkingStarterSmoke.handle(r,h,RatkingStarterSmoke.staff(h)),rat.pos);
+                        require(rat.HP<before&&empowered(h)==n-1&&empowered(p)==0,"actual empowered native zap once "+n);
+                    }
+                    require(RatkingStarterSmoke.staff(h).wand().buffedLvl()==b.getInt("oldLvl")
+                            &&RatkingStarterSmoke.staff(p).wand().buffedLvl()==b.getInt("peerLvl"),"native empowerment ends after exactly two/three actual casts");
+                }
+            }else{
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                    Bundle b=exercise(r,seat,rank),checkpoint=r.checkpoint();checkpoint.put("restoration",b);
+                    try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path))){st.write(checkpoint);}
+                }
+            }
+            System.out.println("PASS original Rat King Restoration seat="+seat+" rank="+rank+" "+mode);
+        }
+    }
 }

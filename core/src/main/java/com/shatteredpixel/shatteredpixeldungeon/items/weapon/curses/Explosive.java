@@ -99,7 +99,13 @@ public class Explosive extends Weapon.Enchantment {
         Hero owner=copied?com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopCopiedWeaponOwner(
                 (com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly)attacker,weapon)
                 :party!=null&&party.contains(attacker)&&attacker instanceof Hero?(Hero)attacker:null;
-        boolean cooperative=owner!=null;
+        boolean replicaActor=party!=null&&attacker instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroReplicaMob;
+        boolean replicaAttack=replicaActor
+                &&((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroReplicaMob)attacker).coopVirtualWeapon(weapon);
+        // Never fall through to the single-player hero-global explosion
+        // when an autonomous replica proc is not the reviewed due actor.
+        if(replicaActor&&!replicaAttack)return damage;
+        boolean cooperative=owner!=null||replicaAttack;
         int coopCenter=cooperative?explosionCenter(attacker,defender):-1;
         // An autonomous copied attack has no hero input preflight. Keep
         // the original physical fuse unchanged when the same native
@@ -117,14 +123,14 @@ public class Explosive extends Weapon.Enchantment {
 
 		if (currentDurability > 50 && currentDurability() <= 50){
             if(attacker.sprite!=null)attacker.sprite.showStatus(CharSprite.WARNING,Messages.get(this,"warm"));
-			GLog.w(Messages.get(this, "desc_warm"));
+			if(!replicaAttack)GLog.w(Messages.get(this, "desc_warm"));
             if(attacker.sprite!=null)attacker.sprite.emitter().burst(SmokeParticle.FACTORY,4);
-			Item.updateQuickslot();
+			if(!replicaAttack)Item.updateQuickslot();
 		} else if (currentDurability > 10 && currentDurability() <= 10){
             if(attacker.sprite!=null)attacker.sprite.showStatus(CharSprite.WARNING,Messages.get(this,"hot"));
-			GLog.n(Messages.get(this, "desc_hot"));
+			if(!replicaAttack)GLog.n(Messages.get(this, "desc_hot"));
             if(attacker.sprite!=null)attacker.sprite.emitter().burst(BlastParticle.FACTORY,5);
-			Item.updateQuickslot();
+			if(!replicaAttack)Item.updateQuickslot();
 		} else if (currentDurability() <= 0) {
 			//explosion position is the closest adjacent cell to the defender
 			// this will be the attacker's position if they are adjacent
@@ -142,7 +148,9 @@ public class Explosive extends Weapon.Enchantment {
 
             if(cooperative){
                 ExplosiveCurseBomb blast=new ExplosiveCurseBomb();
-                boolean resolved=copied?blast.explodeForShadowCopy(
+                boolean resolved=replicaAttack?blast.explodeForHostileReplica(
+                        (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroReplicaMob)attacker,weapon,coopCenter)
+                        :copied?blast.explodeForShadowCopy(
                         (com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly)attacker,owner,coopCenter)
                         :blast.explodeForCoop(owner,coopCenter);
                 if(!resolved){
@@ -153,7 +161,7 @@ public class Explosive extends Weapon.Enchantment {
             }else new ExplosiveCurseBomb().explode(explosionPos);
 
 			currentDurability(100);
-			Item.updateQuickslot();
+			if(!replicaAttack)Item.updateQuickslot();
 		}
 		if (weapon instanceof MissileWeapon
 				&& ((MissileWeapon)weapon).parent != null && ((MissileWeapon) weapon).parent.enchantment instanceof Explosive){

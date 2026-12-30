@@ -258,7 +258,11 @@ abstract public class Weapon extends KindOfWeapon {
     private int procWithNativeOwner(Char attacker,Char defender,int damage,Hero copyOwner){
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty room=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
         boolean nativeClone=copyOwner!=null;
-        Hero hero=nativeClone?copyOwner:room!=null&&attacker instanceof Hero?(Hero)attacker:Dungeon.hero;
+        boolean hostileReplica=room!=null&&nativeExecutionOwner()==attacker
+                &&attacker instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroReplicaMob;
+        // A hostile nonphysical replica does not inherit the hero's
+        // owner-only enchantments/runes/talents. Physical actor is the mob.
+        Hero hero=hostileReplica?null:nativeClone?copyOwner:room!=null&&attacker instanceof Hero?(Hero)attacker:Dungeon.hero;
 
 		boolean becameAlly = false;
 		boolean wasAlly = defender.alignment == Char.Alignment.ALLY;
@@ -267,7 +271,7 @@ abstract public class Weapon extends KindOfWeapon {
 			Enchantment trinityEnchant = null;
 
             //only when it's the hero or a char that uses the hero's weapon
-			if (hero.buff(BodyForm.BodyFormBuff.class) != null && this instanceof MeleeWeapon
+			if (hero!=null&&hero.buff(BodyForm.BodyFormBuff.class) != null && this instanceof MeleeWeapon
 					&& (attacker == hero || attacker instanceof MirrorImage || attacker instanceof ShadowClone.ShadowAlly)){
 				trinityEnchant = hero.buff(BodyForm.BodyFormBuff.class).enchant();
 				if (enchantment != null && trinityEnchant != null && trinityEnchant.getClass() == enchantment.getClass()){
@@ -275,13 +279,13 @@ abstract public class Weapon extends KindOfWeapon {
 				}
 			}
             Enchantment ringEnchant = null;
-            RingOfKing ring = hero.belongings.getItem(RingOfKing.class);
+            RingOfKing ring = hero==null?null:hero.belongings.getItem(RingOfKing.class);
             if (ring != null && ring.enchantment != null && !ring.cursed && ring.isEquipped(hero) && (attacker == hero || attacker instanceof MirrorImage || attacker instanceof ShadowClone.ShadowAlly)){
                 ringEnchant = ring.enchantment;
             }
 			if (attacker instanceof Hero && isEquipped((Hero) attacker)
 					&& attacker.buff(HolyWeapon.HolyWepBuff.class) != null){
-                if(hero.subClass.is(HeroSubClass.RUNEMAGE)&&attacker==hero&&defender!=hero){
+                if(hero!=null&&hero.subClass.is(HeroSubClass.RUNEMAGE)&&attacker==hero&&defender!=hero){
                     RuneMark.markAttack(hero,defender,true,enchantment,ringEnchant,trinityEnchant);
                 }
                 if (enchantment!=null && attacker instanceof Hero &&
@@ -308,7 +312,7 @@ abstract public class Weapon extends KindOfWeapon {
 				}
 
 			} else {
-                if(hero.subClass.is(HeroSubClass.RUNEMAGE)&&attacker==hero&&defender!=hero){
+                if(hero!=null&&hero.subClass.is(HeroSubClass.RUNEMAGE)&&attacker==hero&&defender!=hero){
                     RuneMark.markAttack(hero,defender,true,enchantment,ringEnchant,trinityEnchant);
                 }
 				if (enchantment != null) {
@@ -342,7 +346,7 @@ abstract public class Weapon extends KindOfWeapon {
 		if (augment == Augment.MAGIC && attacker != defender && defender.isAlive() && !becameAlly
 				&& weaponTier() >= 1 && weaponTier() <= 5) {
 			final int extra=Random.IntRange(weaponTier(),magicDamageMax());
-            if(nativeClone)room.combatStats().withActorEffect(attacker,defender,MagicAugmentDamage.class,
+            if(nativeClone||hostileReplica)room.combatStats().withActorEffect(attacker,defender,MagicAugmentDamage.class,
                     ()->defender.damage(extra,MagicAugmentDamage.class,DamageTag.MAGICAL));
             else defender.damage(extra,MagicAugmentDamage.class,DamageTag.MAGICAL);
 		}

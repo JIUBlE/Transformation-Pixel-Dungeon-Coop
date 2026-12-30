@@ -2892,8 +2892,14 @@ public final class CoopHuntressSmoke {
         static void minionWarning(CoopGeneratedRun r,int seat,boolean eye){
             if(eye)assembleEye(r);else assemble(r,2,true);Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
             com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob selected=null;
+            // One original summon cycle may contain six classes, and the
+            // native shielded phase adds up to 22 Yog turns between summons.
+            // Count original boss turns rather than unrelated Buff/hero actor
+            // events. Keep a separate finite scheduler-stall watchdog.
+            int yogTurns=0;
             for(int i=0;selected==null;i++){
-                check(i<1600,"actual native Yog generated warning-capable minion");
+                check(i<16000&&yogTurns<=160,"actual native Yog generated warning-capable minion; boss turns="+yogTurns+" events="+i);
+                if(r.driver.due()==boss(r))yogTurns++;
                 for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
                     if(eye?m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa.YogEye:
                             m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa.YogRipper){selected=m;break;}
@@ -3114,7 +3120,12 @@ public final class CoopHuntressSmoke {
                     down(r,seat,true,false);direct(r,seat,0);
                 }else if("pending".equals(mode)||"write-pending".equals(mode))pendingVictory(r,seat,"write-pending".equals(mode)?Paths.get(args[3]):null);
                 else if("final-active".equals(mode)||"final-lost".equals(mode)||"write-final".equals(mode))finalFloor(r,seat,"final-lost".equals(mode),"write-final".equals(mode)?Paths.get(args[3]):null);
-                else if("eye-warning".equals(mode)||"ripper-warning".equals(mode))minionWarning(r,seat,"eye-warning".equals(mode));
+                else if("eye-warning".equals(mode)||"ripper-warning".equals(mode)){
+                    // Explicit isolated reproducibility of a real original
+                    // shuffled summon cycle; no monster or warning injection.
+                    if(args.length>3)com.watabou.utils.Random.restoreCoopBase((Long.parseLong(args[3])^0x5DEECE66DL)&((1L<<48)-1));
+                    minionWarning(r,seat,"eye-warning".equals(mode));
+                }
                 else if("two-markers".equals(mode))twoMarkers(r,seat);
                 else if("lost-finish".equals(mode)||"lost-ascent".equals(mode)||"write-terminal".equals(mode)){
                     lostOwner(r,seat,"lost-ascent".equals(mode));
@@ -4055,6 +4066,315 @@ public final class CoopHuntressSmoke {
                 }
             }
             System.out.println("PASS actual native cooperative GoldThymor seat="+seat+" "+mode);
+        }
+    }
+
+    /** Complete native GreatShoper core without opening the optional NPC gate.
+     * Diagnostics create the actual actor on its real returned arena, not a
+     * fabricated phase flag. Every phase advances via native damage/death. */
+    public static final class GreatShoperSmoke {
+        static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper boss(CoopGeneratedRun r){
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
+                if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper)
+                    return (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper)m;
+            throw new AssertionError("actual native GreatShoper");
+        }
+        static int gold(CoopGeneratedRun r){
+            int n=0;for(Heap h:r.floor.heaps.valueList())for(Item i:h.items)if(i instanceof com.shatteredpixel.shatteredpixeldungeon.items.Gold)n+=i.quantity();
+            return n;
+        }
+        static int lore(CoopGeneratedRun r){
+            int n=0;for(Heap h:r.floor.heaps.valueList())for(Item i:h.items)
+                if(i instanceof com.shatteredpixel.shatteredpixeldungeon.items.journal.RegionLorePage.Backs
+                        &&"shopkeeper".equals(((com.shatteredpixel.shatteredpixeldungeon.items.journal.RegionLorePage.Backs)i).page()))n++;
+            return n;
+        }
+        static int door(CoopGeneratedRun r,boolean top){return 7+(top?25:37)*r.floor.width();}
+        static int goldStacks(CoopGeneratedRun r){
+            int n=0;for(Heap h:r.floor.heaps.valueList())for(Item i:h.items)if(i instanceof com.shatteredpixel.shatteredpixeldungeon.items.Gold)n++;
+            return n;
+        }
+        static java.util.ArrayList<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss> children(CoopGeneratedRun r){
+            java.util.ArrayList<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss> out=new java.util.ArrayList<>();
+            java.util.HashSet<Integer> positions=new java.util.HashSet<>();
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss){
+                check(Actor.findById(m.id())==m&&r.floor.insideMap(m.pos)&&r.floor.passable[m.pos]&&!r.floor.pit[m.pos]
+                        &&positions.add(m.pos)&&Actor.findChar(m.pos)==m&&!CoopParty.isRewardBoss(m),
+                        "actual unique original phase subject placement and no independent ash");
+                out.add((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss)m);
+            }
+            return out;
+        }
+        static void wave(CoopGeneratedRun r,int phase){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper m=boss(r);
+            java.util.ArrayList<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss> a=children(r);
+            check(m.coopPhase()==phase&&a.size()==2&&m.HP==500&&Char.hasProp(m,Char.Property.IMMOVABLE),
+                    "actual native phase "+phase+" body health/immobility and two subjects");
+            Bundle state=new Bundle();m.storeInBundle(state);
+            java.util.HashSet<Integer> ids=new java.util.HashSet<>();
+            ids.add(state.getInt("coop_subject_a"));ids.add(state.getInt("coop_subject_b"));
+            int types=0;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss b:a){
+                check(ids.contains(b.id()),"actual persistent native phase subject identity");
+                if(b instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldElemental)types|=1;
+                if(b instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.MonkMaster)types|=2;
+                if(b instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldGolem)types|=4;
+                if(b instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.Thymor)types|=8;
+                Actor.rebaseCoopActor(b,1000);
+            }
+            check(types==(phase==2?3:12),"actual original subject types for each native stage");
+        }
+        static void setup(CoopGeneratedRun r,int seat){
+            GoldCurseSmoke.reachCity(r,seat);GoldMonkSmoke.reducePressure(r);CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];h.HP=h.HT=p.HP=p.HT=2000;
+            int c=GoldMonkSmoke.center(r);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper m=
+                    new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper();
+            ((com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel)r.floor).coopRegisterSubject(m,c,1000);
+            check(m.coopPhase()==1&&m.HP==1500&&CoopParty.isRewardBoss(m),"actual registered original boss, entry gate remains closed");
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,p,c+2);
+            // Diagnostic floor lock only. Production NPC cannot yet invoke
+            // this optional fight; body mechanics use the actual native floor.
+            r.floor.locked=true;r.party.lockMembers(true);
+            Level.set(door(r,true),Terrain.LOCKED_DOOR);Level.set(door(r,false),Terrain.LOCKED_DOOR);
+            Dungeon.gold=100000;
+            GoldCurseSmoke.attach(h,.25f);GoldCurseSmoke.attach(p,.75f);
+            m.aggro(h);r.party.refreshVision();
+        }
+        static void firstPhase(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper m=boss(r);
+            int gold=gold(r),mobCount=r.floor.mobs.size(),ash=CoopTenguSmoke.countAsh(r);
+            Actor.rebaseCoopActor(m,0);GoldCurseSmoke.waitDue(r,m);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&m.coopPhase()==1
+                    &&Math.abs(m.cooldown()-1f)<.001f&&gold(r)==gold+200&&m.enemy()==h,
+                    "actual first native original ranged turn and physical 200 gold");
+            check(r.floor.mobs.size()==mobCount+1,"actual native first summon selects one random DK subject");
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob a:r.floor.mobs)if(a!=m)Actor.rebaseCoopActor(a,1000);
+            // Occupy both preferred stage pedestals; the original summons
+            // must use legal free cells and neither hero should be pushed.
+            int[] pedestal=com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel.pedestals;
+            for(int i=0;i<2;i++){
+                int destination=pedestal[i==0?0:3];Hero target=i==0?h:p;
+                if(Actor.findChar(destination)==null)CoopFirstShopSmoke.moveFixture(r,target,destination);
+            }
+            int hcell=h.pos,pcell=p.pos;Char occupiedA=Actor.findChar(pedestal[0]),occupiedB=Actor.findChar(pedestal[3]);
+            check(occupiedA!=null&&occupiedB!=null,"both original phase2 pedestals actually occupied");
+            CoopDM300Smoke.event(r,()->{
+                // Actual capped native damage; never assign phase or boss HP.
+                h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class).removeTime(50);
+                p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class).removeTime(50);
+                float a=GoldMonkSmoke.left(h),b=GoldMonkSmoke.left(p);int hp=m.HP;
+                m.damage(900,h,DamageTag.PHYSICAL);
+                check(m.HP==hp-150&&Math.abs(GoldMonkSmoke.left(h)-a-49.5f)<.001f
+                        &&Math.abs(GoldMonkSmoke.left(p)-b-49.5f)<.001f,"actual native 150 cap and both 0.33 lock allowances hp="+hp+"->"+m.HP+" debts="+a+"->"+GoldMonkSmoke.left(h)+","+b+"->"+GoldMonkSmoke.left(p));
+                for(int n=0;m.coopPhase()==1;n++){
+                    check(n<15,"native threshold crosses after legal capped hits");
+                    m.damage(900,h,DamageTag.PHYSICAL);
+                }
+                check(h.pos==hcell&&p.pos==pcell&&Actor.findChar(pedestal[0])==occupiedA&&Actor.findChar(pedestal[3])==occupiedB
+                        &&CoopTenguSmoke.countAsh(r)==ash,
+                        "native stage transition neither moves seated hero nor issues premature ash");
+            });
+            wave(r,2);
+        }
+        static void barrier(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper m=boss(r);
+            int hp=m.HP,shield=m.shielding();
+            CoopDM300Smoke.event(r,()->m.damage(900,h,DamageTag.PHYSICAL));
+            check(m.HP==hp&&m.shielding()==shield,"native phase2/3 invulnerability retains body and barrier");
+            Actor.rebaseCoopActor(m,0);GoldCurseSmoke.waitDue(r,m);
+            int before=m.shielding(),stacks=goldStacks(r);
+            check(before<750,"native barrier threshold diagnostic");
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&m.shielding()==before+stacks*10,
+                    "actual native physical gold stacks add ten shield without consuming gold");
+            Actor.rebaseCoopActor(m,1000);
+        }
+        static void killSubjects(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int ash=CoopTenguSmoke.countAsh(r);
+            java.util.ArrayList<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss> a=children(r);
+            check(a.size()==2,"actual original paired subjects");
+            int he=h.exp,pe=p.exp,hl=h.lvl,pl=p.lvl;
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper main=boss(r);int phase=main.coopPhase();
+            for(int i=0;i<a.size();i++){
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss b=a.get(i);
+                CoopDM300Smoke.event(r,()->{
+                    for(int n=0;b.isAlive();n++){check(n<16,"actual capped subject health damage");b.damage(900,h,DamageTag.PHYSICAL);}
+                    check(Actor.findById(b.id())==null&&!r.floor.mobs.contains(b),"actual original phase actor native death");
+                });
+                if(i==0){
+                    Actor.rebaseCoopActor(main,0);GoldCurseSmoke.waitDue(r,main);
+                    check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&main.coopPhase()==phase&&children(r).size()==1,
+                            "one actual native subject death never releases protected phase");
+                    Actor.rebaseCoopActor(main,1000);
+                }
+            }
+            check(children(r).isEmpty()&&CoopTenguSmoke.countAsh(r)==ash&&h.exp==he&&p.exp==pe&&h.lvl==hl&&p.lvl==pl,
+                    "actual native zero-XP and zero independent ash for both subjects");
+        }
+        static void nextPhase(CoopGeneratedRun r,int seat){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper m=boss(r);
+            killSubjects(r,seat);
+            Actor.rebaseCoopActor(m,0);GoldCurseSmoke.waitDue(r,m);
+            int a=r.party.heroes()[seat].pos,b=r.party.heroes()[1-seat].pos;
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&m.coopPhase()==3
+                    &&r.party.heroes()[seat].pos==a&&r.party.heroes()[1-seat].pos==b,
+                    "actual native phase3 spawns new subjects without overwriting either seat");
+            wave(r,3);
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper.FallingGoldBuff falling(CoopGeneratedRun r){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper m=boss(r);
+            java.util.Set<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper.FallingGoldBuff> all=
+                    m.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper.FallingGoldBuff.class);
+            check(all.size()==1,"actual unique delayed gold warning");
+            return all.iterator().next();
+        }
+        static void goldWarnings(CoopGeneratedRun r){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper.FallingGoldBuff fall=falling(r);
+            java.util.HashSet<Integer> cells=new java.util.HashSet<>();
+            for(int c:fall.warningCells())check(r.floor.insideMap(c)&&!r.floor.solid[c]&&cells.add(c),"actual unique legal native falling cell");
+            check(cells.size()>2,"actual random native falling area");
+            for(int slot=0;slot<2;slot++){
+                CoopWorldJournal.Frame f=r.driver.journal().snapshot(slot);int[] data=f.hazards();
+                java.util.HashSet<Integer> visible=new java.util.HashSet<>();
+                for(int i=0;i<data.length;i+=2)if((data[i+1]&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper.FALLING_GOLD_WARNING_MASK)!=0)visible.add(data[i]);
+                for(int c:cells)check(visible.contains(c)==f.renderFov()[c],"only recipient-visible actual falling gold warning");
+            }
+        }
+        static void finalPhase(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper m=boss(r);
+            killSubjects(r,seat);
+            // Position an actual legal target adjacent to the boss; an actual
+            // original knockback is resolved before its falling area is marked.
+            int at=-1,destination=-1;
+            for(int d:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                boolean legal=true;
+                for(int n=1;n<=3;n++){
+                    int c=m.pos+n*d;Char occupant=Actor.findChar(c);
+                    if(!r.floor.insideMap(c)||!r.floor.passable[c]||r.floor.pit[c]||r.floor.traps.get(c)!=null
+                            ||occupant!=null&&occupant!=h)legal=false;
+                }
+                if(legal){at=m.pos+d;destination=m.pos+3*d;break;}
+            }
+            check(at>=0,"native actual boss has an open two-cell knockback trajectory");
+            CoopFirstShopSmoke.moveFixture(r,h,at);
+            if(r.floor.distance(p.pos,m.pos)<=1)CoopFirstShopSmoke.moveFixture(r,p,GoldMonkSmoke.center(r));
+            int peerCell=p.pos,hp=m.HP+m.shielding();m.aggro(h);
+            Actor.rebaseCoopActor(m,0);GoldCurseSmoke.waitDue(r,m);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&m.coopPhase()==4
+                    &&!Char.hasProp(m,Char.Property.IMMOVABLE)&&p.pos==peerCell&&h.pos==destination&&h.pos!=p.pos
+                    &&m.HP+m.shielding()<=hp-25&&Math.abs(m.cooldown()-3f)<.001f,
+                    "actual native phase4 2t + 25 self-damage + original actor action");
+            check(Math.abs(falling(r).cooldown()-2f)<.001f,"actual native two-tick falling gold warning");
+            goldWarnings(r);
+            Actor.rebaseCoopActor(m,1000); // isolate the already scheduled real delayed field
+        }
+        static void arrangeFallVictims(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper.FallingGoldBuff fall=falling(r);
+            goldWarnings(r);
+            int a=-1,b=-1,c=-1;
+            for(int cell:fall.warningCells())if(r.floor.passable[cell]&&!r.floor.pit[cell]
+                    &&((com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel)r.floor).coopArenaCell(cell)
+                    &&!r.floor.invalidHeroPos(cell)&&Actor.findChar(cell)==null){
+                if(a<0)a=cell;else if(b<0)b=cell;else if(c<0)c=cell;
+            }
+            check(a>=0&&b>=0&&c>=0,"actual warning contains distinct available target and empty drop cells");
+            CoopFirstShopSmoke.moveFixture(r,h,a);CoopFirstShopSmoke.moveFixture(r,p,b);
+            Buff.detach(h,Paralysis.class);Buff.detach(p,Paralysis.class);
+            r.party.refreshVision();
+        }
+        static void fallingDamage(CoopGeneratedRun r,int seat){
+            arrangeFallVictims(r,seat);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper m=boss(r);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper.FallingGoldBuff fall=falling(r);
+            GoldCurseSmoke.waitDue(r,fall);int before=gold(r),hp=m.HP,ownHP=h.HP+h.shielding(),peerHP=p.HP+p.shielding();
+            Random.pushGenerator(5777L);
+            try{
+                check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper.FallingGoldBuff.class)==null
+                        &&h.buff(Paralysis.class)!=null&&p.buff(Paralysis.class)!=null&&m.HP==hp&&gold(r)>before
+                        &&h.HP+h.shielding()<ownHP&&p.HP+p.shielding()<peerHP&&r.party.bothActive(),
+                        "actual native delayed gold damage both heroes, exempts boss, drops physical gold once on empty cells");
+            }finally{Random.popGenerator();}
+        }
+        static int totalExperience(Hero h){
+            int xp=h.exp;for(int lvl=1;lvl<h.lvl;lvl++)xp+=Hero.maxExp(lvl);return xp;
+        }
+        static void finish(CoopGeneratedRun r,int seat){finish(r,seat,false,false);}
+        static void finish(CoopGeneratedRun r,int seat,boolean downed,boolean self){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper m=boss(r);
+            check(m.coopPhase()==4&&r.floor.locked&&GoldCurseSmoke.curse(h)!=null&&GoldCurseSmoke.curse(p)!=null,
+                    "actual native final body still locks full party");
+            if(downed){
+                Ankh a=AnkhSmoke.get(p,true);if(a!=null)a.detach(p.belongings.backpack);
+                UnblessedSmoke.die(p);
+                check(r.party.life(1-seat)==CoopParty.Life.DOWNED&&r.party.suspended(GoldCurseSmoke.curse(p)),
+                        "actual downed member carries suspended native curse before victory life="+r.party.life(1-seat)+" hp="+p.HP+" curse="+GoldCurseSmoke.curse(p)+" suspended="+r.party.suspended(GoldCurseSmoke.curse(p)));
+            }
+            int before=gold(r),ash=CoopTenguSmoke.countAsh(r),id=m.id(),pages=lore(r);double score=Statistics.bossScores[6];
+            check(m.EXP==50&&h.lvl<m.maxLvl&&p.lvl<m.maxLvl,"original body XP and eligible diagnostic avatars");
+            int ownXP=totalExperience(h),peerXP=totalExperience(p);
+            com.shatteredpixel.shatteredpixeldungeon.journal.Journal.loadGlobal();
+            int pageDelta=com.shatteredpixel.shatteredpixeldungeon.journal.Document.BACKS.isPageFound("shopkeeper")?0:1;
+            if(self){
+                CoopDM300Smoke.event(r,()->{
+                    for(int n=0;m.HP+m.shielding()>10;n++){
+                        check(n<60&&m.isAlive(),"actual capped damage approaches native self-damage threshold");
+                        m.damage(Math.min(150,m.HP+m.shielding()-10),h,DamageTag.PHYSICAL);
+                    }
+                    check(m.isAlive()&&m.HP+m.shielding()>0,"final body survives legitimate hits");
+                });
+                m.aggro(h);Actor.rebaseCoopActor(m,0);GoldCurseSmoke.waitDue(r,m);
+                check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&Actor.findById(id)==null&&!r.floor.mobs.contains(m),
+                        "actual original scheduled 25 self-damage completes encounter");
+                for(Actor actor:Actor.all())if(actor instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper.FallingGoldBuff)
+                    check(((Buff)actor).target!=m,"self-death clears newly scheduled native falling warning");
+                CoopDM300Smoke.event(r,()->m.die(h)); // duplicate callback cannot pay twice
+            }else CoopDM300Smoke.event(r,()->{
+                for(int n=0;m.isAlive();n++){check(n<50,"actual final body killed by original capped damage");m.damage(900,h,DamageTag.PHYSICAL);}
+                check(Actor.findById(id)==null&&!r.floor.mobs.contains(m),"actual final native boss actor retirement");
+                m.die(h); // stale duplicate callback must not pay twice
+            });
+            check(gold(r)==before+114514&&CoopTenguSmoke.countAsh(r)==ash+1&&Statistics.bossScores[6]==score+10000
+                    &&lore(r)==pages+pageDelta&&!r.floor.locked&&r.floor.map[door(r,true)]==Terrain.DOOR&&r.floor.map[door(r,false)]==Terrain.DOOR
+                    &&GoldCurseSmoke.curse(h)==null&&GoldCurseSmoke.curse(p)==null
+                    &&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class)==null
+                    &&p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class)==null
+                    &&totalExperience(h)==ownXP+50&&totalExperience(p)==peerXP+(downed?0:50)
+                    &&(downed?r.party.life(seat)==CoopParty.Life.ACTIVE&&r.party.life(1-seat)==CoopParty.Life.DOWNED:r.party.bothActive())
+                    &&CoopEndgameSmoke.amuletCount(r)==1,
+                    "actual one final gold reward/one ash/one score increment, both curse locks end, physical Amulet unchanged");
+            r.checkpoint();
+        }
+        public static int[] networkFixture(CoopGeneratedRun r,int seat){
+            setup(r,seat);firstPhase(r,seat);barrier(r,seat);nextPhase(r,seat);finalPhase(r,seat);
+            arrangeFallVictims(r,seat);
+            return new int[]{boss(r).id(),r.party.heroes()[0].pos,r.party.heroes()[1].pos};
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-greatshoper-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopYogBossSmoke.restore(Paths.get(args[2]))){
+                if("read2".equals(mode)){wave(r,2);barrier(r,seat);nextPhase(r,seat);finalPhase(r,seat);fallingDamage(r,seat);finish(r,seat);}
+                else if("read4".equals(mode)){check(boss(r).coopPhase()==4,"actual restored final phase");fallingDamage(r,seat);finish(r,seat);}
+                else{
+                    setup(r,seat);firstPhase(r,seat);
+                    if("write2".equals(mode)){
+                        try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}
+                    }else{
+                        barrier(r,seat);nextPhase(r,seat);finalPhase(r,seat);
+                        if("write4".equals(mode)){
+                            try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}
+                        }else{fallingDamage(r,seat);finish(r,seat,"downed".equals(mode),"self".equals(mode));}
+                    }
+                }
+            }
+            System.out.println("PASS actual native cooperative GreatShoper core phase chain seat="+seat+" "+mode);
         }
     }
 

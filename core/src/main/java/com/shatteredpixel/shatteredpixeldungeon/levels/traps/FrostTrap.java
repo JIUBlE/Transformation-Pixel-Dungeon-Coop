@@ -44,7 +44,7 @@ public class FrostTrap extends Trap {
 	@Override
 	public void activate() {
 		
-		if (Dungeon.level.heroFOV[ pos ]){
+		if (Dungeon.level.heroFOV[ pos ]&&com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null){
 			Splash.at( pos, 0xFFB2D6FF, 5);
 			Sample.INSTANCE.play( Assets.Sounds.SHATTER );
 		}
@@ -52,7 +52,7 @@ public class FrostTrap extends Trap {
 		PathFinder.buildDistanceMap( pos, BArray.not( Dungeon.level.solid, null ), 2 );
 		for (int i = 0; i < PathFinder.distance.length; i++) {
 			if (PathFinder.distance[i] < Integer.MAX_VALUE) {
-				GameScene.add(Blob.seed(i, 20, Freezing.class));
+				GameScene.add(coopReclaimOwner()==null?Blob.seed(i,20,Freezing.class):Freezing.seedFromCast(i,20,coopReclaimOwner()));
 				if (Actor.findChar(i) instanceof Mob){
 					Buff.prolong(Actor.findChar(i), Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);
 				}

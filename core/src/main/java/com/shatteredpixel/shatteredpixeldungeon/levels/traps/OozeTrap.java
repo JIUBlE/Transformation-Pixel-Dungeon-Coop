@@ -45,8 +45,9 @@ public class OozeTrap extends Trap {
 			if (!Dungeon.level.solid[p]) {
 				if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() == null) Splash.at( pos + i, 0x000000, 5);
 				Char ch = Actor.findChar( pos + i );
-				if (ch != null && !ch.flying){
-					Buff.affect(ch, Ooze.class).set( Ooze.DURATION );
+				if (ch != null && !ch.flying&&!coopReclaimBlocks(ch)){
+					if(coopReclaimOwner()==null)Buff.affect(ch,Ooze.class).set(Ooze.DURATION);
+					else Buff.affect(ch,Ooze.class).setFrom(Ooze.DURATION,coopReclaimOwner());
 					if (ch instanceof Mob){
 						Buff.prolong(ch, Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);
 					}

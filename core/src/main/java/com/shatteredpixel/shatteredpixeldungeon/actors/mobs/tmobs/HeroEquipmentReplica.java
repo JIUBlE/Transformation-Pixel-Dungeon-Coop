@@ -150,13 +150,16 @@ public final class HeroEquipmentReplica {
 
 	/** Hostile authority uses an isolated native execution view, not the
 	 * source hero's physical weapon/armor or cached global identity. */
-	public static EquipmentSource observedHeroSource(Hero owner, Char replica) {
+	public static EquipmentSource observedHeroSource(Hero owner, Char replica, Weapon.EffectState previousEffect) {
 		if (owner == null || replica == null) return null;
 		return new EquipmentSource() {
 			@Override public KindOfWeapon weapon() {
 				KindOfWeapon source = owner.belongings.attackingWeapon();
 				if (source == null) return null;
-				return source instanceof Weapon ? ((Weapon) source).nativeExecutionView(replica) : (KindOfWeapon) source.duplicate();
+				return source instanceof Weapon
+						? previousEffect == null ? ((Weapon) source).nativeExecutionView(replica)
+								: ((Weapon) source).nativeExecutionView(replica, previousEffect)
+						: (KindOfWeapon) source.duplicate();
 			}
 			@Override public Armor armor() {
 				Armor source = owner.belongings.armor();

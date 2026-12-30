@@ -5556,6 +5556,9 @@ public final class CoopConsumableSmoke {
             b.put("cachedStrength",view.strength());
             b.put("cachedHaste",view.ringBonus(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste.Haste.class,true));
             b.put("cachedFuror",view.ringBonus(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfFuror.Furor.class,true));
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.EffectState effect=
+                    ((com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon)view.weapon()).snapshotEffectState();
+            if(effect.hasExplosiveFuse())b.put("cachedFuse",effect.explosiveFuse());
             java.lang.reflect.Method slots=CoopGeneratedRun.class.getDeclaredMethod("slots",Hero.class);slots.setAccessible(true);
             for(int s=0;s<2;s++)b.put("qs"+s,(com.watabou.utils.Bundle)slots.invoke(null,party.heroes()[s]));
             try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(b);}
@@ -5576,6 +5579,8 @@ public final class CoopConsumableSmoke {
                         &&guard.observedHero()==party.heroes()[seat],"fresh JVM exact native actor deadline and observed identity");
                 long rng=com.watabou.utils.Random.coopBaseState();
                 check(Math.abs(guard.attackDelay()-b.getFloat("delay"))<.001f&&rng==com.watabou.utils.Random.coopBaseState(),"actual saved virtual gear snapshot and exact clock reconstructed without consuming native RNG");
+                if(b.contains("cachedFuse"))check(virtualFuse()==b.getInt("cachedFuse")
+                        &&physicalFuse()==EXPLOSIVE_FUSE,"fresh JVM exact independent virtual depleted fuse retained");
                 if(exchanged){
                     Hero h=party.heroes()[seat];
                     com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroEquipmentReplica view=copied(guard);
@@ -5597,6 +5602,197 @@ public final class CoopConsumableSmoke {
                     validate(seat);System.out.println("PASS fresh JVM actual plain gear source, split actor and native clock seat="+seat);
                 }
             }
+        }
+        private static final class BlastState {
+            final int priorFuse, priorPeerHp;final long peerTaken;
+            BlastState(int priorFuse,int priorPeerHp,long peerTaken){this.priorFuse=priorFuse;this.priorPeerHp=priorPeerHp;this.peerTaken=peerTaken;}
+        }
+        private static com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon physicalWeapon(){
+            return (com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon)party.heroes()[seat].belongings.weapon;
+        }
+        private static int virtualFuse()throws Exception{
+            guard.attackDelay();
+            return ((com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon)copied(guard).weapon()).snapshotEffectState().explosiveFuse();
+        }
+        private static int physicalFuse(){
+            return physicalWeapon().snapshotEffectState().explosiveFuse();
+        }
+        private static void highHealth(){
+            // Controlled combat fixture only; native damage/time untouched.
+            for(Hero h:party.heroes())if(!party.incapacitated(h))h.HP=h.HT=1000;
+            guard.HP=guard.HT=1000;
+            for(Hero h:party.heroes()){
+                h.talents.get(0).put(Talent.SHOCK_BOMB,2);h.talents.get(0).put(Talent.BOMB_MANIAC,2);
+            }
+        }
+        private static final int EXPLOSIVE_FUSE=24;
+        public static void explosiveFixture(int selected,boolean black,boolean downed)throws Exception{
+            prepare(selected,black);highHealth();
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive enchant=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive();
+            physicalWeapon().enchant(enchant);
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.EffectState initial=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.EffectState();
+            initial.explosiveFuse(EXPLOSIVE_FUSE);enchant.bindEffectState(initial);
+            first(true);
+            Hero h=party.heroes()[seat],p=party.heroes()[1-seat];
+            h.talents.get(0).put(Talent.SHOCK_BOMB,2);h.talents.get(0).put(Talent.BOMB_MANIAC,2);
+            p.talents.get(0).put(Talent.SHOCK_BOMB,2);p.talents.get(0).put(Talent.BOMB_MANIAC,2);
+            check(h.hasTalent(Talent.SHOCK_BOMB)&&p.hasTalent(Talent.SHOCK_BOMB),"controlled actual hero-only bomb talent negative proof");
+            // Use real legal adjacent geometry; both are in original radius.
+            int center=-1,aim=-1,other=-1;
+            outer:for(int c=0;c<Dungeon.level.length();c++)if(free(c)){
+                for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)if(free(c+off)){
+                    guard.pos=c;h.pos=c+off;
+                    if(!com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive.coopBlastAllowed(guard,h))continue;
+                    for(int b:com.watabou.utils.PathFinder.NEIGHBOURS8)if(b!=off&&free(c+b)){
+                        center=c;aim=c+off;other=c+b;break outer;
+                    }
+                }
+            }
+            check(center>=0&&other>=0,"actual native safe range-one blast footprint");
+            guard.pos=center;h.pos=aim;p.pos=other;
+            // Ensure physical damage on the second seat can be observed.
+            // This is controlled input equipment, not a damage formula edit.
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor priorArmor=p.belongings.armor;
+            p.belongings.armor=null;
+            check(priorArmor.collect(p.belongings.backpack)&&party.ownerOf(priorArmor)==p,
+                    "controlled lower defense keeps actual peer physical armor");
+            if(downed)party.defeat(p);
+            guard.aggro(h);party.refreshVision();driver.journal().snapshot(0);driver.journal().snapshot(1);
+            check(virtualFuse()==EXPLOSIVE_FUSE&&physicalFuse()==EXPLOSIVE_FUSE,
+                    "initial real physical fuse snapshot remains separate");
+        }
+        private static void explosiveStep(boolean untilBlast,boolean downed)throws Exception{
+            Hero h=party.heroes()[seat],p=party.heroes()[1-seat];
+            int start=virtualFuse(),priorPeer=p.HP;
+            long dealt0=party.combatStats().run(0).dealt,dealt1=party.combatStats().run(1).dealt;
+            int previous=start;boolean dec=false,detonated=false;
+            for(int k=0;k<80;k++){
+                guard.aggro(h);due();
+                int hp=p.HP;long taken=party.combatStats().run(1-seat).taken;
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native hostile curse attack");
+                int after=virtualFuse();
+                check(physicalFuse()==EXPLOSIVE_FUSE&&party.ownerOf(physicalWeapon())==h
+                        &&h.quickSlots().getItem(0)==physicalWeapon(),"copied curse never changes physical owner's actual fuse or slots");
+                check(party.combatStats().run(0).dealt==dealt0&&party.combatStats().run(1).dealt==dealt1,
+                        "hostile cloned effect never gives output credit to either player");
+                check(h.buff(Paralysis.class)==null&&p.buff(Paralysis.class)==null,
+                        "unowned hostile copied bomb does not borrow either hero's Shock Bomb talent");
+                if(after<previous){dec=true;if(!untilBlast)break;}
+                if(after==100&&previous<100){
+                    detonated=true;
+                    if(downed)check(party.incapacitated(p)&&p.HP==priorPeer,
+                            "actual native blast does not harm downed peer");
+                    else check(p.HP<hp&&party.combatStats().run(1-seat).taken-taken==hp-p.HP,
+                            "actual native area damage on other active seat credited to hostile actor, not copied hero");
+                    break;
+                }
+                check(after<=previous,"virtual native fuse must not reset every real enemy turn");
+                previous=after;
+            }
+            check(untilBlast?detonated:dec,"actual native curse deterioration and original blast, not simulated proc");
+            System.out.println("PASS actual hostile copied Explosive seat="+seat+" rare="+rare+" virtual "+start+" -> "+virtualFuse()+" peer damage="+(priorPeer-p.HP));
+        }
+        private static void explosiveSwitch()throws Exception{
+            explosiveStep(false,false);
+            Hero h=party.heroes()[seat],p=party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon source=physicalWeapon();
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon next=
+                    (com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon)p.belongings.weapon;
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive newCurse=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive();
+            next.enchant(newCurse);com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.EffectState state=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.EffectState();
+            state.explosiveFuse(73);newCurse.bindEffectState(state);
+            int far=-1;for(int c=0;c<Dungeon.level.length();c++)if(free(c)&&Dungeon.level.distance(c,guard.pos)>12){far=c;break;}
+            check(far>=0,"actual other observer geometry");
+            h.pos=far;guard.state=guard.PASSIVE;party.refreshVision();
+            due();check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&guard.observedHero()==p,
+                    "actual native new target selected");
+            check(virtualFuse()==73&&source.snapshotEffectState().explosiveFuse()==EXPLOSIVE_FUSE
+                    &&next.snapshotEffectState().explosiveFuse()==73&&party.ownerOf(source)==h&&party.ownerOf(next)==p,
+                    "actual different observed owner starts own physical fuse snapshot, old virtual state does not follow or mutate either");
+            System.out.println("PASS native observer switch correctly initializes independent copied fuse");
+        }
+        private static void unsafeExplosive()throws Exception{
+            Hero h=party.heroes()[seat],p=party.heroes()[1-seat];
+            int center=guard.pos;PotionOfHealing bottle=new PotionOfHealing();
+            Dungeon.level.drop(bottle,center);
+            check(!com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive.coopBlastAllowed(guard,h),
+                    "real unsupported potentially nested shatter geometry detected");
+            int start=virtualFuse(),hp=p.HP;
+            for(int i=0;i<6;i++){
+                guard.aggro(h);due();check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native physical attack in unsafe area");
+                check(virtualFuse()==start&&physicalFuse()==EXPLOSIVE_FUSE&&p.HP==hp
+                        &&Dungeon.level.heaps.get(center)!=null&&Dungeon.level.heaps.get(center).items.contains(bottle),
+                        "unsafe nested potion blast fails closed before mutating virtual/physical fuse or bottle");
+            }
+            System.out.println("PASS unsafe copied blast rejects before physical nested potion loss; ordinary native attack remains");
+        }
+        public static void procFixture(int selected,boolean black,boolean glyph)throws Exception{
+            prepare(selected,black);highHealth();
+            Hero h=party.heroes()[seat];
+            if(glyph){
+                h.belongings.armor.inscribe(new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Affection());
+                com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring old=h.belongings.ring;
+                old.suspendForVault(h);h.belongings.ring=null;
+                check(old.collect(h.belongings.backpack)&&party.ownerOf(old)==h,"controlled original physical previous ring kept");
+                com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring arcana=
+                        new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfArcana();
+                arcana.level(12);arcana.identify(false);arcana.cursed=false;
+                h.belongings.ring=arcana;arcana.activate(h);
+            }else physicalWeapon().augment=com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Augment.MAGIC;
+            first(true);
+            int near=-1;for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)if(free(guard.pos+off)){near=guard.pos+off;break;}
+            if(!Dungeon.level.adjacent(h.pos,guard.pos)){check(near>=0,"actual native adjacent geometry");h.pos=near;}
+            if(glyph)guard.postpone(20f);
+            guard.aggro(h);party.refreshVision();driver.journal().snapshot(0);driver.journal().snapshot(1);
+        }
+        private static void magicReplica()throws Exception{
+            Hero h=party.heroes()[seat],p=party.heroes()[1-seat];
+            check(((com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon)copied(guard).weapon()).augment
+                    ==com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Augment.MAGIC,
+                    "actual native hostile copied augment remains MAGIC");
+            boolean dealt=false;
+            for(int i=0;i<8;i++){
+                guard.aggro(h);due();
+                int hp=h.HP,shield=h.shielding(),peerHP=p.HP;
+                long taken=party.combatStats().run(seat).taken,other=party.combatStats().run(seat).otherLoss;
+                long out=party.combatStats().run(0).dealt+party.combatStats().run(1).dealt;
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual scheduled native MAGIC augment attack");
+                int loss=hp-h.HP+Math.max(0,shield-h.shielding());
+                if(loss>0){
+                    check(party.combatStats().run(seat).taken-taken==loss&&party.combatStats().run(seat).otherLoss==other,
+                            "both original physical and MAGIC extra typed hit recorded to actual hostile replica, not environment");
+                    check(party.combatStats().run(0).dealt+party.combatStats().run(1).dealt==out&&p.HP==peerHP,
+                            "no observed hero gets output credit or unrelated peer damage");
+                    dealt=true;break;
+                }
+            }
+            check(dealt&&physicalWeapon().augment==com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Augment.MAGIC,
+                    "actual native augmented attack damages and leaves physical original equipment unchanged");
+            System.out.println("PASS native hostile copied MAGIC actual attack, exact hostile damage panel attribution seat="+seat+" rare="+rare);
+        }
+        private static void glyphReplica()throws Exception{
+            Hero h=party.heroes()[seat],p=party.heroes()[1-seat];
+            check(copied(guard).armor().glyph instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Affection
+                    &&copied(guard).armor()!=h.belongings.armor
+                    &&copied(guard).ringBonus(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfArcana.Arcana.class,true)
+                        ==com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring.getBuffedBonus(h,com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfArcana.Arcana.class),
+                    "actual native nonphysical copied defensive glyph and original personal Arcana");
+            for(int i=0;i<8&&h.buff(Charm.class)==null;i++){
+                TowerChaosSmoke.due(seat);party.refreshVision();driver.journal().snapshot(seat);
+                check(party.inputs().submit(seat,party.inputs().lastSequence(seat)+1,party.inputs().epoch(),Kind.ATTACK,guard.id()),
+                        "actual authenticated attacking hero native input");
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native combat defense proc");
+            }
+            Charm charm=h.buff(Charm.class);
+            check(charm!=null&&charm.object==guard.id()&&p.buff(Charm.class)==null
+                    &&party.ownerOf(h.belongings.armor)==h&&party.ownerOf(copied(guard).armor())==null
+                    &&h.belongings.armor.glyph instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Affection,
+                    "native copied enemy Affection charms actual attacking seat, sourced from enemy not observed hero");
+            System.out.println("PASS actual hostile copied armor native Affection/Arcana owner and target seat="+seat+" rare="+rare);
         }
         private static void solo()throws Exception{
             Hero h=party.heroes()[0];
@@ -5622,6 +5818,22 @@ public final class CoopConsumableSmoke {
             try{
                 if(mode.equals("read")){restore(path,false);timer();}
                 else if(mode.equals("cache-read"))restore(path,true);
+                else if(mode.equals("magic-read")||mode.equals("glyph-read")){
+                    restore(path,false);highHealth();
+                    if(mode.equals("magic-read"))magicReplica();else glyphReplica();
+                }else if(mode.equals("magic-write")||mode.equals("glyph-write")){
+                    procFixture(seat,rare,mode.equals("glyph-write"));save(path);
+                    if(mode.equals("magic-write"))magicReplica();else glyphReplica();
+                }
+                else if(mode.equals("explosive-read")){
+                    restore(path,false);highHealth();explosiveStep(true,false);
+                }else if(mode.startsWith("explosive-")){
+                    explosiveFixture(seat,rare,mode.equals("explosive-downed"));
+                    if(mode.equals("explosive-write")){explosiveStep(false,false);save(path);}
+                    else if(mode.equals("explosive-unsafe"))unsafeExplosive();
+                    else if(mode.equals("explosive-switch"))explosiveSwitch();
+                    else explosiveStep(true,mode.equals("explosive-downed"));
+                }
                 else{prepare(seat,rare);if(mode.equals("solo"))solo();else if(mode.equals("downed"))downed();else{
                     first(!mode.equals("mirror"));if(mode.equals("cache-write")){exchangeBeforeSave();save(path);}else if(mode.equals("write"))save(path);else if(mode.equals("switch"))switchOwner();
                     else if(mode.equals("attack")||mode.equals("mirror"))attackCopy(mode.equals("mirror"));else timer();

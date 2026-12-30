@@ -45,6 +45,37 @@ import com.watabou.utils.Bundlable;
 import com.watabou.utils.Bundle;
 
 public abstract class Trap implements Bundlable {
+    // ReclaimTrap creates an ephemeral native Trap, not a map trap.
+    private transient com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero coopReclaimOwner;
+
+    public static boolean coopReclaimTypeSupported(Class<? extends Trap> type){
+        return type==GrippingTrap.class||type==OozeTrap.class
+                ||type==BurningTrap.class||type==FrostTrap.class;
+    }
+
+    public final boolean activateReclaimedForCoop(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||owner==null||!party.contains(owner)||party.incapacitated(owner)
+                ||!Actor.isCurrentActor(owner)||!reclaimed||!coopReclaimTypeSupported(getClass())
+                ||Dungeon.level==null||!Dungeon.level.insideMap(pos)||Dungeon.level.traps.get(pos)==this
+                ||coopReclaimOwner!=null)return false;
+        coopReclaimOwner=owner;
+        try{activate();return true;}finally{coopReclaimOwner=null;}
+    }
+
+    protected final com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero coopReclaimOwner(){return coopReclaimOwner;}
+
+    protected final boolean coopReclaimBlocks(Char target){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        return party!=null&&coopReclaimOwner!=null&&target!=null
+                &&(party.incapacitated(target)
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target)
+                ||target.rejectsAttackDelivery(coopReclaimOwner)
+                ||party.blocksFriendlyEffect(coopReclaimOwner,target));
+    }
+
 
 	public static final boolean GENERATION_CAN_BE_HIDDEN = true;
 	public static final boolean GENERATION_AVOIDS_CLOSED_SPACES = false;

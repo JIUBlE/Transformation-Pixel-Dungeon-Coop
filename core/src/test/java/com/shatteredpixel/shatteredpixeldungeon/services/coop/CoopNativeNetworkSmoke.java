@@ -3855,6 +3855,62 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+    /** Real wire seats observe the native final-stage falling gold warning,
+     * then actually wait into its scheduled damage/paralysis receipt. */
+    public static final class GreatShoperNetworkSmoke {
+        static boolean warned(JsonValue f,int at){
+            if(f==null)return false;JsonValue pairs=f.get("hazards");
+            for(int i=0;i<pairs.size;i+=2)if(pairs.getInt(i)==at&&(pairs.getInt(i+1)&1024)!=0)return true;
+            return false;
+        }
+        static boolean paralyzed(JsonValue f,int slot){
+            for(JsonValue b:player(f,slot).get("buffs"))if("Paralysis".equals(b.asString()))return true;
+            return false;
+        }
+        static JsonValue impact(Remote r,int at){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))
+                    &&paralyzed(f,r.client.slot())&&!warned(f,at))return f;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[][] subject={null};
+            Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-greatshoper-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun run=com.shatteredpixel.shatteredpixeldungeon.actors.CoopYogBossSmoke.restore(Paths.get(args[1]))){
+                    subject[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.GreatShoperSmoke.networkFixture(run,seat);
+                    ready.countDown();server.serve(run);
+                }
+            }catch(Throwable t){failure.set(t);ready.countDown();server.close();}},"native-greatshoper-authority");auth.start();
+            try{
+                check(ready.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native final phase room: "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    int c0=subject[0][1],c1=subject[0][2];
+                    await(()->stable(a,b),a,b);
+                    check(warned(a.f(),c0)&&warned(b.f(),c1)&&!paralyzed(a.f(),0)&&!paralyzed(b.f(),1),
+                            "both actual sockets show original live pending gold warnings before impact");
+                    for(int n=0;impact(a,c0)==null;n++){
+                        check(n<60,"actual TCP waits advance native falling gold");
+                        await(()->stable(a,b)||impact(a,c0)!=null,a,b);
+                        if(impact(a,c0)!=null)break;
+                        int slot=a.f().getInt("dueSlot");Remote r=slot==0?a:b;
+                        int id=player(r.f(),slot).getInt("id");long rev=r.f().getLong("revision");
+                        long seq=r.client.submit(Kind.WAIT,-1,0);check(seq>=0,"actual personal wait");
+                        await(()->r.event(id,"WAIT",rev)!=null||r.rejected(seq)||r.ack(seq,false)||impact(a,c0)!=null,a,b);
+                    }
+                    JsonValue first=impact(a,c0);long rev=first.getLong("revision");
+                    await(()->GoldElementalNetworkSmoke.revision(b,rev)!=null,a,b);
+                    JsonValue second=GoldElementalNetworkSmoke.revision(b,rev);
+                    check(paralyzed(first,0)&&paralyzed(second,1)&&!warned(first,c0)&&!warned(second,c1),
+                            "same actual falling gold impact revision applies both private hero statuses once");
+                }
+            }finally{server.close();auth.join(15000);}
+            if(failure.get()!=null)throw new AssertionError("native authority",failure.get());
+            check(!auth.isAlive(),"actual authority exited");System.out.println("PASS actual GreatShoper TCP seat="+seat);
+        }
+    }
+
     public static final class UnblessedNetworkSmoke {
         private static boolean settled(Remote a,Remote b){
             return a.f()!=null&&b.f()!=null&&a.client.ready()&&b.client.ready()
@@ -4556,6 +4612,182 @@ public final class CoopNativeNetworkSmoke {
                 server.close();authority.join(10000);check(!authority.isAlive(),"actual replica authority stopped");
                 if(failure.get()!=null)throw new AssertionError("native replica authority failure",failure.get());
             }
+        }
+    }
+
+    public static final class TowerReplicaExplosiveNetworkSmoke {
+        private static JsonValue blast(Remote r,int guard,int seat,long after){
+            int hp=-1,peerHp=-1,guardHp=-1;
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))){
+                JsonValue e=TowerPrismaticSourceNetworkSmoke.entity(f,guard);
+                int next=player(f,seat).getInt("hp"),other=player(f,1-seat).getInt("hp");
+                int g=e==null?0:e.getInt("hp");
+                if(f.getLong("revision")>after&&hp>=0&&next<hp&&other<peerHp&&g<guardHp
+                        &&"WORLD".equals(f.get("event").getString("type"))&&f.get("event").getInt("actorId")==guard)return f;
+                hp=next;peerHp=other;guardHp=g;
+            }
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean rare=Boolean.parseBoolean(args[1]),toggle=Boolean.parseBoolean(args[2]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] guard=new int[1];
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-hostile-replica-bomb-"),"0.3.2fix1",1006);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPrismaticSourceSmoke.explosiveFixture(seat,rare,false);
+                    guard[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPrismaticSourceSmoke.networkActor();
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);ctor.setAccessible(true);
+                    try(CoopGeneratedRun run=ctor.newInstance(Dungeon.level,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPrismaticSourceSmoke.networkParty())){
+                        ready.countDown();server.serve(run);
+                    }
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            },"native-replica-explosive-auth");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native hostile bomb authority ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    Remote own=seat==0?a:b,peer=seat==0?b:a;
+                    check(!own.f().getBoolean("friendlyFire"),"initial default FF consent disabled");
+                    if(toggle){
+                        long first=own.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->own.ack(first,true),a,b);
+                        check(!own.f().getBoolean("friendlyFire"),"one consent vote insufficient");
+                        long second=peer.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                        await(()->peer.ack(second,true)&&own.f().getBoolean("friendlyFire")&&peer.f().getBoolean("friendlyFire"),a,b);
+                        long revoke=own.client.submit(Kind.FRIENDLY_FIRE_OFF,-1,0);
+                        await(()->own.ack(revoke,true)&&!own.f().getBoolean("friendlyFire")&&!peer.f().getBoolean("friendlyFire"),a,b);
+                        await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    }
+                    JsonValue w=TowerPrismaticSourceNetworkSmoke.gear(own.f()),p=TowerPrismaticSourceNetworkSmoke.gear(peer.f());
+                    int wh=w.getInt("handle"),ph=p.getInt("handle");String physicalName=w.getString("displayName");
+                    check(!TowerFuryBurnFreezeNetworkSmoke.hasHandle(peer.f(),wh)&&!TowerFuryBurnFreezeNetworkSmoke.hasHandle(own.f(),ph),
+                            "native separate physical source handles");
+                    long before=own.f().getLong("revision");
+                    long ownOutput=player(own.f(),seat).get("runCombat").getLong("dealt"),
+                            peerOutput=player(own.f(),1-seat).get("runCombat").getLong("dealt");
+                    for(int k=0;k<64;k++){
+                        if(blast(a,guard[0],seat,before)!=null
+                                &&blast(b,guard[0],seat,before)!=null)break;
+                        await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int actor=player(due.f(),due.client.slot()).getInt("id");long rev=due.f().getLong("revision");
+                        long seq=due.client.submit(Kind.WAIT,-1,0);check(seq>=0,"auth native wait");
+                        await(()->due.ack(seq,true)&&due.event(actor,"WAIT",rev)!=null,a,b);
+                    }
+                    await(()->blast(a,guard[0],seat,before)!=null
+                            &&blast(b,guard[0],seat,before)!=null,a,b);
+                    JsonValue x=blast(own,guard[0],seat,before),
+                            y=blast(peer,guard[0],seat,before);
+                    check(x.getLong("revision")==y.getLong("revision")&&x.getFloat("time")==y.getFloat("time")
+                            &&player(x,1-seat).getInt("hp")==player(y,1-seat).getInt("hp")
+                            &&!x.getBoolean("friendlyFire")&&!y.getBoolean("friendlyFire")
+                            &&player(x,seat).get("runCombat").getLong("dealt")==ownOutput
+                            &&player(y,1-seat).get("runCombat").getLong("dealt")==peerOutput
+                            &&!CoopSlimeNetworkSmoke.buff(player(x,seat),"Paralysis")
+                            &&!CoopSlimeNetworkSmoke.buff(player(y,1-seat),"Paralysis"),
+                            "same actual native hostile area damage both TCP views despite no FF consent; no player output or stolen talent");
+                    check(TowerPrismaticSourceNetworkSmoke.gear(x).getInt("handle")==wh
+                            &&TowerPrismaticSourceNetworkSmoke.gear(y).getInt("handle")==ph
+                            &&physicalName.equals(TowerPrismaticSourceNetworkSmoke.gear(x).getString("displayName"))
+                            &&!TowerFuryBurnFreezeNetworkSmoke.hasHandle(x,ph)&&!TowerFuryBurnFreezeNetworkSmoke.hasHandle(y,wh),
+                            "actual virtual weapon effect never transfers or alters either private item capability");
+                    System.out.println("PASS actual dual TCP hostile copied Explosive seat="+seat+" rare="+rare+" consent toggle="+toggle);
+                }
+            }finally{server.close();authority.join(10000);check(!authority.isAlive(),"actual native hostile blast authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native hostile copied bomb authority failure",failure.get());}
+        }
+    }
+
+    public static final class TowerReplicaProcNetworkSmoke {
+        private static JsonValue magic(Remote r,int guard,int seat,long after){
+            JsonValue previous=null;
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))){
+                JsonValue h=player(f,seat);
+                if(previous!=null&&f.getLong("revision")>after&&"WORLD".equals(f.get("event").getString("type"))
+                        &&f.get("event").getInt("actorId")==guard){
+                    JsonValue pre=player(previous,seat);
+                    int loss=pre.getInt("hp")-h.getInt("hp")+Math.max(0,pre.getInt("shield")-h.getInt("shield"));
+                    if(loss>0){
+                        check(h.get("runCombat").getLong("taken")-pre.get("runCombat").getLong("taken")==loss
+                                &&h.get("runCombat").getLong("otherLoss")==pre.get("runCombat").getLong("otherLoss"),
+                                "actual physical plus MAGIC typed enemy damage panel accounting");
+                        return f;
+                    }
+                }
+                previous=f;
+            }
+            return null;
+        }
+        private static JsonValue glyph(Remote r,int seat,long after){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")>after
+                    &&"HERO".equals(f.get("event").getString("type"))&&"ATTACK".equals(f.get("event").getString("kind",""))
+                    &&f.get("event").getInt("actorId")==player(f,seat).getInt("id")
+                    &&CoopSlimeNetworkSmoke.buff(player(f,seat),"Charm"))return f;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean rare=Boolean.parseBoolean(args[1]),defense=Boolean.parseBoolean(args[2]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] guard=new int[1];
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-hostile-replica-proc-"),"0.3.2fix1",1006);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPrismaticSourceSmoke.procFixture(seat,rare,defense);
+                    guard[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPrismaticSourceSmoke.networkActor();
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);ctor.setAccessible(true);
+                    try(CoopGeneratedRun run=ctor.newInstance(Dungeon.level,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPrismaticSourceSmoke.networkParty())){
+                        ready.countDown();server.serve(run);
+                    }
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            },"native-replica-proc-auth");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native hostile proc authority ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    Remote own=seat==0?a:b,peer=seat==0?b:a;
+                    JsonValue w=TowerPrismaticSourceNetworkSmoke.gear(own.f()),p=TowerPrismaticSourceNetworkSmoke.gear(peer.f());
+                    int wh=w.getInt("handle"),ph=p.getInt("handle");long revision=own.f().getLong("revision");
+                    long ownOutput=player(own.f(),seat).get("runCombat").getLong("dealt"),
+                            peerOutput=player(own.f(),1-seat).get("runCombat").getLong("dealt");
+                    for(int n=0;n<40;n++){
+                        if(defense?glyph(a,seat,revision)!=null&&glyph(b,seat,revision)!=null:
+                                magic(a,guard[0],seat,revision)!=null&&magic(b,guard[0],seat,revision)!=null)break;
+                        await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int id=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
+                        Kind kind=defense&&due==own?Kind.ATTACK:Kind.WAIT;
+                        long seq=due.client.submit(kind,kind==Kind.ATTACK?guard[0]:-1,0);
+                        check(seq>=0,"actual native authenticated "+kind);
+                        await(()->due.ack(seq,true)&&due.event(id,kind.name(),before)!=null,a,b);
+                    }
+                    await(()->defense?glyph(a,seat,revision)!=null&&glyph(b,seat,revision)!=null:
+                            magic(a,guard[0],seat,revision)!=null&&magic(b,guard[0],seat,revision)!=null,a,b);
+                    JsonValue x=defense?glyph(own,seat,revision):magic(own,guard[0],seat,revision);
+                    JsonValue y=defense?glyph(peer,seat,revision):magic(peer,guard[0],seat,revision);
+                    check(x.getLong("revision")==y.getLong("revision")&&x.getFloat("time")==y.getFloat("time"),
+                            "same exact actual hostile virtual proc event on two independent TCP clients");
+                    if(defense)check(CoopSlimeNetworkSmoke.buff(player(x,seat),"Charm")
+                            &&CoopSlimeNetworkSmoke.buff(player(y,seat),"Charm")
+                            &&!CoopSlimeNetworkSmoke.buff(player(x,1-seat),"Charm")
+                            &&!CoopSlimeNetworkSmoke.buff(player(y,1-seat),"Charm"),
+                            "actual enemy copied armor only charms actual attacking owner seat");
+                    else check(player(x,seat).getInt("hp")==player(y,seat).getInt("hp")
+                            &&player(x,seat).get("runCombat").getLong("dealt")==ownOutput
+                            &&player(y,1-seat).get("runCombat").getLong("dealt")==peerOutput
+                            &&player(x,seat).get("runCombat").getLong("taken")==player(y,seat).get("runCombat").getLong("taken"),
+                            "native enemy augmented damage has same actual panel result, no player output credited");
+                    check(TowerPrismaticSourceNetworkSmoke.gear(x).getInt("handle")==wh
+                            &&TowerPrismaticSourceNetworkSmoke.gear(y).getInt("handle")==ph
+                            &&!TowerFuryBurnFreezeNetworkSmoke.hasHandle(x,ph)&&!TowerFuryBurnFreezeNetworkSmoke.hasHandle(y,wh),
+                            "actual original physical equipment private capabilities unchanged");
+                    System.out.println("PASS actual dual TCP hostile copied "+(defense?"Affection":"MAGIC")+" seat="+seat+" rare="+rare);
+                }
+            }finally{server.close();authority.join(10000);check(!authority.isAlive(),"actual native hostile proc authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native hostile proc authority failure",failure.get());}
         }
     }
 }

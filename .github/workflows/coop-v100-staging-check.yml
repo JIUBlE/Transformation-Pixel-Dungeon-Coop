@@ -1,0 +1,40 @@
+name: Integrated v100 native curse, talent, trap and return phases (not release)
+on:
+  push:
+    branches:
+      - coop/v100-integrated-staging
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual-native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: native-virtual-equipment
+            tasks: ":core:runCoopTowerReplicaExplosiveSmoke :core:runCoopTowerReplicaProcSmoke"
+          - scope: ratking-closed-diagnostic
+            tasks: ":core:runCoopRatkingStarterSmoke"
+          - scope: greatshoper-closed-diagnostic
+            tasks: ":core:runCoopGreatShoperSmoke"
+          - scope: reclaim-trap-closed-diagnostic
+            tasks: ":core:runCoopReclaimTrapSmoke"
+          - scope: native-d15-unblessed
+            tasks: ":core:runCoopUnblessedCavesSmoke"
+          - scope: native-d25-unblessed
+            tasks: ":core:runCoopUnblessedHallsSmoke"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Exact candidate privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Original engine fixtures, independent JVM and authenticated TCP
+        run: bash ./gradlew :core:verifyMessageEncoding ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon

@@ -130,9 +130,11 @@ public class Armor extends EquipableItem {
 	private transient NativeExecution nativeExecution;
 
 	private static final class NativeExecution {
+		final Char owner;
 		final int level;
 
-		NativeExecution(int level) {
+		NativeExecution(Char owner,int level) {
+			this.owner=owner;
 			this.level = level;
 		}
 	}
@@ -141,7 +143,7 @@ public class Armor extends EquipableItem {
 		if (owner == null) throw new IllegalArgumentException("Missing equipment owner");
 		Armor view = (Armor) duplicate();
 		if (view == null) throw new IllegalStateException("Cannot create armor execution view");
-		view.nativeExecution = new NativeExecution(level());
+		view.nativeExecution = new NativeExecution(owner,level());
 		return view;
 	}
 	
@@ -731,13 +733,15 @@ public class Armor extends EquipableItem {
     }
     private int procWithNativeOwner(Char attacker,Char defender,int damage,Hero copyOwner){
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty room=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
-        Hero hero=copyOwner!=null?copyOwner:room!=null&&defender instanceof Hero?(Hero)defender:Dungeon.hero;
+        boolean hostileReplica=room!=null&&nativeExecution!=null&&nativeExecution.owner==defender
+                &&defender instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroReplicaMob;
+        Hero hero=hostileReplica?null:copyOwner!=null?copyOwner:room!=null&&defender instanceof Hero?(Hero)defender:Dungeon.hero;
 
 		if (defender.buff(MagicImmune.class) == null
 				&& !HungerKnightEquipmentSeal.isActive(defender)) {
 			Glyph trinityGlyph = null;
 			//only when it's the hero or a char that uses the hero's armor
-			if (hero.buff(BodyForm.BodyFormBuff.class) != null
+			if (hero!=null&&hero.buff(BodyForm.BodyFormBuff.class) != null
 					&& (defender == hero || defender instanceof PrismaticImage || defender instanceof ShadowClone.ShadowAlly)){
 				trinityGlyph = hero.buff(BodyForm.BodyFormBuff.class).glyph();
 				if (glyph != null && trinityGlyph != null && trinityGlyph.getClass() == glyph.getClass()){
@@ -780,7 +784,7 @@ public class Armor extends EquipableItem {
                     damage = ringGlyph.proc( ring.getArmor(), attacker, defender, damage );
                 }
 				//so that this effect procs for allies using this armor via aura of protection
-				if (defender.alignment == hero.alignment
+				if (hero!=null&&defender.alignment == hero.alignment
 						&& hero.buff(AuraOfProtection.AuraBuff.class) != null
 						&& (Dungeon.level.distance(defender.pos, hero.pos) <= 2 || defender.buff(LifeLinkSpell.LifeLinkSpellBuff.class) != null)
 						&& hero.buff(HolyWard.HolyArmBuff.class) != null) {

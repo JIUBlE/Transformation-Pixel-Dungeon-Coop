@@ -120,6 +120,68 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
     private int phase = 1;
 
     private float summonCooldown = 10;
+    private int coopSubjectA,coopSubjectB;
+    /** Diagnostic and client-independent native phase state. */
+    public int coopPhase(){return phase;}
+    public static final int FALLING_GOLD_WARNING_MASK=1<<10;
+
+    private static boolean coop(){return CoopParty.active()!=null;}
+    private boolean legalTarget(Char ch){
+        CoopParty p=CoopParty.active();
+        return ch!=null&&ch.isAlive()&&Actor.findById(ch.id())==ch&&!p.incapacitated(ch)
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)
+                &&Actor.isHostile(this,ch);
+    }
+    private Char coopTarget(){
+        if(legalTarget(enemy))return enemy;
+        Hero chosen=null;int best=Integer.MAX_VALUE;
+        for(Hero member:CoopParty.active().heroes())if(legalTarget(member)){
+            int d=level.distance(pos,member.pos);
+            if(d<best){best=d;chosen=member;}
+        }
+        return chosen;
+    }
+    private int freeArenaCell(int preferred,Char moving,int first,int second){
+        CityBossLevel city=(CityBossLevel)level;
+        int best=-1;float distance=Float.POSITIVE_INFINITY;
+        for(int c=0;c<city.length();c++)if(c!=first&&c!=second&&city.coopArenaCell(c)
+                &&city.passable[c]&&!city.pit[c]&&city.traps.get(c)==null
+                &&(Actor.findChar(c)==null||Actor.findChar(c)==moving)
+                &&(!Char.hasProp(moving,Property.LARGE)||city.openSpace[c])){
+            float d=city.trueDistance(preferred,c);
+            if(d<distance){best=c;distance=d;}
+        }
+        return best;
+    }
+    private void registerPhaseMob(GoldBoss mob,int at){
+        mob.alignment=alignment;mob.updateSpriteState();mob.state=mob.HUNTING;
+        ((CityBossLevel)level).coopRegisterSubject(mob,at,0);
+    }
+    /** Select all native stage destinations before mutating any actor. A
+     * blocked native pedestal uses the nearest legal free cell, never a
+     * teammate or a physical summon. If space is exhausted the stage retries. */
+    private boolean startCoopSubjects(boolean first){
+        GoldBoss a=first?new GoldBoss.GoldElemental():new GoldBoss.GoldGolem();
+        GoldBoss b=first?new GoldBoss.MonkMaster():new GoldBoss.Thymor();
+        int throne=first?freeArenaCell(CityBossLevel.throne,this,-1,-1):pos;
+        if(throne<0)return false;
+        int c1=freeArenaCell(CityBossLevel.pedestals[first?0:1],a,throne,-1);
+        int c2=freeArenaCell(CityBossLevel.pedestals[3],b,throne,c1);
+        if(c1<0||c2<0)return false;
+        if(first){
+            HP=500;phase=2;
+            yell(Messages.get(this,"summon"));
+            Buff.affect(this,GoldBarrier.class).incShield(10);
+            // Native teleport's actual move/occupancy, without solo sprite.
+            move(throne,false);
+            properties.add(Property.IMMOVABLE);
+        }else{phase=3;yell(Messages.get(this,"summon1"));}
+        registerPhaseMob(a,c1);registerPhaseMob(b,c2);
+        coopSubjectA=a.id();coopSubjectB=b.id();
+        CoopParty.active().refreshVision();
+        return true;
+    }
+
 
     private static final String PHASE = "phase";
 
@@ -128,6 +190,13 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
     private static final float TIME_TO_ZAP	= 1f;
 
     private GoldBoss findGold(){
+        if(coop()){
+            for(int id:new int[]{coopSubjectA,coopSubjectB}){
+                Actor actor=Actor.findById(id);
+                if(actor instanceof GoldBoss&&((GoldBoss)actor).isAlive())return (GoldBoss)actor;
+            }
+            return null;
+        }
         for ( Char c : Actor.chars() ){
             if (c instanceof GoldBoss){
                 return (GoldBoss) c;
@@ -163,7 +232,7 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
 
     @Override
     public boolean doRangedAttack(Char enemy) {
-        if (sprite != null && (sprite.visible || enemy.sprite.visible)) {
+        if (sprite != null && (sprite.visible || enemy.sprite!=null&&enemy.sprite.visible)) {
             sprite.zap( enemy.pos );
             level.drop( new Gold().quantity(200), enemy.pos ).sprite.drop();
             return false;
@@ -181,6 +250,11 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
 
 
 
+    @Override protected int limitDamageHealthLoss(int amount,Object source){
+        int nativeLoss=super.limitDamageHealthLoss(amount,source);
+        return coop()&&phase==1?Math.min(nativeLoss,Math.max(0,HP-499)):nativeLoss;
+    }
+
     @Override
     public void damage(int dmg, Object src, DamageTag... damageTags) {
         /*
@@ -195,12 +269,26 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
             return;
         }
         dmg=Math.min(150,dmg);
-        LockedFloor lock = Dungeon.hero.buff(LockedFloor.class);
-        if (lock != null && !isImmune(src.getClass()) && !isInvulnerable(src.getClass())){
-            lock.addTime(dmg*0.33f);
+        if(coop()){
+            if(!isImmune(src.getClass()))for(Hero member:CoopParty.active().heroes()){
+                LockedFloor lock=member.buff(LockedFloor.class);
+                if(lock!=null&&!CoopParty.active().incapacitated(member))lock.addTime(dmg*.33f);
+            }
+        }else{
+            LockedFloor lock = Dungeon.hero.buff(LockedFloor.class);
+            if (lock != null && !isImmune(src.getClass()) && !isInvulnerable(src.getClass())){
+                lock.addTime(dmg*0.33f);
+            }
         }
         super.damage(dmg, src, damageTags);
         if(phase == 1 && HP < 500){
+            if(coop()){
+                HP=500;
+                // Failed placement must not skip to phase 3 or expose a
+                // vulnerable sub-500 boss. Another valid hit can retry.
+                startCoopSubjects(true);
+                return;
+            }
             HP = 500;
             phase = 2;
             yell(Messages.get(this, "summon"));
@@ -251,6 +339,24 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
         if(pos1 == -1){
             return;
         }
+        if(coop()){
+            if(!level.insideMap(pos1)||level.pit[pos1]||!level.passable[pos1]
+                    ||level.traps.get(pos1)!=null
+                    ||Char.hasProp(mob,Property.LARGE)&&!level.openSpace[pos1])return;
+            Char occupying=Actor.findChar(pos1);
+            if(occupying!=null){
+                if(occupying instanceof Hero||occupying instanceof GoldBoss
+                        ||occupying instanceof GreatShoper||occupying instanceof DirectableAlly
+                        ||occupying.alignment==Alignment.NEUTRAL||Char.hasProp(occupying,Property.BOSS))return;
+                // Original occupied-pedestal combat death; require actual
+                // removal before spawning, including native revive effects.
+                occupying.dieFromCombat(this);
+                if(Actor.findChar(pos1)!=null)return;
+            }
+            mob.alignment=alignment;mob.updateSpriteState();mob.state=mob.HUNTING;
+            ((CityBossLevel)level).coopRegisterSubject(mob,pos1,0);
+            CoopParty.active().refreshVision();return;
+        }
         if(Actor.findChar( pos1 ) == null){
             mob.alignment = alignment;
             mob.updateSpriteState();
@@ -288,7 +394,10 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
                 summonCooldown ++;
             }
         }else if(phase == 2){
-            if(findGold() == null){
+            if((!coop()||coopSubjectA>0&&coopSubjectB>0)&&findGold() == null){
+                if(coop()){
+                    startCoopSubjects(false);
+                }else{
                 phase = 3;
                 yell(Messages.get(this, "summon1"));
                 GoldBoss m1 = new GoldBoss.GoldGolem();
@@ -306,10 +415,12 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
                 m2.state= m2.HUNTING;
                 GameScene.add( m2 );
                 ScrollOfTeleportation.appear( m2, CityBossLevel.pedestals[3] );
+                }
             }
         }else if(phase == 3){
-            if(findGold() == null){
+            if((!coop()||coopSubjectA>0&&coopSubjectB>0)&&findGold() == null){
                 phase = 4;
+                coopSubjectA=coopSubjectB=0;
                 yell(Messages.get(this, "phase4"));
                 properties.remove(Property.IMMOVABLE);
             }
@@ -320,7 +431,8 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
                 for(Heap h: level.heaps.valueList()){
                     for(Item g: h.items){
                         if(g instanceof Gold){
-                            sprite.parent.add(new Beam.HealthRay(sprite.destinationCenter(),h.sprite.center()));
+                            if(sprite!=null&&sprite.parent!=null&&h.sprite!=null)
+                                sprite.parent.add(new Beam.HealthRay(sprite.destinationCenter(),h.sprite.center()));
                             Buff.affect(this,GoldBarrier.class).incShield(10);
                         }
                     }
@@ -347,7 +459,7 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
 
         if (rangedHit(enemy)) {
             //TODO would be nice for this to work on ghost/statues too
-            if (enemy == hero && Random.Int( 2 ) == 0) {
+            if ((coop()?CoopParty.active().contains(enemy):enemy==hero) && Random.Int( 2 ) == 0) {
                 Sample.INSTANCE.play( Assets.Sounds.GOLD );
             }
             int dmg = Random.NormalIntRange( 15, 30 );
@@ -361,7 +473,7 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
             }
             enemy.damage( dmg, this , DamageTag.MAGICAL);
 
-            if (enemy == hero && !enemy.isAlive()) {
+            if (!coop() && enemy == hero && !enemy.isAlive()) {
                 Badges.validateDeathFromEnemyMagic();
                 Dungeon.fail( this );
                 GLog.n( Messages.get(this, "glod_kill") );
@@ -387,6 +499,7 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
         }
         @Override
         public void fx(boolean on) {
+            if(target==null||target.sprite==null)return;
             if (on) target.sprite.add(CharSprite.State.SHIELDED);
             else target.sprite.remove(CharSprite.State.SHIELDED);
         }
@@ -409,6 +522,7 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
     public void storeInBundle(Bundle bundle) {
         bundle.put( PHASE, phase );
         bundle.put( SUMMON_CD, summonCooldown );
+        if(coop()){bundle.put("coop_subject_a",coopSubjectA);bundle.put("coop_subject_b",coopSubjectB);}
         super.storeInBundle(bundle);
     }
 
@@ -418,35 +532,53 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
         BossHealthBar.assignBoss(this);
         phase = bundle.getInt( PHASE );
         summonCooldown = bundle.getFloat( SUMMON_CD );
+        coopSubjectA=bundle.getInt("coop_subject_a");coopSubjectB=bundle.getInt("coop_subject_b");
         if (phase == 2 || phase == 3) properties.add(Property.IMMOVABLE);
         BossHealthBar.assignBoss(this);
         if (phase == 4) BossHealthBar.bleed(true);
     }
 
+    private void pushForCoop(Char target,Ballistica trajectory,int power){
+        int distance=Math.min(trajectory.dist,power);
+        while(distance>0){
+            int cell=trajectory.path.get(distance);
+            if(!level.insideMap(cell)||level.pit[cell]||!level.passable[cell]
+                    ||level.traps.get(cell)!=null||Actor.findChar(cell)!=null){distance--;continue;}
+            break;
+        }
+        if(distance>0)WandOfBlastWave.placeKnockbackImmediately(target,trajectory,distance,this,null);
+        CoopParty.active().refreshVision();
+    }
+
     public void dropGold( Char target ) {
 
-        Dungeon.hero.interrupt();
+        if(coop()){
+            if(!legalTarget(target))return;
+            if(target instanceof Hero&&CoopParty.active().contains(target))((Hero)target).interrupt();
+        }else Dungeon.hero.interrupt();
         final int rockCenter;
 
         //knock back 2 tiles if adjacent
         if (Dungeon.level.adjacent(pos, target.pos)){
             int oppositeAdjacent = target.pos + (target.pos - pos);
             Ballistica trajectory = new Ballistica(target.pos, oppositeAdjacent, Ballistica.MAGIC_BOLT);
-            WandOfBlastWave.throwChar(target, trajectory, 2, false, false, this);
-            if (target == Dungeon.hero){
+            if(coop())pushForCoop(target,trajectory,2);
+            else WandOfBlastWave.throwChar(target, trajectory, 2, false, false, this);
+            if (!coop() && target == Dungeon.hero){
                 Dungeon.hero.interrupt();
             }
-            rockCenter = trajectory.path.get(Math.min(trajectory.dist, 2));
+            rockCenter = coop()?target.pos:trajectory.path.get(Math.min(trajectory.dist, 2));
 
             //knock back 1 tile if there's 1 tile of space
         } else if (Dungeon.level.distance(pos, target.pos) == 2) {
             int oppositeAdjacent = target.pos + (target.pos - pos);
             Ballistica trajectory = new Ballistica(target.pos, oppositeAdjacent, Ballistica.MAGIC_BOLT);
-            WandOfBlastWave.throwChar(target, trajectory, 1, false, false, this);
-            if (target == Dungeon.hero){
+            if(coop())pushForCoop(target,trajectory,1);
+            else WandOfBlastWave.throwChar(target, trajectory, 1, false, false, this);
+            if (!coop() && target == Dungeon.hero){
                 Dungeon.hero.interrupt();
             }
-            rockCenter = trajectory.path.get(Math.min(trajectory.dist, 1));
+            rockCenter = coop()?target.pos:trajectory.path.get(Math.min(trajectory.dist, 1));
 
             //otherwise no knockback
         } else {
@@ -454,7 +586,15 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
         }
 
         int safeCell;
-        do {
+        if(coop()){
+            ArrayList<Integer> safe=new ArrayList<>();
+            for(int d:PathFinder.NEIGHBOURS8){
+                int c=rockCenter+d;
+                if(level.insideMap(c)&&c!=pos&&level.passable[c]&&!level.pit[c]
+                        &&level.traps.get(c)==null&&Actor.findChar(c)==null)safe.add(c);
+            }
+            safeCell=safe.isEmpty()?rockCenter:Random.element(safe);
+        }else do {
             safeCell = rockCenter + PathFinder.NEIGHBOURS8[Random.Int(8)];
         } while (safeCell == pos
                 || (Dungeon.level.solid[safeCell] && Random.Int(2) == 0)
@@ -484,6 +624,22 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
 
     @Override
     public void die(Object cause) {
+        if(coop()){
+            if(Actor.findById(id())!=this)return;
+            if(phase!=4){HP=Math.max(HP,500);return;}
+            // Reward and door mutations follow actual native death, not
+            // an attempted death which a native intercept could prevent.
+            super.die(cause);
+            if(Actor.findById(id())==this||level.mobs.contains(this))return;
+            Statistics.bossScores[6]+=10000;
+            yell(Messages.get(this,"die"));
+            level.reunseal();GameScene.bossSlain();Badges.validateBack();
+            for(Hero member:CoopParty.active().heroes())Buff.detach(member,GoldCurse.class);
+            dropVictoryRewards();
+            CoopParty.active().refreshVision();
+            CoopParty.active().inputs().invalidateWorldInput();
+            return;
+        }
         Statistics.bossScores[6] +=10000;
         yell(Messages.get(this, "die"));
         Dungeon.level.reunseal();
@@ -493,6 +649,17 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
         if(b != null){
             b.detach();
         }
+        dropVictoryRewards();
+        super.die(cause);
+        /*
+        GreatImp lastBoss =new  GreatImp();
+        lastBoss.pos=pos;
+        GameScene.add( lastBoss );
+
+         */
+    }
+
+    private void dropVictoryRewards(){
         int dropCell = rewardDropCell(Dungeon.level, pos);
         Journal.loadGlobal();
         if (!Document.BACKS.isPageFound("shopkeeper")) {
@@ -501,14 +668,8 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
             Heap heap = Dungeon.level.drop(page, dropCell);
             if (heap.sprite != null) heap.sprite.drop(dropCell);
         }
-        Dungeon.level.drop(new Gold().quantity(114514), dropCell).sprite.drop(dropCell);
-        super.die(cause);
-        /*
-        GreatImp lastBoss =new  GreatImp();
-        lastBoss.pos=pos;
-        GameScene.add( lastBoss );
-
-         */
+        Heap gold=level.drop(new Gold().quantity(114514), dropCell);
+        if(gold.sprite!=null)gold.sprite.drop(dropCell);
     }
 
     public static class FallingGoldBuff extends DelayedRockFall {
@@ -521,9 +682,15 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
         @Override
         public void affectChar(Char ch) {
             if (!(ch instanceof GreatShoper)){
-                ch.damage(Random.Int(20),new Viscosity.DeferedDamage(), DamageTag.PHYSICAL, DamageTag.DEFERRED);
-                Buff.prolong(ch, Paralysis.class, 2);
-                if (ch == hero && !ch.isAlive()) {
+                CoopParty p=CoopParty.active();
+                if(p!=null&&(!ch.isAlive()||p.incapacitated(ch)))return;
+                int damage=Random.Int(20);
+                Viscosity.DeferedDamage source=new Viscosity.DeferedDamage();
+                if(p!=null)p.combatStats().withActorEffect(target,ch,source,
+                        ()->ch.damage(damage,source,DamageTag.PHYSICAL,DamageTag.DEFERRED));
+                else ch.damage(damage,source, DamageTag.PHYSICAL, DamageTag.DEFERRED);
+                if(p==null||ch.isAlive()&&!p.incapacitated(ch))Buff.prolong(ch, Paralysis.class, 2);
+                if (p==null && ch == hero && !ch.isAlive()) {
                     Badges.validateDeathFromEnemyMagic();
                     GLog.n( Messages.get(this, "gold_kill") );
                 }
@@ -531,7 +698,8 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
         }
         @Override
         public void affectCell( int cell ){
-            level.drop( new Gold().quantity(Random.Int(200)), cell ).sprite.drop();
+            Heap heap=level.drop(new Gold().quantity(Random.Int(200)),cell);
+            if(heap.sprite!=null)heap.sprite.drop();
         }
 
     }

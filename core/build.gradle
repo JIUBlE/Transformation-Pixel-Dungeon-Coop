@@ -5298,6 +5298,7 @@ tasks.register('runCoopUnblessedHallsSmoke') {
                  'recover-finish','lost-finish','lost-ascent','final-active','final-lost'].each { mode ->
                     run(actor,[seat,mode,d24.absolutePath])
                 }
+                run(actor,[seat,'eye-warning',d24.absolutePath,'19'])
                 [['write2','read2'],['write-pack','read-pack'],['write-pending','read-pending'],
                  ['write-terminal','read-terminal'],['write-final','read-final']].each { pair ->
                     def room=new File(root,seat+'-'+pair[0])
@@ -5717,6 +5718,20 @@ tasks.register('runCoopRatkingStarterSmoke') {
                     run(true,'actors.CoopGeneratedRunSmoke$RatkingNobleSmoke',[seat,mode,noble.absolutePath])
                 }
                 run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingNobleNetworkSmoke',[seat])
+                ['1','2'].each { rank ->
+                    def meal = new File(scratch, "royal-meal-${seat}-${rank}")
+                    meal.mkdirs()
+                    ['write','read'].each { mode ->
+                        run(true,'actors.CoopGeneratedRunSmoke$RatkingRoyalMealSmoke',[seat,rank,mode,meal.absolutePath])
+                    }
+                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingRoyalMealNetworkSmoke',[seat,rank])
+                    def restoration = new File(scratch, "restoration-${seat}-${rank}")
+                    restoration.mkdirs()
+                    ['write','read'].each { mode ->
+                        run(true,'actors.CoopGeneratedRunSmoke$RatkingRestorationSmoke',[seat,rank,mode,restoration.absolutePath])
+                    }
+                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingRestorationNetworkSmoke',[seat,rank])
+                }
             }
         } finally { scratch.deleteDir() }
     }
@@ -5900,6 +5915,155 @@ tasks.register('runCoopRapidWaterReclaimSmoke') {
                         args seat,mode,room.absolutePath
                         systemProperty 'file.encoding','UTF-8'
                     }
+                }
+            }
+        } finally { scratch.deleteDir() }
+    }
+}
+
+/** A hostile copied Explosive has its own durable native fuse; both real
+ * sockets see an enemy blast rather than an attack by the observed player. */
+tasks.register('runCoopTowerReplicaExplosiveSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['false','true'].each { rare ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-hostile-replica-bomb-').toFile()
+                try {
+                    ['explosive-write','explosive-read','explosive-unsafe','explosive-downed','explosive-switch'].each { mode ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerPrismaticSourceSmoke'
+                            workingDir = rootProject.projectDir
+                            args mode,seat,rare,room.absolutePath
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { delete room }
+                ['false','true'].each { toggle ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerReplicaExplosiveNetworkSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat,rare,toggle
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            }
+        }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerReplicaExplosiveSmoke') }
+
+/** Actual native hostile copied MAGIC damage and Affection defense, including
+ * strictly private source equipment and both clients' damage accounting. */
+tasks.register('runCoopTowerReplicaProcSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['false','true'].each { rare ->
+                ['magic','glyph'].each { kind ->
+                    def room=java.nio.file.Files.createTempDirectory('tpd-hostile-replica-proc-').toFile()
+                    try {
+                        ['write','read'].each { mode ->
+                            javaexec {
+                                classpath = sourceSets.test.runtimeClasspath
+                                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerPrismaticSourceSmoke'
+                                workingDir = rootProject.projectDir
+                                args "${kind}-${mode}",seat,rare,room.absolutePath
+                                systemProperty 'file.encoding','UTF-8'
+                            }
+                        }
+                    } finally { delete room }
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerReplicaProcNetworkSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat,rare,(kind=='glyph'?'true':'false')
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            }
+        }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerReplicaProcSmoke') }
+
+// Native GreatShoper body, original stage subjects, rewards, save and TCP.
+tasks.register('runCoopGreatShoperSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def actor = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke$GreatShoperSmoke'
+        def network = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$GreatShoperNetworkSmoke'
+        def run = { String main, List argv ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = main
+                workingDir = rootProject.projectDir
+                args argv
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        def root = java.nio.file.Files.createTempDirectory('tpd-greatshoper-').toFile()
+        try {
+            def d24=new File(root,'actual-d24')
+            d24.mkdirs()
+            run('com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke',['write-d24',d24.absolutePath])
+            ['0','1'].each { seat ->
+                ['direct','downed','self'].each { mode -> run(actor,[seat,mode,d24.absolutePath]) }
+                ['2','4'].each { phase ->
+                    def room=new File(root,seat+'-'+phase)
+                    room.mkdirs()
+                    run(actor,[seat,'write'+phase,d24.absolutePath,room.absolutePath])
+                    run(actor,[seat,'read'+phase,room.absolutePath])
+                }
+                run(network,[seat,d24.absolutePath])
+            }
+        } finally { delete root }
+    }
+}
+tasks.named('runCoopLostPackSmoke') { dependsOn tasks.named('runCoopGreatShoperSmoke') }
+
+// Partial native ReclaimTrap diagnostics. Never ship the test route.
+tasks.register('runCoopReclaimTrapSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def scratch = java.nio.file.Files.createTempDirectory('tpd-native-reclaim-diagnostic-').toFile()
+        try {
+            def source = file('src/main/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopParty.java')
+            String original = source.getText('UTF-8')
+            String cls = 'com.shatteredpixel.shatteredpixeldungeon.items.spells.ReclaimTrap'
+            ['item!=null&&item.coopCanGroundThrow(h,quantity)':'coopCanCast',
+             'item!=null&&item.coopGroundThrow(h,quantity)':'coopCast'].each { old, method ->
+                if (original.count(old) != 1) throw new GradleException('Expected exactly one ordinary ground throw route')
+                original=original.replace(old,"item instanceof "+cls+"?(("+cls+")item)."+method+"(h,quantity):"+old)
+            }
+            def diagnostic = new File(scratch,'CoopParty.java')
+            diagnostic.setText(original,'UTF-8')
+            def overlay = new File(scratch,'classes');overlay.mkdirs()
+            def compiler = javax.tools.ToolProvider.systemJavaCompiler
+            if(compiler==null||compiler.run(null,null,null,'-encoding','UTF-8','-source','8','-target','8',
+                '-classpath',sourceSets.test.runtimeClasspath.asPath,'-d',overlay.absolutePath,diagnostic.absolutePath)!=0)
+                throw new GradleException('Test-only native ReclaimTrap route compile failed')
+            def run = { boolean isolated, List argv ->
+                javaexec {
+                    classpath = isolated?files(overlay)+sourceSets.test.runtimeClasspath:sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ReclaimTrapSmoke'
+                    workingDir = rootProject.projectDir
+                    args argv
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+            ['0','1'].each { seat ->
+                run(false,[seat,'grip','gate'])
+                run(true,[seat,'grip','unsupported'])
+                ['grip','ooze','fire','frost'].each { trap ->
+                    def room=new File(scratch,seat+'-'+trap);room.mkdirs()
+                    ['write','read','safe','ff'].each { mode -> run(true,[seat,trap,mode,room.absolutePath]) }
                 }
             }
         } finally { scratch.deleteDir() }

@@ -223,9 +223,17 @@ public final class CoopHuntressBossSmoke {
         HuntressBoss b=boss(r);Hero[] h=r.party.heroes();
         int near=CoopTransitionSmoke.adjacent(r.floor,b.pos);
         moveFixture(r,h[1],near);int old=h[0].pos,dist=r.floor.distance(b.pos,h[1].pos);
-        event(r,()->{b.aggro(h[1]);check(floor(r).teleportBossAndHero(b),"actual Fadeleaf escape");});
+        String[] detail={""};
+        event(r,()->{
+            b.aggro(h[1]);
+            detail[0]=" authority target="+(b.enemy()==h[1])+" before="+h[0].pos+"/"+h[1].pos+"/"+b.pos
+                    +" life="+r.party.life(0)+"/"+r.party.life(1)+" hp="+h[0].HP+"/"+h[1].HP;
+            check(floor(r).teleportBossAndHero(b),"actual Fadeleaf escape"+detail[0]);
+            detail[0]+=" after="+h[0].pos+"/"+h[1].pos+"/"+b.pos;
+        });
         check(h[0].pos==old&&h[1].pos!=near&&r.floor.distance(b.pos,h[1].pos)>dist
-                &&h[0].pos!=h[1].pos&&b.pos!=h[1].pos,"only target moved, separation and no collision");
+                &&h[0].pos!=h[1].pos&&b.pos!=h[1].pos,"only target moved, separation and no collision"
+                +" fixture="+old+"/"+near+" distance="+dist+detail[0]+" committed="+h[0].pos+"/"+h[1].pos+"/"+b.pos);
         System.out.println("PASS native Fadeleaf teleports actual targeted partner");
     }
     static void finish(CoopGeneratedRun r,boolean downed){

@@ -305,6 +305,20 @@ public class Bomb extends Item {
         return resolveCoopBlast(party,owner,clone,center);
     }
 
+    /** Native hostile copied curse. The observed hero is not the caster
+     * and must never lend talent effects or friendly-fire immunity. */
+    public final boolean explodeForHostileReplica(
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroReplicaMob replica,
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon weapon,int center){
+        CoopParty party=CoopParty.active();
+        if(party==null||replica==null||!replica.coopVirtualWeapon(weapon)
+                ||!(weapon.enchantment instanceof Explosive)
+                ||getClass()!=Explosive.ExplosiveCurseBomb.class||!coopExplosionTypeAllowed()
+                ||!Dungeon.level.mobs.contains(replica))return false;
+        Char actualOwner=CoopParty.summonOwner(replica);
+        return resolveCoopBlast(party,party.contains(actualOwner)?(Hero)actualOwner:null,replica,center);
+    }
+
     /** Internal only: dispatched by the due, already verified detached fuse
      * as well as a due active owner. The original fuse persists even when
      * its thrower is subsequently downed or lost. */
@@ -312,7 +326,9 @@ public class Bomb extends Item {
         return resolveCoopBlast(party,owner,owner,center);
     }
     private boolean resolveCoopBlast(CoopParty party,Hero owner,Char physicalCaster,int center){
-        if(CoopParty.active()!=party||!party.contains(owner)||(!coopExplosionTypeAllowed()&&!coopSpider())||coopBlastResolved||fuse!=null
+        boolean unownedReplica=owner==null&&physicalCaster instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroReplicaMob
+                &&getClass()==Explosive.ExplosiveCurseBomb.class&&Actor.isCurrentActor(physicalCaster);
+        if(CoopParty.active()!=party||!party.contains(owner)&&!unownedReplica||(!coopExplosionTypeAllowed()&&!coopSpider())||coopBlastResolved||fuse!=null
                 ||quantity()!=1||party.ownerOf(this)!=null)return false;
         Level l=Dungeon.level;
         for(Heap heap:l.heaps.valueList())if(heap.items.contains(this))return false;
