@@ -1551,7 +1551,8 @@ public final class CoopDuelistNetworkSmoke {
     public static final class ElementalDisplacementNetworkSmoke {
         static boolean elastic(String k){return k.startsWith("Elastic");}
         static boolean primary(String k){return k.endsWith("Primary");}
-        static boolean miss(String k){return k.endsWith("Miss");}
+        static boolean pressure(String k){return k.startsWith("Pressurized");}
+        static boolean miss(String k){return !pressure(k)&&k.endsWith("Miss");}
         static JsonValue byId(JsonValue f,int id){
             for(JsonValue e:f.get("entities"))if(e.getInt("id")==id)return e;
             return null;
@@ -1559,17 +1560,43 @@ public final class CoopDuelistNetworkSmoke {
         static boolean consent(String k){return k.endsWith("Peer");}
         static void cast(Remote a,Remote b,int seat,int target,String k,float delay)throws Exception{
             Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+            JsonValue prior=h.f();int oldCaster=player(prior,seat).getInt("cell");
             int c=target+1,w=h.f().getInt("width"),pCell=player(h.f(),1-seat).getInt("cell");
             int rat=ElementalStrikeNetworkSmoke.enemy(h.f(),c+1).getInt("id");
             int main=primary(k)?ElementalStrikeNetworkSmoke.enemy(h.f(),target).getInt("id"):0;
             float charge=h.f().getFloat("armorCharge"),own=player(h.f(),seat).getFloat("nextTime"),
                     peer=player(p.f(),1-seat).getFloat("nextTime");
-            long id=ElementalDotNetworkSmoke.cast(a,b,seat,target);
+            long id;int receiptTo=oldCaster;
+            if(pressure(k)&&primary(k)){
+                int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision");
+                long seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target,0);
+                await(()->h.event(actor,"TARGET_ARMOR_ABILITY",rev)!=null&&p.event(actor,"TARGET_ARMOR_ABILITY",rev)!=null,a,b);
+                JsonValue ownEvent=h.event(actor,"TARGET_ARMOR_ABILITY",rev),peerEvent=p.event(actor,"TARGET_ARMOR_ABILITY",rev);
+                id=ownEvent.getLong("actionId");receiptTo=ownEvent.getInt("to");
+                check(id==peerEvent.getLong("actionId")&&ownEvent.getLong("inputSequence")==seq&&peerEvent.getLong("inputSequence")==-1
+                        &&ownEvent.getInt("from")==oldCaster&&peerEvent.getInt("from")==oldCaster
+                        &&receiptTo==peerEvent.getInt("to")&&receiptTo!=oldCaster,
+                        "actual shared moving native armor cast with private receipt");
+            }else id=ElementalDotNetworkSmoke.cast(a,b,seat,target);
             JsonValue hf=FeintNetworkSmoke.actionFrame(h,id),pf=FeintNetworkSmoke.actionFrame(p,id);
+            check(player(hf,seat).getInt("cell")==receiptTo&&player(pf,seat).getInt("cell")==receiptTo,
+                    "native action receipt exactly equals both committed caster positions");
             int nextPeer=player(hf,1-seat).getInt("cell"),peerHp=player(hf,1-seat).getInt("hp");
             check(Math.abs(hf.getFloat("armorCharge")-charge+25f)<.002f,"native charge debited once");
             check(consent(k)?nextPeer!=pCell:nextPeer==pCell&&peerHp==100,"actual bilateral/default peer movement");
             JsonValue ownerRat=byId(hf,rat);
+            if(pressure(k)){
+                int watery=0;
+                int water=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WATER;
+                for(int cell=0;cell<hf.get("terrain").size;cell++)
+                    if(prior.get("terrain").getInt(cell)!=water&&hf.get("terrain").getInt(cell)==water)watery++;
+                check(watery>0,"actual native water conversion in committed map");
+                check(primary(k)?player(hf,seat).getInt("cell")!=oldCaster:player(hf,seat).getInt("cell")==oldCaster,
+                        "actual caster movement only for original primary geyser");
+                check(player(hf,seat).getInt("cell")==player(pf,seat).getInt("cell"),"same actual caster landing");
+                if(primary(k))check(hf.get("terrain").getInt(target)==water&&pf.get("terrain").getInt(target)==water,
+                        "native primary water agreed between both visible clients");
+            }
             if(elastic(k)&&!"ElasticDoor".equals(k))
                 check(ownerRat!=null&&ownerRat.getInt("cell")==c+3&&ownerRat.getInt("hp")<500
                         &&FeintNetworkSmoke.buff(ownerRat,"Paralysis"),"actual visible native wall collision and paralysis");
@@ -1600,7 +1627,8 @@ public final class CoopDuelistNetworkSmoke {
                 try{
                     CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-displacement-tcp-"),"0.3.2fix1",1006);
                     try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
-                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalDisplacementSmoke.fixture(r,seat,k);
+                        if(pressure(k))com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalPressureSmoke.fixture(r,seat,k);
+                        else com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalDisplacementSmoke.fixture(r,seat,k);
                         delay.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalDisplacementSmoke.delay(r,seat));
                         com.watabou.utils.Random.restoreCoopBase(com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalDisplacementSmoke.state(k));
                         ready.countDown();server.serve(r);

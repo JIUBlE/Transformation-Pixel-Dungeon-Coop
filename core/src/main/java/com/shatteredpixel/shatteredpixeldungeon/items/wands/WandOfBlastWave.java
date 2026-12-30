@@ -297,7 +297,9 @@ public class WandOfBlastWave extends DamageWand {
      * before the action is spent. Unlike an independent melee proc this
      * covers vacated character obstructions between successive rays. */
     public static boolean coopElementalPathAllowed(Char victim,Ballistica path,int maxPower){
-        if(CoopParty.active()==null||victim==null||path.sourcePos!=victim.pos)return false;
+        // A primary geyser can move the victim and caster before the
+        // Crown's area phase, so path.sourcePos may predict a future cell.
+        if(CoopParty.active()==null||victim==null||path.sourcePos==null||!Dungeon.level.insideMap(path.sourcePos))return false;
         for(int i=1;i<=Math.min(path.dist,maxPower);i++){
             int cell=path.path.get(i);
             if(!auditedCell(cell,true,victim)||Dungeon.level.getTransition(cell)!=null)return false;

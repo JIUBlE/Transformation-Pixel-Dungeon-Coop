@@ -1182,6 +1182,7 @@ public final class CoopDuelistSmoke {
                 case "Dazzling":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Dazzling();
                 case "Elastic":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Elastic();
                 case "Displacing":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Displacing();
+                case "Pressurized":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Pressurized();
                 case "Lucky":return new Lucky();
                 case "Corrupting":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Corrupting();
                 case "Grim":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim();
@@ -2876,7 +2877,7 @@ public final class CoopDuelistSmoke {
         public static long state(String k){return miss(k)?ElementalBasicCurseSmoke.MISS_STATE:0L;}
         public static float delay(CoopGeneratedRun r,int seat){return r.party.heroes()[seat].attackDelay();}
         public static int fixture(CoopGeneratedRun r,int seat,String k){
-            ElementalStrikeSmoke.prepare(r,seat,elastic(k)?"Elastic":"Displacing");
+            ElementalStrikeSmoke.prepare(r,seat,k.startsWith("Pressurized")?"Pressurized":elastic(k)?"Elastic":"Displacing");
             Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];rapier(h).level(5);
             RingOfFuror speed=new RingOfFuror();speed.level(3);speed.identify();check(speed.collect(h.belongings.backpack),"actual Furor");
             CoopEquipmentSmoke.equip(r,h,speed,CoopEquipment.RING);
@@ -3005,6 +3006,127 @@ public final class CoopDuelistSmoke {
                 }
             }
             System.out.println("PASS native ElementalStrike "+k+" original displacement/collision and "+mode+" seat "+seat);
+        }
+    }
+
+    public static final class ElementalPressureSmoke {
+        static boolean primary(String k){return k.endsWith("Primary");}
+        static boolean consent(String k){return k.endsWith("Peer");}
+        public static int fixture(CoopGeneratedRun r,int seat,String k){
+            int c=ElementalDisplacementSmoke.fixture(r,seat,k);
+            if(!primary(k)){
+                // The original water conversion may erase this native hidden
+                // trap under the aimed empty cell; no character lands there.
+                r.floor.setTrap(new com.shatteredpixel.shatteredpixeldungeon.levels.traps.ChillingTrap().hide(),c-1);
+                Level.set(c-1,Terrain.SECRET_TRAP);r.party.refreshVision();
+                check(r.floor.hiddenTrapAt(c-1),"actual hidden native water conversion fixture");
+            }
+            return c;
+        }
+        static void preflight(CoopGeneratedRun r,int seat,String k,int c){
+            Hero h=r.party.heroes()[seat];int near=c+2;
+            float cost=ElementalStrikeSmoke.armor(h).charge,clock=ElementalStrikeSmoke.deadline(h);
+            long spends=h.actionSpendCount(),rng=com.watabou.utils.Random.coopBaseState();
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap trap=r.floor.setTrap(
+                    new com.shatteredpixel.shatteredpixeldungeon.levels.traps.AlarmTrap().hide(),near);
+            Level.set(near,Terrain.SECRET_TRAP);r.party.refreshVision();
+            try{
+                CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,false);
+                check(trap.active&&!trap.visible&&r.floor.hiddenTrapAt(near),"unsafe future ray leaves the hidden trap untriggered");
+            }finally{r.floor.traps.remove(near);Level.set(near,Terrain.EMPTY);r.party.refreshVision();}
+            if(primary(k)){
+                int back=c-3,terrain=r.floor.map[back];
+                com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap future=r.floor.setTrap(
+                        new com.shatteredpixel.shatteredpixeldungeon.levels.traps.ChillingTrap().hide(),back);
+                Level.set(back,Terrain.SECRET_TRAP);r.party.refreshVision();
+                try{
+                    CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,false);
+                    check(future.active&&!future.visible&&r.floor.hiddenTrapAt(back),
+                            "native primary predicts caster's unsafe possible rear landing");
+                }finally{r.floor.traps.remove(back);Level.set(back,terrain);r.party.refreshVision();}
+            }
+            check(ElementalStrikeSmoke.armor(h).charge==cost&&h.actionSpendCount()==spends
+                    &&com.watabou.utils.Random.coopBaseState()==rng&&h.pos==c-2,"unsafe primary/area ray no native mutation");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(h),clock,"unsafe predicted ray no time");
+        }
+        static Bundle cast(CoopGeneratedRun r,int seat,String k,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];ready(r,h);
+            Char a=Actor.findChar(c-r.floor.width()),b=Actor.findChar(c+1),main=Actor.findChar(c-1);
+            int pPos=p.pos,hPos=h.pos,bPos=b.pos;
+            float own=ElementalStrikeSmoke.deadline(h),peer=ElementalStrikeSmoke.deadline(p),delay=h.attackDelay();
+            long pSpend=p.actionSpendCount(),dmg=r.party.combatStats().run(seat).dealt,secondary=r.party.combatStats().run(1-seat).dealt;
+            if(consent(k))CoopWandAreaSmoke.allowFriendlyFire(r);
+            boolean expectedTrapWater=false;
+            java.util.HashMap<Integer,Boolean> expected=new java.util.HashMap<>();
+            if(!primary(k)){
+                // Replay the native per-cell RNG on an independent saved
+                // base state, then rewind before the actual physical intent.
+                com.watabou.utils.Random.restoreCoopBase(ElementalDisplacementSmoke.state(k));
+                for(int cell:ElementalFlameSmoke.cone(h,c-1).cells){
+                    boolean roll=com.watabou.utils.Random.Float()<.5f*(1f+.30f*h.pointsInTalent(Talent.STRIKING_FORCE));
+                    if(cell==c-1)expectedTrapWater=roll;
+                    if(r.floor.map[cell]==Terrain.EMPTY&&r.floor.distance(c,cell)<=2)expected.put(cell,roll);
+                }
+            }
+            com.watabou.utils.Random.restoreCoopBase(ElementalDisplacementSmoke.state(k));
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,true);
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.armor(h).charge,75f,"native charge");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(h),own+delay,"own fractional clock (even if primary moved caster)");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(p),peer,"peer clock");
+            check(p.actionSpendCount()==pSpend,"no borrowed peer time");
+            if(!consent(k))check(p.pos==pPos&&p.HP==100,"default friendly protection");
+            else check(p.pos!=pPos,"explicit real peer push");
+            check(b.pos!=bPos&&b.HP<500&&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis.class)!=null,
+                    "actual weaker native cone collision");
+            check(r.party.combatStats().run(seat).dealt-dmg>=500-b.HP&&r.party.combatStats().run(1-seat).dealt==secondary,
+                    "true collision owner");
+            if(primary(k)){
+                check(h.pos!=hPos&&main!=null&&main.pos!=c-1&&main.HP<500,"real primary geyser moved caster and hit actual original enemy");
+                check(r.floor.map[c-1]==Terrain.WATER,"native primary geyser water");
+            }else{
+                check(h.pos==hPos,"no fabricated caster push in area-only spell");
+                check((r.floor.map[c-1]==Terrain.WATER)==expectedTrapWater&&
+                        (r.floor.traps.get(c-1)==null)==expectedTrapWater,"exact native random non-triggering hidden trap water conversion");
+                boolean skipped=false,wet=false;
+                for(Integer cell:expected.keySet()){
+                    boolean actual=r.floor.map[cell]==Terrain.WATER;
+                    check(actual==expected.get(cell),"exact native water RNG per eligible cell");
+                    skipped|=!actual;wet|=actual;
+                }
+                check(wet,"native water created");if(k.endsWith("Miss"))check(skipped,"actual failed native water roll");
+            }
+            Bundle ids=new Bundle();ids.put("ids",new int[]{a.id(),b.id(),main==null?0:main.id()});ids.put("c",c);
+            Bundle proof=ElementalDisplacementSmoke.proof(r,seat,ids);proof.put("hPos",h.pos);proof.put("hHp",h.HP);
+            proof.put("terrain",r.floor.map.clone());proof.put("trap",r.floor.traps.get(c-1)!=null);return proof;
+        }
+        static void verify(CoopGeneratedRun r,int seat,Bundle b){
+            ElementalDisplacementSmoke.verify(r,seat,b);
+            Hero h=r.party.heroes()[seat];int c=b.getInt("c");
+            check(h.pos==b.getInt("hPos")&&h.HP==b.getInt("hHp")&&
+                    java.util.Arrays.equals(r.floor.map,b.getIntArray("terrain"))&&
+                    (r.floor.traps.get(c-1)!=null)==b.getBoolean("trap"),"actual caster motion and native terrain/trap persistence");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String k=args[1],mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-pressure-"),"0.3.2fix1",1006);
+            if("read".equals(mode)||"after".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path+("after".equals(mode)?"-after":"")));
+                    CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    ElementalFatalSmoke.connect(r);Bundle b=store.read().getBundle("pressure");verify(r,seat,b);
+                    if("read".equals(mode)){
+                        Bundle root=r.checkpoint();root.put("pressure",b);
+                        try(CoopRoomStore out=new CoopRoomStore(Paths.get(path+"-after"))){out.write(root);}
+                    }
+                }
+            }else{
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,
+                        seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                    int c=fixture(r,seat,k);preflight(r,seat,k,c);Bundle proof=cast(r,seat,k,c);
+                    Bundle root=r.checkpoint();root.put("pressure",proof);
+                    try(CoopRoomStore out=new CoopRoomStore(Paths.get(path))){out.write(root);}
+                }
+            }
+            System.out.println("PASS native ElementalStrike "+k+" actual water and displacement "+mode+" seat "+seat);
         }
     }
 
