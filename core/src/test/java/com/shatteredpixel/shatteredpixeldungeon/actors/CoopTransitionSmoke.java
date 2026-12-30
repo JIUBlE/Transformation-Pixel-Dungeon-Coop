@@ -288,7 +288,7 @@ public final class CoopTransitionSmoke {
     }
 
     /** Actual native generated Caves/Mine maps, real authority transitions.
-     * Fixture grants the genuine pre-generated pick, supplies ore and removes
+     * Fixture uses the genuine native NPC authority action, supplies ore and removes
      * unported enemy actors. It does not pretend to implement their combat/UI. */
     public static final class MiningBranchSmoke {
         private static final class Fixture{
@@ -325,7 +325,7 @@ public final class CoopTransitionSmoke {
             check(floor.heaps.get(cell)!=null&&floor.heaps.get(cell).peek() instanceof Gold
                     &&floor.heaps.get(cell).peek().quantity()==amount,"exact floor retained marker");
         }
-        static Fixture prepareMain(int seat,int quest)throws Exception{
+        static CoopGeneratedRun findMineQuest(int quest)throws Exception{
             CoopGeneratedRun run=null;
             for(long seed=1;seed<=24&&run==null;seed++)for(int depth=12;depth<=14&&run==null;depth++){
                 CoopGeneratedRun attempt=CoopGeneratedRun.startMiningDiagnostic(seed,HeroClass.WARRIOR,HeroClass.MAGE,depth);
@@ -335,6 +335,35 @@ public final class CoopTransitionSmoke {
                 run=attempt;
             }
             check(run!=null,"actual generated native quest type "+quest);
+            return run;
+        }
+        static void untilSeat(CoopGeneratedRun run,int seat){
+            for(int i=0;i<500;i++){
+                Actor due=run.driver.due();
+                if(due==run.party.heroes()[seat])return;
+                if(due instanceof Hero)submit(run,run.party.slotOf((Hero)due),Kind.WAIT,-1);
+                advance(run);
+            }
+            throw new AssertionError("actual requested hero opportunity");
+        }
+        static void placeMineStair(CoopGeneratedRun run,LevelTransition stair){
+            Hero[] h=run.party.heroes();
+            h[0].pos=stair.cell();
+            if(h[1].pos==stair.cell()||!run.floor.adjacent(stair.cell(),h[1].pos)
+                    ||!run.floor.passable[h[1].pos]||run.floor.pit[h[1].pos]||run.floor.traps.get(h[1].pos)!=null)
+                h[1].pos=adjacent(run.floor,stair.cell());
+            run.party.refreshVision();
+        }
+        static void placeSmith(CoopGeneratedRun run,int seat){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith smith=smith(run.floor);
+            Hero h=run.party.heroes()[seat];
+            h.pos=adjacent(run.floor,smith.pos);
+            check(run.floor.heaps.get(h.pos)==null||run.floor.heaps.get(h.pos).type==Heap.Type.HEAP,
+                    "actual safe fixture smith approach");
+            run.party.refreshVision();
+        }
+        static Fixture prepareMain(int seat,int quest)throws Exception{
+            CoopGeneratedRun run=findMineQuest(quest);
             Level main=run.floor;int depth=Dungeon.depth;
             clearThreats(run);
             LevelTransition entry=stair(main,LevelTransition.Type.BRANCH_EXIT);
@@ -343,14 +372,18 @@ public final class CoopTransitionSmoke {
             vote(run,entry);
             check(run.party.votedTransition()==null,"unaccepted quest may not enter");
             run.party.inputs().invalidateWorldInput();
-            // The actual NPC grant transaction/UI is separately gated. Use its
-            // exact native planned physical objective, never an invented pick.
-            Class<?> q=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.class;
-            java.lang.reflect.Field given=q.getDeclaredField("given");given.setAccessible(true);
+            // Genuine native Blacksmith authority action, no reflection or
+            // manual item grant. Both fixture seats have actual NPC custody.
             Item pick=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.pickaxe;
-            check(pick instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe&&pick.collect(run.party.heroes()[seat].belongings.backpack),"native planned pick custody");
-            given.setBoolean(null,true);
-            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.pickaxe=null;
+            placeSmith(run,seat);untilSeat(run,seat);
+            int id=smith(main).id();
+            check(run.party.canUtility(run.party.heroes()[seat],Kind.INTERACT_BOSS,id,0),"owner actual smith authority acceptance");
+            submit(run,seat,Kind.INTERACT_BOSS,id);
+            advance(run);
+            check(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.given()
+                    &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.pickaxe==null
+                    &&run.party.heroes()[seat].belongings.contains(pick),"actual NPC issued exact native planned pick");
+            placeMineStair(run,entry);untilHero(run);
             int markerCell=dropMarker(main,entry.cell(),439);
             return new Fixture(run,main,markerCell,-1,depth,seat);
         }
@@ -564,6 +597,215 @@ public final class CoopTransitionSmoke {
                 }
             }
             System.out.println("PASS mining branch "+mode+" seat="+seat+" quest="+quest);
+        }
+    }
+
+    /** Exact owner native Blacksmith acceptance and full-backpack fallback. */
+    public static final class MiningNpcSmoke {
+        static Hero hero(CoopGeneratedRun r,int seat){return r.party.heroes()[seat];}
+        static void talent(Hero h,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent t,int rank){
+            java.util.LinkedHashMap<com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent,Integer> row=new java.util.LinkedHashMap<>();
+            row.put(t,rank);h.talents.add(row);
+            check(h.pointsInTalent(t)==rank,"actual fixture talent");
+        }
+        static int groundUnits(Heap heap,Item except){
+            if(heap==null)return 0;
+            int n=0;for(Item i:heap.items)if(i!=except)n+=i.quantity();return n;
+        }
+        static java.util.Map<Class<?>,Integer> physicalDrops(Heap heap,Item except){
+            java.util.Map<Class<?>,Integer> result=new java.util.HashMap<>();
+            if(heap!=null)for(Item i:heap.items)if(i!=except)
+                result.put(i.getClass(),result.getOrDefault(i.getClass(),0)+i.quantity());
+            return result;
+        }
+        static java.util.Map<Class<?>,Integer> expectedNativeDrops(int rank){
+            // Native Gold can have a quantity >1 and mid value can double an
+            // actual stack. Test two genuine generator rolls on an isolated RNG
+            // preview, not the erroneous assumption of two unit counts.
+            return com.watabou.utils.Random.previewCoopBase(()->{
+                java.util.Map<Class<?>,Integer> result=new java.util.HashMap<>();
+                for(int n=0;n<(rank==0?0:2);n++){
+                    Item item=rank==2?com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth.genMidValueConsumable()
+                            :com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth.genLowValueConsumable();
+                    if(!com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(item))
+                        result.put(item.getClass(),result.getOrDefault(item.getClass(),0)+item.quantity());
+                }
+                return result;
+            });
+        }
+        static void fullBag(Hero h){
+            for(int i=0;i<100;i++)if(!new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger().collect(h.belongings.backpack))return;
+            throw new AssertionError("native backpack capacity not reached");
+        }
+        static int chooseSmithCell(CoopGeneratedRun r,int seat){
+            MiningBranchSmoke.placeSmith(r,seat);
+            Hero h=hero(r,seat);
+            // Rank reward tests inspect the exact newly dropped physical heap.
+            if(r.floor.heaps.get(h.pos)!=null){
+                Mob smith=MiningBranchSmoke.smith(r.floor);
+                for(int i=0;i<r.floor.length();i++)if(r.floor.adjacent(smith.pos,i)&&r.floor.insideMap(i)&&r.floor.passable[i]
+                        &&!r.floor.pit[i]&&r.floor.traps.get(i)==null&&r.floor.heaps.get(i)==null&&Actor.findChar(i)==null){
+                    h.pos=i;r.party.refreshVision();break;
+                }
+            }
+            check(r.floor.heaps.get(h.pos)==null,"empty smith fixture entry");
+            return h.pos;
+        }
+        static Item accept(CoopGeneratedRun r,int seat,int rank,boolean full){
+            Hero h=hero(r,seat),peer=hero(r,1-seat);
+            clearThreats(r);
+            talent(h,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.AUTO_PICK,rank);
+            talent(h,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.DUNGEON_HERO,rank);
+            // A primary/peer skill must never supply the acting hero's rank.
+            talent(peer,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.AUTO_PICK,2-rank);
+            talent(peer,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.DUNGEON_HERO,2-rank);
+            Item pick=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.pickaxe;
+            Mob smith=MiningBranchSmoke.smith(r.floor);
+            // The real target cannot be activated before approaching.
+            for(int i=0;i<r.floor.length();i++)if(r.floor.insideMap(i)&&r.floor.passable[i]&&!r.floor.pit[i]
+                    &&r.floor.traps.get(i)==null&&!r.floor.adjacent(smith.pos,i)&&i!=smith.pos&&Actor.findChar(i)==null){
+                h.pos=i;break;
+            }
+            r.party.refreshVision();
+            MiningBranchSmoke.untilSeat(r,seat);
+            check(!r.party.canUtility(h,Kind.INTERACT_BOSS,smith.id(),0),"distant quest authority rejects");
+            long count=h.actionSpendCount();float time=Actor.absoluteTime();
+            submit(r,seat,Kind.INTERACT_BOSS,smith.id());
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.INVALID_ACTION&&h.actionSpendCount()==count&&Actor.absoluteTime()==time
+                    &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.pickaxe==pick,
+                    "distant NPC action consumes no time or quest grant");
+            int cell=chooseSmithCell(r,seat);
+            if(full)fullBag(h);
+            MiningBranchSmoke.untilSeat(r,seat);
+            float due=h.cooldown();
+            check(r.party.canUtility(h,Kind.INTERACT_BOSS,smith.id(),0),"real adjacent native NPC authorized");
+            java.util.Map<Class<?>,Integer> expected=expectedNativeDrops(rank);
+            submit(r,seat,Kind.INTERACT_BOSS,smith.id());advance(r);
+            check(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.given()
+                    &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.pickaxe==null
+                    &&!peer.belongings.contains(pick),"quest accepted once for actual seat");
+            float cost=full?0f:pick.pickupDelay(h);
+            check(Math.abs(h.cooldown()-cost)<.001f,"native owner pickup cooldown "+h.cooldown()+" expected "+cost+" starting "+due);
+            Heap dropped=r.floor.heaps.get(cell);
+            if(full)check(!h.belongings.contains(pick)&&dropped!=null&&dropped.items.contains(pick),"full bag dropped exact native pick");
+            else check(h.belongings.contains(pick),"exact native pick delivered to acting inventory");
+            check(physicalDrops(dropped,pick).equals(expected),"real owner exact two native DUNGEON_HERO generator rewards: "
+                    +physicalDrops(dropped,pick)+" expected "+expected);
+            check((smith.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.SuckerPunchTracker.class)!=null)==(rank>0),
+                    "native same NPC reward tracker");
+            // Another player's explicit exact NPC interaction may not issue or
+            // reroll a second physical pick or duplicate the two drops.
+            h.pos=adjacent(r.floor,cell);
+            peer.pos=cell;r.party.refreshVision();MiningBranchSmoke.untilSeat(r,1-seat);
+            int before=groundUnits(r.floor.heaps.get(cell),pick);
+            long spends=peer.actionSpendCount();
+            submit(r,1-seat,Kind.INTERACT_BOSS,smith.id());
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.INVALID_ACTION&&peer.actionSpendCount()==spends
+                    &&groundUnits(r.floor.heaps.get(cell),pick)==before&&!peer.belongings.contains(pick),"second actual NPC request rejected untouched");
+            return pick;
+        }
+        static void pickupDropped(CoopGeneratedRun r,int seat,Item pick){
+            Hero h=hero(r,seat);
+            check(r.floor.heaps.get(h.pos)!=null&&r.floor.heaps.get(h.pos).items.contains(pick),"actual native dropped pick at receiving hero");
+            MiningBranchSmoke.untilSeat(r,seat);
+            r.driver.journal().snapshot(seat);
+            int handle=r.party.itemAccess().groundHandle(pick,h.pos);
+            check(handle>0&&r.party.canUtility(h,Kind.PICKUP_ITEM,handle,0),"actual visible authorized native pick handle");
+            submit(r,seat,Kind.PICKUP_ITEM,handle);advance(r);
+            check(h.belongings.contains(pick)&&!hero(r,1-seat).belongings.contains(pick)
+                    &&(r.floor.heaps.get(h.pos)==null||!r.floor.heaps.get(h.pos).items.contains(pick)),"same physical pick transferred once");
+        }
+        static void transferDrop(CoopGeneratedRun r,int seat,Item pick){
+            Hero owner=hero(r,seat),other=hero(r,1-seat);
+            MiningBranchSmoke.untilSeat(r,seat);
+            r.driver.journal().snapshot(seat);
+            int handle=r.party.itemAccess().inventoryHandle(pick,owner,seat),cell=owner.pos;
+            check(handle>0&&r.party.canUtility(owner,Kind.DROP_ITEM,handle,1)
+                    &&!r.party.canUtility(other,Kind.DROP_ITEM,handle,1),"private exact drop capability only actual owner");
+            check(r.party.inputs().submit(seat,++seq,r.party.inputs().epoch(),Kind.DROP_ITEM,handle,1),"actual pick drop");
+            advance(r);
+            check(!owner.belongings.contains(pick)&&r.floor.heaps.get(cell)!=null&&r.floor.heaps.get(cell).items.contains(pick),
+                    "exact held physical pick now native heap");
+            check(!r.party.canUtility(owner,Kind.DROP_ITEM,handle,1),"stale private drop handle invalid");
+            owner.pos=adjacent(r.floor,cell);other.pos=cell;r.party.refreshVision();
+            pickupDropped(r,1-seat,pick);
+        }
+        static void wire(int seat,int quest)throws Exception{
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
+            int[] id={0};Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-mine-npc-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=MiningBranchSmoke.findMineQuest(quest)){
+                        clearThreats(r);int cell=chooseSmithCell(r,seat);
+                        Hero h=hero(r,seat),other=hero(r,1-seat);
+                        talent(h,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.DUNGEON_HERO,2);
+                        Item pick=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.pickaxe;
+                        MiningBranchSmoke.untilSeat(r,seat);
+                        java.util.Map<Class<?>,Integer> expected=expectedNativeDrops(2);
+                        id[0]=MiningBranchSmoke.smith(r.floor).id();ready.countDown();
+                        server.serve(r);
+                        check(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.given()
+                                &&h.belongings.contains(pick)&&!other.belongings.contains(pick)
+                                &&physicalDrops(r.floor.heaps.get(cell),pick).equals(expected),"actual TCP owner exact grant and two native generator rewards");
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"mining-npc-authority");auth.start();
+            try{
+                check(ready.await(40,java.util.concurrent.TimeUnit.SECONDS),"actual NPC TCP ready");
+                if(failure.get()!=null)throw new AssertionError(failure.get());
+                try(MiningBranchSmoke.WireSeat a=new MiningBranchSmoke.WireSeat(server.port(),0,t0);
+                    MiningBranchSmoke.WireSeat b=new MiningBranchSmoke.WireSeat(server.port(),1,t1)){
+                    MiningBranchSmoke.WireSeat me=seat==0?a:b,peer=seat==0?b:a;
+                    MiningBranchSmoke.waitWire(()->MiningBranchSmoke.stableWire(a,b),a,b);
+                    // If the partner is the currently due hero, wait only for
+                    // its genuine scheduled opportunity, not a global clock.
+                    if(me.frame().getInt("dueSlot")!=seat){
+                        long step=peer.client.submit(Kind.WAIT,-1,0);check(step>=0,"peer genuine wait");
+                        MiningBranchSmoke.waitWire(()->peer.ack(step)&&MiningBranchSmoke.stableWire(a,b)&&me.frame().getInt("dueSlot")==seat,a,b);
+                    }
+                    int before=me.frame().get("inventory").size,foreign=peer.frame().get("inventory").size;
+                    long request=me.client.submit(Kind.INTERACT_BOSS,id[0],0);
+                    check(request>=0,"actual owner sends native NPC accept");
+                    MiningBranchSmoke.waitWire(()->me.ack(request)&&MiningBranchSmoke.stableWire(a,b)
+                            &&me.frame().get("inventory").size==before+1,a,b);
+                    boolean pick=false;for(com.badlogic.gdx.utils.JsonValue item:me.frame().get("inventory"))
+                        if("Pickaxe".equals(item.getString("knownType","")))pick=true;
+                    check(pick&&peer.frame().get("inventory").size==foreign,"actual private owner inventory only");
+                }
+            }finally{server.close();auth.join(12000);}
+            check(!auth.isAlive(),"native NPC authority stopped");
+            if(failure.get()!=null)throw new AssertionError(failure.get());
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];int seat=Integer.parseInt(args[1]),quest=Integer.parseInt(args[2]),rank=Integer.parseInt(args[3]);
+            if(mode.equals("wire")){wire(seat,quest);System.out.println("PASS actual TCP blacksmith owner="+seat+" quest="+quest);return;}
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-mine-npc-"),"0.3.2fix1",1006);
+            if(mode.equals("read-full")){
+                com.watabou.utils.Bundle b;
+                try(java.io.InputStream in=Files.newInputStream(Paths.get(args[4]))){b=com.watabou.utils.Bundle.read(in);}
+                try(CoopGeneratedRun r=CoopGeneratedRun.restoreMiningDiagnostic(b.getBundle("room"))){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero h=hero(r,1-seat);
+                    check(h.pos==b.getInt("cell")&&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.given(),"restored accepted quest and exact drop cell");
+                    Item pick=null;
+                    for(Item i:r.floor.heaps.get(h.pos).items)if(i instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe)pick=i;
+                    check(pick!=null,"physical pick still on native restored heap");
+                    pickupDropped(r,1-seat,pick);
+                }
+            }else try(CoopGeneratedRun r=MiningBranchSmoke.findMineQuest(quest)){
+                boolean full=mode.contains("full");
+                Item pick=accept(r,seat,rank,full);
+                if(mode.equals("write-full")){
+                    com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();b.put("room",r.checkpoint());b.put("cell",hero(r,1-seat).pos);
+                    try(java.io.OutputStream out=Files.newOutputStream(Paths.get(args[4]))){check(com.watabou.utils.Bundle.write(b,out),"actual full fallback checkpoint");}
+                }else if(full)pickupDropped(r,1-seat,pick);
+                else if(mode.equals("drop"))transferDrop(r,seat,pick);
+            }
+            System.out.println("PASS native Blacksmith "+mode+" seat="+seat+" quest="+quest+" rank="+rank);
         }
     }
 }

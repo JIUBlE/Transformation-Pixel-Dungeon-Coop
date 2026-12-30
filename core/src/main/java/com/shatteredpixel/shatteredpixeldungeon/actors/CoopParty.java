@@ -2895,9 +2895,13 @@ public final class CoopParty implements AutoCloseable {
             if(heap.type==Heap.Type.CRYSTAL_CHEST)return Notes.keyCount(new CrystalKey(Dungeon.depth))>0;
             return true;
         }
-        if(kind==Kind.INTERACT_BOSS)return Dungeon.branch==0 && quantity==0
-                && floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel
-                && ((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel)floor).canCoopTrigger(h,cell);
+        if(kind==Kind.INTERACT_BOSS){
+            if(miningDiagnostic&&quantity==0&&Actor.findById(cell) instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith)
+                return ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith)Actor.findById(cell)).canAcceptForCoop(h);
+            return Dungeon.branch==0&&quantity==0
+                    &&floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel
+                    &&((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel)floor).canCoopTrigger(h,cell);
+        }
         if(kind==Kind.STEAL_ENEMY){
             Item item=quickSlotItem(h,cell);
             return item!=null&&item.getClass()==MasterThievesArmband.class&&((MasterThievesArmband)item).canStealForCoop(h,quantity);
@@ -3222,6 +3226,8 @@ public final class CoopParty implements AutoCloseable {
             return h.actionSpendCount()!=before;
         }
         if(kind==Kind.INTERACT_BOSS){
+            if(miningDiagnostic&&Actor.findById(cell) instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith)
+                return ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith)Actor.findById(cell)).acceptForCoop(h);
             if(!((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel)floor).coopTrigger(h,cell))return false;
             h.spendFixedActionTime(0);
             return true;

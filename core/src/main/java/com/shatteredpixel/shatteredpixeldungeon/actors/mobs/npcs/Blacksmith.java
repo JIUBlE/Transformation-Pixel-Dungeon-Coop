@@ -30,6 +30,11 @@ import static com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth.
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+import com.shatteredpixel.shatteredpixeldungeon.levels.CavesLevel;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -87,6 +92,52 @@ public class Blacksmith extends NPC {
 		return super.act();
 	}
 	
+    /** Unreleased mining diagnostic: accept the actual planned quest from this
+     * live adjacent smith, for the authenticated acting owner. The real solo
+     * dialogue and its deferred confirmation are left unchanged below. */
+    public boolean canAcceptForCoop(Hero owner){
+        CoopParty party=CoopParty.active();
+        Level floor=Dungeon.level;
+        if(getClass()!=Blacksmith.class||party==null||!party.miningDiagnostic()||owner==null||!party.contains(owner)
+                ||party.incapacitated(owner)||!owner.isAlive()||owner.paralysed>0||owner.belongings.lostInventory()
+                ||owner.pointsNegative(Talent.BE_INCONSTANT)>0||WarCommander.protects(owner)
+                ||Dungeon.branch!=0||Dungeon.depth<12||Dungeon.depth>14||floor==null||floor.getClass()!=CavesLevel.class
+                ||!floor.mobs.contains(this)||!isAlive()||Actor.findById(id())!=this
+                ||owner.fieldOfView==null||pos<0||pos>=owner.fieldOfView.length||!owner.fieldOfView[pos]
+                ||!floor.adjacent(owner.pos,pos)||!floor.insideMap(owner.pos)||!floor.passable[owner.pos]
+                ||floor.pit[owner.pos]||floor.traps.get(owner.pos)!=null
+                ||!Quest.spawned||Quest.given||Quest.started||Quest.completed
+                ||(Quest.type!=Quest.CRYSTAL&&Quest.type!=Quest.GNOLL)
+                ||Quest.pickaxe==null||Quest.pickaxe.getClass()!=Pickaxe.class||Quest.pickaxe.quantity()!=1
+                ||com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(Quest.pickaxe))
+            return false;
+        Heap heap=floor.heaps.get(owner.pos);
+        if(heap!=null&&heap.type!=Heap.Type.HEAP)return false;
+        for(Hero h:party.heroes())for(Item item:h.belongings)if(item instanceof Pickaxe)return false;
+        return true;
+    }
+    public boolean acceptForCoop(Hero owner){
+        if(!Actor.isCurrentActor(owner)||!canAcceptForCoop(owner))return false;
+        int rank=owner.pointsInTalent(Talent.DUNGEON_HERO);
+        if(rank>0&&buff(Talent.SuckerPunchTracker.class)==null){
+            for(int i=0;i<2;i++){
+                Item prize=rank==2?genMidValueConsumable():genLowValueConsumable();
+                Dungeon.level.drop(prize,owner.pos);
+            }
+            Buff.affect(this,Talent.SuckerPunchTracker.class);
+        }
+        // Native quest acceptance grants the pre-generated exact Item, never
+        // clones/re-rolls it; a full bag leaves that same item on the ground.
+        Item pick=Quest.pickaxe;
+        Quest.given=true;Quest.completed=false;
+        if(!pick.doPickUp(owner)){
+            Dungeon.level.drop(pick,owner.pos);
+            owner.spendFixedActionTime(0); // native failed pickup has no pickup delay
+        }
+        Quest.pickaxe=null;
+        return true;
+    }
+
 	@Override
 	public boolean interact(Char c) {
 		
