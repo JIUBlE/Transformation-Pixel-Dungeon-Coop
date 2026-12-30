@@ -286,14 +286,17 @@ public final class CoopSewerHazardsSmoke {
         boolean fired=false,damaged=false;
         for(int i=0;i<400&&!(fired&&damaged);i++){
             tick(r);
-            CoopWorldJournal.Frame frame=r.driver.journal().snapshot(slot);
+            CoopWorldJournal.Frame frame=r.driver.journal().snapshot(slot,false);
             if(frame.event.actorId==sentry.id()&&frame.event.castTrace().length>0){
                 int[] trace=frame.event.castTrace();
                 for(int j=0;j<trace.length;j+=2)if(trace[j]==sentry.pos&&trace[j+1]==target.pos){
                     check(Actor.absoluteTime()+.002f>=until,"no early beam");
                     fired=true;
                 }
-                check(r.driver.journal().snapshot(1-slot).event.castTrace().length==0,"beam not leaked offscreen");
+                check(!other.fieldOfView[target.pos],"beam target outside partner personal vision");
+                int[] peerTrace=r.driver.journal().snapshot(1-slot,false).event.castTrace();
+                check(r.party.privateVision()?peerTrace.length==0:java.util.Arrays.equals(trace,peerTrace),
+                        "beam trace is shared in normal room and hidden in private vision");
                 for(int viewer=0;viewer<2;viewer++)CoopNativeClient.validateFrame(new JsonReader().parse(
                         CoopNativeProtocol.frame(r.driver.journal().snapshot(viewer),false,r.party.inputs().lastSequence(viewer))),viewer);
                 if(target.HP<hp)damaged=true;
@@ -319,7 +322,8 @@ public final class CoopSewerHazardsSmoke {
         check(target.pos==goal&&deadline>Actor.absoluteTime()&&sentryDeadlines(sentry)[1-slot]<0
                 &&r.party.inputs().mode()==com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Mode.COMBAT,
                 "real entry starts personal charge and combat clock");
-        check(mask(r,slot,goal,33554432)&&!mask(r,1-slot,goal,33554432),"private visible red sentry danger projection");
+        check(!other.fieldOfView[goal]&&mask(r,slot,goal,33554432),"personal visible red sentry danger projection");
+        check(mask(r,1-slot,goal,33554432)==!r.party.privateVision(),"sentry warning follows room vision policy");
         // Haste cancels exposure on a real native exit before the first deadline.
         CoopDartSearchSmoke.send(r,target,Kind.CELL,origin);
         check(target.pos==origin&&Actor.absoluteTime()<deadline&&!sentry.coopCharging()&&target.HP==100,"haste exit resets charge without damage");
@@ -488,7 +492,8 @@ public final class CoopSewerHazardsSmoke {
         check(wall>=0&&!l.passable[wall]&&flame.heatsCell(l,heat),"real impassable wall and cardinal heat");
         moveFixture(r,a,heat);
         check(mask(r,slot,wall,WALL)&&mask(r,slot,heat,HEAT)&&!mask(r,slot,safe,HEAT),"per-seat source and heat projection");
-        check(!b.fieldOfView[wall]&&!mask(r,1-slot,wall,WALL),"no offscreen wall disclosure");
+        check(!b.fieldOfView[wall],"fire wall outside partner personal vision");
+        check(mask(r,1-slot,wall,WALL)==!r.party.privateVision(),"fire wall follows room vision policy");
         a.HT=a.HP=150; int hp=a.HP;
         for(int i=0;i<200&&(a.buff(Burning.class)==null||a.HP==hp);i++)tick(r);
         check(a.buff(Burning.class)!=null&&a.HP<hp,"native adjacent flame actually ignites and damages owner");
@@ -562,15 +567,15 @@ public final class CoopSewerHazardsSmoke {
                 System.out.println("PASS cross-JVM native "+args[1]+" warning, spawn, owner and death");
             }return;
         }
-        boolean privateVision=args.length==2&&args[1].equals("private");
+        boolean privateVision=args.length>1&&args[args.length-1].equals("private");
         try(CoopGeneratedRun r=CoopVisionFixture.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE,privateVision)){
             if(args[0].equals("eternal-follow")){eternalFollow(r,Integer.parseInt(args[1]));return;}
-            if(args[0].equals("eternal")){eternalFire(r,Integer.parseInt(args[1]),args.length==3?Paths.get(args[2]):null);return;}
+            if(args[0].equals("eternal")){eternalFire(r,Integer.parseInt(args[1]),args.length==3&&!privateVision?Paths.get(args[2]):null);return;}
             if(args[0].equals("fish")){fishOwnership(r,Integer.parseInt(args[1]));return;}
             if(args[0].equals("sentry-both")){sentryBoth(r);return;}
             if(args[0].equals("sentry-down")){sentryDowned(r,Integer.parseInt(args[1]));return;}
             if(args[0].equals("sentry-fire")||args[0].equals("sentry-write")){
-                sentryFire(r,Integer.parseInt(args[1]),args.length==3?Paths.get(args[2]):null);return;
+                sentryFire(r,Integer.parseInt(args[1]),args.length==3&&!privateVision?Paths.get(args[2]):null);return;
             }
             if(args[0].equals("summon-write")){
                 PrisonActors.travel(r);PrisonActors.fixture(r,args[1],Paths.get(args[2]));return;
@@ -659,7 +664,8 @@ public final class CoopSewerHazardsSmoke {
                     CoopSewerBossSmoke.tick(r);
                 }
                 check(warning>=0&&l.distance(warning,b.pos)<=1,"native summoning target near actual secondary");
-                check(mask(r,1,warning,16777216)&&!mask(r,0,warning,16777216),"native pending summon warning per recipient");
+                check(!a.fieldOfView[warning]&&mask(r,1,warning,16777216),"native pending summon warning in target vision");
+                check(mask(r,0,warning,16777216)==!r.party.privateVision(),"pending summon warning follows room vision policy");
                 CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(1),true,r.party.inputs().lastSequence(1))),1);
                 if(save!=null){
                     Files.createDirectories(save);

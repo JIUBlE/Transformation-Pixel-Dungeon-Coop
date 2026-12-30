@@ -21,8 +21,15 @@ gradle.projectsEvaluated {
                         run('CoopTransitionSmoke$CoopPitSmoke', [seat, mode, policy])
                     }
                 }
-                ['chilling','shocking','toxic','confusion','burning'].each { mode ->
+                ['chilling','shocking','toxic','confusion','burning','necromancer','spectral'].each { mode ->
                     run('CoopSewerHazardsSmoke', [mode, policy])
+                }
+                ['0','1'].each { seat ->
+                    // Normal runs omit the policy argument to preserve the
+                    // existing optional save path; private is explicit.
+                    def tail=policy=='private' ? [seat,policy] : [seat]
+                    run('CoopSewerHazardsSmoke', ['eternal']+tail)
+                    run('CoopSewerHazardsSmoke', ['sentry-fire']+tail)
                 }
             }
         }

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - coop/android-pair-delivery-integrated
+      - coop/android-hazard-final-audit
   workflow_dispatch:
 
 permissions:
@@ -32,6 +33,7 @@ jobs:
           bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --no-problems-report --console=plain --no-daemon
           bash ./gradlew -I scripts/coop_delivery_hazard_tests.gradle :core:runCoopDeliveryHazardDisclosureSmoke --no-problems-report --console=plain --no-daemon
   paired-local-install:
+    if: github.ref_name != 'coop/android-hazard-final-audit'
     needs: hazard-disclosure-regression
     runs-on: ubuntu-22.04
     timeout-minutes: 60
