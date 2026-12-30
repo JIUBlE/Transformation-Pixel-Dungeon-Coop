@@ -161,7 +161,16 @@ jobs:
           - scope: unblessed-post-amulet-ascent
             tasks: ":core:runCoopUnblessedAscentSmoke"
           - scope: unblessed-production
-            tasks: ":core:runCoopUnblessedProductionSmoke :core:runCoopProductionProgressionRestoreSmoke"
+            tasks: ":core:runCoopUnblessedProductionSmoke :core:runCoopProductionProgressionRestoreSmoke :core:runCoopShurikenLossSmoke"
+          - scope: artifact-lost-recovery
+            tasks: ":core:runCoopArtifactLostRecoverySmoke"
+          - scope: cohort-artifact-lost-rebind
+            tasks: ":core:runCoopArtifactLostRebindSmoke"
+          - scope: packed-artifact-lost-rebind
+            tasks: ":core:runCoopPackedArtifactLostSmoke"
+          # Diagnostic imported LIGHT_READING rank only; no live admission.
+          - scope: holy-tome-packed
+            tasks: ":core:runCoopPackedHolyTomeLossSmoke"
           - scope: wand-wondrous-temperature
             tasks: ":core:runCoopElementalWondrousTemperatureSmoke"
           - scope: wand-wondrous-identity

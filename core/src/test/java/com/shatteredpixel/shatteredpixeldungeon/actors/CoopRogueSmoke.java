@@ -5177,4 +5177,223 @@ public final class CoopRogueSmoke {
             else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){write(r,seat,args[2],kind);}
         }
     }
+    /** Existing admitted Rogue/DM400 cohort, genuine native starter artifacts,
+     * production unblessed/lost marker and exact item-bound actor registry. */
+    public static final class ArtifactLostRebindSmoke {
+        static Hero hero(CoopGeneratedRun r,int seat){return r.party.heroes()[seat];}
+        static com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact raw(Hero h){
+            for(Item item:h.belongings)if(item instanceof CloakOfShadows||item instanceof InstructionTool)
+                return (com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact)item;
+            throw new AssertionError("actual equipped native cohort item");
+        }
+        static int charge(Hero h){Item a=raw(h);return a instanceof CloakOfShadows?((CloakOfShadows)a).coopCharge():((InstructionTool)a).coopCharge();}
+        static Buff rechargeOrNull(Hero h){
+            return raw(h) instanceof CloakOfShadows?h.buff(CloakOfShadows.cloakRecharge.class)
+                    :h.buff(InstructionTool.toolRecharge.class);
+        }
+        static Buff recharge(Hero h){
+            Buff b=rechargeOrNull(h);
+            check(b!=null&&b.target==h&&Actor.findById(b.id())==b&&Actor.all().contains(b),
+                    "actual cohort recharge owner/registry id="+(b==null?-1:b.id())+" lookup="+(b==null?"none":Actor.findById(b.id())));
+            int count=0;
+            for(Buff x:h.buffs())if(b.getClass()==x.getClass())count++;
+            check(count==1,"exactly one native owner recharge actor");
+            return b;
+        }
+        static boolean allowed(Hero h){Item a=raw(h);return a instanceof CloakOfShadows?((CloakOfShadows)a).coopCloakAllowed(h):((InstructionTool)a).coopToolAllowed(h);}
+        static void connect(CoopGeneratedRun r){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+        }
+        static Kind kind(Hero h){return raw(h) instanceof CloakOfShadows?Kind.TOGGLE_CLOAK:Kind.DRONE_MAKE;}
+        static void verify(CoopGeneratedRun r,int seat,String type){
+            Hero h=hero(r,seat),p=hero(r,1-seat);Item a=raw(h),b=raw(p);
+            check(h.heroClass==("cloak".equals(type)?HeroClass.ROGUE:HeroClass.DM400)
+                    &&p.heroClass==("cloak".equals(type)?HeroClass.DM400:HeroClass.ROGUE)
+                    &&h.belongings.artifact()==a&&p.belongings.artifact()==b&&h.quickSlots().getItem(0)==a
+                    &&p.quickSlots().getItem(0)==b&&r.party.ownerOf(a)==h&&r.party.ownerOf(b)==p
+                    &&allowed(h)&&allowed(p)&&recharge(h).id()!=recharge(p).id(),"actual admitted native starters / recharge / independent quick slots");
+        }
+        static void actArtifact(CoopGeneratedRun r,int seat){
+            Hero h=hero(r,seat),peer=hero(r,1-seat);
+            CoopTransitionSmoke.clearThreats(r);
+            int center=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,center-1);CoopFirstShopSmoke.moveFixture(r,peer,center-w);
+            int p=charge(peer),before=charge(h);
+            int cost=raw(h) instanceof InstructionTool?((InstructionTool)raw(h)).coopProductionCost(h):0;
+            CoopEquipmentSmoke.act(r,peer,kind(h),handle(r,h,raw(h)),0,false);
+            CoopEquipmentSmoke.act(r,h,kind(h),handle(r,h,raw(h)),0,true);
+            if(raw(h) instanceof CloakOfShadows){
+                check(((CloakOfShadows)raw(h)).coopCloaked()&&h.invisible>0&&peer.invisible==0,
+                        "actual owner cloak toggled; peer not cloaked");
+            }else{
+                check(charge(h)==before-cost&&InstructionTool.coopDrones(h).size()==1
+                        &&InstructionTool.coopDrones(peer).isEmpty(),"actual native manufacture and single owner charge/drone");
+            }
+            check(charge(peer)==p,"no partner charge mutation");
+        }
+        static void write(CoopGeneratedRun r,int seat,String type,boolean hard,String destination)throws Exception{
+            verify(r,seat,type);Hero h=hero(r,seat),p=hero(r,1-seat);
+            CoopTransitionSmoke.clearThreats(r);int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,p,c-w);
+            Item a=raw(h);int retired=recharge(h).id(),before=charge(h),pId=recharge(p).id(),pCharge=charge(p);
+            check(new Ankh().collect(h.belongings.backpack),"controlled physical native unblessed ankh");
+            for(ShieldBuff shield:h.buffs(ShieldBuff.class))shield.absorbDamage(shield.shielding());
+            CoopUnblessedAscentSmoke.die(h);r.party.refreshVision();
+            CoopUnblessedAscentSmoke.expectOffer(r,seat,false);r.checkpoint();
+            // DM400 has a native starting tool but no primary weapon.
+            // Choose the same two actual ordinary retained objects (armor
+            // and waterskin) for either class, leaving the artifact dormant.
+            CoopUnblessedAscentSmoke.seqChoice(r,seat,Kind.ANKH_CONFIRM,handle(r,h,h.belongings.armor()),
+                    handle(r,h,h.belongings.getItem(Waterskin.class)));
+            CoopUnblessedAscentSmoke.expire(r,seat);
+            check(h.belongings.lostInventory()&&raw(h)==a&&charge(h)==before&&rechargeOrNull(h)==null
+                    &&Actor.findById(retired)==null&&!allowed(h),"actual lost dormant physical item/charge, retired actor");
+            CoopUnblessedAscentSmoke.marker(r,seat);
+            check(recharge(p).id()==pId&&charge(p)==pCharge,"distinct surviving native artifact remains untouched");
+            Bundle proof=new Bundle();proof.put("retired",retired);proof.put("charge",before);proof.put("peerId",pId);proof.put("peerCharge",pCharge);
+            proof.put("hard",hard);Bundle root=r.checkpoint();root.put("artifact_lost",proof);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(destination))){store.write(root);}
+        }
+        static void recover(CoopGeneratedRun r,Bundle root,int seat,String type,boolean hard,String dest)throws Exception{
+            Bundle proof=root.getBundle("artifact_lost");Hero h=hero(r,seat),p=hero(r,1-seat);Item a=raw(h);int retired=proof.getInt("retired");
+            check(h.belongings.lostInventory()&&retired>0&&Actor.findById(retired)==null&&!allowed(h)
+                    &&charge(h)==proof.getInt("charge")&&recharge(p).id()==proof.getInt("peerId")
+                    &&charge(p)==proof.getInt("peerCharge")&&r.party.hardcore()==hard,"fresh JVM exact dormant and surviving artifact state");
+            CoopUnblessedAscentSmoke.recover(r,seat);
+            verify(r,seat,type);Buff re=recharge(h);
+            check(raw(h)==a&&re.id()!=retired&&Actor.findById(retired)==null&&charge(h)==proof.getInt("charge"),
+                    "actual recovered same physical item, new legitimate actor identity and no free charge");
+            Bundle active=new Bundle();active.put("retired",retired);active.put("id",re.id());active.put("charge",charge(h));
+            active.put("cooldown",re.cooldown());active.put("peerId",recharge(p).id());active.put("peerCharge",charge(p));
+            Bundle state=r.checkpoint();state.put("artifact_back",active);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(dest))){store.write(state);}
+        }
+        public static void main(String[] args)throws Exception{
+            String phase=args[0];int seat=Integer.parseInt(args[1]);String type=args[2];boolean hard=Boolean.parseBoolean(args[3]);
+            String input=args[4];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-artifact-loss-"),"0.3.2fix1",1006);
+            if("write".equals(phase)){
+                HeroClass own="cloak".equals(type)?HeroClass.ROGUE:HeroClass.DM400,peer=own==HeroClass.ROGUE?HeroClass.DM400:HeroClass.ROGUE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.startProduction(123456789L,seat==0?own:peer,seat==1?own:peer,hard)){
+                    connect(r);write(r,seat,type,hard,input);
+                }
+            }else{
+                Bundle root;try(CoopRoomStore store=new CoopRoomStore(Paths.get(input))){root=store.read();}
+                try(CoopGeneratedRun r=CoopGeneratedRun.restoreProduction(root)){
+                    connect(r);CoopUnblessedProductionSmoke.origin(r.checkpoint());
+                    if("recover".equals(phase))recover(r,root,seat,type,hard,args[5]);
+                    else{
+                        verify(r,seat,type);Bundle proof=root.getBundle("artifact_back");
+                        Hero h=hero(r,seat),p=hero(r,1-seat);Buff re=recharge(h);
+                        check(r.party.hardcore()==hard&&re.id()==proof.getInt("id")&&Actor.findById(proof.getInt("retired"))==null
+                                &&Math.abs(re.cooldown()-proof.getFloat("cooldown"))<.001f&&charge(h)==proof.getInt("charge")
+                                &&recharge(p).id()==proof.getInt("peerId")&&charge(p)==proof.getInt("peerCharge"),
+                                "fresh exact native active actor deadline/charge");
+                        actArtifact(r,seat);r.checkpoint();
+                    }
+                }
+            }
+            System.out.println("PASS admitted cohort artifact lost rebind "+phase+" "+type+" seat="+seat+" hardcore="+hard);
+        }
+    }
+
+    /** Native actual admitted Light Cloak/Quick Tool inventory ownership and
+     * kept/unselected LostBackpack recharge across fresh JVMs. */
+    public static final class PackedArtifactLostSmoke {
+        static Hero hero(CoopGeneratedRun r,int seat){return ArtifactLostRebindSmoke.hero(r,seat);}
+        static Item raw(Hero h){return ArtifactLostRebindSmoke.raw(h);}
+        static Buff recharge(Hero h){return ArtifactLostRebindSmoke.recharge(h);}
+        static int charge(Hero h){return ArtifactLostRebindSmoke.charge(h);}
+        static Talent talent(Hero h){return h.heroClass==HeroClass.ROGUE?Talent.LIGHT_CLOAK:Talent.QUICK_TOOL;}
+        static boolean allowed(Hero h){return ArtifactLostRebindSmoke.allowed(h);}
+        static void verify(CoopGeneratedRun r,int seat,boolean lost,boolean keep){
+            Hero h=hero(r,seat),p=hero(r,1-seat);Item item=raw(h);
+            check(h.belongings.lostInventory()==lost&&h.rawTalentPoints(talent(h))==3
+                    &&!item.isEquipped(h)&&h.belongings.backpack.contains(item)
+                    &&r.party.ownerOf(item)==h&&!p.belongings.contains(item)
+                    &&allowed(h)==!lost,"actual native talent, physical backpack custody and lost action gate");
+            recharge(p);
+            if(!lost||keep)recharge(h);
+            else check(ArtifactLostRebindSmoke.rechargeOrNull(h)==null,"dormant backpack may not have an orphan native recharge");
+            if(lost)check(item.keptThroughLostInventory(h)==keep,"native retained item choice");
+        }
+        static void train(CoopGeneratedRun r,int seat){
+            Hero h=hero(r,seat);CoopTransitionSmoke.clearThreats(r);h.upLevel(19);
+            int original=Dungeon.depth;Dungeon.depth=10;
+            try{
+                check(r.party.ledger().registerBoss(10,0,77998),"controlled native boss receipt");
+                TengusMask mask=new TengusMask();r.floor.drop(mask,h.pos);r.party.refreshVision();
+                int id=-1;
+                for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(seat).visibleHeaps)
+                    if(heap.cell==h.pos&&heap.image==mask.image())id=heap.itemHandle;
+                check(id>0,"actual physical native mastery");
+                CoopEquipmentSmoke.act(r,h,Kind.PICKUP_ITEM,id,0,true);
+            }finally{Dungeon.depth=original;}
+            HeroSubClass mastery=h.heroClass==HeroClass.ROGUE?HeroSubClass.FREERUNNER:HeroSubClass.AT400;
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,mastery.ordinal()+1,0,true);
+            check(h.subClass==mastery,"actual accepted native mastery");
+            for(int rank=0;rank<3;rank++)CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,talent(h).ordinal()+1,rank,true);
+            Item a=raw(h);CoopEquipmentSmoke.remove(r,h,a);verify(r,seat,false,false);
+        }
+        static void write(CoopGeneratedRun r,int seat,boolean keep,String dest)throws Exception{
+            Hero h=hero(r,seat),p=hero(r,1-seat);train(r,seat);
+            CoopTransitionSmoke.clearThreats(r);int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,p,c-w);
+            check(new Ankh().collect(h.belongings.backpack),"controlled actual unblessed Ankh");
+            Item item=raw(h);int retired=recharge(h).id(),before=charge(h),pId=recharge(p).id(),pCharge=charge(p);
+            for(ShieldBuff shield:h.buffs(ShieldBuff.class))shield.absorbDamage(shield.shielding());
+            CoopUnblessedAscentSmoke.die(h);r.party.refreshVision();CoopUnblessedAscentSmoke.expectOffer(r,seat,false);
+            CoopUnblessedAscentSmoke.seqChoice(r,seat,Kind.ANKH_CONFIRM,
+                    handle(r,h,keep?item:h.belongings.getItem(Waterskin.class)),handle(r,h,h.belongings.armor()));
+            CoopUnblessedAscentSmoke.expire(r,seat);CoopUnblessedAscentSmoke.marker(r,seat);
+            verify(r,seat,true,keep);
+            check(raw(h)==item&&charge(h)==before&&Actor.findById(retired)==null
+                    &&recharge(p).id()==pId&&charge(p)==pCharge,"actual original charge, retired native actor, and surviving partner");
+            Bundle proof=new Bundle();proof.put("retired",retired);proof.put("charge",before);proof.put("peerId",pId);proof.put("peerCharge",pCharge);
+            if(keep){Buff a=recharge(h);proof.put("id",a.id());proof.put("cooldown",a.cooldown());check(a.id()!=retired,"legitimate retained actor");}
+            Bundle root=r.checkpoint();root.put("packed",proof);try(CoopRoomStore store=new CoopRoomStore(Paths.get(dest))){store.write(root);}
+        }
+        static void recover(CoopGeneratedRun r,Bundle root,int seat,boolean keep,String dest)throws Exception{
+            Hero h=hero(r,seat),p=hero(r,1-seat);Item a=raw(h);Bundle saved=root.getBundle("packed");int retired=saved.getInt("retired");
+            verify(r,seat,true,keep);
+            check(retired>0&&Actor.findById(retired)==null&&charge(h)==saved.getInt("charge")
+                    &&recharge(p).id()==saved.getInt("peerId")&&charge(p)==saved.getInt("peerCharge"),"fresh JVM actual charge, retired actor, peer");
+            if(keep)check(recharge(h).id()==saved.getInt("id")&&Math.abs(recharge(h).cooldown()-saved.getFloat("cooldown"))<.001f,
+                    "fresh JVM legitimate retained exact native actor deadline");
+            CoopUnblessedAscentSmoke.recover(r,seat);verify(r,seat,false,false);
+            Buff actor=recharge(h);
+            check(raw(h)==a&&charge(h)==saved.getInt("charge")&&Actor.findById(retired)==null
+                    &&actor.id()!=retired&&(!keep||actor.id()==saved.getInt("id")),"native original object, proper kept/new actor after actual marker");
+            saved.put("id",actor.id());saved.put("cooldown",actor.cooldown());Bundle state=r.checkpoint();state.put("packed",saved);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(dest))){store.write(state);}
+        }
+        public static void main(String[] args)throws Exception{
+            String phase=args[0];int seat=Integer.parseInt(args[1]);String type=args[2];boolean hard=Boolean.parseBoolean(args[3]);
+            boolean keep=Boolean.parseBoolean(args[4]);String path=args[5];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-packed-artifact-loss-"),"0.3.2fix1",1006);
+            if("write".equals(phase)){
+                HeroClass own="cloak".equals(type)?HeroClass.ROGUE:HeroClass.DM400,peer=own==HeroClass.ROGUE?HeroClass.DM400:HeroClass.ROGUE;
+                try(CoopGeneratedRun r=CoopGeneratedRun.startProduction(123456789L,seat==0?own:peer,seat==1?own:peer,hard)){
+                    ArtifactLostRebindSmoke.connect(r);write(r,seat,keep,path);
+                }
+            }else{
+                Bundle root;try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){root=store.read();}
+                try(CoopGeneratedRun r=CoopGeneratedRun.restoreProduction(root)){
+                    ArtifactLostRebindSmoke.connect(r);check(r.party.hardcore()==hard,"native saved mode");
+                    if("recover".equals(phase))recover(r,root,seat,keep,args[6]);
+                    else{
+                        Hero h=hero(r,seat),p=hero(r,1-seat);Bundle saved=root.getBundle("packed");Buff actor=recharge(h);
+                        verify(r,seat,false,false);check(actor.id()==saved.getInt("id")&&Math.abs(actor.cooldown()-saved.getFloat("cooldown"))<.001f
+                                &&charge(h)==saved.getInt("charge")&&Actor.findById(saved.getInt("retired"))==null
+                                &&recharge(p).id()==saved.getInt("peerId")&&charge(p)==saved.getInt("peerCharge"),
+                                "actual fresh active backpack actor deadline and charge; peer unchanged");
+                        ArtifactLostRebindSmoke.actArtifact(r,seat);r.checkpoint();
+                    }
+                }
+            }
+            System.out.println("PASS admitted actual packed artifact "+phase+" "+type+" seat="+seat+" hardcore="+hard+" keep="+keep);
+        }
+    }
+
 }

@@ -273,10 +273,8 @@ public class TalismanOfForesight extends Artifact {
     private transient Bundle coopPassiveState;
     @Override
     public void activate(Char ch){
-        if(coopPassiveState==null){super.activate(ch);return;}
-        passiveBuff=passiveBuff();
-        if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore talisman passive");
-        passiveBuff.restoreFromBundle(coopPassiveState);coopPassiveState=null;
+        if(!restoreCoopPassive(ch,coopPassiveState))super.activate(ch);
+        coopPassiveState=null;
     }
 
 	private static final String WARN = "warn";
@@ -285,9 +283,7 @@ public class TalismanOfForesight extends Artifact {
 	public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
 		bundle.put(WARN, warn);
-        if(CoopParty.active()!=null&&passiveBuff!=null){
-            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
-        }
+        storeCoopPassive(bundle,"coop_passive");
 	}
 	
 	@Override

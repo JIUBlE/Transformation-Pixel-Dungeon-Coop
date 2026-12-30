@@ -241,6 +241,18 @@ class CandidatePackageTest(unittest.TestCase):
         self.assertIn("combined-native-integration", candidate_needs[1].split(", "))
         self.assertIn("source-input", candidate_needs[1].split(", "))
         self.assertEqual(set(re.findall(r":core:(runCoop\w+)", combined)), set(COMBINED_NATIVE_TASKS))
+        # All independent write/recover/read artifact custody cohorts
+        # must remain inside the required combined-native candidate gate.
+        # The global parity test alone cannot detect dropping both sides.
+        for scope, task in (
+            ("artifact-lost-recovery", "runCoopArtifactLostRecoverySmoke"),
+            ("cohort-artifact-lost-rebind", "runCoopArtifactLostRebindSmoke"),
+            ("packed-artifact-lost-rebind", "runCoopPackedArtifactLostSmoke"),
+            ("holy-tome-packed", "runCoopPackedHolyTomeLossSmoke"),
+        ):
+            self.assertEqual(COMBINED_NATIVE_TASKS.count(task), 1)
+            self.assertEqual(combined.count(f'- scope: {scope}\n            tasks: ":core:{task}"'), 1)
+            self.assertIn(f"tasks.register('{task}')", (root / "core" / "build.gradle").read_text(encoding="utf-8"))
         fixtures = re.findall(r'(?m)^          - scope: ([-\w]+)\n            fixture: "([^"]+)"$', combined)
         self.assertEqual(tuple((scope, tuple(shlex.split(args))) for scope, args in fixtures),
                          SPECIAL_GRAPHICAL_FIXTURES)

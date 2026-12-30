@@ -3552,4 +3552,108 @@ public final class CoopHuntressSmoke {
             System.out.println("PASS native unblessed marker custody "+mode+" owner seat="+seat);
         }
     }
+    /** Actual admitted Warrior/Mage room control for an item-bound recharge
+     * actor, independent of the still-closed Ninja class entry. */
+    public static final class CoopShurikenLossSmoke {
+        static Hero hero(CoopGeneratedRun r,int seat){return r.party.heroes()[seat];}
+        static Shuriken_Box raw(Hero h){
+            for(Item i:h.belongings)if(i instanceof Shuriken_Box)return (Shuriken_Box)i;
+            throw new AssertionError("physical starter-free box");
+        }
+        static Buff recharge(Hero h){
+            java.util.Set<Shuriken_Box.shurikenRecharge> all=h.buffs(Shuriken_Box.shurikenRecharge.class);
+            check(all.size()==1,"one actual owner recharge actor");
+            Buff b=all.iterator().next();
+            check(b.target==h&&Actor.findById(b.id())==b&&Actor.all().contains(b),
+                    "actual actor registry identity and owner id="+b.id()+" lookup="+Actor.findById(b.id()));
+            return b;
+        }
+        static void connect(CoopGeneratedRun r){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+        }
+        static void write(CoopGeneratedRun r,int seat,boolean hard,String dest)throws Exception{
+            CoopShurikenBoxSmoke.fixture(r,seat,false);
+            Hero h=hero(r,seat),peer=hero(r,1-seat);Shuriken_Box b=raw(h),p=raw(peer);
+            CoopEquipmentSmoke.equip(r,h,b,CoopEquipment.ARTIFACT);
+            CoopEquipmentSmoke.equip(r,peer,p,CoopEquipment.ARTIFACT);
+            h.quickSlots().setSlot(0,b);peer.quickSlots().setSlot(0,p);
+            check(b.coopThrowAllowed(h)&&!b.coopThrowAllowed(peer)&&p.coopThrowAllowed(peer),"actually equipped distinct physical boxes");
+            // One ordinary empty native throw before loss, no forged charge.
+            CoopEquipmentSmoke.act(r,h,Kind.THROW_SHURIKEN,handle(r,h,b),CoopShurikenBoxSmoke.emptyAim(r,h,b),true);
+            CoopTransitionSmoke.clearThreats(r);
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,peer,c-w);
+            int retired=recharge(h).id(),charge=b.coopCharge(),peerId=recharge(peer).id(),peerCharge=p.coopCharge();
+            check(new Ankh().collect(h.belongings.backpack),"one actual unblessed ankh fixture");
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShieldBuff shield:
+                    h.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShieldBuff.class))shield.absorbDamage(shield.shielding());
+            CoopUnblessedAscentSmoke.die(h);r.party.refreshVision();
+            CoopUnblessedAscentSmoke.expectOffer(r,seat,false);
+            CoopUnblessedAscentSmoke.confirm(r,seat,-1,false);CoopUnblessedAscentSmoke.expire(r,seat);
+            check(h.belongings.lostInventory()&&raw(h)==b&&b.coopCharge()==charge
+                    &&!b.coopThrowAllowed(h)&&h.buff(Shuriken_Box.shurikenRecharge.class)==null
+                    &&Actor.findById(retired)==null,"native lost/retired box and exact dormant charge");
+            CoopUnblessedAscentSmoke.marker(r,seat);
+            check(recharge(peer).id()==peerId&&p.coopCharge()==peerCharge,"surviving profile's recharge untouched");
+            Bundle proof=new Bundle();proof.put("retired",retired);proof.put("charge",charge);
+            proof.put("peerId",peerId);proof.put("peerCharge",peerCharge);proof.put("hard",hard);
+            Bundle root=r.checkpoint();root.put("shuriken_loss_proof",proof);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(dest))){store.write(root);}
+        }
+        static void recover(CoopGeneratedRun r,Bundle root,int seat,boolean hard,String dest)throws Exception{
+            Bundle proof=root.getBundle("shuriken_loss_proof");
+            Hero h=hero(r,seat),peer=hero(r,1-seat);Shuriken_Box b=raw(h),p=raw(peer);
+            int retired=proof.getInt("retired");
+            check(r.party.hardcore()==hard&&proof.getBoolean("hard")==hard&&retired>0
+                    &&h.belongings.lostInventory()&&Actor.findById(retired)==null
+                    &&b.coopCharge()==proof.getInt("charge")&&!b.coopThrowAllowed(h)
+                    &&recharge(peer).id()==proof.getInt("peerId")&&p.coopCharge()==proof.getInt("peerCharge"),
+                    "fresh native dormant artifact and active partner exact state");
+            CoopUnblessedAscentSmoke.recover(r,seat);
+            Buff actor=recharge(h);
+            check(h.belongings.artifact()==b&&h.quickSlots().getItem(0)==b&&b.coopThrowAllowed(h)
+                    &&b.coopCharge()==proof.getInt("charge")&&actor.id()!=retired&&Actor.findById(retired)==null,
+                    "real marker pickup rebinds same box, fresh valid actor, no free charge");
+            Bundle active=new Bundle();active.put("retired",retired);active.put("id",actor.id());
+            active.put("charge",b.coopCharge());active.put("cooldown",actor.cooldown());
+            active.put("peerId",recharge(peer).id());active.put("peerCharge",p.coopCharge());
+            active.put("hard",hard);
+            Bundle checkpoint=r.checkpoint();checkpoint.put("shuriken_recovered",active);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(dest))){store.write(checkpoint);}
+        }
+        static void read(CoopGeneratedRun r,Bundle root,int seat,boolean hard){
+            Bundle proof=root.getBundle("shuriken_recovered");
+            Hero h=hero(r,seat),peer=hero(r,1-seat);Shuriken_Box b=raw(h),p=raw(peer);
+            Buff actor=recharge(h);
+            check(r.party.hardcore()==hard&&proof.getBoolean("hard")==hard
+                    &&actor.id()==proof.getInt("id")&&Actor.findById(proof.getInt("retired"))==null
+                    &&Math.abs(actor.cooldown()-proof.getFloat("cooldown"))<.001f&&b.coopCharge()==proof.getInt("charge")
+                    &&recharge(peer).id()==proof.getInt("peerId")&&p.coopCharge()==proof.getInt("peerCharge"),
+                    "fresh JVM exact active recharge state after real LostBackpack pickup");
+            int old=b.coopCharge(),other=p.coopCharge();
+            CoopEquipmentSmoke.act(r,peer,Kind.THROW_SHURIKEN,handle(r,h,b),CoopShurikenBoxSmoke.emptyAim(r,h,b),false);
+            CoopEquipmentSmoke.act(r,h,Kind.THROW_SHURIKEN,handle(r,h,b),CoopShurikenBoxSmoke.emptyAim(r,h,b),true);
+            check(b.coopCharge()==old-1&&p.coopCharge()==other,"real resumed throw consumes only actual owner charge");
+            r.checkpoint();
+        }
+        public static void main(String[] args)throws Exception{
+            String phase=args[0];int seat=Integer.parseInt(args[1]);boolean hard=Boolean.parseBoolean(args[2]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shuriken-loss-"),"0.3.2fix1",1006);
+            if("write".equals(phase)){
+                try(CoopGeneratedRun r=CoopGeneratedRun.startProduction(123456789L,HeroClass.WARRIOR,HeroClass.MAGE,hard)){
+                    connect(r);write(r,seat,hard,args[3]);
+                }
+            }else{
+                Bundle root;try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){root=store.read();}
+                try(CoopGeneratedRun r=CoopGeneratedRun.restoreProduction(root)){
+                    connect(r);CoopUnblessedProductionSmoke.origin(r.checkpoint());
+                    if("recover".equals(phase))recover(r,root,seat,hard,args[4]);
+                    else read(r,root,seat,hard);
+                }
+            }
+            System.out.println("PASS ordinary admitted hero Shuriken loss "+phase+" seat="+seat+" hardcore="+hard);
+        }
+    }
+
 }

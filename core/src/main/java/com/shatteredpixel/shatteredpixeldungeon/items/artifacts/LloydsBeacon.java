@@ -97,9 +97,7 @@ public class LloydsBeacon extends Artifact {
 	@Override
 	public void storeInBundle( Bundle bundle ) {
 		super.storeInBundle( bundle );
-        if(CoopParty.active()!=null&&passiveBuff!=null){
-            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
-        }
+        storeCoopPassive(bundle,"coop_passive");
 		bundle.put( DEPTH, returnDepth );
 		if (hasReturnMarker()) {
 			refreshReturnMarkerReachability();
@@ -472,12 +470,9 @@ public class LloydsBeacon extends Artifact {
     private transient Bundle coopPassiveState;
     @Override
     public void activate(Char ch){
-        if(coopPassiveState!=null){
-            passiveBuff=passiveBuff();
-            if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore beacon passive");
-            passiveBuff.restoreFromBundle(coopPassiveState);coopPassiveState=null;
-            return;
-        }
+        boolean restored=restoreCoopPassive(ch,coopPassiveState);
+        coopPassiveState=null;
+        if(restored)return;
         super.activate(ch);
     }
 
