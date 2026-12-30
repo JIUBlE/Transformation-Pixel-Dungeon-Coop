@@ -790,4 +790,94 @@ public final class CoopTalismanNetworkSmoke {
         }
     }
 
+    /** Actual native scroll on a generated map, with empty/invisible/visible adjacent variants.
+     * The two real sockets must see the same hard-mode action family for an empty
+     * cell and a hidden spirit; direct visible cleansing must still use the native reward. */
+    public static final class PrivateSpiritDisclosureSmoke {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            boolean hard=mode.startsWith("hard-");
+            boolean empty=mode.equals("hard-empty"), invis=mode.endsWith("-invisible");
+            boolean direct=(!empty&&!invis)||!hard;
+            check(seat==0||seat==1,"seat");
+            check(mode.equals("hard-empty")||mode.equals("hard-invisible")||mode.equals("hard-visible")||mode.equals("normal-invisible"),"fixture mode");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            AtomicReference<int[]> proof=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-spirit-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=hard?CoopGeneratedRun.startVisionDiagnostic(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)
+                            :CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        for(Mob m:run.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+                        com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero h=run.party.heroes()[seat];
+                        run.party.refreshVision();
+                        int target=-1;
+                        for(int delta:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                            int p=h.pos+delta;
+                            if(run.floor.insideMap(p)&&run.floor.adjacent(h.pos,p)&&run.floor.passable[p]&&!run.floor.pit[p]
+                                    &&run.floor.traps.get(p)==null&&run.floor.plants.get(p)==null&&run.floor.heaps.get(p)==null
+                                    &&run.floor.getTransition(p)==null&&h.fieldOfView[p]
+                                    &&com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(p)==null){target=p;break;}
+                        }
+                        check(target>=0,"safe actual adjacent floor cell");
+                        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.TormentedSpirit spirit=null;
+                        if(!empty){
+                            spirit=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.TormentedSpirit();
+                            spirit.pos=target;spirit.HT=spirit.HP=20;spirit.state=spirit.PASSIVE;
+                            run.floor.mobs.add(spirit);com.shatteredpixel.shatteredpixeldungeon.actors.Actor.add(spirit);
+                            if(invis)com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.affect(spirit,
+                                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility.class,100f);
+                            com.shatteredpixel.shatteredpixeldungeon.actors.Actor.rebaseCoopActor(spirit,180f);
+                            check((spirit.invisible>0)==invis,"actual native invisibility state");
+                        }
+                        com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse scroll=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse();
+                        scroll.quantity(2);if(hard)run.party.learnType(h,scroll.getClass());else scroll.identify(false);
+                        check(scroll.collect(h.belongings.backpack),"physical known curse scroll");
+                        scroll=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse.class);
+                        com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste gear=new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste();
+                        gear.cursed=true;gear.cursedKnown=true;
+                        check(gear.collect(h.belongings.backpack),"physical cursed target");
+                        run.party.refreshVision();
+                        check(spirit==null||spirit.canCleanseForCoop(h)==direct,"same selector and native execution visibility guard");
+                        int q=scroll.quantity();proof.set(new int[]{scroll.image(),gear.image(),target,spirit==null?-1:spirit.id(),q});
+                        ready.countDown();server.serve(run);
+                        com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse left=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse.class);
+                        check(left!=null&&left.quantity()==q-1,"one actual scroll consumed");
+                        if(direct)check(spirit!=null&&com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(target)!=spirit
+                                &&run.floor.heaps.get(target)!=null&&gear.cursed,"actual native spirit reward, no unrelated curse effect");
+                        else check(!gear.cursed&&(empty||com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(target)==spirit)
+                                &&run.floor.heaps.get(target)==null,"ordinary target effect, no hidden spirit touched or reward");
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"private-spirit-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"native spirit fixture ready");
+                if(failure.get()!=null)throw new AssertionError("native spirit fixture failed",failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote d=seat==0?a:b,peer=seat==0?b:a;int[] im=proof.get();due(a,b,seat);
+                    JsonValue s=PrivateKnowledgeNetworkSmoke.item(d,im[0]),gear=PrivateKnowledgeNetworkSmoke.item(d,im[1]);
+                    check(PrivateKnowledgeNetworkSmoke.typed(s,"ScrollOfRemoveCurse")
+                            &&s.getBoolean("directScrollAllowed")==direct
+                            &&s.getBoolean("targetScrollAllowed")!=direct,
+                            "known scroll action family only reveals actually disclosed spirit in hard");
+                    if(hard&&!direct){
+                        for(JsonValue entity:d.f().get("entities"))check(entity.getInt("id")!=im[3],"no hidden native actor disclosure");
+                        float time=d.f().getFloat("time");long bad=d.client.submit(Kind.READ_SCROLL,s.getInt("handle"),0);
+                        await(()->d.rejected(bad)||d.ack(bad,false),a,b);
+                        check(d.f().getFloat("time")==time&&peer.f().getFloat("time")==time
+                                &&PrivateKnowledgeNetworkSmoke.item(d,im[0]).getInt("quantity")==im[4],
+                                "forged direct action rejected without time or scroll loss");
+                        PrivateKnowledgeNetworkSmoke.act(a,b,seat,Kind.READ_TARGET_SCROLL,s.getInt("handle"),gear.getInt("handle"));
+                    }else PrivateKnowledgeNetworkSmoke.act(a,b,seat,Kind.READ_SCROLL,s.getInt("handle"),0);
+                    check(PrivateKnowledgeNetworkSmoke.item(d,im[0]).getInt("quantity")==im[4]-1,"native actual accepted read");
+                    System.out.println("PASS native private spirit "+mode+" seat="+seat);
+                }
+            }finally{server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("native spirit authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
 }

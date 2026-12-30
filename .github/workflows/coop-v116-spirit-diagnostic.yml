@@ -1,0 +1,47 @@
+name: v116 hidden spirit diagnostic (not a release)
+on:
+  push:
+    branches:
+      - coop/v116-spirit-diagnostic
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual:
+    name: Native private spirit seat ${{ matrix.seat }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Four real native and TCP variants, isolated fixtures
+        run: |
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          actor='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopTalismanNetworkSmoke$PrivateSpiritDisclosureSmoke'
+          for mode in hard-empty hard-invisible hard-visible normal-invisible; do
+            java -Xmx512m -cp "$cp" "$actor" "${{ matrix.seat }}" "$mode"
+          done
+  ordinary:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:runCoopPrivateKnowledgeDiagnosticSmoke :core:runCoopUnknownScrollNetworkSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon

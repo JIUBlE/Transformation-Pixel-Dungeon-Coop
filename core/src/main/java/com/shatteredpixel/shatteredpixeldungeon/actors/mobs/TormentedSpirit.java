@@ -62,12 +62,19 @@ public class TormentedSpirit extends Wraith {
 		cleanse(Dungeon.hero,false);
 	}
 
-	/** Same native release reward and destruction, on the authority thread. */
-	public boolean cleanseForCoop(Hero reader){
+	/** The hard-mode selector and authority must resolve the same disclosed actor.
+	 * An invisible spirit may not change the scroll action family for free. */
+	public boolean canCleanseForCoop(Hero reader){
 		CoopParty party=CoopParty.active();
 		if(party==null||reader==null||!party.contains(reader)||!isAlive()
 				||Actor.findChar(pos)!=this||!Dungeon.level.adjacent(reader.pos,pos)
 				||!reader.fieldOfView[pos])return false;
+		return !party.privateVision()||(invisible==0&&isVisibleEnemyForHero());
+	}
+
+	/** Same native release reward and destruction, on the authority thread. */
+	public boolean cleanseForCoop(Hero reader){
+		if(!canCleanseForCoop(reader))return false;
 		cleanse(reader,true);
 		return true;
 	}

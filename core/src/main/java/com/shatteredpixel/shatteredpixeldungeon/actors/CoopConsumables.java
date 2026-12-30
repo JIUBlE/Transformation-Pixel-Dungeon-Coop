@@ -104,12 +104,15 @@ final class CoopConsumables {
     // seen by this reader may enable the private special-use button.
     private static TormentedSpirit adjacentSpirit(Hero h) {
         TormentedSpirit spirit=null;
+        CoopParty party=CoopParty.active();
         for(int delta:com.watabou.utils.PathFinder.NEIGHBOURS8){
             int cell=h.pos+delta;
             if(!Dungeon.level.insideMap(cell)||!Dungeon.level.adjacent(h.pos,cell)
                     ||!h.fieldOfView[cell])continue;
             Char candidate=Actor.findChar(cell);
-            if(candidate instanceof TormentedSpirit&&candidate.isAlive())spirit=(TormentedSpirit)candidate;
+            if(candidate instanceof TormentedSpirit&&candidate.isAlive()
+                    &&(party==null||!party.privateVision()||((TormentedSpirit)candidate).canCleanseForCoop(h)))
+                spirit=(TormentedSpirit)candidate;
         }
         return spirit;
     }
