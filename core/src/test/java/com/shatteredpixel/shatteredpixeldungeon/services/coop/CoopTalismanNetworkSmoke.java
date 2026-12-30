@@ -827,10 +827,9 @@ public final class CoopTalismanNetworkSmoke {
                         if(!empty){
                             spirit=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.TormentedSpirit();
                             spirit.pos=target;spirit.HT=spirit.HP=20;spirit.state=spirit.PASSIVE;
-                            run.floor.mobs.add(spirit);com.shatteredpixel.shatteredpixeldungeon.actors.Actor.add(spirit);
+                            run.floor.mobs.add(spirit);com.shatteredpixel.shatteredpixeldungeon.actors.Actor.addDelayed(spirit,180f);
                             if(invis)com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.affect(spirit,
                                     com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility.class,100f);
-                            com.shatteredpixel.shatteredpixeldungeon.actors.Actor.rebaseCoopActor(spirit,180f);
                             check((spirit.invisible>0)==invis,"actual native invisibility state");
                         }
                         com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse scroll=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse();

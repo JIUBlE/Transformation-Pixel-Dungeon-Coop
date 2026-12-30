@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - coop/v116-spirit-diagnostic
+      - coop/v116-spirit-rerun
   workflow_dispatch:
 permissions:
   contents: read
