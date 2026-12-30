@@ -7,6 +7,8 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
+import android.net.Uri;
 import android.os.SystemClock;
 
 import com.badlogic.gdx.Gdx;
@@ -30,6 +32,7 @@ import com.watabou.noosa.Scene;
 import org.json.JSONObject;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.InputStream;
 import java.io.FileOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Field;
@@ -47,6 +50,7 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
     private Bundle arguments;
     private String phase = "runner-start";
     private Context target;
+    private boolean releaseMailbox;
     private Activity activity;
     private ClipboardManager clipboard;
     private int slot;
@@ -63,6 +67,8 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
     @Override public void onStart() {
         try {
             target=getTargetContext();
+            releaseMailbox=CoopAndroidProbeMailbox.TARGET.equals(target.getPackageName());
+            require(releaseMailbox||"com.Transform.Transformpixeldungeon.indev".equals(target.getPackageName()),"exact-target-package");
             String slotArg=arguments==null?null:arguments.getString("slot");
             require("0".equals(slotArg)||"1".equals(slotArg),"slot");
             slot=Integer.parseInt(slotArg);
@@ -118,7 +124,7 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
             Frame initial=awaitValue(() -> gl(() -> readFrame(true)),UI_TIMEOUT_MS);
             writeReceipt("ready",initial.toJson("ready"));
             phase="host-action-barrier";
-            await(() -> probeFile("go").isFile(),150000);
+            await(() -> marker("go"),150000);
             phase="native-wait-click";
             Frame before=awaitValue(() -> gl(() -> {
                 Frame f=readFrame(true);
@@ -162,7 +168,7 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
             // Stay active while the host checks both receipts. Do not fail if
             // the other instrumentation exits after the explicit release.
             await(() -> {
-                if(probeFile("release").isFile())return true;
+                if(marker("release"))return true;
                 require(gl(() -> {
                     Frame f=readFrame(false);
                     return f!=null&&f.stream.equals(after.stream)&&f.generation==after.generation&&f.epoch==after.epoch
@@ -180,22 +186,33 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
             finish(Activity.RESULT_CANCELED,result);
         } finally {
             clearClipboard();
-            if(target!=null)probeFile("invite").delete();
+            if(target!=null)try {deleteInvitation();}catch(Throwable ignored){}
         }
     }
 
     private File probeFile(String name) {return new File(target.getFilesDir(),PREFIX+name);}
+    private Uri mailbox(String name){return Uri.parse(CoopAndroidProbeMailbox.BASE+name);}
+    private boolean marker(String name){
+        if(!releaseMailbox)return probeFile(name).isFile();
+        Bundle reply=target.getContentResolver().call(mailbox(name),"present",name,null);
+        require(reply!=null,"mailbox-present");
+        return reply.getBoolean("present");
+    }
+    private boolean deleteInvitation(){
+        return releaseMailbox?target.getContentResolver().delete(mailbox("invite"),null,null)==1:probeFile("invite").delete();
+    }
     private String readInvitation() throws Exception {
-        File path=probeFile("invite");
         byte[] bytes;
-        try(FileInputStream stream=new FileInputStream(path);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+        try(InputStream stream=releaseMailbox?target.getContentResolver().openInputStream(mailbox("invite")):new FileInputStream(probeFile("invite"));
+            ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            require(stream!=null,"invite-stream");
             byte[] b=new byte[256];int n;
             while((n=stream.read(b))!=-1){
                 out.write(b,0,n);
                 require(out.size()<=512,"invite-limit");
             }
             bytes=out.toByteArray();
-        } finally {require(path.delete(),"invite-delete");}
+        } finally {require(deleteInvitation(),"invite-delete");}
         return new String(bytes,StandardCharsets.UTF_8).trim();
     }
 
@@ -299,6 +316,17 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
         return new Frame(shown,own,peer,pending,client.ownActionReceipt());
     }
     private void writeReceipt(String name,JSONObject object) throws Exception {
+        if(releaseMailbox){
+            ParcelFileDescriptor descriptor=target.getContentResolver().openFileDescriptor(mailbox(name+".tmp"),"w");
+            require(descriptor!=null,"mailbox-receipt-stream");
+            try(ParcelFileDescriptor.AutoCloseOutputStream out=new ParcelFileDescriptor.AutoCloseOutputStream(descriptor)){
+                out.write((object.toString()+"\n").getBytes(StandardCharsets.UTF_8));
+                out.getFD().sync();
+            }
+            Bundle reply=target.getContentResolver().call(mailbox(name),"publish",name,null);
+            require(reply!=null&&reply.getBoolean("ok"),"mailbox-receipt-atomic");
+            return;
+        }
         File file=probeFile(name), temp=probeFile(name+".tmp");
         require(!file.exists()&&!temp.exists(),"fresh-receipt");
         try(FileOutputStream out=new FileOutputStream(temp)){

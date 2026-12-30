@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Actual two Android DEBUG instrumentation APKs + same-build authority.
-Only disposable CI emulators, pinned TLS over adb reverse, never production release or physical-device acceptance.
+"""Actual two Android instrumentation APKs + same-build authority.
+Debug or disposable-signed nondebuggable co-op, pinned TLS over adb reverse.
+Only disposable CI emulators; never production release or physical-device acceptance.
 """
 from __future__ import annotations
 
@@ -21,8 +22,12 @@ import zipfile
 from coop_build_verify import ROOT, digest, native_protocol_version, verify_archive
 from coop_start_local_server import extract_runtime
 
-PACKAGE = "com.Transform.Transformpixeldungeon.indev"
+DEBUG_PACKAGE = "com.Transform.Transformpixeldungeon.indev"
+RELEASE_PACKAGE = "com.Transform.Transformpixeldungeon.coop"
+PACKAGE = DEBUG_PACKAGE
 TEST_PACKAGE = PACKAGE + ".test"
+RELEASE_PROBE = False
+MAILBOX_CLASS = "com.shatteredpixel.shatteredpixeldungeon.android.CoopAndroidProbeMailbox"
 RUNNER = "com.shatteredpixel.shatteredpixeldungeon.android.CoopAndroidInstrumentation"
 ENTRY = "com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer"
 PREFIX = "tpd-android-probe-"
@@ -120,6 +125,34 @@ def verify_instrumentation_manifest(tree):
         raise RuntimeError("Wrong compiled instrumentation runner or target")
 
 
+def verify_mailbox_manifest(tree):
+    # Check the literal compiled declaration, not a substring elsewhere in the
+    # manifest. Exported is required for the disposable shell transport; caller
+    # UID and signing checks in the test-only provider enforce access.
+    lines=[line.expandtabs(8) for line in tree.splitlines()]
+    matches=[]
+    for i,line in enumerate(lines):
+        m=re.fullmatch(r"( *)E: provider(?: \(line=\d+\))? *",line)
+        if not m:continue
+        attrs={}
+        for field in lines[i+1:]:
+            if not field.strip():continue
+            if len(field)-len(field.lstrip(" "))<=len(m[1]) or field.lstrip(" ").startswith("E:"):break
+            a=re.fullmatch(r" *A: android:(name|authorities|exported|grantUriPermissions)(?:\(0x[0-9a-fA-F]+\))?=(.+?) *",field)
+            if a:
+                if a[1] in attrs:raise RuntimeError("Ambiguous test provider manifest")
+                attrs[a[1]]=a[2]
+        def literal(name,value):
+            return attrs.get(name) in ('"'+value+'"', '"'+value+'" (Raw: "'+value+'")')
+        if literal("name",MAILBOX_CLASS) or literal("authorities",TEST_PACKAGE+".tpd-probe"):
+            if (not literal("name",MAILBOX_CLASS) or not literal("authorities",TEST_PACKAGE+".tpd-probe")
+                    or attrs.get("exported")!="(type 0x12)0xffffffff"
+                    or attrs.get("grantUriPermissions")!="(type 0x12)0x0"):
+                raise RuntimeError("Wrong compiled test provider identity or permissions")
+            matches.append(attrs)
+    if len(matches)!=1:raise RuntimeError("Expected one complete test-only mailbox declaration")
+
+
 def verify_installed_instrumentation(listing):
     expected=f"instrumentation:{TEST_PACKAGE}/{RUNNER} (target={PACKAGE})"
     rows=[line.strip() for line in listing.splitlines()]
@@ -138,16 +171,36 @@ def cleanup_adb(serial, *args, timeout=10):
 def app_file(serial, name, contents):
     if name not in {"invite", "go", "release"}:
         raise ValueError("Unsupported private test file")
-    # No credentials as command arguments. Pipe private content to run-as on a
-    # freshly installed, debuggable app; no production code reads these files.
-    command = "run-as " + PACKAGE + " sh -c " + shlex.quote("mkdir -p files && (umask 077; cat > files/" + PREFIX + name + ")")
-    adb(serial, "shell", "-T", command, input=contents)
+    # No secret as a command argument; test-only file or private provider.
+    if RELEASE_PROBE:
+        p=adb(serial,"shell","-T","content","write","--uri",mailbox_uri(name),"--user","0",input=contents)
+        if p.stdout.strip() or p.stderr.strip():raise RuntimeError("Unexpected mailbox transfer output")
+    else:
+        command = "run-as " + PACKAGE + " sh -c " + shlex.quote("mkdir -p files && (umask 077; cat > files/" + PREFIX + name + ")")
+        adb(serial, "shell", "-T", command, input=contents)
+
+
+def mailbox_uri(name):
+    if name not in {"invite","go","release","ready","committed"}:
+        raise ValueError("Unsupported mailbox entry")
+    return "content://"+TEST_PACKAGE+".tpd-probe/"+name
+
+
+def denied_mailbox_shell_access(serial):
+    # The shell may submit inputs and read final receipts, never read inviting
+    # credentials or forge receipts. Verify both denied operations on device.
+    read=adb(serial,"exec-out","content","read","--uri",mailbox_uri("invite"),"--user","0",allow_failure=True)
+    write=adb(serial,"shell","-T","content","write","--uri",mailbox_uri("ready"),"--user","0",input=b"not-a-receipt",allow_failure=True)
+    for attempt in (read,write):
+        if b"SecurityException" not in attempt.stdout+attempt.stderr:
+            raise RuntimeError("Expected explicit denial of unauthorized mailbox shell operation")
 
 
 def read_receipt(serial, name):
     if name not in {"ready", "committed"}:
         raise ValueError("Unsupported receipt")
-    p = adb(serial, "exec-out", "run-as", PACKAGE, "cat", "files/" + PREFIX + name, allow_failure=True, timeout=10)
+    p = (adb(serial,"exec-out","content","read","--uri",mailbox_uri(name),"--user","0",allow_failure=True,timeout=10)
+         if RELEASE_PROBE else adb(serial,"exec-out","run-as",PACKAGE,"cat","files/"+PREFIX+name,allow_failure=True,timeout=10))
     if p.returncode:
         return None
     if len(p.stdout) > 10000:
@@ -212,6 +265,7 @@ def wait_receipt(serial, slot, protocol, name, phase, processes, authority, dead
 
 
 def main():
+    global PACKAGE,TEST_PACKAGE,RELEASE_PROBE
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("--commit", required=True)
     args.add_argument("--apk", type=Path, required=True)
@@ -220,7 +274,17 @@ def main():
     args.add_argument("--sdk", type=Path, required=True)
     args.add_argument("--devices", nargs=2, required=True)
     args.add_argument("--receipt", type=Path, required=True)
+    args.add_argument("--variant", choices=("debug","coop-release"), default="debug")
+    args.add_argument("--disposable-signer-sha256")
     a = args.parse_args()
+    RELEASE_PROBE=a.variant=="coop-release"
+    PACKAGE=RELEASE_PACKAGE if RELEASE_PROBE else DEBUG_PACKAGE
+    TEST_PACKAGE=PACKAGE+".test"
+    if RELEASE_PROBE:
+        if not re.fullmatch(r"[0-9a-f]{64}",a.disposable_signer_sha256 or ""):
+            raise ValueError("Exact disposable signing identity required")
+    elif a.disposable_signer_sha256 is not None:
+        raise ValueError("Debug probe does not use release test signing")
     phase("fixed-source-identity")
     if not re.fullmatch(r"[0-9a-f]{40}",a.commit) or checked(["git","rev-parse","HEAD"],cwd=ROOT).stdout.decode().strip()!=a.commit:
         raise ValueError("Probe source is not the exact requested commit")
@@ -243,7 +307,8 @@ def main():
     test_badge=checked([aapt,"dump","badging",test]).stdout.decode()
     for label,valid in (
             ("aapt-main-package",f"package: name='{PACKAGE}'" in app_badge),
-            ("aapt-main-debuggable","application-debuggable" in app_badge),
+            ("aapt-main-nondebuggable" if RELEASE_PROBE else "aapt-main-debuggable",
+             ("application-debuggable" in app_badge) == (not RELEASE_PROBE)),
             ("aapt-test-package",f"package: name='{TEST_PACKAGE}'" in test_badge)):
         phase(label)
         if not valid:raise RuntimeError("Wrong build variant or instrumentation package")
@@ -251,6 +316,26 @@ def main():
     tree=checked([aapt,"dump","xmltree",test,"AndroidManifest.xml"]).stdout.decode()
     phase("aapt-test-runner-and-target")
     verify_instrumentation_manifest(tree)
+    if RELEASE_PROBE:
+        phase("release-test-provider-only")
+        verify_mailbox_manifest(tree)
+        app_tree=checked([aapt,"dump","xmltree",apk,"AndroidManifest.xml"]).stdout.decode()
+        if MAILBOX_CLASS in app_tree or TEST_PACKAGE+".tpd-probe" in app_tree or RUNNER in app_tree:
+            raise RuntimeError("Test provider or runner accidentally included in production manifest")
+        # Production APK must not contain either test class even without a manifest entry.
+        with zipfile.ZipFile(apk) as z:
+            descriptors=[("L"+c.replace(".","/")+";").encode() for c in (MAILBOX_CLASS,RUNNER)]
+            for name in z.namelist():
+                if re.fullmatch(r"classes[0-9]*\.dex",name):
+                    data=z.read(name)
+                    if any(d in data for d in descriptors):raise RuntimeError("Test class in production APK")
+        phase("release-same-signer")
+        apksigner=a.sdk/"build-tools"/"33.0.1"/"apksigner"
+        for path in (apk,test):
+            report=checked([apksigner,"verify","--verbose","--print-certs",path]).stdout.decode()
+            fingerprints=re.findall(r"Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-f]{64})",report)
+            if fingerprints != [a.disposable_signer_sha256]:
+                raise RuntimeError("App and test APK must have one exact disposable signer")
     phase("native-protocol-source")
     protocol=native_protocol_version()
     processes=[]; authority=None; serials=list(a.devices); installed=[]
@@ -316,6 +401,9 @@ def main():
                 phase(f"seat{slot}-private-invite")
                 invite=f"TPD1|{protocol}|127.0.0.1|{DEVICE_PORT}|{slot}|{pin}|{tokens[slot]}\n".encode()
                 app_file(serial,"invite",invite)
+                if RELEASE_PROBE:
+                    phase(f"seat{slot}-mailbox-shell-denial")
+                    denied_mailbox_shell_access(serial)
                 print(f"Android emulator seat {slot+1}: actual app + test APK installed, TLS reverse configured",flush=True)
             for slot,serial in enumerate(serials):
                 # Output stays inside disposable tempfile, no invitation/token on argv.
@@ -365,7 +453,10 @@ def main():
                     if safe: print("Android seat failure stage:",safe[1].decode("ascii"),flush=True)
                     raise RuntimeError("Instrumentation did not finish successfully")
             phase("write-two-seat-receipt")
-            receipt={"schema":2,"commit":a.commit,"protocol":protocol,"apkSha256":digest(apk),
+            receipt={"schema":2,"commit":a.commit,"protocol":protocol,"variant":a.variant,"appPackage":PACKAGE,
+                     "nonDebuggable":RELEASE_PROBE,"disposableSignerSha256":a.disposable_signer_sha256,
+                     "mailboxTransport":"test-provider-shell-stdin" if RELEASE_PROBE else "debug-run-as-stdin",
+                     "apkSha256":digest(apk),
                      "testApkSha256":digest(test),"serverSha256":digest(server),"androidApi":33,
                      "status":"passed-two-android-emulator-native-tls-wait","realAndroidEmulators":2,
                      "twoPhysicalAndroidDeviceAcceptance":False,"releaseReady":False,"deploymentAllowed":False,

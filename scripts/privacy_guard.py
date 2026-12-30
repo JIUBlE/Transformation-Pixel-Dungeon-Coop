@@ -26,6 +26,10 @@ ENCODING_TEST = (
 # Exact-path allowlist only; new files require review. The tracked-content secret
 # scan and the private-directory/history rejection remain independent.
 PUBLIC_COOP_PATHS = frozenset({
+    "android/src/coopReleaseProbe/AndroidManifest.xml",
+    "android/src/androidTest/java/com/shatteredpixel/shatteredpixeldungeon/android/CoopAndroidProbeMailbox.java",
+    "scripts/coop_android_release_probe.py",
+    ".github/workflows/coop-android-release-diagnostic.yml",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopLostPackCliGateSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopUnblessedLandingSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopUnblessedAscentSmoke.java",
