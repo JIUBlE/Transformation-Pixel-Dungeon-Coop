@@ -3255,6 +3255,12 @@ tasks.register('runCoopElementalIceSmoke') {
                 } finally { room.deleteDir() }
             }
             run('services.coop.CoopDuelistNetworkSmoke$ElementalIceNetworkSmoke',[seat])
+            def retained=java.nio.file.Files.createTempDirectory('tpd-ice-retained-floor-').toFile()
+            try {
+                ['write','read'].each { mode ->
+                    run('actors.CoopDuelistSmoke$ElementalIceFloorSmoke',[seat,mode,retained.absolutePath])
+                }
+            } finally { retained.deleteDir() }
         }
     }
 }

@@ -1197,6 +1197,10 @@ public final class CoopDuelistSmoke {
                 check(h.rawTalentPoints(talent)==3&&p.rawTalentPoints(talent)==0,"owner native three talent ranks");
             }
             check(h.talentPointsAvailable(4)==budget-9,"exact native spending");
+            // The actual +0 Rapier can legitimately roll 1 against native
+            // Rat DR 1. This one projection fixture needs a guaranteed
+            // positive physical hit, not probabilistic "no hit" ambiguity.
+            if("Projecting".equals(kind))weapon.level(3);
             weapon.enchant(enchantment(kind));
         }
         static Rat rat(int cell){
@@ -1554,6 +1558,86 @@ public final class CoopDuelistSmoke {
                 Bundle root=r.checkpoint();root.put("ice_verify",proof);
                 try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
                 verify(r,seat,kind,proof);
+            }
+        }
+    }
+
+    public static final class ElementalIceFloorSmoke {
+        static void stairs(CoopGeneratedRun run,boolean down){
+            com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition t=CoopTransitionSmoke.stair(run.floor,
+                    down?com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT:
+                            com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_ENTRANCE);
+            CoopTransitionSmoke.place(run,t);CoopTransitionSmoke.untilHero(run);CoopTransitionSmoke.vote(run,t);
+            check(run.party.votedTransition()==t,"real jointly voted stair");
+        }
+        static Bundle depart(CoopGeneratedRun run,int seat){
+            int[] cells=ElementalIceSmoke.fixture(run,seat,"frost");
+            // Only test fixture removes ordinary test rats before the cast
+            // so the original exploration-only stair vote can be lawful.
+            CoopTransitionSmoke.clearThreats(run);
+            Hero h=run.party.heroes()[seat];
+            ElementalStrikeSmoke.armor(h).charge=100;
+            CoopEquipmentSmoke.act(run,h,Kind.TARGET_ARMOR_ABILITY,cells[0]-1,0,true);
+            stairs(run,true);
+            Freezing ice=(Freezing)run.floor.blobs.get(Freezing.class);
+            check(ice!=null&&Blob.volumeAt(cells[0],Freezing.class)>0&&ice.provenOwnerAt(cells[0])==h,"actual live cold before stair");
+            Bundle proof=new Bundle();proof.put("cell",cells[0]);proof.put("edge",cells[1]);proof.put("spread",cells[2]);
+            proof.put("actor",ice.id());proof.put("source",h.id());proof.put("grid",ice.cur.clone());proof.put("volume",ice.volume);
+            proof.put("ground",ElementalFlameSmoke.heapHas(cells[1],PotionOfFrost.class));
+            check(run.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==2
+                    &&Actor.findById(ice.id())==null,"real new floor detached native cold actor without carrying it into another level");
+            return proof;
+        }
+        static void revisit(CoopGeneratedRun run,int seat,Bundle proof){
+            Hero h=run.party.heroes()[seat],p=run.party.heroes()[1-seat];
+            check(Dungeon.depth==2&&h.id()==proof.getInt("source")&&Actor.findById(proof.getInt("actor"))==null,
+                    "old level native cold not registered during D2");
+            CoopTransitionSmoke.clearThreats(run);stairs(run,false);
+            check(run.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==1,"real ascent to retained level");
+            Freezing ice=(Freezing)run.floor.blobs.get(Freezing.class);
+            int cell=proof.getInt("cell"),edge=proof.getInt("edge"),spread=proof.getInt("spread");
+            check(ice!=null&&ice.id()==proof.getInt("actor")&&Actor.findById(ice.id())==ice
+                    &&ice.provenOwnerAt(cell)==h&&ice.volume==proof.getInt("volume")
+                    &&java.util.Arrays.equals(ice.cur,proof.getIntArray("grid")),
+                    "retained frozen grid, actual actor identity and owning hero recovered exactly");
+            boolean hadGround=proof.getBoolean("ground");
+            check(hadGround==ElementalFlameSmoke.heapHas(edge,PotionOfFrost.class),"retained physical ground custody");
+            CoopFirstShopSmoke.moveFixture(run,h,cell-2);CoopFirstShopSmoke.moveFixture(run,p,cell+run.floor.width());
+            run.party.refreshVision();
+            if(hadGround){
+                for(int i=0;ElementalFlameSmoke.heapHas(edge,PotionOfFrost.class);i++){
+                    check(i<200,"resumed native pending shatter");CoopWandAreaSmoke.next(run);
+                }
+                check(Blob.volumeAt(spread,Freezing.class)>0&&ice.provenOwnerAt(spread)==h,"retained physical bottle shatters using restored source, not current seat by accident");
+            }else{
+                for(int i=0;Blob.volumeAt(cell,Freezing.class)==proof.getIntArray("grid")[cell];i++){
+                    check(i<200,"resumed native cold actor");CoopWandAreaSmoke.next(run);
+                }
+                check(ice.provenOwnerAt(cell)==h,"resumed original source");
+            }
+            check(ElementalIceSmoke.qty(h,"frost")==2&&ElementalIceSmoke.qty(p,"frost")==2&&p.buff(Chill.class)==null,
+                    "revisited cold preserves private inventory and default teammate immunity");
+            System.out.println("PASS native cold D1-D2-D1 retained floor actor/source/grid and real shatter seat "+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1],path=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-ice-floor-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                    Bundle root=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        revisit(r,seat,root.getBundle("ice_floor_verify"));
+                    }
+                }
+                return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                Bundle proof=depart(r,seat);
+                Bundle root=r.checkpoint();root.put("ice_floor_verify",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+                revisit(r,seat,proof);
             }
         }
     }
