@@ -2254,9 +2254,9 @@ public final class CoopRogueSmoke {
             int ownSeat=r.party.slotOf(h),peerSeat=r.party.slotOf(peer);
             CoopWorldJournal.Frame ownFrame=r.driver.journal().snapshot(ownSeat),otherFrame=r.driver.journal().snapshot(peerSeat);
             check(ownFrame.personalFov()[target]&&otherFrame.teamFov()[target]&&!otherFrame.personalFov()[target]
-                    &&ownFrame.renderFov()[target]&&!otherFrame.renderFov()[target]
+                    &&ownFrame.renderFov()[target]&&otherFrame.renderFov()[target]
                     &&ownFrame.entity(rat.id())!=null&&otherFrame.entity(rat.id())!=null,
-                    "native team-known foe is shared but only scout owner gains camera LOS");
+                    "normal mode shares live scout rendering but only scout owner gains physical LOS");
             CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(ownFrame,true,-1)),ownSeat);
             CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(otherFrame,true,-1)),peerSeat);
             act(r,peer,Kind.ATTACK,rat.id(),0,false); // known team actor never grants personal targeting

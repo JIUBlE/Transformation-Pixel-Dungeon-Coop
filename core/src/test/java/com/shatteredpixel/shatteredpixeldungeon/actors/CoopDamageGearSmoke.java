@@ -213,7 +213,7 @@ public final class CoopDamageGearSmoke {
                         &&hazard(view,f.first)&&!hazard(view,f.hidden),"native cast and no peer-only gas projection");
                 int[] edges=view.event.castTrace();
                 check(edges.length>0,"native gas visual receipt");
-                for(int cell:edges)check(r.party.heroes()[slot].fieldOfView[cell]&&cell!=f.hidden&&cell!=f.invisible,
+                for(int cell:edges)check(view.renderFov()[cell]&&cell!=f.hidden&&cell!=f.invisible,
                         "cosmetic gas trace clips to actual viewer and eligible rays");
                 CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(view,true,-1)),slot);
             }

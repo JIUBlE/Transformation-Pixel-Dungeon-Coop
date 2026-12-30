@@ -5480,3 +5480,66 @@ tasks.register('runCoopCloneMultiplicitySmoke') {
         }
     }
 }
+
+// Ordinary rooms share live rendering and discovery, hardcore rooms retain
+// per-seat terrain and type-knowledge. Restore and TCP exercise native actions.
+tasks.register('runCoopVisionModeSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run={String clazz,List arguments ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.'+clazz
+                workingDir=rootProject.projectDir
+                systemProperty 'file.encoding','UTF-8'
+                args arguments
+            }
+        }
+        ['0','1'].each {seat ->
+            ['false','true'].each {hardcore ->
+                ['sight','map'].each {scenario ->
+                    def directory=java.nio.file.Files.createTempDirectory('tpd-vision-mode-').toFile()
+                    try {
+                        def checkpoint=new File(directory,'checkpoint').absolutePath
+                        def phases=scenario=='sight'?['write','read']:['map-write','map-read']
+                        phases.each {phase -> run('actors.CoopPartyFloorSmoke$VisionModeSmoke',[seat,hardcore,phase,checkpoint])}
+                        run('services.coop.CoopNativeNetworkSmoke$VisionModeNetworkSmoke',[seat,hardcore,scenario])
+                    } finally {directory.deleteDir()}
+                }
+            }
+        }
+    }
+}
+
+tasks.register('runCoopKnowledgeModeSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run={String clazz,List arguments ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.'+clazz
+                workingDir=rootProject.projectDir
+                systemProperty 'file.encoding','UTF-8'
+                args arguments
+            }
+        }
+        ['0','1'].each {seat ->
+            ['false','true'].each {hardcore ->
+                def directory=java.nio.file.Files.createTempDirectory('tpd-knowledge-mode-').toFile()
+                try {
+                    ['write','read'].each {phase ->
+                        run('actors.CoopConsumableSmoke$KnowledgeSmoke',[seat,hardcore,phase,new File(directory,'checkpoint').absolutePath])
+                    }
+                    run('services.coop.CoopTalismanNetworkSmoke$KnowledgeNetworkSmoke',[seat,hardcore])
+                    run('actors.CoopFirstShopSmoke$KnowledgeShopSmoke',[seat,hardcore])
+                    run('actors.CoopEquipmentSmoke$KnowledgeStaffSmoke',[seat,hardcore])
+                    ['write','read'].each {phase ->
+                        run('actors.CoopConsumableSmoke$KnowledgeWandSmoke',[seat,hardcore,phase,new File(directory,'wand-checkpoint').absolutePath])
+                    }
+                } finally {directory.deleteDir()}
+            }
+        }
+    }
+}

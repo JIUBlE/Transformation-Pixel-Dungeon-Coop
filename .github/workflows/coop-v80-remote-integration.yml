@@ -198,6 +198,10 @@ jobs:
             tasks: ":core:runCoopCloneMultiplicitySmoke"
           - scope: invitation
             tasks: ":core:runCoopConnectionCodeSmoke"
+          - scope: room-vision-mode
+            tasks: ":core:runCoopVisionModeSmoke"
+          - scope: room-knowledge-mode
+            tasks: ":core:runCoopKnowledgeModeSmoke"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -228,6 +232,14 @@ jobs:
             fixture: "--shadow-command-fixture seat0"
           - scope: clone-seat1
             fixture: "--shadow-command-fixture seat1"
+          - scope: vision-mode-normal0
+            fixture: "--vision-mode-fixture normal0"
+          - scope: vision-mode-normal1
+            fixture: "--vision-mode-fixture normal1"
+          - scope: vision-mode-hardcore0
+            fixture: "--vision-mode-fixture hardcore0"
+          - scope: vision-mode-hardcore1
+            fixture: "--vision-mode-fixture hardcore1"
           - scope: wondrous-weapon-fizzle-seat0
             fixture: "--wondrous-weapon-fizzle-fixture seat0"
           - scope: wondrous-weapon-fizzle-seat1

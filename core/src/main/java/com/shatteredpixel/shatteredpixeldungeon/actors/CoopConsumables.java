@@ -299,7 +299,7 @@ final class CoopConsumables {
                 if((Terrain.flags[Dungeon.level.map[cell]]&Terrain.SECRET)!=0||Dungeon.level.hiddenTrapAt(cell))
                     Dungeon.level.discover(cell,reader);
             }
-            party.noteCoopMapping();
+            party.noteCoopMapping(reader);
         }else if(scroll instanceof ScrollOfAntiMagic){
             Buff.affect(reader,MagicImmune.class,MagicImmune.DURATION);
         }else if(scroll instanceof ScrollOfMysticalEnergy){

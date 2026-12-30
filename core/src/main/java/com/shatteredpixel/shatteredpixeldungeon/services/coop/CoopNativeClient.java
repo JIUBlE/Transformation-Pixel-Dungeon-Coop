@@ -127,6 +127,7 @@ public final class CoopNativeClient implements AutoCloseable {
                     validateFrame(p,slot);
                     boolean full="snapshot".equals(type);
                     if(latest!=null){
+                        if(p.getBoolean("hardcore")!=latest.getBoolean("hardcore"))throw new IllegalArgumentException("immutable room mode changed");
                         long generation=p.getLong("floorGeneration"),prevGeneration=latest.getLong("floorGeneration");
                         boolean same=p.getString("stream").equals(latest.getString("stream"));
                         long revision=p.getLong("revision"),prev=latest.getLong("revision");
@@ -279,6 +280,13 @@ public final class CoopNativeClient implements AutoCloseable {
             String mask=p.getString(field);
             if(mask.length()!=w*h||!mask.matches("[01]*"))throw new IllegalArgumentException("map mask");
         }
+        JsonValue hardcore=p.get("hardcore");
+        if(hardcore==null||!hardcore.isBoolean())throw new IllegalArgumentException("room knowledge mode");
+        String teamMask=p.getString("teamFov"),renderMask=p.getString("renderFov"),ownMask=p.getString("personalFov");
+        if(!teamMask.equals(renderMask)||hardcore.asBoolean()&&!p.getBoolean("spectator")&&!ownMask.equals(renderMask))
+            throw new IllegalArgumentException("room visibility mode");
+        for(int cell=0;cell<w*h;cell++)if(ownMask.charAt(cell)=='1'&&teamMask.charAt(cell)!='1'&&!p.getBoolean("spectator"))
+            throw new IllegalArgumentException("own vision absent");
         int holder=p.getInt("amuletHolder"),victoryDepth=p.getInt("victoryDepth");
         float victoryTime=p.getFloat("victoryTime");
         JsonValue ff=p.get("friendlyFire"),fv0=p.get("firstFriendlyVote"),fv1=p.get("secondFriendlyVote");
@@ -627,6 +635,10 @@ public final class CoopNativeClient implements AutoCloseable {
         if(!truncated.asBoolean()&&!rowIcons.equals(iconIds))throw new IllegalArgumentException("missing owner buff detail");
         java.util.HashSet<Integer> visibleCloneOwners=new java.util.HashSet<>();
         for(JsonValue entity:p.get("entities")){
+            int cell=entity.getInt("cell"),entitySlot=entity.getInt("slot");
+            if(cell<0||cell>=w*h||entitySlot< -1||entitySlot>1
+                    ||entitySlot<0&&teamVisibility.charAt(cell)!='1')
+                throw new IllegalArgumentException("entity outside disclosed vision");
             JsonValue shield=entity.get("shield");
             if(shield==null||!shield.isLong()||shield.asLong()<0||shield.asLong()>Integer.MAX_VALUE)throw new IllegalArgumentException("shield projection");
             JsonValue markMask=entity.get("soulMarkOwners");

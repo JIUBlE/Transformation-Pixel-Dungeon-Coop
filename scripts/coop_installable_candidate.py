@@ -135,6 +135,7 @@ def pack(commit: str, apk: Path, server: Path, sdk: Path, java: str) -> Path:
 2. 将 {apk_name} 复制到两台 Android 设备并安装。独立包名 {info['package']}，不覆盖正式单人版本。
    每次 CI 可生成不同 debug 签名；签名不同时旧 debug 包无法原位升级。先备份旧 debug 数据，不要盲目卸载。
 3. 安装 Java 17 和 Python 3；解压本包，运行 START_LOCAL_SERVER.cmd（Windows）或 bash START_LOCAL_SERVER.sh（Linux/macOS）。
+   新房间默认普通（共享视野、探索及物品鉴定信息）；--hardcore 创建各自探索及鉴定的硬核房间。已有房间模式不可更改，改用新的 --state-dir。
    仅绑定 127.0.0.1，生成并保留两个私有测试身份与独立房间；不启用外部监听、SSH 或修改路由。
 4. 本地双手机 USB 测试：ADB 由使用者安装并授权。对两个确认过的设备分别执行 adb -s <设备序列> reverse tcp:27182 tcp:27182。
    主菜单 → 双人联机 → 粘贴联机码 → 确认，按各自席位使用启动器私有邀请。不要把凭证发到公开群聊。

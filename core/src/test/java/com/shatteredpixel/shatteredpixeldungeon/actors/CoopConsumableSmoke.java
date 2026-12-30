@@ -32,6 +32,15 @@ import java.util.HashSet;
 import java.util.Set;
 import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopItemTransferSmoke.*;
 import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.act;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.*;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore;
+import com.watabou.utils.Bundle;
+import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost;
 
 public final class CoopConsumableSmoke {
     static void waitDue(CoopGeneratedRun r,Hero h) {
@@ -2581,16 +2590,17 @@ public final class CoopConsumableSmoke {
             int privateCount=0;
             for(int s=0;s<2;s++){
                 CoopWorldJournal.Frame f=driver.journal().snapshot(s);
-                boolean[] fov=f.renderFov(),other=driver.journal().snapshot(1-s).renderFov();
+                boolean[] fov=f.renderFov(),personal=f.personalFov(),other=driver.journal().snapshot(1-s).personalFov();
                 java.util.BitSet marks=new java.util.BitSet();
                 int[] hazards=f.hazards();
                 for(int i=0;i<hazards.length;i+=2)if((hazards[i+1]&ROCK)!=0)marks.set(hazards[i]);
                 for(int c=0;c<fov.length;c++){
                     check(marks.get(c)==(actual.get(c)&&fov[c]),"exact per-recipient visible rock geometry seat="+s+" cell="+c);
-                    if(marks.get(c)&&!other[c])privateCount++;
+                    check(fov[c]==(party.hardcore()?personal[c]:personal[c]||other[c]),"room mode render mask");
+                    if(actual.get(c)&&personal[c]&&!other[c])privateCount++;
                 }
             }
-            check(privateCount>0,"private FOV warning exclusion actually exercised");
+            check(privateCount>0,"different physical FOV warning geometry actually exercised");
         }
         public static void impact(int victim){
             Hero hit=party.heroes()[victim],safe=party.heroes()[1-victim];
@@ -2697,6 +2707,171 @@ public final class CoopConsumableSmoke {
                 if(party!=null)party.close();
                 Actor.clear();Dungeon.hero=null;Dungeon.level=null;
             }
+        }
+    }
+
+    /** Real native starter knowledge, drink/read/identify, owner custody and fresh-room restore. */
+    public static final class KnowledgeSmoke {
+        static void starters(CoopGeneratedRun run,boolean hardcore) {
+            for(int slot=0;slot<2;slot++){
+                final int seat=slot;
+                run.party.knowledge().runAs(slot,()->{
+                    check(Potion.getKnown().contains(PotionOfHealing.class)==(!hardcore||seat==0),"Warrior native starter type");
+                    check(Potion.getKnown().contains(PotionOfLiquidFlame.class)==(!hardcore||seat==1),"Mage native starter type");
+                    check(Scroll.getKnown().contains(ScrollOfRage.class)==(!hardcore||seat==0),"Warrior native starter scroll");
+                    check(Scroll.getKnown().contains(ScrollOfUpgrade.class)==(!hardcore||seat==1),"Mage native starter scroll");
+                    check(Scroll.getKnown().contains(ScrollOfIdentify.class),"both native starter identify");
+                });
+            }
+        }
+        public static Item exact(Hero owner,Class<? extends Item> cls){
+            Item result=owner.belongings.getItem(cls);
+            check(result!=null,"physical item "+cls.getSimpleName());
+            return result;
+        }
+        public static CoopWorldJournal.InventoryItem view(CoopGeneratedRun run,int seat,Item item){
+            Hero owner=run.party.heroes()[seat];
+            int h=handle(run,owner,item);
+            for(CoopWorldJournal.InventoryItem v:run.driver.journal().snapshot(seat).inventory)
+                if(v.handle==h)return v;
+            throw new AssertionError("missing private physical item view");
+        }
+        public static void stock(CoopGeneratedRun run){
+            CoopTransitionSmoke.clearThreats(run);
+            for(Hero h:run.party.heroes()){
+                check(new PotionOfHaste().quantity(2).collect(h.belongings.backpack),"physical haste");
+                check(new ScrollOfRecharging().quantity(2).collect(h.belongings.backpack),"physical recharge");
+                check(new RingOfHaste().collect(h.belongings.backpack),"physical ring");
+                check(new ScrollOfIdentify().collect(h.belongings.backpack),"physical identify source");
+            }
+        }
+        static void verify(CoopGeneratedRun run,int seat,boolean hardcore,boolean learned){
+            check(run.party.knowledge().hardcore()==hardcore,"persistent room policy");
+            starters(run,hardcore);
+            for(int slot=0;slot<2;slot++){
+                final int recipient=slot;
+                Hero owner=run.party.heroes()[slot];
+                Item p=exact(owner,PotionOfHaste.class),s=exact(owner,ScrollOfRecharging.class),r=exact(owner,RingOfHaste.class);
+                boolean expected=learned&&(!hardcore||slot==seat);
+                run.party.knowledge().runAs(slot,()->{
+                    check(Potion.getKnown().contains(PotionOfHaste.class)==expected,"potion personal discovery "+recipient);
+                    check(Scroll.getKnown().contains(ScrollOfRecharging.class)==expected,"scroll personal discovery "+recipient);
+                    check(Ring.getKnown().contains(RingOfHaste.class)==expected,"ring personal discovery "+recipient);
+                    check(((Potion)p).isKnown()==expected&&((Scroll)s).isKnown()==expected&&((Ring)r).isKnown()==expected,
+                            "native named type knowledge");
+                });
+                CoopWorldJournal.InventoryItem pv=view(run,slot,p),sv=view(run,slot,s),rv=view(run,slot,r);
+                check((pv.knownType!=null)==expected&&(sv.knownType!=null)==expected,"actual projected type disclosure");
+                check(sv.directScrollAllowed==expected&&sv.unknownScrollAllowed!=expected,"actual projected scroll action privacy");
+                check(pv.quantity==(learned&&slot==seat?1:2)&&sv.quantity==(learned&&slot==seat?1:2),"owner-only consumption");
+                check(rv.levelKnown==(learned&&slot==seat)&&rv.curseKnown==(learned&&slot==seat),"native physical ring facts stay physical");
+                check((rv.knownType!=null)==(learned&&slot==seat),"unidentified physical level not silently made known");
+                for(CoopWorldJournal.InventoryItem other:run.driver.journal().snapshot(1-slot).inventory)
+                    check(other.handle!=pv.handle&&other.handle!=sv.handle&&other.handle!=rv.handle,"foreign capabilities absent");
+                String json=com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(
+                        run.driver.journal().snapshot(slot),true,run.party.inputs().lastSequence(slot));
+                com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(
+                        new com.badlogic.gdx.utils.JsonReader().parse(json),slot);
+            }
+        }
+        static void discover(CoopGeneratedRun run,int seat){
+            Hero owner=run.party.heroes()[seat],peer=run.party.heroes()[1-seat];
+            Item p=exact(owner,PotionOfHaste.class),s=exact(owner,ScrollOfRecharging.class),r=exact(owner,RingOfHaste.class);
+            Item id=exact(owner,ScrollOfIdentify.class);
+            CoopEquipmentSmoke.act(run,peer,Kind.DRINK_POTION,handle(run,owner,p),0,false);
+            CoopEquipmentSmoke.act(run,owner,Kind.DRINK_POTION,handle(run,owner,p),0,true);
+            CoopEquipmentSmoke.act(run,owner,Kind.READ_SCROLL,handle(run,owner,s),0,true);
+            CoopEquipmentSmoke.act(run,peer,Kind.READ_TARGET_SCROLL,handle(run,owner,id),handle(run,owner,r),false);
+            CoopEquipmentSmoke.act(run,owner,Kind.READ_TARGET_SCROLL,handle(run,owner,id),handle(run,owner,r),true);
+        }
+        static void malformed(){
+            check(!CoopKnowledge.restore(false,null).hardcore(),"legacy normal");
+            boolean missing=false,wrongMode=false,duplicate=false,invalid=false,coerced=false;
+            try{CoopKnowledge.restore(true,null);}catch(IllegalArgumentException e){missing=true;}
+            Bundle b=new CoopKnowledge(true).checkpoint();
+            try{CoopKnowledge.restore(false,b);}catch(IllegalArgumentException e){wrongMode=true;}
+            b.put("seat_0",new String[]{PotionOfHaste.class.getName(),PotionOfHaste.class.getName()});
+            try{CoopKnowledge.restore(true,b);}catch(IllegalArgumentException e){duplicate=true;}
+            b.put("seat_0",new String[]{"java.lang.Object"});
+            try{CoopKnowledge.restore(true,b);}catch(IllegalArgumentException e){invalid=true;}
+            b=new CoopKnowledge(true).checkpoint();b.put("hardcore","true");
+            try{CoopKnowledge.restore(true,b);}catch(IllegalArgumentException e){coerced=true;}
+            check(missing&&wrongMode&&duplicate&&invalid&&coerced,"malformed and missing hardcore discovery rejected");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean hardcore=Boolean.parseBoolean(args[1]);String mode=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-knowledge-"),"0.3.2fix1",1006);
+            malformed();
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]));
+                    CoopGeneratedRun run=CoopGeneratedRun.restoreProduction(store.read())){
+                    run.party.inputs().setConnected(0,true);run.party.inputs().setConnected(1,true);
+                    verify(run,seat,hardcore,true);
+                }
+            }else{
+                try(CoopGeneratedRun run=CoopGeneratedRun.startProduction(123456789L,HeroClass.WARRIOR,HeroClass.MAGE,hardcore)){
+                    run.party.inputs().setConnected(0,true);run.party.inputs().setConnected(1,true);
+                    stock(run);verify(run,seat,hardcore,false);
+                    discover(run,seat);verify(run,seat,hardcore,true);
+                    if(mode.equals("write"))try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(run.checkpoint());}
+                }
+            }
+            System.out.println("PASS native room knowledge/identification seat="+seat+" hardcore="+hardcore+" "+mode);
+        }
+    }
+
+    /** Native optional random-mode Wand identity is distinct from hardcore room policy. */
+    public static final class KnowledgeWandSmoke {
+        private static void view(CoopGeneratedRun run,int seat,boolean hardcore,boolean learned){
+            for(int slot=0;slot<2;slot++){
+                Hero owner=run.party.heroes()[slot];
+                check(owner.randomMode,"actual native random-mode hero");
+                Item w=KnowledgeSmoke.exact(owner,WandOfFrost.class);
+                boolean expected=learned&&(!hardcore||slot==seat);
+                run.party.knowledge().runAs(slot,()->{
+                    check(Wand.getKnown().contains(WandOfFrost.class)==expected
+                            &&((Wand)w).isKnown()==expected,"actual optional wand type knowledge");
+                    check(Wand.getUnknown().contains(WandOfFrost.class)!=expected,"inverse native wand type pool");
+                });
+                CoopWorldJournal.InventoryItem v=KnowledgeSmoke.view(run,slot,w);
+                check(v.levelKnown==(learned&&slot==seat)&&v.curseKnown==(learned&&slot==seat)
+                        &&v.wandChargesKnown==(learned&&slot==seat),"per-object wand stats remain private");
+                check((v.knownType!=null)==(learned&&slot==seat),"fully identified actual physical wand only");
+                check(v.image==Wand.randomModeImageForClass(WandOfFrost.class),"native seeded random wand image never leaks physical class");
+            }
+            if(learned){
+                CoopWorldJournal.InventoryItem a=KnowledgeSmoke.view(run,seat,KnowledgeSmoke.exact(run.party.heroes()[seat],WandOfFrost.class));
+                CoopWorldJournal.InventoryItem b=KnowledgeSmoke.view(run,1-seat,KnowledgeSmoke.exact(run.party.heroes()[1-seat],WandOfFrost.class));
+                check(a.displayName.equals(b.displayName)==!hardcore&&a.image==b.image,"viewer-specific native wand type display, shared random label");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean hardcore=Boolean.parseBoolean(args[1]);String mode=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-knowledge-wand-"),"0.3.2fix1",1006);
+            SPDSettings.randomMode(true); // native optional generation profile, not the hardcore flag
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]));
+                    CoopGeneratedRun run=CoopGeneratedRun.restoreProduction(store.read())){
+                    run.party.inputs().setConnected(0,true);run.party.inputs().setConnected(1,true);
+                    view(run,seat,hardcore,true);
+                }
+            }else{
+                try(CoopGeneratedRun run=CoopGeneratedRun.startProduction(123456789L,HeroClass.WARRIOR,HeroClass.MAGE,hardcore)){
+                    CoopTransitionSmoke.clearThreats(run);
+                    for(Hero h:run.party.heroes()){
+                        check(new WandOfFrost().random().collect(h.belongings.backpack),"physical frost wand");
+                        check(new ScrollOfIdentify().collect(h.belongings.backpack),"physical identify source");
+                    }
+                    view(run,seat,hardcore,false);
+                    Hero owner=run.party.heroes()[seat],peer=run.party.heroes()[1-seat];
+                    Item w=KnowledgeSmoke.exact(owner,WandOfFrost.class),id=KnowledgeSmoke.exact(owner,ScrollOfIdentify.class);
+                    CoopEquipmentSmoke.act(run,peer,Kind.READ_TARGET_SCROLL,handle(run,owner,id),handle(run,owner,w),false);
+                    CoopEquipmentSmoke.act(run,owner,Kind.READ_TARGET_SCROLL,handle(run,owner,id),handle(run,owner,w),true);
+                    view(run,seat,hardcore,true);
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(run.checkpoint());}
+                }
+            }
+            System.out.println("PASS genuine random mode wand identification seat="+seat+" hardcore="+hardcore+" "+mode);
         }
     }
 }

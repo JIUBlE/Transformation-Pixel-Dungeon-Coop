@@ -24,7 +24,7 @@ import time
 
 from coop_connection_codes import generate
 from coop_start_local_server import (ENTRY, HEROES, PORT, digest, extract_runtime,
-                                     private_state, room_config)
+                                     private_state, room_config, native_room_mode, add_room_mode_argument)
 
 RELEASE_STATUS = "release-verified-local"
 PRIVATE_NETS = tuple(ipaddress.IPv4Network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
@@ -205,9 +205,22 @@ def choose_heroes(hero0: str | None, hero1: str | None) -> tuple[str, str]:
     return hero0 or selection(0,0),hero1 or selection(1,1)
 
 
+def choose_hardcore() -> bool:
+    print("首次创建房间：选择联机模式；创建后不可更改。")
+    print("  1. 普通（默认）：共享视野、探索及物品鉴定信息")
+    print("  2. 硬核：各自视野、探索及物品鉴定信息")
+    while True:
+        choice=input("房间模式编号（回车默认普通）：").strip()
+        if choice in ("", "1"):
+            return False
+        if choice == "2":
+            return True
+        print("请输入 1 或 2。")
+
+
 def launch(package: Path, state_arg: Path | None, host_arg: str | None, usb: bool, port: int,
            seed: int | None, hero0: str | None, hero1: str | None, java: str, keytool: str,
-           interactive: bool=False) -> int:
+           interactive: bool=False, hardcore: bool | None = None) -> int:
     manifest, archive = accepted_manifest(package)
     if not 1024 <= port <= 65535:
         raise ValueError("Use a non-privileged local port")
@@ -216,12 +229,14 @@ def launch(package: Path, state_arg: Path | None, host_arg: str | None, usb: boo
     room_identity=state/"room-config.json"
     if not room_identity.exists() and not room_identity.is_symlink():
         if interactive and sys.stdin.isatty():
+            if hardcore is None:
+                hardcore=choose_hardcore()
             hero0,hero1=choose_heroes(hero0,hero1)
         # Real rooms use a fresh original generation seed by default; unlike
         # diagnostic fixtures, a new room is never forced to one fixed seed.
         if seed is None:
             seed=secrets.randbits(63)
-    config = room_config(state, manifest, seed, hero0, hero1)
+    config = room_config(state, manifest, seed, hero0, hero1, hardcore)
     version = subprocess.run([java, "-version"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              text=True, check=True).stdout
     match = re.search(r'version "(\d+)', version)
@@ -241,7 +256,7 @@ def launch(package: Path, state_arg: Path | None, host_arg: str | None, usb: boo
     with tempfile.TemporaryDirectory(prefix="runtime-", dir=state) as runtime:
         extract_runtime(archive, Path(runtime))
         command = [java, "-Dfile.encoding=UTF-8", "-cp", "lib/*", ENTRY, "assets", str(room), str(port),
-                   str(config["seed"]), config["hero0"], config["hero1"]]
+                   str(config["seed"]), config["hero0"], config["hero1"], native_room_mode(config)]
         log_fd, log_name = tempfile.mkstemp(prefix="server-", suffix=".log", dir=state)
         log = Path(log_name)
         with os.fdopen(log_fd, "wb") as stream:
@@ -249,7 +264,8 @@ def launch(package: Path, state_arg: Path | None, host_arg: str | None, usb: boo
         print("Private server log:", log, flush=True)
         try:
             tls_ready(process, host, port, pin, log)
-            print(f"Local co-op server ready at {host}:{port} (pinned TLS, protocol {config['protocol']}).", flush=True)
+            print(f"Local co-op server ready at {host}:{port} (pinned TLS, protocol {config['protocol']}; room mode {native_room_mode(config)}).", flush=True)
+            print("房间模式：" + ("硬核（各自探索及鉴定）" if config["hardcore"] else "普通（共享探索及鉴定）"), flush=True)
             print("Private invitations:", invite_dir, flush=True)
             print("Send player-1.txt and player-2.txt separately. Use the matching code in the game lobby.", flush=True)
             print("Stop with Ctrl+C. No router, firewall or VPS changes.", flush=True)
@@ -295,7 +311,14 @@ def self_test() -> None:
         except ValueError:
             pass
     assert detect_address(None, True) == "127.0.0.1"
-    print("PASS local release TLS identity, private invitations, address and diagnostic rejection")
+    from unittest.mock import patch
+    with patch("builtins.input", side_effect=[""]):
+        assert choose_hardcore() is False
+    with patch("builtins.input", side_effect=["invalid", "2"]):
+        assert choose_hardcore() is True
+    with patch("builtins.input", side_effect=["1"]):
+        assert choose_hardcore() is False
+    print("PASS local release TLS identity, private invitations, address, diagnostic rejection and new-room mode choice")
 
 
 def main() -> None:
@@ -308,14 +331,15 @@ def main() -> None:
     mode.add_argument("--usb", action="store_true")
     p.add_argument("--port", type=int, default=PORT)
     p.add_argument("--seed", type=int)
-    p.add_argument("--choose-heroes", action="store_true", help="Choose the two classes when creating a new room")
+    p.add_argument("--choose-heroes", action="store_true", help="Choose the mode and classes when creating a new room")
+    add_room_mode_argument(p)
     p.add_argument("--hero0", choices=sorted(HEROES)); p.add_argument("--hero1", choices=sorted(HEROES))
     p.add_argument("--java", default="java"); p.add_argument("--keytool", default="keytool")
     a = p.parse_args()
     if a.self_test:
         self_test(); return
     try:
-        sys.exit(launch(a.package.resolve(), a.state, a.lan_host, a.usb, a.port, a.seed, a.hero0, a.hero1, a.java, a.keytool, a.choose_heroes))
+        sys.exit(launch(a.package.resolve(), a.state, a.lan_host, a.usb, a.port, a.seed, a.hero0, a.hero1, a.java, a.keytool, a.choose_heroes, a.hardcore))
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         # Do not print arbitrary subprocess diagnostics/env or invitations.
         print(str(exc) if isinstance(exc, ValueError) else "Local release launcher failed; check Java 17, Python 3 and local network", file=sys.stderr)

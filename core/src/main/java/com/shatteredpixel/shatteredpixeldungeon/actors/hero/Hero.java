@@ -4429,7 +4429,7 @@ public class Hero extends Char {
 		if (hasTalent(Talent.WIDE_SEARCH)) distance++;
 
 		boolean foresight = buff(Foresight.class) != null;
-		boolean foresightScan = foresight && !Dungeon.level.mapped[pos];
+		boolean foresightScan = foresight && (!Dungeon.level.mapped[pos] || coop && CoopParty.active().hardcore());
 
 		if (foresightScan){
 			Dungeon.level.mapped[pos] = true;

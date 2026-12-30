@@ -1095,6 +1095,7 @@ public final class CoopNativeScene extends PixelScene {
         }
         if(shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false))mode+=" · 诅咒 "+shown.getFloat("ascentPressure")+" · 返程 "+shown.getInt("ascentDepth")+" 层";
         else if(shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("partyWon",false))mode+=" · 护符已取得 "+(shown.getBoolean("firstFinishVote",false)?"1已":"1未")+"/"+(shown.getBoolean("secondFinishVote",false)?"2已":"2未");
+        mode+=shown.getBoolean("hardcore",false)?" · 硬核":" · 普通";
         if(shown.getBoolean("friendlyFire",false))mode+=" · 友伤开";
         else if(shown.getBoolean("firstFriendlyVote",false)||shown.getBoolean("secondFriendlyVote",false))mode+=" · 友伤待确认";
         if(shown.getInt("pendingScrollToken",0)>0)mode+=shown.getString("pendingScrollType","").startsWith("WondrousMetamorph")?" · 奇异诅咒蜕变":" · 选择卷轴目标";
@@ -1878,7 +1879,11 @@ public final class CoopNativeScene extends PixelScene {
             return;
         }
         for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell&&shown.getString("renderFov").charAt(cell)=='1'){
-            if(e.getBoolean("hostile")){send(Kind.ATTACK,e.getInt("id"),0);return;}
+            if(e.getBoolean("hostile")){
+                if(visibleToSelf(shown,cell))send(Kind.ATTACK,e.getInt("id"),0);
+                else notice="队友看见的敌人 · 需要本人视野";
+                return;
+            }
             if(e.getInt("slot")>=0){
                 // An occupied stair is precisely the normal co-op confirmation
                 // case: one hero stands on it, the partner taps it from nearby.

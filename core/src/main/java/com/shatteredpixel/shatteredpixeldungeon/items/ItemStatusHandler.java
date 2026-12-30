@@ -21,6 +21,7 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopKnowledge;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 
@@ -190,29 +191,32 @@ public class ItemStatusHandler<T extends Item> {
 	}
 	
 	public boolean isKnown( T item ) {
-		return known.contains( item.getClass() );
+		return CoopKnowledge.known(item.getClass(),item,known.contains(item.getClass()));
 	}
 	
 	public boolean isKnown( Class<?extends T> itemCls ){
-		return known.contains( itemCls );
+		return CoopKnowledge.known(itemCls,null,known.contains(itemCls));
 	}
 	
 	public void know( T item ) {
-		known.add( (Class<? extends T>)item.getClass() );
+		if(CoopKnowledge.learn(item.getClass(),item))known.add( (Class<? extends T>)item.getClass() );
 	}
 	
 	public void know( Class<?extends T> itemCls ){
-		known.add( itemCls );
+		if(CoopKnowledge.learn(itemCls,null))known.add( itemCls );
 	}
 	
 	public HashSet<Class<? extends T>> known() {
-		return known;
+		if(!CoopKnowledge.personal())return known;
+        LinkedHashSet<Class<? extends T>> result=new LinkedHashSet<>();
+        for(Class<? extends T> type:items)if(isKnown(type))result.add(type);
+        return result;
 	}
 	
 	public HashSet<Class<? extends T>> unknown() {
 		LinkedHashSet<Class<? extends T>> result = new LinkedHashSet<>();
 		for (Class<? extends T> i : items) {
-			if (!known.contains( i )) {
+			if (!isKnown( i )) {
 				result.add( i );
 			}
 		}

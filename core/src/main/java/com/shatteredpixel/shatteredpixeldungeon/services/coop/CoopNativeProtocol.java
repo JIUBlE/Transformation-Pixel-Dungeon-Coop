@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=85;
+    public static final int VERSION=86;
     public static final int ETERNAL_FIRE_WALL=1<<26, ETERNAL_FIRE_HEAT=1<<27;
     public static final int KEY_WALL=1<<28;
     public static final int SMOKE_SCREEN=1<<29, STORM_CLOUD=1<<30;
@@ -119,7 +119,7 @@ public final class CoopNativeProtocol {
             boss.addChild("plantHuntState",value(b.plantHuntState));boss.addChild("activeBoon",value(b.activeBoon));
         }
         if(b!=null&&b.pylonsTotal>=0){boss.addChild("pylonsActivated",value(b.pylonsActivated));boss.addChild("pylonsTotal",value(b.pylonsTotal));boss.addChild("supercharged",value(b.supercharged));}
-        return encode(object("type",snapshot?"snapshot":"frame","protocol",VERSION,"slot",f.slot,
+        return encode(object("type",snapshot?"snapshot":"frame","protocol",VERSION,"slot",f.slot,"hardcore",f.hardcore,
                 "stream",f.stream,"revision",f.revision,"inputEpoch",f.inputEpoch,"floorGeneration",f.floorGeneration,
                 "lastSequence",lastSequence,"width",f.width,"height",f.height,"depth",f.depth,"branch",f.branch,
                 "tilesTexture",f.tilesTexture,"waterTexture",f.waterTexture,"selfStrength",f.selfStrength,"selfExp",f.selfExp,"selfMaxExp",f.selfMaxExp,"selfBuffIcons",f.selfBuffIcons,"selfBuffDetails",statuses,"selfBuffDetailsTruncated",f.selfBuffDetailsTruncated,

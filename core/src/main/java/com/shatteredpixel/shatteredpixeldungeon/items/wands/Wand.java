@@ -32,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopKnowledge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas;
@@ -928,15 +929,41 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	}
 
 	public boolean isKnown() {
-		return knownTypes != null && knownTypes.contains(getClass());
+        return CoopKnowledge.known(getClass(),this,knownTypes != null && knownTypes.contains(getClass()));
 	}
 
 	public void setKnown() {
-		setKnown(getClass());
+        setKnown(getClass(),this);
 		applyRandomModeIcon();
 	}
 
 	public static void setKnown(Class<? extends Wand> wandClass) {
+        setKnown(wandClass,null);
+    }
+
+    private static void setKnown(Class<? extends Wand> wandClass,Wand source) {
+        if(CoopKnowledge.personal()){
+            boolean wasKnown=CoopKnowledge.known(wandClass,source,false);
+            if(!CoopKnowledge.learn(wandClass,source))return;
+            if(knownTypes==null)knownTypes=new LinkedHashSet<>();
+            knownTypes.add(wandClass);
+            if(!wasKnown)Item.updateQuickslot();
+            CoopParty party=CoopParty.active();
+            if(party!=null){
+                // Each physical wand's transient icon must use its own owner's
+                // knowledge, not the caster's or the native union.
+                for(Hero owner:party.heroes())party.knowledge().runAs(party.slotOf(owner),()->{
+                    for(Item item:owner.belongings)
+                        if(item instanceof Wand&&item.getClass()==wandClass)
+                            ((Wand)item).applyRandomModeIcon(owner.randomMode);
+                });
+            }
+            if(hero!=null&&hero.isAlive()){
+                Catalog.setSeen(wandClass);
+                Statistics.itemTypesDiscovered.add(wandClass);
+            }
+            return;
+        }
 		if (knownTypes == null) {
 			knownTypes = new LinkedHashSet<>();
 		}
@@ -955,23 +982,27 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		}
 	}
 
-    /** Team type knowledge without using the primary hero as the actual reader. */
+    /** Native type knowledge attributed to the exact cooperative reader. */
     public static void setKnownForCoop(Hero reader,Class<? extends Wand> wandClass) {
-        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party =
-                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        CoopParty party=CoopParty.active();
         if(party==null||!party.contains(reader)||!reader.randomMode
                 ||!Actor.isCurrentActor(reader)||wandClass==null)
             throw new IllegalStateException("Invalid cooperative wand discovery");
         setKnown(wandClass);
-        for(Hero owner:party.heroes())for(Item item:owner.belongings)
+        if(!CoopKnowledge.personal())for(Hero owner:party.heroes())for(Item item:owner.belongings)
             if(item instanceof Wand&&item.getClass()==wandClass)((Wand)item).applyRandomModeIcon(owner.randomMode);
     }
 
 	public static boolean isKnown(Class<? extends Wand> wandClass) {
-		return wandClass != null && knownTypes != null && knownTypes.contains(wandClass);
+        return CoopKnowledge.known(wandClass,null,wandClass!=null&&knownTypes!=null&&knownTypes.contains(wandClass));
 	}
 
 	public static HashSet<Class<? extends Wand>> getKnown() {
+        if(CoopKnowledge.personal()){
+            LinkedHashSet<Class<? extends Wand>> result=new LinkedHashSet<>();
+            for(Class<? extends Wand> type:RANDOM_MODE_WAND_CLASSES)if(isKnown(type))result.add(type);
+            return result;
+        }
 		return knownTypes == null ? new LinkedHashSet<>() : new LinkedHashSet<>(knownTypes);
 	}
 
@@ -986,7 +1017,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	}
 
 	public static boolean allKnown() {
-		return knownTypes != null && knownTypes.size() >= RANDOM_MODE_WAND_CLASSES.length;
+		return CoopKnowledge.personal()?getKnown().size()>=RANDOM_MODE_WAND_CLASSES.length:
+                knownTypes != null && knownTypes.size() >= RANDOM_MODE_WAND_CLASSES.length;
 	}
 
 	public static void initKnownTypes() {
@@ -1549,6 +1581,26 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 			applyRandomModeIcon();
 		}
 	}
+
+    /**
+     * Primary hero items are decoded before Dungeon.hero is installed.
+     * Rebind the native seeded appearance only after both owners and their
+     * personal discovery state are restored; do not infer an unknown type
+     * from the default (unshuffled) class sprite.
+     */
+    public static void rebindCoopPresentation(CoopParty party){
+        if(party==null||CoopParty.active()!=party)throw new IllegalArgumentException("Restored wand room");
+        for(Hero owner:party.heroes())if(owner.randomMode){
+            party.knowledge().runAs(party.slotOf(owner),()->{
+                for(Item item:owner.belongings){
+                    Wand wand=item instanceof Wand?(Wand)item:item instanceof MagesStaff?((MagesStaff)item).wand():null;
+                    if(wand==null)continue;
+                    wand.applyRandomModeImage();
+                    wand.applyRandomModeIcon(true);
+                }
+            });
+        }
+    }
 
 	private void applyRandomModeImage() {
 		if (randomModeWandIndex(getClass()) >= 0) {

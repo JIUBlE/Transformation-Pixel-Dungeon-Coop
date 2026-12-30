@@ -23,6 +23,14 @@ import java.io.File;
 import java.lang.reflect.*;
 import java.nio.file.*;
 import static com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalSeatSmoke.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopPartyFloorSmoke.VisionModeSmoke;
+import com.watabou.noosa.Group;
+import com.watabou.noosa.Image;
+import com.watabou.utils.Bundle;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Map;
+import static com.shatteredpixel.shatteredpixeldungeon.desktop.CoopGraphicalWondrousWeaponFizzleSmoke.pointer;
 
 /** Explicit real D1 equipment fixture. Actual client menus and quickslot input,
  * native ring equip/toggle, no synthetic clock or buff assignment. */
@@ -799,11 +807,14 @@ public final class CoopGraphicalBrawlerSmoke {
                                 check(f.getString("personalFov").charAt(scout)=='0'&&f.getString("teamFov").charAt(scout)=='1',
                                         "shared native exploration, not forged peer personal sight");
                                 if(++frames<5)return;
-                                // Existing projection shares explored terrain, never an unseen live sprite.
-                                check(f.get("terrain").getInt(scout)>=0&&f.getString("renderFov").charAt(scout)=='0',
-                                        "peer gets actual shared explored terrain but retains its original personal rendering mask");
+                                // Normal co-op shares the live scout rendering without granting physical LOS.
+                                check(f.get("terrain").getInt(scout)>=0&&f.getString("renderFov").charAt(scout)=='1',
+                                        "peer gets actual shared explored terrain and live scout vision");
                                 java.util.Map<?,?> drawn=(java.util.Map<?,?>)field("drawn").get(scene);
-                                check(!drawn.containsKey(ally.getInt("id"))&&rendered(),"no unseen live hawk sprite in peer framebuffer");
+                                int width=f.getInt("width"),left=(Integer)field("left").get(scene),top=(Integer)field("top").get(scene);
+                                int cols=(Integer)field("cols").get(scene),rows=(Integer)field("rows").get(scene);
+                                boolean onScreen=scout%width>=left&&scout%width<left+cols&&scout/width>=top&&scout/width<top+rows;
+                                check(drawn.containsKey(ally.getInt("id"))==onScreen&&rendered(),"shared live hawk sprite when in peer camera");
                                 capture(root,prefix+"scouted-seat-"+slot);marker(root,"hawk-revealed-"+slot,"ok");
                                 phase=3;frames=0;return;
                             }
@@ -1263,6 +1274,167 @@ public final class CoopGraphicalBrawlerSmoke {
                         }
                         if(phase==9)finish(f,client);
                     }catch(Throwable e){e.printStackTrace();System.exit(2);}
+                }
+            },config);
+        }
+    }
+
+    /** Two real GL clients in each room mode. The same native visibility fixture
+     * used by actor/TCP regressions supplies the geometry. Only screen input moves
+     * the scout: neither client nor test writes a FOV mask or visible entity list. */
+    public static final class VisionModeGraphicalSmoke {
+        private static JsonValue entity(JsonValue f,int id){
+            for(JsonValue row:f.get("entities"))if(row.getInt("id")==id)return row;
+            return null;
+        }
+        private static boolean pair(JsonValue a,int cell){
+            for(int i=0;i<a.size;i+=2)if(a.getInt(i)==cell)return true;
+            return false;
+        }
+        private static void projection(CoopNativeScene scene,JsonValue f,Bundle b,boolean observer,int stage)throws Exception{
+            boolean hardcore=b.getBoolean("hardcore");
+            boolean[] expected=VisionModeSmoke.expected(hardcore,observer,stage);
+            check(f.getBoolean("hardcore")==hardcore&&f.getInt("depth")==1,"actual authenticated room mode");
+            int[] cells=VisionModeSmoke.markers(b),tiles=VisionModeSmoke.terrain();
+            for(int i=0;i<cells.length;i++){
+                int cell=cells[i],w=f.getInt("width");
+                int x=cell%w-field("left").getInt(scene),y=cell/w-field("top").getInt(scene);
+                check(x>=0&&x<field("cols").getInt(scene)&&y>=0&&y<field("rows").getInt(scene),
+                        "marker inside real viewport (not absent because cropped): "+i);
+                check((f.getString("personalFov").charAt(cell)=='1')==expected[0]
+                                &&(f.getString("renderFov").charAt(cell)=='1')==expected[1]
+                                &&(f.getString("teamFov").charAt(cell)=='1')==expected[1]
+                                &&f.get("terrain").getInt(cell)==(expected[2]?tiles[i]:-1),
+                        "actual distinct personal FOV, effective rendering and terrain memory: "+i+" stage "+stage);
+            }
+            int id=b.getInt("mob");
+            JsonValue enemy=entity(f,id);
+            check((enemy!=null)==expected[1]&&(heapAt(f,b.getInt("heap"))!=null)==expected[1]
+                            &&pair(f.get("traps"),b.getInt("trap"))==expected[1]
+                            &&pair(f.get("plants"),b.getInt("plant"))==expected[1]
+                            &&pair(f.get("hazards"),b.getInt("web"))==expected[1],
+                    "native wire entity and dynamic markers only in actual effective sight");
+            if(enemy!=null)check(enemy.getInt("hp")==500&&enemy.getString("spriteType").equals("GnollSprite"),"same live hostile, no damage or substitute actor");
+            Image sprite=(Image)((Map<?,?>)field("drawn").get(scene)).get(id);
+            Group map=(Group)field("map").get(scene);
+            check(expected[1]?sprite!=null&&sprite.visible&&sprite.width()>0&&sprite.height()>0&&map.members.contains(sprite)
+                            :sprite==null,"actual render group contains the expected live Gnoll sprite only");
+            check(rendered(),"real rendered GL framebuffer");
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){
+                int viewer=Integer.parseInt(args[2]);boolean hardcore=Boolean.parseBoolean(args[3]);
+                Path room=Paths.get(args[1]);
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room,"0.3.2fix1",1006);
+                try(CoopGeneratedRun run=VisionModeSmoke.start(hardcore);
+                    CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                    Bundle fixture=VisionModeSmoke.fixture(run,viewer,hardcore);
+                    // The isolated harness shares only its controlled assertion coordinates.
+                    // Gameplay projections still arrive solely over the two real sockets.
+                    int[] cells=VisionModeSmoke.markers(fixture);
+                    marker(room.getParent(),"vision-fixture",fixture.getInt("c")+" "+fixture.getInt("mob")+" "
+                            +cells[0]+" "+cells[1]+" "+cells[2]+" "+cells[3]+" "+cells[4]);
+                    System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                    server.serve(run);
+                }
+                return;
+            }
+            int port=Integer.parseInt(args[0]),seat=Integer.parseInt(args[1]),viewer=Integer.parseInt(args[3]),scout=1-viewer;
+            boolean hardcore=Boolean.parseBoolean(args[4]),observer=seat==viewer;
+            Path root=Paths.get(args[2]),profile=root.resolve("profile-"+seat);
+            java.nio.file.Files.createDirectories(profile);
+            String[] row=receipt(root,"vision-fixture").split(" ");
+            Bundle b=new Bundle();b.put("hardcore",hardcore);
+            String[] keys={"c","mob","enemy","heap","trap","plant","web"};
+            check(row.length==keys.length,"controlled assertion coordinates");
+            for(int i=0;i<row.length;i++)b.put(keys[i],Integer.parseInt(row[i]));
+            int c=b.getInt("c"),enemy=b.getInt("enemy");
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral token");
+            String base=profile.toAbsolutePath()+File.separator;
+            Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();
+            config.setTitle("Native "+(hardcore?"hardcore":"shared")+" visibility seat "+seat);
+            // Keep the observer's distant marker inside the camera even while the
+            // scout is absent. A crop is never counted as a privacy test success.
+            config.setWindowedMode(1100,600);config.setPreferencesConfig(base,Files.FileType.Absolute);
+            config.disableAudio(true);config.setForegroundFPS(30);
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+115_000_000_000L;
+                int phase=0,frames=0;
+                long submittedRevision=-1,probeSequence=-1;
+                void observation(CoopNativeScene scene,JsonValue f,int stage)throws Exception{
+                    projection(scene,f,b,observer,stage);
+                    capture(root,"game-Vision-"+(hardcore?"hardcore":"shared")+"-viewer-"+viewer+"-seat-"+seat+"-stage-"+stage);
+                }
+                void movement(CoopNativeScene scene,JsonValue f,int pos,int goal)throws Exception{
+                    if(f.getInt("dueSlot")!=seat||submittedRevision==f.getLong("revision"))return;
+                    submittedRevision=f.getLong("revision");
+                    if(observer)gesture(button(scene,"等待"),"onClick");
+                    else pointer(scene,pos+Integer.signum(goal-pos),f);
+                }
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",seat,token);}
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"native graphical vision timeout seat "+seat+" phase "+phase);
+                        if(phase==5){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();
+                        if(f==null||f.getBoolean("paused"))return;
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        if(client==null||!client.ready()||client.latest().getLong("revision")!=f.getLong("revision")
+                                ||field("pending").getLong(scene)>=0)return;
+                        int pos=hero(f,scout).getInt("cell");
+                        check(hero(f,viewer).getInt("cell")==c-3,"real observer stays stationary");
+                        if(phase==0){
+                            check(pos==c-1,"initial actual scout cell");
+                            if(client.rttMillis()<0||++frames<4)return;
+                            observation(scene,f,0);marker(root,"vision-initial-"+seat,"ready");frames=0;phase=1;return;
+                        }
+                        if(phase==1){
+                            if(!both(root,"vision-initial"))return;
+                            check(pos>=c-1&&pos<=c+2,"actual scout walked along fixture corridor");
+                            if(pos!=c+2){movement(scene,f,pos,c+2);return;}
+                            if(++frames<5)return;
+                            observation(scene,f,1);marker(root,"vision-revealed-"+seat,"ready");frames=0;phase=2;return;
+                        }
+                        if(phase==2){
+                            if(!both(root,"vision-revealed"))return;
+                            // Both clients remain still. The observer's actual pointer
+                            // taps the now-team-visible enemy in the default room (or
+                            // the unknown same coordinate in hardcore). Neither is
+                            // a valid personal attack: check the real UI and sequence.
+                            if(observer&&probeSequence<0){
+                                probeSequence=f.getLong("lastSequence");
+                                pointer(scene,enemy,f);return;
+                            }
+                            if(++frames<5)return;
+                            if(observer){
+                                check(f.getLong("lastSequence")==probeSequence&&field("pending").getLong(scene)<0&&field("goal").getInt(scene)<0,
+                                        "actual other-seat-only target tap does not send attack, spend a turn or auto-route");
+                                if(!hardcore)check(((String)field("notice").get(scene)).contains("需要本人视野"),
+                                        "actual shared target tap shows personal sight requirement");
+                            }
+                            projection(scene,f,b,observer,1);
+                            marker(root,"vision-probed-"+seat,"ready");frames=0;phase=3;return;
+                        }
+                        if(phase==3){
+                            if(!both(root,"vision-probed"))return;
+                            check(pos>=c-1&&pos<=c+2,"actual scout retreat along fixture corridor");
+                            if(pos!=c-1){movement(scene,f,pos,c-1);return;}
+                            if(++frames<5)return;
+                            observation(scene,f,2);marker(root,"vision-retreated-"+seat,"ready");phase=4;return;
+                        }
+                        if(phase==4&&both(root,"vision-retreated")){
+                            projection(scene,f,b,observer,2);
+                            marker(root,"seat-"+seat+".done",f.getString("stream")+" "+hero(f,0).getInt("cell")+" "+
+                                    hero(f,1).getInt("cell")+" "+seat+" "+f.getLong("revision")+" "+client.rttMillis());
+                            phase=5;System.out.println("PASS actual GL "+(hardcore?"hardcore":"shared")+" visibility seat "+seat+" observer "+viewer+
+                                    ", real scout steps, distant target sprite visibility, native personal targeting and retreat terrain memory");
+                        }
+                    }catch(Throwable error){error.printStackTrace();System.exit(2);}
                 }
             },config);
         }
