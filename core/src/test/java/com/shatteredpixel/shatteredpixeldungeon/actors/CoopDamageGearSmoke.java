@@ -344,7 +344,7 @@ public final class CoopDamageGearSmoke {
             }
             r.party.refreshVision();
         }
-        static void choices(CoopGeneratedRun r,int seat){
+        public static void choices(CoopGeneratedRun r,int seat){
             Hero a=r.party.heroes()[seat],b=r.party.heroes()[1-seat];
             act(r,a,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);act(r,b,Kind.CHOOSE_ARMOR_ABILITY,3,0,true);
             check(a.armorAbility instanceof Routine&&b.armorAbility instanceof HoneyComb,"actual separate original Crown skills");
