@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=74;
+    public static final int VERSION=78;
     public static final int ETERNAL_FIRE_WALL=1<<26, ETERNAL_FIRE_HEAT=1<<27;
     public static final int KEY_WALL=1<<28;
     public static final int SMOKE_SCREEN=1<<29, STORM_CLOUD=1<<30;
@@ -60,6 +60,18 @@ public final class CoopNativeProtocol {
         return t==null?null:object("dealt",t.dealt,"taken",t.taken,"shieldAbsorbed",t.shieldAbsorbed,"otherLoss",t.otherLoss);
     }
 
+    private static JsonValue war(com.shatteredpixel.shatteredpixeldungeon.actors.CoopWarActions.View menu){
+        JsonValue units=array(),offers=array();
+        for(com.shatteredpixel.shatteredpixeldungeon.actors.CoopWarActions.Unit u:menu.units)
+            units.addChild(object("id",u.id,"cell",u.cell,"hp",u.hp,"maxHp",u.maxHp,"slots",u.slots,"occupied",u.occupied,
+                    "role",u.role,"order",u.order,"orderCell",u.orderCell,"orderTarget",u.orderTarget));
+        // No custody id, lender id, token, owner object or other seat's item enters the wire.
+        for(com.shatteredpixel.shatteredpixeldungeon.actors.CoopWarActions.Offer o:menu.offers)
+            offers.addChild(object("handle",o.handle,"action",o.action,"unitId",o.unitId,"itemHandle",o.itemHandle,
+                    "quantity",o.quantity,"slot",o.slot,"name",o.name,"image",o.image));
+        return object("ownerId",menu.ownerId,"phase",menu.phase,"wave",menu.wave,"wins",menu.wins,
+                "command",menu.command,"start",menu.start,"duel",menu.duel,"units",units,"offers",offers);
+    }
     public static String frame(CoopWorldJournal.Frame f, boolean snapshot, long lastSequence) {
         JsonValue es=array(),inv=array(),heaps=array(),offers=array(),sales=array(),talents=array(),alchemyPlans=array();
         for(CoopWorldJournal.AlchemyPlanView plan:f.alchemyPlans)alchemyPlans.addChild(object("id",plan.id,"cost",plan.cost,"name",plan.name,"materials",plan.materials()));
@@ -122,7 +134,7 @@ public final class CoopNativeProtocol {
                 "gold",f.gold,"energy",f.energy,"alchemyAvailable",f.alchemyAvailable,"alchemyReasonAllowed",f.alchemyReasonAllowed,"alchemyToolkitEnergy",f.alchemyToolkitEnergy,"alchemyPlans",alchemyPlans,"ashCredits",f.ashCredits,"recallPrice",f.recallPrice,
                 "ironKeys",f.ironKeys,"goldenKeys",f.goldenKeys,"crystalKeys",f.crystalKeys,"wornKeys",f.wornKeys,
                 "terrain",f.terrain(),"hazards",f.hazards(),"challengeArenas",f.challengeArenas(),"plants",f.plants(),"traps",f.traps(),"personalFov",mask(f.personalFov()),"teamFov",mask(f.teamFov()),"renderFov",mask(f.renderFov()),
-                "boss",boss,"entities",es,"inventory",inv,"talents",talents,"talentPoints",f.talentPoints(),"masteryUnlocked",f.masteryUnlocked,"crownUnlocked",f.crownUnlocked,"armorAbility",f.armorAbility,"armorCharge",f.armorCharge,"armorChargeUse",f.armorChargeUse,"armorActionAllowed",f.armorActionAllowed,"armorTargeting",f.armorTargeting,"availableArmorChoices",f.availableArmorChoices(),"subclass",f.subclass,"subclassChoices",f.subclassChoices(),"availableSubclasses",f.availableSubclasses(),"rage",f.rage,"berserkAllowed",f.berserkAllowed,"freerunAllowed",f.freerunAllowed,"momentumStacks",f.momentumStacks,"freerunTurns",f.freerunTurns,"freerunCooldown",f.freerunCooldown,"fightStance",f.fightStance,"fightStanceDuration",f.fightStanceDuration,"fightStanceAllowed",f.fightStanceAllowed,"ninjaEnergy",f.ninjaEnergy,"ninjaTransportMode",f.ninjaTransportMode,"ninjaTransportCost",f.ninjaTransportCost,"ninjaTransportAllowed",f.ninjaTransportAllowed,"ninjaTaijutsuCost",f.ninjaTaijutsuCost,"ninjaTaijutsuAllowed",f.ninjaTaijutsuAllowed,"ninjaThrowCost",f.ninjaThrowCost,"ninjaThrowAllowed",f.ninjaThrowAllowed,"ninjaThrowPending",f.ninjaThrowPending,"ninjaThrowGasSafe",f.ninjaThrowGasSafe,"ninjaGasCaptureAllowed",f.ninjaGasCaptureAllowed,"heaps",heaps,"shopOffers",offers,"shopSales",sales,
+                "war",war(f.warMenu),"boss",boss,"entities",es,"inventory",inv,"talents",talents,"talentPoints",f.talentPoints(),"masteryUnlocked",f.masteryUnlocked,"crownUnlocked",f.crownUnlocked,"armorAbility",f.armorAbility,"armorCharge",f.armorCharge,"armorChargeUse",f.armorChargeUse,"armorActionAllowed",f.armorActionAllowed,"armorTargeting",f.armorTargeting,"availableArmorChoices",f.availableArmorChoices(),"subclass",f.subclass,"subclassChoices",f.subclassChoices(),"availableSubclasses",f.availableSubclasses(),"rage",f.rage,"berserkAllowed",f.berserkAllowed,"freerunAllowed",f.freerunAllowed,"momentumStacks",f.momentumStacks,"freerunTurns",f.freerunTurns,"freerunCooldown",f.freerunCooldown,"fightStance",f.fightStance,"fightStanceDuration",f.fightStanceDuration,"fightStanceAllowed",f.fightStanceAllowed,"ninjaEnergy",f.ninjaEnergy,"ninjaTransportMode",f.ninjaTransportMode,"ninjaTransportCost",f.ninjaTransportCost,"ninjaTransportAllowed",f.ninjaTransportAllowed,"ninjaTaijutsuCost",f.ninjaTaijutsuCost,"ninjaTaijutsuAllowed",f.ninjaTaijutsuAllowed,"ninjaThrowCost",f.ninjaThrowCost,"ninjaThrowAllowed",f.ninjaThrowAllowed,"ninjaThrowPending",f.ninjaThrowPending,"ninjaThrowGasSafe",f.ninjaThrowGasSafe,"ninjaGasCaptureAllowed",f.ninjaGasCaptureAllowed,"heaps",heaps,"shopOffers",offers,"shopSales",sales,
                 "event",object("type",e.type,"kind",e.kind,"actionId",e.actionId,"inputSequence",e.inputSequence,
                         "actorId",e.actorId,"from",e.from,"to",e.to,"targetId",e.targetId,"targetCell",e.targetCell,
                         "castTrace",snapshot?new int[0]:e.castTrace(),"castColor",snapshot?0:e.castColor,"shopTheftResult",snapshot?0:e.shopTheftResult,

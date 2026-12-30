@@ -3105,3 +3105,21 @@ tasks.register('runCoopNativeWarEntrySmoke') {
     }
 }
 tasks.named('runCoopNaturesPowerSmoke') { dependsOn tasks.named('runCoopNativeWarEntrySmoke') }
+
+/** Authenticated real TCP diagnostic; production Tower admission remains gated. */
+tasks.register('runCoopWarWireSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['command','escrow'].each { phase ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$NativeWarNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args phase
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopWarWireSmoke') }

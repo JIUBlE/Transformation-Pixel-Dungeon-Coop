@@ -119,6 +119,7 @@ final class CoopItemAccess {
     }
     void retainAlchemy(int slot,java.util.Set<String> keys){(slot==0?alchemy0:alchemy1).keySet().retainAll(keys);}
 
+    int allocatePrivateHandle(){return allocate();}
     private int allocate(){if(next==Integer.MAX_VALUE)throw new IllegalStateException("Item handle space exhausted");return next++;}
     static boolean closedContainer(Heap heap){return heap!=null&&!heap.isEmpty()&&heap.type!=Heap.Type.HEAP&&heap.type!=Heap.Type.FOR_SALE;}
     int containerHandle(Heap heap,long generation){
