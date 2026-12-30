@@ -1268,6 +1268,7 @@ public final class CoopConsumableSmoke {
             boolean escrow=mode.equals("escrow-write");
             boolean reward=mode.equals("reward-win")||mode.equals("reward-loss")||mode.equals("reward-active-write");
             boolean exit=mode.equals("exit");
+            boolean burnProtection=mode.equals("burn-protection");
             com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=HeroClass.WARRIOR;
             Dungeon.seed=exit?987654321L:123456789L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
             Dungeon.init();com.watabou.utils.Random.initCoopBase();
@@ -1322,6 +1323,27 @@ public final class CoopConsumableSmoke {
                 // Controlled position only, then the full original occupancy
                 // path invokes actual encounter, seal, host and army deployment.
                 int originalCompanion=companion.pos;
+                Burning[] priorBurn=null;Item[] burnable=null;
+                if(burnProtection){
+                    priorBurn=new Burning[2];burnable=new Item[2];
+                    for(int seat=0;seat<2;seat++){
+                        Hero h=party.heroes()[seat];h.HP=h.HT;
+                        for(Item item:new java.util.ArrayList<Item>(h.belongings.backpack.items))
+                            if(!item.unique&&(item instanceof Scroll||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat
+                                    ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.FrozenCarpaccio))item.detachAll(h.belongings.backpack);
+                        burnable[seat]=new ScrollOfIdentify().quantity(2);
+                        check(burnable[seat].collect(h.belongings.backpack),"real original burnable private item");
+                        Burning fire=Buff.affect(h,Burning.class);fire.reignite(h,8f);
+                        // Controlled prior burn age, forcing the next
+                        // actual original inventory RNG to be certain.
+                        // No branch of Burning.act is replaced.
+                        java.lang.reflect.Field age=Burning.class.getDeclaredField("burnIncrement");age.setAccessible(true);age.setInt(fire,6);
+                        check(h.buff(Burning.class)==fire&&fire.nextTurnDamage().length>0
+                                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(h),
+                                "genuine native burning before commander protection");
+                        priorBurn[seat]=fire;
+                    }
+                }
                 primary.pos=arena;tower.occupyCell(primary);
                 com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController battle=
                         com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(primary);
@@ -1339,6 +1361,9 @@ public final class CoopConsumableSmoke {
                         &&companion.pos==battle.companionSeat()&&battle.companionId()==companion.id()
                         &&battle.spectatorCells().length==2,"real separately saved companion spectator, original seat pair retained");
                 protectedBoth(party,battle);
+                if(burnProtection){
+                    verifyProtectedBurning(party,battle,priorBurn,burnable);return;
+                }
                 check(battle.spectatorCells()[1]-battle.spectatorCells()[0]==6
                         &&tower.distance(primary.pos,companion.pos)<=2,"original native hero/Boss seat distance and nearby companion");
                 if(reward){exerciseNativeRewards(party,tower,battle,rewardWands,rewardArtifacts,
@@ -2271,6 +2296,35 @@ public final class CoopConsumableSmoke {
                         &&hero.belongings.contains(weapon)&&Dungeon.hero==hero,"native solo floor exit loan return");
                 System.out.println("PASS actual generated single-player War original implicit command/loan/wave/cleanup regression");
             }finally{Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
+        }
+        private static void verifyProtectedBurning(CoopParty party,WarBattleController battle,Burning[] prior,Item[] held){
+            CoopFloorDriver driver=new CoopFloorDriver(party);
+            for(int seat=0;seat<2;seat++){
+                Hero h=party.heroes()[seat];Burning fire=prior[seat];
+                check(h.buff(Burning.class)==fire&&fire.iconTextDisplay().equals("8")
+                        &&h.belongings.backpack.contains(held[seat])&&held[seat].quantity()==2
+                        &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(h)==battle,
+                        "actual existing original burn and private physical stack persist into native protection");
+                int hp=h.HP,shield=h.shielding(),cell=h.pos;long ownLoss=party.combatStats().run(seat).otherLoss;
+                int flame=Blob.volumeAt(cell,Fire.class);
+                com.watabou.utils.Bundle before=new com.watabou.utils.Bundle();fire.storeInBundle(before);
+                // Controlled deadlines only: original actor scheduler must
+                // execute this exact live buff while both real War leases hold.
+                for(Actor actor:Actor.all())Actor.rebaseCoopActor(actor,100f);
+                Actor.rebaseCoopActor(fire,0f);
+                check(driver.due()==fire,"actual persistent original buff scheduled on protected commander");
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native scheduled fire tick");
+                check(h.HP==hp&&h.shielding()==shield&&party.combatStats().run(seat).otherLoss==ownLoss
+                        &&h.belongings.backpack.contains(held[seat])&&held[seat].quantity()==2
+                        &&Blob.volumeAt(cell,Fire.class)==flame,
+                        "actual commander protection prevents native persistent private destruction and ground ignition seat="+seat);
+                com.watabou.utils.Bundle after=new com.watabou.utils.Bundle();fire.storeInBundle(after);
+                check(after.getFloat("left")==before.getFloat("left")-1f
+                        &&after.getInt("burnIncrement")==before.getInt("burnIncrement")
+                        &&fire.nextTurnDamage().length==0,
+                        "native burning duration advances once but private burn age/predicted damage remains protected");
+                System.out.println("PASS actual full native War commander preexisting burning tick, physical custody and timer seat="+seat);
+            }
         }
         private static void protectedBoth(CoopParty party,com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController battle){
             Hero a=party.heroes()[0],b=party.heroes()[1];

@@ -130,6 +130,16 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
 	public boolean act() {
         CoopParty party=CoopParty.active();
         if(party!=null&&party.blocksFriendlyEffect(responsibleChar(target),target)){detach();return true;}
+        // The live native commander protection must shield an existing
+        // periodic effect before any private inventory RNG, collateral
+        // ignition or status mutation, not merely its HP damage. Age the
+        // original timer once without incrementing the inventory burn age.
+        if(party!=null&&(party.incapacitated(target)
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target))){
+            spend(TICK);left-=TICK;
+            if(left<=0)detach();
+            return true;
+        }
 
 		if (acted && Dungeon.level.water[target.pos] && !target.flying){
 			Hero owner=target instanceof Hero?(Hero)target:null;
@@ -258,7 +268,9 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
 	public Buff.DamageEvent[] nextTurnDamage() {
         CoopParty party=CoopParty.active();
 		if (target == null || !target.isAlive() || left <= 0 || target.isImmune(getClass())
-                || party!=null&&party.blocksFriendlyEffect(responsibleChar(target),target)) {
+                || party!=null&&(party.incapacitated(target)
+                    ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target)
+                    ||party.blocksFriendlyEffect(responsibleChar(target),target))) {
 			return new Buff.DamageEvent[0];
 		}
 		if (acted && Dungeon.level != null && target.pos >= 0

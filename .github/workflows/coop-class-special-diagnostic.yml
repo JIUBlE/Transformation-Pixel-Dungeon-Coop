@@ -1,8 +1,8 @@
-name: Isolated native Tower Fury Purity diagnostic (not release)
+name: Isolated native War persistent burning protection diagnostic (not release)
 on:
   push:
     branches:
-      - coop/v94-fury-purity-ci
+      - coop/v96-war-burning-ci
   workflow_dispatch:
 
 permissions:
@@ -21,5 +21,5 @@ jobs:
           java-version: '17'
       - name: Privacy check
         run: python3 scripts/privacy_guard.py --revision HEAD
-      - name: Java compile, encoding, actual native Tower Purity and BurnAndFreeze physical custody regression
-        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopTowerFurySmoke :core:runCoopTowerFuryExtraSmoke :core:runCoopTowerPotionCustodySmoke :core:runCoopTowerFuryBurnFreezeSmoke :core:runCoopTowerFuryPuritySmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+      - name: Java compile, encoding, actual native War persistent fire protection and BurnAndFreeze physical custody regression
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopTowerFurySmoke :core:runCoopTowerFuryExtraSmoke :core:runCoopTowerPotionCustodySmoke :core:runCoopTowerFuryBurnFreezeSmoke :core:runCoopTowerFuryPuritySmoke :core:runCoopWarBurningProtectionSmoke :core:runCoopColdWarProtectionSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
