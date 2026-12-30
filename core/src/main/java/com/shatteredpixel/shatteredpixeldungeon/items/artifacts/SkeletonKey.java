@@ -599,9 +599,7 @@ public class SkeletonKey extends Artifact {
     private transient Bundle coopPassiveState;
     @Override public void storeInBundle(Bundle bundle){
         super.storeInBundle(bundle);
-        if(CoopParty.active()!=null&&passiveBuff!=null){
-            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
-        }
+        storeCoopPassive(bundle,"coop_passive");
     }
     @Override public void restoreFromBundle(Bundle bundle){
         super.restoreFromBundle(bundle);
@@ -609,12 +607,9 @@ public class SkeletonKey extends Artifact {
         coopPassiveState=bundle.contains("coop_passive")?bundle.getBundle("coop_passive"):null;
     }
     @Override public void activate(Char ch){
-        if(coopPassiveState!=null){
-            passiveBuff=passiveBuff();
-            if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore key passive");
-            passiveBuff.restoreFromBundle(coopPassiveState);coopPassiveState=null;
-            return;
-        }
+        boolean restored=restoreCoopPassive(ch,coopPassiveState);
+        coopPassiveState=null;
+        if(restored)return;
         super.activate(ch);
     }
 

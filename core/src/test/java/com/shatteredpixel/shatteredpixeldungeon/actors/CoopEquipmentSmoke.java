@@ -23,6 +23,11 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
+import com.watabou.utils.Bundle;
+import java.lang.reflect.Field;
+import java.nio.file.Path;
 import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.*;
@@ -4199,5 +4204,58 @@ public final class CoopEquipmentSmoke {
                 System.out.println("PASS actual cross-seat native staff quote and imbue seat="+seat+" hardcore="+hardcore);
             }
         }
+    }
+
+    /** Real native lost-backpack and fresh JVM passive actor custody, independently of class expansion. */
+    public static final class ArtifactLostRecoverySmoke {
+     static void check(boolean ok,String msg){if(!ok)throw new AssertionError(msg);}
+     static void connect(CoopGeneratedRun r){for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));}
+     static final Field PASSIVE,CHARGE;
+     static {try{PASSIVE=Artifact.class.getDeclaredField("passiveBuff");PASSIVE.setAccessible(true);CHARGE=Artifact.class.getDeclaredField("charge");CHARGE.setAccessible(true);}catch(Exception e){throw new RuntimeException(e);}}
+     static Buff passive(Artifact a)throws Exception{return (Buff)PASSIVE.get(a);}
+     static int charge(Artifact a)throws Exception{return CHARGE.getInt(a);}
+     static Artifact raw(Hero h,Class<?> k){for(Item i:h.belongings)if(i.getClass()==k)return (Artifact)i;return null;}
+     static Buff valid(Artifact a,Hero h)throws Exception{Buff b=passive(a);check(b!=null&&b.target==h&&h.buffs().contains(b)&&Actor.findById(b.id())==b&&Actor.all().contains(b),"ACTUAL_BAD_ACTOR_REGISTRY "+a.getClass().getSimpleName()+" buff="+b+" id="+(b==null?-1:b.id())+" lookup="+(b==null?null:Actor.findById(b.id())));return b;}
+     public static void main(String[]args)throws Exception{
+      String cls=args[0],phase=args[1];int seat=Integer.parseInt(args[2]);boolean hard=Boolean.parseBoolean(args[3]);Path room=Paths.get(args[4]);Class<?> k=Class.forName("com.shatteredpixel.shatteredpixeldungeon.items.artifacts."+cls);
+      CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-artifact-probe-"),"0.3.2fix1",1006);
+      if(phase.equals("write")){
+       HeroClass own=cls.equals("HolyTome")?HeroClass.CLERIC:HeroClass.WARRIOR;
+       try(CoopGeneratedRun r=CoopGeneratedRun.startProduction(123456789L,seat==0?own:HeroClass.MAGE,seat==1?own:HeroClass.MAGE,hard)){
+        connect(r);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];CoopTransitionSmoke.clearThreats(r);
+        Artifact a=raw(h,k);if(a==null){a=(Artifact)k.getConstructor().newInstance();a.identify(false);a.cursed=false;check(a.collect(h.belongings.backpack),"fixture collect");}
+        if(!a.isEquipped(h))CoopEquipmentSmoke.equip(r,h,a,CoopEquipment.ARTIFACT);
+        check(a.isEquipped(h),"actual equipped artifact");h.quickSlots().setSlot(0,a);int old=valid(a,h).id(),peerId=p.id();
+        int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,p,c-w);
+        check(new Ankh().collect(h.belongings.backpack),"fixture ankh");for(ShieldBuff b:h.buffs(ShieldBuff.class))b.absorbDamage(b.shielding());
+        CoopUnblessedAscentSmoke.die(h);r.party.refreshVision();CoopUnblessedAscentSmoke.expectOffer(r,seat,false);CoopUnblessedAscentSmoke.confirm(r,seat,-1,false);CoopUnblessedAscentSmoke.expire(r,seat);
+        check(h.belongings.lostInventory()&&raw(h,k)==a&&Actor.findById(old)==null,"actual retired artifact after native lost inventory");CoopUnblessedAscentSmoke.marker(r,seat);
+        Bundle state=r.checkpoint();state.put("artifactProbeRetired",old);state.put("artifactProbeCharge",charge(a));state.put("artifactProbePeer",peerId);state.put("artifactProbeMode",hard);
+        try(CoopRoomStore store=new CoopRoomStore(room)){store.write(state);}
+       }
+      }else{
+       Bundle state;try(CoopRoomStore store=new CoopRoomStore(room)){state=store.read();}
+       try(CoopGeneratedRun r=CoopGeneratedRun.restoreProduction(state)){
+        connect(r);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Artifact a=raw(h,k);check(a!=null&&p.id()==state.getInt("artifactProbePeer")&&r.party.hardcore()==hard,"actual item/partner/mode restored");
+        int retired=state.getInt("artifactProbeRetired");
+        check(Actor.findById(retired)==null,"retired actor absent");
+        if(phase.equals("read")){
+         Buff b=valid(a,h);
+         check(!h.belongings.lostInventory()&&a.isEquipped(h)&&h.quickSlots().getItem(0)==a,"real recovered inventory persists");
+         check(b.id()==state.getInt("artifactProbeActive")&&Float.compare(b.cooldown(),state.getFloat("artifactProbeCooldown"))==0&&charge(a)==state.getInt("artifactProbeCharge"),"exact restored active recharge ID, cooldown and charge");
+         r.checkpoint();
+        }else{
+        check(phase.equals("recover")&&h.belongings.lostInventory()&&charge(a)==state.getInt("artifactProbeCharge"),"actual dormant item restored, exact charge");
+        CoopUnblessedAscentSmoke.recover(r,seat);check(a.isEquipped(h)&&h.quickSlots().getItem(0)==a&&raw(h,k)==a,"actual LostBackpack recovers original item");
+        Buff b=valid(a,h);check(b.id()!=state.getInt("artifactProbeRetired")&&Actor.findById(state.getInt("artifactProbeRetired"))==null,"fresh native recharge actor after recovery");
+        Bundle saved=r.checkpoint();
+        saved.put("artifactProbeRetired",retired);saved.put("artifactProbeActive",b.id());saved.put("artifactProbeCooldown",b.cooldown());
+        saved.put("artifactProbeCharge",charge(a));saved.put("artifactProbePeer",p.id());saved.put("artifactProbeMode",hard);
+        try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[5]))){store.write(saved);}
+        }
+       }
+      }
+      System.out.println("PASS "+cls+" "+phase+" seat="+seat+" hard="+hard);
+     }
     }
 }

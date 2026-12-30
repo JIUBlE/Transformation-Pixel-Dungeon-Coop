@@ -2095,4 +2095,121 @@ public final class CoopClericSmoke {
             }
         }
     }
+    /** Diagnostic imported LIGHT_READING rank, not a progression admission.
+     * Both characters are actual production Clerics. The authority currently
+     * rejects selection of this rank, so no native subclass/rank gate opens. */
+    public static final class PackedHolyTomeLossSmoke {
+        static Hero hero(CoopGeneratedRun r,int seat){return r.party.heroes()[seat];}
+        static HolyTome raw(Hero h){
+            for(com.shatteredpixel.shatteredpixeldungeon.items.Item i:h.belongings)if(i instanceof HolyTome)return (HolyTome)i;
+            throw new AssertionError("original physical tome");
+        }
+        static Buff recharge(Hero h){
+            Buff b=charger(h);
+            check(Actor.findById(b.id())==b&&Actor.all().contains(b),"actual registered native tome actor");
+            return b;
+        }
+        static void connect(CoopGeneratedRun r){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+        }
+        static void verify(CoopGeneratedRun r,int seat,boolean lost,boolean keep){
+            Hero h=hero(r,seat),peer=hero(r,1-seat);HolyTome t=raw(h);
+            check(h.heroClass==HeroClass.CLERIC&&h.subClass==HeroSubClass.NONE&&h.rawTalentPoints(Talent.LIGHT_READING)==3
+                    &&h.belongings.lostInventory()==lost&&h.belongings.backpack.contains(t)&&!t.isEquipped(h)
+                    &&r.party.ownerOf(t)==h&&!peer.belongings.contains(t)&&!t.coopCastAllowed(h,HolyWard.INSTANCE)
+                    &&!r.party.canUpgradeCoopTalent(h,Talent.LIGHT_READING.ordinal()+1,3),
+                    "diagnostic native rank, actual packed custody and production spell/rank gates unchanged");
+            if(lost)check(t.keptThroughLostInventory(h)==keep,"actual native retained choice");
+            if(!lost||keep)recharge(h);else check(h.buff(HolyTome.TomeRecharge.class)==null,"unselected packed tome must stay dormant");
+            check(tome(peer)!=t&&peer.rawTalentPoints(Talent.LIGHT_READING)==0,"surviving actual independent Cleric starter");
+            recharge(peer);
+        }
+        static void train(CoopGeneratedRun r,int seat){
+            Hero h=hero(r,seat),peer=hero(r,1-seat);
+            check(tome(h)!=tome(peer)&&recharge(h).id()!=recharge(peer).id(),"actual native independent class starters");
+            h.upLevel(19);
+            // The co-op admission is deliberately still closed (no supported
+            // Cleric mastery). Exercise an old/diagnostic original rank without
+            // modifying the authoritative admission or retagging either hero.
+            CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,Talent.LIGHT_READING.ordinal()+1,0,false);
+            check(h.rawTalentPoints(Talent.LIGHT_READING)==0,"rank command stays rejected");
+            for(int i=0;i<3;i++)h.upgradeTalent(Talent.LIGHT_READING);
+            check(h.rawTalentPoints(Talent.LIGHT_READING)==3&&peer.rawTalentPoints(Talent.LIGHT_READING)==0,
+                    "only controlled original rank exists on diagnostic owner");
+            HolyTome t=tome(h);int old=recharge(h).id();
+            CoopEquipmentSmoke.remove(r,h,t);verify(r,seat,false,false);
+            check(recharge(h).id()!=old&&Actor.findById(old)==null,"actual native backpack activation retires equipped actor");
+        }
+        static void write(CoopGeneratedRun r,int seat,boolean keep,String dest)throws Exception{
+            Hero h=hero(r,seat),p=hero(r,1-seat);
+            CoopTransitionSmoke.clearThreats(r);train(r,seat);
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,p,c-w);
+            check(new com.shatteredpixel.shatteredpixeldungeon.items.Ankh().collect(h.belongings.backpack),"physical unblessed Ankh");
+            HolyTome t=raw(h),other=raw(p);int retired=recharge(h).id(),charge=t.coopCharge(),pId=recharge(p).id(),pCharge=other.coopCharge();
+            for(ShieldBuff shield:h.buffs(ShieldBuff.class))shield.absorbDamage(shield.shielding());
+            CoopUnblessedAscentSmoke.die(h);r.party.refreshVision();CoopUnblessedAscentSmoke.expectOffer(r,seat,false);
+            CoopUnblessedAscentSmoke.seqChoice(r,seat,Kind.ANKH_CONFIRM,
+                    handle(r,h,keep?t:h.belongings.weapon()),handle(r,h,h.belongings.armor()));
+            CoopUnblessedAscentSmoke.expire(r,seat);CoopUnblessedAscentSmoke.marker(r,seat);
+            verify(r,seat,true,keep);
+            check(raw(h)==t&&t.coopCharge()==charge&&Actor.findById(retired)==null
+                    &&recharge(p).id()==pId&&other.coopCharge()==pCharge,"actual death preserves item/charges/peer but retires original actor");
+            Bundle proof=new Bundle();proof.put("retired",retired);proof.put("charge",charge);proof.put("peerId",pId);proof.put("peerCharge",pCharge);
+            if(keep){Buff a=recharge(h);proof.put("id",a.id());proof.put("cooldown",a.cooldown());check(a.id()!=retired,"legitimate retained actor");}
+            Bundle root=r.checkpoint();root.put("packedTome",proof);try(CoopRoomStore store=new CoopRoomStore(Paths.get(dest))){store.write(root);}
+        }
+        static void recover(CoopGeneratedRun r,Bundle root,int seat,boolean keep,String dest)throws Exception{
+            Hero h=hero(r,seat),p=hero(r,1-seat);HolyTome t=raw(h);Bundle saved=root.getBundle("packedTome");int retired=saved.getInt("retired");
+            verify(r,seat,true,keep);
+            check(retired>0&&Actor.findById(retired)==null&&t.coopCharge()==saved.getInt("charge")
+                    &&recharge(p).id()==saved.getInt("peerId")&&raw(p).coopCharge()==saved.getInt("peerCharge"),
+                    "fresh actual dormant or kept packed state and surviving peer unchanged");
+            if(keep)check(recharge(h).id()==saved.getInt("id")&&Math.abs(recharge(h).cooldown()-saved.getFloat("cooldown"))<.001f,
+                    "exact saved retained native actor deadline");
+            CoopUnblessedAscentSmoke.recover(r,seat);verify(r,seat,false,false);
+            Buff a=recharge(h);
+            check(raw(h)==t&&t.coopCharge()==saved.getInt("charge")&&Actor.findById(retired)==null
+                    &&a.id()!=retired&&(!keep||a.id()==saved.getInt("id")),"actual marker recovers same item and native retained/new actor");
+            saved.put("id",a.id());saved.put("cooldown",a.cooldown());Bundle state=r.checkpoint();state.put("packedTome",saved);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(dest))){store.write(state);}
+        }
+        static void read(CoopGeneratedRun r,Bundle root,int seat){
+            Hero h=hero(r,seat),peer=hero(r,1-seat);HolyTome t=raw(h);Buff actor=recharge(h);Bundle s=root.getBundle("packedTome");
+            verify(r,seat,false,false);
+            check(actor.id()==s.getInt("id")&&Math.abs(actor.cooldown()-s.getFloat("cooldown"))<.001f
+                    &&Actor.findById(s.getInt("retired"))==null&&t.coopCharge()==s.getInt("charge")
+                    &&recharge(peer).id()==s.getInt("peerId")&&raw(peer).coopCharge()==s.getInt("peerCharge"),
+                    "fresh actual exact active packed actor, timer and charges");
+            int charge=t.coopCharge(),pCharge=raw(peer).coopCharge();
+            CoopEquipmentSmoke.act(r,peer,Kind.HOLY_WARD,handle(r,h,t),peer.pos,false);
+            CoopEquipmentSmoke.act(r,h,Kind.HOLY_WARD,handle(r,h,t),h.pos,false);
+            check(t.coopCharge()==charge,"closed packed spell costs no charge");
+            CoopEquipmentSmoke.equip(r,h,t,CoopEquipment.ARTIFACT);recharge(h);
+            check(tome(h)==t&&t.coopCastAllowed(h,HolyWard.INSTANCE),"actual re-equip reopens only previously admitted spell");
+            cast(r,h,Kind.HOLY_WARD,h.pos,true);
+            check(t.coopCharge()==charge-1&&h.buff(HolyWard.HolyArmBuff.class)!=null
+                    &&peer.buff(HolyWard.HolyArmBuff.class)==null&&raw(peer).coopCharge()==pCharge,
+                    "actual restored personal spell spends original cost and no peer mutation");
+            r.checkpoint();
+        }
+        public static void main(String[] args)throws Exception{
+            String phase=args[0];int seat=Integer.parseInt(args[1]);boolean hard=Boolean.parseBoolean(args[2]),keep=Boolean.parseBoolean(args[3]);String path=args[4];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-packed-holytome-loss-"),"0.3.2fix1",1006);
+            if("write".equals(phase)){
+                try(CoopGeneratedRun r=CoopGeneratedRun.startProduction(123456789L,HeroClass.CLERIC,HeroClass.CLERIC,hard)){
+                    connect(r);write(r,seat,keep,path);
+                }
+            }else{
+                Bundle root;try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){root=store.read();}
+                try(CoopGeneratedRun r=CoopGeneratedRun.restoreProduction(root)){
+                    connect(r);check(r.party.hardcore()==hard,"actual saved mode");
+                    if("recover".equals(phase))recover(r,root,seat,keep,args[5]);else read(r,root,seat);
+                }
+            }
+            System.out.println("PASS actual HolyTome packed diagnostic rank "+phase+" seat="+seat+" hard="+hard+" keep="+keep);
+        }
+    }
+
 }

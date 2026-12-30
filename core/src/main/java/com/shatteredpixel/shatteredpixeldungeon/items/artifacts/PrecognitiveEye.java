@@ -159,12 +159,9 @@ public class PrecognitiveEye extends Artifact {
 
 	@Override
 	public void activate(Char ch) {
-        if(coopPassiveState!=null){
-            passiveBuff=passiveBuff();
-            if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore eye passive");
-            passiveBuff.restoreFromBundle(coopPassiveState);coopPassiveState=null;
-            return;
-        }
+        boolean restored=restoreCoopPassive(ch,coopPassiveState);
+        coopPassiveState=null;
+        if(restored)return;
 		super.activate(ch);
 		PrecognitiveHeat legacyHeat = ch.buff(PrecognitiveHeat.class);
 		if (legacyHeat != null) legacyHeat.detach();
@@ -326,9 +323,7 @@ public class PrecognitiveEye extends Artifact {
 
     @Override public void storeInBundle(Bundle bundle){
         super.storeInBundle(bundle);
-        if(CoopParty.active()!=null&&passiveBuff!=null){
-            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
-        }
+        storeCoopPassive(bundle,"coop_passive");
     }
 	@Override
 	public void restoreFromBundle(Bundle bundle) {

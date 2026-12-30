@@ -220,12 +220,8 @@ public class TimekeepersHourglass extends Artifact {
 
     @Override
     public void activate(Char ch) {
-        if(coopPassiveState!=null){
-            passiveBuff=passiveBuff();
-            if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore hourglass passive");
-            passiveBuff.restoreFromBundle(coopPassiveState);
-            coopPassiveState=null;
-        }else super.activate(ch);
+        if(!restoreCoopPassive(ch,coopPassiveState))super.activate(ch);
+        coopPassiveState=null;
         if(activeBuff!=null){
             if(coopActiveState!=null){
                 if(activeBuff instanceof timeStasis){
@@ -310,8 +306,7 @@ public class TimekeepersHourglass extends Artifact {
 	public void storeInBundle( Bundle bundle ) {
 		super.storeInBundle(bundle);
 		bundle.put( SANDBAGS, sandBags );
-        if(CoopParty.active()!=null&&passiveBuff!=null){
-            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
+        if(storeCoopPassive(bundle,"coop_passive")){
             if(activeBuff!=null){
                 Bundle active=new Bundle();activeBuff.storeInBundle(active);bundle.put("coop_active",active);
             }

@@ -212,18 +212,13 @@ public class ChaliceOfBlood extends Artifact {
     private transient Bundle coopPassiveState;
     @Override
     public void activate(Char ch){
-        if(coopPassiveState==null){super.activate(ch);return;}
-        passiveBuff=passiveBuff();
-        if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore chalice passive");
-        passiveBuff.restoreFromBundle(coopPassiveState);
+        if(!restoreCoopPassive(ch,coopPassiveState))super.activate(ch);
         coopPassiveState=null;
     }
     @Override
     public void storeInBundle(Bundle bundle){
         super.storeInBundle(bundle);
-        if(CoopParty.active()!=null&&passiveBuff!=null){
-            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
-        }
+        storeCoopPassive(bundle,"coop_passive");
     }
 
 	@Override

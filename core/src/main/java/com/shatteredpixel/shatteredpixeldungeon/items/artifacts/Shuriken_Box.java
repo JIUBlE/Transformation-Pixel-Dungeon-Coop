@@ -138,7 +138,13 @@ public class Shuriken_Box extends Artifact {
             if (container.owner instanceof Hero && passiveBuff == null
                     && ((Hero)container.owner).hasTalent(Talent.LIGHT_BOX)){
                 Hero owner=(Hero)container.owner;
-                if(CoopParty.active()==null || owner.belongings.backpack.contains(this))
+                // Backpack decoding occurs before CoopParty is attached.
+                // Respect the saved native LostInventory choice on the
+                // explicitly installed co-op authority backend as well.
+                boolean cooperativeInventory=CoopParty.active()!=null
+                        ||container.isLoading()&&com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHeadlessRuntime.isAuthorityRuntime();
+                if((!cooperativeInventory||!owner.belongings.lostInventory()||keptThroughLostInventory(owner))
+                        &&(CoopParty.active()==null||owner.belongings.backpack.contains(this)))
                     activate(owner);
             }
             return true;
@@ -405,12 +411,30 @@ public class Shuriken_Box extends Artifact {
     // this non-static artifact-bound buff, and a new actor would desync the schedule.
     private transient Bundle coopRechargeState;
 
+    // Native detach removes the buff from the owner, not its target field.
+    // A detached item-bound actor must not be mistaken for a live one
+    // after resurrection, nor serialized as an active recharge deadline.
+    private boolean rechargeAttached(){
+        return passiveBuff!=null&&passiveBuff.target!=null&&passiveBuff.target.buffs().contains(passiveBuff);
+    }
+
     @Override
     public void activate(Char ch){
-        if(CoopParty.active()!=null && passiveBuff!=null && passiveBuff.target==ch)return;
+        if(CoopParty.active()!=null){
+            if(rechargeAttached()&&passiveBuff.target==ch)return;
+            if(passiveBuff!=null&&!rechargeAttached())passiveBuff=null;
+            // Earlier co-op checkpoints could store a stale detached actor
+            // on a locked item. An actual live re-equip/recovery starts a
+            // fresh native recharge actor; it is not checkpoint decoding.
+            if(Actor.isCurrentActor(ch))coopRechargeState=null;
+        }
         if(coopRechargeState!=null){
             if(passiveBuff!=null)throw new IllegalStateException("Duplicate native recharge actor");
             passiveBuff=passiveBuff();
+            // Detached checkpoint decoding is the only valid restoration
+            // site. Native ArtifactBuff.attachTo can apply a load delay;
+            // restore the exact deadline afterwards, before registration.
+            if(Actor.chars().contains(ch))throw new IllegalStateException("Saved recharge cannot attach to a live registered actor");
             if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore native recharge actor");
             passiveBuff.restoreFromBundle(coopRechargeState);
             coopRechargeState=null;
@@ -420,7 +444,9 @@ public class Shuriken_Box extends Artifact {
     @Override
     public void storeInBundle( Bundle bundle ) {
         super.storeInBundle(bundle);
-        if(CoopParty.active()!=null&&passiveBuff!=null){
+        if(CoopParty.active()!=null&&rechargeAttached()){
+            if(Actor.findById(passiveBuff.id())!=passiveBuff)
+                throw new IllegalStateException("Attached native recharge actor is not registered");
             Bundle recharge=new Bundle();passiveBuff.storeInBundle(recharge);bundle.put("coop_recharge",recharge);
         }
         if (activeBuff != null) bundle.put(BUFF, activeBuff);

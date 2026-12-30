@@ -163,10 +163,8 @@ public class AlchemistsToolkit extends Artifact {
 	}
 
     @Override public void activate(com.shatteredpixel.shatteredpixeldungeon.actors.Char ch){
-        if(coopPassiveState==null){super.activate(ch);return;}
-        passiveBuff=passiveBuff();
-        if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore toolkit passive");
-        passiveBuff.restoreFromBundle(coopPassiveState);coopPassiveState=null;
+        if(!restoreCoopPassive(ch,coopPassiveState))super.activate(ch);
+        coopPassiveState=null;
     }
 
 	@Override
@@ -290,9 +288,7 @@ public class AlchemistsToolkit extends Artifact {
 	public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
 		bundle.put(WARM_UP, warmUpDelay);
-        if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null&&passiveBuff!=null){
-            Bundle state=new Bundle();passiveBuff.storeInBundle(state);bundle.put("coop_passive",state);
-        }
+        storeCoopPassive(bundle,"coop_passive");
 		if (warChargeEncounter != null) {
 			bundle.put("war_charge_encounter", warChargeEncounter);
 			bundle.put("war_charge_whole", warChargeWhole);
