@@ -196,11 +196,15 @@ def denied_mailbox_shell_access(serial):
             raise RuntimeError("Expected explicit denial of unauthorized mailbox shell operation")
 
 
-def read_receipt(serial, name):
+def read_receipt(serial, name, timeout=10):
     if name not in {"ready", "committed"}:
         raise ValueError("Unsupported receipt")
-    p = (adb(serial,"exec-out","content","read","--uri",mailbox_uri(name),"--user","0",allow_failure=True,timeout=10)
-         if RELEASE_PROBE else adb(serial,"exec-out","run-as",PACKAGE,"cat","files/"+PREFIX+name,allow_failure=True,timeout=10))
+    p = (adb(serial,"exec-out","content","read","--uri",mailbox_uri(name),"--user","0",allow_failure=True,timeout=timeout)
+         if RELEASE_PROBE else adb(serial,"exec-out","run-as",PACKAGE,"cat","files/"+PREFIX+name,allow_failure=True,timeout=timeout))
+    if RELEASE_PROBE and b"SecurityException" in p.stdout+p.stderr:
+        # Missing not-yet-published receipt is retryable, but an explicit
+        # provider authorization failure is never a transient absence.
+        raise RuntimeError("Private receipt provider authorization failed")
     if p.returncode:
         return None
     if len(p.stdout) > 10000:
@@ -254,13 +258,31 @@ def paired(a, b):
 
 
 def wait_receipt(serial, slot, protocol, name, phase, processes, authority, deadline):
-    while time.monotonic() < deadline:
+    def live():
         if authority.poll() is not None or any(p.poll() is not None for p in processes):
             raise RuntimeError("Server or instrumentation ended before paired receipt")
-        value = read_receipt(serial, name)
+    while time.monotonic() < deadline:
+        live()
+        # Android's nondebug content command launches a framework process;
+        # under two concurrent emulators one observed lookup exceeded 10s.
+        # Polling has the SAME absolute deadline, never retries login/WAIT or
+        # accepts a late/invalid receipt, and checks both processes after each
+        # lookup. A single slow host read is not a failed authority action.
+        remaining=deadline-time.monotonic()
+        if remaining<=0:break
+        try:
+            value=read_receipt(serial,name,timeout=min(30 if RELEASE_PROBE else 10,remaining))
+        except subprocess.TimeoutExpired:
+            live()
+            if not RELEASE_PROBE:raise
+            if time.monotonic()>=deadline:break
+            print("Android private receipt lookup timed out within unchanged deadline",flush=True)
+            continue
+        live()
+        if time.monotonic()>=deadline:break
         if value is not None:
-            return validate(value, slot, protocol, phase)
-        time.sleep(.2)
+            return validate(value,slot,protocol,phase)
+        time.sleep(min(.2,max(0,deadline-time.monotonic())))
     raise RuntimeError("Android paired receipt deadline exceeded")
 
 
