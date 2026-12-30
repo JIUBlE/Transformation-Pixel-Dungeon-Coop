@@ -11465,4 +11465,146 @@ public final class CoopEquipmentSmoke {
             System.out.println("PASS native actual SnapFreeze chasm seat="+seat+" mode="+mode+" phase="+phase);
         }
     }
+
+    /** Exercise actual original BlizzardBrew and synchronous native frozen
+     * physical bottles during its scheduled cloud tick. Never open the
+     * delayed chasm admission merely because this scoped path is proven. */
+    public static final class NativeBlizzardBufferSmoke {
+        static int fixture(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            int far0=-1,far1=-1;
+            for(int i=0;i<r.floor.length();i++)if(ChasmElectricSmoke.free(r,i)&&r.floor.distance(c,i)>5){
+                if(far0<0)far0=i;else{far1=i;break;}
+            }
+            check(far0>=0&&far1>=0,"actual two unaffected original actor cells");
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopFirstShopSmoke.moveFixture(r,h,far0);CoopFirstShopSmoke.moveFixture(r,p,far1);
+            ChasmSnapSmoke.clearInventory(h);ChasmSnapSmoke.clearInventory(p);
+            for(Class<? extends Blob> type:java.util.Arrays.<Class<? extends Blob>>asList(Blizzard.class,Inferno.class,Fire.class,
+                    CursedFlame.class,Freezing.class,ToxicGas.class)){
+                Blob b=r.floor.blobs.get(type);if(b!=null)b.fullyClear();
+            }
+            r.party.refreshVision();return c;
+        }
+        static Blizzard cloud(CoopGeneratedRun r){return (Blizzard)r.floor.blobs.get(Blizzard.class);}
+        static void consistent(Blizzard b){
+            int sum=0;if(b.cur!=null)for(int v:b.cur)sum+=v;
+            check(sum==b.volume,"actual native Blizzard next-grid mass exact: actual="+sum+" volume="+b.volume);
+        }
+        static void initial(CoopGeneratedRun r,int center,Hero source){
+            Potion brew=new com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.BlizzardBrew();
+            CoopDM300Smoke.event(r,()->brew.shatterFromEnvironment(source,center));
+            Blizzard b=cloud(r);check(b!=null&&Actor.findById(b.id())==b&&b.volume==1080,
+                    "actual original 120 per native neighbor, solid redistribution and one physical shatter");
+            int expectedCenter=120;
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int i=center+off;
+                if(r.floor.solid[i])expectedCenter+=120;
+                else check(b.cur[i]==120&&b.provenOwnerAt(i)==source,"actual exact neighbor quantity and real native source");
+            }
+            check(b.cur[center]==expectedCenter&&b.provenOwnerAt(center)==source,"actual original center quantity and source");
+            consistent(b);
+        }
+        static void tick(CoopGeneratedRun r,Blizzard b){
+            Actor.rebaseCoopActor(b,0f);ChasmElectricSmoke.tickDue(r,b);consistent(b);
+        }
+        static void counter(CoopGeneratedRun r,int seat)throws Exception{
+            int c=fixture(r,seat);
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)Level.set(c+off,Terrain.WALL);
+            initial(r,c,null);Blizzard b=cloud(r);
+            Inferno other=Blob.seed(c,60,Inferno.class);ChasmTypedBottleSmoke.delay(other);
+            check(b.cur[c]==1080&&Blob.volumeAt(c,Inferno.class)==60,"actual opposing original native cold and flame");
+            tick(r,b);
+            check(b.volume==0&&b.cur[c]==0&&other.volume==0&&other.cur[c]==0,
+                    "actual original opposite cancellation empties both fields");
+            r.checkpoint();
+        }
+        static void purity(CoopGeneratedRun r,int seat)throws Exception{
+            int c=fixture(r,seat);initial(r,c,null);Blizzard b=cloud(r);
+            Potion unit=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity();unit.quantity(2);
+            Heap heap=r.floor.drop(unit,c);
+            ToxicGas other=Blob.seed(c+1,35,ToxicGas.class);ChasmTypedBottleSmoke.delay(other);
+            check(heap.items.contains(unit)&&unit.quantity()==2&&other.cur[c+1]==35,"actual whole native physical Purity stack and gas");
+            tick(r,b);
+            check(r.floor.heaps.get(c)==null&&b.volume==0&&other.volume==0,
+                    "actual original nested frozen Purity removed stack and all local native diffused cold, no resurrection");
+            r.checkpoint();
+        }
+        static void self(CoopGeneratedRun r,int seat,boolean mixed,String path)throws Exception{
+            int c=fixture(r,seat);Hero owner=r.party.heroes()[seat];
+            initial(r,c,owner);Blizzard b=cloud(r);
+            if(mixed)Blob.seed(c,3,Blizzard.class);
+            tick(r,b);int[] base=b.cur.clone();
+            boolean[] signed=new boolean[base.length];
+            for(int i=0;i<base.length;i++)signed[i]=b.provenOwnerAt(i)==owner;
+            b.fullyClear();initial(r,c,owner);check(cloud(r)==b,"actual same existing native scheduled cloud actor");
+            if(mixed)Blob.seed(c,3,Blizzard.class);
+            Potion unit=new com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.BlizzardBrew();unit.quantity(2);
+            Heap heap=r.floor.drop(unit,c);
+            check(heap.items.contains(unit)&&unit.quantity()==2,"actual physical whole original nested Blizzard stack");
+            tick(r,b);
+            java.util.BitSet ring=new java.util.BitSet();
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS9)ring.set(c+off);
+            for(int i=0;i<base.length;i++){
+                check(b.cur[i]==base[i]+(ring.get(i)?120:0),
+                        "actual native frozen Blizzard physical stack seeds exact one 1080 next-grid contribution at cell "+i
+                                +" expected="+(base[i]+(ring.get(i)?120:0))+" actual="+b.cur[i]);
+                boolean expected=ring.get(i)?!mixed:signed[i];
+                check((b.provenOwnerAt(i)==owner)==expected,"actual mixed or proven native source in next grid cell "+i);
+            }
+            check(r.floor.heaps.get(c)==null,"actual original whole nested two-unit stack consumed once");
+            if(path!=null)try(CoopRoomStore room=new CoopRoomStore(Paths.get(path))){
+                com.watabou.utils.Bundle saved=r.checkpoint();saved.put("native_blz_center",c);saved.put("native_blz_id",b.id());saved.put("native_blz_grid",b.cur.clone());
+                saved.put("native_blz_due",Actor.absoluteTime()+b.cooldown());
+                boolean[] owners=new boolean[b.cur.length];for(int i=0;i<owners.length;i++)owners[i]=b.provenOwnerAt(i)==owner;
+                saved.put("native_blz_owner",owners);room.write(saved);
+            }
+        }
+        static void read(CoopGeneratedRun r,int seat,com.watabou.utils.Bundle saved)throws Exception{
+            Blizzard b=cloud(r);Hero owner=r.party.heroes()[seat];int c=saved.getInt("native_blz_center");
+            check(b!=null&&b.id()==saved.getInt("native_blz_id")&&java.util.Arrays.equals(b.cur,saved.getIntArray("native_blz_grid"))
+                    &&Math.abs(Actor.absoluteTime()+b.cooldown()-saved.getFloat("native_blz_due"))<.001f
+                    &&r.floor.heaps.get(c)==null,"actual nested native next-grid actor/clock/physical custody restored");
+            boolean[] owners=saved.getBooleanArray("native_blz_owner");
+            for(int i=0;i<b.cur.length;i++)check((b.provenOwnerAt(i)==owner)==owners[i],"actual exact native mixed source restored");
+            consistent(b);tick(r,b);
+            check(r.floor.heaps.get(c)==null,"actual next native tick resumes without replay or second physical brew");
+        }
+        static void control(CoopGeneratedRun r,int seat,String mode)throws Exception{
+            int c=fixture(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Hero caster=mode.equals("world")||mode.equals("downed")?null:h;
+            if(caster==null)CoopFirstShopSmoke.moveFixture(r,h,c+1);
+            CoopFirstShopSmoke.moveFixture(r,p,c);
+            if(mode.equals("downed")){p.HP=1;p.damage(1000,new RockfallTrap(),DamageTag.UNAVOIDABLE);
+                check(r.party.life(1-seat)==CoopParty.Life.DOWNED,"actual downed original actor");}
+            if(mode.equals("friendly"))CoopWandAreaSmoke.allowFriendlyFire(r);
+            int hp=p.HP,other=h.HP;
+            initial(r,c,caster);tick(r,cloud(r));
+            if(mode.equals("owned")||mode.equals("downed"))
+                check(p.buff(Frost.class)==null&&p.buff(Chill.class)==null&&p.HP==hp,
+                        "actual original default-off friendly or downed actor unaffected by delayed cold");
+            else {
+                check(p.buff(Frost.class)!=null||p.buff(Chill.class)!=null&&p.buff(Chill.class).cooldown()>=5.99f,
+                        "actual native two cold applications reach valid peer");
+                if(mode.equals("world"))check(h.buff(Frost.class)!=null||h.buff(Chill.class)!=null&&h.buff(Chill.class).cooldown()>=5.99f,
+                        "actual environmental delayed cold affects both active seats with no owner");
+            }
+            check(p.HP==hp&&h.HP==other,"actual no invented native cold damage");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1],phase=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-blizzard-buffer-"),"0.3.2fix1",1006);
+            if(phase.equals("read"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]))){
+                com.watabou.utils.Bundle saved=room.read();
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(saved)){CoopChainsSmoke.CoopHoneySmoke.connect(r);read(r,seat,saved);}
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                if(mode.equals("counter"))counter(r,seat);
+                else if(mode.equals("purity"))purity(r,seat);
+                else if(mode.equals("self")||mode.equals("mixed"))self(r,seat,mode.equals("mixed"),phase.equals("write")?args[3]:null);
+                else control(r,seat,mode);
+            }
+            System.out.println("PASS actual native Blizzard buffer seat="+seat+" mode="+mode+" phase="+phase);
+        }
+    }
 }

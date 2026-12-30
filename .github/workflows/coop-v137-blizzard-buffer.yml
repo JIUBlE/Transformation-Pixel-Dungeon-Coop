@@ -1,0 +1,36 @@
+name: v137 native Blizzard buffer baseline reproduction (not a release)
+on:
+  push:
+    branches: [coop/v137-blizzard-buffer-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Observe original native cloud accounting failures before patch
+        run: |
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$NativeBlizzardBufferSmoke'
+          seat='${{ matrix.seat }}'
+          bad=0
+          for mode in counter purity self mixed; do
+            echo "Original native controlled mode $mode seat $seat"
+            java -Xmx512m -cp "$cp" "$actor" "$seat" "$mode" normal || bad=1
+          done
+          exit "$bad"
