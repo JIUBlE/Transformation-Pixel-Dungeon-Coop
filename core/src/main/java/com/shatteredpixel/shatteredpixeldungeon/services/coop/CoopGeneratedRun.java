@@ -251,14 +251,16 @@ public final class CoopGeneratedRun implements AutoCloseable {
             companion.live();
             HeroRandomizer.setupNewRun(companion, second);
             second.initHero(companion);
-            Level floor = CoopResourceBudget.generate(CoopResourceBudget.VERSION,Dungeon::newLevel);
+            // Direct-depth diagnostic fixtures never pretend to have obtained the
+            // D1 team-resource ledger. Normal actual runs retain their original budget.
+            Level floor = CoopResourceBudget.generate(miningDiagnostic?0:CoopResourceBudget.VERSION,Dungeon::newLevel);
             Dungeon.installCoopInitialLevel(floor);
             companion.viewDistance = floor.viewDistance;
             int spawn = spawnBeside(floor, Dungeon.hero.pos);
             if (spawn < 0) throw new IllegalStateException("Generated entrance has no safe companion cell");
             CoopParty party = CoopParty.attach(floor, Dungeon.hero, companion, spawn,privateVision);
-            party.enableNewResourceBudget();
             if(miningDiagnostic)party.enableMiningDiagnostic();
+            else party.enableNewResourceBudget();
             return new CoopGeneratedRun(floor, party);
         } catch (RuntimeException | Error error) {
             Actor.clear();
