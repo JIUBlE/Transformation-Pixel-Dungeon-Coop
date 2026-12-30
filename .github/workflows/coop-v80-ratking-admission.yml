@@ -1,0 +1,26 @@
+name: Native Rat King base admission candidate, KING closed
+on:
+  push:
+    branches:
+      - coop/v80-ratking-admission-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  admission:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy scan exact base-admission candidate
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Local-only class deployment-plan regression
+        run: python3 -m unittest discover -s scripts -p coop_handoff_selftest.py
+      - name: Native original Rat King D1-D11, all base groups legally invested, private TCP, fresh JVM and refusal of KING
+        run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopRatkingStarterSmoke :core:runCoopMissileSmoke :core:runCoopAlchemyNetworkSmoke :core:runCoopAdvancedAlchemyNetworkSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon

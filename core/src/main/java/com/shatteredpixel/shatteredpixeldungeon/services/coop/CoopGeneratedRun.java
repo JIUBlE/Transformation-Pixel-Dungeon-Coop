@@ -17,6 +17,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.CoopFloorDriver;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroRandomizer;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
@@ -97,7 +98,8 @@ public final class CoopGeneratedRun implements AutoCloseable {
         try{
             Dungeon.restoreCoopGameBundle(root.getBundle("game"));
             Hero companion=(Hero)root.get("companion");
-            if(Dungeon.hero==null||companion==null||!supported(Dungeon.hero.heroClass)||!supported(companion.heroClass)||Dungeon.branch!=0)
+            if(Dungeon.hero==null||companion==null||!supported(Dungeon.hero.heroClass)||!supported(companion.heroClass)
+                    ||!supportedRatkingMastery(Dungeon.hero)||!supportedRatkingMastery(companion)||Dungeon.branch!=0)
                 throw new IllegalArgumentException("Invalid restored heroes or branch");
             companion.enableIndependentQuickSlots();
             int[] hp=root.getIntArray("hp");
@@ -266,8 +268,14 @@ public final class CoopGeneratedRun implements AutoCloseable {
         return -1;
     }
 
+    private static boolean supportedRatkingMastery(Hero hero){
+        // Base Rat King is separate from KING, whose native is() matches
+        // every prior specialization. Never load that unported mixed runtime.
+        return hero.heroClass==HeroClass.RATKING?hero.subClass==HeroSubClass.NONE:hero.subClass!=HeroSubClass.KING;
+    }
+
     private static boolean supported(HeroClass type) {
-        return type == HeroClass.WARRIOR || type == HeroClass.MAGE || type==HeroClass.HUNTRESS || type==HeroClass.ROGUE || type==HeroClass.DUELIST || type==HeroClass.CLERIC || type==HeroClass.FREEMAN || type==HeroClass.FRIAR || type==HeroClass.PRINCESS || type==HeroClass.DM400;
+        return type == HeroClass.WARRIOR || type == HeroClass.MAGE || type==HeroClass.HUNTRESS || type==HeroClass.ROGUE || type==HeroClass.DUELIST || type==HeroClass.CLERIC || type==HeroClass.FREEMAN || type==HeroClass.FRIAR || type==HeroClass.PRINCESS || type==HeroClass.DM400 || type==HeroClass.RATKING;
     }
 
     private static int spawnBeside(Level floor, int primary) {

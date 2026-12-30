@@ -5168,29 +5168,17 @@ tasks.register('runCoopElementalUnstablePoolSmoke') {
 }
 
 
-// Actual original Rat King starter; test-only class admission and production
-// refusal are separate fresh JVMs. No diagnostic class enters main/Android.
+// Actual candidate native base Rat King, with KING still closed.
+// No diagnostic admission overlay: all cases run the same production classes.
 tasks.register('runCoopRatkingStarterSmoke') {
     group = 'verification'
     dependsOn testClasses, configurations.testRuntimeClasspath
     doLast {
         def scratch = java.nio.file.Files.createTempDirectory('tpd-ratking-diagnostic-').toFile()
         try {
-            def source = file('src/main/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopGeneratedRun.java')
-            String original = source.getText('UTF-8')
-            String needle = '|| type==HeroClass.DM400;'
-            if (original.count(needle) != 1) throw new GradleException('Expected exact closed Rat King gate')
-            def diagnostic = new File(scratch, 'CoopGeneratedRun.java')
-            diagnostic.setText(original.replace(needle, '|| type==HeroClass.DM400 || type==HeroClass.RATKING;'), 'UTF-8')
-            def overlay = new File(scratch, 'classes')
-            overlay.mkdirs()
-            def compiler = javax.tools.ToolProvider.systemJavaCompiler
-            if (compiler == null || compiler.run(null, null, null, '-encoding','UTF-8','-source','8','-target','8',
-                    '-classpath', sourceSets.test.runtimeClasspath.asPath, '-d',overlay.absolutePath,diagnostic.absolutePath) != 0)
-                throw new GradleException('Test-only native Rat King compilation failed')
-            def run = { boolean actual, String smoke, List arguments ->
+            def run = { String smoke, List arguments ->
                 javaexec {
-                    classpath = actual ? files(overlay) + sourceSets.test.runtimeClasspath : sourceSets.test.runtimeClasspath
+                    classpath = sourceSets.test.runtimeClasspath
                     mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
                     workingDir = rootProject.projectDir
                     args arguments
@@ -5201,76 +5189,83 @@ tasks.register('runCoopRatkingStarterSmoke') {
                 ['false','true'].each { dual ->
                     def room = new File(scratch, "room-${seat}-${dual}")
                     room.mkdirs()
-                    run(false,'actors.CoopGeneratedRunSmoke$RatkingStarterSmoke',[seat,dual,'gate',room.absolutePath])
+                    run('actors.CoopGeneratedRunSmoke$RatkingStarterSmoke',[seat,dual,'gate',room.absolutePath])
                     ['write','read'].each { mode ->
-                        run(true,'actors.CoopGeneratedRunSmoke$RatkingStarterSmoke',[seat,dual,mode,room.absolutePath])
+                        run('actors.CoopGeneratedRunSmoke$RatkingStarterSmoke',[seat,dual,mode,room.absolutePath])
                     }
-                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingStarterNetworkSmoke',[seat,dual])
+                    run('services.coop.CoopFreemanContractNetworkSmoke$RatkingStarterNetworkSmoke',[seat,dual])
                 }
                 def intuition = new File(scratch, "intuition-${seat}")
                 intuition.mkdirs()
                 ['write','read'].each { mode ->
-                    run(true,'actors.CoopGeneratedRunSmoke$RatkingIntuitionSmoke',[seat,mode,intuition.absolutePath])
+                    run('actors.CoopGeneratedRunSmoke$RatkingIntuitionSmoke',[seat,mode,intuition.absolutePath])
                 }
-                run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingIntuitionNetworkSmoke',[seat])
+                run('services.coop.CoopFreemanContractNetworkSmoke$RatkingIntuitionNetworkSmoke',[seat])
                 def wisdom = new File(scratch, "wisdom-${seat}")
                 wisdom.mkdirs()
                 ['write','read'].each { mode ->
-                    run(true,'actors.CoopGeneratedRunSmoke$RatkingWisdomSmoke',[seat,mode,wisdom.absolutePath])
+                    run('actors.CoopGeneratedRunSmoke$RatkingWisdomSmoke',[seat,mode,wisdom.absolutePath])
                 }
-                run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingWisdomNetworkSmoke',[seat])
+                run('services.coop.CoopFreemanContractNetworkSmoke$RatkingWisdomNetworkSmoke',[seat])
                 def noble = new File(scratch, "noble-${seat}")
                 noble.mkdirs()
                 ['write','read'].each { mode ->
-                    run(true,'actors.CoopGeneratedRunSmoke$RatkingNobleSmoke',[seat,mode,noble.absolutePath])
+                    run('actors.CoopGeneratedRunSmoke$RatkingNobleSmoke',[seat,mode,noble.absolutePath])
                 }
-                run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingNobleNetworkSmoke',[seat])
+                run('services.coop.CoopFreemanContractNetworkSmoke$RatkingNobleNetworkSmoke',[seat])
                 ['1','2'].each { rank ->
                     def meal = new File(scratch, "royal-meal-${seat}-${rank}")
                     meal.mkdirs()
                     ['write','read'].each { mode ->
-                        run(true,'actors.CoopGeneratedRunSmoke$RatkingRoyalMealSmoke',[seat,rank,mode,meal.absolutePath])
+                        run('actors.CoopGeneratedRunSmoke$RatkingRoyalMealSmoke',[seat,rank,mode,meal.absolutePath])
                     }
-                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingRoyalMealNetworkSmoke',[seat,rank])
+                    run('services.coop.CoopFreemanContractNetworkSmoke$RatkingRoyalMealNetworkSmoke',[seat,rank])
                     def restoration = new File(scratch, "restoration-${seat}-${rank}")
                     restoration.mkdirs()
                     ['write','read'].each { mode ->
-                        run(true,'actors.CoopGeneratedRunSmoke$RatkingRestorationSmoke',[seat,rank,mode,restoration.absolutePath])
+                        run('actors.CoopGeneratedRunSmoke$RatkingRestorationSmoke',[seat,rank,mode,restoration.absolutePath])
                     }
-                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingRestorationNetworkSmoke',[seat,rank])
+                    run('services.coop.CoopFreemanContractNetworkSmoke$RatkingRestorationNetworkSmoke',[seat,rank])
                     def vision = new File(scratch, "vision-${seat}-${rank}")
                     vision.mkdirs()
                     ['write','read'].each { mode ->
-                        run(true,'actors.CoopGeneratedRunSmoke$RatkingVisionSmoke',[seat,rank,mode,vision.absolutePath])
+                        run('actors.CoopGeneratedRunSmoke$RatkingVisionSmoke',[seat,rank,mode,vision.absolutePath])
                     }
-                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingVisionNetworkSmoke',[seat,rank])
+                    run('services.coop.CoopFreemanContractNetworkSmoke$RatkingVisionNetworkSmoke',[seat,rank])
                     def pursuit = new File(scratch, "pursuit-${seat}-${rank}")
                     pursuit.mkdirs()
                     ['write','read'].each { mode ->
-                        run(true,'actors.CoopGeneratedRunSmoke$RatkingPursuitSmoke',[seat,rank,mode,pursuit.absolutePath])
+                        run('actors.CoopGeneratedRunSmoke$RatkingPursuitSmoke',[seat,rank,mode,pursuit.absolutePath])
                     }
-                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingPursuitNetworkSmoke',[seat,rank])
+                    run('services.coop.CoopFreemanContractNetworkSmoke$RatkingPursuitNetworkSmoke',[seat,rank])
                     def foresight = new File(scratch, "foresight-${seat}-${rank}")
                     foresight.mkdirs()
                     ['write','read'].each { mode ->
-                        run(true,'actors.CoopGeneratedRunSmoke$RatkingForesightSmoke',[seat,rank,mode,foresight.absolutePath])
+                        run('actors.CoopGeneratedRunSmoke$RatkingForesightSmoke',[seat,rank,mode,foresight.absolutePath])
                     }
-                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingForesightNetworkSmoke',[seat,rank])
+                    run('services.coop.CoopFreemanContractNetworkSmoke$RatkingForesightNetworkSmoke',[seat,rank])
                     def resin = new File(scratch, "resin-${seat}-${rank}")
                     resin.mkdirs()
                     ['write','read'].each { mode ->
-                        run(true,'actors.CoopGeneratedRunSmoke$RatkingResinSmoke',[seat,rank,mode,resin.absolutePath])
+                        run('actors.CoopGeneratedRunSmoke$RatkingResinSmoke',[seat,rank,mode,resin.absolutePath])
                     }
-                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingResinNetworkSmoke',[seat,rank])
+                    run('services.coop.CoopFreemanContractNetworkSmoke$RatkingResinNetworkSmoke',[seat,rank])
                     def power = new File(scratch, "power-${seat}-${rank}")
                     power.mkdirs()
                     ['write','read'].each { mode ->
-                        run(true,'actors.CoopGeneratedRunSmoke$RatkingPowerMechanicsSmoke',[seat,rank,mode,power.absolutePath])
+                        run('actors.CoopGeneratedRunSmoke$RatkingPowerMechanicsSmoke',[seat,rank,mode,power.absolutePath])
                     }
-                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingSealNetworkSmoke',[seat,rank])
-                    run(true,'actors.CoopGeneratedRunSmoke$RatkingRunicUpgradeSmoke',[seat,rank])
+                    run('services.coop.CoopFreemanContractNetworkSmoke$RatkingSealNetworkSmoke',[seat,rank])
+                    run('actors.CoopGeneratedRunSmoke$RatkingRunicUpgradeSmoke',[seat,rank])
+                    run('actors.CoopGeneratedRunSmoke$RatkingGrassLimitsSmoke',[seat,rank])
                 }
-                run(false,'actors.CoopGeneratedRunSmoke$RatkingPursuitSmoke',[seat,'cloneDiagnostic'])
+                run('actors.CoopGeneratedRunSmoke$RatkingPursuitSmoke',[seat,'cloneDiagnostic'])
+                def admission = new File(scratch, "admission-${seat}")
+                admission.mkdirs()
+                ['write','read','forged'].each { mode ->
+                    run('actors.CoopGeneratedRunSmoke$RatkingAdmissionSmoke',[seat,mode,admission.absolutePath])
+                }
+                run('services.coop.CoopFreemanContractNetworkSmoke$RatkingAdmissionNetworkSmoke',[seat])
             }
         } finally { scratch.deleteDir() }
     }

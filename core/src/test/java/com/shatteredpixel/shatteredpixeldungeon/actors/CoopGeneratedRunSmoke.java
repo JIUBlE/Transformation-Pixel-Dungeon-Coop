@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
@@ -115,9 +116,8 @@ public final class CoopGeneratedRunSmoke {
         require(Dungeon.hero == null && CoopParty.active() == null, "room teardown");
     }
     /**
-     * Real native class startup through a test-only admission classpath
-     * overlay. The shipping CoopGeneratedRun is tested separately to
-     * ensure that neither this incomplete class nor KING is exposed.
+     * Real native base-class startup, with all unported class and KING
+     * specialization entry points remaining closed in this candidate.
      */
     public static final class RatkingStarterSmoke {
         private static final com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent GROUP=
@@ -298,9 +298,12 @@ public final class CoopGeneratedRunSmoke {
             int seat=Integer.parseInt(args[0]);boolean dual=Boolean.parseBoolean(args[1]);String mode=args[2],path=args[3];
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-native-"),"0.3.2fix1",1006);
             if(mode.equals("gate")){
-                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,selected(0,seat,dual),selected(1,seat,dual))){
-                    throw new AssertionError("incomplete Rat King must not enter production");
-                }catch(IllegalArgumentException expected){require(Dungeon.hero==null&&CoopParty.active()==null,"shipping class gate unchanged");}
+                for(HeroClass closed:new HeroClass[]{HeroClass.SLIMEGIRL,HeroClass.NINJA}){
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?closed:HeroClass.RATKING,seat==1?closed:HeroClass.RATKING)){
+                        throw new AssertionError("unported native class must not enter cooperative room");
+                    }catch(IllegalArgumentException expected){require(Dungeon.hero==null&&CoopParty.active()==null,"unported classes remain closed");}
+                }
+                require(!CoopParty.portedSubclass(HeroSubClass.KING),"native mixed KING specialization remains closed");
             }else if(mode.equals("read")){
                 try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path));
                     CoopGeneratedRun r=CoopGeneratedRun.restore(st.read())){
@@ -566,7 +569,7 @@ public final class CoopGeneratedRunSmoke {
             System.out.println("PASS original Rat King Kings Wisdom seat="+seat+" "+mode);
         }
     }
-    /** All five original grouped defensive effects, original class gate closed. */
+    /** All five original grouped defensive effects, native personal base-class rank. */
     public static final class RatkingNobleSmoke {
         static final Talent NOBLE=Talent.NOBLE_CAUSE;
         static final Talent[] GROUP={Talent.IRON_WILL,Talent.BACKUP_BARRIER,Talent.PROTECTIVE_SHADOWS,Talent.NATURES_AID,Talent.AGGRESSIVE_BARRIER};
@@ -1105,7 +1108,7 @@ public final class CoopGeneratedRunSmoke {
             System.out.println("PASS original Rat King Pursuit seat="+seat+" rank="+rank+" "+mode);
         }
     }
-    /** Owner-private floor-arrival projection only. Raw-rank diagnostic: POWER_WITHIN remains unavailable. */
+    /** Owner-private floor-arrival projection using actual earned POWER_WITHIN. */
     public static final class RatkingForesightSmoke {
         static boolean expected(CoopGeneratedRun r,int rank){
             if(!(r.floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel)||Dungeon.branch!=0)return false;
@@ -1124,9 +1127,8 @@ public final class CoopGeneratedRunSmoke {
             Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
             while(h.lvl<8)h.earnExp(h.maxExp(),null);
             while(p.lvl<8)p.earnExp(p.maxExp(),null);
-            require(!CoopParty.portedTalent(Talent.POWER_WITHIN)&&!r.party.canUpgradeCoopTalent(h,Talent.POWER_WITHIN.ordinal()+1,0),"incomplete group remains closed");
-            h.talents.get(1).put(Talent.POWER_WITHIN,rank);
-            require(h.pointsInTalent(Talent.ROGUES_FORESIGHT)==rank&&p.pointsInTalent(Talent.ROGUES_FORESIGHT)==0,"native mapped raw diagnostic rank");
+            RatkingAdmissionSmoke.invest(r,h,Talent.POWER_WITHIN,rank);
+            require(h.pointsInTalent(Talent.ROGUES_FORESIGHT)==rank&&p.pointsInTalent(Talent.ROGUES_FORESIGHT)==0,"native mapped legally earned rank");
             check(r,seat,false);
             boolean positive=false;
             for(int depth=2;depth<=4;depth++){
@@ -1158,7 +1160,7 @@ public final class CoopGeneratedRunSmoke {
             System.out.println("PASS original Rat King Foresight owner-private diagnostic seat="+seat+" rank="+rank+" "+mode);
         }
     }
-    /** Real physical resin recipes and use, with raw grouped-rank diagnostic only. */
+    /** Real physical resin recipes and use with legally earned grouped rank. */
     public static final class RatkingResinSmoke {
         static com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin resin(Hero h){return h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin.class);}
         static com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand ingredient(Hero h){return h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost.class);}
@@ -1168,9 +1170,8 @@ public final class CoopGeneratedRunSmoke {
             CoopTransitionSmoke.clearThreats(r);
             Level.set(station,Terrain.ALCHEMY);
             Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
-            // Raw-rank closed gate diagnostic, not an acquired talent.
-            h.talents.get(1).put(Talent.POWER_WITHIN,rank);
-            require(!CoopParty.portedTalent(Talent.POWER_WITHIN)&&h.pointsInTalent(Talent.WAND_PRESERVATION)==rank&&peer.pointsInTalent(Talent.WAND_PRESERVATION)==0,"native grouped mapping, gate closed");
+            RatkingAdmissionSmoke.invest(r,h,Talent.POWER_WITHIN,rank);
+            require(h.pointsInTalent(Talent.WAND_PRESERVATION)==rank&&peer.pointsInTalent(Talent.WAND_PRESERVATION)==0,"native legally earned grouped mapping");
             for(Hero a:new Hero[]{h,peer}){
                 com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost f=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost();
                 f.level(1);f.identify(false);
@@ -1253,7 +1254,7 @@ public final class CoopGeneratedRunSmoke {
             System.out.println("PASS original Rat King resin native custody diagnostic seat="+seat+" rank="+rank+" "+mode);
         }
     }
-    /** Existing original owner-specific POWER_WITHIN paths; raw-rank diagnostic. */
+    /** Native personal POWER_WITHIN paths through legally earned rank. */
     public static final class RatkingPowerMechanicsSmoke {
         static void action(CoopGeneratedRun r,Hero h,Kind k,int source,int value,boolean valid){RatkingStarterSmoke.act(r,h,k,source,value,valid);}
         static com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor newArmor(Hero h,boolean rare){
@@ -1386,9 +1387,9 @@ public final class CoopGeneratedRunSmoke {
             }
             try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
                 Rat rat=RatkingRoyalMealSmoke.prepare(r,seat);int center=rat.pos,w=r.floor.width();CoopTransitionSmoke.clearThreats(r);
-                Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];h.talents.get(1).put(Talent.POWER_WITHIN,rank);
-                require(!CoopParty.portedTalent(Talent.POWER_WITHIN)&&h.pointsInTalent(Talent.RUNIC_TRANSFERENCE)==rank
-                        &&h.pointsInTalent(Talent.WAND_PRESERVATION)==rank&&h.pointsInTalent(Talent.REJUVENATING_STEPS)==rank,"actual mapped raw group diagnostic");
+                Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];RatkingAdmissionSmoke.invest(r,h,Talent.POWER_WITHIN,rank);
+                require(CoopParty.portedTalent(Talent.POWER_WITHIN)&&h.pointsInTalent(Talent.RUNIC_TRANSFERENCE)==rank
+                        &&h.pointsInTalent(Talent.WAND_PRESERVATION)==rank&&h.pointsInTalent(Talent.REJUVENATING_STEPS)==rank,"actual legally earned mapped group");
                 transfer(r,h,p,rank,rank==2);transfer(r,p,h,0,false);
                 standalone(r,h,p,rank);standalone(r,p,h,0);
                 imbue(r,h,rank);imbue(r,p,0);
@@ -1420,7 +1421,7 @@ public final class CoopGeneratedRunSmoke {
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-runic-upgrade-"),"0.3.2fix1",1006);
             try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
                 RatkingRoyalMealSmoke.prepare(r,seat);CoopTransitionSmoke.clearThreats(r);
-                Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];h.talents.get(1).put(Talent.POWER_WITHIN,rank);
+                Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];RatkingAdmissionSmoke.invest(r,h,Talent.POWER_WITHIN,rank);
                 com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor own=RatkingPowerMechanicsSmoke.newArmor(h,false),other=RatkingPowerMechanicsSmoke.newArmor(p,false);
                 int level=4+rank;boolean observed=false;
                 for(long seed=0;seed<48;seed++){
@@ -1431,6 +1432,168 @@ public final class CoopGeneratedRunSmoke {
                 require(observed,"actual unrated peer originally loses glyph under native probability");
             }
             System.out.println("PASS native Rat King Runic Transference real upgrade diagnostic seat="+seat+" rank="+rank);
+        }
+    }
+    /** Actual isolated candidate base-class admission, not the mixed KING.
+     * Uses the existing generated D1-D11 native boss fixture. Damage/HP and
+     * experience are controlled test inputs; floors, boss phases, rewards,
+     * point availability and all investments are the real original paths. */
+    public static final class RatkingAdmissionSmoke {
+        public static final Talent[] GROUPS={Talent.ROYAL_PRIVILEGE,Talent.ROYAL_INTUITION,Talent.KINGS_WISDOM,Talent.NOBLE_CAUSE,
+                Talent.RK_ROYAL_MEAL,Talent.RESTORATION,Talent.POWER_WITHIN,Talent.KINGS_VISION,Talent.PURSUIT};
+        private static final Talent[][] MAPPED={
+                {Talent.HEARTY_MEAL,Talent.EMPOWERING_MEAL,Talent.CACHED_RATIONS,Talent.NATURES_BOUNTY,Talent.STRENGTHENING_MEAL},
+                {Talent.VETERANS_INTUITION,Talent.SCHOLARS_INTUITION,Talent.THIEFS_INTUITION,Talent.SURVIVALISTS_INTUITION,Talent.ADVENTURERS_INTUITION},
+                {Talent.PROVOKED_ANGER,Talent.LINGERING_MAGIC,Talent.SUCKER_PUNCH,Talent.FOLLOWUP_STRIKE,Talent.PATIENT_STRIKE},
+                {Talent.IRON_WILL,Talent.BACKUP_BARRIER,Talent.PROTECTIVE_SHADOWS,Talent.NATURES_AID,Talent.AGGRESSIVE_BARRIER},
+                {Talent.IRON_STOMACH,Talent.ENERGIZING_MEAL,Talent.MYSTICAL_MEAL,Talent.INVIGORATING_MEAL,Talent.FOCUSED_MEAL},
+                {Talent.LIQUID_WILLPOWER,Talent.INSCRIBED_POWER,Talent.INSCRIBED_STEALTH,Talent.LIQUID_NATURE,Talent.LIQUID_AGILITY},
+                {Talent.RUNIC_TRANSFERENCE,Talent.WAND_PRESERVATION,Talent.ROGUES_FORESIGHT,Talent.REJUVENATING_STEPS},
+                {Talent.IMPROVISED_PROJECTILES,Talent.ARCANE_VISION,Talent.WIDE_SEARCH,Talent.HEIGHTENED_SENSES},
+                {Talent.LETHAL_MOMENTUM,Talent.SILENT_STEPS,Talent.DURABLE_PROJECTILES}};
+        // Both legal unboosted budgets, T1 five / T2 six. Reversing the
+        // loadouts covers every group to rank two in both actual seats.
+        private static final int[][] PROFILES={{2,2,1,0,2,2,2,0,0},{1,0,2,2,0,0,2,2,2}};
+        public static int rank(int pattern,int index){return PROFILES[pattern][index];}
+        public static void invest(CoopGeneratedRun r,Hero h,Talent t,int rank){
+            int tier=0;
+            for(int i=0;i<h.talents.size();i++)if(h.talents.get(i).containsKey(t)){tier=i+1;break;}
+            require(h.heroClass==HeroClass.RATKING&&tier>0&&tier<=2&&h.rawTalentPoints(t)==0
+                    &&CoopParty.portedTalent(t),"actual base Rat King legal talent slot "+t);
+            int budget=h.talentPointsAvailable(tier);
+            require(budget>=rank,"real earned points "+t);
+            for(int n=0;n<rank;n++){
+                CoopConsumableSmoke.waitDue(r,h);
+                require(r.party.canUpgradeCoopTalent(h,t.ordinal()+1,n),"native current legal rank "+t+" "+n);
+                RatkingStarterSmoke.act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,n,true);
+            }
+            require(h.rawTalentPoints(t)==rank&&h.talentPointsAvailable(tier)==budget-rank,
+                    "native rank and individual point debit "+t);
+        }
+        static void verify(CoopGeneratedRun r,Hero h,int pattern){
+            require(h.heroClass==HeroClass.RATKING&&h.subClass==HeroSubClass.NONE&&h.talentPointsAvailable(1)==0
+                    &&h.talentPointsAvailable(2)==0&&h.talentPointsAvailable(3)==0,"native Rat King base legal budgets exhausted, KING not selected");
+            for(int i=0;i<GROUPS.length;i++){
+                int rank=rank(pattern,i);
+                require(h.rawTalentPoints(GROUPS[i])==rank,"actual native persisted rank "+GROUPS[i]);
+                for(Talent sub:MAPPED[i])require(h.rawTalentPoints(sub)==0&&h.pointsInTalent(sub)==rank,
+                        "original mapped rank, never directly invested "+sub);
+            }
+            require(!CoopParty.portedSubclass(HeroSubClass.KING)&&!r.party.canChooseSubclass(h,HeroSubClass.KING),
+                    "real mastery entitlement does not expose unported KING");
+        }
+        static void denyMastery(CoopGeneratedRun r,Hero h){
+            RatkingStarterSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.KING.ordinal()+1,0,false);
+            RatkingStarterSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.BATTLEMAGE.ordinal()+1,0,false);
+            RatkingStarterSmoke.act(r,h,Kind.UPGRADE_TALENT,Talent.RK_BATTLEMAGE.ordinal()+1,0,false);
+            RatkingStarterSmoke.act(r,h,Kind.UPGRADE_TALENT,Talent.HEARTY_MEAL.ordinal()+1,0,false);
+            require(h.subClass==HeroSubClass.NONE,"no unported nor foreign specialization or mapped investment");
+        }
+        public static void level(CoopGeneratedRun r){
+            for(Hero h:r.party.heroes())while(h.lvl<12)h.earnExp(h.maxExp(),null);
+        }
+        public static void prepare(CoopGeneratedRun r){
+            RatkingStarterSmoke.verifyStarter(r,0,true);RatkingStarterSmoke.verifyStarter(r,1,true);
+            CoopTransitionSmoke.clearThreats(r);
+            for(Hero h:r.party.heroes()){
+                require(!r.party.canUpgradeCoopTalent(h,Talent.POWER_WITHIN.ordinal()+1,0)
+                    &&!r.party.canChooseSubclass(h,HeroSubClass.KING),"no early allocated points or KING");
+                denyMastery(r,h);
+            }
+            CoopTenguSmoke.MasterySmoke.prepareUnlocked(r);
+            require(Dungeon.depth==11&&r.party.masteryUnlocked()&&r.party.ledger().seals()==1,"actual D10 mask/ash entitlement and generated D11");
+            level(r);CoopTransitionSmoke.clearThreats(r);r.party.refreshVision();
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];Path path=Paths.get(args[2]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-admission-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path);CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    require(Dungeon.depth==11&&r.party.masteryUnlocked(),"fresh JVM actual native D11 and mastery entitlement");
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    for(int i=0;i<2;i++){
+                        Hero h=r.party.heroes()[i];verify(r,h,i==seat?0:1);denyMastery(r,h);
+                        require(RatkingStarterSmoke.staff(h).wand()!=null&&RatkingStarterSmoke.cloak(h)!=null&&RatkingStarterSmoke.bow(h)!=null,
+                                "fresh actual personal starter physical gear");
+                    }
+                    RatkingStarterSmoke.traverse(r,LevelTransition.Type.REGULAR_EXIT,12);
+                    for(int i=0;i<2;i++)verify(r,r.party.heroes()[i],i==seat?0:1);
+                }
+            }else if(mode.equals("forged")){
+                // Explicit invalid checkpoint witness, never part of a
+                // production room. A closed runtime may not load via save.
+                Bundle bad;
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopTenguSmoke.MasterySmoke.tenguSeed(),HeroClass.RATKING,HeroClass.RATKING)){
+                    r.party.heroes()[seat].subClass=HeroSubClass.KING;
+                    bad=r.checkpoint();
+                }
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(bad)){
+                    throw new AssertionError("closed KING must not be admitted from a checkpoint");
+                }catch(java.io.IOException expected){
+                    require(expected.getCause() instanceof IllegalArgumentException&&Dungeon.hero==null&&CoopParty.active()==null,
+                            "invalid restored native specialization rejected safely");
+                }
+            }else{
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopTenguSmoke.MasterySmoke.tenguSeed(),HeroClass.RATKING,HeroClass.RATKING)){
+                    prepare(r);
+                    for(int i=0;i<2;i++){
+                        Hero h=r.party.heroes()[i],p=r.party.heroes()[1-i];int pattern=i==seat?0:1;
+                        for(int t=0;t<GROUPS.length;t++){
+                            int peer=p.rawTalentPoints(GROUPS[t]);
+                            if(rank(pattern,t)>0)invest(r,h,GROUPS[t],rank(pattern,t));
+                            require(p.rawTalentPoints(GROUPS[t])==peer,"legal rank investment never changes peer");
+                        }
+                        verify(r,h,pattern);denyMastery(r,h);
+                        for(Talent t:GROUPS)RatkingStarterSmoke.act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,h.rawTalentPoints(t),false);
+                    }
+                    try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(r.checkpoint());}
+                }
+            }
+            System.out.println("PASS actual candidate Rat King base class legal tier-one/two allocation, closed KING, "+mode+" seat="+seat);
+        }
+    }
+    /** Rejuvenating Steps preserves original no-regeneration and 200-grass
+     * furrow limits on the owning actor, not the global primary hero. */
+    public static final class RatkingGrassLimitsSmoke {
+        static Talent.RejuvenatingStepsFurrow count(Hero h){return h.buff(Talent.RejuvenatingStepsFurrow.class);}
+        static Talent.RejuvenatingStepsCooldown cool(Hero h){return h.buff(Talent.RejuvenatingStepsCooldown.class);}
+        static void move(CoopGeneratedRun r,Hero h,int cell){
+            Level.set(cell,Terrain.GRASS);r.party.refreshVision();
+            RatkingStarterSmoke.act(r,h,Kind.CELL,cell,0,true);
+            require(h.pos==cell,"actual movement on original grass");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-grass-limits-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                Rat rat=RatkingRoyalMealSmoke.prepare(r,seat);int center=rat.pos,w=r.floor.width();CoopTransitionSmoke.clearThreats(r);
+                Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                RatkingAdmissionSmoke.invest(r,h,Talent.POWER_WITHIN,rank);
+                RatkingAdmissionSmoke.invest(r,p,Talent.POWER_WITHIN,rank);
+                // Controlled distinct original lock allowances. Both actors have
+                // the same legal talent; only the depleted owner's regen stops.
+                boolean wasLocked=r.floor.locked;r.floor.locked=true;
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor lockH=Buff.affect(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class);
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor lockP=Buff.affect(p,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class);
+                lockH.removeTime(100);
+                require(!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration.regenOn(h)
+                        &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration.regenOn(p),"independent native regeneration allowances");
+                move(r,h,center-1+w);
+                require(count(h)==null&&cool(h)!=null&&count(p)==null,"native non-regenerating grass furrow does not add counter, own cooldown");
+                move(r,p,center+1+w);
+                require(count(p)!=null&&count(p).count()==3-rank&&cool(p)!=null&&count(h)==null,"same floor peer retains ordinary regenerating grass");
+                r.floor.locked=wasLocked;lockH.detach();lockP.detach();
+                for(int n=0;cool(h)!=null&&n<16;n++)RatkingStarterSmoke.act(r,h,Kind.WAIT,-1,0,true);
+                require(cool(h)==null&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration.regenOn(h),"native scheduled cooldown expiry, no reset");
+                // Bound fixture sets only a long-run tally; actual terrain and
+                // clock action must still be native and stop generating more.
+                Buff.count(h,Talent.RejuvenatingStepsFurrow.class,200);
+                move(r,h,center-1);
+                require(count(h)!=null&&count(h).count()==200&&cool(h)!=null&&count(p).count()==3-rank,
+                        "actual native 200-grass cap only owner, still native cooldown");
+            }
+            System.out.println("PASS actual Rat King Rejuvenating Steps original lock, cooldown expiry and cap seat="+seat+" rank="+rank);
         }
     }
 }
