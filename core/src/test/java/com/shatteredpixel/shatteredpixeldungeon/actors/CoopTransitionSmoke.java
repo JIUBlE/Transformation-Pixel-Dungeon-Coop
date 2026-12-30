@@ -2514,7 +2514,10 @@ public final class CoopTransitionSmoke {
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-mine-utility-"),"0.3.2fix1",1006);
             if(mode.equals("read"))read(seat,args[3]);
             else{
-                boolean mine=!mode.equals("ordinary"),privateVision=mode.equals("private")||mode.equals("write");
+                // The native mining checkpoint restore diagnostic currently
+                // admits shared vision only. Private direct and TCP modes are
+                // separate exact tests; do not bypass the restore gate.
+                boolean mine=!mode.equals("ordinary"),privateVision=mode.equals("private");
                 MiningBranchSmoke.Fixture fixture=mine?MiningBranchSmoke.prepare(seat,quest,privateVision):MiningBranchSmoke.prepareMain(seat,quest);
                 try(CoopGeneratedRun r=fixture.run){
                     check(Dungeon.branch==(mine?1:0)&&r.party.miningDiagnostic(),"actual generated branch fixture");
