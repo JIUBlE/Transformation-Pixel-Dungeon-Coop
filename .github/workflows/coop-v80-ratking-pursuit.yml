@@ -1,0 +1,24 @@
+name: Native Rat King Pursuit custody diagnostic
+on:
+  push:
+    branches:
+      - coop/v80-ratking-pursuit-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pursuit:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy scan exact closed-gate candidate
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Native kill refund, sleeping AI, exact missile wear, fresh JVM and ShadowClone source ownership
+        run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopRatkingStarterSmoke :core:runCoopMissileSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon

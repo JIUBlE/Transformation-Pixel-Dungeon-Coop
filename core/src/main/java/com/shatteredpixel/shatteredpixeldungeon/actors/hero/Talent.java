@@ -4662,8 +4662,20 @@ public enum Talent {
 						1.5f + 0.5f * hero.pointsInTalent(FLESH_PARTS));
 			}
 		}
+        CoopParty momentumParty=CoopParty.active();
+        if(momentumParty!=null){
+            Char credited=momentumParty.combatStats().originFor(emeny,cause);
+            if(credited instanceof Hero&&momentumParty.contains(credited)
+                    &&(cause==credited||cause instanceof Weapon||cause instanceof Weapon.Enchantment)){
+                Hero owner=(Hero)credited;
+                if(owner.hasTalent(Talent.LETHAL_MOMENTUM)
+                        &&Random.Float()<0.34f+0.33f*owner.pointsInTalent(Talent.LETHAL_MOMENTUM)){
+                    Buff.affect(owner,Talent.LethalMomentumTracker.class,0f);
+                }
+            }
+        }
 		if (cause == hero || cause instanceof Weapon || cause instanceof Weapon.Enchantment){
-			if (hero.hasTalent(Talent.LETHAL_MOMENTUM)
+			if (momentumParty==null&&hero.hasTalent(Talent.LETHAL_MOMENTUM)
 					&& Random.Float() < 0.34f + 0.33f* hero.pointsInTalent(Talent.LETHAL_MOMENTUM)){
 				Buff.affect(hero, Talent.LethalMomentumTracker.class, 0f);
 			}

@@ -1878,6 +1878,10 @@ public abstract class Mob extends Char {
 						//silent steps rogue talent, which also applies to rogue's shadow clone
 						Hero stealthOwner = ch instanceof Hero ? (Hero)ch
 								: ch instanceof ShadowClone.ShadowAlly ? Dungeon.hero : null;
+                        if(CoopParty.active()!=null&&ch instanceof ShadowClone.ShadowAlly){
+                            Char actual=CoopParty.summonOwner(ch);
+                            stealthOwner=actual instanceof Hero&&CoopParty.active().contains(actual)?(Hero)actual:null;
+                        }
 						if (stealthOwner != null && stealthOwner.hasTalent(Talent.SILENT_STEPS)){
 							silentSteps = distance >= 4 - stealthOwner.pointsInTalent(Talent.SILENT_STEPS);
 						}
