@@ -456,7 +456,11 @@ public final class CoopWorldJournal {
             tomeMaxCharge=tome!=null&&item.isIdentified()?tome.coopChargeCap():-1;
             tomeSpellMask=tome==null?0:CoopClericSpells.mask(owner,tome);
             zapAim=zapAllowed?wand.coopAim().name():null;
-            wandChargesKnown=wand!=null&&wand.curChargeKnown;
+            // Charge capacity is type-specific (Magic Missile starts with 3, ordinary wands with 2).
+            // The physical examination remains intact, but do not let a transfer reveal the private type.
+            boolean unknownPrivateWand=wand!=null&&party.privateVision()&&party.hasPrivateTypeKnowledge(wand.getClass())
+                    &&!party.knowsType(owner,wand.getClass());
+            wandChargesKnown=wand!=null&&wand.curChargeKnown&&!unknownPrivateWand;
             wandCharges=wandChargesKnown?wand.curCharges:-1;
             wandMaxCharges=wandChargesKnown?wand.maxCharges:-1;
         }

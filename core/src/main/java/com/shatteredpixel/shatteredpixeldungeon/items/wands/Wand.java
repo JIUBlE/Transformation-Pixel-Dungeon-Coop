@@ -1110,6 +1110,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	
 	@Override
 	public String status() {
+        // Native staff status delegates here too. Keep physical charge knowledge, not a type oracle.
+        if(privateWandKnowledge()&&!isKnown())return null;
 		if (levelKnown) {
 			return (curChargeKnown ? curCharges : "?") + "/" + maxCharges;
 		} else {

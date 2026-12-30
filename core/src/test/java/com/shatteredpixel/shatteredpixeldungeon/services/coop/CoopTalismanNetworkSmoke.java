@@ -407,6 +407,8 @@ public final class CoopTalismanNetworkSmoke {
                 check(typed(ring,"RingOfHaste")!=hard&&typed(wand,"WandOfFrost")!=hard,
                         "physical examination is retained but hard type identity does not transfer");
                 if(hard)check(!wand.getBoolean("zapAllowed")&&wand.get("zapAim").isNull(),"unidentified hard wand action does not leak type");
+                check(wand.getBoolean("wandChargesKnown")!=hard&&wand.getInt("wandMaxCharges")== (hard?-1:3)
+                        &&(hard?wand.getInt("wandCharges")==-1:wand.getInt("wandCharges")>=0),"private transferred Frost capacity does not leak");
             }
         }
         static JsonValue originalStock(Remote r,int image){
@@ -701,6 +703,10 @@ public final class CoopTalismanNetworkSmoke {
             String ownerName=r.party.withKnowledgeView(creator,physical::name),peerName=r.party.withKnowledgeView(recipient,physical::name),
                     ownerInfo=r.party.withKnowledgeView(creator,physical::info),peerInfo=r.party.withKnowledgeView(recipient,physical::info);
             check(ownerName.equals(peerName)==(!hard||afterIdentify),"native wrapper name scoped to reader");
+            String ownerStatus=r.party.withKnowledgeView(creator,physical::status),peerStatus=r.party.withKnowledgeView(recipient,physical::status);
+            check(physical.wand().curChargeKnown&&physical.wand().maxCharges==5&&ownerStatus!=null&&ownerStatus.endsWith("/5")
+                    &&(hard&&!afterIdentify?peerStatus==null:peerStatus!=null&&peerStatus.endsWith("/5")),
+                    "physical staff charge examination stays intact, unknown native status hides actual capacity");
             if(hard){
                 check(r.party.knowsType(creator,physical.wand().getClass())
                         &&r.party.knowsType(recipient,physical.wand().getClass())==afterIdentify,"actual private owner discovery");
@@ -716,6 +722,8 @@ public final class CoopTalismanNetworkSmoke {
                     &&target.getString("displayName").equals(learned)!=hard,
                     "physical +3 staff retains real examination but private embedded identity only after genuine identification");
             if(hard)check(target.get("zapAim").isNull(),"no unknown embedded aim/class-specific oracle");
+            check(target.getBoolean("wandChargesKnown")!=hard&&target.getInt("wandMaxCharges")== (hard?-1:5)
+                    &&(hard?target.getInt("wandCharges")==-1:target.getInt("wandCharges")>=0),"embedded private capacity stays hidden before own discovery");
         }
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]);String mode=args[1];boolean hard=!"normal".equals(mode),read="read".equals(mode);
@@ -774,7 +782,8 @@ public final class CoopTalismanNetworkSmoke {
                         JsonValue identified=staff(peer,3);
                         check(identified.getString("displayName").equals(name.get())&&identified.getBoolean("zapAllowed")
                                 &&"ENEMY".equals(identified.getString("zapAim"))&&!identified.getBoolean("identifyTargetAllowed")
-                                &&knownScroll(peer).getInt("quantity")==count-1,
+                                &&knownScroll(peer).getInt("quantity")==count-1
+                                &&identified.getBoolean("wandChargesKnown")&&identified.getInt("wandMaxCharges")==5,
                                 "actual receiver scroll consumes once and learns embedded class after fresh JVM");
                         peer.close();await(()->owner.f().getBoolean("paused"),owner);
                         try(Remote back=new Remote(server.port(),1-seat,seat==0?t1:t0)){
@@ -879,4 +888,127 @@ public final class CoopTalismanNetworkSmoke {
         }
     }
 
+
+    /** Two different original capacities, identical unknown projection.
+     * Both heroes are Warriors, so neither has the Mage's native starter type.
+     * Every examination/transfer after fixture creation uses a real TCP input. */
+    public static final class PrivateWandCapacitySmoke {
+        private static final String[] TYPES={"WandOfMagicMissile","WandOfFrost"};
+        private static final int[] CAPS={3,2};
+        private static int[] prepare(CoopGeneratedRun r,int seat){
+            for(Mob m:r.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero giver=r.party.heroes()[seat];
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand[] wands={
+                    new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile(),
+                    new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost()};
+            int[] images=new int[2];
+            for(int i=0;i<wands.length;i++){
+                com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand w=wands[i];
+                w.level(0);w.cursed=false;
+                check(w.maxCharges==CAPS[i]&&w.collect(giver.belongings.backpack),"actual native distinct unexamined wand");
+                check(!w.isIdentified(),"physical fixture never grants examination");
+                images[i]=w.image();
+            }
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero h:r.party.heroes()){
+                com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify scroll=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify();
+                scroll.quantity(3);check(scroll.collect(h.belongings.backpack),"actual paid identify material");
+            }
+            r.party.refreshVision();return images;
+        }
+        private static void actual(CoopGeneratedRun r,int seat,boolean hard,boolean learned){
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero giver=r.party.heroes()[seat],receiver=r.party.heroes()[1-seat];
+            for(int i=0;i<TYPES.length;i++){
+                com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand w=null;
+                for(com.shatteredpixel.shatteredpixeldungeon.items.Item item:receiver.belongings)
+                    if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand&&TYPES[i].equals(item.getClass().getSimpleName()))
+                        w=(com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand)item;
+                check(w!=null&&r.party.ownerOf(w)==receiver&&w.trueLevel()==0&&w.maxCharges==CAPS[i]
+                        &&w.levelKnown&&w.cursedKnown&&w.curChargeKnown&&!w.cursed,
+                        "actual physical transferred capacity and examination unchanged");
+                final com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand own=w;
+                String before=r.party.withKnowledgeView(giver,own::status),after=r.party.withKnowledgeView(receiver,own::status);
+                check(before!=null&&before.endsWith("/"+CAPS[i])
+                        &&(hard&&!learned?after==null:after!=null&&after.endsWith("/"+CAPS[i])),
+                        "native status hides only unlearned recipient capacity");
+                if(hard)check(r.party.knowsType(giver,w.getClass())&&r.party.knowsType(receiver,w.getClass())==learned,
+                        "independent actual type memories, not a fabricated charge mask");
+            }
+        }
+        private static void view(Remote d,int[] images,boolean learned){
+            for(int i=0;i<TYPES.length;i++){
+                JsonValue item=PrivateKnowledgeNetworkSmoke.examined(d,images[i]);
+                check(item.getInt("displayedLevel")==0&&item.getBoolean("curseKnown")&&!item.getBoolean("cursed"),
+                        "wire actual physical known level/curse retained");
+                check(PrivateKnowledgeNetworkSmoke.typed(item,TYPES[i])==learned
+                        &&item.getBoolean("zapAllowed")==learned&&item.getBoolean("wandChargesKnown")==learned,
+                        "native private learned/unknown charge and aim capability");
+                if(learned)check("ENEMY".equals(item.getString("zapAim"))&&item.getInt("wandMaxCharges")==CAPS[i]
+                        &&item.getInt("wandCharges")>=0&&item.getInt("wandCharges")<=CAPS[i],"exact original learned 3/2 capacities");
+                else check(item.get("knownType").isNull()&&item.get("zapAim").isNull()&&item.getInt("wandMaxCharges")==-1
+                        &&item.getInt("wandCharges")==-1,"identical unknown projection cannot distinguish native capacity");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];boolean hard=!"normal".equals(mode),read="read".equals(mode);
+            java.nio.file.Path path=Paths.get(args[2]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            AtomicReference<int[]> proof=new AtomicReference<>();java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-wand-capacity-"),"0.3.2fix1",1006);
+                try(CoopRoomStore store=new CoopRoomStore(path)){
+                    CoopGeneratedRun run;
+                    if(read){
+                        com.watabou.utils.Bundle saved=store.read();proof.set(saved.getIntArray("wand_capacity_fixture"));
+                        run=CoopGeneratedRun.restoreVisionDiagnostic(saved);actual(run,seat,true,false);
+                    }else{
+                        run=hard?CoopGeneratedRun.startVisionDiagnostic(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR):
+                                CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR);
+                        proof.set(prepare(run,seat));
+                    }
+                    try(CoopGeneratedRun r=run){
+                        ready.countDown();server.serve(r);actual(r,seat,hard,read);
+                        if("write".equals(mode)){com.watabou.utils.Bundle save=r.checkpoint();save.put("wand_capacity_fixture",proof.get());store.write(save);}
+                    }
+                }
+            }catch(Throwable t){failure.set(t);ready.countDown();server.close();}},"private-capacity-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"native capacity fixture ready");
+                if(failure.get()!=null)throw new AssertionError("native capacity setup failed",failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote giver=seat==0?a:b,receiver=seat==0?b:a;int[] images=proof.get();
+                    await(()->stable(a,b),a,b);
+                    if(read){
+                        view(receiver,images,false);
+                        for(int image:images){
+                            JsonValue scroll=PrivateStaffKnowledgeSmoke.knownScroll(receiver),target=PrivateKnowledgeNetworkSmoke.examined(receiver,image);
+                            int count=scroll.getInt("quantity");
+                            PrivateKnowledgeNetworkSmoke.act(a,b,1-seat,Kind.READ_TARGET_SCROLL,scroll.getInt("handle"),target.getInt("handle"));
+                            check(PrivateStaffKnowledgeSmoke.knownScroll(receiver).getInt("quantity")==count-1,"real own scroll consumed once");
+                        }
+                        view(receiver,images,true);
+                        receiver.close();await(()->giver.f().getBoolean("paused"),giver);
+                        try(Remote back=new Remote(server.port(),1-seat,seat==0?t1:t0)){
+                            await(()->stable(giver,back),giver,back);view(back,images,true);
+                        }
+                    }else{
+                        for(int image:images){
+                            JsonValue scroll=PrivateStaffKnowledgeSmoke.knownScroll(giver),target=PrivateKnowledgeNetworkSmoke.item(giver,image);
+                            int count=scroll.getInt("quantity");
+                            PrivateKnowledgeNetworkSmoke.act(a,b,seat,Kind.READ_TARGET_SCROLL,scroll.getInt("handle"),target.getInt("handle"));
+                            check(PrivateStaffKnowledgeSmoke.knownScroll(giver).getInt("quantity")==count-1,"giver genuine examination paid");
+                        }
+                        view(giver,images,true);
+                        for(int image:images)PrivateKnowledgeNetworkSmoke.transfer(a,b,seat,image,1);
+                        view(receiver,images,!hard);
+                        receiver.close();await(()->giver.f().getBoolean("paused"),giver);
+                        try(Remote back=new Remote(server.port(),1-seat,seat==0?t1:t0)){
+                            await(()->stable(giver,back),giver,back);view(back,images,!hard);
+                        }
+                    }
+                }
+                System.out.println("PASS native private wand capacity both original types, physical transfer, paid learning and reconnect owner="+seat+" "+mode);
+            }finally{server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("capacity native authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
 }
