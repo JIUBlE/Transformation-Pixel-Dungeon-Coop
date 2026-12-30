@@ -23,3 +23,14 @@ jobs:
         run: python3 scripts/privacy_guard.py --revision HEAD
       - name: Actual Java compile, encoding, and dual-seat class ability smoke
         run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopWarWireSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+      - name: Build actual desktop graphics and packaged local authority
+        run: bash ./gradlew :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Actual original War command UI both portrait and landscape
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --war-fixture --screenshots build/war-graphics
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: actual-war-graphics
+          path: build/war-graphics/**/*.png
+          if-no-files-found: warn
+          retention-days: 14

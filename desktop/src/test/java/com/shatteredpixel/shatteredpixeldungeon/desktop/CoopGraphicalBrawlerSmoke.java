@@ -505,4 +505,106 @@ public final class CoopGraphicalBrawlerSmoke {
             },config);
         }
     }
+    /** Actual independent desktop windows for owner-private War menus and native commands. */
+    public static final class WarGraphicalSmoke {
+        private static JsonValue sword(JsonValue frame,int seat){
+            for(JsonValue item:frame.get("inventory"))if("Shortsword".equals(item.getString("knownType",""))
+                    &&item.getInt("displayedLevel")==seat+4)return item;
+            return null;
+        }
+        private static JsonValue offer(JsonValue frame,String action,int unit,int item){
+            for(JsonValue o:frame.get("war").get("offers"))
+                if(action.equals(o.getString("action"))&&(unit<0||unit==o.getInt("unitId"))
+                        &&(item<0||item==o.getInt("itemHandle")))return o;
+            return null;
+        }
+        private static void pick(CoopNativeScene scene,String prefix){
+            WndOptions menu=window(scene,WndOptions.class);
+            com.shatteredpixel.shatteredpixeldungeon.ui.Button[] buttons=menu.agentMinCliOptionButtons();
+            for(int i=0;i<buttons.length;i++)if(buttons[i].agentMinControlText().startsWith(prefix)){
+                check(menu.agentMinSelectOption(i),"actual native War dialog "+prefix);return;
+            }
+            throw new AssertionError("missing War option "+prefix);
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){
+                Class<?> fixture=Class.forName("com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$NativeWarNetworkSmoke");
+                Method testFixture=fixture.getDeclaredMethod("fixture",boolean.class);testFixture.setAccessible(true);
+                try(CoopGeneratedRun r=(CoopGeneratedRun)testFixture.invoke(null,false);
+                    CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                    System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                    server.serve(r);
+                }return;
+            }
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]);Path root=Paths.get(args[2]);
+            Path profile=root.resolve("profile-"+slot);java.nio.file.Files.createDirectories(profile);
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral token");
+            String base=profile.toAbsolutePath()+File.separator;
+            Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();config.setTitle("Native war seat "+slot);
+            config.setWindowedMode(slot==0?360:900,slot==0?720:600);
+            config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Method tap=CoopNativeScene.class.getDeclaredMethod("tap",int.class);tap.setAccessible(true);
+            Field pending=field("pending");
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+100_000_000_000L;
+                int phase=0,settled=0,unit=-1,cell=-1;
+                float instant;
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"native War graphical timeout phase "+phase);
+                        if(phase==6){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();
+                        if(f==null||f.getBoolean("paused"))return;
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        boolean ready=f.getInt("dueSlot")==slot&&pending.getLong(scene)<0&&client.ready()
+                                &&client.latest().getLong("revision")==f.getLong("revision");
+                        JsonValue item=sword(f,slot);
+                        JsonValue row=null;for(JsonValue u:f.get("war").get("units"))if(u.getString("role").equals(slot==0?"WARRIOR":"ROGUE"))row=u;
+                        if(phase<5){check(row!=null&&f.get("war").getBoolean("command"),"actual native local visible unit and command lease");
+                            unit=row.getInt("id");cell=row.getInt("cell");}
+                        if(phase==0&&ready){
+                            instant=f.getFloat("decisionTime");
+                            check(item!=null&&offer(f,"WAR_LEND",unit,item.getInt("handle"))!=null,"exact native personal sword offer");
+                            tap.invoke(scene,cell);pick(scene,"借用 / 取回装备");
+                            JsonValue loan=offer(f,"WAR_LEND",unit,item.getInt("handle"));
+                            pick(scene,"借出 武器 · "+loan.getString("name"));pick(scene,"确认");phase=1;return;
+                        }
+                        if(phase==1&&ready&&item==null){
+                            JsonValue loan=offer(f,"WAR_RETURN_LOAN",unit,-1);
+                            check(loan!=null&&f.getFloat("decisionTime")==instant,"physical native zero-time loan, private return menu");
+                            tap.invoke(scene,cell);pick(scene,"借用 / 取回装备");phase=2;return;
+                        }
+                        if(phase==2){
+                            if(++settled<4)return;capture(root,"game-War-private-loan-seat-"+slot);
+                            JsonValue loan=offer(f,"WAR_RETURN_LOAN",unit,-1);check(loan!=null,"private actual original loan remains");
+                            pick(scene,"取回 · "+loan.getString("name"));pick(scene,"确认");phase=3;return;
+                        }
+                        if(phase==3&&ready&&item!=null&&offer(f,"WAR_RETURN_LOAN",unit,-1)==null){
+                            check(f.getFloat("decisionTime")==instant,"native zero-time return");
+                            tap.invoke(scene,cell);pick(scene,"下达命令");tap.invoke(scene,cell);phase=4;return;
+                        }
+                        if(phase==4&&ready&&row!=null&&row.getString("order").equals("HOLD")){
+                            check(f.getFloat("decisionTime")==instant&&item!=null,"actual native zero-time HOLD and physical item returned");
+                            scene.showWarMenu();capture(root,"game-War-command-seat-"+slot);
+                            pick(scene,"返回");marker(root,"war-complete-"+slot,"ok");phase=5;return;
+                        }
+                        if(phase==5){
+                            if(both(root,"war-complete")&&client.rttMillis()>=0){
+                                int a=hero(f,0).getInt("cell"),b=hero(f,1).getInt("cell");
+                                marker(root,"seat-"+slot+".done",f.getString("stream")+" "+a+" "+b+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                                phase=6;System.out.println("PASS real native GL War unit target, owner-only loan/return, zero-time HOLD seat "+slot);return;
+                            }
+                            if(ready&&!both(root,"war-complete"))check(scene.send(Kind.WAIT,-1,0),"completed commander allows peer turn");
+                        }
+                    }catch(Throwable e){e.printStackTrace();System.exit(2);}
+                }
+            },config);
+        }
+    }
 }

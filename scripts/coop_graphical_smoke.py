@@ -41,6 +41,7 @@ def main():
     mode.add_argument("--princess-fixture",choices=["seat0","seat1"],help="Generate a genuine controlled D20 checkpoint and test original royal ring/stance in both portrait clients")
     mode.add_argument("--friar-fixture",choices=["seat0","seat1"],help="Verify native Friar personal Reason HUD, potion selector and ally heal in real portrait clients")
     mode.add_argument("--friendly-fire-fixture",choices=["seat0","seat1"],help="Test actual mutual consent and PvP map taps in two native GL clients")
+    mode.add_argument("--war-fixture",action="store_true",help="Test actual original War command/owner-private weapon dialogues; branch admission remains closed")
     mode.add_argument("--brawler-fixture",action="store_true",help="Equip and toggle original Force rings on both real graphical clients")
     mode.add_argument("--buff-fixture",action="store_true",help="Inspect explicitly attached native buffs on two real D1 clients")
     mode.add_argument("--follow-fixture",nargs="?",const="detour",choices=["detour","blocked"],help="Test explicit follow around a disclosed wall or refusal of an unknown path on two real D1 clients")
@@ -107,7 +108,7 @@ def main():
                 log=root/(name+".log")
                 handle=log.open("wb");handles.append(handle);logs.append(log)
                 return subprocess.Popen(command,cwd=cwd,env=child_env,stdout=handle,stderr=subprocess.STDOUT)
-            fixture_class=("CoopGraphicalBuffSmoke$PrincessGraphicalSmoke" if args.princess_fixture else "CoopGraphicalBuffSmoke$FriarGraphicalSmoke" if args.friar_fixture else "CoopGraphicalBrawlerSmoke$AlchemyGraphicalSmoke" if args.alchemy_fixture else "CoopGraphicalBrawlerSmoke$FriendlyFireGraphicalSmoke" if args.friendly_fire_fixture else "CoopGraphicalBrawlerSmoke$EyeGraphicalSmoke" if args.eye_fixture else "CoopGraphicalBrawlerSmoke" if args.brawler_fixture else "CoopGraphicalBuffSmoke" if args.buff_fixture else "CoopGraphicalRescueSmoke" if args.rescue_fixture else "CoopGraphicalFollowSmoke" if args.follow_fixture else None)
+            fixture_class=("CoopGraphicalBrawlerSmoke$WarGraphicalSmoke" if args.war_fixture else "CoopGraphicalBuffSmoke$PrincessGraphicalSmoke" if args.princess_fixture else "CoopGraphicalBuffSmoke$FriarGraphicalSmoke" if args.friar_fixture else "CoopGraphicalBrawlerSmoke$AlchemyGraphicalSmoke" if args.alchemy_fixture else "CoopGraphicalBrawlerSmoke$FriendlyFireGraphicalSmoke" if args.friendly_fire_fixture else "CoopGraphicalBrawlerSmoke$EyeGraphicalSmoke" if args.eye_fixture else "CoopGraphicalBrawlerSmoke" if args.brawler_fixture else "CoopGraphicalBuffSmoke" if args.buff_fixture else "CoopGraphicalRescueSmoke" if args.rescue_fixture else "CoopGraphicalFollowSmoke" if args.follow_fixture else None)
             fixture_args=([args.princess_fixture[-1]] if args.princess_fixture else [args.friar_fixture[-1]] if args.friar_fixture else [args.alchemy_fixture[-1],"portable" if args.alchemy_fixture.startswith("toolkit") else "station"] if args.alchemy_fixture else [args.friendly_fire_fixture[-1]] if args.friendly_fire_fixture else [args.rescue_fixture[-1],"no-potion" if args.rescue_fixture.startswith("no-potion") else "rescue"] if args.rescue_fixture else [args.follow_fixture] if args.follow_fixture else [])
             authority_command=([java,"-cp",classpath,"com.shatteredpixel.shatteredpixeldungeon.desktop."+fixture_class,"authority",str(root/"room")]+fixture_args
                 if fixture_class else [java]+(["-Dtpd.coop.traceDamage=true"] if args.journey else [])+["-cp","lib/*","com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer",
@@ -172,6 +173,8 @@ def main():
                 print("PASS both real portrait graphical "+("portable toolkit private/shared wallet split" if args.alchemy_fixture.startswith("toolkit") else "station alchemy")+", private recipe output, stale shared wallet confirmation (explicit fixture)")
             elif args.friendly_fire_fixture:
                 print("PASS two actual GL clients: default-off menu, stale proposal dialog, mutual consent, native map-tap PvP hit, synchronized HP and unilateral disable (explicit fixture)")
+            elif args.war_fixture:
+                print("PASS two actual independent GL commanders: army target, private physical loans and return, native zero-time order (controlled native Tower fixture)")
             elif args.brawler_fixture:
                 print("PASS both real portrait clients: native ring equip, bag stance, quickslot cancellation and original buff icon (explicit fixture)")
             elif args.buff_fixture:
