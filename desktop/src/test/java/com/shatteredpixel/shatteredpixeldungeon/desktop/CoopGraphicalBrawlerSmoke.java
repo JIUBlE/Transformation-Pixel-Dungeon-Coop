@@ -509,7 +509,7 @@ public final class CoopGraphicalBrawlerSmoke {
     // The crown copy-rank gate stays closed. This graphical fixture verifies
     // the actual map command UI on the native owned actor already summoned.
     public static final class ShadowCloneCommandGraphicalSmoke {
-        static JsonValue clone(JsonValue f,int owner){
+        static JsonValue cloneEntity(JsonValue f,int owner){
             for(JsonValue e:f.get("entities"))if("ShadowAlly".equals(e.getString("type"))&&e.getInt("summonOwnerSlot",-1)==owner)return e;
             return null;
         }
@@ -604,7 +604,7 @@ public final class CoopGraphicalBrawlerSmoke {
                                 &&client.latest().getLong("revision")==f.getLong("revision")&&client.latest().getLong("inputEpoch")==f.getLong("inputEpoch");
                         int pa=hero(f,0).getInt("cell"),pb=hero(f,1).getInt("cell");if(a<0){a=pa;b=pb;}
                         check(a==pa&&b==pb,"actual original clone commands move neither hero");
-                        unknown(f,target);JsonValue ally=clone(f,owner);
+                        unknown(f,target);JsonValue ally=cloneEntity(f,owner);
                         if(phase==0){
                             check(f.getBoolean("crownUnlocked")&&f.getInt("armorAbility")==3&&f.getBoolean("armorTargeting"),"native physical Crown controlled preselected fixture, not production unlocked");
                             if(++frames<5)return;
