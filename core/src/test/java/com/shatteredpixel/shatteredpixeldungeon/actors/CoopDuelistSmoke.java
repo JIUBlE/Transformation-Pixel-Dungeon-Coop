@@ -861,6 +861,13 @@ public final class CoopDuelistSmoke {
             // PASSIVE mob into HUNTING, and would not uphold the stair gate.
             rival.state=rival.WANDERING;
             armor(h).charge=100;
+            // Actual ordinary peer attack must test the duel permission,
+            // not accidentally miss a restored native Rat (constructor
+            // defense=2, test-only zero defense is not bundled) or roll
+            // minimum +0 sword damage entirely absorbed by native DR.
+            // A real upgraded starter and native surprise buff keep the
+            // unchanged actual ATTACK, damage and shared clock assertions.
+            p.belongings.weapon.level(3);
             h.HP=h.HT=100;p.HP=p.HT=100;
             r.party.refreshVision();
             if(rejected){
@@ -876,6 +883,7 @@ public final class CoopDuelistSmoke {
             Actor.rebaseCoopActor(spectator,due+31f);
             Buff.affect(spectator,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness.class,25f);
             Buff.affect(h,Invisibility.class,20f);
+            Buff.affect(p,Invisibility.class,20f);
             r.party.refreshVision();
             return c;
         }
