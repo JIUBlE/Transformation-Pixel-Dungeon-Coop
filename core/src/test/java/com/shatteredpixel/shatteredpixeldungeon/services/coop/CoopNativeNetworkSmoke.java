@@ -6252,4 +6252,57 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+    public static final class TransformationTrapNetworkSmoke {
+        private static java.util.Map<Integer,Integer> tree(Remote r){
+            java.util.Map<Integer,Integer> result=new java.util.TreeMap<>();
+            for(JsonValue row:r.f().get("talents"))result.put(row.getInt("id"),row.getInt("rank"));
+            return result;
+        }
+        private static void changed(java.util.Map<Integer,Integer> before,java.util.Map<Integer,Integer> after,boolean expected){
+            int lost=0,gained=0,rank=-1,newRank=-1;
+            for(int id:before.keySet())if(!after.containsKey(id)){lost++;rank=before.get(id);}
+            else check(before.get(id).equals(after.get(id)),"independent unaffected talents");
+            for(int id:after.keySet())if(!before.containsKey(id)){gained++;newRank=after.get(id);}
+            check(lost==(expected?1:0)&&gained==lost&&rank==newRank,"actual private talent tree and intact rank on wire");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean ff=Boolean.parseBoolean(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();int[] fixture=new int[1];
+            Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-transformation-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    fixture[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.TransformationTrapSmoke.networkFixture(r,seat);
+                    server.serve(r);
+                }
+            }catch(Throwable e){failure.set(e);server.close();}},"native-transformation-auth");auth.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;
+                FreemanStarterNetworkSmoke.due(a,b,seat);
+                int c=fixture[0];java.util.Map<Integer,Integer> own=tree(h),peer=tree(p);
+                ReclaimSpellNetworkSmoke.commit(a,b,seat,c-1,2);
+                if(ff){
+                    long q=a.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->a.ack(q,true),a,b);
+                    long u=b.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                    await(()->b.ack(u,true)&&a.f().getBoolean("friendlyFire")&&b.f().getBoolean("friendlyFire"),a,b);
+                }
+                ReclaimSpellNetworkSmoke.commit(a,b,seat,c,1);
+                ReclaimSpellNetworkSmoke.privacy(h,null,1);
+                changed(own,tree(h),false);changed(peer,tree(p),ff);
+                java.util.Map<Integer,Integer> finalPeer=tree(p);
+                p.close();await(()->h.f()!=null&&h.f().getBoolean("paused"),h);
+                int slot=1-seat;
+                try(Remote joined=new Remote(server.port(),slot,slot==0?t0:t1)){
+                    Remote x=seat==0?h:joined,y=seat==0?joined:h;
+                    await(()->stable(x,y)&&joined.client.ready()&&h.client.ready(),x,y);
+                    check(tree(joined).equals(finalPeer)&&tree(h).equals(own),"exact independent changed tree after authenticated reconnect");
+                }
+                System.out.println("PASS actual dual TCP transformation trap seat="+seat+" FF="+ff);
+            }finally{
+                server.close();auth.join(10000);check(!auth.isAlive(),"actual transformation authority stopped");
+                if(failure.get()!=null)throw new AssertionError("actual transformation authority",failure.get());
+            }
+        }
+    }
+
 }

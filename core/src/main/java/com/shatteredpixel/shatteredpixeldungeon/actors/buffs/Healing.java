@@ -76,7 +76,11 @@ public class Healing extends Buff {
 		int heal = (int)GameMath.gate(1,
 				Math.round(healingLeft * percentHealPerTick) + flatHealPerTick,
 				healingLeft);
-		if (bloodVialLimitingLevel != -1){
+		if (bloodVialLimitingLevel != -1 && (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null
+                ||target instanceof Hero)){
+            // A cooperative non-Hero recipient cannot own a player's
+            // trinket. Ignore any old unproven limiter, preserving the
+            // already stored remaining heal amount and solo behavior.
 			int limit;
             if (target instanceof Hero && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) {
                 int level = bloodVialLimitingLevel == LEGACY_DYNAMIC_VIAL_LIMIT ? VialOfBlood.bloodVialLevel((Hero)target) : bloodVialLimitingLevel;
@@ -99,8 +103,9 @@ public class Healing extends Buff {
 	}
 
 	public void applyVialEffect(){
-		bloodVialLimitingLevel = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null
-                && target instanceof Hero ? VialOfBlood.bloodVialLevel((Hero)target) : VialOfBlood.bloodVialLevel();
+		bloodVialLimitingLevel = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null
+                ? target instanceof Hero ? VialOfBlood.bloodVialLevel((Hero)target) : -1
+                : VialOfBlood.bloodVialLevel();
 		if (bloodVialLimitingLevel != -1){
 			int boostedSource = Math.round(latestHealingSource * VialOfBlood.totalHealMultiplier(bloodVialLimitingLevel));
 			healingLeft = Math.max(healingLeft, boostedSource);

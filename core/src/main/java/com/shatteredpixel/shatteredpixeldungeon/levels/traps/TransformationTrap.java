@@ -19,6 +19,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopMetamorph;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -48,6 +50,32 @@ public class TransformationTrap extends Trap {
 	@Override
 	public void activate() {
 		if (Dungeon.level == null) return;
+        CoopParty party=CoopParty.active();
+        if(party!=null){
+            // Execute the native tree replacement for each actual affected
+            // character. Never deliver its callback to the singleton hero.
+            for(int offset:PathFinder.NEIGHBOURS9){
+                int cell=pos+offset;
+                if(!Dungeon.level.insideMap(cell))continue;
+                Char target=Actor.findChar(cell);
+                if(target==null||coopNaturalTargetBlocked(target)||coopReclaimBlocks(target))continue;
+                if(target instanceof Hero&&party.contains(target)){
+                    Hero hero=(Hero)target;
+                    TalentChange change=transformRandomCommonTalent(hero,true);
+                    if(change!=null){
+                        party.onForcedTalentChanged(hero);
+                        Badges.validateTalent(change.replacement);
+                        Talent.onTalentUpgraded(hero,hero.pointsInTalent(change.replacement)>0?change.replacement:null);
+                        party.noteFriendlyAction(coopReclaimOwner(),hero);
+                    }
+                }else if(!(target instanceof Hero)&&shouldAmok(target.alignment)){
+                    applyAmok(target);
+                    party.noteFriendlyAction(coopReclaimOwner(),target);
+                }
+            }
+            party.refreshVision();
+            return;
+        }
 
 		TalentChange heroChange = null;
 		boolean heroInRange = false;
@@ -148,6 +176,21 @@ public class TransformationTrap extends Trap {
 	}
 
 	static TalentChange transformRandomCommonTalent(Hero hero) {
+        return transformRandomCommonTalent(hero,false);
+    }
+    private static List<Talent> coopCandidates(Hero hero,int tier,Talent replacing){
+        List<Talent> candidates=replacementCandidates(hero,tier,replacing);
+        Integer rank=hero.talents.get(tier-1).get(replacing);
+        if(rank==null||rank<0||rank>replacing.maxPoints()||rank>0&&!CoopMetamorph.safe(replacing)){
+            candidates.clear();return candidates;
+        }
+        for(int i=0;i<hero.talents.size();i++)if(i!=tier-1&&hero.talents.get(i).containsKey(replacing)){
+            candidates.clear();return candidates;
+        }
+        candidates.removeIf(t->!CoopMetamorph.safe(t)||rank>t.maxPoints());
+        return candidates;
+    }
+    private static TalentChange transformRandomCommonTalent(Hero hero,boolean coop) {
 		if (hero == null || hero.talents == null) return null;
 
 		ArrayList<TalentSlot> sources = new ArrayList<>();
@@ -155,7 +198,7 @@ public class TransformationTrap extends Trap {
 			int tier = i + 1;
 			for (Talent talent : hero.talents.get(i).keySet()) {
 				if (talent != null && talent.isCommonTalentType()
-						&& !replacementCandidates(hero, tier, talent).isEmpty()) {
+						&& !(coop?coopCandidates(hero,tier,talent):replacementCandidates(hero, tier, talent)).isEmpty()) {
 					sources.add(new TalentSlot(tier, talent));
 				}
 			}
@@ -163,7 +206,7 @@ public class TransformationTrap extends Trap {
 		if (sources.isEmpty()) return null;
 
 		TalentSlot source = Random.element(sources);
-		List<Talent> candidates = replacementCandidates(hero, source.tier, source.talent);
+		List<Talent> candidates = coop?coopCandidates(hero,source.tier,source.talent):replacementCandidates(hero, source.tier, source.talent);
 		Talent replacement = Random.element(candidates);
 		return replaceCommonTalent(hero, source.tier, source.talent, replacement)
 				? new TalentChange(source.talent, replacement) : null;

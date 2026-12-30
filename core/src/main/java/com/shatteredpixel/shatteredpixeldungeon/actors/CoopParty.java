@@ -566,6 +566,14 @@ public final class CoopParty implements AutoCloseable {
         pendingStones[slot]=null;
         pendingReads[slot]=null;pendingReadTokens[slot]=0;inputs.setPendingRead(slot,false);
     }
+    /** The old native metamorph choice cannot survive a forced tree change.
+     * Preserve the normal reserved-scroll policy and owner action clock. */
+    public void onForcedTalentChanged(Hero h){
+        int slot=slotOf(h);
+        if(active()!=this||slot<0||incapacitated(h))return;
+        if(pendingMetamorphs[slot]!=null)clearPendingRead(slot);
+        inputs.invalidateWorldInput();
+    }
     /** Last personal, read-only discovery receipt. Type knowledge follows the
      * room's shared or personal native handler policy. No objects or handles
      * are retained in this report. Persist it so reconnect cannot lose it. */
