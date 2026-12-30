@@ -412,14 +412,16 @@ public class Potion extends Item {
 
     /**
      * Original chasm arrival shatters the entire physical bottle/stack once,
-     * without a voluntary user. This exact passive subset has no direct
-     * damaging, terrain-generating, or nested shatter outcome. Purity's
-     * original native area blob clear is also admitted.
+     * without a voluntary user. Exact reviewed passive and native typed
+     * fire/gas outcomes are admitted, including Purity's original blob
+     * clear; unreviewed nested freeze, terrain and other effects stay queued.
      */
     public final boolean coopChasmShatterAllowed(){
         Class<?> type=getClass();
         return type==PotionOfExperience.class||type==PotionOfHaste.class||type==PotionOfHealing.class
                 ||type==PotionOfInvisibility.class||type==PotionOfMindVision.class||type==PotionOfPurity.class
+                ||type==PotionOfLiquidFlame.class||type==PotionOfToxicGas.class
+                ||type==PotionOfParalyticGas.class||type==PotionOfLevitation.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDragonsBreath.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfEarthenArmor.class
