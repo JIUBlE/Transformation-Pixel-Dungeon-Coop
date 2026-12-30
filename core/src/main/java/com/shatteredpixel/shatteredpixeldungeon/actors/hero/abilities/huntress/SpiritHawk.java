@@ -30,7 +30,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity;
@@ -110,8 +109,8 @@ public class SpiritHawk extends ArmorAbility {
         if(owner==null||Dungeon.level==null)return cells;
         for(int offset:PathFinder.NEIGHBOURS8){
             int cell=owner.pos+offset;
-            if(Dungeon.level.adjacent(owner.pos,cell)&&InstructionTool.safeDroneCell(Dungeon.level,cell)
-                    &&owner.fieldOfView!=null&&owner.fieldOfView[cell])cells.add(cell);
+            if(Dungeon.level.insideMap(cell)&&Dungeon.level.adjacent(owner.pos,cell)&&Actor.findChar(cell)==null
+                    &&(Dungeon.level.passable[cell]||Dungeon.level.avoid[cell]))cells.add(cell);
         }
         return cells;
     }
@@ -120,13 +119,9 @@ public class SpiritHawk extends ArmorAbility {
         return a!=null&&(hasCoopHawk(owner)||a.coopHawkId<0&&!spawnCells(owner).isEmpty());
     }
     public static boolean canAimForCoop(Hero owner,int cell){
-        if(!hasCoopHawk(owner)||!Dungeon.level.insideMap(cell)||owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
-        Char target=Actor.findChar(cell);
-        if(target==owner)return true;
-        if(target!=null)return target.isAlive()&&target.invisible==0&&!(target instanceof Hero)
-                &&(target.alignment==Char.Alignment.ENEMY||target.alignment==Char.Alignment.ALLY);
-        return (Dungeon.level.passable[cell]||Dungeon.level.avoid[cell])&&!Dungeon.level.solid[cell]
-                &&Dungeon.level.getTransition(cell)==null&&Dungeon.level.traps.get(cell)==null;
+        // An original hawk can scout an unknown tile. Never use unseen terrain
+        // or hidden actors to make a server accept/reject decision.
+        return hasCoopHawk(owner)&&Dungeon.level.insideMap(cell);
     }
     public boolean useForCoop(ClassArmor armor,Hero owner,int target){
         CoopParty party=CoopParty.active();
@@ -135,7 +130,11 @@ public class SpiritHawk extends ArmorAbility {
         HawkAlly ally=coopHawk(owner);
         if(ally!=null){
             if(!canAimForCoop(owner,target))return false;
-            ally.directTocell(target);owner.commitCoopInstantAction();owner.next();return true;
+            Char occupant=Actor.findChar(target);
+            if(occupant==owner)ally.followHero();
+            else if(owner.fieldOfView==null||!owner.fieldOfView[target]||occupant!=null&&occupant.invisible!=0)ally.defendPos(target);
+            else ally.directTocell(target);
+            owner.commitCoopInstantAction();owner.next();return true;
         }
         if(target!=-1||coopHawkId>=0)return false;
         ArrayList<Integer> cells=spawnCells(owner);
@@ -239,12 +238,13 @@ public class SpiritHawk extends ArmorAbility {
             if(party!=null&&coopOwnerId>0)for(Hero h:party.heroes())if(h.id()==coopOwnerId)return h;
             return null;
         }
-        @Override protected Hero directorHero(){return CoopParty.active()==null?Dungeon.hero:(Hero)summonOwner();}
+        @Override protected Hero directorHero(){return CoopParty.active()==null&&coopOwnerId<0?Dungeon.hero:(Hero)summonOwner();}
         @Override protected boolean hasPrivateDirectorVision(){return true;}
         public int eagleEyeRank(){Hero h=directorHero();return h==null?0:h.pointsInTalent(Talent.EAGLE_EYE);}
         public float remainingTime(){return timeRemaining;}
         public int usedDodges(){return dodgesUsed;}
         public boolean movingToOwner(){return movingToHeroPos;}
+        public int defendingCell(){return defendingPos;}
         public void updateOwnerStats(){
             Hero h=directorHero();
             if(h!=null){viewDistance=6+h.pointsInTalent(Talent.EAGLE_EYE);baseSpeed=2f+h.pointsInTalent(Talent.SWIFT_SPIRIT)/2f;}
@@ -411,10 +411,10 @@ public class SpiritHawk extends ArmorAbility {
 
 		@Override
 		public void restoreFromBundle(Bundle bundle) {
-			super.restoreFromBundle(bundle);
+			coopOwnerId=bundle.contains("coop_owner_id")?bundle.getInt("coop_owner_id"):-1;
+            super.restoreFromBundle(bundle);
 			dodgesUsed = bundle.getInt(DODGES_USED);
 			timeRemaining = bundle.getFloat(TIME_REMAINING);
-            coopOwnerId=bundle.contains("coop_owner_id")?bundle.getInt("coop_owner_id"):-1;
 		}
 	}
 

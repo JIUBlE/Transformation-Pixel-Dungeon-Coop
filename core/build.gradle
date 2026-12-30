@@ -3465,6 +3465,13 @@ tasks.register('runCoopSpiritHawkSmoke') {
                         systemProperty 'file.encoding','UTF-8'
                     }
                 }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHuntressNetworkSmoke$SpiritHawkNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat
+                    systemProperty 'file.encoding','UTF-8'
+                }
             } finally { delete room }
         }
     }

@@ -422,7 +422,7 @@ public final class CoopHuntressSmoke {
             act(r,h,Kind.PICKUP_ITEM,id,0,true);
             Dungeon.depth=depth;
             check(r.party.crownUnlocked()&&r.party.canChooseArmorAbility(h,1)&&r.party.canChooseArmorAbility(h,2)
-                    &&!r.party.canChooseArmorAbility(h,3)&&h.armorAbility==null&&p.armorAbility==null,
+                    &&r.party.canChooseArmorAbility(h,3)&&h.armorAbility==null&&p.armorAbility==null,
                     "original physical crown unlocks audited choices only, choices remain personal");
             return c;
         }
@@ -437,7 +437,7 @@ public final class CoopHuntressSmoke {
         public static int fixture(CoopGeneratedRun r,int seat,boolean ranked,boolean wrath){
             int c=prepareCrown(r,seat);
             Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
-            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,3,0,false);
+            act(r,h,Kind.CHOOSE_ARMOR_ABILITY,4,0,false);
             act(r,h,Kind.CHOOSE_ARMOR_ABILITY,2,0,true);
             check(r.party.armorAbilityIndex(h)==2&&h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower
                     &&h.buffs(com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor.Charger.class).size()==1
@@ -855,7 +855,7 @@ public final class CoopHuntressSmoke {
             act(r,h,Kind.PICKUP_ITEM,id,0,true);
             Dungeon.depth=depth;
             check(r.party.crownUnlocked()&&r.party.canChooseArmorAbility(h,1)&&r.party.canChooseArmorAbility(h,2)
-                    &&!r.party.canChooseArmorAbility(h,3),"Spectral and Nature's Power admitted; Spirit Hawk still closed");
+                    &&r.party.canChooseArmorAbility(h,3),"all three native Huntress choices admitted");
             for(int cell:new int[]{c+1,c+1-w,c+1+w,c-3}){
                 Rat rat=CoopWandAreaSmoke.rat(r,cell,5000,5000);rat.defenseSkill=0;
             }
@@ -1003,7 +1003,7 @@ public final class CoopHuntressSmoke {
             try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){live(r,seat,args[2]);}
         }
     }
-    /** Controlled original crown fixture; third selection remains closed. */
+    /** Physical original crown and actual Spirit Hawk ability choice. */
     public static final class SpiritHawkSmoke{
         static com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpiritHawk.HawkAlly hawk(Hero h){
             return com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpiritHawk.coopHawk(h);
@@ -1035,14 +1035,37 @@ public final class CoopHuntressSmoke {
         }
 
         static void vision(CoopGeneratedRun r,Hero h,Hero p){
-            int origin=hawk(h).pos;boolean found=false;
+            int origin=hawk(h).pos,unknown=-1;boolean found=false;
             for(int c=0;c<r.floor.length()&&!found;c++){
                 if(h.fieldOfView[c]||p.fieldOfView[c]||!com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.safeDroneCell(r.floor,c))continue;
-                hawk(h).pos=c;r.party.refreshVision();
+                unknown=c;hawk(h).pos=c;r.party.refreshVision();
                 found=h.fieldOfView[c]&&!p.fieldOfView[c]&&r.floor.visited[c]&&r.floor.heroFOV[c];
             }
             hawk(h).pos=origin;r.party.refreshVision();
             check(found,"hawkeye private live sight and shared exploration");
+            command(r,h,unknown);check(hawk(h).defendingCell()==unknown,"native scout direction to unseen cell without hidden-state query");
+            command(r,h,h.pos);
+        }
+        static void flight(CoopGeneratedRun r,Hero h){
+            CoopFirstShopSmoke.untilDue(r,h);
+            int dest=-1;
+            for(int d:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int cell=hawk(h).pos+d;
+                if(r.floor.adjacent(hawk(h).pos,cell)&&com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.safeDroneCell(r.floor,cell)){dest=cell;break;}
+            }
+            check(dest>=0,"safe adjacent original flight destination");command(r,h,dest);
+            boolean moved=false;
+            for(int n=0;n<500&&!moved;n++){
+                Actor due=r.driver.due();int before=hawk(h).pos;
+                float clock=time(hawk(h)),life=hawk(h).remainingTime(),delay=1f/hawk(h).speed();
+                CoopWandAreaSmoke.next(r);
+                if(due==hawk(h)&&hawk(h).pos!=before){
+                    check(hawk(h).pos==dest,"actual directed flying actor");
+                    near(time(hawk(h))-clock,delay,"native fractional flight clock");
+                    near(life-hawk(h).remainingTime(),delay,"native lifetime spends fractional turn");moved=true;
+                }
+            }
+            check(moved,"actual native hawk flight");
         }
         static void combat(CoopGeneratedRun r,Hero h){
             int seat=r.party.slotOf(h),cell=-1;
@@ -1067,16 +1090,18 @@ public final class CoopHuntressSmoke {
             check(hit,"native actor attack");target.destroyWithoutRewards();r.party.refreshVision();
         }
 
+        public static int socketFixture(CoopGeneratedRun r,int seat){
+            int c=NaturesPowerSmoke.prepareCrown(r,seat);Hero p=r.party.heroes()[1-seat];p.upLevel(30-p.lvl);return c;
+        }
         static void write(CoopGeneratedRun r,int seat,String path)throws Exception{
             NaturesPowerSmoke.prepareCrown(r,seat);
             Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];p.upLevel(30-p.lvl);
             for(Hero a:r.party.heroes()){
-                check(!r.party.canChooseArmorAbility(a,3),"third crown choice closed");
-                com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor old=a.belongings.armor;
-                com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor upgraded=com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor.upgrade(a,old);
-                old.suspendForVault(a);a.belongings.armor=upgraded;upgraded.activate(a);
-                a.armorAbility=new com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpiritHawk();
-                Talent.initArmorTalents(a);upgraded.charge=100;
+                check(r.party.canChooseArmorAbility(a,3),"native third crown available independently");
+                act(r,a,Kind.CHOOSE_ARMOR_ABILITY,3,0,true);
+                check(r.party.armorAbilityIndex(a)==3&&a.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpiritHawk
+                      &&a.buffs(com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor.Charger.class).size()==1,"native real crown conversion and unique charger");
+                near(armor(a).charge,50f,"native starting charge");
             }
             rank(r,h,Talent.EAGLE_EYE,3);rank(r,h,Talent.GO_FOR_THE_EYES,3);rank(r,h,Talent.SWIFT_SPIRIT,2);rank(r,p,Talent.SWIFT_SPIRIT,1);
             spawn(r,h);vision(r,h,p);spawn(r,p);
@@ -1084,8 +1109,8 @@ public final class CoopHuntressSmoke {
             near(hawk(h).speed(),3,"owner native speed");near(hawk(p).speed(),2.5f,"peer native speed");
             for(int n=0;n<4;n++)check(hawk(h).defenseSkill(p)==Char.INFINITE_EVASION,"native dodge budget");
             check(hawk(h).defenseSkill(p)!=Char.INFINITE_EVASION&&hawk(p).usedDodges()==0,"own dodge budget exhaustion");
-            act(r,p,Kind.TARGET_ARMOR_ABILITY,h.pos,0,false);
-            combat(r,h);command(r,h,h.pos);check(hawk(h).movingToOwner(),"actual follow owner");
+            command(r,p,h.pos);check(hawk(h)!=null&&!hawk(h).movingToOwner(),"peer click issues command only to its own hawk");
+            flight(r,h);combat(r,h);command(r,h,h.pos);check(hawk(h).movingToOwner(),"actual follow owner");
             for(int i=0;i<2;i++)com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(
                 new com.badlogic.gdx.utils.JsonReader().parse(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(r.driver.journal().snapshot(i),true,-1)),i);
             int id=hawk(h).id(),pid=hawk(p).id();
@@ -1117,6 +1142,9 @@ public final class CoopHuntressSmoke {
                     check(hawk(h)==null&&hawk(p)!=null&&hawk(p).id()==other,"death clears only own binding");
                     CoopTransitionSmoke.clearThreats(r);armor(h).charge=100;spawn(r,h);
                     check(hawk(h).id()!=old&&hawk(p).id()==other,"native resummon");
+                    int finalId=hawk(h).id();
+                    for(int n=0;n<6000&&hawk(h)!=null;n++)CoopWandAreaSmoke.next(r);
+                    check(hawk(h)==null&&Actor.findById(finalId)==null&&!r.party.armorTargeting(h),"actual native 100-turn lifetime expires binding");
                     System.out.println("PASS controlled native Spirit Hawk fresh JVM, death, resummon seat="+seat);
                 }
             }

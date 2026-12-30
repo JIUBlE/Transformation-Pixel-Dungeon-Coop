@@ -1,7 +1,7 @@
-name: Native Spirit Hawk diagnostic (third crown choice closed)
+name: Native Spirit Hawk actual crown and dual TCP
 on:
   push:
-    branches: [coop/v83-spirit-hawk-ci]
+    branches: [coop/v84-hawk-admission-ci]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,4 +18,4 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: python3 scripts/privacy_guard.py --revision HEAD
-      - run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopSpiritHawkSmoke :core:runCoopNaturesPowerSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+      - run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopSpiritHawkSmoke :core:runCoopNaturesPowerSmoke :core:runCoopSpectralBladesSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
