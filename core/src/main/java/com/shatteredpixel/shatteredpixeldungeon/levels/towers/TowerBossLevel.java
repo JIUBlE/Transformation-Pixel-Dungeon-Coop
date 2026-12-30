@@ -185,7 +185,7 @@ public class TowerBossLevel extends TowerLevel {
 			warBattle.loans().returnIncompatible();
 			WarMissileAdapter.resumeReturns(warBattle, this, warCharacters());
 			discoverWarAllies();
-			WarSituation.install(Dungeon.hero, warBattle);
+			for(Hero player:warPlayers(Dungeon.hero))WarSituation.install(player,warBattle);
 		}
 		warRestorePending = false;
 	}
@@ -796,7 +796,7 @@ public class TowerBossLevel extends TowerLevel {
 	@Override
 	public void onHeroTurnStarted(Hero hero) {
 		super.onHeroTurnStarted(hero);
-		if (warBattle != null && hero == Dungeon.hero) warBattle.refreshLastStandWarnings();
+		if (warBattle != null && warBattle.activeParticipant(hero)) warBattle.refreshLastStandWarnings();
 		if (hero != null && encounter.bossEncounterDefeated()
 				&& TowerBossGenerator.HUNGER_KNIGHT_ID.equals(encounter.selectedBossId())) {
 			HungerKnight.cleanupOrphanedEffects(hero);
@@ -1031,6 +1031,12 @@ public class TowerBossLevel extends TowerLevel {
 	}
 
 	protected void teleportEncounterCreature(Mob creature, int destination) {
+        // The native move applies occupancy/traps even when there is no render sprite.
+        if (com.badlogic.gdx.Gdx.app == null && creature.sprite == null) {
+            if (!WarCommander.protects(creature) && !MeditationEncounter.preventMovement(creature))
+                creature.move(destination, false);
+            return;
+        }
 		ScrollOfTeleportation.appear(creature, destination);
 	}
 
@@ -1115,9 +1121,14 @@ public class TowerBossLevel extends TowerLevel {
 		}
 	}
 
+	private Hero[] warPlayers(Hero solo) {
+		com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+		return party!=null?party.heroes():new Hero[]{solo};
+	}
+
 	private void commitWarEntryChargeClear(Hero hero) {
 		if (warResourcesCleared) return;
-		WarVictory.clearEntryCharges(warBattle, hero);
+		for(Hero player:warPlayers(hero))WarVictory.clearEntryCharges(warBattle,player);
 		warResourcesCleared = true;
 	}
 
@@ -1176,8 +1187,13 @@ public class TowerBossLevel extends TowerLevel {
 				&& (unit == null || !Char.hasProp(unit, Char.Property.LARGE) || openSpace[cell]);
 	}
 
+	private boolean duelContext(WarBattleController battle, Hero hero) {
+        return battle == warBattle && Dungeon.level == this && battle.activeParticipant(hero)
+                && battle.liveOwner() == warBoss;
+    }
+
 	void trySummonDuelShadow(WarBattleController battle, Hero hero, int pool) {
-		if (!warContext(battle, hero)
+		if (!duelContext(battle, hero)
 				|| !battle.acceptsCallback(battle.encounterToken(), WarBattleRules.Phase.DUEL)
 				|| pool < 0 || pool >= warWaves.size()) return;
 		WarShadowTemplates.WavePlan plan = warWaves.get(pool);
@@ -1186,7 +1202,7 @@ public class TowerBossLevel extends TowerLevel {
 		for (int cell = 0; cell < length(); cell++) {
 			if (isBossArenaCell(cell) && isWarBirthCellAvailable(cell, shadow)) cells.add(cell);
 		}
-		if (cells.isEmpty() || !warContext(battle, hero)
+		if (cells.isEmpty() || !duelContext(battle, hero)
 				|| !battle.acceptsCallback(battle.encounterToken(), WarBattleRules.Phase.DUEL)) return;
 		shadow.HP = shadow.HT = 100;
 		shadow.pos = Random.element(cells);
@@ -1234,7 +1250,7 @@ public class TowerBossLevel extends TowerLevel {
 				GameScene.add(units[i]);
 			}
 			requireWarContext(battle, hero);
-			WarSituation.install(hero, battle);
+			for(Hero player:warPlayers(hero))WarSituation.install(player,battle);
 			Dungeon.observe();
 			GLog.w(Messages.get(TowerBossLevel.class, "war_prepare"));
 		}
@@ -1291,8 +1307,10 @@ public class TowerBossLevel extends TowerLevel {
 			if (Dungeon.level == TowerBossLevel.this && Dungeon.hero != null) Dungeon.observe();
 		}
 		@Override public void settleCommandRewards(WarBattleController battle) {
-			WarVictory.settleCharges(battle, TowerBossLevel.this, Dungeon.hero, true);
-			WarVictory.grantSustainedRewards(battle, Dungeon.hero);
+			for(Hero player:warPlayers(Dungeon.hero)){
+				WarVictory.settleCharges(battle,TowerBossLevel.this,player,true);
+				WarVictory.grantSustainedRewards(battle,player);
+			}
 			if (Dungeon.hero != null) Dungeon.observe();
 			String announcement = Messages.get(TowerBossLevel.class, "war_duel_" + battle.wins());
 			switch (battle.wins()) {
@@ -1309,10 +1327,12 @@ public class TowerBossLevel extends TowerLevel {
 			BuffIndicator.refreshHero();
 		}
 		@Override public void clearOwnedState(WarBattleController battle, WarBattleController.ExitReason reason) {
-			WarSituation.release(Dungeon.hero, battle);
+			for(Hero player:warPlayers(Dungeon.hero))WarSituation.release(player,battle);
 			if (warBoss != null) warBoss.clearArenaCombatState();
-			WarVictory.settleCharges(battle, TowerBossLevel.this, Dungeon.hero, false);
-			WarVictory.clearSustainedRewards(battle, Dungeon.hero);
+			for(Hero player:warPlayers(Dungeon.hero)){
+				WarVictory.settleCharges(battle,TowerBossLevel.this,player,false);
+				WarVictory.clearSustainedRewards(battle,player);
+			}
 			List<Char> chars = warCharacters();
 			WarVictory.clearTargetProtections(battle, chars);
 			WarMissileAdapter.retireEncounter(battle.ownerId(), battle.encounterToken(), chars);

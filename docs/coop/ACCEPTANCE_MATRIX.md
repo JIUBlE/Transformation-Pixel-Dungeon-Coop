@@ -177,3 +177,12 @@ v63 强制坠坑与便携交接：真实 Hero.move/Level.occupyCell、漂浮自�
 - 冷冻二次碎瓶 `3b05a08777e486fd122744b8285da8e64464ed37`：[独立 CI](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52624431434) 实际 46 PASS（新增 12 项、与旧 34 项重叠）。双席真实 Frost throw、新 JVM、原版物理碎瓶、Thief/地面/伙伴私有背包、原版再入冰云准确 81+90 量、已证明来源与未知来源、真实双 TCP 及嵌套 Purity/Icecap。尚未打开 Nature 正式冠技；exotic/brew、保护状态及炸弹火焰链需各自审计。
 - Huntress Spectral Blades `c0b09122a242b99e4e976fdd1a901610beb53dd2`：[独立 CI](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52625018211) 40 PASS（新增 6 双席 actor/持久化/TCP；旧自然之力与普通药水 34 项）。真正物理冠技领取、三原版专属天赋的 8 次升级、原版主射与扇形多目标、穿墙前后检查、不可见目标拒绝、物理弓的 Venomous 真实归属、Gloves 半回合一次消费而非按刀数消耗、默认禁止/两人同意/撤销友伤、两端事件及断线重连。D20 王冠凭证、受控 HP/位置/recharge 只在测试源。原版飞刀图形目前为可见端点的谱色事件，真实图形演出待专项验收。
 - `e603e0e7d55b51e8d8df638306e52ac2199c5ee7` 已完成 [全矩阵](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52620928260)：旧功能 9 组、固定源码输入以及 APK/桌面/Java ZIP 候选构建、实双 GL 和单机存读档，候选交接包约 304 MB。已快进公开开发分支；未宣布发布或部署。当前更新的 Feint/Spectral/普通及环境冻瓶合并版需要完整联合回归。
+
+## v85 正式开发检查点与下一轮隔离验证（2026-12-30，非发布）
+
+- 公开开发分支已快进至 `952f296964a9216919aabd04acb66bc47f3ee393`，协议 77。[完整构建及回归](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52652337841) 11 个任务全部成功，[联合原版专项](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52652337840) 332 条 PASS、DM400 正式准入专项 66 条 PASS。候选 APK/桌面/Java 服务端 ZIP 及候选交接包已构建，不等同正式发布/真机验收。
+- 精确 Git 源输入 3206 个文件逐项 Git blob 哈希一致；本地使用 Java 8 target 全量生产/非 JUnit 测试源码编译成功。实际两席原生四分之一、二分之一、超重、疾速、护甲、超重投掷、飞鹰动作及存档/TCP 重连合计 56 条 PASS；飞鹰已进入正式皇冠选择，DM400 保留原版正式角色、AT400/AU400 面具专精及毒气技能。
+- [飞鹰双图形专项](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52656219272) 隔离提交 `6978d882eba43de8f9d22ad6123b46f40d85f3e5` 两个镜像座序（横屏及竖屏）真实 GL 与 TCP 成功；受控原版皇冠场景，从实际菜单召唤、地图指针探索未知地格、本人点击召回，原版耗时/充能、共享探索、私有视野与真实渲染分别验证。截图已随 CI artifact 存档。不是自然 D20 通关或 Android 真机录像。
+- [DM400 Routine / HoneyComb](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52656007693) 隔离提交 `12702a848c8a25d1beed43ebbc08d7d631d79191` 成功，两席实际皇冠、四回合超载只限制本人、独立队友行动时间轴、原版恐惧来源与护盾、无人机死亡回血与充能、fresh JVM/TCP 重连。在下一轮联合源码中，本地 6 项再次通过。
+- 下一轮联合源码：影分身范围诅咒、元素打击火/冰/雷及持续伤害、战塔原版三波与真实终局；保留此前普通冻结碎瓶路径，与元素打击受限的冻结来源区分并可跨层/存档。联合本地两席冰霜/碎瓶 34 条 PASS，战斗/诅咒 60 条 PASS；战塔原版指挥、物资借还、护卫、存档、奖励及末阶段实际击杀/两席凭证拾取路径均通过，其中测试按需使用受控 HT 与落点，真实伤害、物理奖励与实际 authority 输入不跳过。新联合远端矩阵仍待执行，尚不宣称通过。
+- 未开放的 ShadowClone / ElementalStrike、尚未完善的其他原版职业与特殊能力、完整战塔指挥 UI，以及 Android 实机双客户端、最终发布验收均为剩余工作。开发过程中不访问 VPS，不将任何真实服务器凭证写入公开仓库。测试数包含重复回归，不是完整玩法覆盖率。

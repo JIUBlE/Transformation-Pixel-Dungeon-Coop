@@ -24,6 +24,22 @@ public class HoneyComb extends ArmorAbility {
         baseChargeUse = 90f;
     }
 
+    /** Native authority entry: own charge, own status, original action time. */
+    public boolean useForCoop(ClassArmor armor,Hero owner){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||owner==null||owner.heroClass!=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.DM400
+                ||!com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isCurrentActor(owner)||owner.sprite!=null
+                ||owner.armorAbility!=this||owner.belongings.armor!=armor||!party.canActivateArmorAbility(owner))return false;
+        float cost=chargeUse(owner);
+        Buff.prolong(owner,HoneyCombBuff.class,20);
+        armor.charge-=cost;
+        Talent.onArmorAbility(owner,cost);
+        armor.updateQuickslot();
+        Invisibility.dispelForActor(owner);
+        owner.spendAndNext(1f);
+        return true;
+    }
+
     @Override
     protected void activate(ClassArmor armor, Hero hero, Integer target) {
 

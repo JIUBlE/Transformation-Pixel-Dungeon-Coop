@@ -5,6 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -94,7 +95,7 @@ final class WarCharge {
         Set<Char> affected = new HashSet<>();
         for (int i = 1; i < length && active(battle, owner); i++) {
             Char target = Actor.findChar(route[i]);
-            if (target == null || target == owner || !target.isAlive() || !affected.add(target)) continue;
+            if (target == null || target == owner || !canAffect(battle, target) || !affected.add(target)) continue;
             push(level, target, -dy, dx, true, path, damage);
             grantAdrenaline(battle, owner, target);
         }
@@ -124,14 +125,14 @@ final class WarCharge {
             });
             for (Char target : targets) {
                 if (!active(battle, owner)) break;
-                if (!target.isAlive()) continue;
+                if (!canAffect(battle, target)) continue;
                 int hit = IMPACT_DAMAGE - target.drRoll();
                 if (hit > 0) target.damage(hit, damage, DamageTag.PHYSICAL);
             }
             sweptTargets.addAll(targets);
             for (Char target : sweptTargets) {
                 if (!active(battle, owner)) break;
-                if (!target.isAlive() || !affected.add(target)) continue;
+                if (!canAffect(battle, target) || !affected.add(target)) continue;
                 int source = target.pos;
                 int center = targets.contains(target) ? cell : nearestRouteCell(level, route, length, source);
                 int pushX = Integer.compare(source % level.width(), center % level.width());
@@ -196,8 +197,12 @@ final class WarCharge {
         return true;
     }
 
+    private static boolean canAffect(WarBattleController battle, Char target) {
+        return target.isAlive() && (!(target instanceof Hero) || battle.activeParticipant((Hero) target));
+    }
+
     private static boolean active(WarBattleController battle, WarKnight owner) {
-        return Dungeon.hero != null && Dungeon.hero.isAlive()
+        return battle.duelTarget(owner) != null
                 && battle.phase() == WarBattleRules.Phase.LAST_STAND && battle.liveOwner() == owner;
     }
 

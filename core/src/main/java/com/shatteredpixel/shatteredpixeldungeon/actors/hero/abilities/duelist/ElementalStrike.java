@@ -124,7 +124,11 @@ import com.watabou.utils.Callback;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
+import com.shatteredpixel.shatteredpixeldungeon.effects.Lightning;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -254,7 +258,7 @@ public class ElementalStrike extends ArmorAbility {
 					}
 				}
 
-				perCellEffect(cone, finalEnchantment);
+				perCellEffect(cone, hero, finalEnchantment);
 
 				perCharEffect(cone, hero, enemy, finalEnchantment, w instanceof Weapon ? (Weapon) w : null);
 
@@ -288,7 +292,9 @@ public class ElementalStrike extends ArmorAbility {
     }
 
     private static boolean supportedCoopEnchant(Weapon.Enchantment ench){
-        return ench==null||ench.getClass()==Blocking.class||ench.getClass()==Vampiric.class||ench.getClass()==Projecting.class;
+        return ench==null||ench.getClass()==Blocking.class||ench.getClass()==Vampiric.class||ench.getClass()==Projecting.class
+                ||ench.getClass()==Blazing.class||ench.getClass()==Chilling.class||ench.getClass()==Shocking.class
+                ||ench.getClass()==Venomous.class||ench.getClass()==Vorpal.class||ench.getClass()==CorrosionEnchanted.class;
     }
     private static boolean safeCoopVictim(Hero owner,Char ch){
         CoopParty party=CoopParty.active();
@@ -311,7 +317,53 @@ public class ElementalStrike extends ArmorAbility {
         // detail is exposed; authority rejects the attempted cast atomically.
         for(Char ch:Actor.chars())if(ch!=owner&&ch.isAlive()&&(ch.pos==dst||cone.cells.contains(ch.pos))
                 &&(ch instanceof Mimic||Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION)))return null;
+        if(!safeCoopCellEffects(owner,dst,cone,weapon.enchantment))return null;
         return cone;
+    }
+
+    // Native Fire can propagate to flammable neighbours and Electricity
+    // floods connected water. Validate their whole reachable domain before
+    // the physical attack and charge debit, not just visible cone cells.
+    private static boolean safeCoopCellEffects(Hero owner,int dst,ConeAOE cone,Weapon.Enchantment ench){
+        boolean fire=ench instanceof Blazing,cold=ench instanceof Chilling,electric=ench instanceof Shocking;
+        if(!fire&&!cold&&!electric)return true;
+        Level floor=Dungeon.level;
+        boolean[] seen=new boolean[floor.length()];
+        ArrayDeque<Integer> pending=new ArrayDeque<>();
+        for(int cell:cone.cells)if(floor.insideMap(cell)&&!seen[cell]){seen[cell]=true;pending.add(cell);}
+        while(!pending.isEmpty()){
+            int cell=pending.remove();
+            if(floor.pit[cell]||floor.map[cell]==Terrain.WELL||floor.getTransition(cell)!=null
+                    ||floor.plants.get(cell)!=null)return false;
+            Trap trap=floor.traps.get(cell);
+            if(trap!=null&&trap.active)return false;
+            Char ch=Actor.findChar(cell);
+            if(ch!=null&&ch.isAlive()&&(ch instanceof NPC||ch instanceof Mimic
+                    ||Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION)))return false;
+            if(cold&&ch!=null&&!CoopParty.active().blocksFriendlyEffect(owner,ch)&&!Freezing.coopFullFreezeAllowed(ch,owner))return false;
+            Heap heap=floor.heaps.get(cell);
+            if(heap!=null){
+                if(cold&&!heap.coopFreezeAllowed(owner))return false;
+                if(fire)for(Item item:heap.items)if(item instanceof Bomb)return false;
+            }
+            if(fire||electric)for(int step:PathFinder.NEIGHBOURS4){
+                int next=cell+step;
+                if(floor.insideMap(next)&&!seen[next]&&(fire?floor.flamable[next]:floor.water[next])){
+                    seen[next]=true;pending.add(next);
+                }
+            }
+        }
+        // Primary Shocking weapon proc can arc recursively through actors
+        // outside the cone. Compute the original potential chain without
+        // buffing or damaging anyone, and reject unreviewed targets.
+        Char primary=Actor.findChar(dst);
+        if(electric&&safeCoopVictim(owner,primary)&&!owner.isCharmedBy(primary)&&owner.canAttackWithAbility(primary)){
+            ArrayList<Char> affected=new ArrayList<>();
+            Shocking.arc(owner,primary,2,affected,new ArrayList<Lightning.Arc>());
+            for(Char ch:affected)if(ch instanceof NPC||ch instanceof Mimic||Char.hasProp(ch,Char.Property.BOSS)
+                    ||Char.hasProp(ch,Char.Property.BOSS_MINION))return false;
+        }
+        return true;
     }
     public static boolean canAimForCoop(Hero owner,int dst){return coopCone(owner,dst)!=null;}
     public boolean useForCoop(ClassArmor armor,Hero owner,int dst){
@@ -335,8 +387,7 @@ public class ElementalStrike extends ArmorAbility {
             oldEnemyPos=enemy.pos;
             owner.attack(enemy,1,0,Char.INFINITE_ACCURACY);
         }
-        // All admitted enchantments have no native per-cell effect. New
-        // enchantments must explicitly exercise their own original cell logic.
+        perCellEffect(cone,owner,ench);
         perCharEffect(cone,owner,enemy,ench,weapon);
         Invisibility.dispel(owner);
         party.refreshVision();
@@ -405,7 +456,7 @@ public class ElementalStrike extends ArmorAbility {
 	public static class ElementalStrikeFurrowCounter extends CounterBuff{{revivePersists = true;}};
 
 	//effects that affect the cells of the environment themselves
-	private void perCellEffect(ConeAOE cone, Weapon.Enchantment ench){
+	private void perCellEffect(ConeAOE cone, Hero hero, Weapon.Enchantment ench){
 
 		int targetsHit = 0;
 		for (Char ch : Actor.chars()){
@@ -414,24 +465,27 @@ public class ElementalStrike extends ArmorAbility {
 			}
 		}
 
-		float powerMulti = 1f + 0.30f*Dungeon.hero.pointsInTalent(Talent.STRIKING_FORCE);
+		float powerMulti = 1f + 0.30f*hero.pointsInTalent(Talent.STRIKING_FORCE);
 
 		//*** Blazing ***
 		if (ench instanceof Blazing){
 			for (int cell : cone.cells) {
-				GameScene.add(Blob.seed(cell, Math.round(8 * powerMulti), Fire.class));
+				GameScene.add(CoopParty.active()==null ? Blob.seed(cell, Math.round(8 * powerMulti), Fire.class)
+                        : Fire.seedFromCast(cell, Math.round(8 * powerMulti), hero));
 			}
 
 		//*** Chilling ***
 		} else if (ench instanceof Chilling){
 			for (int cell : cone.cells) {
-				GameScene.add(Blob.seed(cell, Math.round(8 * powerMulti), Freezing.class));
+				GameScene.add(CoopParty.active()==null ? Blob.seed(cell, Math.round(8 * powerMulti), Freezing.class)
+                        : Freezing.seedFromElementalCast(cell, Math.round(8 * powerMulti), hero));
 			}
 
 		//*** Shocking ***
 		} else if (ench instanceof Shocking){
 			for (int cell : cone.cells) {
-				GameScene.add(Blob.seed(cell, Math.round(8 * powerMulti), Electricity.class));
+				GameScene.add(CoopParty.active()==null ? Blob.seed(cell, Math.round(8 * powerMulti), Electricity.class)
+                        : Electricity.seedFromCast(cell, Math.round(8 * powerMulti), hero));
 			}
 
 		//*** Blooming ***
@@ -597,7 +651,11 @@ public class ElementalStrike extends ArmorAbility {
 						}
 					}
 					if (poison != null){
-						poison.extend(10f*powerMulti);
+						if(CoopParty.active()==null)poison.extend(10f*powerMulti);
+                        else{
+                            CoopParty.active().noteFriendlyAction(hero,ch);
+                            poison.extendFromCast(10f*powerMulti,hero);
+                        }
 					}
 				}
 			}
@@ -606,7 +664,11 @@ public class ElementalStrike extends ArmorAbility {
 		} else if (ench instanceof Vorpal){
 			for (Char ch : affected){
 				if (ch != primaryTarget && !ch.isImmune(Bleeding.class)){
-					Buff.affect(ch, Bleeding.class).set(10f*powerMulti, Vorpal.class);
+					if(CoopParty.active()==null)Buff.affect(ch, Bleeding.class).set(10f*powerMulti, Vorpal.class);
+                    else{
+                        CoopParty.active().noteFriendlyAction(hero,ch);
+                        Buff.affect(ch,Bleeding.class).setFromCast(10f*powerMulti,Vorpal.class,hero);
+                    }
 				}
 			}
 
@@ -770,7 +832,11 @@ public class ElementalStrike extends ArmorAbility {
 			}
 		}else if (ench instanceof CorrosionEnchanted){
             for (Char ch : affected){
-                Buff.affect(ch, Corrosion.class).set(6f*powerMulti, (int)(2*powerMulti), null);
+                if(CoopParty.active()==null)Buff.affect(ch, Corrosion.class).set(6f*powerMulti, (int)(2*powerMulti), null);
+                else{
+                    CoopParty.active().noteFriendlyAction(hero,ch);
+                    Buff.affect(ch,Corrosion.class).set(6f*powerMulti,(int)(2*powerMulti),null,0,false,hero.id());
+                }
             }
         }
 

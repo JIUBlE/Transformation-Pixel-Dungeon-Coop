@@ -601,7 +601,7 @@ public abstract class Char extends Actor {
 
 		}
 
-		if (this == Dungeon.hero) WarVictory.armAttackTarget(this, enemy);
+		if (this instanceof Hero) WarVictory.armAttackTarget(this, enemy);
 
 		if (attackAlwaysHits(enemy, attackTags.toArray(new DamageTag[0]))
 				|| hit(this, enemy, accMulti, attackTags.toArray(new DamageTag[0]))) {
@@ -1384,7 +1384,9 @@ public abstract class Char extends Actor {
 		if(buff(Ninja_Energy.WaterSmooth.class)!=null && Dungeon.level.water[this.pos]){
 			speed *= 2f;
 		}
-		if(this!=hero){
+		// All party heroes apply their own movement glyph once in
+        // Hero.speed()/Armor.speedFactor(). The second seat is not an NPC.
+        if(CoopParty.active()==null?this!=hero:!CoopParty.active().contains(this)){
 			speed *= Swiftness.speedBoost(this, glyphLevel(Swiftness.class));
 			speed *= Flow.speedBoost(this, glyphLevel(Flow.class));
 			speed *= Bulk.speedBoost(this, glyphLevel(Bulk.class));
@@ -1703,11 +1705,11 @@ public abstract class Char extends Actor {
 
 	/** Preserves the native source for resistance, status effects and death reporting. */
 	public final void damageFromHeroCast(Hero caster, int dmg, Object src, DamageTag... damageTags) {
-		if (caster != null && caster == Dungeon.hero && Dungeon.level instanceof TowerBossLevel) {
+        CoopParty party = CoopParty.active();
+		if (caster != null && (party==null ? caster==Dungeon.hero : party.contains(caster)) && Dungeon.level instanceof TowerBossLevel) {
 			damageTags = Arrays.copyOf(damageTags, damageTags.length + 1);
 			damageTags[damageTags.length - 1] = DamageTag.HERO_CAST;
 		}
-        CoopParty party = CoopParty.active();
         if (party != null && party.contains(caster)) {
             final DamageTag[] castTags = damageTags;
             party.combatStats().withHeroCast(caster, this, src, () -> damage(dmg, src, castTags));

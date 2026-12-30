@@ -45,7 +45,12 @@ public class Annoying extends Weapon.Enchantment {
 		float procChance = 1/20f * procChanceMultiplier(attacker);
 		if (procChance(procChance)) {
             CoopParty party=CoopParty.active();
-            boolean cooperative=party!=null&&party.contains(attacker);
+            // A physical shadow copies the actual curse. It must attract hostile
+            // mobs without issuing commands to its partner's summons or
+            // dispelling another player's personal invisibility.
+            boolean cooperative=party!=null&&(party.contains(attacker)
+                    ||attacker instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly
+                    &&party.contains(CoopParty.summonOwner(attacker)));
 			for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
                 if(!cooperative||mob.alignment==Char.Alignment.ENEMY&&mob.isAlive())mob.beckon(attacker.pos);
 			}

@@ -58,4 +58,26 @@ jobs:
       - name: Privacy scan
         run: python3 scripts/privacy_guard.py --revision HEAD
       - name: Actual DM400 starter, mask, native drones, crown and independent JVM reload
-        run: bash ./gradlew :core:runCoopDM400AdmissionSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+        run: bash ./gradlew :core:runCoopDM400AdmissionSmoke :core:runCoopDM400OtherArmorSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+
+
+  advanced-native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy scan
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Native clone gears, area curses, restricted elemental policy, broader original cold and tower terminal lifecycle
+        run: >
+          bash ./gradlew :core:runCoopShadowCloneThirdGearSmoke :core:runCoopShadowCloneOrdinaryGearSmoke
+          :core:runCoopShadowClonePositiveFinishSmoke :core:runCoopShadowCloneCurseSmoke :core:runCoopShadowCloneAreaCurseSmoke
+          :core:runCoopElementalFlameSmoke :core:runCoopElementalIceSmoke :core:runCoopElementalDotSmoke
+          :core:runCoopFrozenBottleSmoke :core:runCoopColdWarProtectionSmoke :core:runCoopNativeWarEntrySmoke
+          --configure-on-demand --no-problems-report --console=plain --no-daemon

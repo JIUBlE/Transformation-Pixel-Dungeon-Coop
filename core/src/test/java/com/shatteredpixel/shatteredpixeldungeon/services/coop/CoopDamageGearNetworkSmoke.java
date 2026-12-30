@@ -195,4 +195,51 @@ public final class CoopDamageGearNetworkSmoke {
             }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
         }
     }
+
+    public static final class DM400ArmorNetworkSmoke {
+        static JsonValue cast(Remote a,Remote b,int slot,float duration,float cost,String buff)throws Exception{
+            reachTurn(a,b,slot);Remote owner=slot==0?a:b;JsonValue before=owner.f();
+            float t=player(before,slot).getFloat("nextTime"),peer=player(before,1-slot).getFloat("nextTime"),charge=before.getFloat("armorCharge");
+            check(before.getBoolean("armorActionAllowed")&&!before.getBoolean("armorTargeting")&&before.getFloat("armorChargeUse")==cost,"native ability available at correct cost");
+            JsonValue after=GasCrownNetworkSmoke.receipt(a,b,slot,Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
+            check(Math.abs(player(after,slot).getFloat("nextTime")-t-duration)<.001f&&player(after,1-slot).getFloat("nextTime")==peer
+                    &&Math.abs(after.getFloat("armorCharge")-charge+cost)<.001f&&GasCrownNetworkSmoke.hasBuff(player(after,slot),buff)
+                    &&!GasCrownNetworkSmoke.hasBuff(player(after,1-slot),buff),"exact authority clock, charge and private buff "+buff);
+            return after;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-dm-native-armor-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.DM400,HeroClass.DM400)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDamageGearSmoke.DM400ArmorSmoke.fixture(r,seat);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDamageGearSmoke.DM400ArmorSmoke.choices(r,seat);
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"native-dm400-armor-authority");authority.start();
+            check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual authority ready");
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                await(()->stable(a,b),a,b);Remote own=seat==0?a:b,peer=seat==0?b:a;
+                check(own.f().getInt("armorAbility")==1&&peer.f().getInt("armorAbility")==3,"actual native crown choices reached separate clients");
+                JsonValue routine=cast(a,b,seat,4,50,"OverLoad");float until=player(routine,seat).getFloat("nextTime");
+                JsonValue honey=cast(a,b,1-seat,1,90,"HoneyCombBuff");
+                check(player(honey,seat).getFloat("nextTime")==until,"long-action next decision fixed despite teammate cast");
+                reachTurn(a,b,1-seat);
+                JsonValue wait=GasCrownNetworkSmoke.receipt(a,b,1-seat,Kind.WAIT,-1,0);
+                check(player(wait,seat).getFloat("nextTime")==until,"teammate independently commits another real action during Routine");
+                own.close();await(()->peer.f().getBoolean("paused",false),peer);
+                try(Remote reconnect=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(peer,reconnect),peer,reconnect);
+                    check(reconnect.f().getInt("armorAbility")==1&&peer.f().getInt("armorAbility")==3
+                            &&GasCrownNetworkSmoke.hasBuff(player(reconnect.f(),seat),"OverLoad")
+                            &&GasCrownNetworkSmoke.hasBuff(player(peer.f(),1-seat),"HoneyCombBuff"),"reconnected private and shared original status");
+                }
+                System.out.println("PASS actual dual TCP Routine long-action and independent HoneyComb cast/reconnect seat="+seat);
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("native authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
 }

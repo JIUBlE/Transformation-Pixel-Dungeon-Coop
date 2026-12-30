@@ -372,6 +372,7 @@ public class Potion extends Item {
     // Only explicitly committed actions or proven native hazards supply
     // potion provenance. Unknown environmental shatters never inherit it.
     protected static Hero coopEffectOwner;
+    protected static boolean restrictedFreezeShatter;
 
     /** The native freezing callback has already removed the physical bottle.
      * Run its real shatter with scoped source, including nested callbacks.
@@ -383,14 +384,73 @@ public class Potion extends Item {
         if(party==null){shatter(cell);return;}
         Hero source=party.contains(caster)?caster:null;
         Hero previousUser=curUser,previousOwner=coopEffectOwner;
-        Item previousItem=curItem;
+        Item previousItem=curItem;boolean previousRestricted=restrictedFreezeShatter;
         try{
-            curUser=source;coopEffectOwner=source;curItem=this;
+            restrictedFreezeShatter=false;curUser=source;coopEffectOwner=source;curItem=this;
             shatter(cell);
         }finally{
-            curUser=previousUser;curItem=previousItem;coopEffectOwner=previousOwner;
+            curUser=previousUser;curItem=previousItem;coopEffectOwner=previousOwner;restrictedFreezeShatter=previousRestricted;
         }
     }
+
+    /** Environmental cold is not a voluntary throw. Keep its physical
+     * shatter callback, but validate exact bottle families and terrain before
+     * detaching from a particular inventory or removing a ground stack. */
+    public final boolean canFreezeShatterForCoop(int cell,Hero source,boolean provenContext){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=Dungeon.level;
+        if(party==null||floor==null||Dungeon.branch!=0||source!=null&&!party.contains(source)
+                ||!floor.insideMap(cell)||quantity()<=0||unique||whaleOwner()!=0||isExtractionRaidLoot()
+                ||com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(this))return false;
+        Class<?> type=getClass();
+        // Exact six original splash-only families. Unknown color is not
+        // identified by the check, only actual native shattering can do so.
+        if(type==PotionOfExperience.class||type==PotionOfHaste.class||type==PotionOfHealing.class
+                ||type==PotionOfInvisibility.class||type==PotionOfMindVision.class||type==PotionOfStrength.class)return true;
+        if(!provenContext||type!=PotionOfFrost.class&&type!=PotionOfLiquidFlame.class)return false;
+        // These two regular bottles seed the native 3x3 cells. Fire can then
+        // continue into cardinal flammable neighbours. Check the footprint
+        // afresh at actual shatter time, including any late actor or trap.
+        boolean fire=type==PotionOfLiquidFlame.class;
+        boolean[] seen=new boolean[floor.length()];
+        java.util.ArrayDeque<Integer> pending=new java.util.ArrayDeque<>();
+        for(int step:com.watabou.utils.PathFinder.NEIGHBOURS9){
+            int n=cell+step;
+            if(floor.insideMap(n)&&!floor.solid[n]&&!seen[n]){seen[n]=true;pending.add(n);}
+        }
+        while(!pending.isEmpty()){
+            int n=pending.remove();
+            if(floor.pit[n]||floor.getTransition(n)!=null||floor.map[n]==Terrain.WELL||floor.plants.get(n)!=null
+                    ||floor.traps.get(n)!=null&&floor.traps.get(n).active)return false;
+            Char ch=Actor.findChar(n);
+            if(ch!=null&&ch.isAlive()&&(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic
+                    ||ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC
+                    ||Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION)))return false;
+            com.shatteredpixel.shatteredpixeldungeon.items.Heap heap=floor.heaps.get(n);
+            if(fire&&heap!=null)for(Item item:heap.items)
+                if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb)return false;
+            if(fire)for(int step:com.watabou.utils.PathFinder.NEIGHBOURS4){
+                int next=n+step;
+                if(floor.insideMap(next)&&!seen[next]&&floor.flamable[next]){seen[next]=true;pending.add(next);}
+            }
+        }
+        return true;
+    }
+
+    /** Called only after the exact physical bottle/stack has been removed.
+     * curUser is null because incidental ice breakage is not someone's
+     * voluntary projectile; source supplies only the proven hazard owner. */
+    public final void freezeShatterForCoop(int cell,Hero source,boolean provenContext){
+        if(!canFreezeShatterForCoop(cell,source,provenContext))
+            throw new IllegalStateException("Unverified incidental potion shatter");
+        Hero previousUser=curUser,previousSource=coopEffectOwner;
+        boolean previousRestricted=restrictedFreezeShatter;
+        Item previousItem=curItem;
+        try{curUser=null;curItem=this;coopEffectOwner=source;restrictedFreezeShatter=true;shatter(cell);}
+        finally{curUser=previousUser;curItem=previousItem;coopEffectOwner=previousSource;restrictedFreezeShatter=previousRestricted;}
+    }
+
 
     /** An unidentified bottle is never distinguished by an ally-target probe.
      * Only already-known, non-hazardous native splashes can be used to

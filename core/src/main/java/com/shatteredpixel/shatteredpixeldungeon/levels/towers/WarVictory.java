@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.towers;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArtifactRecharge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -35,14 +36,19 @@ public final class WarVictory {
         return Dungeon.level instanceof TowerBossLevel ? ((TowerBossLevel) Dungeon.level).activeWarDuel() : null;
     }
 
+    private static boolean participant(Char candidate) {
+        CoopParty party=CoopParty.active();
+        return candidate instanceof Hero&&(party==null?candidate==Dungeon.hero:party.contains(candidate));
+    }
+
     public static boolean heavenPunishment(Char hero) {
-        if (hero != Dungeon.hero || hero == null) return false;
+        if (!participant(hero)) return false;
         WarBattleController battle = duel();
         return battle != null && battle.wins() == 0;
     }
 
     public static float heroSpeed(Hero hero, float speed) {
-        if (hero != Dungeon.hero) return speed;
+        if (!participant(hero)) return speed;
         WarBattleController battle = duel();
         if (battle == null) return speed;
         if (battle.wins() == 0) return Math.min(3f, speed);
@@ -54,7 +60,7 @@ public final class WarVictory {
     }
 
     public static float incomingDamageFactor(Char target, boolean unavoidable) {
-        if (target != Dungeon.hero) return 1f;
+        if (!participant(target)) return 1f;
         WarBattleController battle = duel();
         if (battle == null) return 1f;
         if (battle.wins() == 0) return 1.5f;
@@ -63,20 +69,34 @@ public final class WarVictory {
 
     /** Scale only the original, attributable packet before the Boss cap and LifeLink split. */
     public static int outgoingDamage(Char target, int damage, Object source, DamageTag... damageTags) {
-        if (damage <= 0 || Dungeon.hero == null || target == Dungeon.hero) return damage;
+        if (damage <= 0 || Dungeon.hero == null || participant(target)) return damage;
         WarBattleController battle = duel();
         if (battle == null || battle.wins() == 1 || battle.wins() == 2) return damage;
         EnumSet<DamageTag> tags = DamageTag.of(damageTags);
-        if (!tags.contains(DamageTag.HERO_CAST) && source != Dungeon.hero && (!(source instanceof Char.DeathAttribution)
+        CoopParty party=CoopParty.active();
+        Hero owner=Dungeon.hero;
+        if(party!=null) {
+            // Only an exact native owner/target/source receipt qualifies. HERO_CAST alone
+            // is not proof of team ownership, and friendly fire never receives the outgoing bonus.
+            boolean direct=source instanceof Hero&&party.contains((Hero)source);
+            boolean attributed=source instanceof Char.DeathAttribution
+                    &&party.contains(((Char.DeathAttribution)source).responsibleChar(target));
+            // Retain original eligible packet shapes; owned summons/untyped lingering
+            // effects do not become eligible merely because contribution credit exists.
+            if(!direct&&!attributed&&!tags.contains(DamageTag.HERO_CAST))return damage;
+            Char credited=party.combatStats().originFor(target,source);
+            if(!party.contains(credited)) return damage;
+            owner=(Hero)credited;
+        } else if (!tags.contains(DamageTag.HERO_CAST) && source != Dungeon.hero && (!(source instanceof Char.DeathAttribution)
                 || ((Char.DeathAttribution) source).responsibleChar(target) != Dungeon.hero)) return damage;
         if (battle.wins() == 0) return Math.round(damage * .5f);
         float factor = 1f;
         if (tags.contains(DamageTag.MAGICAL)) {
             if (rewards(battle, HeroClass.MAGE)) factor *= 2f;
-        } else if ((source == Dungeon.hero || tags.contains(DamageTag.PHYSICAL)) && rewards(battle, HeroClass.WARRIOR)) {
+        } else if ((source == owner || tags.contains(DamageTag.PHYSICAL)) && rewards(battle, HeroClass.WARRIOR)) {
             factor *= 1.5f;
         }
-        if (source == Dungeon.hero && tags.contains(DamageTag.MISSILE_WEAPON) && rewards(battle, HeroClass.HUNTRESS))
+        if (source == owner && tags.contains(DamageTag.MISSILE_WEAPON) && rewards(battle, HeroClass.HUNTRESS))
             factor *= 1.5f;
         return factor == 1f ? damage : Math.round(damage * factor);
     }
@@ -223,7 +243,16 @@ public final class WarVictory {
                 }
             }
         }
-        if (level.heaps != null) for (Heap heap : level.heaps.valueList()) {
+        CoopParty party=CoopParty.active();
+        if(party!=null&&hero!=null)for(Item item:party.warReturnsForBattle(hero,battle)){
+            Wand wand=asWand(item);
+            if(wand!=null&&seen.add(wand)){
+                wand.takeWarChargeReturn(token);
+                if(mage)wand.fillBattleCharge();
+            }
+        }
+        // Shared native ground cleanup is once per encounter, not once per participant.
+        if ((party==null||hero==Dungeon.hero) && level.heaps != null) for (Heap heap : level.heaps.valueList()) {
             for (Item item : heap.items) {
                 if (item instanceof AlchemistsToolkit)
                     ((AlchemistsToolkit) item).settleWarChargeFloor(token, false);

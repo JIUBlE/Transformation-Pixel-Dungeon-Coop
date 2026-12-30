@@ -21,6 +21,9 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items.armor.curses;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
@@ -39,7 +42,11 @@ public class Stench extends Armor.Glyph {
 		float procChance = 1/8f * procChanceMultiplier(defender);
 		if ( Random.Float() < procChance ) {
 
-			GameScene.add( Blob.seed( defender.pos, 250, ToxicGas.class ) );
+			CoopParty party=CoopParty.active();
+            Hero owner=party==null?null:party.contains(defender)?(Hero)defender:
+                    defender instanceof ShadowClone.ShadowAlly?ShadowClone.coopCopiedArmorOwner((ShadowClone.ShadowAlly)defender,armor):null;
+            if(owner!=null)GameScene.add(ToxicGas.seedFromCast(defender.pos,250,owner));
+            else GameScene.add(Blob.seed(defender.pos,250,ToxicGas.class));
 
 		}
 

@@ -3,6 +3,28 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.FrozenCarpaccio;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLiquidFlame;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.UnstableBrew;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.ConeAOE;
+import com.watabou.utils.PathFinder;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
@@ -1134,6 +1156,12 @@ public final class CoopDuelistSmoke {
                 case "Blocking":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking();
                 case "Vampiric":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vampiric();
                 case "Projecting":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Projecting();
+                case "Blazing":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing();
+                case "Chilling":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling();
+                case "Shocking":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking();
+                case "Venomous":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Venomous();
+                case "Vorpal":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vorpal();
+                case "CorrosionEnchanted":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.CorrosionEnchanted();
                 default:throw new AssertionError("unsupported diagnostic "+kind);
             }
         }
@@ -1175,6 +1203,10 @@ public final class CoopDuelistSmoke {
                 check(h.rawTalentPoints(talent)==3&&p.rawTalentPoints(talent)==0,"owner native three talent ranks");
             }
             check(h.talentPointsAvailable(4)==budget-9,"exact native spending");
+            // The actual +0 Rapier can legitimately roll 1 against native
+            // Rat DR 1. This one projection fixture needs a guaranteed
+            // positive physical hit, not probabilistic "no hit" ambiguity.
+            if("Projecting".equals(kind))weapon.level(3);
             weapon.enchant(enchantment(kind));
         }
         static Rat rat(int cell){
@@ -1194,7 +1226,7 @@ public final class CoopDuelistSmoke {
             r.party.refreshVision();
             if(rejected){
                 MeleeWeapon weapon=rapier(h);Weapon.Enchantment normal=weapon.enchantment;
-                long spends=h.actionSpendCount();weapon.enchant(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing());
+                long spends=h.actionSpendCount();weapon.enchant(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Eldritch());
                 check(r.party.canActivateArmorAbility(h),"public ready does not reveal unsupported enchantment");
                 CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,false);
                 check(armor(h).charge==100&&h.actionSpendCount()==spends&&a.HP==500&&b.HP==500,
@@ -1276,6 +1308,450 @@ public final class CoopDuelistSmoke {
                 try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
                 verify(r,seat,kind,proof);
                 System.out.println("PASS native ElementalStrike diagnostic closed crown, "+kind+" original cone/effect, ranks and actual checkpoint seat "+seat);
+            }
+        }
+    }
+
+    public static final class ElementalFlameSmoke {
+        public static Class<? extends Blob> type(String kind){
+            return "Blazing".equals(kind)?Fire.class:"Chilling".equals(kind)?Freezing.class:Electricity.class;
+        }
+        static Hero proven(String kind,int cell){
+            Blob blob=Dungeon.level.blobs.get(type(kind));
+            if(blob instanceof Fire)return ((Fire)blob).provenOwnerAt(cell);
+            if(blob instanceof Freezing)return ((Freezing)blob).provenOwnerAt(cell);
+            return blob instanceof Electricity?((Electricity)blob).provenOwnerAt(cell):null;
+        }
+        static ConeAOE cone(Hero h,int dst){
+            Ballistica aim=new Ballistica(h.pos,dst,Ballistica.WONT_STOP);
+            return new ConeAOE(aim,Math.min(aim.dist,7),95,Ballistica.STOP_SOLID|Ballistica.STOP_TARGET);
+        }
+        public static int[] fixture(CoopGeneratedRun r,int seat,String kind,boolean reject){
+            ElementalStrikeSmoke.prepare(r,seat,kind);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int c=ElementalStrikeSmoke.geometry(r,seat,kind,false),w=r.floor.width();
+            ConeAOE area=cone(h,c-1);
+            check(area.cells.contains(c)&&area.cells.contains(c+1)&&area.cells.contains(p.pos),"actual seeded cone includes both rats and peer");
+            int edge=-1,spread=-1;
+            for(int cell:area.cells){
+                if(cell/w<c/w-2||cell/w>c/w+2||cell%w<c%w-2||cell%w>c%w+3||r.floor.solid[cell])continue;
+                for(int offset:PathFinder.NEIGHBOURS4){
+                    int n=cell+offset;
+                    if(!area.cells.contains(n)&&r.floor.insideMap(n)&&r.floor.map[n]==Terrain.EMPTY
+                            &&Actor.findChar(n)==null&&r.floor.heaps.get(n)==null&&r.floor.traps.get(n)==null
+                            &&r.floor.getTransition(n)==null&&r.floor.plants.get(n)==null){
+                        edge=cell;spread=n;break;
+                    }
+                }
+                if(spread>=0)break;
+            }
+            check(spread>=0,"actual native propagation edge");
+            if("Blazing".equals(kind)){
+                Level.set(edge,Terrain.GRASS);Level.set(spread,Terrain.GRASS);
+            }else if("Shocking".equals(kind)){
+                Level.set(edge,Terrain.WATER);Level.set(spread,Terrain.WATER);
+            }else{
+                Level.set(c,Terrain.WATER);r.floor.drop(new MysteryMeat(),c+1);
+            }
+            r.party.refreshVision();
+            if(reject){
+                Item unsafe="Blazing".equals(kind)?new Bomb():"Chilling".equals(kind)?new UnstableBrew():null;
+                int cell="Blazing".equals(kind)?spread:c-1;
+                if(unsafe!=null)r.floor.drop(unsafe,cell);
+                else Level.set(c-1,Terrain.WELL);
+                long old=h.actionSpendCount();
+                CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,false);
+                check(ElementalStrikeSmoke.armor(h).charge==100&&h.actionSpendCount()==old&&Blob.volumeAt(c,type(kind))==0,
+                        "unsafe cone or extended conductive/combustible domain rejected atomically");
+                if(unsafe!=null)r.floor.heaps.get(cell).destroy();
+                else Level.set(c-1,Terrain.EMPTY);
+                r.party.refreshVision();
+            }
+            return new int[]{c,edge,spread};
+        }
+        static Bundle cast(CoopGeneratedRun r,int seat,String kind,int[] cells){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int c=cells[0],edge=cells[1],spread=cells[2];
+            ConeAOE area=cone(h,c-1);
+            long old=p.actionSpendCount();
+            float start=ElementalStrikeSmoke.deadline(h),peer=ElementalStrikeSmoke.deadline(p),delay=h.attackDelay();
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,true);
+            check(ElementalStrikeSmoke.armor(h).charge==75f&&Math.abs(ElementalStrikeSmoke.deadline(h)-start-delay)<.001f
+                    &&Math.abs(ElementalStrikeSmoke.deadline(p)-peer)<.001f&&p.actionSpendCount()==old,
+                    "original armor and physical attack timing, one owner debit");
+            for(int cell:area.cells)check(Blob.volumeAt(cell,type(kind))==15&&proven(kind,cell)==h,
+                    "each actual native cone cell seeded exact round(8*1.9), proven owner "+cell);
+            check(Blob.volumeAt(spread,type(kind))==0,"no premature propagation before native blob actor");
+            Bundle b=new Bundle();b.put("owner",h.id());b.put("cell",c);b.put("edge",edge);b.put("spread",spread);
+            b.put("rat",Actor.findChar(c).id());b.put("second",Actor.findChar(c+1).id());return b;
+        }
+        static boolean harmful(String kind,Char target){
+            if("Blazing".equals(kind))return target.buff(Burning.class)!=null;
+            if("Chilling".equals(kind))return target.buff(Chill.class)!=null||target.buff(Frost.class)!=null;
+            return target.buff(Paralysis.class)!=null;
+        }
+        static boolean heapHas(int cell,Class<? extends Item> cls){
+            Heap heap=Dungeon.level.heaps.get(cell);
+            if(heap!=null)for(Item item:heap.items)if(item.getClass()==cls)return true;
+            return false;
+        }
+        static void verify(CoopGeneratedRun r,int seat,String kind,Bundle proof){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int c=proof.getInt("cell"),spread=proof.getInt("spread");
+            Char rat=Actor.findCharById(proof.getInt("rat")),second=Actor.findCharById(proof.getInt("second"));
+            check(h.id()==proof.getInt("owner")&&rat!=null&&second!=null&&ElementalStrikeSmoke.armor(h).charge==75f
+                    &&Blob.volumeAt(c,type(kind))==15&&proven(kind,c)==h&&rapier(h).enchantment.getClass()==ElementalStrikeSmoke.enchantment(kind).getClass(),
+                    "checkpoint preserves exact original native blob cells/volume/caster and weapon");
+            // A real physical potion arrives after the cast. On the next
+            // native cold ticks it must not trigger a solo-only shatter.
+            if("Chilling".equals(kind)){
+                r.floor.drop(new UnstableBrew(),c-1);
+                check(new UnstableBrew().collect(p.belongings.backpack),"controlled physical late entrant unsupported brew");
+            }
+            long before=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            for(int i=0;!harmful(kind,rat)||(!"Chilling".equals(kind)&&Blob.volumeAt(spread,type(kind))==0);i++){
+                check(i<200,"native scheduled pulse and propagation");CoopWandAreaSmoke.next(r);
+            }
+            check(!harmful(kind,p)&&p.HP==100,"default teammate safety throughout actual native blob evolution");
+            if(!"Chilling".equals(kind))check(proven(kind,spread)==h,"authentic fire/water spread preserves attributable caster");
+            else check(heapHas(c+1,FrozenCarpaccio.class)&&heapHas(c-1,UnstableBrew.class),
+                    "actual native frozen meat, late unreviewed physical brew preserved");
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            for(int i=0;!harmful(kind,p);i++){
+                check(i<200&&Blob.volumeAt(c,type(kind))>0,"next real pulse with both-seat consent");CoopWandAreaSmoke.next(r);
+            }
+            check(harmful(kind,p),"existing owner FF policy actually enables native status");
+            if("Chilling".equals(kind)){
+                for(int i=0;rat.buff(Frost.class)==null;i++){
+                    check(i<200,"native chill cap must become frost on ordinary enemy");CoopWandAreaSmoke.next(r);
+                }
+                check(p.buff(Chill.class)!=null&&p.buff(Frost.class)==null&&heapHas(c-1,UnstableBrew.class),
+                        "late personal cold never enters unreviewed shatter, ordinary enemy fully frozen");
+            }else{
+                for(int i=0;r.party.combatStats().run(seat).dealt<=before;i++){
+                    check(i<250,"actual deferred elemental damage was not attributed");CoopWandAreaSmoke.next(r);
+                }
+                check(r.party.combatStats().run(1-seat).dealt==other,"no cross-seat attribution");
+            }
+            System.out.println("PASS actual native "+kind+" actor propagation, ownership, safe FF and delayed state seat "+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1],mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-flame-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                    Bundle root=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        verify(r,seat,kind,root.getBundle("flame_verify"));
+                    }
+                }
+                return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                int[] cells=fixture(r,seat,kind,true);Bundle proof=cast(r,seat,kind,cells);
+                Bundle root=r.checkpoint();root.put("flame_verify",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+                verify(r,seat,kind,proof);
+            }
+        }
+    }
+
+    public static final class ElementalIceSmoke {
+        public static Potion bottle(String kind){
+            return "frost".equals(kind)?new PotionOfFrost():"flame".equals(kind)?new PotionOfLiquidFlame():new PotionOfHealing();
+        }
+        static Class<? extends Potion> bottleType(String kind){
+            return "frost".equals(kind)?PotionOfFrost.class:"flame".equals(kind)?PotionOfLiquidFlame.class:PotionOfHealing.class;
+        }
+        static int qty(Hero h,String kind){
+            int sum=0;
+            for(Item item:h.belongings.backpack.items)if(item.getClass()==bottleType(kind))sum+=item.quantity();
+            return sum;
+        }
+        public static int[] fixture(CoopGeneratedRun r,int seat,String kind){
+            int[] cells=ElementalFlameSmoke.fixture(r,seat,"Chilling",false);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Potion a=bottle(kind),b=bottle(kind);a.quantity(2);b.quantity(2);
+            check(a.collect(h.belongings.backpack)&&b.collect(p.belongings.backpack)
+                    &&h.belongings.backpack.items.contains(a)&&p.belongings.backpack.items.contains(b),"two independent actual top-level bottle stacks");
+            check(qty(h,kind)==2&&qty(p,kind)==2,"controlled native quantities");
+            if("frost".equals(kind)){
+                // A remote native cone edge whose bottle footprint does
+                // not already cover the caster's original square.
+                ConeAOE area=ElementalFlameSmoke.cone(h,cells[0]-1);
+                int center=cells[0],w=r.floor.width();cells[1]=-1;cells[2]=-1;
+                for(int e:area.cells){
+                    if(r.floor.distance(h.pos,e)<=1||r.floor.solid[e]||e/w<center/w-2||e/w>center/w+2||e%w<center%w-2||e%w>center%w+2)continue;
+                    for(int offset:PathFinder.NEIGHBOURS4){
+                        int n=e+offset;
+                        if(!area.cells.contains(n)&&r.floor.insideMap(n)&&r.floor.map[n]==Terrain.EMPTY
+                                &&Actor.findChar(n)==null&&r.floor.heaps.get(n)==null&&r.floor.getTransition(n)==null&&r.floor.traps.get(n)==null&&r.floor.plants.get(n)==null){
+                            cells[1]=e;cells[2]=n;break;
+                        }
+                    }
+                    if(cells[1]>=0)break;
+                }
+                check(cells[1]>=0,"separate native ground potion footprint");
+                Potion ground=bottle(kind);ground.quantity(3);r.floor.drop(ground,cells[1]);
+                check(ElementalFlameSmoke.heapHas(cells[1],PotionOfFrost.class),"one real floor stack quantity three");
+            }
+            // The ally has no Cold damage consent yet, so their bottle
+            // cannot be selected by the other player's cold.
+            check(!r.party.friendlyFire(),"default FF off");
+            return cells;
+        }
+        static void verify(CoopGeneratedRun r,int seat,String kind,Bundle proof){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int cell=proof.getInt("cell"),edge=proof.getInt("edge"),spread=proof.getInt("spread");
+            check(qty(h,kind)==2&&qty(p,kind)==2&&Blob.volumeAt(cell,Freezing.class)==15
+                    &&ElementalFlameSmoke.proven("Chilling",cell)==h,"before pulse exact saved custody and caster");
+            if("frost".equals(kind)){
+                check(ElementalFlameSmoke.heapHas(edge,PotionOfFrost.class),"actual saved ground stack");
+                for(int i=0;ElementalFlameSmoke.heapHas(edge,PotionOfFrost.class);i++){
+                    check(i<150,"actual timed ground shatter");CoopWandAreaSmoke.next(r);
+                }
+                check(Blob.volumeAt(spread,Freezing.class)>0&&ElementalFlameSmoke.proven("Chilling",spread)==h,
+                        "floor potion actual native 3x3 cold and original caster, complete stack removed");
+            }else{
+                Char enemy=Actor.findCharById(proof.getInt("rat"));
+                for(int i=0;enemy.buff(Chill.class)==null&&enemy.buff(Frost.class)==null;i++){
+                    check(i<150,"ordinary native cold pulse");CoopWandAreaSmoke.next(r);
+                }
+            }
+            check(qty(p,kind)==2&&p.buff(Chill.class)==null&&p.buff(Frost.class)==null&&p.HP==100,
+                    "protected teammate's actual potion and status are unchanged");
+            if("frost".equals(kind)){
+                // One real player-directed adjacent step into own cloud:
+                // a player is not protected from their own cold.
+                CoopEquipmentSmoke.act(r,h,Kind.CELL,cell-1,0,true);
+                check(h.pos==cell-1,"actual owner moved into their own native cloud");
+                for(int i=0;h.buff(Frost.class)==null;i++){
+                    check(i<300,"actual self chill becomes frost");CoopWandAreaSmoke.next(r);
+                }
+                check(qty(h,kind)==1&&qty(p,kind)==2&&h.paralysed>0,"one owner's bottle breaks on native frost attach; protected teammate remains intact");
+            }
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            for(int i=0;p.buff(Frost.class)==null;i++){
+                check(i<300,"actual consented victim Chill cap to Frost");CoopWandAreaSmoke.next(r);
+            }
+            check(qty(p,kind)==1&&qty(h,kind)==("frost".equals(kind)?1:2)&&p.paralysed>0,
+                    "one actual victim inventory bottle consumed; no extra attacker bottle or debt transfer");
+            if("flame".equals(kind)){
+                check(Blob.volumeAt(p.pos,Fire.class)>0&&ElementalFlameSmoke.proven("Blazing",p.pos)==h,
+                        "actual liquid flame shatter reuses original 3x3 seed, harm source is caster not victim");
+            }
+            for(int i=0;i<5;i++)CoopWandAreaSmoke.next(r);
+            check(qty(p,kind)==1,"native Frost extension never repeats item detachment");
+            System.out.println("PASS native cold "+kind+" actual inventory and heap shatter, source, consent, one removal seat "+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1],mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-ice-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                    Bundle root=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        verify(r,seat,kind,root.getBundle("ice_verify"));
+                    }
+                }
+                return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                int[] cells=fixture(r,seat,kind);Bundle proof=ElementalFlameSmoke.cast(r,seat,"Chilling",cells);
+                Bundle root=r.checkpoint();root.put("ice_verify",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+                verify(r,seat,kind,proof);
+            }
+        }
+    }
+
+    public static final class ElementalIceFloorSmoke {
+        static void stairs(CoopGeneratedRun run,boolean down){
+            com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition t=CoopTransitionSmoke.stair(run.floor,
+                    down?com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT:
+                            com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_ENTRANCE);
+            CoopTransitionSmoke.place(run,t);
+            // A native crown cast has a real recovery boundary. The room
+            // must settle it first; a voted stair cannot skip action debt.
+            for(int i=0;run.driver.recovery(0)!=null||run.driver.recovery(1)!=null;i++){
+                check(i<100,"settle personal action recovery before stair");
+                CoopWandAreaSmoke.next(run);
+            }
+            CoopTransitionSmoke.untilHero(run);CoopTransitionSmoke.vote(run,t);
+            check(run.party.votedTransition()==t,"real jointly voted stair");
+        }
+        static Bundle depart(CoopGeneratedRun run,int seat){
+            int[] cells=ElementalIceSmoke.fixture(run,seat,"frost");
+            // Only test fixture removes ordinary test rats before the cast
+            // so the original exploration-only stair vote can be lawful.
+            CoopTransitionSmoke.clearThreats(run);
+            Hero h=run.party.heroes()[seat];
+            ElementalStrikeSmoke.armor(h).charge=100;
+            CoopEquipmentSmoke.act(run,h,Kind.TARGET_ARMOR_ABILITY,cells[0]-1,0,true);
+            stairs(run,true);
+            Freezing ice=(Freezing)run.floor.blobs.get(Freezing.class);
+            check(ice!=null&&Blob.volumeAt(cells[0],Freezing.class)>0&&ice.provenOwnerAt(cells[0])==h,"actual live cold before stair");
+            Bundle proof=new Bundle();proof.put("cell",cells[0]);proof.put("edge",cells[1]);proof.put("spread",cells[2]);
+            proof.put("actor",ice.id());proof.put("source",h.id());proof.put("grid",ice.cur.clone());proof.put("volume",ice.volume);
+            proof.put("ground",ElementalFlameSmoke.heapHas(cells[1],PotionOfFrost.class));
+            CoopFloorDriver.Result result=run.driver.advanceOne();
+            check(result==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==2&&Actor.findById(ice.id())==null,
+                    "real new floor detached native cold actor, result="+result+" depth="+Dungeon.depth+" registered="+Actor.findById(ice.id()));
+            return proof;
+        }
+        static void revisit(CoopGeneratedRun run,int seat,Bundle proof){
+            Hero h=run.party.heroes()[seat],p=run.party.heroes()[1-seat];
+            check(Dungeon.depth==2&&h.id()==proof.getInt("source")&&Actor.findById(proof.getInt("actor"))==null,
+                    "old level native cold not registered during D2");
+            CoopTransitionSmoke.clearThreats(run);stairs(run,false);
+            check(run.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==1,"real ascent to retained level");
+            Freezing ice=(Freezing)run.floor.blobs.get(Freezing.class);
+            int cell=proof.getInt("cell"),edge=proof.getInt("edge"),spread=proof.getInt("spread");
+            check(ice!=null&&ice.id()==proof.getInt("actor")&&Actor.findById(ice.id())==ice
+                    &&ice.provenOwnerAt(cell)==h&&ice.volume==proof.getInt("volume")
+                    &&java.util.Arrays.equals(ice.cur,proof.getIntArray("grid")),
+                    "retained frozen grid, actual actor identity and owning hero recovered exactly");
+            boolean hadGround=proof.getBoolean("ground");
+            check(hadGround==ElementalFlameSmoke.heapHas(edge,PotionOfFrost.class),"retained physical ground custody");
+            CoopFirstShopSmoke.moveFixture(run,h,cell-2);CoopFirstShopSmoke.moveFixture(run,p,cell+run.floor.width());
+            run.party.refreshVision();
+            if(hadGround){
+                for(int i=0;ElementalFlameSmoke.heapHas(edge,PotionOfFrost.class);i++){
+                    check(i<200,"resumed native pending shatter");CoopWandAreaSmoke.next(run);
+                }
+                check(Blob.volumeAt(spread,Freezing.class)>0&&ice.provenOwnerAt(spread)==h,"retained physical bottle shatters using restored source, not current seat by accident");
+            }else{
+                for(int i=0;Blob.volumeAt(cell,Freezing.class)==proof.getIntArray("grid")[cell];i++){
+                    check(i<200,"resumed native cold actor");CoopWandAreaSmoke.next(run);
+                }
+                check(ice.provenOwnerAt(cell)==h,"resumed original source");
+            }
+            check(ElementalIceSmoke.qty(h,"frost")==2&&ElementalIceSmoke.qty(p,"frost")==2&&p.buff(Chill.class)==null,
+                    "revisited cold preserves private inventory and default teammate immunity");
+            System.out.println("PASS native cold D1-D2-D1 retained floor actor/source/grid and real shatter seat "+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1],path=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-ice-floor-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                    Bundle root=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        revisit(r,seat,root.getBundle("ice_floor_verify"));
+                    }
+                }
+                return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                Bundle proof=depart(r,seat);
+                Bundle root=r.checkpoint();root.put("ice_floor_verify",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+                revisit(r,seat,proof);
+            }
+        }
+    }
+
+    public static final class ElementalDotSmoke {
+        static Buff effect(Char ch,String kind){
+            return "Venomous".equals(kind)?ch.buff(Poison.class):"Vorpal".equals(kind)?ch.buff(Bleeding.class):ch.buff(Corrosion.class);
+        }
+        static Char source(Char ch,String kind){
+            Buff b=effect(ch,kind);
+            return b instanceof Char.DeathAttribution?((Char.DeathAttribution)b).responsibleChar(ch):null;
+        }
+        static void exact(Char ch,Hero owner,String kind){
+            Buff b=effect(ch,kind);check(b!=null&&source(ch,kind)==owner,"actual original status proven caster");
+            Bundle state=new Bundle();b.storeInBundle(state);
+            if("Venomous".equals(kind))check(Math.abs(state.getFloat("left")-19f)<.001f&&b.cooldown()>=2.99f,
+                    "native 10*1.9 poison duration and first tick delay");
+            else if("Vorpal".equals(kind))check(Math.abs(state.getFloat("level")-19f)<.001f,"native 10*1.9 Bleeding strength");
+            else check(Math.abs(state.getFloat("left")-11.4f)<.001f&&Math.abs(state.getFloat("damage")-3f)<.001f,
+                    "native 6*1.9 corrosion duration and floor(2*1.9) first damage");
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,String kind,boolean primary){
+            ElementalStrikeSmoke.prepare(r,seat,kind);
+            Hero h=r.party.heroes()[seat];
+            int c=ElementalStrikeSmoke.geometry(r,seat,kind,false);
+            if(primary){
+                // Four native enemies in the real cone provide the original
+                // Directed Power multiplier > 4, making all three ordinary
+                // weapon proc chances >=1 without bypassing native RNG.
+                rapier(h).level(3);
+                Rat main=ElementalStrikeSmoke.rat(c-1);Rat fourth=null;
+                for(int e:ElementalFlameSmoke.cone(h,c-1).cells)
+                    if(r.floor.insideMap(e)&&r.floor.passable[e]&&!r.floor.pit[e]&&Actor.findChar(e)==null
+                            &&r.floor.traps.get(e)==null&&r.floor.getTransition(e)==null){
+                        fourth=ElementalStrikeSmoke.rat(e);break;
+                    }
+                check(fourth!=null,"actual four enemy cone");
+                float due=Math.max(0,h.cooldown());
+                Actor.rebaseCoopActor(main,due+32f);Actor.rebaseCoopActor(fourth,due+33f);
+                r.party.refreshVision();
+            }
+            return c;
+        }
+        static Bundle cast(CoopGeneratedRun r,int seat,String kind,int c,boolean primary){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Char a=Actor.findChar(c),b=Actor.findChar(c+1),target=Actor.findChar(c-1);
+            float now=ElementalStrikeSmoke.deadline(h),peer=ElementalStrikeSmoke.deadline(p),delay=h.attackDelay();
+            long spends=p.actionSpendCount();
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,true);
+            check(ElementalStrikeSmoke.armor(h).charge==75f&&Math.abs(ElementalStrikeSmoke.deadline(h)-now-delay)<.001f
+                    &&Math.abs(ElementalStrikeSmoke.deadline(p)-peer)<.001f&&p.actionSpendCount()==spends,
+                    "actual personal armor charge/attack delay");
+            exact(a,h,kind);exact(b,h,kind);
+            check(effect(p,kind)==null&&p.HP==100,"default peer not affected by native cone");
+            if(primary){
+                check(target!=null&&effect(target,kind)!=null&&source(target,kind)==h,
+                        "original actual primary weapon enchantment exercised with Directed Power");
+                if(!"Vorpal".equals(kind))check(target.HP<500,"native direct weapon physical damage");
+                else check(((Bleeding)effect(target,kind)).level()>0,"native Vorpal main attack converted physical hit into real bleed");
+            }else check(a.HP==500&&b.HP==500,"empty aim correct original status-only cone");
+            Bundle proof=new Bundle();proof.put("owner",h.id());proof.put("a",a.id());proof.put("b",b.id());proof.put("cell",c);return proof;
+        }
+        static void verify(CoopGeneratedRun r,int seat,String kind,Bundle proof){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Char a=Actor.findCharById(proof.getInt("a")),b=Actor.findCharById(proof.getInt("b"));
+            check(h.id()==proof.getInt("owner")&&a!=null&&b!=null&&ElementalStrikeSmoke.armor(h).charge==75f&&effect(p,kind)==null,
+                    "exact native checkpoint owner and armor");
+            exact(a,h,kind);exact(b,h,kind);
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,proof.getInt("cell")-1,0,true);
+            check(effect(p,kind)!=null&&source(p,kind)==h&&p.HP==100,"bilateral consent attaches actual status to native peer");
+            CoopWandAreaSmoke.disableFriendlyFire(r,p);
+            long before=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            for(int i=0;r.party.combatStats().run(seat).dealt<=before;i++){
+                check(i<300,"actual delayed status damage tick");CoopWandAreaSmoke.next(r);
+            }
+            for(int i=0;i<5;i++)CoopWandAreaSmoke.next(r);
+            check(p.HP==100&&r.party.combatStats().run(1-seat).dealt==other,"revocation protects later friendly ticks, enemy damage belongs to caster");
+            System.out.println("PASS native ElementalStrike "+kind+" status magnitude, owner, checkpoint and dynamic consent seat "+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1],mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-dot-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                    Bundle root=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        verify(r,seat,kind,root.getBundle("dot_verify"));
+                    }
+                }
+                return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                boolean primary="primary".equals(mode);
+                int cell=fixture(r,seat,kind,primary);Bundle proof=cast(r,seat,kind,cell,primary);
+                if(primary){System.out.println("PASS actual primary weapon "+kind+" plus native secondary statuses seat "+seat);return;}
+                Bundle root=r.checkpoint();root.put("dot_verify",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+                verify(r,seat,kind,proof);
             }
         }
     }
