@@ -220,6 +220,7 @@ final class CoopItemAccess {
                 ||item instanceof com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed
                 ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Ankh.class&&item.quantity()==1
+                ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin.class
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.quest.GooBlob.class
                 ||inertBomb(item)
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.class

@@ -2139,6 +2139,9 @@ public final class CoopParty implements AutoCloseable {
         h.spendFixedActionTime(0);
         return true;
     }
+    public boolean canApplyResin(Hero owner){
+        return canTrade(owner)&&!hasPendingRead(owner)&&Dungeon.branch==0;
+    }
     boolean canTrade(Hero buyer) {
         int slot = slotOf(buyer);
         return slot >= 0 && active() == this && !won && life[slot] == Life.ACTIVE && buyer.isAlive() && !frozen(buyer);
@@ -2463,6 +2466,11 @@ public final class CoopParty implements AutoCloseable {
         if(kind.slimeAction())return Dungeon.branch==0&&CoopSlime.canUse(h,kind,quickSlotItem(h,cell),quantity);
         if(kind==Kind.SET_QUICK_SLOT)return quantity>=0&&quantity<com.shatteredpixel.shatteredpixeldungeon.QuickSlot.SIZE
                 &&(cell==-1||quickSlotItem(h,cell)!=null);
+        if(kind==Kind.RESIN_APPLY){
+            Item item=quickSlotItem(h,cell);
+            return item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin.class
+                    &&((com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin)item).coopApplyCost(h,quickSlotItem(h,quantity))>0;
+        }
         if(kind==Kind.STAFF_IMBUE)return itemAccess.staffQuote(h,slotOf(h),cell,quantity)!=null;
         if(kind==Kind.SUBCLASS_PRISM){
             Item item=quickSlotItem(h,cell);
@@ -2733,6 +2741,12 @@ public final class CoopParty implements AutoCloseable {
             if(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.MarchForward)
                 return ((com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.MarchForward)h.armorAbility).useForCoop(armor,h);
             return false;
+        }
+        if(kind==Kind.RESIN_APPLY){
+            Item source=quickSlotItem(h,cell),target=quickSlotItem(h,quantity);
+            if(source==null||source.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin.class
+                    ||!((com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin)source).applyForCoop(h,target))return false;
+            itemAccess.invalidate(source);itemAccess.invalidate(target);return true;
         }
         if(kind==Kind.STAFF_IMBUE){
             CoopItemAccess.StaffImbueQuote q=itemAccess.staffQuote(h,slotOf(h),cell,quantity);

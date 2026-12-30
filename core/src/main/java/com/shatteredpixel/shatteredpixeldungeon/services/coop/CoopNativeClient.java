@@ -94,6 +94,9 @@ public final class CoopNativeClient implements AutoCloseable {
                 ||p.getLong("lastSequence")<-1||p.getString("stream").length()>64)
             throw new IllegalArgumentException("frame header");
         JsonValue energy=p.get("energy"),alchemy=p.get("alchemyAvailable");
+        JsonValue foresight=p.get("selfSecretHint");
+        if(foresight==null||!foresight.isBoolean()||foresight.asBoolean()&&p.getBoolean("spectator"))
+            throw new IllegalArgumentException("private floor foresight projection");
         if(energy==null||!energy.isLong()||energy.asLong()<0||energy.asLong()>Integer.MAX_VALUE||alchemy==null||!alchemy.isBoolean()||alchemy.asBoolean()&&p.getBoolean("spectator"))throw new IllegalArgumentException("alchemy projection");
         JsonValue reasonAlchemy=p.get("alchemyReasonAllowed");
         if(reasonAlchemy==null||!reasonAlchemy.isBoolean()||reasonAlchemy.asBoolean()&&(!alchemy.asBoolean()||energy.asLong()==Integer.MAX_VALUE))
@@ -573,17 +576,21 @@ public final class CoopNativeClient implements AutoCloseable {
         if(plans==null||!plans.isArray()||plans.size>400||!alchemy.asBoolean()&&plans.size!=0)throw new IllegalArgumentException("alchemy plans");
         java.util.HashSet<Integer> planIds=new java.util.HashSet<>();
         for(JsonValue plan:plans){
-            JsonValue id=plan.get("id"),price=plan.get("cost"),name=plan.get("name"),parts=plan.get("materials");
+            JsonValue id=plan.get("id"),price=plan.get("cost"),name=plan.get("name"),parts=plan.get("materials"),resinPlan=plan.get("resin");
             if(id==null||!id.isLong()||id.asLong()<=0||id.asLong()>Integer.MAX_VALUE||!planIds.add(id.asInt())
                     ||ownAlchemyItems.containsKey(id.asInt())||groundHandles.contains(id.asInt())
                     ||price==null||!price.isLong()||price.asLong()<0||price.asLong()>=Integer.MAX_VALUE
                     ||name==null||!name.isString()||name.asString().isEmpty()||name.asString().length()>128
-                    ||parts==null||!parts.isArray()||parts.size<1||parts.size>3)throw new IllegalArgumentException("alchemy plan");
+                    ||parts==null||!parts.isArray()||parts.size<1||parts.size>3||resinPlan==null||!resinPlan.isBoolean()
+                    ||resinPlan.asBoolean()&&parts.size!=1)throw new IllegalArgumentException("alchemy plan");
             java.util.HashMap<Integer,Integer> counts=new java.util.HashMap<>();
             for(JsonValue part:parts){
                 if(!part.isLong()||part.asLong()<=0||part.asLong()>Integer.MAX_VALUE)throw new IllegalArgumentException("alchemy material handle");
                 JsonValue item=ownAlchemyItems.get(part.asInt());
-                if(item==null||item.get("knownType")==null||item.get("knownType").isNull()||item.getBoolean("equipped")
+                if(item==null||item.getBoolean("equipped")||item.get("knownType")==null
+                        ||!resinPlan.asBoolean()&&item.get("knownType").isNull()
+                        ||resinPlan.asBoolean()&&(!item.getBoolean("curseKnown")||item.getBoolean("cursed")||item.getInt("quantity")!=1
+                            ||!item.get("knownType").isNull()&&!item.getString("knownType","").startsWith("WandOf"))
                         ||counts.merge(part.asInt(),1,Integer::sum)>item.getInt("quantity"))throw new IllegalArgumentException("alchemy private material");
             }
         }
@@ -642,6 +649,22 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||enchantTarget.asBoolean()&&(item.getInt("equipmentTier",-1)<1||item.getInt("quantity")!=1)
                     ||!enchantDetails.asString().isEmpty()&&(!enchantTarget.asBoolean()||throwType.isEmpty())
                     ||enchantDetails.asString().length()>1024)throw new IllegalArgumentException("stone enchant permission");
+            JsonValue resin=item.get("resinApplyOffers");
+            if(resin==null||!resin.isArray()||resin.size%2!=0||resin.size/2>privateItems.size()
+                    ||resin.size>0&&!"ArcaneResin".equals(item.getString("knownType","")))
+                throw new IllegalArgumentException("private resin permission");
+            java.util.HashSet<Integer> resinWands=new java.util.HashSet<>();
+            for(int i=0;i<resin.size;i+=2){
+                JsonValue target=resin.get(i),resinCost=resin.get(i+1);
+                if(!target.isLong()||!resinCost.isLong()||target.asLong()<=0||target.asLong()>Integer.MAX_VALUE||resinCost.asLong()<1||resinCost.asLong()>3
+                        ||resinCost.asLong()>item.getInt("quantity")||!resinWands.add(target.asInt()))
+                    throw new IllegalArgumentException("private resin fields");
+                JsonValue wand=privateItems.get(target.asInt());
+                if(wand==null||wand==item||wand.getInt("quantity")!=1||wand.getBoolean("equipped")||!wand.getBoolean("levelKnown")
+                        ||!wand.getString("knownType","").startsWith("WandOf")
+                        ||wand.getInt("displayedLevel",-1)+1!=resinCost.asInt())
+                    throw new IllegalArgumentException("private resin target");
+            }
             JsonValue imbue=item.get("staffImbueOffers"),preserve=item.get("staffImbuePreserve"),
                     emptyStaff=item.get("staffImbueEmpty"),blockedStaff=item.get("staffMeleeBlocked");
             if(imbue==null||!imbue.isArray()||imbue.size%3!=0||imbue.size/3>privateItems.size()

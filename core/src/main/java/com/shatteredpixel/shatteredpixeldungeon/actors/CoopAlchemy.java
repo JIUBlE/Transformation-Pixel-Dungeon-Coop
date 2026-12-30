@@ -146,7 +146,16 @@ final class CoopAlchemy {
             this.id=id;this.cost=cost;this.name=name;materialHandles=handles.clone();this.recipe=recipe;this.parts=parts;
         }
     }
+    private static boolean resinMaterial(Hero owner,Item item){
+        // Original ingredient rule needs curse knowledge, not identification.
+        // No preview yield or hidden level is exposed. Reject impossible
+        // negative or overflowing output before detaching a physical wand.
+        if(!ArcaneResin.coopPhysicalWand(owner,item)||!item.cursedKnown||item.cursed)return false;
+        long level=(long)item.level()-((com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand)item).resinBonus;
+        return level>=0&&2*(level+1)+3<=Integer.MAX_VALUE/32;
+    }
     private static boolean planMaterial(Hero owner,Item item){
+        if(resinMaterial(owner,item))return true;
         return material(owner,item)||item!=null&&item.quantity()>0&&owner.belongings.backpack.contains(item)
                 &&!item.isEquipped(owner)&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()&&!Challenges.isItemBlocked(item)
                 &&item.isIdentified()&&!item.cursed&&(item.getClass()==GooBlob.class||item.getClass()==Honeypot.ShatteredPot.class||item.getClass()==Food.class
@@ -199,6 +208,11 @@ final class CoopAlchemy {
             }
             addPlan(party,owner,out,keys,recipe,name(recipe.coopOutputType()),parts);
         }
+        for(ArrayList<Item> list:owned.values())for(Item item:list)
+            if(resinMaterial(owner,item)){
+                ArrayList<Item> parts=new ArrayList<>();parts.add(item);
+                addPlan(party,owner,out,keys,new ArcaneResin.Recipe(),name(ArcaneResin.class),parts);
+            }
         // The original fruit recipe accepts just one uncooked fruit and one
         // supported seed; mixed potion recipes retain all original probability.
         ArrayList<Class<?>> seeds=new ArrayList<>();
@@ -240,6 +254,7 @@ final class CoopAlchemy {
         else if(recipe instanceof Potion.SeedToPotion)result=((Potion.SeedToPotion)recipe).brewFor(owner,inputs);
         else if(recipe instanceof MeatPie.Recipe)result=((MeatPie.Recipe)recipe).brewFor(owner,inputs);
         else if(recipe.getClass()==ElixirOfMight.Recipe.class)result=CoopResourceBudget.brewMight(owner,(ElixirOfMight.Recipe)recipe,inputs);
+        else if(recipe instanceof ArcaneResin.Recipe)result=((ArcaneResin.Recipe)recipe).brewForCoop(owner,inputs);
         else if(recipe instanceof Blandfruit.CookFruit)result=recipe.brew(inputs);
         else result=((Recipe.SimpleRecipe)recipe).brewFor(owner,inputs);
         if(result==null||result.quantity()<=0)throw new IllegalStateException("native recipe did not produce output");

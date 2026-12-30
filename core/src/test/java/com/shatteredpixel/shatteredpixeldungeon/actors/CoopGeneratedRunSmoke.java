@@ -1158,4 +1158,99 @@ public final class CoopGeneratedRunSmoke {
             System.out.println("PASS original Rat King Foresight owner-private diagnostic seat="+seat+" rank="+rank+" "+mode);
         }
     }
+    /** Real physical resin recipes and use, with raw grouped-rank diagnostic only. */
+    public static final class RatkingResinSmoke {
+        static com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin resin(Hero h){return h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin.class);}
+        static com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand ingredient(Hero h){return h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost.class);}
+        static com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand target(Hero h){return h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning.class);}
+        public static void prepare(CoopGeneratedRun r,int seat,int rank){
+            Rat rat=RatkingRoyalMealSmoke.prepare(r,seat);int station=rat.pos;
+            CoopTransitionSmoke.clearThreats(r);
+            Level.set(station,Terrain.ALCHEMY);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            // Raw-rank closed gate diagnostic, not an acquired talent.
+            h.talents.get(1).put(Talent.POWER_WITHIN,rank);
+            require(!CoopParty.portedTalent(Talent.POWER_WITHIN)&&h.pointsInTalent(Talent.WAND_PRESERVATION)==rank&&peer.pointsInTalent(Talent.WAND_PRESERVATION)==0,"native grouped mapping, gate closed");
+            for(Hero a:new Hero[]{h,peer}){
+                com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost f=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost();
+                f.level(1);f.identify(false);
+                // Original brewing needs curse knowledge, not a known level.
+                if(a==h&&rank==2)f.levelKnown=false;
+                require(f.collect(a.belongings.backpack),"physical native recipe wand");
+                com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning w=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning();
+                w.level(0);w.identify(false);w.curCharges=1;require(w.collect(a.belongings.backpack),"physical native target wand");
+            }
+            Dungeon.energy=20;r.party.refreshVision();require(CoopAlchemy.available(r.party,h)&&CoopAlchemy.available(r.party,peer),"actual authority station range");
+        }
+        static CoopWorldJournal.AlchemyPlanView plan(CoopGeneratedRun r,Hero h,Item ingredient){
+            int id=RatkingStarterSmoke.handle(r,h,ingredient);
+            for(CoopWorldJournal.AlchemyPlanView plan:r.driver.journal().snapshot(r.party.slotOf(h)).alchemyPlans)
+                if(plan.materials().length==1&&plan.materials()[0]==id)return plan;
+            throw new AssertionError("no private native wand recipe");
+        }
+        static void action(CoopGeneratedRun r,Hero h,Kind k,int a,int b,boolean valid){RatkingStarterSmoke.act(r,h,k,a,b,valid);}
+        static void brew(CoopGeneratedRun r,Hero h,Hero peer,int rank){
+            CoopWorldJournal.AlchemyPlanView own=plan(r,h,ingredient(h));
+            require(own.cost==5,"native recipe energy cost five");
+            int energy=Dungeon.energy;Item old=ingredient(h),other=ingredient(peer);
+            if(other!=null){
+                CoopWorldJournal.AlchemyPlanView foreign=plan(r,peer,other);
+                require(foreign.cost==5,"native peer recipe energy cost five");
+                action(r,h,Kind.ALCHEMY_PLAN,foreign.id,foreign.cost+1,false);
+                require(Dungeon.energy==energy&&ingredient(h)==old&&resin(h)==null,"foreign plan not usable");
+            }
+            action(r,h,Kind.ALCHEMY_PLAN,own.id,own.cost+1,true);
+            require(Dungeon.energy==energy-5&&ingredient(h)==null&&old.quantity()==0&&resin(h)!=null&&resin(h).quantity()==4+rank&&ingredient(peer)==other,"actual consumed native wand and exact owner resin reward");
+            action(r,h,Kind.ALCHEMY_PLAN,own.id,own.cost+1,false);
+            require(Dungeon.energy==energy-5&&resin(h).quantity()==4+rank,"stale plan cannot consume twice");
+        }
+        static void apply(CoopGeneratedRun r,Hero h,Hero p,int rank){
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand own=target(h),peer=target(p);
+            int source=RatkingStarterSmoke.handle(r,h,resin(h)),target=RatkingStarterSmoke.handle(r,h,own),foreign=RatkingStarterSmoke.handle(r,p,peer);
+            require(own.resinBonus==0&&peer.resinBonus==0,"native pre-use physical wands");
+            action(r,h,Kind.RESIN_APPLY,source,foreign,false);
+            CoopConsumableSmoke.waitDue(r,h);float before=Actor.absoluteTime()+h.cooldown(),pt=Actor.absoluteTime()+p.cooldown();
+            int charges=own.curCharges,peerCharges=peer.curCharges;
+            // The native one-turn action obeys the hero's original speed buff.
+            Buff.affect(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Speed.class,10f);
+            action(r,h,Kind.RESIN_APPLY,source,target,true);
+            require(resin(h).quantity()==3+rank&&own.resinBonus==1&&own.curCharges==charges+1&&peer.resinBonus==0&&peer.curCharges==peerCharges
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-before-.5f)<.001f&&Math.abs(Actor.absoluteTime()+p.cooldown()-pt)<.001f,
+                    "original physical resin and charged wand, exact half-tick owner-only action under Speed");
+            action(r,h,Kind.RESIN_APPLY,source,target,false);
+            require(resin(h).quantity()==3+rank&&own.resinBonus==1,"stale source/target cannot replay");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]);String mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-resin-"),"0.3.2fix1",1006);
+            if(mode.equals("write")){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                    prepare(r,seat,rank);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];brew(r,h,p,rank);brew(r,p,h,0);apply(r,h,p,rank);
+                    require(resin(p).quantity()==4,"peer unranked native yield");
+                    try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path))){st.write(r.checkpoint());}
+                }
+            }else{
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path));CoopGeneratedRun r=CoopGeneratedRun.restore(st.read())){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];require(resin(h).quantity()==3+rank&&resin(p).quantity()==4&&target(h).resinBonus==1&&target(p).resinBonus==0&&Dungeon.energy==10,"fresh JVM actual physical resin, target level, shared energy");
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    action(r,h,Kind.RESIN_APPLY,RatkingStarterSmoke.handle(r,h,resin(h)),RatkingStarterSmoke.handle(r,h,target(h)),true);
+                    require(resin(h).quantity()==1+rank&&target(h).resinBonus==2&&target(p).resinBonus==0,"fresh native second resin at exact cost two");
+                    if(rank==1){
+                        action(r,h,Kind.RESIN_APPLY,RatkingStarterSmoke.handle(r,h,resin(h)),RatkingStarterSmoke.handle(r,h,target(h)),false);
+                        require(resin(h).quantity()==2&&target(h).resinBonus==2,"native insufficient third dose has no debit");
+                    }else{
+                        action(r,h,Kind.RESIN_APPLY,RatkingStarterSmoke.handle(r,h,resin(h)),RatkingStarterSmoke.handle(r,h,target(h)),true);
+                        require(resin(h)==null&&target(h).resinBonus==3,"native final three-unit stack detached exactly once");
+                        com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin next=new com.shatteredpixel.shatteredpixeldungeon.items.ArcaneResin();next.quantity(4);
+                        require(next.collect(h.belongings.backpack),"physical excess test material");
+                        action(r,h,Kind.RESIN_APPLY,RatkingStarterSmoke.handle(r,h,next),RatkingStarterSmoke.handle(r,h,target(h)),false);
+                        require(next.quantity()==4&&target(h).resinBonus==3,"native maximum level safely denied");
+                    }
+
+                }
+            }
+            System.out.println("PASS original Rat King resin native custody diagnostic seat="+seat+" rank="+rank+" "+mode);
+        }
+    }
 }
