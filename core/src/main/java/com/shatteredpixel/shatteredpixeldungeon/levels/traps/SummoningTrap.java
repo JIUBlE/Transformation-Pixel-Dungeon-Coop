@@ -98,7 +98,9 @@ public class SummoningTrap extends Trap {
 				mob.pos = point;
 				if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) {
 					Dungeon.level.mobs.add(mob);
-					Actor.addDelayed(mob, DELAY);
+					// Original GameScene.add rounds partial-turn spawns to a full turn.
+					Actor.addDelayed(mob,(float)Math.ceil(Actor.now()+DELAY)-Actor.now());
+					mob.spendToWhole();
 				} else GameScene.add(mob, DELAY);
 				mobs.add(mob);
 			}

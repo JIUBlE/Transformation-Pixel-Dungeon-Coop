@@ -237,7 +237,9 @@ public class Wraith extends Mob implements CoopParty.OwnedSummon {
 			WarOwned.inherit(w, sourceParent);
             if(CoopParty.active()!=null){
                 Dungeon.level.mobs.add(w);
-                Actor.addDelayed(w,SPAWN_DELAY);
+                // Match native GameScene.add, including a fractional-time summon.
+                Actor.addDelayed(w,(float)Math.ceil(Actor.now()+SPAWN_DELAY)-Actor.now());
+                w.spendToWhole();
                 Dungeon.level.occupyCell(w);
                 return w;
             }

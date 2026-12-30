@@ -8042,3 +8042,11 @@ registerPrivateDiagnostic('runCoopDistortionNativeSmoke') { root, run ->
         run(cls,[seat,'read','7',saved])
     }
 }
+
+registerPrivateDiagnostic('runCoopSummonClockSmoke') { root, run ->
+    ['0','1'].each { seat ->
+        ['wraith','summoning','distortion'].each { mode ->
+            run('actors.CoopTransitionSmoke$SummonClockSmoke',[seat,mode])
+        }
+    }
+}

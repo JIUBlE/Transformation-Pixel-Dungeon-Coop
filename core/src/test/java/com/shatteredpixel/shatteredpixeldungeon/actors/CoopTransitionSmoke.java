@@ -2368,4 +2368,60 @@ public final class CoopTransitionSmoke {
         }
     }
 
+    /** A real scheduled authority actor fires a native summon at a quarter turn. */
+    public static final class SummonClockSmoke {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-summon-clock-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                clearThreats(r);int c=DistortionNativeSmoke.center(r);
+                Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                owner.pos=mode.equals("wraith")?c-1:c;peer.pos=c+1;
+                com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap trap;
+                if(mode.equals("wraith"))trap=null;
+                else {
+                    trap=mode.equals("summoning")?
+                            new com.shatteredpixel.shatteredpixeldungeon.levels.traps.SummoningTrap():
+                            new com.shatteredpixel.shatteredpixeldungeon.levels.traps.DistortionTrap();
+                    Level.set(c,Terrain.TRAP,r.floor);r.floor.setTrap(trap,c).reveal();
+                }
+                r.party.refreshVision();
+                java.util.HashSet<Integer> old=new java.util.HashSet<>();
+                for(Mob mob:r.floor.mobs)old.add(mob.id());
+                float wait=(float)Math.ceil(Actor.now())+.25f-Actor.now();
+                Actor.rebaseCoopActor(owner,wait+1f);Actor.rebaseCoopActor(peer,wait+1f);
+                float[] actual={-1};
+                Actor trigger=new Actor(){
+                    {actPriority=VFX_PRIO;}
+                    @Override protected boolean act(){
+                        actual[0]=Actor.now();
+                        com.watabou.utils.Random.pushGenerator(7L);
+                        try{
+                            if(trap==null)check(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith.spawnAt(c)!=null,"actual native Wraith");
+                            else trap.trigger();
+                        }finally{com.watabou.utils.Random.popGenerator();}
+                        Actor.remove(this);return true;
+                    }
+                };
+                Actor.addDelayed(trigger,wait);
+                for(int i=0;i<500&&actual[0]<0;i++){
+                    Actor due=r.driver.due();
+                    if(due instanceof Hero)submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                    advance(r);
+                }
+                check(actual[0]>=0&&Math.abs(actual[0]-(float)Math.floor(actual[0])-.25f)<.001f,
+                        "actual authority quarter-turn callback "+actual[0]);
+                int count=0;float expected=(float)Math.ceil(actual[0]+2f);
+                for(Mob mob:r.floor.mobs)if(!old.contains(mob.id())){
+                    count++;
+                    check(Actor.findById(mob.id())==mob&&Math.abs(mob.cooldown()+Actor.now()-expected)<.001f,
+                            "native whole-turn first action "+mode+" "+mob.getClass().getSimpleName()+" expected "+expected+" got "+(mob.cooldown()+Actor.now()));
+                }
+                check(count>0,"actual original spawn count");
+                DistortionNativeSmoke.frames(r);
+                System.out.println("PASS native summon quarter clock "+mode+" seat="+seat+" count="+count);
+            }
+        }
+    }
+
 }
