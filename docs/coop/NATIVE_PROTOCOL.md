@@ -544,3 +544,9 @@ MadSlime uses the existing enemy-cell `TARGET_ARMOR_ABILITY` (visible, adjacent,
 ## Wire 83
 
 原版奇异诅咒的正向天赋变形使用本人私有的 `pendingScrollType` 值 `WondrousMetamorphSource` 与 `WondrousMetamorphChoice`，沿用两阶段选择和取消操作，切换阶段时令牌更新。它不消耗实体卷轴，也不增加选择回合。Wire 82 客户端及旧邀请代码不可直接连接 Wire 83；客户端与服务端需要同一版本重新构建。
+
+## Wire 84
+
+原版奇异诅咒负向跨层传送保留原版最近十层的权重计算和实际随机结果，仅对已保留且安全的目标楼层开放。不会重新抽签或自动替换成本层传送。原施法者已支付正常护甲充能及攻击延迟；另一席必须明确同意共同返回，任意一席可拒绝，六个原生游戏回合后失效。拒绝或失效不退还施法消耗，也不会暂停正常行动或移动任一角色。
+
+投影增加共享 `wondrousReturnToken`、`wondrousReturnOwnerSlot`、`wondrousReturnTargetDepth`、`wondrousReturnRemaining` 及 `wondrousReturnResolution` / `wondrousReturnResolved*` 结算字段。控制 `WONDROUS_RETURN_AGREE` 和 `WONDROUS_RETURN_DECLINE` 使用同一有效房间 epoch 和令牌（cell=令牌、quantity=0），不额外消耗回合。施法者不能替另一席同意。实际返回更换楼层 generation 和 stream；结算保留来源与目标楼层、来源 generation，决定序号仅向决定者显示。断线重连校验令牌，恢复存档重新签发令牌，不复用旧决定。Wire 83 与 Wire 84 不可混连。

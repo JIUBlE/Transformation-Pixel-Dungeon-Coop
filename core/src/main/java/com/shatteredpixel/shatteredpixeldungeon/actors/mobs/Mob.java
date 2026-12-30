@@ -1744,6 +1744,24 @@ public abstract class Mob extends Char {
 		return true;
 	}
 
+    /** Repeat-blast settlement admits only examined death callbacks. The
+     * native base drop must itself be safe for every subsequent blast;
+     * dynamic loot branches may not be suppressed or pre-rolled. */
+    public final boolean coopRepeatedBombDeathAllowed(Hero owner){
+        if(getClass()!=Rat.class||!properties().isEmpty()||isWarBattleMinion()||MyriadEcho.isMarked(this)
+                ||Dungeon.isChallenged(Challenges.RED_ENVELOPE)||RingOfWealth.dropChanceMultiplier(owner)>1f
+                ||buff(Lucky.LuckProc.class)!=null||buff(ChampionEnemy.RandomMiniBoss.class)!=null
+                ||buff(ErodingSoul.class)!=null||Necronomicon.hasSoulBound(this)
+                ||buff(SoulMark.class)!=null||!SoulMark.activeOwners(this).isEmpty()||buff(SalesContract.SaleSelf.class)!=null)
+            return false;
+        for(Hero h:CoopParty.active().heroes())
+            if(h.pointsNegative(Talent.PARASITISM)>0||h.pointsInTalent(Talent.ZHUOJUN_BUTCHER)>0
+                    ||h.pointsInTalent(Talent.INSTANT_REFINING)>0||h.pointsInTalent(Talent.FLAME_INCARNATION)>0
+                    ||h.pointsNegative(Talent.FULLFIGHTING)>0)return false;
+        return loot==null||loot==Generator.Category.GOLD||loot==com.shatteredpixel.shatteredpixeldungeon.items.Gold.class
+                ||loot instanceof Item&&com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.coopRepeatedBlastItemAllowed((Item)loot);
+    }
+
 	protected Object loot = null;
 	protected float lootChance = 0;
 

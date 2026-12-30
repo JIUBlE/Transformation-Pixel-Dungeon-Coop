@@ -251,6 +251,57 @@ public class Bomb extends Item {
         return CoopParty.active()!=null&&auditedBlastCells(center)!=null;
     }
 
+    /** Closure of the native ascending-index chain. A blast may open
+     * flammable/region walls (making later visible cells actual centers),
+     * open a chest, kill a monster and leave a real drop. Audit the entire
+     * possible area before the first destructive callback, not each blast
+     * in isolation after earlier effects have already committed. */
+    public static boolean coopSuperNovaDomain(Hero owner,boolean[] visible,boolean positive){
+        CoopParty party=CoopParty.active();Level l=Dungeon.level;
+        if(party==null||owner==null||!party.contains(owner)||l==null||visible==null||visible.length!=l.length()
+                ||!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonFloor())return false;
+        boolean[] reachable=new boolean[l.length()];
+        for(int c=0;c<l.length();c++)reachable[c]=!l.solid[c]||l.flamable[c]
+                ||l.map[c]==Terrain.REGION_DECO||l.map[c]==Terrain.REGION_DECO_ALT;
+        boolean[] domain=new boolean[l.length()];
+        for(int c=0;c<l.length();c++)if(visible[c]&&reachable[c]){
+            if(!l.insideMap(c))return false;
+            for(int d:PathFinder.NEIGHBOURS9){int cell=c+d;
+                if(cell<0||cell>=l.length())return false;
+                if(reachable[cell])domain[cell]=true;
+            }
+        }
+        for(int c=0;c<l.length();c++)if(domain[c]){
+            if(!l.insideMap(c)||l.pit[c]||l.map[c]==Terrain.WELL||l.getTransition(c)!=null
+                    ||l.traps.get(c)!=null||l.plants.get(c)!=null||BlacksmithWebAnchor.existsAt(c))return false;
+            int t=l.map[c];
+            if(l.flamable[c]&&t!=Terrain.GRASS&&t!=Terrain.HIGH_GRASS&&t!=Terrain.DOOR
+                    &&t!=Terrain.OPEN_DOOR&&t!=Terrain.BARRICADE)return false;
+            Heap heap=l.heaps.get(c);
+            if(heap!=null&&(heap.type==Heap.Type.HEAP||heap.type==Heap.Type.CHEST||heap.type==Heap.Type.SKELETON))
+                for(Item item:heap.items)if(!coopRepeatedBlastItemAllowed(item))return false;
+        }
+        for(Char ch:Actor.chars())if(ch.isAlive()){
+            if(positive&&ch.alignment==Char.Alignment.ALLY&&ch.isImmune(
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SuperNovaTracker.NovaBombImmune.class))return false;
+            if(!l.insideMap(ch.pos)||!domain[ch.pos]||party.contains(ch)||party.incapacitated(ch)
+                    ||WarCommander.protects(ch)||positive&&ch.alignment==Char.Alignment.ALLY)continue;
+            if(!(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)
+                    ||!((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)ch).coopRepeatedBombDeathAllowed(owner))return false;
+        }
+        return true;
+    }
+    public static boolean coopRepeatedBlastItemAllowed(Item item){
+        return item==null||item.unique||item.isUpgradable()||item instanceof EquipableItem
+                ||(!(item instanceof Potion)&&!(item instanceof Bomb)&&!(item instanceof Honeypot.ShatteredPot));
+    }
+
+    public final boolean explodeForSuperNova(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SuperNovaTracker nova,
+                                              Hero owner,int center){
+        return nova!=null&&getClass()==ConjuredBomb.class&&nova.ownsCoopDetonation(owner)
+                &&resolveCoopBlast(CoopParty.active(),owner,owner,center,!nova.harmsAllies);
+    }
+
     private boolean coopSpider(){return getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.Spider.class
             ||getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.SmallSpider.class;}
     private boolean coopSmallSpider(){return getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.SmallSpider.class;}
@@ -312,6 +363,9 @@ public class Bomb extends Item {
         return resolveCoopBlast(party,owner,owner,center);
     }
     private boolean resolveCoopBlast(CoopParty party,Hero owner,Char physicalCaster,int center){
+        return resolveCoopBlast(party,owner,physicalCaster,center,false);
+    }
+    private boolean resolveCoopBlast(CoopParty party,Hero owner,Char physicalCaster,int center,boolean positiveNova){
         if(CoopParty.active()!=party||!party.contains(owner)||(!coopExplosionTypeAllowed()&&!coopSpider())||coopBlastResolved||fuse!=null
                 ||quantity()!=1||party.ownerOf(this)!=null)return false;
         Level l=Dungeon.level;
@@ -344,7 +398,11 @@ public class Bomb extends Item {
                 dmg-=ch.drRoll();
             }else dmg=damageWithBombTalents(this,owner,Random.NormalIntRange(4+Dungeon.scalingDepth(),12+3*Dungeon.scalingDepth()))-ch.drRoll();
             final int hit=dmg;
-            if(hit>0)party.combatStats().withActorEffect(physicalCaster,ch,this,()->ch.damage(hit,this,DamageTag.PHYSICAL));
+            // The native Nova immunity must also precede Hero.damage's
+            // pre-Char-damage talent/deferred-damage callbacks.
+            boolean immuneNova=positiveNova&&ch.alignment==Char.Alignment.ALLY;
+            if(immuneNova&&!ch.isImmune(getClass()))throw new IllegalStateException("Native Nova immunity missing");
+            if(hit>0&&!immuneNova)party.combatStats().withActorEffect(physicalCaster,ch,this,()->ch.damage(hit,this,DamageTag.PHYSICAL));
             if(ch.isAlive()&&!party.incapacitated(ch)){
                 if(coopSpider()&&!coopSmallSpider()&&owner.hasTalent(Talent.TEA_STAINS)){
                     int rank=owner.pointsInTalent(Talent.TEA_STAINS),duration=rank>3?8:5;
@@ -352,7 +410,9 @@ public class Bomb extends Item {
                     else Buff.affect(ch,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill.class,duration);
                     if(rank>2)Buff.affect(ch,Paralysis.class,5);
                 }
-                applyShockBomb(this,owner,ch);
+                // Native Shock Bomb excludes its hero; the other allied
+                // seat is also immune in positive-only cooperative Nova.
+                if(!immuneNova||!(ch instanceof Hero))applyShockBomb(this,owner,ch);
             }
         }
         // All three exact admitted classes have an empty completion hook.

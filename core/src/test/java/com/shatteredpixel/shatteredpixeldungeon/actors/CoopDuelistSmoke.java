@@ -3809,6 +3809,7 @@ public final class CoopDuelistSmoke {
         static boolean unsupported(String k){return k.endsWith("Unsupported");}
         static boolean peerHex(String k){return k.equals("PositivePeerHex");}
         static String selected(String k){
+            if(k.contains("SuperNova"))return "SuperNova";
             if(k.contains("GravityChaos"))return "GravityChaos";
             if(k.contains("GoldenMimic"))return "SpawnGoldenMimic";
             if(k.contains("ForestFire"))return "ForestFire";
@@ -3904,6 +3905,10 @@ public final class CoopDuelistSmoke {
             r.party.refreshVision();
             check(ElementalFlameSmoke.cone(h,c-1).cells.contains(peerHex(k)?p.pos:a.pos)&&!ElementalFlameSmoke.cone(h,c-1).cells.contains(witness.pos),
                     "single actual recipient and outside caster-neighbour witness");
+            // The same real native negative selection is now implemented only
+            // in a reviewed whole-blast domain. Keep an actual unsupported
+            // well in this fixture rather than arbitrarily rejecting it.
+            if(k.equals("Unsupported"))Level.set(c+2,Terrain.WELL);
             selectionState(h,peerHex(k)?p:a,k);return c;
         }
         static void preflight(CoopGeneratedRun r,int seat,String k,int c)throws Exception{
@@ -3912,8 +3917,11 @@ public final class CoopDuelistSmoke {
             // The negative fixture's peer-only Resin keeps this exact
             // unadapted original selection valid. Positive client variants
             // use their own distinct original positive selection.
+            int oldTerrain=r.floor.map[c+2];
+            if(!positive(k))Level.set(c+2,Terrain.WELL);
             state=selectionState(h,a,positive(k)?"PositiveUnsupported":"Unsupported");
-            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,false);
+            try{CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,false);}
+            finally{if(!positive(k))Level.set(c+2,oldTerrain);}
             check(com.watabou.utils.Random.coopBaseState()==state,"unadapted original effect: no reroll or live RNG spend");
             state=selectionState(h,a,k);
             Rat other=ElementalStrikeSmoke.rat(c+1);Actor.rebaseCoopActor(other,Math.max(0,h.cooldown())+60f);r.party.refreshVision();
@@ -4104,6 +4112,22 @@ public final class CoopDuelistSmoke {
             for(String name:valid){
                 long state=selected.get(name);com.watabou.utils.Random.restoreCoopBase(state);
                 boolean supported=reviewed(name,positive);
+                if(name.equals("SuperNova")){
+                    // Independently known invalid callback domain: a real well
+                    // in the potential blast range, outside the casting ray.
+                    // The separate native Nova matrix exercises the same exact
+                    // effect in admitted and dynamically invalidated domains.
+                    int old=r.floor.map[c+2];
+                    Level.set(c+2,Terrain.WELL);
+                    try{
+                        check(!ElementalStrike.canAimForCoop(h,c-1)&&com.watabou.utils.Random.coopBaseState()==state,"native Nova rejects actual unsafe closure without resampling");
+                        CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,false);rejected++;
+                    }finally{Level.set(c+2,old);}
+                    check(h.actionSpendCount()==ownSpend&&p.actionSpendCount()==peerSpend&&ElementalStrikeSmoke.armor(h).charge==charge
+                            &&com.watabou.utils.Random.coopBaseState()==state&&target.HP==targetHp&&java.util.Arrays.equals(terrain,r.floor.map),
+                            "actual unsupported native Nova no partial mutation");
+                    continue;
+                }
                 if(name.equals("CurseEquipment")&&!positive){
                     com.watabou.utils.Random.Float();com.watabou.utils.Random.Float();
                     check(selector.invoke(null,null,h,bolt,false,h.randomMode).getClass().getSimpleName().equals(name),"native negative curse selection");
@@ -4889,12 +4913,19 @@ public final class CoopDuelistSmoke {
         static int hunger(Hero h){return h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger.class).hunger();}
         public static int fixture(CoopGeneratedRun r,int seat,String k)throws Exception{
             if(d2(k)){
+                Level prior=r.floor;
                 CoopTransitionSmoke.clearThreats(r);
                 com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition exit=CoopTransitionSmoke.stair(r.floor,
                         com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT);
                 CoopTransitionSmoke.place(r,exit);CoopTransitionSmoke.untilHero(r);CoopTransitionSmoke.vote(r,exit);
                 check(r.party.votedTransition()==exit&&r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==2,
                         "real prior transition to a genuinely generated depth 2");
+                // Actual earlier-floor refusal requires an unsafe retained
+                // destination, rather than an arbitrary ban on prior floors.
+                if(unsafe(k)){
+                    int entrance=prior.getTransition((com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type)null).cell();
+                    prior.traps.put(entrance,new com.shatteredpixel.shatteredpixeldungeon.levels.traps.AlarmTrap().set(entrance));
+                }
                 // The existing Wondrous single ordinary-recipient gate
                 // excludes unrelated special generated actors (e.g. D2
                 // Sentry). Isolate the actual floor without changing gate.
@@ -5730,6 +5761,196 @@ public final class CoopDuelistSmoke {
                 }
             }
             System.out.println("PASS real Wondrous personal equipment "+k+" "+mode+" seat "+seat);
+        }
+    }
+
+    /** Real native delayed Supernova, including repeated native deaths and
+     * accumulating terrain destruction, exact warning deadlines and private HUD. */
+    public static final class ElementalWondrousNovaSmoke {
+        public static boolean positive(String k){return k.startsWith("Positive");}
+        public static boolean unsafe(String k){return k.endsWith("Unsafe")&&!k.contains("Dynamic");}
+        public static boolean consent(String k){return k.contains("Peer");}
+        static com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SuperNovaTracker nova(Hero h){
+            return h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SuperNovaTracker.class);
+        }
+        static final int TARGETED=com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.TARGETED;
+        public static int fixture(CoopGeneratedRun r,int seat,String k)throws Exception{
+            int c=ElementalWondrousAreaSmoke.fixture(r,seat,k),w=r.floor.width();
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            p.pos=c-2+w;h.HP=h.HT=500;p.HP=p.HT=500;
+            Rat a=(Rat)Actor.findChar(c),witness=(Rat)Actor.findChar(c-3);
+            witness.pos=c-2-2*w;witness.HP=1;
+            for(int dy=-3;dy<=3;dy++)for(int dx=-3;dx<=4;dx++){
+                int cell=c+dx+dy*w;
+                Level.set(cell,dy==-3||dy==3||dx==-3||dx==4?Terrain.WALL:Terrain.EMPTY);
+            }
+            Level.set(c+1,Terrain.BARRICADE);Level.set(c+3+w,Terrain.WATER);
+            for(Rat m:new Rat[]{a,witness}){m.state=m.PASSIVE;Actor.rebaseCoopActor(m,1000f);ElementalWitnessSmoke.fov(r,m);}
+            // Normal missile recovery is native PinCushion death loot,
+            // persisted across the warning, and survives subsequent blasts.
+            Buff.affect(witness,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PinCushion.class).stick(
+                    new com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.Shuriken());
+            Heap heap=r.floor.drop(new Gold(7),c+2+w);heap.type=Heap.Type.CHEST;
+            if(k.contains("ChestUnsafe"))heap.items.add(new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost());
+            if(k.contains("LootUnsafe"))Buff.affect(witness,Lucky.LuckProc.class);
+            if(k.contains("Talent")){
+                // Actual persisted native metamorph layout, not an altered
+                // damage roll or copied talent implementation.
+                h.metamorphedTalents.put(Talent.FOCUSED_MEAL,Talent.BOMB_MANIAC);
+                h.metamorphedTalents.put(Talent.LIQUID_AGILITY,Talent.SHOCK_BOMB);
+                h.talents.get(1).remove(Talent.FOCUSED_MEAL);h.talents.get(1).remove(Talent.LIQUID_AGILITY);
+                h.talents.get(1).put(Talent.BOMB_MANIAC,2);h.talents.get(1).put(Talent.SHOCK_BOMB,2);
+                check(h.pointsInTalent(Talent.BOMB_MANIAC)==2&&h.pointsInTalent(Talent.SHOCK_BOMB)==2
+                        &&p.pointsInTalent(Talent.BOMB_MANIAC)==0&&p.pointsInTalent(Talent.SHOCK_BOMB)==0,"sole actual native bomb talent owner");
+            }
+            if(k.contains("Dynamic")){
+                com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost frost=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost();
+                frost.identify();check(frost.collect(p.belongings.backpack),"actual peer frost potion for real late drop");
+            }
+            if(k.contains("Down"))h.HP=1;
+            check(ElementalFlameSmoke.cone(h,c-1).cells.contains(c)&&!ElementalFlameSmoke.cone(h,c-1).cells.contains(witness.pos)
+                    &&!ElementalFlameSmoke.cone(h,c-1).cells.contains(p.pos),"sole original cone victim and separate near blast recipients");
+            r.party.refreshVision();ElementalWondrousAreaSmoke.selectionState(h,a,k);return c;
+        }
+        public static void earlyPoison(CoopGeneratedRun r,int seat){
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison poison=Buff.affect(r.party.heroes()[seat],
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison.class);
+            poison.set(4);Actor.rebaseCoopActor(poison,2f);
+        }
+        static void projection(CoopGeneratedRun r,int seat,int c,int radius){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];boolean[] expected=new boolean[r.floor.length()];
+            if(radius>=0){com.watabou.utils.Point point=r.floor.cellToPoint(c);
+                com.shatteredpixel.shatteredpixeldungeon.mechanics.ShadowCaster.castShadow(point.x,point.y,r.floor.width(),expected,r.floor.solid,radius);}
+            for(int i=0;i<2;i++){
+                CoopWorldJournal.Frame projection=r.driver.journal().snapshot(i);
+                int[] cells=projection.hazards();boolean[] sent=new boolean[expected.length];
+                for(int j=0;j<cells.length;j+=2)if((cells[j+1]&1024)!=0)sent[cells[j]]=true;
+                boolean[] fov=projection.renderFov();
+                for(int j=0;j<sent.length;j++)check(sent[j]==(fov[j]&&expected[j]),"exact native warning geometry clipped to recipient sight at "+j+" radius "+radius);
+            }
+            for(int i=0;i<2;i++){
+                Hero owner=r.party.heroes()[i];int count=0;
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.Row row:
+                        com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.capture(owner).rows)if(row.icon==TARGETED){
+                    check(i==seat&&nova(h)!=null&&row.name.equals(nova(h).name())&&row.description.equals(nova(h).desc())
+                            &&Math.abs(row.turns-nova(h).remainingTurns())<.002f,"actual private native Nova countdown");count++;}
+                check(count==(i==seat&&radius>=0?1:0),"only actual owner countdown");
+            }
+        }
+        static Bundle cast(CoopGeneratedRun r,int seat,String k,int c)throws Exception{
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Char a=Actor.findChar(c),witness=Actor.findChar(c-2-2*r.floor.width());
+            if(consent(k))CoopWandAreaSmoke.allowFriendlyFire(r);
+            long state=ElementalWondrousAreaSmoke.selectionState(h,a,k);
+            float before=ElementalStrikeSmoke.deadline(h),peer=ElementalStrikeSmoke.deadline(p),charge=ElementalStrikeSmoke.armor(h).charge;
+            check(ElementalStrike.canAimForCoop(h,c-1)!=unsafe(k)&&com.watabou.utils.Random.coopBaseState()==state,
+                    "actual whole native Supernova admission and pure RNG");
+            long ownSpend=h.actionSpendCount(),peerSpend=p.actionSpendCount();
+            float delay=h.attackDelay();
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,!unsafe(k));
+            Bundle b=new Bundle();b.put("c",c);b.put("a",a.id());b.put("w",witness.id());
+            b.put("hHP",h.HP);b.put("pHP",p.HP);b.put("dealt",r.party.combatStats().run(seat).dealt);b.put("other",r.party.combatStats().run(1-seat).dealt);
+            check(p.actionSpendCount()==peerSpend&&a.HP==480&&witness.HP==1,"no damage before original delay");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(p),peer,"peer timer independent");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(h),before+(unsafe(k)?0:delay),"exact cast timer");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.armor(h).charge,charge-(unsafe(k)?0:25f),"exact cast charge");
+            if(unsafe(k)){
+                check(nova(h)==null&&h.actionSpendCount()==ownSpend&&com.watabou.utils.Random.coopBaseState()==state,"unsafe entire native closure atomically rejected");
+                projection(r,seat,c,-1);
+            }else{
+                check(nova(h)!=null&&nova(h).target==h&&nova(h).harmsAllies!=positive(k),"real signed native timed effect");
+                b.put("id",nova(h).id());b.put("start",ElementalStrikeSmoke.deadline(nova(h)));
+                projection(r,seat,c,1);
+            }
+            return b;
+        }
+        static void restoreCheck(CoopGeneratedRun r,int seat,String k,Bundle b,int pulse){
+            Hero h=r.party.heroes()[seat];int c=b.getInt("c");
+            if(unsafe(k)){check(nova(h)==null,"unsafe no delayed timer");return;}
+            check(nova(h)!=null&&nova(h).id()==b.getInt("id")&&nova(h).harmsAllies!=positive(k)&&nova(h).pos==c,
+                    "actual same timed owner effect restored");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(nova(h)),b.getFloat("start")+pulse,"exact native next warning deadline");
+            projection(r,seat,c,Math.max(1,Math.min(8,pulse)));
+        }
+        static void step(CoopGeneratedRun r,int seat,int c,int pulse,Bundle b){
+            Hero h=r.party.heroes()[seat];
+            for(int j=0;r.driver.due()!=nova(h);j++){check(j<300&&nova(h)!=null,"native Nova due bounded");CoopWandAreaSmoke.next(r);}
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(nova(h)),b.getFloat("start")+pulse,"one real native timer tick");
+            CoopTransitionSmoke.advance(r);
+            if(pulse<10)projection(r,seat,c,Math.min(8,pulse+1));
+        }
+        static void finish(CoopGeneratedRun r,int seat,String k,Bundle b){
+            if(unsafe(k))return;
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int c=b.getInt("c"),w=r.floor.width();
+            Rat a=(Rat)Actor.findById(b.getInt("a")),victim=(Rat)Actor.findById(b.getInt("w"));
+            if(k.contains("Dynamic"))r.floor.heaps.get(c+2+w).items.add(new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost());
+            int hHP=h.HP,pHP=p.HP;
+            for(int i=5;i<=10;i++){
+                step(r,seat,c,i,b);
+                if(i<10)check(a.HP==480&&victim.HP==1&&r.floor.map[c+1]==Terrain.BARRICADE,"native warnings do not blast early");
+            }
+            check(nova(h)==null,"actual final native timer detached");
+            projection(r,seat,c,-1);
+            if(k.contains("Dynamic")){
+                check(a.HP==480&&victim.HP==1&&r.floor.map[c+1]==Terrain.BARRICADE&&r.floor.heaps.get(c+2+w).type==Heap.Type.CHEST,
+                        "unsafe newly introduced chest callback terminates entire explosion atomically");return;
+            }
+            check(a.HP<480-(12+3*Dungeon.scalingDepth())&&a.HP>0&&Actor.findById(victim.id())==null,"multiple original native bombs and verified actual death");
+            if(k.contains("Talent")){
+                // Native Buff.affect repeatedly accumulates duration;
+                // subsequent real physical damage may break Paralysis
+                // and installs the actual resistance until the next turn.
+                Paralysis stun=a.buff(Paralysis.class);float duration=stun==null?0:stun.cooldown();
+                check(h.pointsInTalent(Talent.BOMB_MANIAC)==2&&h.pointsInTalent(Talent.SHOCK_BOMB)==2
+                        &&a.buff(Paralysis.ParalysisResist.class)!=null
+                        &&(stun==null?a.isImmune(Paralysis.class):duration>=2f&&duration<=18f&&Math.abs(duration/2f-Math.round(duration/2f))<.002f)
+                        &&p.buff(Paralysis.class)==null,"actual repeated native two-rank Shock Bomb duration/resistance, own positive ally spared, ranks="
+                        +h.pointsInTalent(Talent.BOMB_MANIAC)+"/"+h.pointsInTalent(Talent.SHOCK_BOMB)+" duration="+duration);
+                System.out.println("Native Shock Bomb accumulated duration="+duration+" breakImmunity="+a.isImmune(Paralysis.class));
+            }
+            System.out.println("Nova native enemy loss "+(480-a.HP)+" kind="+k+" seat="+seat);
+            check(r.floor.map[c]==Terrain.EMBERS&&r.floor.map[c+1]==Terrain.EMBERS&&r.floor.map[c+3+w]==Terrain.WATER
+                    &&r.floor.heaps.get(c+2+w)==null,"actual dynamic open barricade and native chest destruction, preserved water");
+            Heap loot=r.floor.heaps.get(victim.pos);
+            check(loot!=null&&loot.items.size()==1&&loot.items.getFirst() instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.Shuriken,
+                    "actual death-generated PinCushion missile survived later native blasts");
+            check(r.party.combatStats().run(seat).dealt-b.getLong("dealt")==481-a.HP&&r.party.combatStats().run(1-seat).dealt==b.getLong("other"),
+                    "actual repeated injury and lethal damage credited to actual caster only");
+            if(positive(k))check(h.HP==hHP&&p.HP==pHP,"original positive native ally immunity");
+            else{
+                check(k.contains("Down")?r.party.incapacitated(h):h.HP<hHP,"negative caster receives original multiple blasts");
+                check(consent(k)?p.HP<pHP:p.HP==pHP,"actual bilateral consent determines negative peer damage");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String k=args[1],mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-supernova-"),"0.3.2fix1",1006);
+            if("write".equals(mode)){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                    Bundle b=cast(r,seat,k,fixture(r,seat,k)),root=r.checkpoint();root.put("nova",b);
+                    try(CoopRoomStore out=new CoopRoomStore(Paths.get(path))){out.write(root);}
+                }
+            }else{
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path+("after".equals(mode)?"-after":"")));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    ElementalFatalSmoke.connect(r);Bundle b=store.read().getBundle("nova");int c=b.getInt("c");
+                    restoreCheck(r,seat,k,b,"read".equals(mode)?0:5);
+                    if("read".equals(mode)){
+                        if(!unsafe(k)){
+                            for(int i=0;i<5;i++){
+                                step(r,seat,c,i,b);
+                                if(i==0&&k.contains("EarlyDown")){
+                                    Hero h=r.party.heroes()[seat];
+                                    h.damage(h.HP+100,new Object(),DamageTag.UNAVOIDABLE);
+                                    check(r.party.incapacitated(h)&&nova(h)!=null,"real earlier lethal damage does not pause native environmental warning");
+                                }
+                            }
+                            b.put("earlyDown",r.party.incapacitated(r.party.heroes()[seat]));
+                        }
+                        Bundle root=r.checkpoint();root.put("nova",b);
+                        try(CoopRoomStore out=new CoopRoomStore(Paths.get(path+"-after"))){out.write(root);}
+                    }else{if(!unsafe(k))check(r.party.incapacitated(r.party.heroes()[seat])==b.getBoolean("earlyDown"),"actual persisted prior down status");finish(r,seat,k,b);}
+                }
+            }
+            System.out.println("PASS actual native Supernova "+k+" "+mode+" seat "+seat);
         }
     }
 }

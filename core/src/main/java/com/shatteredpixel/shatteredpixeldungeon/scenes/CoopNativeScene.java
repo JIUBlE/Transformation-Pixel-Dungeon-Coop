@@ -185,6 +185,9 @@ public final class CoopNativeScene extends PixelScene {
     private long pending=-1;
     private int lastReadToken,lastAnkhToken;
     private WndOptions ankhSelectionWindow;
+    private WndOptions wondrousReturnWindow;
+    private int lastWondrousReturnToken,lastWondrousReturnReceiptToken;
+    private long lastWondrousReturnReceiptGeneration=-1;
     private int lastDivinationSerial;
     private WndOptions readSelectionWindow;
     private Kind pendingKind;
@@ -859,7 +862,7 @@ public final class CoopNativeScene extends PixelScene {
                         clearPath();pending=-1;if(!frame.getString("stream").equals(p.getString("stream")))lastReadToken=0;
                         // A reconnect or invalidated authority epoch makes all old menu
                         // selections stale, even when the physical offer token survives.
-                        closeAnkhWindow();lastAnkhToken=0;zapHandle=-1;zapFlashes.clear();
+                        closeAnkhWindow();lastAnkhToken=0;closeWondrousReturnWindow();if(!frame.getString("stream").equals(p.getString("stream")))lastWondrousReturnToken=0;zapHandle=-1;zapFlashes.clear();
                     }
                     if("snapshot".equals(p.getString("type"))){motions.clear();zapFlashes.clear();}
                     else {
@@ -970,6 +973,7 @@ public final class CoopNativeScene extends PixelScene {
                 lastReadToken=readToken;closePendingReadWindow();
                 if(readToken>0){clearPath();zapHandle=-1;pendingReadMenu();}
             }
+            updateWondrousReturn(offer,readToken);
             int divinationSerial=shown.getInt("divinationSerial",0);
             if(divinationSerial>0&&divinationSerial!=lastDivinationSerial&&readToken==0&&!disconnected){
                 lastDivinationSerial=divinationSerial;
@@ -1013,8 +1017,8 @@ public final class CoopNativeScene extends PixelScene {
     private boolean sendInternal(Kind kind,int target,int amount){
         if(client==null||disconnected){notice="未连接";return false;}
         JsonValue own=self();
-        if(own!=null&&!kind.friendlyFireOption()&&!kind.ankhDecision())for(JsonValue b:own.get("buffs"))if("timeStasis".equals(b.asString())){notice="时间停滞中，等待自然结束";return false;}
-        if(shown!=null&&!kind.friendlyFireOption()&&(shown.getInt("pendingScrollToken",0)>0)!=kind.pendingScrollAction()){
+        if(own!=null&&!kind.friendlyFireOption()&&!kind.ankhDecision()&&!kind.wondrousReturnDecision())for(JsonValue b:own.get("buffs"))if("timeStasis".equals(b.asString())){notice="时间停滞中，等待自然结束";return false;}
+        if(shown!=null&&!kind.friendlyFireOption()&&!kind.wondrousReturnDecision()&&(shown.getInt("pendingScrollToken",0)>0)!=kind.pendingScrollAction()){
             notice="请先完成当前卷轴选择";return false;
         }
         if(pending>=0&&kind!=Kind.CANCEL&&kind!=Kind.STANDBY_OFF&&!kind.friendlyFireOption()){notice="等待上个行动";return false;}
@@ -1090,6 +1094,7 @@ public final class CoopNativeScene extends PixelScene {
         else if(shown.getBoolean("firstFriendlyVote",false)||shown.getBoolean("secondFriendlyVote",false))mode+=" · 友伤待确认";
         if(shown.getInt("pendingScrollToken",0)>0)mode+=shown.getString("pendingScrollType","").startsWith("WondrousMetamorph")?" · 奇异诅咒蜕变":" · 选择卷轴目标";
         if(shown.getInt("ankhOfferToken",0)>0)mode+=shown.getBoolean("ankhConfirmed")?" · 优先等待队友救援":" · 选择复活十字架";
+        if(shown.getInt("wondrousReturnToken",0)>0)mode+=" · 回退至第 "+shown.getInt("wondrousReturnTargetDepth")+" 层待确认";
         if(pending>=0)mode+=" · 等待行动";
         JsonValue own=self();
         if(own!=null&&"ACTIVE".equals(own.getString("life"))&&!shown.getBoolean("spectator")){
@@ -1143,11 +1148,13 @@ public final class CoopNativeScene extends PixelScene {
         }else{
             heroes.hardlight(0xD8E8D7);hudText(heroes,"LOST".equals(life)?"队友失落":"队友 Lv"+mate.getInt("heroLevel")+(state.isEmpty()?"":" · "+state));
             mateHint.hardlight(0xA5CB98);hudText(mateHint,"LOST".equals(life)?recallReason(shown.getString("recallEligibility","NOT_ACTIVE")):direction.equals("就在身旁")?"":direction);
+            if(shown.getInt("wondrousReturnToken",0)>0){mateHint.hardlight(0xFFD08A);hudText(mateHint,"共同回退 · 点此处理");}
         }
     }
     private void partyStatusTap(){
         if(shown==null||session==null||disconnected)return;
         if(shown.getInt("ankhOfferToken",0)>0){ankhMenu();return;}
+        if(shown.getInt("wondrousReturnToken",0)>0){wondrousReturnMenu();return;}
         JsonValue mate=player(shown,1-session.slot),me=self();
         if(mate==null||me==null)return;
         clearPath();
@@ -2145,6 +2152,7 @@ public final class CoopNativeScene extends PixelScene {
     private void partyMenu(){
         clearPath();
         if(shown!=null&&shown.getInt("ankhOfferToken",0)>0){ankhMenu();return;}
+        if(shown!=null&&shown.getInt("wondrousReturnToken",0)>0){wondrousReturnMenu();return;}
         JsonValue teammate=player(shown,1-session.slot);
         if(teammate==null)return;
         int id=teammate.getInt("id");
@@ -2767,6 +2775,63 @@ public final class CoopNativeScene extends PixelScene {
         };
         addToFront(readSelectionWindow);
     }
+    private void closeWondrousReturnWindow(){
+        if(wondrousReturnWindow!=null&&wondrousReturnWindow.parent!=null)wondrousReturnWindow.hide();
+        wondrousReturnWindow=null;
+    }
+    private void updateWondrousReturn(int ankhToken,int readToken){
+        int token=shown.getInt("wondrousReturnToken",0);
+        int receipt=shown.getInt("wondrousReturnResolvedToken",0);
+        long source=shown.getLong("wondrousReturnResolvedSourceGeneration",-1);
+        if(receipt>0&&(receipt!=lastWondrousReturnReceiptToken||source!=lastWondrousReturnReceiptGeneration)){
+            lastWondrousReturnReceiptToken=receipt;lastWondrousReturnReceiptGeneration=source;
+            switch(shown.getString("wondrousReturnResolution","NONE")){
+                case "RETURNED":notice="奇异诅咒：已共同回退至第 "+shown.getInt("wondrousReturnResolvedTargetDepth")+" 层";break;
+                case "DECLINED":notice="奇异诅咒：已拒绝共同回退，已付出的行动不返还";break;
+                case "EXPIRED":notice="奇异诅咒：共同回退请求超时";break;
+                case "INVALIDATED":notice="奇异诅咒：共同回退条件不再成立";break;
+                default:break;
+            }
+        }
+        if(shown.getBoolean("paused")||disconnected||ankhToken>0||readToken>0){
+            closeWondrousReturnWindow();lastWondrousReturnToken=0;return;
+        }
+        if(token!=lastWondrousReturnToken){
+            closeWondrousReturnWindow();
+            if(token==0){lastWondrousReturnToken=0;return;}
+            // Never hide or displace a currently submitted native action. Show
+            // once its receipt arrives; players can dismiss and keep moving.
+            if(pending<0){lastWondrousReturnToken=token;clearPath();wondrousReturnMenu();}
+        }
+    }
+    private void wondrousReturnMenu(){
+        if(shown==null||session==null||disconnected||shown.getBoolean("paused")
+                ||shown.getInt("wondrousReturnToken",0)<=0)return;
+        final String stream=shown.getString("stream");
+        final long generation=shown.getLong("floorGeneration"),epoch=shown.getLong("inputEpoch");
+        final int token=shown.getInt("wondrousReturnToken"),target=shown.getInt("wondrousReturnTargetDepth"),
+                owner=shown.getInt("wondrousReturnOwnerSlot"),slot=session.slot;
+        final boolean caster=owner==slot;
+        final String detail="奇异诅咒选中了已探索的第 "+target+" 层。原施法行动已经支付；只有队友同意才会一起回退。拒绝、超时或条件改变时，效果消散。\n"
+                +"打开此窗口时剩余 "+Math.max(0,(int)Math.ceil(shown.getFloat("wondrousReturnRemaining")))+" 回合。可稍后通过队伍按钮处理。";
+        closeWondrousReturnWindow();
+        wondrousReturnWindow=new WndOptions("共同回退",detail,caster?new String[]{"撤回请求","稍后处理"}:new String[]{"同意共同回退","拒绝共同回退","稍后处理"}){
+            private boolean current(){
+                return !disconnected&&session!=null&&session.slot==slot&&shown!=null&&!shown.getBoolean("paused")
+                        &&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")
+                        &&epoch==shown.getLong("inputEpoch")&&token==shown.getInt("wondrousReturnToken",0)
+                        &&target==shown.getInt("wondrousReturnTargetDepth")&&owner==shown.getInt("wondrousReturnOwnerSlot")&&shown.getFloat("wondrousReturnRemaining")>0;
+            }
+            @Override protected boolean optionCurrent(int i){return current()&&(i==2||caster&&i==1||pending<0);}
+            @Override public void update(){super.update();if(!current())hide();}
+            @Override protected void onSelect(int i){
+                if(!current())return;
+                if(i==0)send(caster?Kind.WONDROUS_RETURN_DECLINE:Kind.WONDROUS_RETURN_AGREE,token,0);
+                else if(i==1&&!caster)send(Kind.WONDROUS_RETURN_DECLINE,token,0);
+            }
+        };
+        addToFront(wondrousReturnWindow);
+    }
     private void closeAnkhWindow(){
         if(ankhSelectionWindow!=null&&ankhSelectionWindow.parent!=null)ankhSelectionWindow.hide();
         ankhSelectionWindow=null;
@@ -2869,7 +2934,7 @@ public final class CoopNativeScene extends PixelScene {
         clearPath();
         addToFront(new WndOptions("联机连接","重连使用本次席位令牌。离开会暂停队伍，服务端不会推进你的回合。","重新连接","退出联机","返回"){
             @Override protected void onSelect(int index){
-                if(index==0){if(client!=null)client.close();client=session.open();shown=null;lastReadToken=0;lastAnkhToken=0;closeAnkhWindow();pending=-1;clearPath();motions.clear();zapFlashes.clear();zapHandle=-1;disconnected=false;notice="正在重连";rebuildMap();}
+                if(index==0){if(client!=null)client.close();client=session.open();shown=null;lastReadToken=0;lastAnkhToken=0;closeAnkhWindow();closeWondrousReturnWindow();lastWondrousReturnToken=0;pending=-1;clearPath();motions.clear();zapFlashes.clear();zapHandle=-1;disconnected=false;notice="正在重连";rebuildMap();}
                 if(index==1)ShatteredPixelDungeon.switchNoFade(TitleScene.class);
             }
         });

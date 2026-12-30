@@ -182,8 +182,12 @@ jobs:
             tasks: ":core:runCoopWondrousGlyphSmoke"
           - scope: wand-wondrous-gravity
             tasks: ":core:runCoopElementalWondrousGravitySmoke :core:runCoopWondrousGravityResumeSmoke"
+          - scope: wand-wondrous-nova
+            tasks: ":core:runCoopElementalWondrousNovaSmoke"
           - scope: wand-wondrous-metamorph
             tasks: ":core:runCoopWondrousMetamorphSmoke"
+          - scope: wand-wondrous-return
+            tasks: ":core:runCoopWondrousReturnSmoke"
           - scope: invitation
             tasks: ":core:runCoopConnectionCodeSmoke"
     steps:

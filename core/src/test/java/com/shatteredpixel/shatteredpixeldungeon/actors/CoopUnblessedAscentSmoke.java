@@ -128,7 +128,13 @@ public final class CoopUnblessedAscentSmoke {
             for(int d=0;d<r.floor.length();d++)if(d!=c&&safe(r,d)&&r.floor.adjacent(c,d)){ca=c;cb=d;break;}
         check(ca>=0,"two safe fixture cells");CoopFirstShopSmoke.moveFixture(r,a,ca);CoopFirstShopSmoke.moveFixture(r,b,cb);
         for(Hero h:r.party.heroes()){
-            h.HP=h.HT=2000;Healing heal=h.buff(Healing.class);if(heal!=null)heal.detach();
+            // The controlled health fixture must survive actual resurrection:
+            // Hero.resurrect() calls updateHT and discards a raw HT assignment.
+            // Preserve ample health across real native ticks and both owner
+            // decisions, while lethalPulse/die still set HP=1 explicitly.
+            h.HTBoost+=2000;
+            h.updateHT(false);h.HP=h.HT;
+            Healing heal=h.buff(Healing.class);if(heal!=null)heal.detach();
             check(new Ankh().collect(h.belongings.backpack),"physical owner unblessed Ankh fixture");
         }
         if(diagnostic)r.party.enableDiagnosticUnblessed();

@@ -520,6 +520,14 @@ public final class CoopWorldJournal {
         public int[] divinationImages(){return divinationImages.clone();}
         public final int pendingScrollToken,ankhOfferToken;
         public final boolean ankhConfirmed,ankhExpired;
+        // Shared, bounded earlier-floor offer and durable cross-stream resolution.
+        // The deciding input sequence is private to that seat.
+        public final int wondrousReturnToken,wondrousReturnOwnerSlot,wondrousReturnTargetDepth;
+        public final float wondrousReturnRemaining;
+        public final String wondrousReturnResolution;
+        public final int wondrousReturnResolvedToken,wondrousReturnResolvedOwnerSlot,
+                wondrousReturnResolvedSourceDepth,wondrousReturnResolvedTargetDepth,wondrousReturnResolvedDecisionSlot;
+        public final long wondrousReturnResolvedSourceGeneration,wondrousReturnResolvedDecisionSequence;
         private final int[] ankhKeepHandles;
         public int[] ankhKeepHandles(){return ankhKeepHandles.clone();}
         public final String pendingScrollType,pendingScrollName;
@@ -635,6 +643,16 @@ public final class CoopWorldJournal {
             pendingScrollToken=party.pendingReadToken(owner);
             ankhOfferToken=party.ankhOfferToken(slot);ankhConfirmed=party.ankhConfirmed(slot);
             ankhExpired=party.ankhExpired(slot);ankhKeepHandles=party.ankhKeepHandles(slot);
+            wondrousReturnToken=party.wondrousReturnToken();wondrousReturnOwnerSlot=party.wondrousReturnOwnerSlot();
+            wondrousReturnTargetDepth=party.wondrousReturnTargetDepth();wondrousReturnRemaining=party.wondrousReturnRemaining();
+            wondrousReturnResolution=String.valueOf(party.wondrousReturnResolution());
+            wondrousReturnResolvedToken=party.wondrousReturnResolvedToken();
+            wondrousReturnResolvedOwnerSlot=party.wondrousReturnResolvedOwnerSlot();
+            wondrousReturnResolvedSourceDepth=party.wondrousReturnResolvedSourceDepth();
+            wondrousReturnResolvedTargetDepth=party.wondrousReturnResolvedTargetDepth();
+            wondrousReturnResolvedDecisionSlot=party.wondrousReturnResolvedDecisionSlot();
+            wondrousReturnResolvedSourceGeneration=party.wondrousReturnResolvedSourceGeneration();
+            wondrousReturnResolvedDecisionSequence=party.wondrousReturnResolvedDecisionSequence(slot);
             CoopMetamorph.Selection morph=party.pendingMetamorph(owner);
             boolean wondrous=party.pendingWondrousMetamorph(owner);
             pendingScrollType=wondrous?(morph==null?"WondrousMetamorphSource":"WondrousMetamorphChoice")
@@ -830,6 +848,10 @@ public final class CoopWorldJournal {
         }
         for(int c:com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.coopWarningCells(level))
             if(fov[c])masks[c]|=1024;
+        for(Actor actor:Actor.all())if(actor instanceof com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SuperNovaTracker){
+            boolean[] warning=((com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SuperNovaTracker)actor).coopWarningCells();
+            if(warning!=null)for(int c=0;c<masks.length;c++)if(fov[c]&&warning[c])masks[c]|=1024;
+        }
         for(Mob mob:level.mobs) for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.BombAbility bomb:
                 mob.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.BombAbility.class)){
             if(bomb.bombPos<0||bomb.bombPos>=level.length())continue;

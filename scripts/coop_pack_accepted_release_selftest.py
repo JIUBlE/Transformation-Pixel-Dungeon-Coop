@@ -10,7 +10,7 @@ import coop_pack_accepted_release as packer
 from coop_start_release_server import accepted_manifest
 
 COMMIT, TREE, OWNER = "1" * 40, "2" * 40, "3" * 64
-PROTOCOL, RUN = 83, "1234567"
+PROTOCOL, RUN = 84, "1234567"
 HASHES = {key: char * 64 for key, char in (
     ("unsignedApkSha256", "4"), ("apkSha256", "5"), ("testApkSha256", "6"), ("serverSha256", "7"))}
 SERVER_SIZE = 123
