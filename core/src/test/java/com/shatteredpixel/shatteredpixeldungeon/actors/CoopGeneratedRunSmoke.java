@@ -733,7 +733,13 @@ public final class CoopGeneratedRunSmoke {
                     buffs(h,p,rank,true);
                     float charge=RatkingStarterSmoke.staff(h).wand().curCharges+RatkingStarterSmoke.staff(h).wand().partialCharge;
                     int damage=boost(h),before=rat.HP;
-                    action(r,h,Kind.ATTACK,rat.id(),0);
+                    // The talent is consumed on the next successful hit, not
+                    // an arbitrary swing. Create a real native surprise attack
+                    // in the persistence fixture, retaining the damage assertion.
+                    CoopConsumableSmoke.waitDue(r,h);
+                    Buff.affect(h,Invisibility.class,10f);
+                    Random.pushGenerator(13L);
+                    try{action(r,h,Kind.ATTACK,rat.id(),0);}finally{Random.popGenerator();}
                     require(rat.HP<before&&boost(h)==-1&&damage>0,"actual post-restore native next hit consumes focused meal");
                     for(int n=0;n<4;n++)action(r,h,Kind.WAIT,-1,0);
                     require(h.buff(Talent.WarriorFoodImmunity.class)==null&&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste.class)==null
