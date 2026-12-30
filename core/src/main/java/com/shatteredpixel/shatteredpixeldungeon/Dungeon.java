@@ -1094,6 +1094,8 @@ public class Dungeon {
 	}
 
 	public static void dropToChasm( Item item ) {
+        if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb)
+            ((com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb)item).preserveCoopSpiderFall();
 		int depth = chasmDropDepthForLocation(Dungeon.depth, Dungeon.branch);
 		int locationKey = chasmDropKeyForLocation(Dungeon.depth, Dungeon.branch);
 		ArrayList<Item> dropped = Dungeon.droppedItems.get( locationKey );

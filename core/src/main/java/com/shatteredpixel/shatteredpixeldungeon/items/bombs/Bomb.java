@@ -209,6 +209,10 @@ public class Bomb extends Item {
      * must not enter through this boundary. A stack can be inspected for
      * loading; the effect itself requires an already detached unit. */
     private transient boolean coopBlastResolved;
+    // A falling native conjuration carries its actual casting seat through
+    // the physical Dungeon item-event queue, not an active floor actor.
+    private int coopChasmSpiderOwnerId;
+
     public final boolean coopExplosionTypeAllowed() {
         Class<?> type=getClass();
         return !coopBlastResolved&&fuse==null&&(type==Bomb.class||type==ConjuredBomb.class
@@ -257,8 +261,12 @@ public class Bomb extends Item {
     private int coopRange(Hero h){return coopSpider()&&!coopSmallSpider()?1+h.pointsInTalent(Talent.POWER_GUNPOWDER)/2:1;}
     public static boolean coopSpiderLandingAllowed(Hero owner,int cell){
         Level l=Dungeon.level;
-        if(CoopParty.active()==null||owner==null||l==null||!l.insideMap(cell)||l.pit[cell]
-                ||l.solid[cell]||!l.passable[cell]||l.map[cell]==Terrain.WELL||l.getTransition(cell)!=null
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||l==null||!l.insideMap(cell))return false;
+        // A visible actual chasm is the original unlit throw route. It
+        // cannot inspect the next floor, reserve a blast or borrow any owner.
+        if(l.pit[cell])return l.map[cell]==Terrain.CHASM&&l.heaps.get(cell)==null;
+        if(l.solid[cell]||!l.passable[cell]||l.map[cell]==Terrain.WELL||l.getTransition(cell)!=null
                 ||l.traps.get(cell)!=null||l.plants.get(cell)!=null)return false;
         Heap heap=l.heaps.get(cell);
         return (heap==null||heap.type==Heap.Type.HEAP)&&auditedBlastCells(cell,null,1+owner.pointsInTalent(Talent.POWER_GUNPOWDER)/2)!=null;
@@ -268,8 +276,58 @@ public class Bomb extends Item {
     public static boolean armSpiderForCoop(Hero owner,int cell){
         CoopParty party=CoopParty.active();
         if(party==null||!party.contains(owner)||!Actor.isCurrentActor(owner)||!coopSpiderLandingAllowed(owner,cell))return false;
-        return armOwnedSpider(owner,new com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.Spider(),cell);
+        Bomb spider=new com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.Spider();
+        if(Dungeon.level.pit[cell]){
+            spider.coopChasmSpiderOwnerId=owner.id();
+            Dungeon.level.drop(spider,cell);
+            ArrayList<Item> pending=Dungeon.droppedItems.get(Dungeon.chasmDropKeyForLocation(Dungeon.depth,Dungeon.branch));
+            if(pending==null||!pending.contains(spider)||spider.fuse!=null)
+                throw new IllegalStateException("Native Spider Jar failed to enter its chasm queue");
+            return true;
+        }
+        return armOwnedSpider(owner,spider,cell);
     }
+
+    /** Native Pitfall and the ordinary chasm drop can remove an already lit
+     * exact Spider/SmallSpider. The old floor loses its active actor; the
+     * next native arrival creates a fresh original fuse for the same owner. */
+    public final void preserveCoopSpiderFall(){
+        CoopParty party=CoopParty.active();
+        if(party==null||!coopSpider()||quantity()!=1||!(fuse instanceof CoopFuse))return;
+        CoopFuse live=(CoopFuse)fuse;
+        Actor owner=Actor.findById(live.ownerId);
+        if(live.bomb!=this||Actor.findById(live.id())!=live||!(owner instanceof Hero)||!party.contains((Hero)owner)
+                ||party.ownerOf(this)!=null)return;
+        coopChasmSpiderOwnerId=owner.id();
+        fuse=null;live.snuff();
+    }
+
+    public final boolean coopPendingChasmSpider(){
+        return coopSpider()&&quantity()==1&&fuse==null&&coopChasmSpiderOwnerId>0;
+    }
+
+    /** Only the exact authoritative queued item's native arrival resolver
+     * enters here. A hidden unsafe destination never causes a reroll and
+     * cannot be probed by an unspent client input. Leave it physically queued. */
+    public final boolean deliverCoopChasmSpider(int cell){
+        CoopParty party=CoopParty.active();Level level=Dungeon.level;
+        if(party==null||!coopPendingChasmSpider()||level==null||!level.insideMap(cell)||level.pit[cell]
+                ||party.ownerOf(this)!=null)return false;
+        Actor actor=Actor.findById(coopChasmSpiderOwnerId);
+        if(!(actor instanceof Hero)||!party.contains((Hero)actor))return false;
+        Hero owner=(Hero)actor;
+        if(level.solid[cell]||!level.passable[cell]||level.map[cell]==Terrain.WELL||level.getTransition(cell)!=null
+                ||level.traps.get(cell)!=null||level.plants.get(cell)!=null)return false;
+        Heap heap=level.heaps.get(cell);
+        if(heap!=null&&heap.type!=Heap.Type.HEAP||auditedBlastCells(cell,null,coopRange(owner))==null)return false;
+        if(!armOwnedSpider(owner,this,cell))return false;
+        coopChasmSpiderOwnerId=0;
+        // Publish the original timed threat in the new floor's first frame,
+        // not a misleading exploration/transition input window.
+        party.refreshVision();
+        return true;
+    }
+
     private static boolean armOwnedSpider(Hero owner,Bomb spider,int cell){
         if(spider==null||!spider.coopSpider()||spider.fuse!=null
                 ||auditedBlastCells(cell,null,spider.coopRange(owner))==null)return false;
@@ -712,13 +770,16 @@ public class Bomb extends Item {
 	public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
 		bundle.put( FUSE, fuse );
+        if(coopPendingChasmSpider())bundle.put("coop_chasm_spider_owner",coopChasmSpiderOwnerId);
 	}
 
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
+        coopChasmSpiderOwnerId=coopSpider()?bundle.getInt("coop_chasm_spider_owner"):0;
 		if (bundle.contains( FUSE )){
             fuse=((Fuse)bundle.get(FUSE)).ignite(this);
+            coopChasmSpiderOwnerId=0;
             if(!(fuse instanceof CoopFuse))Actor.add(fuse);
         }
 	}

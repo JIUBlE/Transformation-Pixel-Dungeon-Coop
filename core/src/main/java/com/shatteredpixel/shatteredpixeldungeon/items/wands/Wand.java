@@ -575,8 +575,14 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         Ballistica disclosed=new Ballistica(owner.pos,target,collisionProperties(target),
                 ch->party.nativeActorDisclosed(ch,owner.fieldOfView));
         if(disclosed.collisionPos!=target)return false;
-        for(int i=1;i<=disclosed.dist;i++)
-            if(!owner.fieldOfView[disclosed.path.get(i)])return false;
+        for(int i=1;i<=disclosed.dist;i++){
+            int cell=disclosed.path.get(i);
+            if(!owner.fieldOfView[cell])return false;
+            // Frost can break potions at the real earlier impact. Retain the
+            // current audited no-heap boundary for every possible disclosed
+            // impact, independent of whether a hidden character stands there.
+            if(getClass()==WandOfFrost.class&&Dungeon.level.heaps.get(cell)!=null)return false;
+        }
         if(actual.collisionPos==target)return true;
         if(actual.dist<1||actual.dist>=disclosed.dist
                 ||!actual.collisionPos.equals(disclosed.path.get(actual.dist)))return false;
@@ -678,7 +684,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         if(this instanceof WandOfBlastWave)return shot.collisionPos==target&&((WandOfBlastWave)this).coopBlastAllowed(owner,shot);
         if(party.privateVision()&&(getClass()==WandOfMagicMissile.class||getClass()==WandOfPrismaticLight.class
                 ||getClass()==WandOfCorruption.class||getClass()==WandOfTransfusion.class
-                ||getClass()==WandOfCorrosion.class))
+                ||getClass()==WandOfCorrosion.class||getClass()==WandOfFrost.class
+                ||getClass()==WandOfLightning.class))
             return coopPrivateDisclosedRayAllowed(owner,target,shot);
         return shot.collisionPos == target;
     }

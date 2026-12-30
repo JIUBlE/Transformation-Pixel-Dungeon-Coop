@@ -105,7 +105,7 @@ public class WandOfFrost extends DamageWand {
 
 		Char ch = Actor.findChar(bolt.collisionPos);
 		if (ch != null){
-			if (ch.rejectsAttackDelivery(caster())) return;
+			if (ch.rejectsAttackDelivery(caster()) || !coopPrivateDirectImpactAllowed(ch)) return;
 
 			Frost frost = ch.buff(Frost.class);
 

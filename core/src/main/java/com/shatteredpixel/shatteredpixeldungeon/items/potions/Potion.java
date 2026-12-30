@@ -430,6 +430,8 @@ public class Potion extends Item {
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.CausticBrew.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.ShockingBrew.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.InfernalBrew.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfSnapFreeze.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDragonsBreath.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfEarthenArmor.class
@@ -446,6 +448,16 @@ public class Potion extends Item {
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfToxicEssence.class;
     }
 
+    /** Validate the single native chosen arrival before consuming a special
+     * bottle. This is never a client or inventory action admission query. */
+    public final boolean coopChasmShatterAllowed(int cell){
+        return coopChasmShatterAllowed()
+                &&(getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew.class
+                ||com.shatteredpixel.shatteredpixeldungeon.levels.traps.GeyserTrap.coopChasmLandingAllowed(cell))
+                &&(getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfSnapFreeze.class
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing.coopChasmSnapAllowed(cell));
+    }
+
     /** Exact queued native environmental callback, not drinking, throwing,
      * exercising talents, identifying by command, or assigning Dungeon.hero.
      * Natural falls have no accountable cast source. Preserve the calling
@@ -454,7 +466,7 @@ public class Potion extends Item {
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
                 com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
         if(party==null||Dungeon.level==null||!Dungeon.level.insideMap(cell)
-                ||quantity()<=0||!coopChasmShatterAllowed())
+                ||quantity()<=0||!coopChasmShatterAllowed(cell))
             throw new IllegalStateException("Unaudited native chasm bottle");
         Hero previousUser=curUser,previousOwner=coopEffectOwner;
         Item previousItem=curItem;boolean previousRestricted=restrictedFreezeShatter;
