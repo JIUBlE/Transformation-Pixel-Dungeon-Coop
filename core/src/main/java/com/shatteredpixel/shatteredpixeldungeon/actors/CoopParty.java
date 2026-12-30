@@ -49,6 +49,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Sh
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Challenge;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.mage.ElementalBlast;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -235,7 +236,7 @@ public final class CoopParty implements AutoCloseable {
         return true;
     }
     public static boolean portedArmorAbility(ArmorAbility ability){
-        return ability instanceof Endure||ability instanceof Shockwave||ability instanceof HeroicLeap||ability instanceof ElementalBlast||ability instanceof Feint||ability instanceof Challenge
+        return ability instanceof Endure||ability instanceof Shockwave||ability instanceof HeroicLeap||ability instanceof ElementalBlast||ability instanceof Feint||ability instanceof Challenge||ability instanceof ElementalStrike
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify||ability instanceof HolyPrayer||ability instanceof ReasonDose||ability instanceof ConcentratedPotion
                 ||ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract
@@ -267,7 +268,9 @@ public final class CoopParty implements AutoCloseable {
         ArmorAbility[] choices=h.heroClass.armorAbilities();
         return index>0&&index<=choices.length&&portedArmorAbility(choices[index-1])
                 // Keep Nature's Power choice closed pending the actual isolated diagnostic.
-                &&!(choices[index-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower);
+                &&!(choices[index-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower)
+                // Native Elemental Strike diagnostic only until all admitted equipment/effects are ready.
+                &&!(choices[index-1] instanceof ElementalStrike);
     }
     public boolean canTransferClassArmor(Hero h,Item source){
         return crownUnlocked&&canTrade(h)&&!hasPendingRead(h)&&Dungeon.branch==0&&h.paralysed<=0
@@ -283,6 +286,7 @@ public final class CoopParty implements AutoCloseable {
         return armor.charge>=h.armorAbility.chargeUse(h)
                 &&(!(h.armorAbility instanceof ElementalBlast)||ElementalBlast.hasCoopStaff(h))
                 &&(!(h.armorAbility instanceof Challenge)||Challenge.canStartForCoop(h))
+                &&(!(h.armorAbility instanceof ElementalStrike)||ElementalStrike.hasCoopWeapon(h))
                 &&(!(h.armorAbility instanceof HeroicLeap)&&!(h.armorAbility instanceof Feint)||!h.rooted)
                 &&(!(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower)
                     ||h.pointsInTalent(Talent.NATURES_WRATH)==0)
@@ -1541,6 +1545,7 @@ public final class CoopParty implements AutoCloseable {
             case BLAST_RADIUS: case ELEMENTAL_POWER: case REACTIVE_BARRIER:
             case EXPANDING_WAVE: case SHOCK_FORCE: case BODY_SLAM: case IMPACT_WAVE: case DOUBLE_JUMP:
             case CLOSE_THE_GAP: case INVIGORATING_VICTORY: case ELIMINATION_MATCH:
+            case ELEMENTAL_REACH: case STRIKING_FORCE: case DIRECTED_POWER:
             case FEIGNED_RETREAT: case EXPOSE_WEAKNESS: case COUNTER_ABILITY:
             case RATSISTANCE: case RATLOMACY: case RATFORCEMENTS:
                 return true;
@@ -1555,6 +1560,8 @@ public final class CoopParty implements AutoCloseable {
         if(!portedTalent(talent)||freemanPotential(talent)&&h.heroClass!=HeroClass.FREEMAN
                 ||(talent==Talent.VARIED_CHARGE||talent==Talent.TWIN_UPGRADES||talent==Talent.COMBINED_LETHALITY)
                     &&(h.heroClass!=HeroClass.DUELIST||h.subClass!=HeroSubClass.CHAMPION)
+                ||(talent==Talent.ELEMENTAL_REACH||talent==Talent.STRIKING_FORCE||talent==Talent.DIRECTED_POWER)
+                    &&(h.heroClass!=HeroClass.DUELIST||!(h.armorAbility instanceof ElementalStrike))
                 ||(talent==Talent.CLOSE_THE_GAP||talent==Talent.INVIGORATING_VICTORY||talent==Talent.ELIMINATION_MATCH)
                     &&(h.heroClass!=HeroClass.DUELIST||!(h.armorAbility instanceof Challenge))
                 ||(talent==Talent.FEIGNED_RETREAT||talent==Talent.EXPOSE_WEAKNESS||talent==Talent.COUNTER_ABILITY)
@@ -1740,6 +1747,7 @@ public final class CoopParty implements AutoCloseable {
                 ||h.armorAbility instanceof HeroicLeap&&HeroicLeap.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof Feint&&Feint.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof Challenge&&Challenge.canAimForCoop(h,cell)
+                ||h.armorAbility instanceof ElementalStrike&&ElementalStrike.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify
                 &&com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify.canAimForCoop(h,cell)
                 ||h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract
@@ -1913,6 +1921,7 @@ public final class CoopParty implements AutoCloseable {
             if(h.armorAbility instanceof HeroicLeap)return ((HeroicLeap)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof Feint)return ((Feint)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof Challenge)return ((Challenge)h.armorAbility).useForCoop(armor,h,cell);
+            if(h.armorAbility instanceof ElementalStrike)return ((ElementalStrike)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract)
                 return ((com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.freeman.SalesContract)h.armorAbility).useForCoop(armor,h,cell);
             if(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify)

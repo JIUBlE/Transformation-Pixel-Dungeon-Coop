@@ -3171,3 +3171,32 @@ tasks.register('runCoopChallengeSmoke') {
         }
     }
 }
+
+
+/** Diagnostic only: Elemental Strike production crown choice remains closed. */
+tasks.register('runCoopElementalStrikeSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String smoke, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['none','Blocking','Vampiric','Projecting'].each { enchant ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-elemental-diagnostic-room-').toFile()
+                try {
+                    ['write','read'].each { mode ->
+                        run('actors.CoopDuelistSmoke$ElementalStrikeSmoke',[seat,enchant,mode,room.absolutePath])
+                    }
+                } finally { room.deleteDir() }
+                run('services.coop.CoopDuelistNetworkSmoke$ElementalStrikeNetworkSmoke',[seat,enchant])
+            }
+        }
+    }
+}

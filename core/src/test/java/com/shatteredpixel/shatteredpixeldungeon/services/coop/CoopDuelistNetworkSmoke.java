@@ -615,4 +615,80 @@ public final class CoopDuelistNetworkSmoke {
             System.out.println("PASS real TCP Challenge owner/ordinary Warrior clocks, physical attack, reconnect, expiry seat "+seat);
         }
     }
+    /** Diagnostic native armor/setup, no production choice entry. Real TCP
+     * commits the original cone and exact owner-only pre-attack effects. */
+    public static final class ElementalStrikeNetworkSmoke {
+        static JsonValue enemy(JsonValue f,int cell){
+            for(JsonValue e:f.get("entities"))if(e.getInt("slot",-1)<0&&e.getInt("cell")==cell)return e;
+            throw new AssertionError("missing visible actual cone actor "+cell);
+        }
+        static boolean hits(String kind){return "none".equals(kind)||"Projecting".equals(kind);}
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1];
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,
+                            seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalStrikeSmoke.prepare(r,seat,kind);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalStrikeSmoke.geometry(r,seat,kind,false);
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"elemental-strike-native-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native diagnostic fixture "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    CoopMissileNetworkSmoke.due(a,b,seat);
+                    JsonValue own=player(h.f(),seat),peer=player(p.f(),1-seat);
+                    int actor=own.getInt("id"),old=own.getInt("cell"),dest=old+1,first=hits(kind)?dest:dest+1,second=dest+2;
+                    float initial=h.f().getFloat("armorCharge"),ownerTime=own.getFloat("nextTime"),peerTime=peer.getFloat("nextTime");
+                    check(h.f().getInt("armorAbility")==2&&h.f().getBoolean("armorTargeting")&&h.f().getBoolean("armorActionAllowed")
+                            &&p.f().getInt("armorAbility")==0,"native diagnostic state only owner");
+                    long invalid=h.client.submit(Kind.TARGET_ARMOR_ABILITY,old,0);await(()->h.rejected(invalid)||h.ack(invalid,false),a,b);
+                    check(h.f().getFloat("armorCharge")==initial,"forged self aim no charge");
+                    long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,dest,0);
+                    await(()->h.event(actor,"TARGET_ARMOR_ABILITY",rev)!=null&&p.event(actor,"TARGET_ARMOR_ABILITY",rev)!=null,a,b);
+                    JsonValue e=h.event(actor,"TARGET_ARMOR_ABILITY",rev),other=p.event(actor,"TARGET_ARMOR_ABILITY",rev);
+                    long id=e.getLong("actionId");
+                    check(id==other.getLong("actionId")&&e.getLong("inputSequence")==seq&&other.getLong("inputSequence")==-1
+                            &&e.getInt("from")==old&&e.getInt("to")==old,"same native stationary melee/cone action receipt");
+                    JsonValue hf=FeintNetworkSmoke.actionFrame(h,id),pf=FeintNetworkSmoke.actionFrame(p,id);
+                    check(Math.abs(hf.getFloat("armorCharge")-initial+25f)<.001f,"exact original owner-only armor debit");
+                    for(JsonValue f:new JsonValue[]{hf,pf}){
+                        JsonValue caster=player(f,seat),partner=player(f,1-seat);
+                        check(caster.getFloat("nextTime")>ownerTime&&Math.abs(partner.getFloat("nextTime")-peerTime)<.001f
+                                &&partner.getInt("hp")==100,"native owner attack delay, peer unmodified default FF");
+                        int hp1=enemy(f,first).getInt("hp"),hp2=enemy(f,second).getInt("hp");
+                        check(hits(kind)?hp1<500&&hp2<500:hp1==500&&hp2==500,
+                                "actual original damaging or non-damaging cone branch in both network frames");
+                        if("Blocking".equals(kind))check(caster.getInt("shield")==23&&partner.getInt("shield")==0
+                                &&FeintNetworkSmoke.buff(caster,"DirectedPowerTracker"),"original personal barrier and directed tracker");
+                        if("Vampiric".equals(kind))check(caster.getInt("hp")==70&&FeintNetworkSmoke.buff(caster,"DirectedPowerTracker"),
+                                "original personal heal and directed tracker");
+                    }
+                    check(enemy(hf,first).getInt("hp")==enemy(pf,first).getInt("hp")&&enemy(hf,second).getInt("hp")==enemy(pf,second).getInt("hp"),
+                            "same physical cone damage both recipients");
+                    await(()->stable(a,b),a,b);
+                    int after1=enemy(p.f(),first).getInt("hp"),after2=enemy(p.f(),second).getInt("hp");
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        Remote x=seat==0?back:p,y=seat==0?p:back;
+                        await(()->stable(x,y),x,y);
+                        check(back.f().getInt("armorAbility")==2&&enemy(back.f(),first).getInt("hp")==after1
+                                &&enemy(back.f(),second).getInt("hp")==after2&&player(back.f(),seat).getInt("id")==actor,
+                                "native diagnostic owner and both actual targets across reconnect");
+                    }
+                }
+            }finally{server.close();authority.join(15000);}
+            check(!authority.isAlive()&&failure.get()==null,"authority stopped "+failure.get());
+            System.out.println("PASS real TCP native ElementalStrike diagnostic "+kind+" seat "+seat+" original cone, personal timing, reconnect");
+        }
+    }
 }
