@@ -1,0 +1,63 @@
+name: v116 verified source and local test classpath (not a release)
+on:
+  push:
+    branches:
+      - coop/v116-source-recovery
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  snapshot:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Package only public tracked source and compiled test classpath
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p restore-output
+          git archive --format=zip --output=restore-output/source.zip HEAD
+          git rev-parse HEAD > restore-output/commit.txt
+          python3 - <<'PY'
+          import os, pathlib, shutil
+          base = pathlib.Path("restore-output")
+          out = base / "classpath"
+          out.mkdir()
+          entries = pathlib.Path("desktop/build/coop-graphics/classpath.txt").read_text().strip().split(os.pathsep)
+          paths = []
+          for i, entry in enumerate(entries):
+              source = pathlib.Path(entry).resolve(strict=True)
+              if source.is_file() and source.suffix == ".jar":
+                  dest = out / (f"{i:03d}-" + source.name)
+                  shutil.copyfile(source, dest)
+              elif source.is_dir():
+                  # Gradle classpath directories contain compiled classes or
+                  # generated resources, never the workspace or environment.
+                  if "build" not in source.parts:
+                      raise RuntimeError("unrecognized classpath directory")
+                  dest = out / f"{i:03d}-classes"
+                  shutil.copytree(source, dest)
+              else:
+                  raise RuntimeError("unrecognized classpath entry")
+              paths.append(dest.relative_to(base).as_posix())
+          (base / "classpath.txt").write_text(os.pathsep.join(paths) + "\n")
+          PY
+          tar -C restore-output -czf restore-output/runtime.tar.gz classpath classpath.txt
+          rm -rf restore-output/classpath
+          rm restore-output/classpath.txt
+          (cd restore-output && sha256sum source.zip runtime.tar.gz commit.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v116-public-source-and-test-classpath
+          path: restore-output/
+          retention-days: 7
+          if-no-files-found: error
