@@ -1702,11 +1702,11 @@ public abstract class Char extends Actor {
 
 	/** Preserves the native source for resistance, status effects and death reporting. */
 	public final void damageFromHeroCast(Hero caster, int dmg, Object src, DamageTag... damageTags) {
-		if (caster != null && caster == Dungeon.hero && Dungeon.level instanceof TowerBossLevel) {
+        CoopParty party = CoopParty.active();
+		if (caster != null && (party==null ? caster==Dungeon.hero : party.contains(caster)) && Dungeon.level instanceof TowerBossLevel) {
 			damageTags = Arrays.copyOf(damageTags, damageTags.length + 1);
 			damageTags[damageTags.length - 1] = DamageTag.HERO_CAST;
 		}
-        CoopParty party = CoopParty.active();
         if (party != null && party.contains(caster)) {
             final DamageTag[] castTags = damageTags;
             party.combatStats().withHeroCast(caster, this, src, () -> damage(dmg, src, castTags));

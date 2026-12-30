@@ -1611,28 +1611,41 @@ public final class CoopConsumableSmoke {
                 int pool=deferredPool(boss);boss.damage(4,owner,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
                 check(deferredPool(boss)-pool==(win?6:2),"real original deferred physical packet for actual seat "+party.slotOf(owner)+" delta="+(deferredPool(boss)-pool));
                 pool=deferredPool(boss);Object effect=new Object();
-                party.combatStats().withActorEffect(owner,boss,effect,()->boss.damage(4,effect,DamageTag.MAGICAL,DamageTag.HERO_CAST,DamageTag.NO_ARMOR));
+                boss.damageFromHeroCast(owner,4,effect,DamageTag.MAGICAL,DamageTag.NO_ARMOR);
                 check(deferredPool(boss)-pool==(win?8:2),"real original exact attributed deferred cast damage seat "+party.slotOf(owner)+" delta="+(deferredPool(boss)-pool));
                 if(win){
                     pool=deferredPool(boss);boss.damage(4,owner,DamageTag.PHYSICAL,DamageTag.MISSILE_WEAPON,DamageTag.NO_ARMOR);
                     check(deferredPool(boss)-pool==9,"real original combined physical and missile reward seat "+party.slotOf(owner));
                 }
                 pool=deferredPool(boss);
-                party.combatStats().withActorEffect(owner,boss,effect,()->boss.damage(4,effect,DamageTag.PHYSICAL,DamageTag.NO_ARMOR));
-                check(deferredPool(boss)-pool==4,"contribution alone cannot amplify non-eligible native packet");
+                boss.damage(4,effect,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
+                int nativeUntyped=deferredPool(boss)-pool;
+                pool=deferredPool(boss);
+                party.combatStats().withActorEffect(owner,boss,effect,()->{
+                    check(WarVictory.outgoingDamage(boss,4,effect,DamageTag.PHYSICAL,DamageTag.NO_ARMOR)==4,
+                            "actual attributed but non-eligible packet retains original input");
+                    boss.damage(4,effect,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
+                });
+                check(deferredPool(boss)-pool==nativeUntyped,
+                        "contribution alone cannot amplify non-eligible native packet baseline="+nativeUntyped+" actual="+(deferredPool(boss)-pool));
                 for(ShieldBuff shield:owner.buffs(ShieldBuff.class))shield.detach();
                 owner.HT=1000;owner.HP=1000;
                 owner.damage(20,boss,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
                 check(1000-owner.HP==(win?10:30),"real native damage received factor seat "+party.slotOf(owner)+" delta="+(1000-owner.HP));
             }
-            int pool=deferredPool(boss);boss.damage(4,new Object(),DamageTag.MAGICAL,DamageTag.HERO_CAST,DamageTag.NO_ARMOR);
-            check(deferredPool(boss)-pool==4,"unknown source cannot gain either seat's combat reward or penalty");
+            int pool=deferredPool(boss);Object unknown=new Object();
+            boss.damage(4,unknown,DamageTag.MAGICAL,DamageTag.NO_ARMOR);
+            int baseline=deferredPool(boss)-pool;pool=deferredPool(boss);
+            check(WarVictory.outgoingDamage(boss,4,unknown,DamageTag.MAGICAL,DamageTag.HERO_CAST)==4,"cast label alone never grants ownership");
+            boss.damage(4,unknown,DamageTag.MAGICAL,DamageTag.HERO_CAST,DamageTag.NO_ARMOR);
+            check(deferredPool(boss)-pool==baseline,"unknown source cannot gain either seat's combat reward or penalty");
             // War Knight deliberately deposits real damage into its original deferred pool.
             // Run the native deferred replay once and verify it never applies a second owner modifier.
             DeferedDamage replay=boss.buff(DeferedDamage.class);
             int stored=replay.getDamage(),before=boss.HP,receipt=Math.max(1,(int)(stored*.1f));
-            check(replay.act()&&before-boss.HP==receipt&&deferredPool(boss)==stored-receipt,
-                    "original native deferred replay exact damage and pool debit without duplicate reward");
+            int nativeReplayMultiplier=com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.profile(battle.wins()).conversionDamageMultiplier;
+            check(replay.act()&&before-boss.HP==receipt*nativeReplayMultiplier&&deferredPool(boss)==stored-receipt,
+                    "original native deferred replay exact profile damage and pool debit without duplicate reward");
             check(WarVictory.outgoingDamage(b,10,a,DamageTag.PHYSICAL)==10
                     &&WarVictory.outgoingDamage(a,10,b,DamageTag.PHYSICAL)==10,"War outgoing reward never amplifies teammate attacks");
             if(!win){
