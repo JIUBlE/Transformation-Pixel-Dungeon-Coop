@@ -879,4 +879,93 @@ public final class CoopTalismanNetworkSmoke {
         }
     }
 
+
+    /** Original generated return encounter. The NPC rejects normal Buffs;
+     * a controlled visibility-field fixture exercises the defensive gate. */
+    public static final class PrivateReturnNpcDisclosureSmoke {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            boolean hard=mode.startsWith("hard-"),hidden=mode.endsWith("-invisible"),allowed=!hard||!hidden;
+            check(seat==0||seat==1,"seat");
+            check(mode.equals("hard-invisible")||mode.equals("hard-visible")||mode.equals("normal-invisible"),"fixture mode");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            int[] id={-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-return-npc-"),"0.3.2fix1",1006);
+                    long seed=com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke.seed();
+                    try(CoopGeneratedRun run=hard?CoopGeneratedRun.startVisionDiagnostic(seed,HeroClass.WARRIOR,HeroClass.MAGE)
+                            :CoopGeneratedRun.start(seed,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke.privateReturnD24(run);
+                        id[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.GreatShoperConsentSmoke.prepare(run,seat);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ShopBoss npc=
+                                (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ShopBoss)
+                                        com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(id[0]);
+                        check(npc!=null&&npc.invisible==0,"real generated post-victory merchant");
+                        if(hidden)npc.invisible=1; // controlled diagnostic only; normal NPC refuses Buffs
+                        run.party.refreshVision();
+                        check((npc.invisible>0)==hidden&&run.party.canVoteReturnBoss(0,id[0])==allowed
+                                &&run.party.canVoteReturnBoss(1,id[0])==allowed
+                                &&run.party.eligibleReturnBoss(0)==(allowed?id[0]:-1)
+                                &&run.party.eligibleReturnBoss(1)==(allowed?id[0]:-1),"same private capability and native vote gate");
+                        ready.countDown();server.serve(run);
+                        if(!allowed)check(!run.floor.locked&&run.party.inputs().returnBossVote(0)==-1
+                                &&run.party.inputs().returnBossVote(1)==-1
+                                &&com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(id[0])==npc,"native NPC and arena unchanged");
+                        else{
+                            boolean found=false;
+                            for(Mob m:run.floor.mobs)if(m.getClass().getSimpleName().equals("GreatShoper"))found=true;
+                            check(found&&run.floor.locked
+                                    &&com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(id[0])==null,
+                                    "actual native retirement and reseal");
+                        }
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"private-return-npc-authority");authority.start();
+            try{
+                check(ready.await(120,java.util.concurrent.TimeUnit.SECONDS),"native D20 return fixture ready");
+                if(failure.get()!=null)throw new AssertionError("native D20 return fixture failed",failure.get());
+                try(Remote one=new Remote(server.port(),seat,seat==0?t0:t1);Remote other=new Remote(server.port(),1-seat,seat==0?t1:t0)){
+                    await(()->stable(one,other),one,other);
+                    check(one.f().getInt("returnBossId")== (allowed?id[0]:-1)
+                            &&other.f().getInt("returnBossId")== (allowed?id[0]:-1),"both actual frame capabilities agree");
+                    if(!allowed){
+                        for(Remote r:new Remote[]{one,other})for(JsonValue e:r.f().get("entities"))
+                            check(e.getInt("id")!=id[0],"no hidden NPC actor projection");
+                        float time=one.f().getFloat("time");
+                        for(Remote r:new Remote[]{one,other}){
+                            long bad=r.client.submit(Kind.START_RETURN_BOSS,id[0],0);
+                            check(bad>=0,"authenticated hidden merchant challenge sent");
+                            await(()->r.rejected(bad)||r.ack(bad,false),one,other);
+                            check(!GreatShoperConsentNetworkSmoke.vote(one,0)&&!GreatShoperConsentNetworkSmoke.vote(other,1)
+                                    &&!GreatShoperConsentNetworkSmoke.has(one,"GreatShoper")&&!GreatShoperConsentNetworkSmoke.has(other,"GreatShoper")
+                                    &&one.f().getInt("returnBossId")==-1&&other.f().getInt("returnBossId")==-1
+                                    &&one.f().getFloat("time")==time&&other.f().getFloat("time")==time,"hidden action rejected without vote, spawn or time");
+                        }
+                    }else{
+                        long first=one.client.submit(Kind.START_RETURN_BOSS,id[0],0);
+                        check(first>=0,"first actual authenticated consent");
+                        await(()->one.ack(first,true)&&GreatShoperConsentNetworkSmoke.vote(one,seat)
+                                &&GreatShoperConsentNetworkSmoke.vote(other,seat),one,other);
+                        check(!GreatShoperConsentNetworkSmoke.vote(one,1-seat)&&!GreatShoperConsentNetworkSmoke.vote(other,1-seat)
+                                &&!GreatShoperConsentNetworkSmoke.has(one,"GreatShoper")&&!GreatShoperConsentNetworkSmoke.has(other,"GreatShoper"),"one vote never summons native boss");
+                        long second=other.client.submit(Kind.START_RETURN_BOSS,id[0],0);
+                        check(second>=0,"second actual authenticated consent");
+                        await(()->other.ack(second,true)&&GreatShoperConsentNetworkSmoke.has(one,"GreatShoper")
+                                &&GreatShoperConsentNetworkSmoke.has(other,"GreatShoper"),one,other);
+                        check(one.f().getInt("returnBossId")==-1&&other.f().getInt("returnBossId")==-1
+                                &&!GreatShoperConsentNetworkSmoke.vote(one,seat)&&!GreatShoperConsentNetworkSmoke.vote(other,1-seat)
+                                &&GreatShoperConsentNetworkSmoke.curse(one,seat)&&GreatShoperConsentNetworkSmoke.curse(other,1-seat),
+                                "both sockets see committed native encounter and own curse");
+                    }
+                    System.out.println("PASS native private return merchant "+mode+" seat="+seat);
+                }
+            }finally{server.close();authority.join(15000);
+                if(failure.get()!=null)throw new AssertionError("native return authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
 }
