@@ -218,9 +218,12 @@ public final class CoopGeneratedRun implements AutoCloseable {
                     item instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion
                     &&!(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength)
                     ?(com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion)item:null;
-            boolean special=bottle!=null&&!bottle.coopChasmShatterAllowed()
-                    ||item instanceof com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed
+            com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed seed=
+                    item instanceof com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed
                     &&!Dungeon.isChallenged(com.shatteredpixel.shatteredpixeldungeon.Challenges.NO_HERBALISM)
+                    ?(com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed)item:null;
+            boolean special=bottle!=null&&!bottle.coopChasmShatterAllowed()
+                    ||seed!=null&&!seed.coopChasmPlantAllowed()
                     ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.Honeypot
                         &&item.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.class
                     ||item instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.Spider
@@ -232,6 +235,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
                     ?destination.safeArrivalCell(null):destination.randomRespawnCell(null);
             if(pos==-1)pos=destination.entrance();
             if(bottle!=null)bottle.shatterForCoopChasmArrival(pos);
+            else if(seed!=null)destination.plant(seed,pos);
             else if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.class)
                 ((com.shatteredpixel.shatteredpixeldungeon.items.Honeypot)item).shatterForCoopChasmArrival(pos);
             else destination.drop(item,pos);

@@ -8855,7 +8855,7 @@ public final class CoopEquipmentSmoke {
         }
         static void mixed(CoopGeneratedRun r,int seat){
             CoopTransitionSmoke.clearThreats(r);int cell=emptyChasm(r);Item strength=new PotionOfStrength().quantity(2),frost=new PotionOfFrost();
-            Item seed=new com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Seed(),honey=new com.shatteredpixel.shatteredpixeldungeon.items.Honeypot();
+            Item seed=new com.shatteredpixel.shatteredpixeldungeon.plants.Firebloom.Seed(),honey=new com.shatteredpixel.shatteredpixeldungeon.items.Honeypot();
             for(Item i:new Item[]{strength,frost,seed,honey})r.floor.drop(i,cell);
             leave(r,LevelTransition.Type.REGULAR_EXIT,2);check(Dungeon.droppedItems.get(2).equals(java.util.Arrays.asList(frost,seed)),"retain exact unaudited special queue in native order");
             boolean pot=false;for(Heap heap:r.floor.heaps.valueList())for(Item i:heap.items)
@@ -9004,6 +9004,181 @@ public final class CoopEquipmentSmoke {
                 }
             }
             System.out.println("PASS native actual Chasm Honeypot seat="+seat+" mode="+mode);
+        }
+    }
+
+
+    /** Native environmental chasm seed arrival: original plant/terrain,
+     * physical whole stack, later actual pressure and protected body guards. */
+    public static final class ChasmSeedSmoke {
+        static final String[] FAMILIES={"Sungrass","Earthroot","Starflower","Mageroyal","Swiftthistle"};
+        static com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed seed(String name)throws Exception{
+            @SuppressWarnings("unchecked") Class<? extends com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed> type=
+                (Class<? extends com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed>)Class.forName("com.shatteredpixel.shatteredpixeldungeon.plants."+name+"$Seed");
+            return com.watabou.utils.Reflection.newInstance(type);
+        }
+        static Class<?> plantType(String name)throws Exception{return Class.forName("com.shatteredpixel.shatteredpixeldungeon.plants."+name);}
+        static Buff effect(Char h,String family){
+            switch(family){
+                case "Sungrass":return h.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health.class);
+                case "Earthroot":return h.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Armor.class);
+                case "Starflower":return h.buff(Bless.class);
+                case "Mageroyal":return h.buff(Weakness.class);
+                case "Swiftthistle":return h.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.TimeBubble.class);
+                default:throw new AssertionError("unknown test family");
+            }
+        }
+        public static void prepare(CoopGeneratedRun r,String family,boolean challenge)throws Exception{
+            ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);CoopTransitionSmoke.clearThreats(r);
+            for(com.shatteredpixel.shatteredpixeldungeon.plants.Plant plant:r.floor.plants.valueList())r.floor.uproot(plant.pos);
+            for(Heap heap:r.floor.heaps.valueList())for(Item i:new java.util.ArrayList<>(heap.items))
+                if(i.getClass()==seed(family).getClass())heap.remove(i);
+            ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_ENTRANCE,1);
+            if(challenge)Dungeon.challenges|=com.shatteredpixel.shatteredpixeldungeon.Challenges.NO_HERBALISM;
+            com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed item=seed(family);item.quantity(2);
+            check(item.coopChasmPlantAllowed(),"exact reviewed seed family");
+            r.floor.drop(item,ChasmDeliverySmoke.emptyChasm(r));
+            check(Dungeon.droppedItems.get(2).contains(item)&&item.quantity()==2,"actual physical whole seed stack fell");
+        }
+        public static int networkStair(CoopGeneratedRun r,String family)throws Exception{
+            prepare(r,family,false);
+            LevelTransition t=CoopTransitionSmoke.stair(r.floor,LevelTransition.Type.REGULAR_EXIT);CoopTransitionSmoke.place(r,t);return t.cell();
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.plants.Plant planted(CoopGeneratedRun r,String family)throws Exception{
+            check(Dungeon.depth==2&&Dungeon.droppedItems.get(2)==null,"actual original destination drains exact seed queue");
+            com.shatteredpixel.shatteredpixeldungeon.plants.Plant found=null;
+            for(com.shatteredpixel.shatteredpixeldungeon.plants.Plant p:r.floor.plants.valueList())if(p.getClass()==plantType(family)){
+                check(found==null,"one original native plant from whole stack");found=p;
+            }
+            check(found!=null&&r.floor.insideMap(found.pos)&&r.floor.plants.get(found.pos)==found,"actual native planted floor entity");
+            for(Heap heap:r.floor.heaps.valueList())for(Item i:heap.items)check(i.getClass()!=seed(family).getClass(),"no duplicate physical seed heap");
+            for(Hero h:r.party.heroes())check(h.belongings.getItem(seed(family).getClass())==null,
+                    "no forced personal physical transfer");
+            return found;
+        }
+        public static void networkVerify(CoopGeneratedRun r,String family)throws Exception{planted(r,family);}
+        static void consume(CoopGeneratedRun r,int seat,String family)throws Exception{
+            com.shatteredpixel.shatteredpixeldungeon.plants.Plant plant=planted(r,family);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];h.HP=h.HT=peer.HP=peer.HT=100;
+            int cell=plant.pos;CoopTransitionSmoke.clearThreats(r);
+            // Preserve the genuine native plant; isolate the pressure test
+            // from unrelated generated occupants and a concurrent trap.
+            if(Actor.findChar(cell)==peer)CoopFirstShopSmoke.moveFixture(r,peer,CoopItemTransferSmoke.freshCell(r,peer));
+            int near=CoopTransitionSmoke.adjacent(r.floor,cell);
+            CoopFirstShopSmoke.moveFixture(r,h,near);
+            if(r.floor.traps.get(cell)!=null){r.floor.traps.remove(cell);Level.set(cell,Terrain.GRASS);}
+            check(effect(h,family)==null&&effect(peer,family)==null,"clean personal activation fixture");
+            if(family.equals("Mageroyal")){Buff.prolong(h,Weakness.class,100f);Buff.prolong(peer,Weakness.class,100f);}
+            CoopEquipmentSmoke.act(r,h,Kind.CELL,cell,0,true);
+            check(h.pos==cell&&r.floor.plants.get(cell)==null,"actual original movement pressure consumes exactly one plant");
+            if(family.equals("Mageroyal"))check(effect(h,family)==null&&effect(peer,family)!=null,"actual personal native cure not teammate cure");
+            else check(effect(h,family)!=null&&effect(peer,family)==null,"actual personal original seed effect only on pressing seat");
+            if(family.equals("Swiftthistle")){
+                // The native personal time bubble intentionally blocks
+                // transition while active. Let the real owner spend it.
+                int turns=0;while(effect(h,family)!=null&&turns++<16)CoopEquipmentSmoke.act(r,h,Kind.WAIT,-1,0,true);
+                check(effect(h,family)==null&&turns>0,"actual personal time bubble naturally expires before stair");
+            }
+            ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_ENTRANCE,1);ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);
+            check(r.floor.plants.get(cell)==null&&Dungeon.droppedItems.get(2)==null,"no duplicate native seed on revisit");
+        }
+        static void challenge(CoopGeneratedRun r,int seat)throws Exception{
+            prepare(r,"Sungrass",true);ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);
+            check(Dungeon.droppedItems.get(2)==null,"challenge destination queue consumed");
+            Item result=null;int cell=-1;
+            for(Heap heap:r.floor.heaps.valueList())for(Item i:heap.items)if(i.getClass()==seed("Sungrass").getClass()){
+                check(result==null,"one original physical challenged stack");result=i;cell=heap.pos;
+            }
+            check(result!=null&&result.quantity()==2,"NO_HERBALISM original physical seed exception");
+            for(com.shatteredpixel.shatteredpixeldungeon.plants.Plant plant:r.floor.plants.valueList())check(plant.getClass()!=plantType("Sungrass"),"not planted under challenge");
+            Hero other=r.party.heroes()[1-seat];CoopTransitionSmoke.clearThreats(r);CoopFirstShopSmoke.moveFixture(r,other,cell);
+            CoopEquipmentSmoke.act(r,other,Kind.PICKUP_ITEM,ground(r,cell),0,true);
+            check(other.belongings.contains(result)&&r.party.ownerOf(result)==other,"actual shared challenged physical seed collected by peer");
+        }
+        static void lotus(CoopGeneratedRun r,int seat)throws Exception{
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];h.HP=h.HT=p.HP=p.HT=500;
+            CoopTransitionSmoke.clearThreats(r);
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth.Lotus lotus=CoopWandAreaSmoke.regrowth(r,h,p);
+            CoopTransitionSmoke.clearThreats(r);
+            // The actual native regrowth action created the Lotus. Position
+            // the bodies for its real immediate-activation path.
+            int c=lotus.pos,w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-w);CoopFirstShopSmoke.moveFixture(r,p,c+w);
+            check(lotus.inRange(h.pos)&&lotus.inRange(p.pos),"actual original Lotus range on both seats");
+            r.floor.uproot(h.pos);r.floor.uproot(p.pos);
+            Buff.detach(h,Bless.class);Buff.detach(p,Bless.class);
+            final com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed liveSeed=seed("Starflower");
+            CoopDM300Smoke.event(r,()->check(r.floor.plant(liveSeed,h.pos)==null,"ordinary live Lotus trigger consumed native plant"));
+            check(h.buff(Bless.class)!=null&&p.buff(Bless.class)==null,"actual ordinary live Lotus benefit retained");
+            p.HP=1;p.damage(1000,new RockfallTrap(),DamageTag.UNAVOIDABLE);
+            check(r.party.life(1-seat)==CoopParty.Life.DOWNED&&Actor.findChar(p.pos)==p,"actual downed physical target");
+            int cell=p.pos;final com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed downSeed=seed("Starflower");
+            CoopDM300Smoke.event(r,()->{
+                com.shatteredpixel.shatteredpixeldungeon.plants.Plant planted=r.floor.plant(downSeed,cell);
+                check(planted!=null&&r.floor.plants.get(cell)==planted,"protected Lotus leaves same native plant");
+                r.floor.pressCell(cell);check(r.floor.plants.get(cell)==planted,"protected ordinary environmental pressure leaves plant intact");
+            });
+            check(p.HP==0&&p.buff(Bless.class)==null&&r.party.life(1-seat)==CoopParty.Life.DOWNED,"no downed personal status mutation");
+        }
+        static void emptyPressure(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);int cell=CoopItemTransferSmoke.freshCell(r,r.party.heroes()[seat]);
+            check(Actor.findChar(cell)==null,"actual empty pressure cell");
+            r.floor.plant(new com.shatteredpixel.shatteredpixeldungeon.plants.Firebloom.Seed(),cell);
+            CoopDM300Smoke.event(r,()->r.floor.pressCell(cell));
+            Fire fire=(Fire)r.floor.blobs.get(Fire.class);
+            check(r.floor.plants.get(cell)==null&&fire!=null&&fire.cur[cell]==2,"unchanged real empty-cell native Firebloom environmental activation");
+        }
+        static void warProtection()throws Exception{
+            com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=HeroClass.WARRIOR;
+            Dungeon.seed=123456789L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
+            Dungeon.init();com.watabou.utils.Random.initCoopBase();
+            Dungeon.challenges|=com.shatteredpixel.shatteredpixeldungeon.Challenges.TEST_MODE;
+            Dungeon.branch=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH;
+            Dungeon.depth=1;int target=Dungeon.scheduleTowerBossOverride(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator.WAR_KNIGHT_ID);
+            check(target>0,"actual original diagnostic War selection");Dungeon.depth=target;
+            Hero mate=new Hero();mate.enableIndependentQuickSlots();mate.live();com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroRandomizer.setupNewRun(mate,HeroClass.WARRIOR);HeroClass.WARRIOR.initHero(mate);
+            com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)Dungeon.newLevel();
+            Dungeon.installCoopInitialLevel(tower);Hero h=Dungeon.hero;int spawn=-1;
+            for(int k:com.watabou.utils.PathFinder.NEIGHBOURS8){int c=h.pos+k;if(tower.insideMap(c)&&tower.passable[c]&&!tower.pit[c]&&tower.traps.get(c)==null&&Actor.findChar(c)==null){spawn=c;break;}}
+            check(spawn>=0,"actual original entrance companion cell");mate.viewDistance=tower.viewDistance;
+            try(CoopParty party=CoopParty.attach(tower,h,mate,spawn)){
+                int arena=-1;for(int c=0;c<tower.length();c++)if(tower.isBossArenaCell(c)&&tower.insideMap(c)&&tower.passable[c]&&tower.traps.get(c)==null&&Actor.findChar(c)==null){arena=c;break;}
+                check(arena>=0,"actual original open War arena");h.pos=arena;tower.occupyCell(h);
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController battle=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(h);
+                check(battle!=null&&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.PREPARATION,"actual original War preparation");Char boss=battle.liveOwner();
+                for(Char ch:new Char[]{h,mate,boss}){
+                    check(ch!=null&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch),"actual native protection lease");
+                    final int cell=ch.pos;int hp=ch.HP;float due=Actor.absoluteTime()+ch.cooldown();
+                    boolean[] called={false};Actor event=new Actor(){{actPriority=VFX_PRIO;}@Override protected boolean act(){
+                        com.shatteredpixel.shatteredpixeldungeon.plants.Plant p=tower.plant(new com.shatteredpixel.shatteredpixeldungeon.plants.Starflower.Seed(),cell);
+                        check(p!=null,"actual native War plant on protected cell");tower.pressCell(cell);
+                        check(tower.plants.get(cell)==p,"actual War pressure did not consume plant");called[0]=true;Actor.remove(this);return true;
+                    }};
+                    Actor.addDelayed(event,0f);check(Actor.earliestScheduledActor()==event&&Actor.runCoopEvent(event)&&called[0],"actual native scheduled War plant pressure");
+                    check(ch.HP==hp&&ch.buff(Bless.class)==null&&Math.abs(Actor.absoluteTime()+ch.cooldown()-due)<.001f,"no protected status or clock mutation");
+                }
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String family=args[1],mode=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-seed-arrival-"),"0.3.2fix1",1006);
+            if(family.equals("war")){warProtection();System.out.println("PASS actual native War protected plant pressure");return;}
+            if(mode.startsWith("read-"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
+                CoopChainsSmoke.CoopHoneySmoke.connect(r);
+                if(mode.equals("read-queue"))ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);
+                consume(r,seat,family);
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                if(family.equals("challenge"))challenge(r,seat);
+                else if(family.equals("lotus"))lotus(r,seat);
+                else if(family.equals("empty"))emptyPressure(r,seat);
+                else {
+                    prepare(r,family,false);
+                    if(mode.equals("write-queue"))ReclaimDartSmoke.save(r,args[3]);
+                    else {ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);planted(r,family);
+                        if(mode.equals("write-arrival"))ReclaimDartSmoke.save(r,args[3]);else consume(r,seat,family);}
+                }
+            }
+            System.out.println("PASS actual native Chasm Seed seat="+seat+" family="+family+" mode="+mode);
         }
     }
 
