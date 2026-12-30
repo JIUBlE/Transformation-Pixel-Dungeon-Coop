@@ -1434,7 +1434,7 @@ public final class CoopNativeScene extends PixelScene {
             if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy)
                 notice=Messages.get(choices[id-1],"prompt")+"，点击自己召回影武者，取消键退出";
             else if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone)
-                notice=Messages.get(choices[id-1],"prompt")+"，选择自己召回影分身，取消键退出";
+                notice=Messages.get(choices[id-1],"prompt")+"，可指挥到未探索地格，选择自己召回，取消键退出";
             else if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb)
                 notice=choices[id-1].targetingPrompt()+"，替身术需选择不同的安全落点，取消键退出";
             else if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.TabooMagic
@@ -1487,8 +1487,12 @@ public final class CoopNativeScene extends PixelScene {
             if(aimedKind==Kind.TARGET_ARMOR_ABILITY){
                 com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility[] choices=ownArmorAbilities();
                 int id=shown.getInt("armorAbility");
-                if(id>=1&&id<=choices.length&&(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb
-                        ||choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone)){
+                if(id>=1&&id<=choices.length&&choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone){
+                    // Native clone directions include uncharted map cells.
+                    // The server resolves defense/attack without exposing hidden occupants.
+                    send(aimedKind,cell,0);return;
+                }
+                if(id>=1&&id<=choices.length&&choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb){
                     if(!visibleToSelf(shown,cell)){notice="请选择本人视野内的落点";return;}
                     send(aimedKind,cell,0);return;
                 }

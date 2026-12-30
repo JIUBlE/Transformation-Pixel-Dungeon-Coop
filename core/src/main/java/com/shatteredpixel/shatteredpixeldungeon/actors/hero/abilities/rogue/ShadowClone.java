@@ -251,14 +251,14 @@ public class ShadowClone extends ArmorAbility {
         return ability!=null&&audited(owner)&&(hasCoopClone(owner)||ability.coopCloneId<0&&!spawnCells(owner).isEmpty());
     }
     public static boolean canAimForCoop(Hero owner,int cell){
-        if(!hasCoopClone(owner)||!audited(owner)||!Dungeon.level.insideMap(cell)
-                ||owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
+        if(!hasCoopClone(owner)||!audited(owner)||!Dungeon.level.insideMap(cell))return false;
+        // Native DirectableAlly may defend an unexplored square. Its command
+        // acceptance never discloses unseen terrain, traps or hidden actors.
+        if(owner.fieldOfView==null||!owner.fieldOfView[cell])return true;
         Char target=Actor.findChar(cell);
-        if(target==owner)return true;
-        if(target!=null)return target.isAlive()&&target.invisible==0&&!(target instanceof Hero)
-                &&(target.alignment==Char.Alignment.ENEMY||target.alignment==Char.Alignment.ALLY);
-        return Dungeon.level.passable[cell]&&!Dungeon.level.solid[cell]&&!Dungeon.level.pit[cell]
-                &&Dungeon.level.getTransition(cell)==null&&Dungeon.level.traps.get(cell)==null;
+        // A visible second hero is not a command target: selecting a real
+        // player never changes their controls or attempts a clone swap.
+        return !(target instanceof Hero&&target!=owner&&target.invisible==0);
     }
     public boolean useForCoop(ClassArmor armor,Hero owner,int target){
         CoopParty party=CoopParty.active();
@@ -267,7 +267,12 @@ public class ShadowClone extends ArmorAbility {
         ShadowAlly ally=coopClone(owner);
         if(ally!=null){
             if(!canAimForCoop(owner,target))return false;
-            ally.directTocell(target);owner.commitCoopInstantAction();owner.next();return true;
+            Char occupant=Actor.findChar(target);
+            if(occupant==owner)ally.followHero();
+            else if(owner.fieldOfView==null||!owner.fieldOfView[target]
+                    ||occupant!=null&&(!occupant.isAlive()||occupant.invisible!=0))ally.defendPos(target);
+            else ally.directTocell(target);
+            owner.commitCoopInstantAction();owner.next();return true;
         }
         if(target!=-1||coopCloneId>=0)return false;
         ArrayList<Integer> cells=spawnCells(owner);

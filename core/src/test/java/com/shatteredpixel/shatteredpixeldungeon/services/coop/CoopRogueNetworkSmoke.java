@@ -1373,4 +1373,69 @@ public static final class ShadowCloneAreaCurseNetworkSmoke {
             }
         }
     }
+
+    public static final class ShadowCloneCommandNetworkSmoke {
+        static void privateUnknown(JsonValue f,int cell){
+            check(f.getString("personalFov").charAt(cell)=='0'&&f.getString("teamFov").charAt(cell)=='0'
+                    &&f.getString("renderFov").charAt(cell)=='0'&&f.get("terrain").getInt(cell)<0,
+                    "native clone command must not disclose unexplored terrain");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] target={-1,-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-command-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        target[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowCloneCommandSmoke.socketFixture(r,seat);
+                        target[1]=com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopClone(r.party.heroes()[seat]).id();
+                        formed.countDown();server.serve(r);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly ally=
+                                com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopClone(r.party.heroes()[seat]);
+                        check(ally!=null&&ally.id()==target[1]&&ally.pos==target[0]&&ally.coopDefendingCell()==target[0],
+                                "actual authority clone walks to unexplored square, no false projection inference");
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowCloneCommandSmoke.unrevealed(r,target[0]);
+                    }
+                }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
+            },"shadow-command-authority");authority.start();
+            try{
+                check(formed.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native actual private clone command fixture");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;reachTurn(a,b,seat);
+                    JsonValue pre=h.f();int actor=player(pre,seat).getInt("id"),my=player(pre,seat).getInt("cell"),mate=player(pre,1-seat).getInt("cell");
+                    check(ShadowCloneNetworkSmoke.clone(pre,seat)!=null&&ShadowCloneNetworkSmoke.clone(pre,seat).getInt("id")==target[1],"actual visible native owner clone");
+                    privateUnknown(pre,target[0]);privateUnknown(p.f(),target[0]);
+                    long rev=pre.getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target[0],0);
+                    await(()->FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null
+                            &&FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null,a,b);
+                    JsonValue own=FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev),
+                              peer=FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev);
+                    FractionalClockNetworkSmoke.checkViews(own,peer);
+                    check(own.get("event").getLong("inputSequence")==seq&&peer.get("event").getLong("inputSequence")==-1
+                            &&Math.abs(player(own,seat).getFloat("nextTime")-player(pre,seat).getFloat("nextTime"))<.001f
+                            &&Math.abs(player(own,1-seat).getFloat("nextTime")-player(pre,1-seat).getFloat("nextTime"))<.001f
+                            &&Math.abs(own.getFloat("armorCharge")-pre.getFloat("armorCharge"))<.001f,
+                            "real unknown cell command costs zero original time, charge and peer clock");
+                    for(int i=0;i<40;i++){
+                        await(()->stable(a,b),a,b);privateUnknown(h.f(),target[0]);privateUnknown(p.f(),target[0]);
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int id=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
+                        check(due.client.submit(Kind.WAIT,-1,0)>=0,"actual actor wait for original clone route");
+                        await(()->due.event(id,"WAIT",before)!=null,a,b);
+                    }
+                    await(()->stable(a,b),a,b);
+                    privateUnknown(h.f(),target[0]);privateUnknown(p.f(),target[0]);
+                    check(ShadowCloneNetworkSmoke.clone(h.f(),seat)==null&&ShadowCloneNetworkSmoke.clone(p.f(),seat)==null
+                            &&player(h.f(),seat).getInt("cell")==my&&player(p.f(),1-seat).getInt("cell")==mate,
+                            "actual shadow clone leaves shared visible area without disclosing hidden sprite; no player moved");
+                    System.out.println("PASS two real socket projections original Shadow Clone unknown command and privacy seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped after actual unknown target arrival check");
+            }
+        }
+    }
 }

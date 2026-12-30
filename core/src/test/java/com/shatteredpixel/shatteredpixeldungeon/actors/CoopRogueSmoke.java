@@ -4688,4 +4688,82 @@ public final class CoopRogueSmoke {
             else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){write(r,seat,args[2],kind);}
         }
     }
+
+    /** Original private command parity (no production crown or copy rank unlock). */
+    public static final class ShadowCloneCommandSmoke {
+        static com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly copy(Hero owner){return ShadowCloneSmoke.clone(owner);}
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone> ABILITY=
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.class;
+        public static int socketFixture(CoopGeneratedRun r,int seat){
+            int c=ShadowCloneSmoke.fixture(r,seat),w=r.floor.width();
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            h.pos=c-w;p.pos=c+w;int scout=c+2;
+            for(int dy=-3;dy<=2;dy++)com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(c+1+dy*w,
+                    com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WALL);
+            for(int cell:new int[]{c+3*w,c+1+3*w,c+2+3*w,c+2+2*w,c+2+w,c+2})
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(cell,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY);
+            r.party.refreshVision();r.floor.visited[scout]=false;r.floor.mapped[scout]=false;
+            ShadowCloneSmoke.spawn(r,h);ShadowCloneSmoke.spawn(r,p);
+            r.party.refreshVision();unrevealed(r,scout);
+            return scout;
+        }
+        public static void unrevealed(CoopGeneratedRun r,int cell){
+            check(!r.floor.heroFOV[cell]&&!r.party.heroes()[0].fieldOfView[cell]&&!r.party.heroes()[1].fieldOfView[cell],
+                    "native Shadow Clone does NOT confer Spirit Hawk vision");
+            for(int seat=0;seat<2;seat++)check(r.driver.journal().snapshot(seat).terrain()[cell]<0,"unseen target terrain remains unknown to both projections");
+        }
+        static void hidden(CoopGeneratedRun r,Hero h,Hero p){
+            int cell=ShadowCloneSmoke.safeCell(r,h,1,2);
+            Rat rat=CoopWandAreaSmoke.rat(r,cell,500,500);rat.invisible=1;Actor.rebaseCoopActor(rat,250f);
+            r.party.refreshVision();
+            check(h.fieldOfView[cell]&&r.driver.journal().snapshot(r.party.slotOf(h)).entity(rat.id())==null,
+                    "visible terrain contains an actually hidden occupant");
+            ShadowCloneSmoke.command(r,h,cell);
+            check(copy(h).coopDefendingCell()==cell&&!copy(h).coopMovingToHero(),
+                    "same legal private command as empty square, never locks hidden actor");
+            ShadowCloneThirdGearSmoke.remove(r,rat);
+            CoopFirstShopSmoke.untilDue(r,h);
+            check(h.fieldOfView[p.pos],"visible teammate fixture");
+            act(r,h,Kind.TARGET_ARMOR_ABILITY,p.pos,0,false);
+        }
+        static void write(CoopGeneratedRun r,int seat,String path)throws Exception{
+            int scout=socketFixture(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            hidden(r,h,p);int owned=copy(h).id(),peer=copy(p).id(),ownCell=h.pos,peerCell=p.pos;
+            ShadowCloneSmoke.command(r,h,scout);
+            check(copy(h).coopDefendingCell()==scout,"actual zero-time defend command in unknown square");
+            for(int i=0;i<600&&copy(h).pos!=scout;i++)CoopWandAreaSmoke.next(r);
+            check(copy(h).pos==scout&&copy(h).id()==owned&&copy(p).id()==peer&&h.pos==ownCell&&p.pos==peerCell,
+                    "actual native clone walks around real wall, cannot move either hero");
+            unrevealed(r,scout);
+            check(r.driver.journal().snapshot(seat).entity(owned)==null&&r.driver.journal().snapshot(1-seat).entity(owned)==null,
+                    "neither projection reveals the unseen live clone marker");
+            Bundle root=r.checkpoint(),v=new Bundle();v.put("target",scout);v.put("own",owned);v.put("peer",peer);
+            v.put("ownCell",ownCell);v.put("peerCell",peerCell);root.put("shadow_command_verify",v);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+            System.out.println("PASS actual native private Shadow Clone unknown command, hidden-actor defense and ground route seat="+seat);
+        }
+        static void read(int seat,String path)throws Exception{
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                Bundle root=store.read(),v=root.getBundle("shadow_command_verify");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int scout=v.getInt("target");
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    check(copy(h).id()==v.getInt("own")&&copy(p).id()==v.getInt("peer")&&copy(h).pos==scout
+                            &&copy(h).coopDefendingCell()==scout,"exact real owned clone position and order restored");
+                    unrevealed(r,scout);ShadowCloneSmoke.command(r,h,h.pos);
+                    for(int i=0;i<600&&!r.floor.adjacent(copy(h).pos,h.pos);i++)CoopWandAreaSmoke.next(r);
+                    check(r.floor.adjacent(copy(h).pos,h.pos)&&copy(h).id()==v.getInt("own")&&h.pos==v.getInt("ownCell")
+                            &&p.pos==v.getInt("peerCell")&&copy(p).id()==v.getInt("peer"),"actual zero-time personal recall and native ground route home");
+                    unrevealed(r,scout);
+                    System.out.println("PASS native private Shadow Clone fresh JVM unknown command and same actor recall seat="+seat);
+                }
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-command-"),"0.3.2fix1",1006);
+            if("read".equals(args[1]))read(seat,args[2]);
+            else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){write(r,seat,args[2]);}
+        }
+    }
 }
