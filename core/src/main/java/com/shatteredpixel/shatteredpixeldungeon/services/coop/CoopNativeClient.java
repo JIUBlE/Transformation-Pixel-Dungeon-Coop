@@ -203,7 +203,7 @@ public final class CoopNativeClient implements AutoCloseable {
         JsonValue token=p.get("pendingScrollToken"),pendingType=p.get("pendingScrollType"),pendingName=p.get("pendingScrollName");
         if(token==null||!token.isLong()||token.asLong()<0||token.asLong()>Integer.MAX_VALUE||pendingType==null||pendingName==null
                 ||(token.asLong()==0?(!pendingType.isNull()||!pendingName.isNull()):
-                  (!pendingType.isString()||!pendingType.asString().matches("ScrollOf(Upgrade|Identify|RemoveCurse|Transmutation|Metamorphosis)|StoneOfEnchantment|RuneString")
+                  (!pendingType.isString()||!pendingType.asString().matches("ScrollOf(Upgrade|Identify|RemoveCurse|Transmutation|Metamorphosis)|StoneOfEnchantment|RuneString|WondrousMetamorphSource|WondrousMetamorphChoice")
                     ||!pendingName.isString()||pendingName.asString().isEmpty()||pendingName.asString().length()>128)))
             throw new IllegalArgumentException("pending read projection");
         boolean stoneChoice=token.asLong()>0&&("StoneOfEnchantment".equals(pendingType.asString())||"RuneString".equals(pendingType.asString()));
@@ -530,7 +530,12 @@ public final class CoopNativeClient implements AutoCloseable {
                 throw new IllegalArgumentException("invalid metamorph metadata");
         int old=p.getInt("metamorphOld",-1),mtier=p.getInt("metamorphTier",-1),mrank=p.getInt("metamorphRank",-1);
         JsonValue morphChoices=p.get("metamorphChoices");
-        boolean morph=token.asLong()>0&&"ScrollOfMetamorphosis".equals(pendingType.asString());
+        boolean wondrousSource=token.asLong()>0&&"WondrousMetamorphSource".equals(pendingType.asString());
+        boolean morph=token.asLong()>0&&("ScrollOfMetamorphosis".equals(pendingType.asString())||"WondrousMetamorphChoice".equals(pendingType.asString()));
+        if(wondrousSource){
+            boolean hasSource=false;for(JsonValue row:talents)if(row.getInt("metamorphTypeMask")>0)hasSource=true;
+            if(!hasSource)throw new IllegalArgumentException("Wondrous metamorph source");
+        }
         if(morphChoices==null||!morphChoices.isArray()||(!morph&&(old!=0||mtier!=0||mrank!=0||morphChoices.size!=0)))
             throw new IllegalArgumentException("metamorph projection");
         if(morph){

@@ -154,6 +154,8 @@ public final class CoopParty implements AutoCloseable {
             new com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.Selection[2];
     private final int[] pendingReadTokens=new int[2];
     private final CoopMetamorph.Selection[] pendingMetamorphs=new CoopMetamorph.Selection[2];
+    // Real null-origin Wondrous talent chooser. There is no detached Item.
+    private final boolean[] pendingWondrousMetamorphs=new boolean[2];
     private int nextPendingReadToken=1;
     /** Detached real War equipment that could not be returned to a full original backpack.
      * It has no heap, combat carrier, or client-visible peer inventory. The party owns it across floors. */
@@ -263,7 +265,18 @@ public final class CoopParty implements AutoCloseable {
                 ?(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll)item:null;
     }
     Item pendingReadSource(Hero h){int slot=slotOf(h);return slot<0?null:pendingReads[slot];}
-    boolean hasPendingRead(Hero h){return pendingReadSource(h)!=null;}
+    boolean hasPendingRead(Hero h){return pendingReadToken(h)>0;}
+    boolean pendingWondrousMetamorph(Hero h){int slot=slotOf(h);return slot>=0&&pendingWondrousMetamorphs[slot];}
+    boolean wondrousMetamorphTokenAvailable(){return nextPendingReadToken>0&&nextPendingReadToken<Integer.MAX_VALUE;}
+    boolean wondrousMetamorphCanOpen(){return nextPendingReadToken>0&&nextPendingReadToken<Integer.MAX_VALUE-1;}
+    void beginPendingWondrousMetamorph(Hero h){
+        int slot=slotOf(h);
+        if(slot<0||active()!=this||!Actor.isCurrentActor(h)||incapacitated(h)||hasPendingRead(h)
+                ||!wondrousMetamorphCanOpen()||!CoopMetamorph.hasWondrousSources(h))
+            throw new IllegalStateException("Invalid Wondrous selection");
+        pendingWondrousMetamorphs[slot]=true;pendingReadTokens[slot]=nextPendingReadToken++;
+        inputs.setPendingRead(slot,true);
+    }
     com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.Selection pendingStone(Hero h){
         int slot=slotOf(h);return slot<0?null:pendingStones[slot];
     }
@@ -289,12 +302,21 @@ public final class CoopParty implements AutoCloseable {
     CoopMetamorph.Selection pendingMetamorph(Hero h){int slot=slotOf(h);return slot<0?null:pendingMetamorphs[slot];}
     void setPendingMetamorph(Hero h,CoopMetamorph.Selection selection){
         int slot=slotOf(h);
-        if(slot<0||pendingMetamorphs[slot]!=null||!(pendingReads[slot] instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis)||!selection.valid(h))throw new IllegalStateException("Invalid metamorph selection");
+        if(slot<0||selection==null||pendingMetamorphs[slot]!=null||!selection.valid(h))
+            throw new IllegalStateException("Invalid metamorph selection");
+        if(pendingWondrousMetamorphs[slot]){
+            if(pendingReads[slot]!=null||selection.preserve||pendingReadTokens[slot]<=0||!wondrousMetamorphTokenAvailable())
+                throw new IllegalStateException("Invalid Wondrous replacement selection");
+            // Separate source/choice epochs: old source clicks never become a
+            // valid choice after reconnect or a successful source selection.
+            pendingReadTokens[slot]=nextPendingReadToken++;
+        }else if(!(pendingReads[slot] instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis))
+            throw new IllegalStateException("Invalid metamorph scroll selection");
         pendingMetamorphs[slot]=selection;
     }
     void beginPendingRead(Hero h,com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll unit){
         int slot=slotOf(h);
-        if(slot<0||active()!=this||!Actor.isCurrentActor(h)||incapacitated(h)||pendingReads[slot]!=null
+        if(slot<0||active()!=this||!Actor.isCurrentActor(h)||incapacitated(h)||hasPendingRead(h)
                 ||unit==null||unit.quantity()!=1||(!unit.knownTargetScrollForCoop()&&unit.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis.class)||h.belongings.contains(unit)
                 ||nextPendingReadToken<=0||nextPendingReadToken==Integer.MAX_VALUE)
             throw new IllegalStateException("Invalid committed scroll selection");
@@ -308,7 +330,7 @@ public final class CoopParty implements AutoCloseable {
             Hero h=heroes()[slot];Item unit=pendingReads[slot];
             if(!unit.collect(h.belongings.backpack))floor.drop(unit,h.pos);
         }
-        pendingMetamorphs[slot]=null;
+        pendingMetamorphs[slot]=null;pendingWondrousMetamorphs[slot]=false;
         if(pendingStones[slot]!=null)pendingStones[slot].clear();
         pendingStones[slot]=null;
         pendingReads[slot]=null;pendingReadTokens[slot]=0;inputs.setPendingRead(slot,false);
@@ -1417,8 +1439,23 @@ public final class CoopParty implements AutoCloseable {
         validateWarReturns();
         b.put("next_war_return",nextWarReturnId);b.put("war_returns",warReturns.values());
         b.put("next_pending_read",nextPendingReadToken);
-        for(int i=0;i<2;i++)if(pendingReads[i]!=null){
-            if(life[i]!=Life.ACTIVE||pendingReadTokens[i]<=0||heroes()[i].belongings.contains(pendingReads[i]))
+        for(int i=0;i<2;i++){
+            if(pendingReadTokens[i]<=0){
+                if(pendingReads[i]!=null||pendingStones[i]!=null||pendingMetamorphs[i]!=null||pendingWondrousMetamorphs[i])
+                    throw new IllegalStateException("Unowned pending selection checkpoint");
+                continue;
+            }
+            if(pendingWondrousMetamorphs[i]){
+                if(life[i]!=Life.ACTIVE||Dungeon.branch!=0||pendingReads[i]!=null||pendingStones[i]!=null
+                        ||pendingMetamorphs[i]!=null&&(pendingMetamorphs[i].preserve||!pendingMetamorphs[i].valid(heroes()[i]))
+                        ||pendingMetamorphs[i]==null&&!CoopMetamorph.hasWondrousSources(heroes()[i]))
+                    throw new IllegalStateException("Invalid pending Wondrous checkpoint");
+                b.put("pending_wondrous_metamorph_"+i,true);
+                b.put("pending_read_token_"+i,pendingReadTokens[i]);
+                if(pendingMetamorphs[i]!=null)b.put("pending_metamorph_"+i,pendingMetamorphs[i].bundle());
+                continue;
+            }
+            if(pendingReads[i]==null||life[i]!=Life.ACTIVE||pendingReadTokens[i]<=0||heroes()[i].belongings.contains(pendingReads[i]))
                 throw new IllegalStateException("Invalid pending scroll checkpoint");
             b.put("pending_read_"+i,pendingReads[i]);b.put("pending_read_token_"+i,pendingReadTokens[i]);
             if(pendingStones[i]!=null)b.put("pending_stone_"+i,pendingStones[i].bundle());
@@ -1496,7 +1533,20 @@ public final class CoopParty implements AutoCloseable {
             if(p.nextPendingReadToken<=0)throw new IllegalArgumentException("Invalid read sequence");
             for(int i=0;i<2;i++){
                 boolean stone=b.contains("pending_stone_"+i),metamorph=b.contains("pending_metamorph_"+i);
-                if((stone||metamorph)&&!b.contains("pending_read_"+i)||stone&&metamorph)
+                if(b.contains("pending_wondrous_metamorph_"+i)){
+                    int token=b.getInt("pending_read_token_"+i);
+                    if(!b.getBoolean("pending_wondrous_metamorph_"+i)||stone||b.contains("pending_read_"+i)
+                            ||Dungeon.branch!=0||p.life[i]!=Life.ACTIVE||token<=0||token>=p.nextPendingReadToken||token==p.pendingReadTokens[1-i])
+                        throw new IllegalArgumentException("Unowned saved Wondrous selection");
+                    if(metamorph){
+                        p.pendingMetamorphs[i]=CoopMetamorph.Selection.load(b.getBundle("pending_metamorph_"+i),p.heroes()[i]);
+                        if(p.pendingMetamorphs[i].preserve)throw new IllegalArgumentException("Invented Wondrous scroll refund");
+                    }else if(!CoopMetamorph.hasWondrousSources(p.heroes()[i]))throw new IllegalArgumentException("No saved Wondrous talent source");
+                    p.pendingWondrousMetamorphs[i]=true;p.pendingReadTokens[i]=token;p.inputs.setPendingRead(i,true);
+                    continue;
+                }
+                if((stone||metamorph)&&!b.contains("pending_read_"+i)||stone&&metamorph
+                        ||b.contains("pending_read_token_"+i)&&!b.contains("pending_read_"+i))
                     throw new IllegalArgumentException("Unowned saved selection");
                 if(!b.contains("pending_read_"+i))continue;
                 com.watabou.utils.Bundlable item=b.get("pending_read_"+i);
@@ -1987,7 +2037,7 @@ public final class CoopParty implements AutoCloseable {
         hero.interrupt();
         life[slot] = Life.DOWNED;
         Challenge.finishForCoop(hero,false);
-        if(pendingReads[slot]!=null)clearPendingRead(slot); // already consumed, never recreated
+        if(pendingReadTokens[slot]>0)clearPendingRead(slot); // already consumed or source-only, never recreated
         guardUntil[slot] = -1;
         inputs.setDowned(slot, true);
         cancelRescue(slot);

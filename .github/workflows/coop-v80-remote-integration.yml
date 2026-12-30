@@ -168,6 +168,18 @@ jobs:
             tasks: ":core:runCoopElementalWondrousIdentitySmoke"
           - scope: wand-wondrous-spawn
             tasks: ":core:runCoopElementalWondrousSpawnSmoke"
+          - scope: wand-wondrous-equipment
+            tasks: ":core:runCoopElementalWondrousEquipmentSmoke"
+          - scope: wand-wondrous-self
+            tasks: ":core:runCoopElementalWondrousSelfSmoke"
+          - scope: wand-wondrous-forest
+            tasks: ":core:runCoopElementalWondrousForestSmoke"
+          - scope: wand-wondrous-sink
+            tasks: ":core:runCoopElementalWondrousSinkSmoke"
+          - scope: wand-wondrous-golden
+            tasks: ":core:runCoopElementalWondrousGoldenSmoke"
+          - scope: wand-wondrous-metamorph
+            tasks: ":core:runCoopWondrousMetamorphSmoke"
           - scope: invitation
             tasks: ":core:runCoopConnectionCodeSmoke"
     steps:

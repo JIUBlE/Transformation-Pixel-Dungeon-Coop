@@ -36,6 +36,7 @@ jobs:
           python3 scripts/coop_installable_candidate.py --selftest
           python3 scripts/coop_start_local_server.py --selftest
           python3 scripts/coop_start_release_server.py --self-test
+          python3 scripts/coop_pack_accepted_release_selftest.py
           python3 scripts/coop_connection_codes.py --self-test
       - name: Build exact debug APK and Java runtime (not a release)
         run: bash ./gradlew :core:verifyMessageEncoding :android:assembleDebug :core:coopNativeServerDist --no-problems-report --console=plain --no-daemon

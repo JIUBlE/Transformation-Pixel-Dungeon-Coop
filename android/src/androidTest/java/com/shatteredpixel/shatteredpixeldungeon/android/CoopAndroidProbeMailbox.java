@@ -47,13 +47,13 @@ public final class CoopAndroidProbeMailbox extends ContentProvider {
         }catch(PackageManager.NameNotFoundException e){return false;}
     }
     private static boolean input(String name){
-        return "invite".equals(name)||"go".equals(name)||"release".equals(name);
+        return "invite".equals(name)||"go".equals(name)||"release".equals(name)||"finish".equals(name);
     }
     private static boolean output(String name){
-        return "ready".equals(name)||"committed".equals(name);
+        return "ready".equals(name)||"committed".equals(name)||"released".equals(name);
     }
     private static boolean temporary(String name){
-        return "ready.tmp".equals(name)||"committed.tmp".equals(name);
+        return "ready.tmp".equals(name)||"committed.tmp".equals(name)||"released.tmp".equals(name);
     }
     private static String entry(Uri uri){
         List<String> segments=uri.getPathSegments();
@@ -83,7 +83,7 @@ public final class CoopAndroidProbeMailbox extends ContentProvider {
     @Override public synchronized Bundle call(String method,String arg,Bundle extras){
         if(!target()||extras!=null&&!extras.isEmpty())throw new SecurityException("Mailbox operation denied");
         Bundle result=new Bundle();
-        if("present".equals(method)&&("go".equals(arg)||"release".equals(arg))){
+        if("present".equals(method)&&("go".equals(arg)||"release".equals(arg)||"finish".equals(arg))){
             result.putBoolean("present",file(arg).isFile());
         }else if("publish".equals(method)&&output(arg)){
             File temp=file(arg+".tmp"),finished=file(arg);

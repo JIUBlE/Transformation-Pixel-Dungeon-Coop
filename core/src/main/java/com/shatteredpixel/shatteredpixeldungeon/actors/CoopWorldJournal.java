@@ -635,9 +635,11 @@ public final class CoopWorldJournal {
             pendingScrollToken=party.pendingReadToken(owner);
             ankhOfferToken=party.ankhOfferToken(slot);ankhConfirmed=party.ankhConfirmed(slot);
             ankhExpired=party.ankhExpired(slot);ankhKeepHandles=party.ankhKeepHandles(slot);
-            pendingScrollType=pendingRead==null?null:pendingRead.getClass().getSimpleName();
-            pendingScrollName=pendingRead==null?null:pendingRead.name();
             CoopMetamorph.Selection morph=party.pendingMetamorph(owner);
+            boolean wondrous=party.pendingWondrousMetamorph(owner);
+            pendingScrollType=wondrous?(morph==null?"WondrousMetamorphSource":"WondrousMetamorphChoice")
+                    :pendingRead==null?null:pendingRead.getClass().getSimpleName();
+            pendingScrollName=wondrous?"奇异诅咒：天赋蜕变":pendingRead==null?null:pendingRead.name();
             metamorphOld=morph==null?0:morph.old;metamorphTier=morph==null?0:morph.tier;metamorphRank=morph==null?0:morph.rank;
             metamorphChoices=morph==null?new int[0]:morph.choices.clone();
             com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.Selection stone=party.pendingStone(owner);

@@ -59,6 +59,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SuperNovaTracker;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TimeStasis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldenMimic;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Piranha;
@@ -355,13 +356,20 @@ public class CursedWand {
         // These are the same native blast and neutral flock pressure
         // callbacks already audited for ordinary cooperative casts. Null
         // origin selects exactly this native effect, without wand proc.
+        if(effect instanceof RandomTransmogrify)return positive&&com.shatteredpixel.shatteredpixeldungeon.actors.CoopMetamorph.canOpenWondrous(owner);
         if(effect instanceof Explosion)return Bomb.coopBlastAllowed(bolt.collisionPos);
         if(effect instanceof SummonSheep)return FlockTrap.coopCastAllowed(bolt.collisionPos);
         if(effect instanceof RandomAreaEffect)return Random.previewCoopBase(()->elementalTrapAreaAllowed(owner,bolt.collisionPos,Random.Int(3)));
         if(effect instanceof RandomPlant)return elementalPlantAllowed(bolt.collisionPos);
+        if(effect instanceof SinkHole)return PitfallTrap.coopSinkholeAllowed(owner);
+        if(effect instanceof ForestFire)return Random.previewCoopBase(()->elementalForestAllowed(owner,positive));
+        if(effect instanceof SpawnGoldenMimic)return elementalGoldenAllowed(bolt.collisionPos);
+        if(effect instanceof Petrify)return owner.buff(TimeStasis.class)==null&&!owner.isImmune(TimeStasis.class);
+        if(effect instanceof InterFloorTeleport)return elementalLocalInterFloor(owner,positive);
         if(effect instanceof SummonMonsters)return positive?ScrollOfMirrorImage.coopCurseImagesAllowed(bolt.collisionPos)
                 :SummoningTrap.coopCastAllowed(bolt.collisionPos);
         if(effect instanceof LightningBolt||effect instanceof HeroShapeShift||effect instanceof AbortRetryFail)return true;
+        if(effect instanceof CurseEquipment)return positive||CursingTrap.coopWondrousCurseAllowed(owner);
         if(effect instanceof Geyser)return elementalGeyserAllowed(owner,bolt.collisionPos);
         if(effect instanceof SheepPolymorph)return SheepPolymorph.coopAllowed(Actor.findChar(bolt.collisionPos));
         if(effect instanceof ConeOfColors)return elementalColorsAllowed(owner,Actor.findChar(bolt.collisionPos),positive);
@@ -374,7 +382,52 @@ public class CursedWand {
         return effect instanceof Bubbles||effect instanceof SpawnRegrowth||effect instanceof RandomGas
                 ||effect instanceof RandomTeleport||effect instanceof SelfOoze||effect instanceof HealthTransfer
                 ||effect instanceof Levitate||effect instanceof MassInvuln||effect instanceof Alarm
-                ||effect instanceof CurseEquipment&&positive;
+                ;
+    }
+
+    /** Validate the whole native adjacent spawn pool, not a narrowed pool.
+     * Never settle a summon on an unreviewed pressure/reward cell. */
+    private static boolean elementalGoldenAllowed(int center){
+        if(!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonFloor()
+                ||Dungeon.generationVersion<GenerationPlan.SHARED_RULES_VERSION
+                ||!Dungeon.level.insideMap(center)||Actor.findChar(center)==null)return false;
+        boolean any=false;
+        for(int delta:PathFinder.NEIGHBOURS8){
+            int cell=center+delta;
+            if(Dungeon.level.passable[cell]&&Actor.findChar(cell)==null){
+                if(!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonPressure(cell)
+                        ||Dungeon.level.heaps.get(cell)!=null)return false;
+                any=true;
+            }
+        }
+        return any;
+    }
+
+    /** The original randomDestination(null) and continue coin, previewed
+     * from the next genuine base RNG. Regrowth/Fire.seed and add do not
+     * consume random. Positive original has no fire draws. */
+    private static boolean elementalForestAllowed(Hero owner,boolean positive){
+        if(!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonFloor())return false;
+        ArrayList<Integer> seeds=new ArrayList<>();
+        if(!positive){
+            boolean passable=false;
+            for(boolean cell:Dungeon.level.passable)if(cell){passable=true;break;}
+            if(!passable)return false;
+            do{seeds.add(Dungeon.level.randomDestination(null));}while(Random.Int(5)!=0);
+        }
+        return com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike.coopForestDomainAllowed(owner,seeds);
+    }
+
+    /** Preserve the original actual-caster distinction. Only the native
+     * same-floor branch is reviewed. Never silently replace a genuine
+     * weighted earlier-floor transition with a room teleport. */
+    private static boolean elementalLocalInterFloor(Hero owner,boolean positive){
+        if(positive||Dungeon.depth<=1||!Dungeon.returnTeleportLocationAllowed(Dungeon.depth,Dungeon.branch)
+                ||!Dungeon.interfloorTeleportAllowed()||!Dungeon.returnTeleportPositionAllowed(owner.pos))return true;
+        for(int depth=Math.max(1,Dungeon.depth-10);depth<Dungeon.depth;depth++)
+            if(Dungeon.returnTeleportLocationAllowed(depth,Dungeon.branch))return false;
+        // Native Random.chances returns -1 without consuming a draw when all weights are zero.
+        return true;
     }
 
     private static boolean elementalTrapAreaAllowed(Hero owner,int center,int kind){
@@ -514,6 +567,9 @@ public class CursedWand {
         }else if(effect instanceof Explosion){
             if(!new Bomb.ConjuredBomb().explodeForCoop(owner,bolt.collisionPos))
                 throw new IllegalStateException("Unsettled elemental curse explosion");
+        }else if(effect instanceof RandomTransmogrify){
+            if(!positive||!com.shatteredpixel.shatteredpixeldungeon.actors.CoopMetamorph.openWondrous(owner))
+                throw new IllegalStateException("Unsettled original Wondrous metamorph");
         }else if(effect instanceof LightningBolt){
             // The native null-origin call has no Wand proc. The existing
             // authority implementation preserves the two neighborhoods,
@@ -530,6 +586,58 @@ public class CursedWand {
                 case 1:{ChillingTrap trap=new ChillingTrap();trap.pos=bolt.collisionPos;trap.activateFromCursedCast(owner);break;}
                 case 2:{ShockingTrap trap=new ShockingTrap();trap.pos=bolt.collisionPos;trap.activateFromCursedCast(owner);break;}
             }
+        }else if(effect instanceof SpawnGoldenMimic){
+            // Preserve the full original spawn pool, discarded prize draw,
+            // positive Enthralled conversion and negative upgraded reward.
+            // The headless authority registers the actual same native mob.
+            ArrayList<Integer> candidates=new ArrayList<>();
+            for(int delta:PathFinder.NEIGHBOURS8){
+                int cell=bolt.collisionPos+delta;
+                if(Dungeon.level.passable[cell]&&Actor.findChar(cell)==null)candidates.add(cell);
+            }
+            GenerationPlan.Context context=GenerationPlan.Context.captureForActor(owner);
+            GoldenMimic mimic=Mimic.spawnCoopCursedGolden(Random.element(candidates),context,owner);
+            mimic.stopHiding();
+            mimic.alignment=Char.Alignment.ENEMY;
+            mimic.items.clear();
+            Dungeon.level.mobs.add(mimic);
+            Actor.add(mimic);
+            if(positive){
+                Buff.affect(mimic,ScrollOfSirensSong.Enthralled.class);
+                mimic.bindCoopCurseOwner(owner);
+            }else{
+                Item reward;
+                do{
+                    reward=Generator.randomCoopDefaultEquipment(Random.oneOf(Generator.Category.WEAPON,Generator.Category.ARMOR,
+                            Generator.Category.RING,Generator.Category.WAND),context);
+                }while(reward.level()<1);
+                mimic.items.add(reward);
+            }
+            Dungeon.level.occupyCell(mimic);
+            Sample.INSTANCE.play(Assets.Sounds.MIMIC,1,.85f);
+        }else if(effect instanceof SinkHole){
+            PitfallTrap.coopSinkhole(owner,positive);
+        }else if(effect instanceof ForestFire){
+            // Preserve every native 15-volume cell (including solids)
+            // and each actual random 10-volume fire seed. Later hazard
+            // evolution retains provenance and current friendly policy.
+            for(int i=0;i<Dungeon.level.length();i++)GameScene.add(Regrowth.seedFromCast(i,15,owner));
+            if(!positive){
+                do{GameScene.add(Fire.seedFromCast(Dungeon.level.randomDestination(null),10,owner));}while(Random.Int(5)!=0);
+            }
+            Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
+            GLog.p(Messages.get(CursedWand.class,"grass"));
+            if(!positive)GLog.w(Messages.get(CursedWand.class,"fire"));
+        }else if(effect instanceof Petrify){
+            // TimeStasis is the actual native self effect, including the
+            // original Hunger compensation, duration and damage immunity.
+            // Its synchronous next() must not close the still-committing
+            // Crown action before the single attack-delay debit.
+            ((Petrify)effect).cooperativeEffect(owner);
+        }else if(effect instanceof InterFloorTeleport){
+            if(!elementalLocalInterFloor(owner,positive))
+                throw new IllegalStateException("Unsettled native cross-floor teleport");
+            ScrollOfTeleportation.teleportBeaconForCoop(owner,owner);
         }else if(effect instanceof RandomPlant){
             // The native default seed roll, real couching and grass
             // conversion. Later ground pressure is environmental, not
@@ -628,8 +736,8 @@ public class CursedWand {
             for(Mob mob:new ArrayList<>(Dungeon.level.mobs))if(mob.isAlive())mob.beckon(owner.pos);
             if(positive)Buff.affect(owner,ScrollOfChallenge.ChallengeArena.class).setup(owner.pos);
         }else if(effect instanceof CurseEquipment){
-            // Original positive-only Hex, not negative equipment cursing.
-            Buff.affect(victim,Hex.class,Hex.DURATION);
+            if(positive)Buff.affect(victim,Hex.class,Hex.DURATION);
+            else CursingTrap.coopWondrousCurse(owner);
         }
         party.noteFriendlyAction(owner,victim);
         return true;
@@ -1807,6 +1915,19 @@ public class CursedWand {
 
 	public static class Petrify extends CursedEffect {
 
+        private static void petrify(Char user){
+            Buff.affect(user, TimeStasis.class, 100f);
+            Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
+            if(user.sprite!=null)user.sprite.emitter().burst(Speck.factory(Speck.STEAM),10);
+            GLog.w(Messages.get(CursedWand.class,"petrify"));
+        }
+
+        private void cooperativeEffect(Hero owner){
+            if(!Actor.isCurrentActor(owner))throw new IllegalStateException("Invalid native petrify caster");
+            petrify(owner);
+            owner.cancelNext();
+        }
+
 		@Override
 		public boolean valid(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
 			return user == Dungeon.hero || CoopParty.active()!=null && origin==null && CoopParty.active().contains(user);
@@ -1820,11 +1941,7 @@ public class CursedWand {
 		@Override
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
 
-			Buff.affect(user, TimeStasis.class, 100f);
-			Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
-
-			user.sprite.emitter().burst(Speck.factory(Speck.STEAM), 10);
-			GLog.w(Messages.get(CursedWand.class, "petrify"));
+            petrify(user);
 
 			return true;
 		}

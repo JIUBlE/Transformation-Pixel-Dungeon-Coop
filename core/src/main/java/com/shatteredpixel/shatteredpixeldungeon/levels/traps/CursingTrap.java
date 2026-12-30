@@ -102,6 +102,69 @@ public class CursingTrap extends Trap {
 		GLog.n( Messages.get(CursingTrap.class, "curse") );
 	}
 
+    // Negative null-origin Wondrous is personal. Match CursingTrap's
+    // priority and original glyph pool, but use the authority RNG for the
+    // original equal-probability two-item shuffle so preview and restart agree.
+    private static final class CoopCurseChoice {
+        final Item item;
+        final Class<? extends Armor.Glyph> glyph;
+        final boolean admitted;
+        CoopCurseChoice(Item item,Class<? extends Armor.Glyph> glyph,boolean admitted){
+            this.item=item;this.glyph=glyph;this.admitted=admitted;
+        }
+    }
+
+    private static CoopCurseChoice coopWondrousChoice(Hero owner){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!party.contains(owner)||party.incapacitated(owner))return new CoopCurseChoice(null,null,false);
+        ArrayList<Item> priority=new ArrayList<>(),fallback=new ArrayList<>();
+        KindOfWeapon weapon=owner.belongings.weapon();
+        if(weapon instanceof Weapon&&!(weapon instanceof MagesStaff)){
+            if(((Weapon)weapon).enchantment==null)priority.add(weapon);else fallback.add(weapon);
+        }
+        Armor armor=owner.belongings.armor();
+        if(armor!=null){if(armor.glyph==null)priority.add(armor);else fallback.add(armor);}
+        ArrayList<Item> pool=priority.isEmpty()?fallback:priority;
+        if(pool.isEmpty())return new CoopCurseChoice(null,null,true);
+        Item chosen=pool.get(pool.size()==1?0:com.watabou.utils.Random.Int(pool.size()));
+        if(party.ownerOf(chosen)!=owner)return new CoopCurseChoice(chosen,null,false);
+        if(!canCurse(chosen))return new CoopCurseChoice(null,null,true);
+        if(chosen instanceof Weapon&&((Weapon)chosen).enchantment==null)
+            return new CoopCurseChoice(chosen,null,false);
+        if(chosen instanceof Armor&&((Armor)chosen).glyph==null){
+            Class<? extends Armor.Glyph> glyph=Armor.Glyph.randomClass(owner.randomMode,Dungeon.seed,null,3);
+            // Multiplicity has separate native spawn/copy risks; never reroll
+            // its original selected outcome into one of the reviewed classes.
+            boolean reviewed=java.util.Arrays.asList(
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.AntiEntropy.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Corrosion.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Displacement.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Metabolism.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Stench.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Overgrowth.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Bulk.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Leaden.class).contains(glyph);
+            return new CoopCurseChoice(chosen,glyph,reviewed);
+        }
+        return new CoopCurseChoice(chosen,null,true);
+    }
+
+    public static boolean coopWondrousCurseAllowed(Hero owner){
+        return com.watabou.utils.Random.previewCoopBase(()->coopWondrousChoice(owner).admitted);
+    }
+
+    public static void coopWondrousCurse(Hero owner){
+        CoopCurseChoice choice=coopWondrousChoice(owner);
+        if(!choice.admitted)throw new IllegalStateException("Unadmitted native Wondrous personal curse");
+        if(choice.item!=null){
+            choice.item.cursed=choice.item.cursedKnown=true;
+            if(choice.glyph!=null)((Armor)choice.item).inscribe(com.watabou.utils.Reflection.newInstance(choice.glyph));
+        }
+        EquipableItem.equipCursed(owner);
+        GLog.n(Messages.get(CursingTrap.class,"curse"));
+    }
+
 	static boolean canCurse(Item item){
 		return item != null && item.isUpgradable() && !(item instanceof MissileWeapon);
 	}

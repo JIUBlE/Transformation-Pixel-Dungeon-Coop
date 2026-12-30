@@ -165,17 +165,28 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
             done.put("exactAuthorityWaitReceipt",true);
             writeReceipt("committed",done);
             phase="peer-stays-connected";
-            // Stay active while the host checks both receipts. Do not fail if
-            // the other instrumentation exits after the explicit release.
+            // Two-phase shutdown: both seats first acknowledge the host's
+            // release marker while still connected, then both stay alive
+            // until the host has checked both exact acknowledgments. A slow
+            // content-provider transfer to the other device cannot cause the
+            // first instrumentation to disconnect prematurely.
             await(() -> {
-                if(marker("release"))return true;
-                require(gl(() -> {
+                final boolean released=marker("release");
+                return gl(() -> {
                     Frame f=readFrame(false);
-                    return f!=null&&f.stream.equals(after.stream)&&f.generation==after.generation&&f.epoch==after.epoch
-                            &&f.actor==after.actor&&f.peer==after.peer&&f.sequence==after.sequence&&f.receipt==after.receipt;
-                }),"pair-remained-connected");
-                return false;
+                    // A not-yet-displayed latest frame is not an acknowledgment.
+                    // A genuine changed client/world/actor/receipt is rejected.
+                    if(f==null)return false;
+                    require(f.stream.equals(after.stream)&&f.generation==after.generation&&f.epoch==after.epoch
+                            &&f.actor==after.actor&&f.peer==after.peer&&f.sequence==after.sequence&&f.receipt==after.receipt,
+                            "pair-remained-connected");
+                    return released;
+                });
             },150000);
+            phase="release-acknowledgment";
+            writeReceipt("released",done);
+            phase="host-finish-barrier";
+            await(() -> marker("finish"),150000);
             Bundle result=new Bundle();
             result.putString("TPD_ANDROID_COOP_PASS","seat-"+slot);
             finish(Activity.RESULT_OK,result);

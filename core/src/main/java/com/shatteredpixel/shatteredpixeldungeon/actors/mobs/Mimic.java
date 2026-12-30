@@ -372,6 +372,22 @@ public class Mimic extends Mob {
 		return m;
 	}
 
+    /** Same gameplay Golden Mimic construction and original discarded bonus
+     * prize draws as spawnAt(..., false), scoped to the actual caster. */
+    public static GoldenMimic spawnCoopCursedGolden(int pos,GenerationPlan.Context context,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner){
+        if(context==null||Dungeon.generationVersion<GenerationPlan.SHARED_RULES_VERSION)
+            throw new IllegalArgumentException("Unreviewed native mimic generator");
+        Mimic m=new GoldenMimic();
+        m.items=new ArrayList<>();
+        m.setLevel(Dungeon.scalingDepth());
+        m.pos=pos;
+        for(GenerationPlan.Drop drop:GenerationPlan.mimicRewards(GoldenMimic.class,context,false,
+                context.stealthyMimics,Dungeon.challenges,null,null))m.items.add(drop.create());
+        GenerationPlan.finalizeMimicRewardsForCoopCaster(GoldenMimic.class,m.items,owner);
+        m.stealthy=context.stealthyMimics;
+        return (GoldenMimic)m;
+    }
+
 	public static Mimic spawnAt(int pos, Class<? extends Mimic> mimicType, boolean useDecks,
 			Level generatingLevel, Item... items) {
 		java.util.Random source = generatingLevel.itemGenerationRandom();

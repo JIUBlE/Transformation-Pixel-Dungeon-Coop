@@ -94,6 +94,20 @@ def verify_emulator_identity(serial):
         raise RuntimeError("Physical device or missing emulator system property")
 
 
+def verify_fresh_probe_device(serial):
+    # Owner-local acceptance may run on independently created emulators. Never
+    # clear, upgrade or uninstall a pre-existing co-op app or reverse mapping.
+    packages=adb(serial,"shell","pm","list","packages").stdout.decode("ascii").splitlines()
+    if not packages or not any(row.startswith("package:") for row in packages):
+        raise RuntimeError("Could not verify a fresh disposable Android instance")
+    names={row.strip().removeprefix("package:") for row in packages}
+    if PACKAGE in names or TEST_PACKAGE in names:
+        raise RuntimeError("Pre-existing app/test package; use a new disposable AVD")
+    mappings=adb(serial,"reverse","--list").stdout.decode("ascii").splitlines()
+    if any("tcp:"+str(DEVICE_PORT) in row.split() for row in mappings):
+        raise RuntimeError("Pre-existing probe port forwarding; use a fresh disposable AVD")
+
+
 def verify_instrumentation_manifest(tree):
     # aapt dump badging doesn't reliably report instrumentation. Validate the
     # compiled AndroidManifest.xml tree from the same SDK aapt instead. Only
@@ -169,7 +183,7 @@ def cleanup_adb(serial, *args, timeout=10):
 
 
 def app_file(serial, name, contents):
-    if name not in {"invite", "go", "release"}:
+    if name not in {"invite", "go", "release", "finish"}:
         raise ValueError("Unsupported private test file")
     # No secret as a command argument; test-only file or private provider.
     if RELEASE_PROBE:
@@ -181,7 +195,7 @@ def app_file(serial, name, contents):
 
 
 def mailbox_uri(name):
-    if name not in {"invite","go","release","ready","committed"}:
+    if name not in {"invite","go","release","finish","ready","committed","released"}:
         raise ValueError("Unsupported mailbox entry")
     return "content://"+TEST_PACKAGE+".tpd-probe/"+name
 
@@ -196,11 +210,15 @@ def denied_mailbox_shell_access(serial):
             raise RuntimeError("Expected explicit denial of unauthorized mailbox shell operation")
 
 
-def read_receipt(serial, name):
-    if name not in {"ready", "committed"}:
+def read_receipt(serial, name, timeout=10):
+    if name not in {"ready", "committed", "released"}:
         raise ValueError("Unsupported receipt")
-    p = (adb(serial,"exec-out","content","read","--uri",mailbox_uri(name),"--user","0",allow_failure=True,timeout=10)
-         if RELEASE_PROBE else adb(serial,"exec-out","run-as",PACKAGE,"cat","files/"+PREFIX+name,allow_failure=True,timeout=10))
+    p = (adb(serial,"exec-out","content","read","--uri",mailbox_uri(name),"--user","0",allow_failure=True,timeout=timeout)
+         if RELEASE_PROBE else adb(serial,"exec-out","run-as",PACKAGE,"cat","files/"+PREFIX+name,allow_failure=True,timeout=timeout))
+    if RELEASE_PROBE and b"SecurityException" in p.stdout+p.stderr:
+        # Missing not-yet-published receipt is retryable, but an explicit
+        # provider authorization failure is never a transient absence.
+        raise RuntimeError("Private receipt provider authorization failed")
     if p.returncode:
         return None
     if len(p.stdout) > 10000:
@@ -254,14 +272,56 @@ def paired(a, b):
 
 
 def wait_receipt(serial, slot, protocol, name, phase, processes, authority, deadline):
-    while time.monotonic() < deadline:
+    def live():
         if authority.poll() is not None or any(p.poll() is not None for p in processes):
             raise RuntimeError("Server or instrumentation ended before paired receipt")
-        value = read_receipt(serial, name)
+    while time.monotonic() < deadline:
+        live()
+        # Android's nondebug content command launches a framework process;
+        # under two concurrent emulators one observed lookup exceeded 10s.
+        # Polling has the SAME absolute deadline, never retries login/WAIT or
+        # accepts a late/invalid receipt, and checks both processes after each
+        # lookup. A single slow host read is not a failed authority action.
+        remaining=deadline-time.monotonic()
+        if remaining<=0:break
+        try:
+            value=read_receipt(serial,name,timeout=min(30 if RELEASE_PROBE else 10,remaining))
+        except subprocess.TimeoutExpired:
+            live()
+            if not RELEASE_PROBE:raise
+            if time.monotonic()>=deadline:break
+            print("Android private receipt lookup timed out within unchanged deadline",flush=True)
+            continue
+        live()
+        if time.monotonic()>=deadline:break
         if value is not None:
-            return validate(value, slot, protocol, phase)
-        time.sleep(.2)
+            return validate(value,slot,protocol,phase)
+        time.sleep(min(.2,max(0,deadline-time.monotonic())))
     raise RuntimeError("Android paired receipt deadline exceeded")
+
+
+def paired_release_barrier(serials, protocol, committed, processes, authority):
+    # Phase 1: both acknowledgments must be written by still-connected
+    # instrumentation and exactly match their prior validated WAIT receipts.
+    # The host may not permit either process to finish before BOTH pass.
+    deadline=time.monotonic()+100
+    for i,s in enumerate(serials):
+        phase(f"seat{i}-release-barrier")
+        app_file(s,"release",b"release\n")
+    acknowledgments=[]
+    for i,s in enumerate(serials):
+        phase(f"seat{i}-connected-release-ack")
+        r=wait_receipt(s,i,protocol,"released","wait-committed",processes,authority,deadline)
+        if r!=committed[i]:raise RuntimeError("Release acknowledgment differs from exact WAIT receipt")
+        acknowledgments.append(r)
+    paired(*acknowledgments)
+    if authority.poll() is not None or any(p.poll() is not None for p in processes):
+        raise RuntimeError("Process exited before both connected release acknowledgments")
+    # Phase 2: acceptance boundary is now proven for both, so sequential
+    # finish transfers may intentionally let the other process disconnect.
+    for i,s in enumerate(serials):
+        phase(f"seat{i}-finish-barrier")
+        app_file(s,"finish",b"finish\n")
 
 
 def main():
@@ -275,15 +335,19 @@ def main():
     args.add_argument("--devices", nargs=2, required=True)
     args.add_argument("--receipt", type=Path, required=True)
     args.add_argument("--variant", choices=("debug","coop-release"), default="debug")
-    args.add_argument("--disposable-signer-sha256")
+    signing = args.add_mutually_exclusive_group()
+    signing.add_argument("--disposable-signer-sha256")
+    signing.add_argument("--owner-signer-sha256",
+                         help="Pinned persistent owner fingerprint; raw measurement only, not acceptance")
     a = args.parse_args()
+    signer = a.disposable_signer_sha256 or a.owner_signer_sha256
     RELEASE_PROBE=a.variant=="coop-release"
     PACKAGE=RELEASE_PACKAGE if RELEASE_PROBE else DEBUG_PACKAGE
     TEST_PACKAGE=PACKAGE+".test"
     if RELEASE_PROBE:
-        if not re.fullmatch(r"[0-9a-f]{64}",a.disposable_signer_sha256 or ""):
-            raise ValueError("Exact disposable signing identity required")
-    elif a.disposable_signer_sha256 is not None:
+        if not re.fullmatch(r"[0-9a-f]{64}",signer or ""):
+            raise ValueError("Exact signing identity required")
+    elif signer is not None:
         raise ValueError("Debug probe does not use release test signing")
     phase("fixed-source-identity")
     if not re.fullmatch(r"[0-9a-f]{40}",a.commit) or checked(["git","rev-parse","HEAD"],cwd=ROOT).stdout.decode().strip()!=a.commit:
@@ -334,8 +398,8 @@ def main():
         for path in (apk,test):
             report=checked([apksigner,"verify","--verbose","--print-certs",path]).stdout.decode()
             fingerprints=re.findall(r"Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-f]{64})",report)
-            if fingerprints != [a.disposable_signer_sha256]:
-                raise RuntimeError("App and test APK must have one exact disposable signer")
+            if fingerprints != [signer]:
+                raise RuntimeError("App and test APK must have one exact signer")
     phase("native-protocol-source")
     protocol=native_protocol_version()
     processes=[]; authority=None; serials=list(a.devices); installed=[]
@@ -380,6 +444,8 @@ def main():
                 phase(f"seat{slot}-api33")
                 if adb(serial,"shell","getprop","ro.build.version.sdk").stdout.strip()!=b"33":
                     raise RuntimeError("Expected Android API 33 emulator")
+                phase(f"seat{slot}-fresh-device-check")
+                verify_fresh_probe_device(serial)
                 phase(f"seat{slot}-app-install")
                 if b"Success" not in adb(serial,"install",apk,timeout=120).stdout:
                     raise RuntimeError("App APK did not install")
@@ -440,9 +506,7 @@ def main():
             paired(committed[0],committed[1])
             if committed[1-first]["commitRevision"]<=committed[first]["commitRevision"]:
                 raise RuntimeError("Wait commits were not in authoritative order")
-            for i,s in enumerate(serials):
-                phase(f"seat{i}-release-barrier")
-                app_file(s,"release",b"release\n")
+            paired_release_barrier(serials,protocol,committed,processes,authority)
             for i,p in enumerate(processes):
                 phase(f"seat{i}-instrument-result")
                 p.wait(timeout=45)
@@ -461,7 +525,17 @@ def main():
                      "status":"passed-two-android-emulator-native-tls-wait","realAndroidEmulators":2,
                      "twoPhysicalAndroidDeviceAcceptance":False,"releaseReady":False,"deploymentAllowed":False,
                      "onboardingViaRealMenu":True,"tlsPinned":True,"bothNativeWaitCommitted":True,
+                     "pairedReleaseAcknowledged":True,
                      "seats":committed}
+            if a.owner_signer_sha256 is not None:
+                # Explicit measurements only. The private owner wrapper must
+                # independently bind full CI, exact source, and unsigned APK.
+                receipt.pop("disposableSignerSha256")
+                receipt["ownerSignerSha256"]=a.owner_signer_sha256
+                receipt["readySeats"]=ready
+                receipt["independentAndroidInstances"]=2
+                receipt["devicesDistinct"]=True
+                receipt["androidDeviceKind"]="emulator"
             with a.receipt.open("x",encoding="utf-8") as f:json.dump(receipt,f,indent=2);f.write("\n")
             print("PASS actual two Android emulators with same native authority (not physical acceptance)",flush=True)
         finally:

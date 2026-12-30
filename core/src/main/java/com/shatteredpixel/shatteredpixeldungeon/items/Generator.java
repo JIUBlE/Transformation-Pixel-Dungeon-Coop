@@ -1382,6 +1382,14 @@ public class Generator {
 		return ((Item) Reflection.newInstance(itemCls)).random();
 	}
 
+    /** Native upgraded Golden Mimic reward draws, with the actual personal caster context. */
+    public static Item randomCoopDefaultEquipment(Category cat,GenerationPlan.Context context){
+        if(context==null||Dungeon.generationVersion<GenerationPlan.SHARED_RULES_VERSION
+                ||cat!=Category.WEAPON&&cat!=Category.ARMOR&&cat!=Category.RING&&cat!=Category.WAND)
+            throw new IllegalArgumentException("Unsupported native cooperative equipment draw");
+        return drawItem(cat,null,context,true,null).create();
+    }
+
     /** Preserve the complete native default seed pool and actual base RNG,
      * without using the other hero's mode or changing the seed deck. */
     public static Plant.Seed randomCoopDefaultSeed(boolean randomMode){

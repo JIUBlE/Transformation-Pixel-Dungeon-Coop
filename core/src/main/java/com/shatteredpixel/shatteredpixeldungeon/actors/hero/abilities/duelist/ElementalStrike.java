@@ -34,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Rapier;
 import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Regrowth;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing;
@@ -646,6 +647,43 @@ public class ElementalStrike extends ArmorAbility {
         }
         return safeCoopBloomingDomain(possible);
     }
+    /** ForestFire seeds every cell, so future Regrowth grass and the
+     * complete native cardinal fire reach must be settled before debit.
+     * No random destinations are filtered or drawn again. */
+    public static boolean coopForestDomainAllowed(Hero owner,Iterable<Integer> fireSeeds){
+        Level floor=Dungeon.level;
+        if(!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonFloor())return false;
+        // The entire floor becomes a new cloud. Reject existing mixed
+        // environmental sources instead of falsely proving ownership.
+        Blob grass=floor.blobs.get(Regrowth.class),fire=floor.blobs.get(Fire.class);
+        if(grass!=null&&grass.volume>0||fire!=null&&fire.volume>0)return false;
+        for(Char ch:Actor.chars())if(ch.isAlive()&&ch.buff(Burning.class)!=null)return false;
+        boolean[] growth=new boolean[floor.length()];
+        for(int cell=0;cell<floor.length();cell++)if(floor.insideMap(cell)&&!floor.solid[cell]){
+            int t=floor.map[cell];
+            growth[cell]=t==Terrain.EMPTY||t==Terrain.EMPTY_DECO||t==Terrain.EMBERS
+                    ||(t==Terrain.GRASS||t==Terrain.FURROWED_GRASS)&&floor.plants.get(cell)==null;
+        }
+        if(!safeCoopBloomingDomain(growth))return false;
+        ArrayList<Integer> domain=new ArrayList<>();ArrayDeque<Integer> pending=new ArrayDeque<>();
+        boolean[] seen=new boolean[floor.length()];
+        for(int cell:fireSeeds){
+            if(!floor.insideMap(cell)||!floor.passable[cell])return false;
+            if(!seen[cell]){seen[cell]=true;pending.add(cell);}
+        }
+        while(!pending.isEmpty()){
+            int cell=pending.remove();
+            domain.add(cell);
+            for(int step:PathFinder.NEIGHBOURS4){
+                int n=cell+step;
+                if(floor.insideMap(n)&&!seen[n]&&(floor.flamable[n]||growth[n])){
+                    seen[n]=true;pending.add(n);
+                }
+            }
+        }
+        return safeCoopCellEffects(owner,-1,domain,new Blazing());
+    }
+
     private static boolean safeCoopBloomingDomain(boolean[] possible){
         Level floor=Dungeon.level;
         ArrayDeque<Integer> pending=new ArrayDeque<>();

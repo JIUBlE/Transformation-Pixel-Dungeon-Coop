@@ -94,7 +94,7 @@ def main():
         shutil.copyfile(pending/"coop-room-v1.dat", room/"coop-room-v1.dat")
 
         def graphics(mode, first=None):
-            stage = root/mode
+            stage = root/("graphics-"+mode)
             stage.mkdir()
             tokens = [secrets.token_hex(32), secrets.token_hex(32)]
             processes, logs, handles, seats = [], [], [], {}
