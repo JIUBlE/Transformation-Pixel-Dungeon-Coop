@@ -1,0 +1,24 @@
+name: Native Rat King second-tier Royal Meal custody diagnostic
+on:
+  push:
+    branches:
+      - coop/v80-ratking-royalmeal-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  royal-meal:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy scan exact closed-gate candidate
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Native food custody, exact independent action clocks and immunity, fresh JVM and prior grouped talents
+        run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopRatkingStarterSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
