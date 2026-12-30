@@ -11395,6 +11395,34 @@ public final class CoopEquipmentSmoke {
             check(center>=0,"exact original 3x3 synchronous non-solid native geometry, no extra blast");
             return center;
         }
+        /** Actual generated Sentry is a visible combat threat even while
+         * idle; putting it at a stair would intentionally block transition.
+         * Test its exact original native position and the actual internal
+         * release guard instead of bypassing that unrelated authority rule. */
+        static void sentryGuard(CoopGeneratedRun r,int seat)throws Exception{
+            CoopTransitionSmoke.clearThreats(r);ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);
+            CoopTransitionSmoke.clearThreats(r);
+            Mob sentry=null;
+            for(Mob mob:r.floor.mobs)if(mob.getClass().getSimpleName().equals("Sentry")){sentry=mob;break;}
+            check(sentry!=null&&sentry.isAlive()&&Actor.findChar(sentry.pos)==sentry&&!r.floor.solid[sentry.pos],
+                    "actual original generated native Sentry");
+            for(Hero h:r.party.heroes())clearInventory(h);
+            int target=-1;
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS9){
+                int c=sentry.pos+off;if(r.floor.insideMap(c)&&!r.floor.solid[c]&&!Freezing.coopChasmSnapAllowed(c)){target=c;break;}
+            }
+            check(target>=0,"actual original footprint containing Sentry denied");
+            r.floor.heaps.remove(target);r.floor.drop(heal(2),target);
+            ChasmTypedBottleSmoke.delay(Blob.seed(target,25,Fire.class));
+            Potion bottle=ChasmDeliverySmoke.bottle(FAMILY);bottle.quantity(3);
+            int hp=sentry.HP,cell=target,old=sentry.pos;
+            boolean rejected=false;
+            try{bottle.shatterForCoopChasmArrival(cell);}catch(IllegalStateException expected){rejected=true;}
+            check(rejected&&!bottle.coopChasmShatterAllowed(cell)&&bottle.quantity()==3
+                    &&count(r.floor.heaps.get(cell),HEAL)==2&&Blob.volumeAt(cell,Fire.class)==25
+                    &&sentry.HP==hp&&sentry.pos==old&&sentry.buff(Frost.class)==null&&sentry.buff(Roots.class)==null,
+                    "actual native Sentry footprint refused before any physical/status effects");
+        }
         static void direct(CoopGeneratedRun r,int seat,String mode,String path)throws Exception{
             CoopTransitionSmoke.clearThreats(r);
             int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
@@ -11499,7 +11527,8 @@ public final class CoopEquipmentSmoke {
                     }
                 }
             }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
-                if(mode.equals("direct")||mode.equals("downed")||mode.equals("multiple")||mode.equals("blocked")||mode.equals("bomb"))
+                if(mode.equals("npc-Sentry"))sentryGuard(r,seat);
+                else if(mode.equals("direct")||mode.equals("downed")||mode.equals("multiple")||mode.equals("blocked")||mode.equals("bomb"))
                     direct(r,seat,mode,phase.equals("write-status")?args[3]:null);
                 else {
                     prepare(r,seat,mode);
