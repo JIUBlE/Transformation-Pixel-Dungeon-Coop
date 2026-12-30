@@ -3111,7 +3111,7 @@ tasks.register('runCoopWarWireSmoke') {
     group = 'verification'
     dependsOn testClasses, configurations.testRuntimeClasspath
     doLast {
-        ['command','escrow','duel0','duel1'].each { phase ->
+        ['command','escrow','escrow1','duel0','duel1'].each { phase ->
             javaexec {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$NativeWarNetworkSmoke'

@@ -2358,11 +2358,14 @@ public final class CoopNativeNetworkSmoke {
         private static CoopGeneratedRun fixture(int escrowSeat,int duelSeat)throws Exception{
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-war-wire-"),"0.3.2fix1",1006);
             GamesInProgress.selectedClass=HeroClass.WARRIOR;Dungeon.seed=123456789L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
-            Dungeon.init();com.watabou.utils.Random.initCoopBase();Dungeon.challenges|=Challenges.TEST_MODE;
+            Dungeon.init();com.watabou.utils.Random.initCoopBase();
+            // Both heroes receive ordinary original starting inventory. Enable test mode only after
+            // that, exclusively to request the specific Tower generator; no test bags or tools.
+            Hero b=new Hero();b.enableIndependentQuickSlots();b.live();HeroRandomizer.setupNewRun(b,HeroClass.WARRIOR);HeroClass.WARRIOR.initHero(b);
+            Dungeon.challenges|=Challenges.TEST_MODE;
             Dungeon.branch=TowerLevel.BRANCH;Dungeon.depth=1;
             int target=Dungeon.scheduleTowerBossOverride(TowerBossGenerator.WAR_KNIGHT_ID);
             check(target>0,"actual native War generation");Dungeon.depth=target;
-            Hero b=new Hero();b.enableIndependentQuickSlots();b.live();HeroRandomizer.setupNewRun(b,HeroClass.WARRIOR);HeroClass.WARRIOR.initHero(b);
             Level floor=Dungeon.newLevel();check(floor instanceof TowerBossLevel,"actual Tower boss level");
             TowerBossLevel tower=(TowerBossLevel)floor;Dungeon.installCoopInitialLevel(tower);
             Hero a=Dungeon.hero;b.viewDistance=tower.viewDistance;
@@ -2500,32 +2503,57 @@ public final class CoopNativeNetworkSmoke {
                 check(unit(a,seat==0?"WARRIOR":"ROGUE").getString("order").equals("HOLD")
                         &&unit(b,seat==0?"WARRIOR":"ROGUE").getString("order").equals("HOLD"),"actual original HOLD projected to both seats");
             }
+            for(int seat=0;seat<2;seat++){
+                Remote r=seat==0?a:b;String role=seat==0?"WARRIOR":"ROGUE";
+                perform(a,b,seat,Kind.WAR_ORDER,unit(r,role).getInt("id"),player(r.f(),seat).getInt("cell"),true);
+                check(unit(a,role).getString("order").equals("WANDER")&&unit(b,role).getString("order").equals("WANDER"),
+                        "actual original autonomous WANDER projected both seats");
+            }
             int owner=menu(b).getInt("ownerId"),wave=menu(b).getInt("wave");
             perform(a,b,1,Kind.WAR_START_WAVE,owner,wave,true);
             check(menu(a).getString("phase").equals("COMMAND")&&menu(b).getInt("wave")==wave+1
                     &&!menu(a).getBoolean("start")&&!menu(b).getBoolean("start")
                     &&menu(a).get("offers").size==0&&menu(b).get("offers").size==0,"original first wave/command lease and stale loan offers removed");
             perform(a,b,0,Kind.WAR_START_WAVE,owner,wave,false);
-            System.out.println("PASS two TCP native War command leases, private loan capabilities, cross-seat rejection, split/return, HOLD, actual first wave and stale replay");
+            for(int seat=0;seat<2;seat++){
+                Remote r=seat==0?a:b;String role=seat==0?"WARRIOR":"ROGUE";
+                JsonValue target=null;
+                for(int attempt=0;attempt<16&&target==null;attempt++){
+                    reachTurn(a,b,seat);
+                    for(JsonValue e:r.f().get("entities"))if(e.getInt("id")!=owner&&e.getBoolean("hostile")
+                            &&r.f().getString("personalFov").charAt(e.getInt("cell"))=='1'){target=e;break;}
+                    if(target==null){
+                        long rev=r.f().getLong("revision");int requester=player(r.f(),seat).getInt("id");
+                        check(r.client.submit(Kind.WAIT,-1,0)>=0,"actual commander waits for own army sight");
+                        await(()->r.event(requester,"WAIT",rev)!=null,a,b);
+                    }
+                }
+                check(target!=null,"actual visible original wave hostile seat "+seat);
+                int id=target.getInt("id");
+                perform(a,b,seat,Kind.WAR_ORDER,unit(r,role).getInt("id"),target.getInt("cell"),true);
+                check(unit(r,role).getString("order").equals("ATTACK")&&unit(r,role).getInt("orderTarget")==id,
+                        "actual native fixed hostile ATTACK source and current visible target");
+            }
+            System.out.println("PASS two TCP native War command leases, private loan capabilities, cross-seat rejection, split/return, HOLD/WANDER/ATTACK both seats, actual first wave and stale replay");
         }
-        private static void escrow(Remote a,Remote b)throws Exception{
-            await(()->stable(a,b),a,b);
-            JsonValue o=offer(a,Kind.WAR_CLAIM_RETURN,-1,-1);
-            check(o!=null&&o.getInt("quantity")==1&&menu(b).get("offers").size==0&&menu(a).getInt("ownerId")==0,"private native escrow on ordinary next floor");
-            int h=o.getInt("handle");perform(a,b,1,Kind.WAR_CLAIM_RETURN,h,0,false);
-            perform(a,b,0,Kind.WAR_CLAIM_RETURN,h,0,false);
-            check(handle(a,h)!=null&&item(a,"Shortsword",4)==null,"full pack owner keeps exact custody");
-            int drop=0;for(JsonValue i:a.f().get("inventory"))if(!i.getBoolean("equipped")&&i.getBoolean("dropAllowed")){drop=i.getInt("handle");break;}
+        private static void escrow(Remote a,Remote b,int owner)throws Exception{
+            await(()->stable(a,b),a,b);Remote r=owner==0?a:b,other=owner==0?b:a;
+            JsonValue o=offer(r,Kind.WAR_CLAIM_RETURN,-1,-1);
+            check(o!=null&&o.getInt("quantity")==1&&menu(other).get("offers").size==0&&menu(r).getInt("ownerId")==0,"private native escrow on ordinary next floor");
+            int h=o.getInt("handle");perform(a,b,1-owner,Kind.WAR_CLAIM_RETURN,h,0,false);
+            perform(a,b,owner,Kind.WAR_CLAIM_RETURN,h,0,false);
+            check(handle(r,h)!=null&&item(r,"Shortsword",owner+4)==null,"full pack owner keeps exact custody");
+            int drop=0;for(JsonValue i:r.f().get("inventory"))if(!i.getBoolean("equipped")&&i.getBoolean("dropAllowed")&&i.getInt("quantity")==1){drop=i.getInt("handle");break;}
             check(drop>0,"full native pack permits a physical drop");
-            reachTurn(a,b,0);long rev=a.f().getLong("revision");int actor=player(a.f(),0).getInt("id");
-            long seq=a.client.submit(Kind.DROP_ITEM,drop,1);
-            await(()->a.event(actor,"DROP_ITEM",rev)!=null||a.ack(seq,false)||a.rejected(seq),a,b);
-            check(a.event(actor,"DROP_ITEM",rev)!=null,"actual owner physical drop");
+            reachTurn(a,b,owner);long rev=r.f().getLong("revision");int actor=player(r.f(),owner).getInt("id");
+            long seq=r.client.submit(Kind.DROP_ITEM,drop,1);
+            await(()->r.event(actor,"DROP_ITEM",rev)!=null||r.ack(seq,false)||r.rejected(seq),a,b);
+            check(r.event(actor,"DROP_ITEM",rev)!=null,"actual owner physical drop");
             await(()->stable(a,b),a,b);
-            perform(a,b,0,Kind.WAR_CLAIM_RETURN,h,0,true);
-            check(item(a,"Shortsword",4)!=null&&item(b,"Shortsword",4)==null&&menu(a).get("offers").size==0,"only original owner reclaims exact item");
-            perform(a,b,0,Kind.WAR_CLAIM_RETURN,h,0,false);
-            System.out.println("PASS two TCP native private escrow, wrong owner/full bag denial, physical bag relief, exact owner claim, stale replay");
+            perform(a,b,owner,Kind.WAR_CLAIM_RETURN,h,0,true);
+            check(item(r,"Shortsword",owner+4)!=null&&item(other,"Shortsword",owner+4)==null&&menu(r).get("offers").size==0,"only original owner reclaims exact item");
+            perform(a,b,owner,Kind.WAR_CLAIM_RETURN,h,0,false);
+            System.out.println("PASS two TCP native private escrow, wrong owner/full bag denial, physical bag relief, exact owner claim, stale replay owner "+owner);
         }
         private static void duel(Remote a,Remote b,int seat)throws Exception{
             await(()->stable(a,b),a,b);Remote near=seat==0?a:b,far=seat==0?b:a;
@@ -2541,14 +2569,14 @@ public final class CoopNativeNetworkSmoke {
             System.out.println("PASS native three-wave victory, actual adjacent authenticated duel start zero time and distant/replay denial seat "+seat);
         }
         public static void main(String[] args)throws Exception{
-            boolean escrow="escrow".equals(args[0]);int duel=args[0].startsWith("duel")?Integer.parseInt(args[0].substring(4)):-1;
+            boolean escrow=args[0].startsWith("escrow");int escrowOwner="escrow1".equals(args[0])?1:0;int duel=args[0].startsWith("duel")?Integer.parseInt(args[0].substring(4)):-1;
             String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
-            Thread authority=new Thread(()->{try(CoopGeneratedRun run=fixture(escrow?0:-1,duel)){server.serve(run);}
+            Thread authority=new Thread(()->{try(CoopGeneratedRun run=fixture(escrow?escrowOwner:-1,duel)){server.serve(run);}
                 catch(Throwable e){failure.set(e);server.close();}},"native-war-test-authority");
             authority.start();
             try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
-                if(escrow)escrow(a,b);else if(duel>=0)duel(a,b,duel);else command(a,b);
+                if(escrow)escrow(a,b,escrowOwner);else if(duel>=0)duel(a,b,duel);else command(a,b);
             }finally{
                 server.close();authority.join(10000);
                 check(!authority.isAlive(),"native authority stopped");
