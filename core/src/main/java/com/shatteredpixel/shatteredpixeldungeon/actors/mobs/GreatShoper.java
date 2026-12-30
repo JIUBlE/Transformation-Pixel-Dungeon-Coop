@@ -12,6 +12,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
@@ -536,8 +537,67 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
     }
 
     public  static class GoldCurse extends Buff {
+        // The cooperative wallet is a single physical resource. Each native
+        // curse actor keeps its own one-tick deadline, but all owner instances
+        // share the result of the most recent real world-time payment window.
+        // Copying the settlement (not the actor clock) into each persistent
+        // curse also leaves it with the survivor if the first payer is downed.
+        private static final String TEAM_WINDOW = "coop_gold_window", TEAM_PAID = "coop_gold_paid";
+        private float teamWindow = -1f;
+        private boolean teamPaid;
+
         {
             revivePersists = true;
+        }
+
+        @Override
+        public void storeInBundle(Bundle bundle) {
+            super.storeInBundle(bundle);
+            if (Float.isFinite(teamWindow) && teamWindow >= 0f) {
+                bundle.put(TEAM_WINDOW, teamWindow);
+                bundle.put(TEAM_PAID, teamPaid);
+            }
+        }
+
+        @Override
+        public void restoreFromBundle(Bundle bundle) {
+            super.restoreFromBundle(bundle);
+            teamWindow = bundle.contains(TEAM_WINDOW) ? bundle.getFloat(TEAM_WINDOW) : -1f;
+            teamPaid = bundle.contains(TEAM_PAID) && bundle.getBoolean(TEAM_PAID);
+            if (!Float.isFinite(teamWindow) || teamWindow < 0f) {
+                teamWindow = -1f;
+                teamPaid = false;
+            }
+        }
+
+        private void settleForCoop(CoopParty party) {
+            if (!target.isAlive() || party.incapacitated(target)) return;
+            float now = Actor.absoluteTime();
+            float previous = -1f;
+            boolean paid = false;
+            ArrayList<GoldCurse> curses = new ArrayList<>();
+            for (Hero member : party.heroes()) {
+                for (GoldCurse curse : member.buffs(GoldCurse.class)) {
+                    curses.add(curse);
+                    if (curse.teamWindow >= 0f && curse.teamWindow <= now && curse.teamWindow > previous) {
+                        previous = curse.teamWindow;
+                        paid = curse.teamPaid;
+                    }
+                }
+            }
+            // No payment is triggered by the number of hero/network actions.
+            // A staggered native buff tick reuses the last settlement until a
+            // full world tick has actually elapsed; there is no catch-up debit.
+            if (previous < 0f || now - previous >= TICK) {
+                previous = now;
+                paid = Dungeon.gold > 100;
+                if (paid) Dungeon.gold -= 10;
+            }
+            for (GoldCurse curse : curses) {
+                curse.teamWindow = previous;
+                curse.teamPaid = paid;
+            }
+            if (!paid) target.damage(5, Viscosity.ViscosityTracker.class, DamageTag.MAGICAL);
         }
 
         @Override
@@ -547,6 +607,13 @@ public class GreatShoper extends Mob implements MagicalRangedAttack {
 
         @Override
         public boolean act() {
+            CoopParty party = CoopParty.active();
+            if (party != null && party.contains(target)) {
+                if (!Actor.isCurrentActor(this)) return false;
+                settleForCoop(party);
+                spend(TICK);
+                return true;
+            }
             if(target == hero){
                 if(Dungeon.gold>100){
                     Dungeon.gold -= 10;

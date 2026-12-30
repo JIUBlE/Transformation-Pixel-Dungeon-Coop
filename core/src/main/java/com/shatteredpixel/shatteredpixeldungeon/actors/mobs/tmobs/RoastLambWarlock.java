@@ -175,7 +175,10 @@ public class RoastLambWarlock extends Mob implements MagicalRangedAttack {
 		WarOwned.inherit(sheep, this);
 		GameScene.add(sheep);
 		Dungeon.level.occupyCell(sheep);
-		CellEmitter.get(cell).burst(Speck.factory(Speck.WOOL), 4);
+        // The original sheep has already been added and occupies its cell.
+        // Only the particle animation requires an actual graphical scene.
+        if (com.watabou.noosa.Game.instance != null && com.watabou.noosa.Game.scene() instanceof GameScene)
+            CellEmitter.get(cell).burst(Speck.factory(Speck.WOOL), 4);
 	}
 
 	protected void playFlockSounds() {

@@ -1156,6 +1156,10 @@ public final class CoopRogueNetworkSmoke {
         }
     }
     public static final class ShadowClonePositiveFinishNetworkSmoke {
+        static JsonValue targetEntity(JsonValue frame,int id){
+            for(JsonValue e:frame.get("entities"))if(e.getInt("id")==id&&"Rat".equals(e.getString("type")))return e;
+            return null;
+        }
         static JsonValue status(JsonValue frame,int id){
             for(JsonValue e:frame.get("entities"))if(e.getInt("id")==id&&"Rat".equals(e.getString("type")))
                 for(JsonValue effect:e.get("buffs"))if("Poison".equals(effect.asString())||"Burning".equals(effect.asString())
@@ -1163,15 +1167,26 @@ public final class CoopRogueNetworkSmoke {
             return null;
         }
         public static void main(String[] args)throws Exception{
-            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            int seat=Integer.parseInt(args[0]);
+            boolean hidden=args.length>1&&"hidden".equals(args[1]),seededStress=args.length>1&&"stress-seed".equals(args[1]);
+            boolean stress=seededStress||args.length>1&&"stress".equals(args[1]);
+            long rng=hidden||seededStress?Long.parseLong(args[2]):12345L;
+            java.util.concurrent.atomic.AtomicReference<int[]> nativeOutcome=new java.util.concurrent.atomic.AtomicReference<>();
+            int[] observed={0,-1,-1};
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
             java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] target={-1,-1};
             Thread authority=new Thread(()->{
                 try{
                     CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-positive-finish-tcp-"),"0.3.2fix1",1006);
                     try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        if(!stress||seededStress)com.watabou.utils.Random.restoreCoopBase(123456789L);
                         int[] cells=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowClonePositiveFinishSmoke.networkFixture(r,seat);target[0]=cells[0];target[1]=cells[1];
+                        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat)com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(target[1]);
+                        if(!stress||seededStress)com.watabou.utils.Random.restoreCoopBase(rng);
                         formed.countDown();server.serve(r);
+                        nativeOutcome.set(new int[]{rat.HP,rat.pos,rat.isAlive()?1:0,r.floor.heroFOV[rat.pos]?1:0,
+                                r.party.bothActive()?1:0,rat.invisible,rat.isVisibleEnemyForHero()?1:0});
                     }
                 }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
             },"shadow-positive-finish-authority");authority.start();
@@ -1189,21 +1204,55 @@ public final class CoopRogueNetworkSmoke {
                             "actual native copied-gear attack command");
                     for(int i=0;i<180;i++){
                         await(()->stable(a,b),a,b);
-                        if(status(h.f(),target[1])!=null&&status(p.f(),target[1])!=null)break;
+                        if(!hidden&&status(h.f(),target[1])!=null&&status(p.f(),target[1])!=null)break;
+                        // Older event receipts have already been asserted. The long
+                        // native random run must not retain every full map packet.
+                        a.packets.clear();b.packets.clear();
                         Remote due=a.f().getInt("dueSlot")==0?a:b;
                         int id=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
                         check(due.client.submit(Kind.WAIT,-1,0)>=0,"actual actor wait for native copied proc");
                         await(()->due.event(id,"WAIT",before)!=null,a,b);
                     }
-                    JsonValue aStatus=status(h.f(),target[1]),bStatus=status(p.f(),target[1]);
-                    check(aStatus!=null&&bStatus!=null&&aStatus.getInt("hp")==bStatus.getInt("hp")
-                            &&aStatus.getInt("hp")<50000,"actual unchanged random proc and damage seen by both socket clients");
-                    System.out.println("PASS native copied Unstable actual random status TCP seat="+seat);
+                    await(()->stable(a,b),a,b);
+                    if(hidden){
+                        check(targetEntity(h.f(),target[1])==null&&targetEntity(p.f(),target[1])==null,
+                                "native target left shared vision, neither socket retains its entity");
+                        observed[0]=1;
+                    }else{
+                        JsonValue aStatus=status(h.f(),target[1]),bStatus=status(p.f(),target[1]);
+                        if(stress&&aStatus==null&&bStatus==null){
+                            // An unseeded original fight need not end with a living
+                            // visible DoT. Compare final state to the native actor.
+                            JsonValue ae=targetEntity(h.f(),target[1]),be=targetEntity(p.f(),target[1]);
+                            check((ae==null)==(be==null),"both sockets agree whether actual target is exposed");
+                            observed[0]=2;
+                            observed[1]=ae==null?-1:ae.getInt("hp");
+                            observed[2]=be==null?-1:be.getInt("hp");
+                            check(observed[1]==observed[2],"both sockets agree on any disclosed native HP");
+                        }else{
+                            check(aStatus!=null&&bStatus!=null&&aStatus.getInt("hp")==bStatus.getInt("hp")
+                                    &&aStatus.getInt("hp")<50000,"actual unchanged random proc and damage seen by both socket clients");
+                            System.out.println("PASS native copied Unstable actual random status TCP seat="+seat);
+                        }
+                    }
                 }
             }finally{
                 server.close();authority.join(5000);
                 if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
                 check(!authority.isAlive(),"authority stopped");
+            }
+            if(hidden){
+                int[] world=nativeOutcome.get();
+                check(observed[0]==1&&world!=null&&world[0]>0&&world[0]<50000&&world[2]==1&&world[3]==0&&world[4]==1,
+                        "original live damaged target is actually outside the shared native FOV; both heroes active");
+                System.out.println("PASS original random target remains hidden on both sockets seat="+seat+" seed="+rng);
+            }else if(stress&&observed[0]==2){
+                int[] world=nativeOutcome.get();
+                check(world!=null&&world[0]<50000&&world[4]==1,"actual original random stress damages the target with both heroes still active");
+                boolean exposed=world[2]==1&&world[3]==1&&world[5]==0&&world[6]==1;
+                check(observed[1]==(exposed?world[0]:-1)&&observed[1]==observed[2],
+                        "actual original final actor visibility/HP agrees with both independent clients");
+                System.out.println("PASS unfiltered original native random outcome TCP seat="+seat+" exposed="+exposed);
             }
         }
     }

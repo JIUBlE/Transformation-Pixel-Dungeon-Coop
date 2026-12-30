@@ -46,7 +46,7 @@ public final class CoopNativeNetworkSmoke {
         void pump(){
             for(int i=0;i<256;i++){
                 JsonValue p=client.poll();if(p==null)break;
-                check(!"transport_error".equals(p.getString("type")),"transport error: "+p);
+                if("transport_error".equals(p.getString("type")))throw new AssertionError("transport error: "+p);
                 packets.add(p);
             }
         }
@@ -3713,17 +3713,17 @@ public final class CoopNativeNetworkSmoke {
             int seat=Integer.parseInt(args[0]);boolean arena=args[1].startsWith("arena-"),goo="arena-goo".equals(args[1]);
             boolean prison=args[1].startsWith("prison-"),rogue="prison-rogue".equals(args[1]);
             boolean caves=args[1].startsWith("caves-"),hunt="caves-huntress".equals(args[1]);
-            boolean city="city".equals(args[1]);boolean twin=arena||prison||caves||city||"twin".equals(args[1]);
+            boolean city="city".equals(args[1]),halls="halls".equals(args[1]);boolean twin=arena||prison||caves||city||halls||"twin".equals(args[1]);
             String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
             java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] death={-1};
             Thread auth=new Thread(()->{try{
                 CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-unblessed-wire-"),"0.3.2fix1",1006);
-                try(CoopGeneratedRun run=CoopGeneratedRun.start(city?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedCitySmoke.seed():caves
+                try(CoopGeneratedRun run=halls?com.shatteredpixel.shatteredpixeldungeon.actors.CoopYogBossSmoke.restore(Paths.get(args[2])):CoopGeneratedRun.start(city?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedCitySmoke.seed():caves
                         ?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedCavesSmoke.seed(hunt)
                         :prison?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedPrisonSmoke.seed(rogue)
                         :goo?100L:123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
-                    death[0]=city?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedCitySmoke.fixture(run,seat,twin):caves
+                    death[0]=halls?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedHallsSmoke.fixture(run,seat,twin):city?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedCitySmoke.fixture(run,seat,twin):caves
                             ?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedCavesSmoke.fixture(run,seat,hunt,twin)
                             :prison?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedPrisonSmoke.fixture(run,seat,rogue,twin)
                             :arena
@@ -3799,6 +3799,8 @@ public final class CoopNativeNetworkSmoke {
                                 "both actual TCP seats remain in original ordinary caves arena");
                         if(city)check(resumed.f().getInt("depth")==20&&p.f().getInt("depth")==20,
                                 "both actual TCP seats remain in original ordinary Dwarf King arena");
+                        if(halls)check(resumed.f().getInt("depth")==25&&p.f().getInt("depth")==25,
+                                "both actual TCP seats remain in original ordinary Yog arena");
                         long stale=resumed.client.submit(Kind.ANKH_CONFIRM,0,0);check(stale>=0,"stale confirmed request transmitted");
                         await(()->resumed.ack(stale,false),resumed,p);
                     }
@@ -4104,6 +4106,66 @@ public final class CoopNativeNetworkSmoke {
             }finally{
                 server.close();authority.join(10000);check(!authority.isAlive(),"actual LiquidFlame authority stopped");
                 if(failure.get()!=null)throw new AssertionError("native Fury LiquidFlame authority failure",failure.get());
+            }
+        }
+    }
+    public static final class TowerFuryFrostNetworkSmoke {
+        private static JsonValue seeded(Remote r,int slot,int center,long after,int bit){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")>after
+                    &&CoopSlimeNetworkSmoke.buff(player(f,slot),"Frost")
+                    &&CoopSlimeHazardsNetworkSmoke.hazard(f,center,bit)==(f.getString("renderFov").charAt(center)=='1'))return f;
+            return null;
+        }
+        private static JsonValue bottle(JsonValue f,int image){
+            for(JsonValue i:f.get("inventory"))if(i.getInt("image")==image)return i;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String bottleName="Frost";int bit=16;String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            int[] proof=new int[3];
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-fury-frost-wire-"),"0.3.2fix1",1006);
+                    long seed=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFuryFrostSmoke.networkFixture(seat);
+                    proof[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFuryFrostSmoke.center;
+                    proof[1]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFuryFrostSmoke.potionImage;
+                    proof[2]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFurySmoke.aim;
+                    com.watabou.utils.Random.restoreCoopBase(seed);
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);ctor.setAccessible(true);
+                    try(CoopGeneratedRun run=ctor.newInstance(Dungeon.level,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFurySmoke.party)){ready.countDown();server.serve(run);}
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            },"native-fury-frost-auth");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual controlled native hazard fixture ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);Remote own=seat==0?a:b,peer=seat==0?b:a;
+                    JsonValue held=bottle(own.f(),proof[1]);
+                    check(held!=null&&held.getInt("quantity")==2&&(held.get("knownType")==null||held.get("knownType").isNull())
+                            &&!CoopSlimeHazardsNetworkSmoke.hazard(own.f(),proof[0],bit),"actual unknown physical bottle and no original cold before shatter");
+                    check(!CoopSlimeHazardsNetworkSmoke.hazard(peer.f(),proof[0],bit),"no preexisting cold in controlled footprint");
+                    int privateHandle=held.getInt("handle");
+                    check(!TowerFuryBurnFreezeNetworkSmoke.hasHandle(peer.f(),privateHandle),"no private physical owner capability on peer");
+                    JsonValue wand=TowerChaosNetworkSmoke.wand(own);int charges=wand.getInt("wandCharges"),actor=player(own.f(),seat).getInt("id");
+                    float time=player(own.f(),seat).getFloat("nextTime");long rev=own.f().getLong("revision");
+                    long seq=own.client.submit(Kind.ZAP_WAND,wand.getInt("handle"),proof[2]);check(seq>=0,"real physical authenticated wand input");
+                    await(()->own.event(actor,"ZAP_WAND",rev)!=null&&peer.event(actor,"ZAP_WAND",rev)!=null,a,b);
+                    await(()->seeded(a,seat,proof[0],rev,bit)!=null&&seeded(b,seat,proof[0],rev,bit)!=null,a,b);
+                    JsonValue x=seeded(own,seat,proof[0],rev,bit),y=seeded(peer,seat,proof[0],rev,bit);
+                    check(x.getLong("revision")==y.getLong("revision")&&x.getFloat("time")==time&&y.getFloat("time")==time,
+                            "actual same native environmental seed + Frost event with exact clock");
+                    JsonValue remaining=bottle(x,proof[1]);
+                    check(remaining!=null&&remaining.getInt("quantity")==1&&("PotionOf"+bottleName).equals(remaining.getString("knownType",""))
+                            &&!TowerFuryBurnFreezeNetworkSmoke.hasHandle(y,privateHandle),"native physical one bottle shatters, identifies and remains private");
+                    await(()->stable(a,b),a,b);
+                    check(TowerChaosNetworkSmoke.wand(own).getInt("wandCharges")==charges-1,"only one original physical charge");
+                    System.out.println("PASS real dual TCP native "+bottleName+" creates actual disclosed cold, identifies one physical bottle, exact event/time seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(10000);check(!authority.isAlive(),"actual Frost authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native Fury Frost authority failure",failure.get());
             }
         }
     }

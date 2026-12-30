@@ -39,6 +39,9 @@ public class ParalyticGas extends OwnedCloud {
     public static ParalyticGas seedFromFury(int cell,int amount,Char caster){
         return seedFury(cell,amount,ParalyticGas.class,caster);
     }
+    public static ParalyticGas seedFromFuryCold(int cell,int amount,Freezing cold){
+        return seedFuryCold(cell,amount,ParalyticGas.class,cold);
+    }
 
 	
 	{

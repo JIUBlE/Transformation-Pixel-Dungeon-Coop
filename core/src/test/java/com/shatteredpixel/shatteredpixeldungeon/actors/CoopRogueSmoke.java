@@ -4191,6 +4191,49 @@ public final class CoopRogueSmoke {
         }
     }
 
+    /** Original random outcomes need not leave a living visible target.
+     * Controlled native RNG states only; this never filters the original pool. */
+    public static final class ShadowCloneNativeOutcomeSmoke {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);long rng=Long.parseLong(args[1]);String expected=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-native-outcome-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                CoopTransitionSmoke.seq=0;
+                com.watabou.utils.Random.restoreCoopBase(123456789L);
+                int[] cells=ShadowClonePositiveFinishSmoke.networkFixture(r,seat);
+                Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                Rat rat=(Rat)Actor.findById(cells[1]);
+                check(h.fieldOfView[rat.pos],"original target starts in actual owner vision");
+                com.watabou.utils.Random.restoreCoopBase(rng);
+                ShadowCloneSmoke.command(r,h,cells[0]);
+                int waits=0;boolean observed=false,seenBoth=false;
+                for(int i=0;i<3000&&waits<180&&!seenBoth;i++){
+                    Actor due=r.driver.due();
+                    if(due instanceof Hero){
+                        if(ShadowClonePositiveFinishSmoke.dot(rat)!=null||rat.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill.class)!=null){
+                            observed=true;
+                            if(h.fieldOfView[rat.pos]&&peer.fieldOfView[rat.pos]&&rat.HP<50000){seenBoth=true;break;}
+                        }
+                        waits++;
+                    }
+                    CoopWandAreaSmoke.next(r);
+                }
+                System.out.println("Native outcome seat="+seat+" seed="+rng+" hp="+rat.HP+" pos="+rat.pos+" origin="+cells[0]+" fov="+h.fieldOfView[rat.pos]+":"+peer.fieldOfView[rat.pos]+" alive="+rat.isAlive()+" waits="+waits);
+                check(waits==180&&observed&&!seenBoth&&r.party.bothActive(),"original native random proc observed without requiring impossible shared visible status");
+                if("dead".equals(expected)){
+                    check(!rat.isAlive()&&rat.HP==0&&Actor.findById(rat.id())==null,"original random target death must really remove its actor");
+                }else if("one-hidden".equals(expected)){
+                    check(rat.isAlive()&&rat.HP<50000&&!h.fieldOfView[rat.pos]&&peer.fieldOfView[rat.pos]&&rat.pos!=cells[0],
+                            "native displacement can hide the actual target from one player");
+                }else{
+                    check(rat.isAlive()&&rat.HP<50000&&!h.fieldOfView[rat.pos]&&!peer.fieldOfView[rat.pos] ,
+                            "original native outcome can obscure the same or displaced target from both players");
+                }
+                System.out.println("PASS native original random outcome "+expected+" seat="+seat+" seed="+rng);
+            }
+        }
+    }
+
     /** Original curse procs retain the real physical attacker/defender. */
     public static final class ShadowCloneCurseSmoke {
         static final Class<com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Wayward.WaywardBuff> WAYWARD=

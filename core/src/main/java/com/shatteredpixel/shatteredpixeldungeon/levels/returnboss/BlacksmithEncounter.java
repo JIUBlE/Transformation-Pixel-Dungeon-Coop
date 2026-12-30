@@ -7,6 +7,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.BlacksmithSteam;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor;
@@ -93,6 +94,9 @@ public class BlacksmithEncounter implements Bundlable {
     }
 
     public boolean tryStart(Hero hero) {
+        // Authority-side backstop: a stale solo confirmation or direct
+        // invocation must not seal a shared floor around one combatant.
+        if (CoopParty.active() != null) return false;
         if (arena == null || arena.level() != Dungeon.level || phase != AVAILABLE || arena.level().locked) return false;
         Char combatant = arena.standaloneCombatant();
         if (combatant == null) {

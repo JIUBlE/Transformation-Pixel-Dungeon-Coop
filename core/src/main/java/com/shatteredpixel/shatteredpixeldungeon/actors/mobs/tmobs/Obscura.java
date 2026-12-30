@@ -384,9 +384,12 @@ public class Obscura extends Mob implements Stasis.ReleaseListener {
 	}
 
 	protected void addRevivedDreadToLevel(WildDread dread) {
-		if (dread.sprite == null) {
-			GameScene.addSprite(dread);
-		}
+        // Revival is a native authoritative action without a renderer too.
+        // Re-add the same actor and occupy its cell below in every runtime.
+        if (dread.sprite == null && com.watabou.noosa.Game.instance != null
+                && com.watabou.noosa.Game.scene() instanceof GameScene) {
+            GameScene.addSprite(dread);
+        }
 		Actor.add(dread);
 		dread.timeToNow();
 		Dungeon.level.mobs.add(dread);

@@ -303,7 +303,8 @@ public class ElementalStrike extends ArmorAbility {
                 ||ench.getClass()==Lucky.class||ench.getClass()==Corrupting.class
                 ||ench.getClass()==Eldritch.class||ench.getClass()==Dazzling.class||ench.getClass()==Annoying.class
                 ||ench.getClass()==Elastic.class||ench.getClass()==Displacing.class||ench.getClass()==Pressurized.class
-                ||ench.getClass()==Explosive.class||ench.getClass()==Sweeping.class||ench.getClass()==Unstable.class;
+                ||ench.getClass()==Explosive.class||ench.getClass()==Sweeping.class||ench.getClass()==Unstable.class
+                ||ench.getClass()==Wondrous.class;
     }
     private static boolean safeCoopVictim(Hero owner,Char ch){
         CoopParty party=CoopParty.active();
@@ -338,6 +339,7 @@ public class ElementalStrike extends ArmorAbility {
         if(weapon.enchantment instanceof Explosive&&!safeCoopExplosive(owner,dst,cone))return null;
         if(weapon.enchantment instanceof Sweeping&&!safeCoopSweeping(owner,dst))return null;
         if(weapon.enchantment instanceof Unstable&&!safeCoopSingleUnstable(owner,dst,cone))return null;
+        if(weapon.enchantment instanceof Wondrous&&!safeCoopWondrousArea(owner,dst,cone))return null;
         return cone;
     }
 
@@ -456,6 +458,29 @@ public class ElementalStrike extends ArmorAbility {
         for(Char ch:Actor.chars())if(ch!=primary&&ch!=owner&&ch.isAlive()
                 &&ch.alignment==Char.Alignment.ENEMY&&!owner.isCharmedBy(ch)&&unsafeCoopBlastChar(ch))return false;
         return true;
+    }
+
+    /** Wondrous can alter the caster, terrain and other actors. Until
+     * primary procs and interacting cone selections are audited, only
+     * the empty or one-recipient area diagnostic may enter. */
+    private static boolean safeCoopWondrousArea(Hero owner,int dst,ConeAOE cone){
+        Char primary=Actor.findChar(dst);
+        if(safeCoopVictim(owner,primary)&&!owner.isCharmedBy(primary)&&owner.canAttackWithAbility(primary))return false;
+        if(owner.hasTalent(Talent.SUMMON_FOLLOWER))return false; // RNG before the native selection.
+        Char victim=null;
+        for(Char ch:Actor.chars())if(ch.isAlive()){
+            if(unsafeCoopBlastChar(ch))return false;
+            if(safeCoopVictim(owner,ch)&&cone.cells.contains(ch.pos)){
+                if(victim!=null)return false;victim=ch;
+            }
+        }
+        if(victim!=null){
+            Level floor=Dungeon.level;int cell=victim.pos;
+            if(!floor.insideMap(cell)||floor.pit[cell]||floor.getTransition(cell)!=null||floor.plants.get(cell)!=null)return false;
+            Trap trap=floor.traps.get(cell);if(trap!=null&&trap.active)return false;
+        }
+        float power=1f+.30f*owner.pointsInTalent(Talent.STRIKING_FORCE);
+        return CursedWand.canPreviewElementalWondrous(owner,victim,power);
     }
 
     /** Unstable's complete native pool is not replaced or rerolled.
@@ -1030,9 +1055,13 @@ public class ElementalStrike extends ArmorAbility {
 
 		//*** Wondrous ***
 		} else if (ench instanceof Wondrous){
-			boolean positiveOnly = Random.Float() < WondrousResin.positiveCurseEffectChance();
+			boolean positiveOnly = Random.Float() < (CoopParty.active()==null?WondrousResin.positiveCurseEffectChance():WondrousResin.positiveCurseEffectChance(hero));
 			for (Char ch : affected){
 				if (Random.Float() < powerMulti / 2f){
+                    if(CoopParty.active()!=null){
+                        CursedWand.applyElementalWondrous(hero,ch,positiveOnly);
+                        continue;
+                    }
 					Ballistica aim = new Ballistica(hero.pos, ch.pos, Ballistica.STOP_TARGET);
 					if (ch.sprite != null){
 						ch.sprite.emitter().burst(RainbowParticle.BURST, 25);

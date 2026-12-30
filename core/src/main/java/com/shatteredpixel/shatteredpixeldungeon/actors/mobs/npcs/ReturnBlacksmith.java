@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
@@ -24,6 +25,10 @@ public class ReturnBlacksmith extends NPC implements Char.DeathListener {
     @Override public boolean add(Buff buff) { return false; }
     @Override public boolean reset() { return true; }
     @Override public boolean interact(Char character) {
+        // The ordinary ascent route remains available. This optional trial
+        // depends on a single combatant's arrival, hazards and solo UI; do not
+        // present that confirmation to either cooperative seat.
+        if (CoopParty.active() != null) return true;
         if (character != Dungeon.hero) return true;
         if (sprite != null) sprite.turnTo(pos, character.pos);
         BlacksmithEncounter encounter = BlacksmithEncounter.current();
@@ -43,7 +48,7 @@ public class ReturnBlacksmith extends NPC implements Char.DeathListener {
         }
         String warning = Messages.get(this, Blacksmith.Quest.completed() ? "warning_completed" : "warning");
         GameScene.showOnRenderThread(() -> {
-            if (Dungeon.hero != character || !character.isAlive() || BlacksmithEncounter.current() != encounter
+            if (CoopParty.active() != null || Dungeon.hero != character || !character.isAlive() || BlacksmithEncounter.current() != encounter
                     || encounter.phase() != BlacksmithEncounter.AVAILABLE) return null;
             return new WndOptions(new ItemSprite(new Amulet()), name(), warning,
                     Messages.get(this, "yes"), Messages.get(this, "no")) {
@@ -53,7 +58,7 @@ public class ReturnBlacksmith extends NPC implements Char.DeathListener {
                 }
 
                 @Override protected boolean optionCurrent(int index) {
-                    return index != 0 || Dungeon.hero == character && character.isAlive()
+                    return index != 0 || CoopParty.active() == null && Dungeon.hero == character && character.isAlive()
                             && BlacksmithEncounter.current() == encounter && encounter.phase() == BlacksmithEncounter.AVAILABLE
                             && !Dungeon.level.locked && Dungeon.hero.belongings.getItem(Amulet.class) != null;
                 }

@@ -289,6 +289,21 @@ public class HallsBossLevel extends Level {
 		}
 	}
 
+    /** Only the ordinary native first Yog fight and its completed floor.
+     * Optional ChaosDisciples/GreatDemon/GreatImp return fights are different
+     * authority lifecycles and aren't admitted by this policy. */
+    public boolean coopOrdinaryYogArena(){
+        if(CoopParty.active()==null||Dungeon.depth!=25||Dungeon.branch!=0)return false;
+        if(!locked)return Statistics.subLimation[4]&&map[entrance()]==Terrain.ENTRANCE&&map[exit()]==Terrain.EXIT;
+        // Native SoiledFist may change passable decoration, even near
+        // the entrance. The original exact actor and ordinary victory flag
+        // distinguish the encounter; do not demand an unchanging tile.
+        if(Statistics.subLimation[4]||map[exit()]==Terrain.EXIT)return false;
+        int count=0;
+        for(Mob mob:mobs)if(mob.getClass()==YogDzewa.class&&Actor.findById(mob.id())==mob&&mob.isAlive())count++;
+        return count==1;
+    }
+
 	@Override
 	public void occupyCell( Char ch ) {
 		CoopParty party = CoopParty.active();
@@ -360,6 +375,7 @@ public class HallsBossLevel extends Level {
 	}
 
 	public void reseal() {
+        if (CoopParty.active() != null) return; // optional return trial is not yet a shared authority ability
 		super.reseal();
 		Statistics.qualifiedForBossChallengeBadge = true;
 		int entrance = entrance();
@@ -472,6 +488,9 @@ public class HallsBossLevel extends Level {
 		for (int cell = 0; cell < length(); cell++) {
 			if (!insideMap(cell) || cell == entrance() || cell == exit()
 					|| !passable[cell] || pit[cell] || Actor.findChar(cell) != null
+                    // Only the stationary ordinary post-victory NPC:
+                    // never stand over the private pack or public reward.
+                    || (mob instanceof GreatImp && heaps.get(cell)!=null && !heaps.get(cell).isEmpty())
 					|| (Char.hasProp(mob, Char.Property.LARGE) && !openSpace[cell])) continue;
 			boolean reserved = false;
 			if (party != null) for (Hero member : party.heroes()) {

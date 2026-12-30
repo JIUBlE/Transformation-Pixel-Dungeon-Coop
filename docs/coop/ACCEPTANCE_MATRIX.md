@@ -203,3 +203,14 @@ v63 强制坠坑与便携交接：真实 Hero.move/Level.occupyCell、漂浮自�
 - v95 精确 HEAD 隐私扫描通过，跨所有 Git refs 的历史扫描发现另一公开分支的 CLI 测试路径未注册；人工审核该 fixture 使用临时目录、回环与动态生成令牌，新增该精确路径允许项，秘密内容扫描和私有目录禁令不变。历史扫描仍需在新版本真实运行确认。
 
 - v95 精确组合本地 196/196 次独立 JVM/TCP 和两个云端新专项全绿；v96 的两席 D20 + Liquid Flame 合并后新增及旧火焰回归 60/60 次独立进程全绿，完整 Java8 主源/测试源编译成功。上述为有限范围，不能证明 v94 全量失败已解决。
+
+### v97 下一候选：第25/26层、返程边界、真冰霜与补充原生测试（仍非发布）
+
+- v96 精确代码 Java8 全量编译、本地 60/60 合并专项，原版第20层和真实火焰 [云端双专项](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52681353676)、[全仓历史隐私扫描](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52681354014)成功。
+- D25/D26 实际 native Yog 阶段0–5、原生眼/跳跃警告、双拳变体、个人包/选择、真实终局与幸存者返程、真实 D26 护符格不能被遗留包覆盖，存在 pending/active 包时禁止不可逆护符领取。隔离及 v96+该增量各 61/61（包括分别实际生成 D24）。测试夹具多进程读取同一存档时被原版专属文件锁拒绝，改成每进程独立物理副本后全通过，未改存档独占逻辑。护符领取后的新倒地及可选返程 Boss 仍有单独闭门范围。
+- 原版 ReturnBlacksmith 晚到单人图形回调、本人/队友交互、直接 tryStart 在联机拒绝，实际携带唯一护符原生返程 D15/D14、原生存读档验证；非正式开启额外返程 Boss。GoldCurse 设计：共享钱包在同一实际世界时间窗口只支付一次原版10金，严格 >100 阈值，否则仅实际受诅咒的活跃角色各承担原版5有效HP（保留护盾）；时停不按网络输入扣钱，持久化保留当前窗口。隔离双方12个真原版 Buff 场景通过，未声称 GreatShoper 整场已适配。
+- 原版 Frost 精确 [专项云端](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52680592951)成功，保持真实初始及递归冰/火/气体、嵌套来源、个人保护与实时友伤。修复实际 War 自然刷新羊群及 Obscura/Dread 复生时权威端调用 GL 的崩溃，仅隔离视觉调用，原版物理 Actor 和复生 ID/位置/存档仍按真实逻辑；真实双方和先前崩溃存档复测通过。War 随机池完整准入仍不开放。
+- v94 决斗家旧测试实际存档恢复原版 Rat 闪避及 DR 后出现真实普通攻击未命中：受控实物武器及真实原版 surprise 后，复现种子原样执行实际攻击、伤害及消耗检查通过。[原真实旧回归20/20](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52681938446)成功；仅测试夹具变化，正式战斗未改变。War 旧测试恢复 HT 与实际倒地状态不一致，修复为先设置受控 HT 并检查双方活跃（不修改正式角色状态）。两席 Frost、ReturnBlacksmith、Challenge、War 的合并实测 80/80 通过；影分身随机长期 TCP 仍在排查，不把它宣告修复。
+- 合并 GoldCurse 后包含两个真实 D24 起始生成的 14/14 独立进程通过。影分身旧随机 TCP 断言已使用原版 RNG 的固定夹具种子 224/269 复现：两端均正确不显示原生效果后不在任何玩家 FOV 的目标。只修改测试断言/数据保留方式，不修改正式附魔、命中率或随机结果；真实可见时两席仍必须同状态同 HP，隐藏/死亡时按真实原版投影不应泄漏目标。五个真实 actor 结果（移位/死亡/遮蔽）、两个可见 TCP、三个隐藏 TCP、两个原版不固定随机 TCP、一个固定种子随机分支 TCP，合并 13/13 通过，并加入正式 Gradle 回归入口。旧用例全量复跑仍为后续门槛。
+- Wondrous 原版元素效果分两组独立验收（160 + 88 + 18 个实际 JVM/TCP），累计 [真实云端矩阵](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52680962680)成功。合入完整原版效果抽取、作用目标及归属；当前候选仍需在精确整合源码上全部复跑，皇冠入口不提前开放。与此前 CursedWand 合并时唯一冲突为同一 if(randomMode) 的空格缩进，保留此前实现语义。
+- 下一项已独立推进：Ratking 原生初始套装、皇家特权、真实生成/存读档/TCP [隔离官方验证](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52683611849) 16 个 PASS 日志，尚未并入本候选，职业仍关闭；返程 MonkMaster、ChainShadowThief 等仍单独保留待整合。进度不是正式发行完成率。

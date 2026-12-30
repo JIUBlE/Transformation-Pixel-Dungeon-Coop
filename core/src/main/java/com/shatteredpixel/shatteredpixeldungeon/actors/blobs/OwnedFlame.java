@@ -47,11 +47,17 @@ abstract class OwnedFlame extends Blob {
     protected static <T extends OwnedFlame> T seedFury(int cell,int amount,Class<T> type,Char caster){
         CoopParty party=CoopParty.active();
         if(party==null||!ChaosMagicFury.resolvingFor(caster)||caster.id()<=0
-                ||type!=ToxicGas.class&&type!=ParalyticGas.class&&type!=ConfusionGas.class&&type!=Fire.class)
+                ||type!=ToxicGas.class&&type!=ParalyticGas.class&&type!=ConfusionGas.class&&type!=Fire.class&&type!=Freezing.class)
             throw new IllegalStateException("Invalid native Fury blob source");
         Char origin=party.combatStats().originFor(null,caster);
         int token=party.contains(origin)?origin.id():origin!=null&&!(origin instanceof Hero)&&origin.id()>0?-origin.id():0;
         return seedToken(cell,amount,type,token);
+    }
+
+    protected static <T extends OwnedFlame> T seedFuryCold(int cell,int amount,Class<T> type,Freezing cold){
+        if(cold==null||type!=ToxicGas.class&&type!=ParalyticGas.class&&type!=ConfusionGas.class&&type!=Fire.class)
+            throw new IllegalStateException("Invalid native cold-derived hazard source");
+        return seedToken(cell,amount,type,cold.furyColdDeliveryToken());
     }
 
     protected static <T extends OwnedFlame> T seedOwned(int cell,int amount,Class<T> type,Char caster){

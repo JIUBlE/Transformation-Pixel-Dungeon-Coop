@@ -165,7 +165,7 @@ public class GreatImp extends NPC {
     }
 
     private void challenge(Hero challenger, Level level) {
-        BooleanSupplier canStart = () -> Dungeon.level == level && !level.locked && level.mobs.contains(this)
+        BooleanSupplier canStart = () -> com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() == null && Dungeon.level == level && !level.locked && level.mobs.contains(this)
                 && hero == challenger && challenger.isAlive() && challenger.belongings.getItem(Amulet.class) != null;
         GameScene.showOnRenderThread(() -> {
             if (!canStart.getAsBoolean()) return null;
@@ -181,7 +181,7 @@ public class GreatImp extends NPC {
                 }
 
                 @Override protected void onSelect(int index) {
-                    if (index != 0) return;
+                    if (index != 0 || com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) return;
                     ScrollOfTeleportation.appear(challenger, level.entrance());
                     level.reseal();
                     level.occupyCell(challenger);

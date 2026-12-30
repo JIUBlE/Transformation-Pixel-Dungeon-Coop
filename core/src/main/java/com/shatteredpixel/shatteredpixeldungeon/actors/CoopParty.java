@@ -72,10 +72,14 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogFist;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.LastLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HuntressBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithArena;
 import com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter;
@@ -756,7 +760,10 @@ public final class CoopParty implements AutoCloseable {
     }
     private boolean activeAnkhRecoveryOutstanding(){
         return diagnosticUnblessed&&(life[0]==Life.ACTIVE&&primary.belongings.lostInventory()
-                ||life[1]==Life.ACTIVE&&companion.belongings.lostInventory());
+                ||life[1]==Life.ACTIVE&&companion.belongings.lostInventory()
+                // A pre-Amulet native reserved decision is also a pending
+                // recovery obligation; claiming the Amulet would invalidate it.
+                ||life[0]==Life.DOWNED&&ankhOffers[0]!=null||life[1]==Life.DOWNED&&ankhOffers[1]!=null);
     }
     /** A native mutation may invalidate a reserved physical capability.
      * Do not leave a both-downed room waiting on an impossible choice. */
@@ -828,6 +835,14 @@ public final class CoopParty implements AutoCloseable {
     private boolean firstCityArena(){
         return cityArena()&&((CityBossLevel)floor).coopOrdinaryKingArena();
     }
+    private boolean firstHallsArena(){
+        return Dungeon.depth==25&&Dungeon.branch==0&&floor.getClass()==HallsBossLevel.class
+                &&((HallsBossLevel)floor).coopOrdinaryYogArena();
+    }
+    private boolean firstLastFloor(){
+        return Dungeon.depth==26&&Dungeon.branch==0&&floor.getClass()==LastLevel.class
+                &&!floor.locked&&com.shatteredpixel.shatteredpixeldungeon.Statistics.subLimation[4];
+    }
     private boolean sealedCombatCell(int c){
         if(!floor.locked)return true;
         // The native King clears throne loot on death. The canonical
@@ -842,8 +857,8 @@ public final class CoopParty implements AutoCloseable {
         return diagnosticUnblessed&&Dungeon.branch==0&&!ascending()
                 &&(!Dungeon.bossLevel()&&!floor.locked
                     &&floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel
-                    ||(firstSewerArena()||firstPrisonArena()||firstCavesArena()||firstCityArena())&&(!floor.locked
-                    ||h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class)!=null))
+                    ||(firstSewerArena()||firstPrisonArena()||firstCavesArena()||firstCityArena()||firstHallsArena())&&(!floor.locked
+                    ||h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class)!=null)||firstLastFloor())
                 &&amuletHolder<0&&!h.belongings.lostInventory()&&nextAnkhToken<Integer.MAX_VALUE;
     }
 
@@ -942,10 +957,14 @@ public final class CoopParty implements AutoCloseable {
     }
     private boolean markerCell(int c){
         if(!legalCell(c)||floor.solid[c]||floor.plants.get(c)!=null||floor.getTransition(c)!=null||!sealedCombatCell(c))return false;
+        // The final native unique item requires top-of-heap pickup.
+        // Never bury it beneath a marker, even for a later LOST spectator.
+        if(firstLastFloor()&&c==LastLevel.AMULET_POS)return false;
         Heap heap=floor.heaps.get(c);
         if(heap==null)return true;
         if(heap.type!=Heap.Type.HEAP)return false;
-        for(Item item:heap.items)if(LostBackpack.isCoopMarker(item))return false;
+        for(Item item:heap.items)if(LostBackpack.isCoopMarker(item)
+                ||firstLastFloor()&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Amulet.class)return false;
         return true;
     }
     /** Native death location is preferred; if a second owner died on an existing
@@ -1052,6 +1071,18 @@ public final class CoopParty implements AutoCloseable {
                 for(int origin:((DwarfKing)mob).coopSummoningCells())
                     if(origin>=0&&origin<floor.length())
                         for(int c=0;c<floor.length();c++)if(floor.distance(c,origin)<=1)warnings.set(c);
+            }
+        }
+        if(floor.locked&&firstHallsArena()){
+            for(Mob mob:floor.mobs)if(mob.isAlive()){
+                if(mob instanceof YogDzewa||mob instanceof YogFist)
+                    for(int c=0;c<floor.length();c++)if(floor.distance(c,mob.pos)<=2)warnings.set(c);
+                int[] cells;
+                if(mob instanceof YogDzewa)cells=((YogDzewa)mob).coopBeamWarningCells();
+                else if(mob instanceof YogDzewa.YogEye)cells=((YogDzewa.YogEye)mob).coopWarningCells();
+                else if(mob instanceof YogDzewa.YogRipper)cells=new int[]{((YogDzewa.YogRipper)mob).coopWarningCell()};
+                else continue;
+                for(int c:cells)if(c>=0&&c<floor.length())warnings.set(c);
             }
         }
         return warnings;

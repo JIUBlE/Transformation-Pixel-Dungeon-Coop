@@ -50,6 +50,9 @@ public class Fire extends OwnedFlame {
     public static Fire seedFromFury(int cell,int amount,Char caster){
         return seedFury(cell,amount,Fire.class,caster);
     }
+    public static Fire seedFromFuryCold(int cell,int amount,Freezing cold){
+        return seedFuryCold(cell,amount,Fire.class,cold);
+    }
 
     /** Only a real scheduled attributed Burning actor can inherit its
      * established monster cause into a subsequently ignited ground cell. */

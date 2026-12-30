@@ -1265,6 +1265,8 @@ public final class CoopConsumableSmoke {
             if(mode.equals("escrow-read")){restorePrivateEscrow(path);return;}
             if(mode.equals("reward-active-read")){restoreActiveReward(path);return;}
             if(mode.equals("reward-last-read")){restorePendingLastStand(path);return;}
+            if(mode.equals("reward-native-mobs")){restorePendingLastStand(path,Integer.parseInt(args[2]));return;}
+            if(mode.equals("reward-native-mobs-read")){restoreNativeDread(path,Integer.parseInt(args[2]));return;}
             boolean escrow=mode.equals("escrow-write");
             boolean reward=mode.equals("reward-win")||mode.equals("reward-loss")||mode.equals("reward-active-write");
             boolean exit=mode.equals("exit");
@@ -1780,6 +1782,12 @@ public final class CoopConsumableSmoke {
                 CoopFloorDriver driver,long[] sequence,
                 com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store)throws Exception{
             Hero a=party.heroes()[0],b=party.heroes()[1];
+            // Restore the existing controlled combat fixture before running
+            // any hostile scheduler steps. Fresh Hero restore recalculates HT
+            // from native equipment/level, rather than saving this test-only
+            // adjustment. Raising HP alone never revives an incapacitated seat.
+            check(party.bothActive()&&a.isAlive()&&b.isAlive(),"actual fresh duel both seats active before fixture adjustment");
+            a.HT=b.HT=1000;a.HP=a.HT;b.HP=b.HT;
             // Actual native P2 timed reinforcement and second-seat lethal recovery.
             com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob troop=null;
             for(int tick=0;tick<75&&troop==null;tick++){
@@ -1789,9 +1797,13 @@ public final class CoopConsumableSmoke {
                             &&(owned.role()==com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned.Role.SHADOW
                             ||owned.role()==com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned.Role.REINFORCEMENT)){troop=mob;break;}
                 }
-                if(troop==null){a.HP=a.HT;b.HP=b.HT;advanceRewardClock(party,driver,sequence);}
+                if(troop==null){
+                    check(party.bothActive()&&a.isAlive()&&b.isAlive(),"actual controlled duel both seats active before WAIT");
+                    a.HP=a.HT;b.HP=b.HT;advanceRewardClock(party,driver,sequence);
+                    check(party.bothActive()&&a.isAlive()&&b.isAlive(),"actual controlled duel both seats survive native WAIT");
+                }
             }
-            check(troop!=null,"actual native timed duel troop");
+            check(troop!=null&&party.bothActive(),"actual native timed duel troop and two active seats");
             a.HT=b.HT=1000;a.HP=500;b.HP=500;troop.HP=1;
             for(ShieldBuff shield:troop.buffs(ShieldBuff.class))if(shield.shielding()>0)shield.absorbDamage(shield.shielding());
             troop.damage(1000,b,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
@@ -1861,7 +1873,8 @@ public final class CoopConsumableSmoke {
             store.write(save);
             System.out.println("PASS actual native LOCKED charge warning checkpoint selects companion, deadline="+deadline);
         }
-        private static void restorePendingLastStand(java.nio.file.Path path)throws Exception{
+        private static void restorePendingLastStand(java.nio.file.Path path)throws Exception{restorePendingLastStand(path,-1);}
+        private static void restorePendingLastStand(java.nio.file.Path path,int nativeSeat)throws Exception{
             try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
                 com.watabou.utils.Bundle saved=store.read();Dungeon.restoreCoopGameBundle(saved.getBundle("game"));
                 Hero a=Dungeon.hero,b=(Hero)saved.get("companion");b.enableIndependentQuickSlots();
@@ -1910,9 +1923,207 @@ public final class CoopConsumableSmoke {
                     check(realImpact&&battle.lastStandTargetId()==0&&battle.elapsedWorldTime()>=deadline,
                             "actual native restored charge impact resolves on scheduled deadline");
                     System.out.println("PASS fresh JVM exact persisted original P3 warning and real native charge impact");
-                    finishWarVictory(party,tower,battle,boss,driver,sequence);
+                    if(nativeSeat>=0)exerciseNativeReinforcements(party,tower,battle,driver,sequence,nativeSeat,path.resolve("native-"+nativeSeat));
+                    else finishWarVictory(party,tower,battle,boss,driver,sequence);
                 }finally{Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
             }
+        }
+        /** Actual original natural spawn factory + native P3 encounter mark.
+         * The test chooses controlled generated cells/types, never replaces
+         * their actor implementation, action delay, native spawn or revival. */
+        private static void exerciseNativeReinforcements(CoopParty party,
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower,
+                WarBattleController battle,CoopFloorDriver driver,long[] sequence,int first,java.nio.file.Path checkpoint)throws Exception{
+            check(battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.LAST_STAND
+                    &&battle.liveOwner()!=null&&party.bothActive(),"actual original P3 and both active heroes");
+            Hero focus=party.heroes()[first],peer=party.heroes()[1-first];
+            focus.HT=peer.HT=1000;focus.HP=peer.HP=1000;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:tower.mobs)mob.postpone(100f);
+            int[] cells=reinforcementCells(tower);
+            focus.pos=cells[0];peer.pos=cells[2];party.refreshVision();
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RoastLambWarlock lamb=
+                    (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RoastLambWarlock)nativeReinforcement(
+                            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RoastLambWarlock.class,cells[1],battle,tower);
+            lamb.aggro(focus);
+            java.util.Set<Integer> expected=new java.util.HashSet<>();
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8){int c=focus.pos+off;
+                if(tower.insideMap(c)&&!tower.solid[c]&&!tower.pit[c]&&Actor.findChar(c)==null)expected.add(c);}
+            check(expected.size()>=3,"actual natural valid sheep birth cells");
+            float due=Actor.absoluteTime()+lamb.cooldown();
+            nativeReinforcementAct(lamb,party,driver,sequence);
+            check(Actor.absoluteTime()>=due&&lamb.cooldown()>0,"actual native ranged Flock scheduled action delay");
+            java.util.Set<Integer> born=new java.util.HashSet<>();
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:tower.mobs){
+                if(!(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep)||!expected.contains(mob.pos))continue;
+                com.watabou.utils.Bundle data=new com.watabou.utils.Bundle();mob.storeInBundle(data);
+                check(data.getFloat("lifespan")==6f&&mob.cooldown()>=4f&&mob.cooldown()<=8f
+                        &&Actor.findChar(mob.pos)==mob&&Actor.findById(mob.id())==mob
+                        &&nativeWarOwned(mob,battle),"actual original sheep birth, lifespan, registration and native encounter ownership");
+                born.add(mob.pos);
+            }
+            check(born.equals(expected),"actual native sheep on every original eligible neighbor, no rendering-only spawn");
+            com.watabou.utils.Bundle lambData=new com.watabou.utils.Bundle();lamb.storeInBundle(lambData);
+            int[] flocked=lambData.getIntArray("flocked_target_ids");
+            check(flocked.length==1&&flocked[0]==focus.id(),"original per-target Flock marker belongs to actual chosen seat");
+            lamb.postpone(100f);
+            // Controlled target geometry for the true first sight + 3-turn
+            // Obscura summon and subsequent native WildDread revival.
+            cells=reinforcementCells(tower);focus.pos=cells[0];peer.pos=cells[2];party.refreshVision();
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Obscura obscura=
+                    (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Obscura)nativeReinforcement(
+                            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Obscura.class,cells[1],battle,tower);
+            obscura.aggro(focus);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.WildDread dread=null;
+            for(int n=0;n<8&&dread==null;n++){
+                nativeReinforcementAct(obscura,party,driver,sequence);
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:tower.mobs){
+                    if(!(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.WildDread))continue;
+                    com.watabou.utils.Bundle data=new com.watabou.utils.Bundle();mob.storeInBundle(data);
+                    if(data.getInt("owner_id")==obscura.id())dread=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.WildDread)mob;
+                }
+            }
+            check(dread!=null&&dread.HP==dread.HT&&nativeWarOwned(dread,battle)&&Actor.findChar(dread.pos)==dread,
+                    "actual original Obscura sight, charge and same native-owned WildDread generation");
+            int id=dread.id(),cell=dread.pos,fullHealth=dread.HT;
+            dread.damage(1000,focus,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
+            com.watabou.utils.Bundle downed=new com.watabou.utils.Bundle();dread.storeInBundle(downed);
+            check(downed.getBoolean("downed")&&dread.HP==0&&!tower.mobs.contains(dread)&&Actor.findById(id)!=dread
+                    &&nativeWarOwned(dread,battle),"actual native Dread downed state and retained encounter marker");
+            checkpointNativeDread(party,tower,battle,driver,first,obscura,dread,checkpoint);
+            finishNativeDreadRevival(party,tower,battle,driver,sequence,obscura,dread,id,cell,fullHealth);
+            System.out.println("PASS actual headless original War natural RoastLamb Flock and Obscura Dread revival seat="+first+" sheep="+born.size());
+        }
+        private static void finishNativeDreadRevival(CoopParty party,
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower,
+                WarBattleController battle,CoopFloorDriver driver,long[] sequence,
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Obscura obscura,
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.WildDread dread,int id,int cell,int fullHealth){
+            // Other original P3 actors can occupy the death cell between
+            // native turns. Test the true held state if that happens, then
+            // control only their positions to expose the actual revived path.
+            for(int attempt=0;attempt<4&&!tower.mobs.contains(dread);attempt++){
+                Char occupant=Actor.findChar(cell);
+                if(occupant!=null){
+                    int relocation=-1;
+                    for(int n=0;n<tower.length();n++)if(safeReinforcementCell(tower,n)&&tower.distance(n,cell)>=3){relocation=n;break;}
+                    check(relocation>=0,"controlled original legal fresh cell for actual blocker");
+                    occupant.pos=relocation;
+                }
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:tower.mobs)if(mob!=obscura)mob.postpone(100f);
+                party.refreshVision();
+                nativeReinforcementAct(obscura,party,driver,sequence);
+                if(!tower.mobs.contains(dread)){
+                    com.watabou.utils.Bundle retained=new com.watabou.utils.Bundle();dread.storeInBundle(retained);
+                    check(retained.getBoolean("downed")&&dread.HP==0&&Actor.findById(id)!=dread&&nativeWarOwned(dread,battle),
+                            "native blocked revival retains same held entity and mark until real free cell");
+                }
+            }
+            check(dread.id()==id&&dread.HP==fullHealth&&tower.distance(dread.pos,cell)<=1&&tower.passable[dread.pos]
+                    &&tower.mobs.contains(dread)&&Actor.findChar(dread.pos)==dread&&Actor.findById(id)==dread&&nativeWarOwned(dread,battle),
+                    "actual same physical native WildDread revived/registered on original legal cell: id="+dread.id()+" expected="+id+" HP="+dread.HP+" full="+fullHealth+" pos="+dread.pos+" deathCell="+cell+" onFloor="+tower.mobs.contains(dread)+" atCell="+Actor.findChar(cell)+" byId="+Actor.findById(id)+" marker="+nativeWarOwned(dread,battle)+" obscura="+obscura.pos);
+            com.watabou.utils.Bundle revived=new com.watabou.utils.Bundle();dread.storeInBundle(revived);
+            check(!revived.getBoolean("downed")&&revived.getInt("owner_id")==obscura.id()&&party.bothActive(),
+                    "actual native restored Dread owner and both active participants");
+        }
+        private static void checkpointNativeDread(CoopParty party,
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower,
+                WarBattleController battle,CoopFloorDriver driver,int seat,Char obscura,Char dread,java.nio.file.Path path)throws Exception{
+            java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();
+            visited.put(Dungeon.depth,tower);com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();
+            b.put("game",Dungeon.coopGameBundle());b.put("companion",party.heroes()[1]);b.put("floor",tower);
+            b.put("party",party.checkpoint(visited));b.put("schedule",Actor.coopSchedule());b.put("driver",driver.checkpoint());
+            b.put("rng",com.watabou.utils.Random.coopBaseState());b.put("seat",seat);b.put("obscura",obscura.id());b.put("dread",dread.id());
+            b.put("owner",battle.ownerId());b.put("token",battle.encounterToken());b.put("cell",dread.pos);b.put("full",dread.HT);
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(b);}
+            System.out.println("PASS exact actual original held Dread checkpoint seat="+seat+" id="+dread.id());
+        }
+        private static void restoreNativeDread(java.nio.file.Path path,int seat)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path.resolve("native-"+seat))){
+                com.watabou.utils.Bundle b=store.read();check(b.getInt("seat")==seat,"actual correct controlled source seat");
+                Dungeon.restoreCoopGameBundle(b.getBundle("game"));Hero other=(Hero)b.get("companion");other.enableIndependentQuickSlots();
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower=
+                        (com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)b.get("floor");
+                java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();visited.put(Dungeon.depth,tower);
+                Dungeon.installCoopRestoredLevel(tower,other);
+                try(CoopParty party=CoopParty.restoreCheckpoint(tower,Dungeon.hero,other,b.getBundle("party"),b.getBundle("schedule"),visited)){
+                    com.watabou.utils.Random.restoreCoopBase(b.getLong("rng"));Actor.validateCoopSchedule(b.getBundle("schedule"));
+                    CoopFloorDriver driver=new CoopFloorDriver(party,null,b.getBundle("driver"));
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight boss=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight)Actor.findById(b.getInt("owner"));
+                    WarBattleController battle=boss.controller();
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Obscura obscura=
+                            (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Obscura)Actor.findById(b.getInt("obscura"));
+                    int id=b.getInt("dread"),cell=b.getInt("cell"),full=b.getInt("full");
+                    java.lang.reflect.Field held=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.Obscura.class.getDeclaredField("downedDread");held.setAccessible(true);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.WildDread dread=
+                            (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.WildDread)held.get(obscura);
+                    check(battle!=null&&battle.encounterToken().equals(b.getString("token"))&&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.LAST_STAND
+                            &&party.bothActive()&&dread!=null&&dread.id()==id&&dread.HP==0&&dread.HT==full&&dread.pos==cell
+                            &&!tower.mobs.contains(dread)&&Actor.findById(id)!=dread&&nativeWarOwned(dread,battle),
+                            "fresh original held Dread exact object identity, owner, health, deferred state and absent scheduler registration");
+                    for(int s=0;s<2;s++){
+                        Hero h=party.heroes()[s];check(h.isAlive(),"actual fresh active seat");h.HT=1000;h.HP=1000;party.inputs().setConnected(s,true);
+                    }
+                    long[] sequence={Math.max(party.inputs().lastSequence(0),party.inputs().lastSequence(1))};
+                    finishNativeDreadRevival(party,tower,battle,driver,sequence,obscura,dread,id,cell,full);
+                    check(held.get(obscura)==null,"actual original held record clears exactly once after restored revive");
+                    System.out.println("PASS fresh JVM actual original held Dread resumes native revival same id="+id+" seat="+seat);
+                }finally{Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
+            }
+        }
+
+        private static boolean nativeWarOwned(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob,WarBattleController battle){
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned marker=
+                    mob.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned.class);
+            return marker!=null&&marker.belongsTo(battle.ownerId(),battle.encounterToken())
+                    &&marker.waveId()==battle.waveIndex()&&marker.role()==com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned.Role.REINFORCEMENT;
+        }
+        private static int[] reinforcementCells(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower){
+            for(int c=0;c<tower.length();c++)if(safeReinforcementCell(tower,c)){
+                int around=0;for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)if(safeReinforcementCell(tower,c+off))around++;
+                if(around<3)continue;
+                for(int m=0;m<tower.length();m++)if(safeReinforcementCell(tower,m)&&tower.distance(c,m)==2){
+                    com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica ray=new com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica(m,c,
+                            com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica.MAGIC_BOLT);
+                    if(ray.collisionPos!=c)continue;
+                    for(int p=0;p<tower.length();p++)if(safeReinforcementCell(tower,p)&&tower.distance(c,p)>=5&&tower.distance(m,p)>=5)
+                        return new int[]{c,m,p};
+                }
+            }
+            throw new AssertionError("actual legal original War arena target and ranged positions");
+        }
+        private static boolean safeReinforcementCell(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower,int c){
+            return tower.insideMap(c)&&tower.isBossArenaCell(c)&&tower.passable[c]&&!tower.pit[c]&&Actor.findChar(c)==null
+                    &&tower.traps.get(c)==null&&tower.getTransition(c)==null&&tower.plants.get(c)==null;
+        }
+        private static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob nativeReinforcement(
+                Class<?> type,int cell,WarBattleController battle,com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob=null;
+            // Controlled fixture type selection from the actual original
+            // natural spawn factory. No production RNG filtering or pool change.
+            for(int i=0;i<2048;i++){
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob candidate=
+                        com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerMobRules.createNaturalSpawn();
+                if(candidate.getClass()==type){mob=candidate;break;}
+            }
+            check(mob!=null,"actual native natural spawn factory includes "+type.getSimpleName());
+            mob.pos=cell;mob.state=mob.WANDERING;
+            check(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned.install(mob,battle.ownerId(),battle.encounterToken(),battle.waveIndex(),
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned.Role.REINFORCEMENT)!=null,
+                    "actual real native encounter owner marker");
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(mob);tower.occupyCell(mob);
+            check(tower.mobs.contains(mob)&&Actor.findById(mob.id())==mob,"actual native authoritative mob registration");
+            return mob;
+        }
+        private static void nativeReinforcementAct(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob,
+                CoopParty party,CoopFloorDriver driver,long[] sequence){
+            for(int i=0;i<2500;i++){
+                Actor due=driver.due();check(due!=null&&party.bothActive(),"actual native reinforcement scheduler");
+                if(due instanceof Hero&&driver.recovery(party.slotOf((Hero)due))==null)
+                    check(party.inputs().submit(party.slotOf((Hero)due),++sequence[0],party.inputs().epoch(),Kind.WAIT,-1),"actual reinforcement WAIT");
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native reinforcement actor step");
+                if(due==mob)return;
+            }
+            throw new AssertionError("actual scheduled reinforcement actor not reached");
         }
         private static void finishWarVictory(CoopParty party,
                 com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower,
@@ -3669,6 +3880,7 @@ public final class CoopConsumableSmoke {
             party.refreshVision();driver.journal().snapshot(0);driver.journal().snapshot(1);
         }
         private static Potion bottle(String name)throws Exception{
+            if(name.equals("Shielding"))return new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfShielding();
             return (Potion)Class.forName("com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOf"+name)
                     .getDeclaredConstructor().newInstance();
         }
@@ -4134,7 +4346,10 @@ public final class CoopConsumableSmoke {
         private static int seat;
         public static int center,potionImage;
         private static void prepare(int first,boolean mob,boolean thief)throws Exception{
-            seat=first;TowerFuryBurnFreezeSmoke.prepare(seat,mob,!mob&&!thief,thief?"thief-LiquidFlame":"LiquidFlame");
+            prepareBottle(first,mob,thief,"LiquidFlame");
+        }
+        private static void prepareBottle(int first,boolean mob,boolean thief,String bottle)throws Exception{
+            seat=first;TowerFuryBurnFreezeSmoke.prepare(seat,mob,!mob&&!thief,thief?"thief-"+bottle:bottle);
             party=TowerFuryBurnFreezeSmoke.party;driver=TowerFuryBurnFreezeSmoke.driver;
             caster=TowerFuryBurnFreezeSmoke.caster;freeze=TowerFuryBurnFreezeSmoke.freeze;
             // The default original start is adjacent to a floor transition
@@ -4153,7 +4368,7 @@ public final class CoopConsumableSmoke {
             check(TowerChaosSmoke.wands[seat].coopCanZap(own,enemy.pos),"actual physical native wand target in controlled safe footprint");
             potionImage=TowerFuryBurnFreezeSmoke.held.image;
             for(Blob b:Dungeon.level.blobs.values())if(b instanceof Fire||b instanceof Freezing||b instanceof CursedFlame)b.fullyClear();
-            check(!new PotionOfLiquidFlame().isKnown(),"native physical unidentified liquid flame");
+            check(!TowerFuryBurnFreezeSmoke.bottle(bottle).isKnown(),"native physical unidentified hazard bottle");
         }
         private static boolean freeFixture(int cell){
             return Dungeon.level.insideMap(cell)&&Dungeon.level.passable[cell]&&!Dungeon.level.pit[cell]
@@ -4337,6 +4552,279 @@ public final class CoopConsumableSmoke {
                         if(mode.equals("write"))save(Paths.get(args[4]));
                         else if(mode.equals("pvp"))pvp();
                         else nativeContinuation(thief?freeze:witness());
+                    }
+                }
+            }finally{if(party!=null)party.close();}
+        }
+    }
+
+    /** Native Fury Frost bottle and actual later scheduled restricted cold
+     * input, including physical heap/inventory and recursively queued seeds. */
+    public static final class TowerFuryFrostSmoke {
+        private static CoopParty party;
+        private static CoopFloorDriver driver;
+        private static Char caster,freeze;
+        private static Freezing cold;
+        private static int seat;
+        public static int center,potionImage;
+        private static void prepare(int first,boolean mob,boolean thief)throws Exception{
+            seat=first;TowerFuryLiquidFireSmoke.prepareBottle(seat,mob,thief,"Frost");
+            party=TowerFuryBurnFreezeSmoke.party;driver=TowerFuryBurnFreezeSmoke.driver;
+            caster=TowerFuryBurnFreezeSmoke.caster;freeze=TowerFuryBurnFreezeSmoke.freeze;
+            center=freeze.pos;potionImage=TowerFuryBurnFreezeSmoke.held.image;
+            // Isolate unrelated continuously seeded native gas-room vents.
+            for(Blob blob:Dungeon.level.blobs.values())
+                if(blob instanceof ToxicGas||blob instanceof ParalyticGas||blob instanceof ConfusionGas
+                        ||blob instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.ToxicGasRoom.ToxicGasSeed)blob.fullyClear();
+        }
+        private static boolean footprint(int cell,int origin){
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS9)
+                if(cell==origin+off&&Dungeon.level.insideMap(cell)&&!Dungeon.level.solid[cell])return true;
+            return false;
+        }
+        private static void verifyInitial(){
+            cold=(Freezing)Dungeon.level.blobs.get(Freezing.class);
+            int volume=0;
+            for(int c=0;c<Dungeon.level.length();c++){
+                boolean expected=footprint(c,center);
+                check(cold!=null&&cold.cur[c]==(expected?10:0)&&cold.provenFuryPolicyAt(c)==expected,"native exact initial cold/policy cell "+c);
+                if(expected){
+                    volume+=10;
+                    check(cold.provenSourceAt(c,freeze)==caster&&cold.provenOwnerAt(c)==(caster instanceof Hero?caster:null),
+                            "exact native persistent original actor source");
+                }
+            }
+            check(volume>0&&cold.volume==volume&&TowerFurySmoke.pending()==null&&new PotionOfFrost().isKnown(),
+                    "original physical Frost shatter seeds exact native amount, no deferred replay");
+        }
+        private static void resolve(boolean mob,boolean thief)throws Exception{
+            TowerFuryBurnFreezeSmoke.cast(mob,!mob&&!thief);
+            boolean blocked=false;
+            try{Freezing.seedFromFury(center,10,caster);}catch(IllegalStateException e){blocked=true;}
+            check(blocked,"external caller cannot claim actual deferred native cold actor");
+            TowerFuryBurnFreezeSmoke.resolve(false,false);verifyInitial();
+            check(!cold.deliveringFuryColdAt(center),"no transferable persistent cold delivery scope");
+        }
+        private static void ready(){
+            for(Char c:Actor.chars())if(c instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)c.postpone(100f);
+            for(int i=0;i<1000&&driver.due()!=cold;i++)TowerChaosSmoke.step();
+            check(driver.due()==cold,"actual original persistent cold actor due");
+        }
+        private static void tick(){
+            ready();check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual scheduled original cold tick");
+            check(cold.volume==java.util.Arrays.stream(cold.cur).sum(),"actual native cold volume equals live cells");
+            check(!cold.deliveringFuryColdAt(center),"native persistent cold scope cleared after actor");
+        }
+        private static int nestedCell(Potion p){
+            for(int c=0;c<cold.cur.length;c++)if(cold.cur[c]>0&&Actor.findChar(c)==null&&p.canFreezeShatterForTowerCold(c,caster,true))return c;
+            throw new AssertionError("actual safe original nested physical ground cell "+p.getClass().getSimpleName());
+        }
+        private static void drop(Item item,int c){
+            Dungeon.level.drop(item,c);check(Dungeon.level.heaps.get(c)!=null&&Dungeon.level.heaps.get(c).items.contains(item),
+                    "actual original physical ground stack");
+        }
+        private static boolean absent(Item item,int c){
+            Heap h=Dungeon.level.heaps.get(c);return h==null||!h.items.contains(item);
+        }
+        /** One original ground stack callback, not one callback per unit,
+         * and newly seeded cold must wait for the next actor input buffer. */
+        private static void nestedFrost(){
+            Potion p=new PotionOfFrost();p.quantity(2);int c=nestedCell(p);
+            int[] old=cold.cur.clone();drop(p,c);
+            tick();
+            int expectedVolume=0,expanded=0;
+            for(int n=0;n<cold.cur.length;n++){
+                int expected=Math.max(0,old[n]-1)+(footprint(n,c)?10:0);
+                check(cold.cur[n]==expected,"original nested new cold queued exactly once, no same-tick recursion cell="+n+" expected="+expected+" actual="+cold.cur[n]);
+                if(expected>0){
+                    check(cold.provenFuryPolicyAt(n)&&cold.provenSourceAt(n,freeze)==caster,"nested queued cells keep strict real original actor");
+                    if(old[n]==0)expanded++;
+                }
+                expectedVolume+=expected;
+            }
+            check(expanded>0&&cold.volume==expectedVolume&&absent(p,c),"native physical entire ground stack consumed once and region expanded");
+            System.out.println("PASS native original Fury cold ground Frost stack queues next native input exactly once seat="+seat);
+        }
+        private static Class<? extends Blob> blobFor(String type){
+            switch(type){case "ToxicGas":return ToxicGas.class;case "ParalyticGas":return ParalyticGas.class;
+                case "Levitation":return ConfusionGas.class;case "LiquidFlame":return Fire.class;
+                default:throw new AssertionError("unexpected nested potion");}
+        }
+        private static Char sourceAt(Blob b,int cell,Char target){
+            if(b instanceof Fire)return ((Fire)b).provenSourceAt(cell,target);
+            return ((OwnedCloud)b).provenSourceAt(cell,target);
+        }
+        private static void nestedHazard(String type,boolean mixed)throws Exception{
+            Potion p=TowerFuryBurnFreezeSmoke.bottle(type);p.quantity(3);int c=nestedCell(p);
+            if(mixed){
+                Freezing.seedFromCast(c,3,party.heroes()[1-seat]);
+                check(cold.provenSourceAt(c,freeze)==null&&cold.provenFuryPolicyAt(c),"mixed physical cold retains strict policy without false source");
+            }
+            drop(p,c);tick();
+            Blob b=Dungeon.level.blobs.get(blobFor(type));
+            check(b!=null&&absent(p,c)&&p.isKnown(),"actual original nested physical hazardous shatter and native identification");
+            if(type.equals("LiquidFlame")){
+                int live=0;for(int n=0;n<b.cur.length;n++)if(b.cur[n]>0){live++;check(b.cur[n]==2&&sourceAt(b,n,freeze)==(mixed?null:caster),
+                        "actual native nested liquid flame source after opposing cold cancellation");}
+                check(live>0,"native nested liquid flame surviving cells");
+            }else check(b.cur[c]==1000&&sourceAt(b,c,freeze)==(mixed?null:caster),"native nested exact 1000 cloud source");
+            System.out.println("PASS real nested "+type+" ground shatter from scheduled Fury cold source="+(mixed?"mixed":caster.getClass().getSimpleName())+" seat="+seat);
+        }
+        private static void purity(){
+            Potion p=new PotionOfPurity();int c=nestedCell(p);drop(p,c);
+            int far=-1;for(int n=0;n<cold.cur.length;n++)if(Dungeon.level.insideMap(n)&&Dungeon.level.passable[n]
+                    &&Dungeon.level.distance(c,n)>6&&Actor.findChar(n)==null){far=n;break;}
+            check(far>=0,"native distant independent cold fixture");
+            Freezing.seedFromCast(far,4,party.heroes()[1-seat]);
+            tick();
+            check(cold.volume==3&&cold.cur[far]==3&&cold.provenOwnerAt(far)==party.heroes()[1-seat]
+                    &&!cold.provenFuryPolicyAt(far)&&absent(p,c),"actual nested Purity clears old+queued native cold and policy, retains independent far source");
+            for(int n=0;n<cold.cur.length;n++)if(n!=far)check(cold.cur[n]==0&&!cold.provenFuryPolicyAt(n),"no stale recursive native cold after Purity");
+            System.out.println("PASS native nested Purity clears both input and queued provenance, exact independent cold remains");
+        }
+        private static Potion prepareInventory(Char target,String type)throws Exception{
+            Potion p=TowerFuryBurnFreezeSmoke.bottle(type);p.quantity(2);
+            if(target instanceof Hero){
+                Hero h=(Hero)target;
+                for(Item item:new java.util.ArrayList<Item>(h.belongings.backpack.items))
+                    if(!item.unique&&(item instanceof Potion||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat))item.detachAll(h.belongings.backpack);
+                check(p.collect(h.belongings.backpack),"actual nested physical inventory bottle");
+            }else {
+                check(target instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief,"actual native carried item");
+                p.quantity(1);((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief)target).item=p;
+            }
+            Buff.detach(target,Frost.class);Buff.detach(target,Chill.class);
+            Buff.affect(target,Chill.class,Chill.DURATION-0.5f);
+            return p;
+        }
+        private static void place(Char witness){
+            Char occupant=Actor.findChar(center);
+            if(occupant!=null&&occupant!=witness)occupant.pos=witness.pos;
+            witness.pos=center;party.refreshVision();driver.journal().snapshot(0);driver.journal().snapshot(1);
+        }
+        private static void consent(boolean yes){
+            for(int i=0;i<2;i++)check(party.inputs().submit(i,party.inputs().lastSequence(i)+1,party.inputs().epoch(),
+                    yes?Kind.FRIENDLY_FIRE_ON:Kind.FRIENDLY_FIRE_OFF,-1,0),"actual live native friendly consent");
+        }
+        private static void inventory(boolean thief,boolean pvp)throws Exception{
+            Char witness=pvp?party.heroes()[1-seat]:freeze;
+            place(witness);Potion p=prepareInventory(witness,"ToxicGas");
+            if(pvp){
+                tick();
+                check(witness.buff(Frost.class)==null&&p.quantity()==2&&Blob.volumeAt(center,ToxicGas.class)==0,
+                        "default friendly cold no new freeze/private mutation");
+                consent(true);Buff.affect(witness,Chill.class,Chill.DURATION);
+            }
+            tick();
+            check(witness.buff(Frost.class)!=null&&witness.paralysed>0
+                    &&(thief?((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief)witness).item==null:
+                        ((Hero)witness).belongings.backpack.contains(p)&&p.quantity()==1),
+                    "actual original periodic Chill cap and Frost attach freeze exactly one private/carried unit");
+            ToxicGas gas=(ToxicGas)Dungeon.level.blobs.get(ToxicGas.class);
+            check(gas!=null&&gas.cur[center]==1000&&gas.provenSourceAt(center,witness)==caster,
+                    "actual recursive private toxic bottle native source");
+            if(pvp){
+                consent(false);Buff.detach(witness,Frost.class);Buff.affect(witness,Chill.class,Chill.DURATION);
+                tick();check(p.quantity()==1&&witness.buff(Frost.class)==null,"live revoke blocks another private consumption");
+            }
+            System.out.println("PASS actual native periodic cold inventory shatter, source/control and consent seat="+seat+" thief="+thief);
+        }
+        private static void unsupported(boolean initial)throws Exception{
+            Potion exotic=new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfShielding();
+            if(initial){
+                // Existing unknown physical candidate in initial actual
+                // cold footprint; must stop original event before either effect.
+                drop(exotic,center);
+                TowerFuryBurnFreezeSmoke.cast(false,true);
+                boolean refused=false;
+                try{driver.advanceOne();}catch(IllegalStateException e){refused=e.getMessage().contains("Unadapted native Tower Fury Frost inventory");}
+                check(refused&&freeze.buff(Frost.class)==null&&TowerFuryBurnFreezeSmoke.burn.buff(Burning.class)==null
+                        &&TowerFuryBurnFreezeSmoke.held.quantity()==2&&!absent(exotic,center)
+                        &&Blob.volumeAt(center,Freezing.class)==0,"initial actual unsupported bottle no physical or status mutation");
+            }else {
+                drop(exotic,center);ready();
+                int[] before=cold.cur.clone();int volume=cold.volume;float due=cold.cooldown();int hp=freeze.HP;
+                int count=TowerFuryBurnFreezeSmoke.held.quantity();Frost status=freeze.buff(Frost.class);
+                boolean refused=false;
+                try{driver.advanceOne();}catch(IllegalStateException e){refused=e.getMessage().contains("Unadapted native Tower Fury cold candidate");}
+                check(refused&&java.util.Arrays.equals(before,cold.cur)&&cold.volume==volume&&freeze.HP==hp
+                        &&!absent(exotic,center)&&TowerFuryBurnFreezeSmoke.held.quantity()==count
+                        &&freeze.buff(Frost.class)==status&&cold.cooldown()<=due,"late actual unsupported cold actor preflight no resource/effect mutation");
+            }
+            System.out.println("PASS explicit actual unsupported native cold candidate before physical mutation initial="+initial+" seat="+seat);
+        }
+        private static void unsafeGeometry(){
+            int c=nestedCell(new PotionOfHealing());
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap trap=
+                    Dungeon.level.setTrap(new com.shatteredpixel.shatteredpixeldungeon.levels.traps.BurningTrap(),c);
+            check(trap.active&&Dungeon.level.traps.get(c)==trap,"controlled actual newly introduced native trap");
+            ready();int[] before=cold.cur.clone();int amount=cold.volume;boolean refused=false;
+            try{driver.advanceOne();}catch(IllegalStateException e){refused=e.getMessage().contains("Unadapted native Tower Fury cold candidate");}
+            check(refused&&trap.active&&Dungeon.level.traps.get(c)==trap&&cold.volume==amount
+                    &&java.util.Arrays.equals(before,cold.cur),"late original hazardous geometry explicitly stops before actual cold mutation");
+            System.out.println("PASS late native trap geometry rejected without changing actual cold or trap seat="+seat);
+        }
+        private static void solo(){
+            TowerPotionCustodySmoke.init();Dungeon.branch=0;Dungeon.depth=1;
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=Dungeon.newLevel();Dungeon.installCoopInitialLevel(floor);
+            check(CoopParty.active()==null,"actual original solo runtime");
+            int c=-1;for(int n=0;n<floor.length();n++)if(floor.insideMap(n)&&floor.passable[n]&&Actor.findChar(n)==null&&floor.traps.get(n)==null){c=n;break;}
+            check(c>=0,"actual native solo ground");
+            Potion p=new PotionOfFrost();p.shatter(c);
+            Freezing ice=(Freezing)floor.blobs.get(Freezing.class);
+            check(ice!=null&&ice.cur[c]==10&&!ice.provenFuryPolicyAt(c)&&ice.provenSourceAt(c,null)==null,"solo original Frost seed without coop source/policy");
+            check(ice.act()&&ice.cur[c]==9&&!ice.provenFuryPolicyAt(c),"solo original cold blob ticks and retains no new coop policy");
+            System.out.println("PASS solo original Frost shatter and native cold evolve without cooperative marker");
+        }
+        public static long networkFixture(int first)throws Exception{
+            prepare(first,false,false);
+            return TowerFuryExtraSmoke.wireSeed("BurnAndFreeze",true);
+        }
+        private static void save(java.nio.file.Path path)throws Exception{
+            java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();visited.put(Dungeon.depth,Dungeon.level);
+            com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();
+            b.put("game",Dungeon.coopGameBundle());b.put("peer",party.heroes()[1]);b.put("floor",Dungeon.level);b.put("party",party.checkpoint(visited));
+            b.put("schedule",Actor.coopSchedule());b.put("driver",driver.checkpoint());b.put("rng",com.watabou.utils.Random.coopBaseState());
+            b.put("center",center);b.put("caster",caster.id());b.put("freeze",freeze.id());b.put("cold",cold.id());b.put("time",Actor.absoluteTime());b.put("cells",cold.cur.clone());
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(b);}
+        }
+        private static void restore(java.nio.file.Path path,boolean nested)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                com.watabou.utils.Bundle b=store.read();Dungeon.restoreCoopGameBundle(b.getBundle("game"));Hero other=(Hero)b.get("peer");other.enableIndependentQuickSlots();
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=(com.shatteredpixel.shatteredpixeldungeon.levels.Level)b.get("floor");
+                java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();visited.put(Dungeon.depth,floor);
+                Dungeon.installCoopRestoredLevel(floor,other);party=CoopParty.restoreCheckpoint(floor,Dungeon.hero,other,b.getBundle("party"),b.getBundle("schedule"),visited);
+                com.watabou.utils.Random.restoreCoopBase(b.getLong("rng"));driver=new CoopFloorDriver(party,null,b.getBundle("driver"));
+                caster=Actor.findCharById(b.getInt("caster"));freeze=Actor.findCharById(b.getInt("freeze"));center=b.getInt("center");
+                cold=(Freezing)floor.blobs.get(Freezing.class);
+                check(cold.id()==b.getInt("cold")&&Actor.absoluteTime()==b.getFloat("time")&&TowerFurySmoke.pending()==null
+                        &&java.util.Arrays.equals(cold.cur,b.getIntArray("cells")),"fresh JVM exact original cold actor/deadline/cells");
+                for(int c=0;c<cold.cur.length;c++)if(cold.cur[c]>0)
+                    check(cold.provenFuryPolicyAt(c)&&cold.provenSourceAt(c,freeze)==caster,"fresh JVM actual strict source retained all cells");
+                party.inputs().setConnected(0,true);party.inputs().setConnected(1,true);TowerChaosSmoke.party=party;TowerChaosSmoke.driver=driver;
+                if(nested){tick();System.out.println("PASS fresh JVM continues actual recursively queued native cold");}
+                else {verifyInitial();nestedFrost();save(path.resolveSibling(path.getFileName().toString()+"-nested"));}
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];seat=Integer.parseInt(args[1]);boolean mob=Boolean.parseBoolean(args[2]),thief=Boolean.parseBoolean(args[3]);String type=args[4];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-fury-frost-"),"0.3.2fix1",1006);
+            try{
+                if(mode.equals("solo"))solo();
+                else if(mode.equals("read")||mode.equals("read-nested"))restore(Paths.get(args[5]),mode.equals("read-nested"));
+                else{
+                    prepare(seat,mob,thief);
+                    if(mode.equals("unsafe-initial"))unsupported(true);
+                    else{
+                        resolve(mob,thief);
+                        if(mode.equals("write"))save(Paths.get(args[5]));
+                        else if(mode.equals("hazard"))nestedHazard(type,false);
+                        else if(mode.equals("mixed"))nestedHazard(type,true);
+                        else if(mode.equals("purity"))purity();
+                        else if(mode.equals("inventory"))inventory(thief,false);
+                        else if(mode.equals("pvp"))inventory(false,true);
+                        else if(mode.equals("unsafe-late"))unsupported(false);
+                        else if(mode.equals("unsafe-geometry"))unsafeGeometry();
                     }
                 }
             }finally{if(party!=null)party.close();}

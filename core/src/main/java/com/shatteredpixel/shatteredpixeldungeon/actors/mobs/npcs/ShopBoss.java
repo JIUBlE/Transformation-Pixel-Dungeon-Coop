@@ -66,7 +66,7 @@ public class ShopBoss extends NPC {
     }
 
     private void challenge(Hero challenger, Level level) {
-        BooleanSupplier canStart = () -> Dungeon.level == level && !level.locked && level.mobs.contains(this)
+        BooleanSupplier canStart = () -> CoopParty.active() == null && Dungeon.level == level && !level.locked && level.mobs.contains(this)
                 && hero == challenger && challenger.isAlive() && challenger.belongings.getItem(Amulet.class) != null;
         GameScene.showOnRenderThread(() -> {
             if (!canStart.getAsBoolean()) return null;
@@ -82,7 +82,7 @@ public class ShopBoss extends NPC {
                 }
 
                 @Override protected void onSelect(int index) {
-                    if (index != 0) return;
+                    if (index != 0 || CoopParty.active() != null) return;
                     die(null);
                     level.reseal();
                     ScrollOfTeleportation.appear(challenger, CityBossLevel.throne + 3 * level.width());

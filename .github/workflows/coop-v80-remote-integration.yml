@@ -90,6 +90,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - scope: wondrous-area
+            tasks: ":core:runCoopElementalWondrousAreaSmoke"
+          - scope: wondrous-effects2
+            tasks: ":core:runCoopElementalWondrousEffects2Smoke"
+          - scope: halls-return-gold
+            tasks: ":core:runCoopUnblessedHallsSmoke :core:runCoopReturnBlacksmithGuardSmoke :core:runCoopGoldCurseSmoke"
           - scope: water-and-war
             tasks: ":core:runCoopWaterskinSmoke :core:runCoopExpandedPackFrameSmoke :core:runCoopWarWireSmoke :core:runCoopNativeWarEntrySmoke"
           - scope: clone
@@ -140,6 +146,10 @@ jobs:
             tasks: ":core:runCoopTowerFuryGasSmoke"
           - scope: tower-fury-liquid-fire
             tasks: ":core:runCoopTowerFuryLiquidFireSmoke"
+          - scope: tower-fury-frost
+            tasks: ":core:runCoopTowerFuryFrostSmoke"
+          - scope: war-native-reinforcement
+            tasks: ":core:runCoopWarNativeReinforcementSmoke"
           - scope: war-burning-protection
             tasks: ":core:runCoopWarBurningProtectionSmoke"
           - scope: private-invitation
