@@ -301,7 +301,8 @@ public class ElementalStrike extends ArmorAbility {
                 ||ench.getClass()==Grim.class||ench.getClass()==Sacrificial.class||ench.getClass()==Friendly.class
                 ||ench.getClass()==Lucky.class||ench.getClass()==Corrupting.class
                 ||ench.getClass()==Eldritch.class||ench.getClass()==Dazzling.class||ench.getClass()==Annoying.class
-                ||ench.getClass()==Elastic.class||ench.getClass()==Displacing.class||ench.getClass()==Pressurized.class;
+                ||ench.getClass()==Elastic.class||ench.getClass()==Displacing.class||ench.getClass()==Pressurized.class
+                ||ench.getClass()==Explosive.class;
     }
     private static boolean safeCoopVictim(Hero owner,Char ch){
         CoopParty party=CoopParty.active();
@@ -330,6 +331,7 @@ public class ElementalStrike extends ArmorAbility {
         if(!safeCoopWitnessEffects(owner,dst,weapon.enchantment))return null;
         if(weapon.enchantment instanceof Elastic&&!safeCoopElastic(owner,dst,cone))return null;
         if(weapon.enchantment instanceof Pressurized&&!safeCoopPressurized(owner,dst,cone))return null;
+        if(weapon.enchantment instanceof Explosive&&!safeCoopExplosive(owner,dst,cone))return null;
         return cone;
     }
 
@@ -403,6 +405,37 @@ public class ElementalStrike extends ArmorAbility {
             }
         }
         return true;
+    }
+
+    /** The original curse selects one actual affected actor after the
+     * physical primary. Preflight every possible current blast center;
+     * when a primary attack may kill/split/move an actor, cover the fixed
+     * whole cone as well. No native fuse state or random roll is consumed.
+     * A newly created unforeseeable volatile heap is still revalidated by
+     * the existing native Bomb authority at the actual cast. */
+    private static boolean safeCoopExplosive(Hero owner,int dst,ConeAOE cone){
+        Char primary=Actor.findChar(dst);
+        boolean physical=safeCoopVictim(owner,primary)&&!owner.isCharmedBy(primary)&&owner.canAttackWithAbility(primary);
+        for(Char ch:Actor.chars())if(safeCoopVictim(owner,ch)&&cone.cells.contains(ch.pos)
+                &&!safeCoopExplosionCenter(ch.pos))return false;
+        if(physical){
+            // The separate native weapon curse's fuse may discharge in
+            // its own closest-neighbour center instead of a cone center.
+            if(!Explosive.coopBlastAllowed(owner,primary))return false;
+            for(Char ch:Actor.chars())if(ch.isAlive()&&Dungeon.level.distance(dst,ch.pos)<=2&&unsafeCoopBlastChar(ch))return false;
+            for(int cell:cone.cells)if(Dungeon.level.insideMap(cell)
+                    &&(!Dungeon.level.solid[cell]||Actor.findChar(cell)!=null)
+                    &&!safeCoopExplosionCenter(cell))return false;
+        }
+        return true;
+    }
+    private static boolean safeCoopExplosionCenter(int cell){
+        if(!Bomb.coopBlastAllowed(cell))return false;
+        for(Char ch:Actor.chars())if(ch.isAlive()&&Dungeon.level.distance(cell,ch.pos)<=1&&unsafeCoopBlastChar(ch))return false;
+        return true;
+    }
+    private static boolean unsafeCoopBlastChar(Char ch){
+        return ch instanceof NPC||ch instanceof Mimic||Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION);
     }
 
     // Native Fire can propagate to flammable neighbours and Electricity
@@ -989,7 +1022,11 @@ public class ElementalStrike extends ArmorAbility {
 		} else if (ench instanceof Explosive){
 			if (Random.Float() < 0.5f*powerMulti){
 				Char exploding = Random.element(affected);
-				if (exploding != null) new Bomb.ConjuredBomb().explode(exploding.pos);
+                if(exploding!=null){
+                    Bomb.ConjuredBomb bomb=new Bomb.ConjuredBomb();
+                    if(CoopParty.active()==null)bomb.explode(exploding.pos);
+                    else if(safeCoopExplosionCenter(exploding.pos))bomb.explodeForCoop(hero,exploding.pos);
+                }
 			}
 
 		//*** Sacrificial ***

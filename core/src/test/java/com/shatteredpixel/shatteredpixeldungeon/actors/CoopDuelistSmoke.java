@@ -55,6 +55,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crysta
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfFuror;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingSpike;
@@ -1183,6 +1184,7 @@ public final class CoopDuelistSmoke {
                 case "Elastic":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Elastic();
                 case "Displacing":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Displacing();
                 case "Pressurized":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Pressurized();
+                case "Explosive":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive();
                 case "Lucky":return new Lucky();
                 case "Corrupting":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Corrupting();
                 case "Grim":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim();
@@ -3127,6 +3129,127 @@ public final class CoopDuelistSmoke {
                 }
             }
             System.out.println("PASS native ElementalStrike "+k+" actual water and displacement "+mode+" seat "+seat);
+        }
+    }
+
+    public static final class ElementalExplosiveSmoke {
+        public static boolean primary(String k){return k.endsWith("Primary");}
+        public static boolean miss(String k){return k.endsWith("Miss");}
+        public static boolean consent(String k){return k.endsWith("Peer");}
+        public static long state(String k){return miss(k)?ElementalBasicCurseSmoke.MISS_STATE:0L;}
+        static int fuse(Hero h){
+            Bundle b=new Bundle();rapier(h).enchantment.storeInBundle(b);return b.getInt("durability");
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,String k){
+            ElementalStrikeSmoke.prepare(r,seat,"Explosive");Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            rapier(h).level(5);
+            RingOfFuror speed=new RingOfFuror();speed.level(3);speed.identify();check(speed.collect(h.belongings.backpack),"actual Furor");
+            CoopEquipmentSmoke.equip(r,h,speed,CoopEquipment.RING);
+            int c=ElementalStrikeSmoke.geometry(r,seat,k,false);
+            // The original ConjuredBomb can choose either rat (or consented
+            // peer); their real blast regions overlap this physical heap.
+            Level.set(c+1,Terrain.HIGH_GRASS);
+            r.floor.drop(new Gold(7),c+1);
+            r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger(),c+1);
+            if(primary(k)){
+                ElementalStrikeSmoke.rat(c-1);
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive curse=
+                        new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive();
+                Bundle low=new Bundle();low.put("durability",1);low.put("coopExactFuse",true);
+                curse.restoreFromBundle(low);rapier(h).enchant(curse);
+                check(fuse(h)==1,"actual native near-discharge fuse diagnostic, not public hidden value");
+            }
+            ready(r,h);float due=Math.max(0,h.cooldown());Actor.rebaseCoopActor(p,due+.125f);
+            for(Char mob:Actor.chars())if(mob instanceof Rat)Actor.rebaseCoopActor(mob,due+30f+mob.pos%3);
+            r.party.refreshVision();com.watabou.utils.Random.restoreCoopBase(state(k));return c;
+        }
+        static void preflight(CoopGeneratedRun r,int seat,int c){
+            Hero h=r.party.heroes()[seat];int prior=fuse(h);float charge=ElementalStrikeSmoke.armor(h).charge,clock=ElementalStrikeSmoke.deadline(h);
+            long rng=com.watabou.utils.Random.coopBaseState(),spends=h.actionSpendCount();
+            Item[] volatileItems={new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing(),new com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb()};
+            for(Item item:volatileItems){
+                Heap heap=r.floor.drop(item,c+1);
+                try{
+                    CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,false);
+                    check(heap.items.contains(item),"unreviewed bottle/chain bomb keeps exact physical custody");
+                }finally{heap.remove(item);}
+            }
+            check(fuse(h)==prior&&ElementalStrikeSmoke.armor(h).charge==charge&&h.actionSpendCount()==spends
+                    &&com.watabou.utils.Random.coopBaseState()==rng&&Actor.findChar(c).HP==500,
+                    "unsafe possible explosion rejected before curse fuse, charge, RNG or damage");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(h),clock,"unsafe explosion no actor time");
+        }
+        static boolean heapHas(CoopGeneratedRun r,int cell,Class<?> type){
+            Heap heap=r.floor.heaps.get(cell);if(heap==null)return false;
+            for(Item item:heap.items)if(item.getClass()==type)return true;return false;
+        }
+        static Bundle cast(CoopGeneratedRun r,int seat,String k,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];ready(r,h);
+            Char a=Actor.findChar(c),b=Actor.findChar(c+1),m=Actor.findChar(c-1);
+            int hp=h.HP,peerHP=p.HP,startFuse=fuse(h);
+            long dealt=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt,
+                    self=r.party.combatStats().run(seat).otherLoss,pLoss=r.party.combatStats().run(1-seat).otherLoss,pSpend=p.actionSpendCount();
+            float own=ElementalStrikeSmoke.deadline(h),peer=ElementalStrikeSmoke.deadline(p),delay=h.attackDelay();
+            if(consent(k))CoopWandAreaSmoke.allowFriendlyFire(r);
+            com.watabou.utils.Random.restoreCoopBase(state(k));
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,true);
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.armor(h).charge,75f,"actual one native charge");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(h),own+delay,"actual native owner time");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(p),peer,"actual independent peer deadline");
+            check(p.actionSpendCount()==pSpend,"no peer action spending");
+            if(miss(k)){
+                check(a.HP==500&&b.HP==500&&h.HP==hp&&p.HP==peerHP&&fuse(h)==startFuse,
+                        "actual failed original random explosion");
+                check(heapHas(r,c+1,Gold.class)&&r.floor.map[c+1]==Terrain.HIGH_GRASS,"actual native missed terrain and heap");
+            }else if(primary(k)){
+                check(m!=null&&m.HP<500&&h.HP<hp&&fuse(h)==100,"actual primary native fuse discharged and damaged its real self");
+                check(r.party.combatStats().run(seat).otherLoss-self==hp-h.HP,"native self injury excluded from output");
+            }else{
+                check(a.HP<500&&b.HP<500&&fuse(h)==startFuse,"one conjured blast, no fictitious physical fuse debit");
+                check(!heapHas(r,c+1,Gold.class)&&r.floor.map[c+1]!=Terrain.HIGH_GRASS,
+                        "native terrain destruction and physical non-upgradable heap loss");
+            }
+            if(!consent(k))check(p.HP==peerHP,"default protects peer even within native blast radius");
+            else check(p.HP<peerHP&&r.party.combatStats().run(1-seat).otherLoss-pLoss==peerHP-p.HP,"actual bilateral native blast injury");
+            check(heapHas(r,c+1,com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger.class),
+                    "native upgradable equipment survives actual blast");
+            long losses=500-a.HP+500-b.HP+(m==null?0:500-m.HP);
+            check(r.party.combatStats().run(seat).dealt-dealt==losses&&r.party.combatStats().run(1-seat).dealt==other,
+                    "actual enemy damage only credited true caster");
+            Bundle ids=new Bundle();ids.put("ids",new int[]{a.id(),b.id(),m==null?0:m.id()});ids.put("c",c);
+            Bundle proof=ElementalDisplacementSmoke.proof(r,seat,ids);proof.put("fuse",fuse(h));proof.put("hHp",h.HP);
+            proof.put("terrain",r.floor.map[c+1]);proof.put("gold",heapHas(r,c+1,Gold.class));proof.put("self",r.party.combatStats().run(seat).otherLoss);
+            return proof;
+        }
+        static void verify(CoopGeneratedRun r,int seat,Bundle b){
+            ElementalDisplacementSmoke.verify(r,seat,b);
+            Hero h=r.party.heroes()[seat];int c=b.getInt("c");
+            check(fuse(h)==b.getInt("fuse")&&h.HP==b.getInt("hHp")&&r.floor.map[c+1]==b.getInt("terrain")
+                    &&heapHas(r,c+1,Gold.class)==b.getBoolean("gold")
+                    &&heapHas(r,c+1,com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger.class)
+                    &&r.party.combatStats().run(seat).otherLoss==b.getLong("self"),"actual fuse/terrain/heap/self injury persistence");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String k=args[1],mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-explosive-"),"0.3.2fix1",1006);
+            if("read".equals(mode)||"after".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path+("after".equals(mode)?"-after":"")));
+                    CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    ElementalFatalSmoke.connect(r);Bundle b=store.read().getBundle("explosive");verify(r,seat,b);
+                    if("read".equals(mode)){
+                        Bundle root=r.checkpoint();root.put("explosive",b);
+                        try(CoopRoomStore out=new CoopRoomStore(Paths.get(path+"-after"))){out.write(root);}
+                    }
+                }
+            }else{
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,
+                        seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                    int c=fixture(r,seat,k);preflight(r,seat,c);Bundle proof=cast(r,seat,k,c);
+                    Bundle root=r.checkpoint();root.put("explosive",proof);
+                    try(CoopRoomStore out=new CoopRoomStore(Paths.get(path))){out.write(root);}
+                }
+            }
+            System.out.println("PASS native ElementalStrike "+k+" actual bomb/fuse and "+mode+" seat "+seat);
         }
     }
 
