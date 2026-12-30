@@ -285,13 +285,14 @@ public final class CoopWorldJournal {
             toolkitWarmup=toolkit==null||!equipped?-1:toolkit.warmupPercent();
             toolkitUpgradeLimit=CoopAlchemy.toolkitUpgradeLimit(party,owner,item);
             equippedSlot=CoopEquipment.slot(owner,item);
-            equipSlotMask=CoopEquipment.mask(owner,item);
+            equipSlotMask=Dungeon.branch==1?CoopEquipment.miningMask(party,owner,item):CoopEquipment.mask(owner,item);
             classArmorTransferAllowed=party.canTransferClassArmor(owner,item);
             com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal seal=item instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor
                     ?((com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor)item).checkSeal():null;
             sealLevel=seal==null?-1:seal.trueLevel();
-            unequipAllowed=CoopEquipment.canUnequip(owner,item);
-            drinkAllowed=CoopConsumables.canDrink(owner,item);throwPotionAllowed=CoopConsumables.canThrow(owner,item);
+            unequipAllowed=Dungeon.branch==1?CoopEquipment.miningUnequipAllowed(party,owner,item):CoopEquipment.canUnequip(owner,item);
+            drinkAllowed=Dungeon.branch==1?CoopConsumables.miningDrinkAllowed(party,owner,item):CoopConsumables.canDrink(owner,item);
+            throwPotionAllowed=CoopConsumables.canThrow(owner,item);
             bombThrowAllowed=item instanceof com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb
                     &&((com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb)item).coopThrowAllowed(owner);
             honeyShatterAllowed=CoopHoney.shatterAllowed(owner,item);

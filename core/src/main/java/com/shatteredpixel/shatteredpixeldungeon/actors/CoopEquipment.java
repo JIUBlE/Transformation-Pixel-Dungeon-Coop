@@ -159,6 +159,27 @@ final class CoopEquipment {
         }
         return m;
     }
+    /** The original already audited physical gear operations, with a
+     * narrower mine-only capability. No class armor, secondary weapon,
+     * seal transfer, special accessory slot or artifact activation. */
+    private static boolean miningGear(Item item) {
+        return item!=null&&(weapon(item)||armor(item)||ring(item));
+    }
+    private static final int MINING_SLOTS=(1<<(PRIMARY-1))|(1<<(ARMOR-1))|(1<<(RING-1))|(1<<(MISC-1));
+    static int miningMask(CoopParty p,Hero h,Item item) {
+        if(!p.miningUtilityOwner(h)||!miningGear(item))return 0;
+        int m=mask(h,item)&MINING_SLOTS;
+        for(int slot=1;slot<=6;slot++){
+            Item old=at(h,slot);
+            if(old!=null&&!miningGear(old))m&=~(1<<(slot-1));
+        }
+        return m;
+    }
+    static boolean miningUnequipAllowed(CoopParty p,Hero h,Item item) {
+        int slot=slot(h,item);
+        return p.miningUtilityOwner(h)&&miningGear(item)&&slot>0
+                &&(MINING_SLOTS&(1<<(slot-1)))!=0&&canUnequip(h,item);
+    }
     static com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty hornCandidate(CoopParty p,Hero h,int handle,boolean feed){
         if(handle<=0)return null;
         for(Item item:h.belongings)if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty

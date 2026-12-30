@@ -1,0 +1,44 @@
+name: v136 native mine ordinary gear and known drinks diagnostic (not a release)
+on:
+  push:
+    branches: [coop/v136-mining-utility-diagnostic]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual:
+    name: Native mine utility seat ${{ matrix.seat }} quest ${{ matrix.quest }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+        quest: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Actual original equipment slots, potions, fresh JVM and TCP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke$MiningUtilitySmoke'
+          seat='${{ matrix.seat }}'
+          quest='${{ matrix.quest }}'
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          for mode in direct private ordinary; do
+            java -Xmx600m -cp "$cp" "$actor" "$mode" "$seat" "$quest"
+          done
+          for phase in write read; do
+            java -Xmx600m -cp "$cp" "$actor" "$phase" "$seat" "$quest" "$tmp/room"
+          done
+          java -Xmx600m -cp "$cp" "$actor" wire "$seat" "$quest"

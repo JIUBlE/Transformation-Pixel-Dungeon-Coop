@@ -76,6 +76,19 @@ final class CoopConsumables {
                     ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Waterskin.class
                       &&((com.shatteredpixel.shatteredpixeldungeon.items.Waterskin)item).coopDrinkAllowed(h));
     }
+    /** Consume only already known original self-effect potions in the
+     * admitted mine diagnostic. All unknown regular bottles have the same
+     * unavailable state; never classify a label by its undisclosed effect. */
+    static boolean miningDrinkAllowed(CoopParty p,Hero h,Item item) {
+        if(!p.miningUtilityOwner(h)||!(item instanceof Potion)||!((Potion)item).isKnown()
+                ||!canDrink(h,item))return false;
+        Class<?> type=item.getClass();
+        return type==com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfInvisibility.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity.class;
+    }
     static boolean canThrow(Hero h,Item item) {
         return !h.belongings.lostInventory()&&portable(h,item)&&h.belongings.backpack.contains(item)
                 &&item instanceof Potion&&((Potion)item).throwableCoopPotion()&&!WarCommander.protects(h);

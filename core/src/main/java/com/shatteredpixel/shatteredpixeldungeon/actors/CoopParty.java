@@ -2789,6 +2789,20 @@ public final class CoopParty implements AutoCloseable {
         return null;
     }
 
+    /** Only an entered, still-active, original Crystal or Gnoll mine.
+     * The diagnostic entry/restore gate stays independent and closed. */
+    boolean miningUtilityOwner(Hero owner) {
+        int quest=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.Type();
+        return miningDiagnostic&&Dungeon.branch==1&&Dungeon.depth>=12&&Dungeon.depth<=14
+                &&floor==Dungeon.level&&floor.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel.class
+                &&(quest==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.CRYSTAL
+                    ||quest==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.GNOLL)
+                &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.given()
+                &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.started()
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.completed()
+                &&canTrade(owner)&&!hasPendingRead(owner)&&!owner.belongings.lostInventory()
+                &&!WarCommander.protects(owner);
+    }
     public boolean canUtility(Hero h, Kind kind, int cell) {
         return canUtility(h,kind,cell,0);
     }
@@ -3008,9 +3022,16 @@ public final class CoopParty implements AutoCloseable {
         if(kind.clericSpell())return Dungeon.branch==0&&CoopClericSpells.canCast(this,h,kind,cell,quantity);
         if(kind==Kind.WEAPON_ABILITY)return Dungeon.branch==0&&CoopMeleeAbilities.canUse(this,h,cell,quantity);
         if(kind==Kind.DRINK_POTION||kind.selectorPotionAction()||kind==Kind.THROW_POTION||kind==Kind.DRAGON_BREATH||kind==Kind.READ_SCROLL||kind==Kind.READ_TARGET_SCROLL)
-            return Dungeon.branch==0 && CoopConsumables.canUse(this,h,kind,cell,quantity);
-        if(kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM||kind==Kind.TRANSFER_CLASS_ARMOR)
-            return Dungeon.branch==0 && CoopEquipment.candidate(this,h,kind,cell,quantity)!=null;
+            return (Dungeon.branch==0 || kind==Kind.DRINK_POTION&&CoopConsumables.miningDrinkAllowed(this,h,quickSlotItem(h,cell)))
+                    &&CoopConsumables.canUse(this,h,kind,cell,quantity);
+        if(kind==Kind.EQUIP_ITEM||kind==Kind.UNEQUIP_ITEM||kind==Kind.TRANSFER_CLASS_ARMOR){
+            if(Dungeon.branch==0)return CoopEquipment.candidate(this,h,kind,cell,quantity)!=null;
+            if(!miningUtilityOwner(h)||kind==Kind.TRANSFER_CLASS_ARMOR)return false;
+            Item gear=CoopEquipment.candidate(this,h,kind,cell,quantity);
+            return gear!=null&&(kind==Kind.EQUIP_ITEM
+                    &&(CoopEquipment.miningMask(this,h,gear)&(1<<(quantity-1)))!=0
+                    ||kind==Kind.UNEQUIP_ITEM&&CoopEquipment.miningUnequipAllowed(this,h,gear));
+        }
         if(kind==Kind.SELL_OFFER)return Dungeon.branch==0 && quantity==0 && shopBook.canSell(floor,h,cell);
         if(kind==Kind.STEAL_OFFER)return Dungeon.branch==0&&shopBook.canSteal(floor,h,cell,quantity);
         if(kind==Kind.BUY_OFFER)return Dungeon.branch==0 && quantity==0 && shopBook.canBuy(floor,h,cell);

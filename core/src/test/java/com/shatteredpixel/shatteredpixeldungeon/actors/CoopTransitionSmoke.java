@@ -20,6 +20,18 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.MailArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
@@ -2244,4 +2256,274 @@ public final class CoopTransitionSmoke {
             System.out.println("PASS native graphical fixture "+mode+" seat="+owner);
         }
     }
+    /** Ordinary physical gear and known native drinks in the actual generated
+     * mine. Fixtures add equipment/stock and isolate unrelated enemies; all
+     * equip, drink, recovery, effects, and wire commits are native authority actions. */
+    public static final class MiningUtilitySmoke {
+        static int handle(CoopGeneratedRun r,Hero h,Item item){
+            return CoopItemTransferSmoke.handle(r,h,item);
+        }
+        static CoopWorldJournal.InventoryItem row(CoopGeneratedRun r,Hero h,Item item){
+            int id=handle(r,h,item);
+            for(CoopWorldJournal.InventoryItem inv:r.driver.journal().snapshot(r.party.slotOf(h)).inventory)
+                if(inv.handle==id)return inv;
+            throw new AssertionError("actual owner inventory projection");
+        }
+        static void ready(CoopGeneratedRun r,Hero h){MiningTerrainSmoke.untilSeat(r,r.party.slotOf(h));}
+        static float action(CoopGeneratedRun r,Hero owner,Kind kind,int id,int quantity,boolean valid){
+            ready(r,owner);
+            int slot=r.party.slotOf(owner);Hero peer=r.party.heroes()[1-slot];
+            float before=Actor.absoluteTime()+owner.cooldown(),other=Actor.absoluteTime()+peer.cooldown();
+            long count=owner.actionSpendCount(),peerCount=peer.actionSpendCount();
+            check(r.party.inputs().submit(slot,++seq,r.party.inputs().epoch(),kind,id,quantity),"submit actual "+kind);
+            CoopFloorDriver.Result result=r.driver.advanceOne();
+            check(result==(valid?CoopFloorDriver.Result.ADVANCED:CoopFloorDriver.Result.INVALID_ACTION),"native "+kind+" "+result);
+            float spent=Actor.absoluteTime()+owner.cooldown()-before;
+            check(Math.abs(Actor.absoluteTime()+peer.cooldown()-other)<.001f&&peer.actionSpendCount()==peerCount,
+                    "mate's action clock unchanged for "+kind);
+            if(valid)check(owner.actionSpendCount()>count&&spent>0,"actual native cost "+kind);
+            else check(owner.actionSpendCount()==count&&Math.abs(spent)<.001f,"reject spends nothing "+kind);
+            return spent;
+        }
+        static <T extends Item> T physical(Hero owner,T item){
+            check(item.collect(owner.belongings.backpack)&&owner.belongings.backpack.contains(item),"exact physical test gear");
+            return item;
+        }
+        static Potion stock(CoopGeneratedRun r,Hero owner,Potion item,boolean known){
+            java.util.ArrayList<Item> existing=new java.util.ArrayList<>();
+            for(Item old:owner.belongings)if(old.getClass()==item.getClass()&&owner.belongings.backpack.contains(old))existing.add(old);
+            for(Item old:existing)old.detachAll(owner.belongings.backpack);
+            item.quantity(2);
+            check(item.collect(owner.belongings.backpack)&&owner.belongings.backpack.contains(item),"physical test potion stack");
+            if(known){
+                if(r.party.privateVision())r.party.learnType(owner,item.getClass());
+                else item.identify();
+                check(item.isKnown(),"native known bottle");
+            }
+            return item;
+        }
+        static void equip(CoopGeneratedRun r,Hero owner,Item gear,int slot){
+            ready(r,owner);CoopWorldJournal.InventoryItem inv=row(r,owner,gear);
+            check((inv.equipSlotMask&(1<<(slot-1)))!=0,"projected exact native equip capability");
+            action(r,owner,Kind.EQUIP_ITEM,inv.handle,slot,true);
+            check(CoopEquipment.slot(owner,gear)==slot&&owner.belongings.contains(gear),"exact gear physically equipped");
+        }
+        static void unequip(CoopGeneratedRun r,Hero owner,Item gear){
+            ready(r,owner);CoopWorldJournal.InventoryItem inv=row(r,owner,gear);
+            check(inv.unequipAllowed,"projected owner unequip capability");
+            action(r,owner,Kind.UNEQUIP_ITEM,inv.handle,0,true);
+            check(CoopEquipment.slot(owner,gear)==0&&owner.belongings.backpack.contains(gear),"same physical gear returned to pack");
+        }
+        static void gear(CoopGeneratedRun r,int seat,boolean mine){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            Item original=h.belongings.weapon,other=peer.belongings.weapon;
+            Pickaxe pick=h.belongings.getItem(Pickaxe.class);
+            check(pick!=null&&peer.belongings.getItem(Pickaxe.class)==null,"native unique quest pick");
+            Shortsword sword=physical(h,new Shortsword());sword.level(2);
+            int foreign=handle(r,h,sword);
+            action(r,peer,Kind.EQUIP_ITEM,foreign,CoopEquipment.PRIMARY,false);
+            equip(r,h,pick,CoopEquipment.PRIMARY);
+            check(h.belongings.backpack.contains(original)&&peer.belongings.weapon==other,"native weapon swap keeps original physical weapon");
+            if(mine)action(r,h,Kind.DROP_ITEM,handle(r,h,pick),1,false);
+            equip(r,h,sword,CoopEquipment.PRIMARY);
+            check(h.belongings.backpack.contains(pick)&&sword.trueLevel()==2&&peer.belongings.weapon==other,"unique pick and original gear remain owned");
+            unequip(r,h,sword);
+            if(mine)action(r,h,Kind.DROP_ITEM,handle(r,h,pick),1,false);
+            equip(r,h,original,CoopEquipment.PRIMARY);
+            Armor originalArmor=h.belongings.armor,peerArmor=peer.belongings.armor;
+            BrokenSeal originalSeal=originalArmor.checkSeal();
+            MailArmor armor=physical(h,new MailArmor());
+            equip(r,h,armor,CoopEquipment.ARMOR);
+            check(originalArmor.checkSeal()==originalSeal&&h.belongings.backpack.contains(originalArmor)
+                    &&peer.belongings.armor==peerArmor,"native choice zero leaves the real seal and partner gear intact");
+            unequip(r,h,armor);
+            equip(r,h,originalArmor,CoopEquipment.ARMOR);
+            RingOfHaste ring=physical(h,new RingOfHaste());ring.level(2);
+            float base=RingOfHaste.speedMultiplier(h),mate=RingOfHaste.speedMultiplier(peer);
+            for(int slot:new int[]{CoopEquipment.RING,CoopEquipment.MISC}){
+                equip(r,h,ring,slot);
+                check(RingOfHaste.speedMultiplier(h)>base&&RingOfHaste.speedMultiplier(peer)==mate,"actual native Haste ring only benefits its owner");
+                unequip(r,h,ring);
+                check(RingOfHaste.speedMultiplier(h)==base&&RingOfHaste.speedMultiplier(peer)==mate,"native ring unequip removes only owner buff");
+            }
+            if(mine){
+                int id=handle(r,h,pick);
+                action(r,h,Kind.DROP_ITEM,id,1,false);
+                check(h.belongings.backpack.contains(pick),"mine never enables dropping the sole native quest tool");
+            }
+        }
+        static void drink(CoopGeneratedRun r,Hero h,Potion pot){
+            ready(r,h);CoopWorldJournal.InventoryItem inv=row(r,h,pot);
+            check(inv.drinkAllowed&&pot.quantity()==2,"actual known available physical bottle projection");
+            int peer=CoopItemTransferSmoke.count(r.party.heroes()[1-r.party.slotOf(h)],pot.getClass());
+            float spend=action(r,h,Kind.DRINK_POTION,inv.handle,0,true);
+            check(Math.abs(spend-1f)<.001f&&pot.quantity()==1&&h.belongings.backpack.contains(pot)
+                    &&CoopItemTransferSmoke.count(r.party.heroes()[1-r.party.slotOf(h)],pot.getClass())==peer,
+                    "one original bottle and one original turn, no peer consumption");
+        }
+        static void unknown(CoopGeneratedRun r,Hero h,Hero peer){
+            Potion safe=null,unsafe=null;
+            for(Potion sample:new Potion[]{new PotionOfPurity(),new PotionOfHaste(),new PotionOfInvisibility()})
+                if(!r.party.knowsType(h,sample.getClass())){safe=stock(r,h,sample,false);break;}
+            for(Potion sample:new Potion[]{new PotionOfLiquidFlame(),new PotionOfFrost(),new PotionOfToxicGas()})
+                if(!r.party.knowsType(h,sample.getClass())){unsafe=stock(r,h,sample,false);break;}
+            check(safe!=null&&unsafe!=null&&!r.party.knowsType(h,safe.getClass())&&!r.party.knowsType(h,unsafe.getClass()),
+                    "two real unknown private bottle classes");
+            r.party.learnType(peer,safe.getClass());r.party.learnType(peer,unsafe.getClass());
+            for(Potion item:new Potion[]{safe,unsafe}){
+                ready(r,h);CoopWorldJournal.InventoryItem inv=row(r,h,item);
+                check(inv.knownType==null&&!inv.drinkAllowed,"unknown and mate-only knowledge have the same unavailable projection");
+                action(r,h,Kind.DRINK_POTION,inv.handle,0,false);
+                check(item.quantity()==2,"unknown bottle not consumed");
+            }
+            r.party.learnType(h,unsafe.getClass());ready(r,h);
+            CoopWorldJournal.InventoryItem inv=row(r,h,unsafe);
+            check(inv.knownType!=null&&!inv.drinkAllowed,"known unreviewed terrain effect stays closed");
+            action(r,h,Kind.DRINK_POTION,inv.handle,0,false);
+        }
+        static void potions(CoopGeneratedRun r,int seat,boolean mine){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            if(mine&&r.party.privateVision())unknown(r,h,peer);
+            Potion strength=stock(r,h,new PotionOfStrength(),true);
+            ready(r,h);
+            int old=h.STR,other=peer.STR;
+            action(r,peer,Kind.DRINK_POTION,handle(r,h,strength),0,false);
+            drink(r,h,strength);
+            check(h.STR==old+1&&peer.STR==other,"native permanent strength only actual drinker");
+            Potion purity=stock(r,h,new PotionOfPurity(),true);
+            drink(r,h,purity);
+            check(h.buff(BlobImmunity.class)!=null&&peer.buff(BlobImmunity.class)==null,"native purity actual owner");
+            Potion invis=stock(r,h,new PotionOfInvisibility(),true);
+            drink(r,h,invis);
+            check(h.buff(Invisibility.class)!=null&&h.invisible>0&&peer.buff(Invisibility.class)==null,"native invisibility actual owner");
+            Potion haste=stock(r,h,new PotionOfHaste(),true);
+            drink(r,h,haste);
+            check(h.buff(Haste.class)!=null&&peer.buff(Haste.class)==null,"native haste actual owner");
+            Potion healing=stock(r,h,new PotionOfHealing(),true);
+            ready(r,h);h.HP=Math.max(1,h.HT/3);int hurt=h.HP;
+            drink(r,h,healing);
+            check(h.buff(Healing.class)!=null&&peer.buff(Healing.class)==null,"original delayed healing actor only actual owner");
+            for(int i=0;h.HP<=hurt&&i<250;i++){
+                Actor due=r.driver.due();
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                advance(r);
+            }
+            check(h.HP>hurt&&peer.buff(Healing.class)==null,"actual scheduled native healing progresses");
+        }
+        static void save(CoopGeneratedRun r,int seat,String file)throws Exception{
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            equip(r,h,h.belongings.getItem(Pickaxe.class),CoopEquipment.PRIMARY);
+            Potion strength=stock(r,h,new PotionOfStrength(),true);int old=h.STR;
+            drink(r,h,strength);check(h.STR==old+1,"original owner strength persisted");
+            Potion healing=stock(r,h,new PotionOfHealing(),true);ready(r,h);h.HP=Math.max(1,h.HT/3);
+            drink(r,h,healing);
+            check(h.buff(Healing.class)!=null&&peer.buff(Healing.class)==null,"native healing pending at checkpoint");
+            com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();
+            b.put("room",r.checkpoint());b.put("owner",h.id());b.put("peer",peer.id());
+            b.put("strength",h.STR);b.put("peerStrength",peer.STR);b.put("hp",h.HP);
+            try(java.io.OutputStream out=Files.newOutputStream(Paths.get(file))){
+                check(com.watabou.utils.Bundle.write(b,out),"real branch checkpoint");
+            }
+        }
+        static void read(int seat,String file)throws Exception{
+            com.watabou.utils.Bundle b;
+            try(java.io.InputStream in=Files.newInputStream(Paths.get(file))){b=com.watabou.utils.Bundle.read(in);}
+            try(CoopGeneratedRun r=CoopGeneratedRun.restoreMiningDiagnostic(b.getBundle("room"))){
+                for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                check(Dungeon.branch==1&&r.party.miningDiagnostic()&&h.id()==b.getInt("owner")&&peer.id()==b.getInt("peer")
+                        &&h.STR==b.getInt("strength")&&peer.STR==b.getInt("peerStrength"),"restored original owner, branch and permanent strength");
+                check(h.belongings.weapon instanceof Pickaxe&&peer.belongings.getItem(Pickaxe.class)==null
+                        &&CoopItemTransferSmoke.count(h,PotionOfStrength.class)==1
+                        &&CoopItemTransferSmoke.count(h,PotionOfHealing.class)==1&&h.buff(Healing.class)!=null
+                        &&peer.buff(Healing.class)==null,"exact pick slot, physical remaining stacks and private healing actor after JVM");
+                for(int i=0;h.HP<=b.getInt("hp")&&i<250;i++){
+                    Actor due=r.driver.due();
+                    if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                    advance(r);
+                }
+                check(h.HP>b.getInt("hp"),"restored actual pending native heal executed");
+                unequip(r,h,h.belongings.weapon);
+                check(h.belongings.getItem(Pickaxe.class)!=null,"restored owner can unequip exact tool");
+            }
+        }
+        static com.badlogic.gdx.utils.JsonValue wireRow(com.badlogic.gdx.utils.JsonValue f,String type) {
+            if(f!=null)for(com.badlogic.gdx.utils.JsonValue row:f.get("inventory"))
+                if(type.equals(row.getString("knownType","")))return row;
+            return null;
+        }
+        static void reachWire(MiningBranchSmoke.WireSeat a,MiningBranchSmoke.WireSeat b,int seat)throws Exception{
+            for(int i=0;i<20;i++){
+                MiningBranchSmoke.waitWire(()->MiningBranchSmoke.stableWire(a,b)&&a.frame().getInt("dueSlot")>=0,a,b);
+                if(a.frame().getInt("dueSlot")==seat)return;
+                MiningBranchSmoke.WireSeat due=seat==0?b:a;
+                long rev=due.frame().getLong("revision"),action=due.client.submit(Kind.WAIT,-1,0);
+                check(action>=0,"actual other seat WAIT");
+                MiningBranchSmoke.waitWire(()->due.ack(action)&&due.frame().getLong("revision")>rev,a,b);
+            }
+            throw new AssertionError("native wire decision never reached");
+        }
+        static void wire(int seat,int quest)throws Exception{
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicReference<Throwable> error=new java.util.concurrent.atomic.AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-mine-utility-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=MiningBranchSmoke.prepare(seat,quest,true).run){
+                        Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];Item other=peer.belongings.weapon;
+                        Pickaxe pick=h.belongings.getItem(Pickaxe.class);Potion pot=stock(r,h,new PotionOfStrength(),true);
+                        int strength=h.STR,peerStrength=peer.STR;
+                        MiningUtilitySmoke.ready(r,h);r.party.inputs().invalidateWorldInput();
+                        ready.countDown();server.serve(r);
+                        check(h.belongings.weapon==pick&&peer.belongings.weapon==other&&h.STR==strength+1&&peer.STR==peerStrength
+                                &&pot.quantity()==1&&h.belongings.backpack.contains(pot),"authenticated wire actual native equip and drink, exact authority identity");
+                    }
+                }catch(Throwable fail){error.set(fail);ready.countDown();server.close();}
+            },"mining-utility-native-authority");authority.start();
+            try{
+                check(ready.await(45,java.util.concurrent.TimeUnit.SECONDS),"actual utility TCP fixture ready");
+                if(error.get()!=null)throw new AssertionError(error.get());
+                try(MiningBranchSmoke.WireSeat a=new MiningBranchSmoke.WireSeat(server.port(),0,t0);
+                    MiningBranchSmoke.WireSeat b=new MiningBranchSmoke.WireSeat(server.port(),1,t1)){
+                    MiningBranchSmoke.WireSeat actor=seat==0?a:b,other=seat==0?b:a;
+                    reachWire(a,b,seat);
+                    com.badlogic.gdx.utils.JsonValue pick=wireRow(actor.frame(),"Pickaxe");
+                    check(pick!=null&&(pick.getInt("equipSlotMask")&1)!=0&&wireRow(other.frame(),"Pickaxe")==null,"exact wire owner-only pick");
+                    long equip=actor.client.submit(Kind.EQUIP_ITEM,pick.getInt("handle"),CoopEquipment.PRIMARY);
+                    check(equip>=0,"authenticated equip input");
+                    MiningBranchSmoke.waitWire(()->actor.ack(equip)&&wireRow(actor.frame(),"Pickaxe")!=null
+                            &&wireRow(actor.frame(),"Pickaxe").getInt("equippedSlot")==CoopEquipment.PRIMARY,a,b);
+                    reachWire(a,b,seat);
+                    com.badlogic.gdx.utils.JsonValue pot=wireRow(actor.frame(),"PotionOfStrength");
+                    check(pot!=null&&pot.getBoolean("drinkAllowed")&&pot.getInt("quantity")==2,"authenticated known native drink button");
+                    long dose=actor.client.submit(Kind.DRINK_POTION,pot.getInt("handle"),0);
+                    check(dose>=0,"authenticated drink input");
+                    MiningBranchSmoke.waitWire(()->actor.ack(dose)&&wireRow(actor.frame(),"PotionOfStrength")!=null
+                            &&wireRow(actor.frame(),"PotionOfStrength").getInt("quantity")==1&&MiningBranchSmoke.stableWire(a,b),a,b);
+                }
+            }finally{server.close();authority.join(15000);}
+            check(!authority.isAlive(),"native utility authority stopped");
+            if(error.get()!=null)throw new AssertionError(error.get());
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];int seat=Integer.parseInt(args[1]),quest=Integer.parseInt(args[2]);
+            if(mode.equals("wire")){wire(seat,quest);System.out.println("PASS actual mine utility TCP seat="+seat+" quest="+quest);return;}
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-mine-utility-"),"0.3.2fix1",1006);
+            if(mode.equals("read"))read(seat,args[3]);
+            else{
+                boolean mine=!mode.equals("ordinary"),privateVision=mode.equals("private")||mode.equals("write");
+                MiningBranchSmoke.Fixture fixture=mine?MiningBranchSmoke.prepare(seat,quest,privateVision):MiningBranchSmoke.prepareMain(seat,quest);
+                try(CoopGeneratedRun r=fixture.run){
+                    check(Dungeon.branch==(mine?1:0)&&r.party.miningDiagnostic(),"actual generated branch fixture");
+                    if(mode.equals("write"))save(r,seat,args[3]);
+                    else{gear(r,seat,mine);potions(r,seat,mine);}
+                }
+            }
+            System.out.println("PASS native mining utility "+mode+" seat="+seat+" quest="+quest);
+        }
+    }
+
 }
