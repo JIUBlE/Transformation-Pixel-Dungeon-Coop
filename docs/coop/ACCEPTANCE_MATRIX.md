@@ -177,3 +177,42 @@ v63 强制坠坑与便携交接：真实 Hero.move/Level.occupyCell、漂浮自�
 - 冷冻二次碎瓶 `3b05a08777e486fd122744b8285da8e64464ed37`：[独立 CI](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52624431434) 实际 46 PASS（新增 12 项、与旧 34 项重叠）。双席真实 Frost throw、新 JVM、原版物理碎瓶、Thief/地面/伙伴私有背包、原版再入冰云准确 81+90 量、已证明来源与未知来源、真实双 TCP 及嵌套 Purity/Icecap。尚未打开 Nature 正式冠技；exotic/brew、保护状态及炸弹火焰链需各自审计。
 - Huntress Spectral Blades `c0b09122a242b99e4e976fdd1a901610beb53dd2`：[独立 CI](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52625018211) 40 PASS（新增 6 双席 actor/持久化/TCP；旧自然之力与普通药水 34 项）。真正物理冠技领取、三原版专属天赋的 8 次升级、原版主射与扇形多目标、穿墙前后检查、不可见目标拒绝、物理弓的 Venomous 真实归属、Gloves 半回合一次消费而非按刀数消耗、默认禁止/两人同意/撤销友伤、两端事件及断线重连。D20 王冠凭证、受控 HP/位置/recharge 只在测试源。原版飞刀图形目前为可见端点的谱色事件，真实图形演出待专项验收。
 - `e603e0e7d55b51e8d8df638306e52ac2199c5ee7` 已完成 [全矩阵](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52620928260)：旧功能 9 组、固定源码输入以及 APK/桌面/Java ZIP 候选构建、实双 GL 和单机存读档，候选交接包约 304 MB。已快进公开开发分支；未宣布发布或部署。当前更新的 Feint/Spectral/普通及环境冻瓶合并版需要完整联合回归。
+
+## v85 正式开发检查点与下一轮隔离验证（2026-12-30，非发布）
+
+- 公开开发分支已快进至 `952f296964a9216919aabd04acb66bc47f3ee393`，协议 77。[完整构建及回归](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52652337841) 11 个任务全部成功，[联合原版专项](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52652337840) 332 条 PASS、DM400 正式准入专项 66 条 PASS。候选 APK/桌面/Java 服务端 ZIP 及候选交接包已构建，不等同正式发布/真机验收。
+- 精确 Git 源输入 3206 个文件逐项 Git blob 哈希一致；本地使用 Java 8 target 全量生产/非 JUnit 测试源码编译成功。实际两席原生四分之一、二分之一、超重、疾速、护甲、超重投掷、飞鹰动作及存档/TCP 重连合计 56 条 PASS；飞鹰已进入正式皇冠选择，DM400 保留原版正式角色、AT400/AU400 面具专精及毒气技能。
+- [飞鹰双图形专项](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52656219272) 隔离提交 `6978d882eba43de8f9d22ad6123b46f40d85f3e5` 两个镜像座序（横屏及竖屏）真实 GL 与 TCP 成功；受控原版皇冠场景，从实际菜单召唤、地图指针探索未知地格、本人点击召回，原版耗时/充能、共享探索、私有视野与真实渲染分别验证。截图已随 CI artifact 存档。不是自然 D20 通关或 Android 真机录像。
+- [DM400 Routine / HoneyComb](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52656007693) 隔离提交 `12702a848c8a25d1beed43ebbc08d7d631d79191` 成功，两席实际皇冠、四回合超载只限制本人、独立队友行动时间轴、原版恐惧来源与护盾、无人机死亡回血与充能、fresh JVM/TCP 重连。在下一轮联合源码中，本地 6 项再次通过。
+- 下一轮联合源码：影分身范围诅咒、元素打击火/冰/雷及持续伤害、战塔原版三波与真实终局；保留此前普通冻结碎瓶路径，与元素打击受限的冻结来源区分并可跨层/存档。联合本地两席冰霜/碎瓶 34 条 PASS，战斗/诅咒 60 条 PASS；战塔原版指挥、物资借还、护卫、存档、奖励及末阶段实际击杀/两席凭证拾取路径均通过，其中测试按需使用受控 HT 与落点，真实伤害、物理奖励与实际 authority 输入不跳过。新联合远端矩阵仍待执行，尚不宣称通过。
+- 未开放的 ShadowClone / ElementalStrike、尚未完善的其他原版职业与特殊能力、完整战塔指挥 UI，以及 Android 实机双客户端、最终发布验收均为剩余工作。开发过程中不访问 VPS，不将任何真实服务器凭证写入公开仓库。测试数包含重复回归，不是完整玩法覆盖率。
+
+
+## v87 接手候选：同一固定源码联合验收门槛（2026-12-30，非发布）
+
+- 已核对上一公开开发基线 `dc06a20057ba8f9c578af4c046721c6c3588c72e`：[完整构建及回归](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52657261771) 11 个任务成功、[联合专项](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52657261680) 3 个任务成功。以上只证明旧提交；继承该基线的水袋独立提交 `d77c4277a7069b60ff0814babb7ec26edb18c374` [专项 CI](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52659618091) 成功。战塔烬印独立提交 `60baa7c8f8a5e145f1dc9ecb9f15e0f9e8305f0c` 仅有隐私 CI，不能把它当成联合运行成功。
+- 本次接手保留 v87 合并树的大帧、影分身和元素打击等专项变更，不把尚未固定、重新构建和复测的本地覆盖层冒充公开发布 SHA。只有新提交的同源联合原版 Actor、实际 TCP、独立 JVM 读档、双桌面 GL、原完整矩阵和候选构建通过才允许生成本地测试候选包。CI 中 `combined-native-integration` 作为候选打包的强制依赖，同一 Git SHA，不引用旧运行；本地一键验收也执行相同的专项集合。
+
+| 必须执行的新增专项 | 固定源码验收内容（具体结果以原始运行记录为准） |
+|---|---|
+| `runCoopWaterskinSmoke` | 两席原版露珠、个人水袋真实容量及饮用原版时间；分别写入和新 JVM 恢复，实际 TCP 两席 |
+| `runCoopWaterWellSmoke` | 真实原版水井及所属英雄结算，双方角色各自写入和新 JVM 恢复，实际 TCP 两席 |
+| `runCoopExpandedPackFrameSmoke` | 原版全部合法袋容量、两席实际大背包投影、物理句柄与私密等级、行动和重连；大于旧 256 KiB 的合法帧，原生响应上限 1 MiB、请求仍为 8 KiB、聚合预算和超限/旧协议拒绝 |
+| `runCoopShadowCloneDisplacementSmoke` / `runCoopShadowCloneCommandSmoke` | 双席真正分身、原版位移和装备效果、未知格私人指令、独立新 JVM 及双 TCP；延续全部已注册的普通/诅咒装备专项 |
+| `runCoopElementalPhysicalSmoke` / `runCoopElementalBloomSmoke` / `runCoopElementalBasicCurseSmoke` | 双席原版元素物理及生长效果、重量/失准/极性等审计过的基本诅咒、受限制目标和触发条件、读档与真实 TCP；保留元素火/冰/雷/持续效果及冻结二次碎瓶原回归 |
+| `runCoopNativeWarEntrySmoke` / `runCoopWarWireSmoke` | 原版战塔、命令、物理借还、角色和席位、原版三波/末阶段、烬印真实掉落一次及共享拾取、胜负、跨 JVM 双席状态、实际 TCP 两个席位的终段及返还 |
+| 九组真实桌面 GL 专项 | 战塔指挥 1 组、战塔道具返还 2 席、分身私有命令 2 席，原版飞鹰与 Champion 旧图形回归各 2 席。保留原生两窗口渲染、受控夹具和实际玩家输入；截图需在运行中实际生成。 |
+
+- 接手候选的本地第一轮联合专项实际 100/100 个独立进程成功，包括元素 Heavy/Wayward/Polarized、物理及生长效果、水袋、水井、战塔各阶段、大帧。该结果是当前合并过程中的局部实测，不是最终固定树完整 CI；水井安全边界收紧后的复测及分身路径修复后的最终快照仍需覆盖。此处不把这些有重叠的进程数当作玩法总覆盖率或全量准入。
+- 此表是必测清单，**不是通过清单，更不是正式职业、冠技或战塔分支全部准入的证明**。保留未审计高级能力、危险目标/装备和战塔生产准入门禁；不得为了使测试通过而打开诊断用开关、扩大原版可见视野、替换原版伤害和时间结算，或放宽断言。
+- 完整物品组合、原版未适配能力、Android 两台实机输入/画面/联机、最终发布门槛仍由独立验收逐项确认。真实桌面受控夹具和 headless 测试不构成 Android 真机或完整自然通关。当前不生成最终交付，不访问 VPS。
+
+## 接手候选 Wire 83–85 的固定版证据（2026-12-30，非发布）
+
+- Wire 83 固定提交 `9cb9a3cc17a19357939111081e6e10e6215de2ee`，实际 [完整 CI 52694025336](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52694025336) 78/78 成功，包括 Android、桌面、独立 Java 权威、真实双 GL、受控实际全主线、原版单机独立 JVM 存读档及候选包；自然机器人通关仅为附加压力证据。
+- Wire 84 固定提交 `07e5056e639f2e682932c67feefe8cccbc9f7483`，实际 [完整 CI 52698592795](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52698592795) 最终 77 成功、2 失败（飞鹰实际移动夹具、旧正向奇异诅咒范围拒绝夹具）、1 跳过（因依赖失败未构建候选）。正向超新星现已适配，原夹具的预期失效；改用原版真实不安全水井地块。另一飞鹰失败无法原样本地重现，改为先验证同伴真实独立指令、再真实飞到自己的防守格并保持，以隔离待测飞行入口；不改生产 AI 或减弱实际时间、飞行与存档断言。新候选必须重新执行完整流水线。
+- Wire 84 同一树的实际 [临时签名非调试双 Android 52697880580](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52697880580) 通过两个独立 API33 模拟器原版菜单、固定 TLS 指纹、双方实际 WAIT 与共享权威回执。独立 APK 构建、签名形态以及单模拟器实际安装启动 [52698592808](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52698592808) 通过。这些均不等于长期维护者正式签名验收。
+- Wire 85 合并过程的本地确实运行了普通武器原版诅咒双席、旧 Crown 范围夹具、跨层超新星联动 316/316；实际原生小数回合/跨层预警/存档篡改 16/16；私有取消序号存读档与损坏拒绝 10/10；普通护甲完整有效种池与私人光环原生作用 142/142；原有护甲/Crown/ShadowClone 回归 50/50。新增双桌面图形返回确认及实体武器取消提示已编译，须由 CI 的真实 GL 验证，不计作本地 GUI 通过。非 Rat 作用域的双席原版效果继续补实际 Actor/TCP 专项。
+- 独立专项与全量 CI 是两层门槛；未审计特殊怪物、装备组合、冠技/天赋等生产入口仍保留门禁。实际签名验收使用新增私有 Linux 双 API33 启动入口和 SDK 固定的 adb；脚本语法通过不等于长期签名实际设备通过。未部署 VPS，未发布最终包。
+
+- 增补：非 Rat 原版物理效果作用域与飞鹰修正合并实际 94/94（含双 TCP 和独立 JVM）；独立 ShadowAlly 的 Multiplicity 42/42（实际 Rat/Gnoll/Thief 原生反击、强制与自然概率及未触发、存读档、双 TCP）；非 Hero 受击者原版分支不会生成英雄镜像，Thief 的实际被盗物只留一份，保留独立 Actor 标识与时钟。只补隔离的实际复制护甲类别，未开放未完整验收的 ShadowClone 冠技或复制天赋选择入口。

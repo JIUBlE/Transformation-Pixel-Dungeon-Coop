@@ -59,6 +59,12 @@ public class WondrousResin extends Trinket {
 		return positiveCurseEffectChance( trinketLevel(WondrousResin.class) );
 	}
 
+    /** Personal trinket, never the other cooperative hero's backpack. */
+    public static float positiveCurseEffectChance(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner){
+        if(forcePositive)return 1;
+        return positiveCurseEffectChance(trinketLevel(owner,WondrousResin.class));
+    }
+
 	public static float positiveCurseEffectChance(int level ){
 		if (level >= 0){
 			return 0.25f + 0.25f * level;

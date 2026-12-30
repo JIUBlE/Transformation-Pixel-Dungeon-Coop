@@ -5,6 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon.LimitedDrops;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.QuestGenerationState;
@@ -646,9 +647,15 @@ public final class GenerationPlan {
 
         /** The live boundary; pure callers supply the same values directly. */
         public static Context capture() {
+            return capture(Dungeon.hero != null && Dungeon.hero.randomMode);
+        }
+
+        /** A real per-hero default seed roll may have its own random mode.
+         * The other entry-time generation context remains the shared floor. */
+        static Context capture(boolean randomMode) {
             GoldIngot ingot = Dungeon.hero == null ? null : Dungeon.hero.belongings.getItem(GoldIngot.class);
             return new Context(Dungeon.seed, Dungeon.depth, Dungeon.branch, Dungeon.scalingDepth(),
-                    Dungeon.hero != null && Dungeon.hero.randomMode,
+                    randomMode,
                     ParchmentScrap.curseChanceMultiplier(), ParchmentScrap.enchantChanceMultiplier(),
                     ExoticCrystals.consumableExoticChance(),
                     Dungeon.hero != null && Dungeon.hero.pointsInTalent(Talent.KEBI) > 1,
@@ -658,6 +665,23 @@ public final class GenerationPlan {
                     Dungeon.hero != null && Dungeon.hero.pointsNegative(Talent.LAND_SWIMMING) > 0,
                     RatSkull.exoticChanceMultiplier(), MimicTooth.mimicChanceMultiplier(),
                     MimicTooth.stealthyMimics());
+        }
+        /** Active personal gameplay generation, never the other seat's talents or trinkets. */
+        public static Context captureForActor(Hero owner) {
+            if(owner==null)throw new IllegalArgumentException("Missing personal generation owner");
+            GoldIngot ingot=owner.belongings.getItem(GoldIngot.class);
+            int parchment=trinket(owner,ParchmentScrap.class),mimic=trinket(owner,MimicTooth.class);
+            return new Context(Dungeon.seed,Dungeon.depth,Dungeon.branch,Dungeon.scalingDepth(),owner.randomMode,
+                    ParchmentScrap.curseChanceMultiplier(parchment),ParchmentScrap.enchantChanceMultiplier(parchment),
+                    ExoticCrystals.consumableExoticChance(trinket(owner,ExoticCrystals.class)),
+                    owner.pointsInTalent(Talent.KEBI)>1,ingot==null?null:ingot.level(),Math.max(SHARED_RULES_VERSION,Dungeon.generationVersion),
+                    owner.pointsInTalent(Talent.WANT_ALL),owner.pointsInTalent(Talent.FISHING_TIME),
+                    owner.pointsNegative(Talent.LAND_SWIMMING)>0,RatSkull.exoticChanceMultiplier(trinket(owner,RatSkull.class)),
+                    MimicTooth.mimicChanceMultiplier(mimic),mimic>=0);
+        }
+        private static int trinket(Hero owner,Class<? extends Trinket> type){
+            Trinket item=owner.belongings.getItem(type);
+            return item==null?-1:item.buffedLvl();
         }
     }
 
@@ -1477,13 +1501,22 @@ public final class GenerationPlan {
 
     /** Mutate original carriers in order, retaining each item's polymorphic upgrade side effects. */
     public static void finalizeMimicRewards(Class<?> source, List<Item> items) {
+        finalizeMimicRewardsForCoopCaster(source,items,null);
+    }
+
+    /** The live prize upgrade chain also carries an explicit caster for
+     * freshly generated missile-set ledger side effects. */
+    public static void finalizeMimicRewardsForCoopCaster(Class<?> source,List<Item> items,Hero owner){
         // Validate the whole batch before changing an original item or drawing a random value.
         requireMimicFinalizer(source);
         if (items == null || items.contains(null)) throw new IllegalArgumentException("Missing mimic carrier item");
         for (Item item : items) {
             if (!(item instanceof EquipableItem || item instanceof Wand)) continue;
             purifyMimicReward(item);
-            if (mimicRewardUpgrade(source, item.getClass(), item.level(), null)) item.upgrade();
+            if (mimicRewardUpgrade(source, item.getClass(), item.level(), null)){
+                if(owner!=null&&item instanceof MissileWeapon)((MissileWeapon)item).upgradeForCoopGeneratedReward(owner);
+                else item.upgrade();
+            }
         }
     }
 

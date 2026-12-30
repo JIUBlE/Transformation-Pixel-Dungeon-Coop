@@ -351,7 +351,9 @@ public class HeroSelectScene extends PixelScene {
 		btnExit.agentMinControlId("menu.back");
 		btnExit.setPos( Camera.main.width - insetRight() - btnExit.width(), insetTop() );
 		add( btnExit );
-		btnExit.visible = btnExit.active = !SPDSettings.intro();
+		// A first-time player may return to the title for co-op without
+		// completing a solo tutorial; this does not clear the intro flag.
+		btnExit.visible = btnExit.active = true;
 
 		PointerArea fadeResetter = new PointerArea(0, 0, Camera.main.width, Camera.main.height){
 			@Override
@@ -554,7 +556,7 @@ public class HeroSelectScene extends PixelScene {
 		if (SPDSettings.intro() && Rankings.INSTANCE.totalNumber > 0){
 			SPDSettings.intro(false);
 		}
-		btnExit.visible = btnExit.active = !SPDSettings.intro();
+		btnExit.visible = btnExit.active = true;
 		//do not fade when a window is open
 		for (Object v : members){
 			if (v instanceof Window) resetFade();

@@ -206,6 +206,14 @@ public class HeroIcon extends Image {
 
 
 
+    /** Static original hero-icon frame for an authority-projected UI action.
+     * Does not bind a native Action or consult Dungeon.hero. */
+    public HeroIcon(int icon){
+        super(Assets.Interfaces.HERO_ICONS);
+        if(film==null)film=new TextureFilm(texture,SIZE,SIZE);
+        frame(film.get(icon));
+    }
+
 	public HeroIcon(HeroSubClass subCls){
 		super( Assets.Interfaces.HERO_ICONS );
 		if (film == null){

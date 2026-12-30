@@ -947,4 +947,570 @@ public final class CoopRogueNetworkSmoke {
             }
         }
     }
+
+    public static final class ShadowCloneGearNetworkSmoke {
+        static JsonValue burning(JsonValue frame,int cell){
+            for(JsonValue e:frame.get("entities"))if(e.getInt("cell")==cell&&"Rat".equals(e.getString("type")))
+                for(JsonValue effect:e.get("buffs"))if("Burning".equals(effect.asString()))return e;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] target={-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-copy-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        target[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowCloneGearSmoke.networkFixture(r,seat);
+                        formed.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
+            },"shadow-copy-authority");authority.start();
+            try{
+                check(formed.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native copied-gear fixture formed");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    reachTurn(a,b,seat);
+                    int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target[0],0);
+                    await(()->FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null
+                            &&FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null,a,b);
+                    JsonValue own=FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev),
+                              peer=FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev);
+                    check(own.get("event").getLong("inputSequence")==seq&&peer.get("event").getLong("inputSequence")==-1,
+                            "actual native copied-gear attack command");
+                    for(int i=0;i<24;i++){
+                        await(()->stable(a,b),a,b);
+                        if(burning(h.f(),target[0])!=null&&burning(p.f(),target[0])!=null)break;
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int id=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
+                        check(due.client.submit(Kind.WAIT,-1,0)>=0,"actual actor wait for native copied proc");
+                        await(()->due.event(id,"WAIT",before)!=null,a,b);
+                    }
+                    check(burning(h.f(),target[0])!=null&&burning(p.f(),target[0])!=null
+                            &&burning(h.f(),target[0]).getInt("id")==burning(p.f(),target[0]).getInt("id")
+                            &&burning(h.f(),target[0]).getInt("hp")<5000,"both sockets see actual copied native fire and damage");
+                    System.out.println("PASS native copied Blazing from actual owner command and actor TCP seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+    public static final class ShadowCloneMoreGearNetworkSmoke {
+        static JsonValue poisoned(JsonValue frame,int cell){
+            for(JsonValue e:frame.get("entities"))if(e.getInt("cell")==cell&&"Rat".equals(e.getString("type")))
+                for(JsonValue effect:e.get("buffs"))if("Poison".equals(effect.asString()))return e;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] target={-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-more-gear-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        target[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowCloneMoreGearSmoke.networkFixture(r,seat);
+                        formed.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
+            },"shadow-more-gear-authority");authority.start();
+            try{
+                check(formed.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native copied-gear fixture formed");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    reachTurn(a,b,seat);
+                    int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target[0],0);
+                    await(()->FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null
+                            &&FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null,a,b);
+                    JsonValue own=FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev),
+                              peer=FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev);
+                    check(own.get("event").getLong("inputSequence")==seq&&peer.get("event").getLong("inputSequence")==-1,
+                            "actual native copied-gear attack command");
+                    for(int i=0;i<48;i++){
+                        await(()->stable(a,b),a,b);
+                        if(poisoned(h.f(),target[0])!=null&&poisoned(p.f(),target[0])!=null)break;
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int id=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
+                        check(due.client.submit(Kind.WAIT,-1,0)>=0,"actual actor wait for native copied proc");
+                        await(()->due.event(id,"WAIT",before)!=null,a,b);
+                    }
+                    check(poisoned(h.f(),target[0])!=null&&poisoned(p.f(),target[0])!=null
+                            &&poisoned(h.f(),target[0]).getInt("id")==poisoned(p.f(),target[0]).getInt("id")
+                            &&poisoned(h.f(),target[0]).getInt("hp")<5000,"both sockets see actual copied native poison and damage");
+                    System.out.println("PASS native copied Venomous from actual owner command and actor TCP seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+    public static final class ShadowCloneThirdGearNetworkSmoke {
+        static JsonValue corroded(JsonValue frame,int cell){
+            for(JsonValue e:frame.get("entities"))if(e.getInt("cell")==cell&&"Rat".equals(e.getString("type")))
+                for(JsonValue effect:e.get("buffs"))if("Corrosion".equals(effect.asString()))return e;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] target={-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-third-gear-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        target[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowCloneThirdGearSmoke.networkFixture(r,seat);
+                        formed.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
+            },"shadow-third-gear-authority");authority.start();
+            try{
+                check(formed.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native copied-gear fixture formed");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    reachTurn(a,b,seat);
+                    int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target[0],0);
+                    await(()->FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null
+                            &&FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null,a,b);
+                    JsonValue own=FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev),
+                              peer=FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev);
+                    check(own.get("event").getLong("inputSequence")==seq&&peer.get("event").getLong("inputSequence")==-1,
+                            "actual native copied-gear attack command");
+                    for(int i=0;i<48;i++){
+                        await(()->stable(a,b),a,b);
+                        if(corroded(h.f(),target[0])!=null&&corroded(p.f(),target[0])!=null)break;
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int id=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
+                        check(due.client.submit(Kind.WAIT,-1,0)>=0,"actual actor wait for native copied proc");
+                        await(()->due.event(id,"WAIT",before)!=null,a,b);
+                    }
+                    check(corroded(h.f(),target[0])!=null&&corroded(p.f(),target[0])!=null
+                            &&corroded(h.f(),target[0]).getInt("id")==corroded(p.f(),target[0]).getInt("id")
+                            &&corroded(h.f(),target[0]).getInt("hp")<5000,"both sockets see actual copied native corrosion and damage");
+                    System.out.println("PASS native copied Corrosion from actual owner command and actor TCP seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+    public static final class ShadowCloneOrdinaryGearNetworkSmoke {
+        static JsonValue rat(JsonValue frame,int cell){
+            for(JsonValue e:frame.get("entities"))if(e.getInt("cell")==cell&&"Rat".equals(e.getString("type")))return e;
+            return null;
+        }
+        static boolean damaged(Remote remote,int cell){
+            JsonValue e=rat(remote.f(),cell);return e!=null&&e.getInt("hp")<5000;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] target={-1,-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-ordinary-gear-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        int[] cells=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowCloneOrdinaryGearSmoke.networkFixture(r,seat);target[0]=cells[0];target[1]=cells[1];
+                        formed.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
+            },"shadow-ordinary-gear-authority");authority.start();
+            try{
+                check(formed.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native copied-gear fixture formed");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    reachTurn(a,b,seat);
+                    int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target[0],0);
+                    await(()->FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null
+                            &&FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null,a,b);
+                    JsonValue own=FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev),
+                              peer=FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev);
+                    check(own.get("event").getLong("inputSequence")==seq&&peer.get("event").getLong("inputSequence")==-1,
+                            "actual native copied-gear attack command");
+                    for(int i=0;i<48;i++){
+                        await(()->stable(a,b),a,b);
+                        if(damaged(h,target[0])&&damaged(p,target[0])&&damaged(h,target[1])&&damaged(p,target[1]))break;
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int id=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
+                        check(due.client.submit(Kind.WAIT,-1,0)>=0,"actual actor wait for native copied proc");
+                        await(()->due.event(id,"WAIT",before)!=null,a,b);
+                    }
+                    for(int cell:target){
+                        check(damaged(h,cell)&&damaged(p,cell)&&rat(h.f(),cell).getInt("id")==rat(p.f(),cell).getInt("id")
+                                &&rat(h.f(),cell).getInt("hp")==rat(p.f(),cell).getInt("hp"),"both sockets see actual native copied primary and secondary Shocking damage");
+                    }
+                    System.out.println("PASS native copied Shocking from actual owner command plus secondary actor TCP seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+    public static final class ShadowClonePositiveFinishNetworkSmoke {
+        static JsonValue status(JsonValue frame,int id){
+            for(JsonValue e:frame.get("entities"))if(e.getInt("id")==id&&"Rat".equals(e.getString("type")))
+                for(JsonValue effect:e.get("buffs"))if("Poison".equals(effect.asString())||"Burning".equals(effect.asString())
+                            ||"Chill".equals(effect.asString())||"Bleeding".equals(effect.asString()))return e;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] target={-1,-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-positive-finish-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        int[] cells=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowClonePositiveFinishSmoke.networkFixture(r,seat);target[0]=cells[0];target[1]=cells[1];
+                        formed.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
+            },"shadow-positive-finish-authority");authority.start();
+            try{
+                check(formed.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native copied-gear fixture formed");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    reachTurn(a,b,seat);
+                    int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target[0],0);
+                    await(()->FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null
+                            &&FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null,a,b);
+                    JsonValue own=FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev),
+                              peer=FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev);
+                    check(own.get("event").getLong("inputSequence")==seq&&peer.get("event").getLong("inputSequence")==-1,
+                            "actual native copied-gear attack command");
+                    for(int i=0;i<180;i++){
+                        await(()->stable(a,b),a,b);
+                        if(status(h.f(),target[1])!=null&&status(p.f(),target[1])!=null)break;
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int id=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
+                        check(due.client.submit(Kind.WAIT,-1,0)>=0,"actual actor wait for native copied proc");
+                        await(()->due.event(id,"WAIT",before)!=null,a,b);
+                    }
+                    JsonValue aStatus=status(h.f(),target[1]),bStatus=status(p.f(),target[1]);
+                    check(aStatus!=null&&bStatus!=null&&aStatus.getInt("hp")==bStatus.getInt("hp")
+                            &&aStatus.getInt("hp")<50000,"actual unchanged random proc and damage seen by both socket clients");
+                    System.out.println("PASS native copied Unstable actual random status TCP seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+public static final class ShadowCloneCurseNetworkSmoke {
+        static JsonValue status(JsonValue frame,int id){
+            for(JsonValue e:frame.get("entities"))if(e.getInt("id")==id&&"Rat".equals(e.getString("type")))
+                for(JsonValue effect:e.get("buffs"))if("Charm".equals(effect.asString()))return e;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] target={-1,-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-curse-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        int[] cells=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowCloneCurseSmoke.networkFixture(r,seat);target[0]=cells[0];target[1]=cells[1];
+                        formed.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
+            },"shadow-curse-authority");authority.start();
+            try{
+                check(formed.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native copied-gear fixture formed");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    reachTurn(a,b,seat);
+                    int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target[0],0);
+                    await(()->FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null
+                            &&FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null,a,b);
+                    JsonValue own=FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev),
+                              peer=FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev);
+                    check(own.get("event").getLong("inputSequence")==seq&&peer.get("event").getLong("inputSequence")==-1,
+                            "actual native copied-gear attack command");
+                    for(int i=0;i<180;i++){
+                        await(()->stable(a,b),a,b);
+                        if(status(h.f(),target[1])!=null&&status(p.f(),target[1])!=null)break;
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int id=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
+                        check(due.client.submit(Kind.WAIT,-1,0)>=0,"actual actor wait for native copied proc");
+                        await(()->due.event(id,"WAIT",before)!=null,a,b);
+                    }
+                    JsonValue aStatus=status(h.f(),target[1]),bStatus=status(p.f(),target[1]);
+                    check(aStatus!=null&&bStatus!=null&&aStatus.getInt("hp")==bStatus.getInt("hp")
+                            &&aStatus.getInt("hp")<5000,"actual reciprocal native Friendly status and damage seen by both socket clients");
+                    System.out.println("PASS native copied Friendly actual target status TCP seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+public static final class ShadowCloneAreaCurseNetworkSmoke {
+        static boolean blind(Remote r,int seat){
+            for(JsonValue effect:player(r.f(),seat).get("buffs"))if("Blindness".equals(effect.asString()))return true;
+            return false;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] target={-1,-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-area-curse-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        int[] cells=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowCloneAreaCurseSmoke.networkFixture(r,seat);target[0]=cells[0];target[1]=cells[1];
+                        formed.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
+            },"shadow-area-curse-authority");authority.start();
+            try{
+                check(formed.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native copied-gear fixture formed");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    reachTurn(a,b,seat);
+                    int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target[0],0);
+                    await(()->FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null
+                            &&FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null,a,b);
+                    JsonValue own=FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev),
+                              peer=FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev);
+                    check(own.get("event").getLong("inputSequence")==seq&&peer.get("event").getLong("inputSequence")==-1,
+                            "actual native copied-gear attack command");
+                    for(int i=0;i<180;i++){
+                        await(()->stable(a,b),a,b);
+                        if(blind(h,seat))break;
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int id=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
+                        check(due.client.submit(Kind.WAIT,-1,0)>=0,"actual actor wait for native copied proc");
+                        await(()->due.event(id,"WAIT",before)!=null,a,b);
+                    }
+                    check(blind(h,seat)&&!blind(p,1-seat),"real copied area Blindness reflected on actual owner but opt-out peer remains unaffected");
+                    System.out.println("PASS native copied Dazzling original private Blindness TCP seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
+    public static final class ShadowCloneDisplacementNetworkSmoke {
+        static JsonValue entity(JsonValue frame,int id){
+            for(JsonValue e:frame.get("entities"))if(e.getInt("id")==id)return e;
+            return null;
+        }
+        static boolean displaced(Remote remote,int[] target){
+            JsonValue e=entity(remote.f(),target[1]);
+            return e==null||e.getInt("cell")!=target[0];
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] target={-1,-1,-1,-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-displacement-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        int[] nativeFixture=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowCloneDisplacementSmoke.networkFixture(r,seat);
+                        System.arraycopy(nativeFixture,0,target,0,target.length);formed.countDown();server.serve(r);
+                        // Do not infer a teleport from a missing FOV entity: the
+                        // stopped actual server must retain the original living actor.
+                        com.shatteredpixel.shatteredpixeldungeon.actors.Actor actual=
+                                com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(target[1]);
+                        check(actual instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat,"original authority target persists");
+                        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat)actual;
+                        check(rat.isAlive()&&rat.pos!=target[0]&&rat.HP<50000&&rat.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class)==null,
+                                "original actual authority target displaced alive with real hit, not projection disappearance");
+                    }
+                }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
+            },"shadow-displacement-authority");authority.start();
+            try{
+                check(formed.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native copied-gear fixture formed");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;reachTurn(a,b,seat);
+                    check(entity(h.f(),target[1])!=null&&entity(p.f(),target[1])!=null
+                            &&entity(h.f(),target[1]).getInt("cell")==target[0]&&entity(p.f(),target[1]).getInt("cell")==target[0],"actual initial target visible to both");
+                    int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target[0],0);
+                    await(()->FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null
+                            &&FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null,a,b);
+                    JsonValue own=FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev),
+                              peer=FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev);
+                    check(own.get("event").getLong("inputSequence")==seq&&peer.get("event").getLong("inputSequence")==-1,
+                            "actual native copied-gear attack command");
+                    for(int i=0;i<180;i++){
+                        await(()->stable(a,b),a,b);
+                        if(displaced(h,target)&&displaced(p,target))break;
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int id=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
+                        check(due.client.submit(Kind.WAIT,-1,0)>=0,"actual actor wait for native copied proc");
+                        await(()->due.event(id,"WAIT",before)!=null,a,b);
+                    }
+                    check(displaced(h,target)&&displaced(p,target)&&player(h.f(),seat).getInt("cell")==target[2]
+                            &&player(p.f(),1-seat).getInt("cell")==target[3],"original living target departed actual original cell, preserved both players");
+                    JsonValue ownTarget=entity(h.f(),target[1]),peerTarget=entity(p.f(),target[1]);
+                    if(ownTarget!=null&&peerTarget!=null)
+                        check(ownTarget.getInt("cell")==peerTarget.getInt("cell")&&ownTarget.getInt("hp")==peerTarget.getInt("hp"),
+                                "both socket projections agree when destination visible");
+                    System.out.println("PASS actual native copied Displacing from owner command and actor TCP seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped after verifying actual living displaced target");
+            }
+        }
+    }
+
+    public static final class ShadowCloneCommandNetworkSmoke {
+        static void privateUnknown(JsonValue f,int cell){
+            check(f.getString("personalFov").charAt(cell)=='0'&&f.getString("teamFov").charAt(cell)=='0'
+                    &&f.getString("renderFov").charAt(cell)=='0'&&f.get("terrain").getInt(cell)<0,
+                    "native clone command must not disclose unexplored terrain");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] target={-1,-1,-1,-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-command-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        target[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowCloneCommandSmoke.socketFixture(r,seat);
+                        target[1]=com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopClone(r.party.heroes()[seat]).id();
+                        com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly guard=
+                                com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopClone(r.party.heroes()[1-seat]);
+                        target[2]=guard.id();target[3]=guard.pos;
+                        formed.countDown();server.serve(r);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly ally=
+                                com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopClone(r.party.heroes()[seat]);
+                        check(ally!=null&&ally.id()==target[1]&&ally.pos==target[0]&&ally.coopDefendingCell()==target[0],
+                                "actual authority clone walks to unexplored square, no false projection inference");
+                        check(guard==com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopClone(r.party.heroes()[1-seat])
+                                        &&guard.id()==target[2]&&guard.pos==target[3]&&guard.coopDefendingCell()==target[3],
+                                "actual companion clone remains at its own order away from the path");
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowCloneCommandSmoke.unrevealed(r,target[0]);
+                    }
+                }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
+            },"shadow-command-authority");authority.start();
+            try{
+                check(formed.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native actual private clone command fixture");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;reachTurn(a,b,seat);
+                    JsonValue pre=h.f();int actor=player(pre,seat).getInt("id"),my=player(pre,seat).getInt("cell"),mate=player(pre,1-seat).getInt("cell");
+                    check(ShadowCloneNetworkSmoke.clone(pre,seat)!=null&&ShadowCloneNetworkSmoke.clone(pre,seat).getInt("id")==target[1],"actual visible native owner clone");
+                    privateUnknown(pre,target[0]);privateUnknown(p.f(),target[0]);
+                    long rev=pre.getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target[0],0);
+                    await(()->FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null
+                            &&FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null,a,b);
+                    JsonValue own=FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev),
+                              peer=FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev);
+                    FractionalClockNetworkSmoke.checkViews(own,peer);
+                    check(own.get("event").getLong("inputSequence")==seq&&peer.get("event").getLong("inputSequence")==-1
+                            &&Math.abs(player(own,seat).getFloat("nextTime")-player(pre,seat).getFloat("nextTime"))<.001f
+                            &&Math.abs(player(own,1-seat).getFloat("nextTime")-player(pre,1-seat).getFloat("nextTime"))<.001f
+                            &&Math.abs(own.getFloat("armorCharge")-pre.getFloat("armorCharge"))<.001f,
+                            "real unknown cell command costs zero original time, charge and peer clock");
+                    for(int i=0;i<40;i++){
+                        await(()->stable(a,b),a,b);privateUnknown(h.f(),target[0]);privateUnknown(p.f(),target[0]);
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int id=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
+                        check(due.client.submit(Kind.WAIT,-1,0)>=0,"actual actor wait for original clone route");
+                        await(()->due.event(id,"WAIT",before)!=null,a,b);
+                    }
+                    await(()->stable(a,b),a,b);
+                    privateUnknown(h.f(),target[0]);privateUnknown(p.f(),target[0]);
+                    check(ShadowCloneNetworkSmoke.clone(h.f(),seat)==null&&ShadowCloneNetworkSmoke.clone(p.f(),seat)==null
+                            &&player(h.f(),seat).getInt("cell")==my&&player(p.f(),1-seat).getInt("cell")==mate,
+                            "actual shadow clone leaves shared visible area without disclosing hidden sprite; no player moved");
+                    System.out.println("PASS two real socket projections original Shadow Clone unknown command and privacy seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped after actual unknown target arrival check");
+            }
+        }
+    }
+    public static final class ShadowCloneBurstCurseNetworkSmoke {
+        static boolean effect(Remote r,int[] target,boolean explosive){
+            int cell=explosive?target[2]:target[0],terrain=r.f().get("terrain").getInt(cell);
+            return explosive?terrain>=0&&terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS
+                    :terrain==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WATER;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1];boolean explosive="explosive".equals(kind);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] target={-1,-1,-1,-1,-1,-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-burst-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        int[] nativeFixture=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowCloneBurstCurseSmoke.networkFixture(r,seat,kind);
+                        System.arraycopy(nativeFixture,0,target,0,target.length);formed.countDown();server.serve(r);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.Actor actual=
+                                com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(target[1]);
+                        check(actual instanceof Mob&&((Mob)actual).isAlive()&&((Mob)actual).HP<50000,
+                                "actual authority original living enemy took copied native damage");
+                        check(explosive?r.floor.map[target[2]]!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS
+                                :r.floor.water[target[0]]&&((Mob)actual).pos!=target[0],
+                                "actual original authority terrain effect and native geyser movement");
+                        check(r.party.heroes()[1-seat].pos==target[3]&&r.party.heroes()[1-seat].HP>=target[4]
+                                &&r.party.combatStats().run(1-seat).taken==target[5],
+                                "actual FF opt-out peer position and health unchanged");
+                        check(r.party.combatStats().run(seat).dealt>0&&r.party.combatStats().run(1-seat).dealt==0,
+                                "original copied native damage credited only to physical clone director");
+                    }
+                }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
+            },"shadow-burst-authority");authority.start();
+            try{
+                check(formed.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native copied burst fixture formed");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;reachTurn(a,b,seat);
+                    check(ShadowCloneDisplacementNetworkSmoke.entity(h.f(),target[1])!=null
+                            &&ShadowCloneDisplacementNetworkSmoke.entity(p.f(),target[1])!=null
+                            &&!effect(h,target,explosive)&&!effect(p,target,explosive),"actual initial enemy and native terrain before proc");
+                    int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target[0],0);
+                    await(()->FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null
+                            &&FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null,a,b);
+                    JsonValue own=FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev),
+                              peer=FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev);
+                    FractionalClockNetworkSmoke.checkViews(own,peer);
+                    check(own.get("event").getLong("inputSequence")==seq&&peer.get("event").getLong("inputSequence")==-1,
+                            "actual native owner attack command and private sequence");
+                    for(int i=0;i<240;i++){
+                        await(()->stable(a,b),a,b);
+                        if(effect(h,target,explosive)&&effect(p,target,explosive))break;
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int id=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
+                        check(due.client.submit(Kind.WAIT,-1,0)>=0,"actual actor wait for original copied burst");
+                        await(()->due.event(id,"WAIT",before)!=null,a,b);
+                    }
+                    await(()->stable(a,b),a,b);
+                    check(effect(h,target,explosive)&&effect(p,target,explosive)
+                            &&player(h.f(),1-seat).getInt("cell")==target[3]&&player(p.f(),1-seat).getInt("cell")==target[3]
+                            &&player(h.f(),1-seat).getInt("hp")>=target[4]&&player(p.f(),1-seat).getInt("hp")>=target[4],
+                            "both actual socket projections show real native terrain and FF-protected peer");
+                    System.out.println("PASS actual native copied "+kind+" from owner command and actor TCP seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped after verifying actual original burst");
+            }
+        }
+    }
 }

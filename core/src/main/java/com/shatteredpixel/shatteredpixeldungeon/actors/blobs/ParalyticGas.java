@@ -36,6 +36,9 @@ public class ParalyticGas extends OwnedCloud {
     public static ParalyticGas seedFromCast(int cell,int amount,Hero caster){
         return seedOwned(cell,amount,ParalyticGas.class,caster);
     }
+    public static ParalyticGas seedFromFury(int cell,int amount,Char caster){
+        return seedFury(cell,amount,ParalyticGas.class,caster);
+    }
 
 	
 	{
@@ -55,7 +58,7 @@ public class ParalyticGas extends OwnedCloud {
 				cell = i + j * Dungeon.level.width();
 				if (cur[cell] > 0 && (ch = Actor.findChar(cell)) != null) {
 					CoopParty party=CoopParty.active();
-                    Hero caster=owner(casterAt(cell));
+                    Char caster=source(casterAt(cell),ch);
                     if(!ch.isImmune(getClass())&&(party==null||!party.incapacitated(ch)
                             &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)
                             &&!party.blocksFriendlyEffect(caster,ch))){

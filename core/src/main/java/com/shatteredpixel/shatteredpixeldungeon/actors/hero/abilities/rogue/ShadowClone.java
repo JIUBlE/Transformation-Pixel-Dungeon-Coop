@@ -110,10 +110,124 @@ public class ShadowClone extends ArmorAbility {
         return owner!=null&&owner.heroClass==HeroClass.ROGUE&&owner.armorAbility instanceof ShadowClone
             ?(ShadowClone)owner.armorAbility:null;
     }
+    // The crown and both copied-gear rank selectors remain closed. The
+    // isolated native fixture only admits these audited physical item/proc
+    // combinations; don't turn an unsupported proc into a silent no-op.
     private static boolean audited(Hero owner){
-        // Copied weapon/armor procs are a separate native ownership audit.
-        return owner!=null&&owner.rawTalentPoints(Talent.SHADOW_BLADE)==0&&owner.rawTalentPoints(Talent.CLONED_ARMOR)==0
-            &&owner.pointsInTalent(Talent.SHADOW_BLADE)==0&&owner.pointsInTalent(Talent.CLONED_ARMOR)==0;
+        return owner!=null&&((owner.rawTalentPoints(Talent.SHADOW_BLADE)==0&&owner.pointsInTalent(Talent.SHADOW_BLADE)==0)
+                ||copyWeaponAudited(owner))
+            &&((owner.rawTalentPoints(Talent.CLONED_ARMOR)==0&&owner.pointsInTalent(Talent.CLONED_ARMOR)==0)
+                ||copyArmorAudited(owner));
+    }
+    private static boolean copyWeaponAudited(Hero owner){
+        if(owner.belongings.weapon()==null)return true;
+        if(!(owner.belongings.weapon() instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon))return false;
+        com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon w=(com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon)owner.belongings.weapon();
+        if(w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sword.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Longsword.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Greatsword.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Spear.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Quarterstaff.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Mace.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.HandAxe.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.BattleAxe.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.AssassinsBlade.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Bracer.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Cudgel.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dirk.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Gauntlet.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Glaive.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Gloves.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Greataxe.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Greatshield.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Katana.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.LatherWhip.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Rapier.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RoundShield.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RunicBlade.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sai.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Scimitar.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sickle.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.SpearOfConqueror.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.SteelWhip.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Wakizashi.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WarHammer.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WarScythe.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Whip.class
+                &&w.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WornShortsword.class)return false;
+        return w.enchantment==null
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Venomous.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Kinetic.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vampiric.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vorpal.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blooming.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Eldritch.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Elastic.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.CorrosionEnchanted.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Lucky.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Corrupting.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Sweeping.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Projecting.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Unstable.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Annoying.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Sacrificial.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Wayward.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Polarized.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Friendly.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Heavy.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Dazzling.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Displacing.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Pressurized.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim.class;
+    }
+    private static boolean copyArmorAudited(Hero owner){
+        com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor a=owner.belongings.armor();
+        if(a==null)return true;
+        if(a.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.armor.RogueArmor.class)return false;
+        return a.glyph==null
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Thorns.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Brimstone.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Viscosity.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Entanglement.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Potential.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Affection.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Obfuscation.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Swiftness.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Flow.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Camouflage.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.AntiMagic.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Metabolism.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Bulk.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Leaden.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Corrosion.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.AntiEntropy.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Stench.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Multiplicity.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Displacement.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Stone.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Repulsion.class;
+    }
+    /** Original proc receiver remains the real clone. This only resolves the
+     * current, physically equipped item owner's native talent/buff context. */
+    public static Hero coopCopiedWeaponOwner(ShadowAlly clone,com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon weapon){
+        Hero owner=clone.directorHero();
+        if(CoopParty.active()==null||owner==null||coopClone(owner)!=clone||owner.belongings.weapon()!=weapon||owner.pointsInTalent(Talent.SHADOW_BLADE)<=0||!copyWeaponAudited(owner))
+            throw new IllegalStateException("Unaudited or mismatched native copied weapon");
+        return owner;
+    }
+    public static Hero coopCopiedArmorOwner(ShadowAlly clone,com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor armor){
+        Hero owner=clone.directorHero();
+        if(CoopParty.active()==null||owner==null||coopClone(owner)!=clone||owner.belongings.armor()!=armor||owner.pointsInTalent(Talent.CLONED_ARMOR)<=0||!copyArmorAudited(owner))
+            throw new IllegalStateException("Unaudited or mismatched native copied armor");
+        return owner;
     }
     public static ShadowAlly coopClone(Hero owner){
         ShadowClone ability=ability(owner);CoopParty party=CoopParty.active();
@@ -140,14 +254,14 @@ public class ShadowClone extends ArmorAbility {
         return ability!=null&&audited(owner)&&(hasCoopClone(owner)||ability.coopCloneId<0&&!spawnCells(owner).isEmpty());
     }
     public static boolean canAimForCoop(Hero owner,int cell){
-        if(!hasCoopClone(owner)||!audited(owner)||!Dungeon.level.insideMap(cell)
-                ||owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
+        if(!hasCoopClone(owner)||!audited(owner)||!Dungeon.level.insideMap(cell))return false;
+        // Native DirectableAlly may defend an unexplored square. Its command
+        // acceptance never discloses unseen terrain, traps or hidden actors.
+        if(owner.fieldOfView==null||!owner.fieldOfView[cell])return true;
         Char target=Actor.findChar(cell);
-        if(target==owner)return true;
-        if(target!=null)return target.isAlive()&&target.invisible==0&&!(target instanceof Hero)
-                &&(target.alignment==Char.Alignment.ENEMY||target.alignment==Char.Alignment.ALLY);
-        return Dungeon.level.passable[cell]&&!Dungeon.level.solid[cell]&&!Dungeon.level.pit[cell]
-                &&Dungeon.level.getTransition(cell)==null&&Dungeon.level.traps.get(cell)==null;
+        // A visible second hero is not a command target: selecting a real
+        // player never changes their controls or attempts a clone swap.
+        return !(target instanceof Hero&&target!=owner&&target.invisible==0);
     }
     public boolean useForCoop(ClassArmor armor,Hero owner,int target){
         CoopParty party=CoopParty.active();
@@ -156,7 +270,12 @@ public class ShadowClone extends ArmorAbility {
         ShadowAlly ally=coopClone(owner);
         if(ally!=null){
             if(!canAimForCoop(owner,target))return false;
-            ally.directTocell(target);owner.commitCoopInstantAction();owner.next();return true;
+            Char occupant=Actor.findChar(target);
+            if(occupant==owner)ally.followHero();
+            else if(owner.fieldOfView==null||!owner.fieldOfView[target]
+                    ||occupant!=null&&(!occupant.isAlive()||occupant.invisible!=0))ally.defendPos(target);
+            else ally.directTocell(target);
+            owner.commitCoopInstantAction();owner.next();return true;
         }
         if(target!=-1||coopCloneId>=0)return false;
         ArrayList<Integer> cells=spawnCells(owner);
@@ -310,8 +429,17 @@ public class ShadowClone extends ArmorAbility {
             if(party!=null&&coopOwnerId>0)for(Hero h:party.heroes())if(h.id()==coopOwnerId)return h;
             return null;
         }
-        @Override protected Hero directorHero(){return CoopParty.active()==null?Dungeon.hero:(Hero)summonOwner();}
+        @Override protected Hero directorHero(){
+            // Bundles attach native buffs before the room and its companion
+            // actor registry exist. A tagged cooperative clone must not fall
+            // back to the process-primary hero's probabilistic glyph immunity.
+            return CoopParty.active()==null?(coopOwnerId<0?Dungeon.hero:null):(Hero)summonOwner();
+        }
         @Override protected boolean hasPrivateDirectorVision(){return true;}
+        private void checkCopiedGear(Hero owner){
+            if(CoopParty.active()!=null&&owner!=null&&!audited(owner))
+                throw new IllegalStateException("Unaudited native copied gear in isolated shadow crown");
+        }
         private void unbind(){
             ShadowClone ability=ability((Hero)summonOwner());
             if(ability!=null&&ability.coopCloneId==id())ability.coopCloneId=-1;
@@ -349,6 +477,7 @@ public class ShadowClone extends ArmorAbility {
 
 		@Override
 		protected boolean act() {
+            checkCopiedGear(directorHero());
 			int oldPos = pos;
 			boolean result = super.act();
 			//partially simulates how the hero switches to idle animation
@@ -389,7 +518,7 @@ public class ShadowClone extends ArmorAbility {
 		@Override
 		public int damageRoll() {
 			int damage = Random.NormalIntRange(10, 20);
-			Hero owner=directorHero();
+			Hero owner=directorHero();checkCopiedGear(owner);
             if(owner==null)return damage;
 			int heroDamage = owner.damageRoll();
 			heroDamage /= owner.attackDelay(); //normalize hero damage based on atk speed
@@ -403,10 +532,11 @@ public class ShadowClone extends ArmorAbility {
 		@Override
 		public int attackProc( Char enemy, int damage , DamageTag... damageTags) {
 			damage = super.attackProc(enemy, damage, damageTags);
-			Hero owner=directorHero();
+			Hero owner=directorHero();checkCopiedGear(owner);
             if (owner!=null && Random.Int(4) < owner.pointsInTalent(Talent.SHADOW_BLADE)
 					&& owner.belongings.weapon() != null){
-				return owner.belongings.weapon().proc( this, enemy, damage );
+				return CoopParty.active()==null?owner.belongings.weapon().proc(this,enemy,damage)
+                        :((com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon)owner.belongings.weapon()).procForShadowCopy(this,enemy,damage);
 			} else {
 				return damage;
 			}
@@ -415,7 +545,7 @@ public class ShadowClone extends ArmorAbility {
 		@Override
 		public int drRoll() {
 			int dr = super.drRoll();
-			Hero owner=directorHero();
+			Hero owner=directorHero();checkCopiedGear(owner);
             if(owner==null)return dr;
 			int heroRoll = owner.drRoll();
 			heroRoll = Math.round(0.12f * owner.pointsInTalent(Talent.CLONED_ARMOR) * heroRoll);
@@ -427,7 +557,7 @@ public class ShadowClone extends ArmorAbility {
 
 		@Override
 		public boolean isImmune(Class effect) {
-			Hero owner=directorHero();
+			Hero owner=directorHero();checkCopiedGear(owner);
             if (effect == Burning.class && owner!=null
 					&& Random.Int(4) < owner.pointsInTalent(Talent.CLONED_ARMOR)
 					&& owner.belongings.armor() != null
@@ -440,10 +570,11 @@ public class ShadowClone extends ArmorAbility {
 		@Override
 		public int defenseProc(Char enemy, int damage, DamageTag... damageTags) {
 			damage = super.defenseProc(enemy, damage, damageTags);
-			Hero owner=directorHero();
+			Hero owner=directorHero();checkCopiedGear(owner);
             if (owner!=null && Random.Int(4) < owner.pointsInTalent(Talent.CLONED_ARMOR)
 					&& owner.belongings.armor() != null){
-				return owner.belongings.armor().proc( enemy, this, damage );
+				return CoopParty.active()==null?owner.belongings.armor().proc(enemy,this,damage)
+                        :owner.belongings.armor().procForShadowCopy(enemy,this,damage);
 			} else {
 				return damage;
 			}
@@ -543,9 +674,9 @@ public class ShadowClone extends ArmorAbility {
 
 		@Override
 		public void restoreFromBundle(Bundle bundle) {
+            coopOwnerId=bundle.contains("coop_owner")?bundle.getInt("coop_owner"):-1;
 			super.restoreFromBundle(bundle);
 			defenseSkill = bundle.getInt(DEF_SKILL);
-            coopOwnerId=bundle.contains("coop_owner")?bundle.getInt("coop_owner"):-1;
 		}
 	}
 

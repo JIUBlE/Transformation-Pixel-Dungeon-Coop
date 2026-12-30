@@ -45,11 +45,15 @@ public class Displacing extends Weapon.Enchantment {
 
 			int oldpos = defender.pos;
             CoopParty room=CoopParty.active();
-            boolean cooperative=room!=null&&room.contains(attacker)&&attacker instanceof Hero;
-            boolean moved=cooperative?ScrollOfTeleportation.teleportDisplacedForCoop((Hero)attacker,defender):
+            Char caster=attacker instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly
+                    ?CoopParty.summonOwner(attacker):attacker;
+            boolean cooperative=room!=null&&caster instanceof Hero&&room.contains(caster);
+            if(room!=null&&attacker instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly&&!cooperative)
+                return damage;
+            boolean moved=cooperative?ScrollOfTeleportation.teleportDisplacedForCoop(attacker,(Hero)caster,defender):
                     ScrollOfTeleportation.teleportChar(defender);
 			if (moved){
-				if (!cooperative&&Dungeon.level.heroFOV[oldpos]) {
+				if (room==null&&Dungeon.level.heroFOV[oldpos]) {
 					CellEmitter.get( oldpos ).start( Speck.factory( Speck.LIGHT ), 0.2f, 3 );
 				}
 

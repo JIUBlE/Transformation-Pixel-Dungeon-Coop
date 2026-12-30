@@ -13,6 +13,17 @@ import java.nio.file.Paths;
 import java.util.concurrent.atomic.AtomicReference;
 import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke.*;
 import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.KnowledgeSmoke;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopWorldJournal;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRecharging;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /** Real authority, controlled scan fixture and authenticated TCP clients in both seat orientations. */
 public final class CoopTalismanNetworkSmoke {
@@ -82,7 +93,7 @@ public final class CoopTalismanNetworkSmoke {
                 check(r.f().get("terrain").getInt(door)==Terrain.DOOR&&r.f().get("terrain").getInt(trap)==Terrain.TRAP,
                         "native team map disclosed door and trap");
                 check(hostile(r,rat)!=null&&r.f().getString("teamFov").charAt(rat)=='1'
-                        &&render.charAt(rat)==(r==d?'1':'0'),"team awareness and owner-only rendering");
+                        &&render.charAt(rat)=='1'&&r.f().getString("personalFov").charAt(rat)==(r==d?'1':'0'),"shared live rendering and owner-only physical LOS");
                 check(trace.size>0&&trace.size%2==0,"actual clipped native ray");
                 for(int i=0;i<trace.size;i++)check(render.charAt(trace.getInt(i))=='1',"never leak non-rendered cone path");
                 int target=evt.getInt("targetCell");
@@ -97,9 +108,9 @@ public final class CoopTalismanNetworkSmoke {
             try(Remote rejoin=new Remote(server.port(),slot,slot==0?t0:t1)){
                 await(()->stable(o,rejoin),o,rejoin);
                 check(talisman(rejoin).getInt("talismanCharge")==95&&rejoin.f().getString("renderFov").charAt(rat)=='1'
-                        &&o.f().getString("renderFov").charAt(rat)=='0'&&rejoin.f().get("event").get("castTrace").size==0,"private native awareness on reconnect without effect replay");
+                        &&o.f().getString("renderFov").charAt(rat)=='1'&&o.f().getString("personalFov").charAt(rat)=='0'&&rejoin.f().get("event").get("castTrace").size==0,"shared live awareness on reconnect, personal LOS, no effect replay");
             }
-            System.out.println("PASS dual TCP Talisman exact map, private vision/charge, clipped trace, forged/stale rejection, reconnect seat="+slot);
+            System.out.println("PASS dual TCP Talisman exact map, shared vision, personal LOS/charge, clipped trace, forged/stale rejection, reconnect seat="+slot);
         }finally{
             server.close();authority.join(5000);
             if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
@@ -176,6 +187,96 @@ public final class CoopTalismanNetworkSmoke {
                 if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
                 check(!authority.isAlive(),"authority stopped");
             }
+        }
+    }
+
+    /** Wrong-seat capabilities fail; true native discovery and reconnect are tested over two authenticated sockets. */
+    public static final class KnowledgeNetworkSmoke {
+        private static JsonValue item(Remote r,int image){
+            for(JsonValue v:r.f().get("inventory"))if(v.getInt("image")==image)return v;
+            throw new AssertionError("physical inventory view missing");
+        }
+        private static void deny(Remote a,Remote b,int seat,Kind kind,int cell,int q)throws Exception{
+            CoopMissileNetworkSmoke.due(a,b,seat);
+            Remote r=seat==0?a:b;long revision=r.f().getLong("revision");
+            int actor=player(r.f(),seat).getInt("id");
+            long seq=r.client.submit(kind,cell,q);check(seq>=0,"foreign input submitted");
+            await(()->r.rejected(seq)||r.ack(seq,false),a,b);
+            check(r.event(actor,kind.name(),revision)==null,"foreign input not committed");
+        }
+        private static void act(Remote a,Remote b,int seat,Kind kind,int cell,int q)throws Exception{
+            CoopMissileNetworkSmoke.due(a,b,seat);Remote r=seat==0?a:b;
+            long revision=r.f().getLong("revision");int actor=player(r.f(),seat).getInt("id");
+            long seq=r.client.submit(kind,cell,q);check(seq>=0,"native action submitted");
+            await(()->r.event(actor,kind.name(),revision)!=null||r.rejected(seq)||r.ack(seq,false),a,b);
+            check(r.event(actor,kind.name(),revision)!=null,"actual native receipt: "+kind);
+            await(()->stable(a,b),a,b);
+        }
+        private static void verify(Remote own,Remote peer,int[] img,boolean hardcore,boolean learned){
+            for(int family=0;family<2;family++){
+                JsonValue a=item(own,img[family]),b=item(peer,img[family]);
+                check(a.getInt("handle")!=b.getInt("handle"),"distinct private physical handles");
+                check(!a.getString("knownType","").isEmpty()==learned,"owner identification");
+                check(!b.getString("knownType","").isEmpty()==(learned&&!hardcore),"peer identification policy");
+                check(a.getInt("quantity")== (learned?1:2)&&b.getInt("quantity")==2,"owner-only native use");
+                if(family==1){
+                    check(a.getBoolean("unknownScrollAllowed")==!learned&&a.getBoolean("directScrollAllowed")==learned,"owner action disclosure");
+                    check(b.getBoolean("unknownScrollAllowed")==(!learned||hardcore)&&b.getBoolean("directScrollAllowed")==(learned&&!hardcore),"peer action disclosure");
+                }
+            }
+            JsonValue ar=item(own,img[2]),br=item(peer,img[2]);
+            check(ar.getBoolean("levelKnown")==learned&&ar.getBoolean("curseKnown")==learned
+                    &&!br.getBoolean("levelKnown")&&!br.getBoolean("curseKnown"),"native physical ring facts only");
+            if(learned){
+                check(!ar.getString("knownType","").isEmpty()&&br.getString("knownType","").isEmpty(),"fully identified physical ring only");
+                // True native same-type knowledge is visible in name, not level or item capability.
+                check(ar.getString("displayName").equals(br.getString("displayName"))==!hardcore,"peer ring type display policy");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean hardcore=Boolean.parseBoolean(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> fail=new AtomicReference<>();
+            CountDownLatch ready=new CountDownLatch(1);int[] img=new int[4];
+            Thread worker=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-knowledge-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.startProduction(123456789L,HeroClass.WARRIOR,HeroClass.MAGE,hardcore)){
+                        KnowledgeSmoke.stock(r);Hero h=r.party.heroes()[seat];
+                        Class<?>[] classes={PotionOfHaste.class,ScrollOfRecharging.class,RingOfHaste.class,ScrollOfIdentify.class};
+                        for(int i=0;i<classes.length;i++){
+                            Item item=KnowledgeSmoke.exact(h,classes[i].asSubclass(Item.class));
+                            img[i]=KnowledgeSmoke.view(r,seat,item).image;
+                        }
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){fail.set(t);ready.countDown();server.close();}
+            },"native-knowledge-authority");
+            worker.start();
+            try{
+                check(ready.await(45,TimeUnit.SECONDS)&&fail.get()==null,"native knowledge fixture");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote own=seat==0?a:b,peer=seat==0?b:a;
+                    await(()->stable(a,b),a,b);
+                    verify(own,peer,img,hardcore,false);
+                    int p=item(own,img[0]).getInt("handle");
+                    deny(a,b,1-seat,Kind.DRINK_POTION,p,0);
+                    act(a,b,seat,Kind.DRINK_POTION,p,0);
+                    act(a,b,seat,Kind.READ_SCROLL,item(own,img[1]).getInt("handle"),0);
+                    int id=item(own,img[3]).getInt("handle"),ring=item(own,img[2]).getInt("handle");
+                    deny(a,b,1-seat,Kind.READ_TARGET_SCROLL,id,ring);
+                    act(a,b,seat,Kind.READ_TARGET_SCROLL,id,ring);
+                    verify(own,peer,img,hardcore,true);
+                    own.close();await(()->peer.f()!=null&&peer.f().getBoolean("paused"),peer);
+                    try(Remote resumed=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        await(()->stable(resumed,peer)&&resumed.client.ready(),resumed,peer);
+                        verify(resumed,peer,img,hardcore,true);
+                    }
+                }
+            }finally{server.close();worker.join(10000);}
+            if(fail.get()!=null)throw new AssertionError(fail.get());
+            System.out.println("PASS two TCP seats native identification policy and private custody/reconnect seat="+seat+" hardcore="+hardcore);
         }
     }
 }

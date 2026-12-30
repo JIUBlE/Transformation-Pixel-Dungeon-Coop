@@ -62,6 +62,16 @@ public class Kinetic extends Weapon.Enchantment {
 
 		public int conservedDamage;
 
+        @Override public void storeInBundle(Bundle b){
+            super.storeInBundle(b);
+            if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null)b.put("coop_conserved_damage",conservedDamage);
+        }
+        @Override public void restoreFromBundle(Bundle b){
+            super.restoreFromBundle(b);
+            if(b.contains("coop_conserved_damage"))conservedDamage=b.getInt("coop_conserved_damage");
+        }
+
+
 		@Override
 		public boolean act() {
 			detach();

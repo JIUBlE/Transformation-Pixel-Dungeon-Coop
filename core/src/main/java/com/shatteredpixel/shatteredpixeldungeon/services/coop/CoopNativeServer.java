@@ -7,6 +7,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.CoopFloorDriver;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopWorldJournal;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.watabou.utils.Bundle;
 
 import java.io.*;
 import java.net.*;
@@ -40,8 +41,11 @@ public final class CoopNativeServer implements AutoCloseable {
     private final ServerSocket listener;
     private final byte[][] tokens=new byte[2][];
     private final Set<Peer> peers=Collections.newSetFromMap(new ConcurrentHashMap<Peer,Boolean>());
+    // Registration and shutdown must agree about ownership of each accepted socket.
+    private final Object peerLifecycle=new Object();
     private final ArrayBlockingQueue<Message> inbox=new ArrayBlockingQueue<>(MAX_MESSAGES);
-    private final Peer[] slots=new Peer[2]; // authority only
+    private final Peer[] slots=new Peer[2], pendingReconnect=new Peer[2]; // authority only
+    private static final long RECONNECT_GRACE_NANOS=750_000_000L;
     private final AtomicBoolean closing=new AtomicBoolean();
     private boolean started, frozen, unsafeNativeState;
     private String terminalCode;
@@ -52,10 +56,7 @@ public final class CoopNativeServer implements AutoCloseable {
     // native burst in one checkpoint before any of its frames become observable.
     private final ArrayList<Publication> unpublished=new ArrayList<>(4);
     private static final class Publication {
-        final boolean snapshot;
-        final CoopWorldJournal.Frame[] frames=new CoopWorldJournal.Frame[2];
-        final long[] sequences=new long[2];
-        Publication(boolean snapshot){this.snapshot=snapshot;}
+        final String[] packets=new String[2];
     }
 
     public CoopNativeServer(int port,String firstToken,String secondToken)throws IOException {
@@ -209,13 +210,17 @@ public final class CoopNativeServer implements AutoCloseable {
     }
     private boolean capturePublication(boolean snapshot){
         try{
-            Publication next=new Publication(snapshot);
+            Publication next=new Publication();
             for(int slot=0;slot<2;slot++){
-                next.frames[slot]=room.driver.journal().snapshot(slot);
-                next.sequences[slot]=room.party.inputs().lastSequence(slot);
+                // Validate and bound both recipient packets before the burst becomes durable.
+                // Never emit half a native revision if one seat's projection exceeds the cap.
+                next.packets[slot]=CoopNativeProtocol.frame(room.driver.journal().snapshot(slot),
+                        snapshot,room.party.inputs().lastSequence(slot));
             }
             unpublished.add(next);
             return true;
+        }catch(CoopNativeProtocol.FrameLimitException failure){
+            freezeFrameLimit();return false;
         }catch(RuntimeException|Error failure){
             unpublished.clear();frozen=true;unsafeNativeState=true;terminalCode="NATIVE_FAILURE";
             failure.printStackTrace(System.err);status(terminalCode);return false;
@@ -231,7 +236,7 @@ public final class CoopNativeServer implements AutoCloseable {
         if(!persist()){unpublished.clear();return false;}
         for(Publication next:unpublished)for(Peer peer:slots){
             if(peer!=null&&!peer.closed.get())
-                peer.send(CoopNativeProtocol.frame(next.frames[peer.slot],next.snapshot,next.sequences[peer.slot]));
+                peer.send(next.packets[peer.slot]);
         }
         unpublished.clear();
         return true;
@@ -249,14 +254,22 @@ public final class CoopNativeServer implements AutoCloseable {
     }
     private void accept(){
         while(!closing.get()){
+            Socket socket=null;
             try{
-                Socket socket=listener.accept();
-                if(peers.size()>=MAX_PEERS){socket.close();continue;}
-                socket.setTcpNoDelay(true);
-                socket.setSoTimeout(1000);
-                Peer peer=new Peer(socket);
-                peers.add(peer);peer.start();
+                socket=listener.accept();
+                synchronized(peerLifecycle){
+                    if(closing.get()||peers.size()>=MAX_PEERS)continue;
+                    socket.setTcpNoDelay(true);
+                    socket.setSoTimeout(1000);
+                    Peer peer=new Peer(socket);
+                    peers.add(peer);
+                    if(closing.get()){peer.close();continue;}
+                    try{peer.start();}
+                    catch(RuntimeException|Error failure){peer.close();throw failure;}
+                    socket=null; // ownership has moved to the registered peer
+                }
             }catch(IOException error){if(!closing.get())System.err.println("Native accept failed");}
+            finally{if(socket!=null)try{socket.close();}catch(IOException ignored){}}
         }
     }
     private void prune(){
@@ -273,6 +286,24 @@ public final class CoopNativeServer implements AutoCloseable {
         // A disconnect may be detected inside the four-event burst. Persist
         // and deliver its previously settled events first; then announce pause.
         if(changed&&!unsafeNativeState&&flushPublications(false))publish(true);
+        // Authenticated hello may race the old reader's EOF. Never evict a live owner.
+        for(int i=0;i<2;i++){
+            Peer pending=pendingReconnect[i];
+            if(pending==null)continue;
+            if(pending.closed.get()||now>=pending.reconnectDeadline){
+                pendingReconnect[i]=null;pending.close();
+            }else if(slots[i]==null){
+                pendingReconnect[i]=null;admit(pending,i);
+            }
+        }
+    }
+    private void admit(Peer p,int slot){
+        if(p.closed.get()||slots[slot]!=null)return;
+        p.slot=slot;slots[slot]=p;
+        room.party.inputs().setConnected(slot,true);
+        send(p,object("type","welcome","protocol",VERSION,"slot",slot));
+        if(!unsafeNativeState)publish(true);
+        if(frozen)send(p,object("type","status","code",terminalCode));
     }
     private void message(Message m){
         Peer p=m.peer;JsonValue v=m.packet;
@@ -281,6 +312,7 @@ public final class CoopNativeServer implements AutoCloseable {
             String type=string(v,"type",32);
             if(type.equals("ping")){send(p,object("type","pong","nonce",integer(v,"nonce",0,Long.MAX_VALUE)));return;}
             if(p.slot<0){
+                if(p.reconnectDeadline!=0){p.close();return;}
                 if(!type.equals("hello")){p.close();return;}
                 if(integer(v,"protocol",0,100)!=VERSION){p.close();return;}
                 int slot=(int)integer(v,"slot",0,1);
@@ -289,12 +321,12 @@ public final class CoopNativeServer implements AutoCloseable {
                     p.close();return;
                 }
                 prune();
-                if(slots[slot]!=null){p.close();return;}
-                p.slot=slot;slots[slot]=p;
-                room.party.inputs().setConnected(slot,true);
-                send(p,object("type","welcome","protocol",VERSION,"slot",slot));
-                if(!unsafeNativeState)publish(true);
-                if(frozen)send(p,object("type","status","code",terminalCode));
+                if(slots[slot]!=null){
+                    if(pendingReconnect[slot]!=null){p.close();return;}
+                    pendingReconnect[slot]=p;p.reconnectDeadline=System.nanoTime()+RECONNECT_GRACE_NANOS;
+                    return;
+                }
+                admit(p,slot);
                 return;
             }
             if("resync".equals(type)){
@@ -327,10 +359,18 @@ public final class CoopNativeServer implements AutoCloseable {
     private void publish(boolean snapshot){
         for(Peer p:slots)if(p!=null&&!p.closed.get())publishOne(p,snapshot);
     }
+    private void freezeFrameLimit(){
+        // Native state cannot be safely represented. Stop progression; preserve the last durable
+        // checkpoint and existing process, rather than sending a partial revision or crashing.
+        if(!unsafeNativeState)System.err.println("Native projection exceeded bounded frame; room frozen");
+        unpublished.clear();frozen=true;unsafeNativeState=true;terminalCode="NATIVE_FRAME_LIMIT";status(terminalCode);
+    }
     private void publishOne(Peer p,boolean snapshot){
-        if(p.closed.get())return;
-        CoopWorldJournal.Frame frame=room.driver.journal().snapshot(p.slot);
-        p.send(CoopNativeProtocol.frame(frame,snapshot,room.party.inputs().lastSequence(p.slot)));
+        if(p.closed.get()||unsafeNativeState)return;
+        try{
+            CoopWorldJournal.Frame frame=room.driver.journal().snapshot(p.slot);
+            p.send(CoopNativeProtocol.frame(frame,snapshot,room.party.inputs().lastSequence(p.slot)));
+        }catch(CoopNativeProtocol.FrameLimitException failure){freezeFrameLimit();}
     }
     private void status(String code){for(Peer p:slots)if(p!=null&&!p.closed.get())send(p,object("type","status","code",code));}
     private void send(Peer p,JsonValue v){p.send(encode(v));}
@@ -342,17 +382,24 @@ public final class CoopNativeServer implements AutoCloseable {
     private final class Peer implements AutoCloseable{
         final Socket socket;
         final AtomicBoolean closed=new AtomicBoolean();
-        final ArrayBlockingQueue<String> outgoing=new ArrayBlockingQueue<>(MAX_OUT);
+        final ArrayBlockingQueue<byte[]> outgoing=new ArrayBlockingQueue<>(MAX_OUT);
+        final CoopWireClient.ByteBudget outgoingBudget=new CoopWireClient.ByteBudget(CoopWireClient.MAX_QUEUED_NATIVE_BYTES);
         final long created=System.nanoTime();
         volatile long lastReceived=created;
         volatile int slot=-1;
+        long reconnectDeadline; // authority only
         final Thread reader,writer;
         Peer(Socket s){
             socket=s;reader=new Thread(this::read,"tpd-native-reader");writer=new Thread(this::write,"tpd-native-writer");
             reader.setDaemon(true);writer.setDaemon(true);
         }
         void start(){writer.start();reader.start();}
-        void send(String json){if(!closed.get()&&!outgoing.offer(json))close();}
+        synchronized void send(String json){
+            if(closed.get())return;
+            byte[] packet=json.getBytes(StandardCharsets.UTF_8);int bytes=packet.length+1;
+            if(bytes>MAX_FRAME||!outgoingBudget.reserve(bytes)){close();return;}
+            if(!outgoing.offer(packet)){outgoingBudget.release(bytes);close();}
+        }
         void read(){
             try{
                 if(socket instanceof SSLSocket){
@@ -388,14 +435,16 @@ public final class CoopNativeServer implements AutoCloseable {
             try{
                 OutputStream out=socket.getOutputStream();
                 while(!closed.get()){
-                    String packet=outgoing.poll(1,TimeUnit.SECONDS);
+                    byte[] packet=outgoing.poll(1,TimeUnit.SECONDS);
                     if(packet==null)continue;
-                    out.write((packet+"\n").getBytes(StandardCharsets.UTF_8));out.flush();
+                    try{out.write(packet);out.write('\n');out.flush();}
+                    finally{outgoingBudget.release(packet.length+1);}
                 }
             }catch(IOException|InterruptedException ignored){}finally{close();}
         }
-        @Override public void close(){
+        @Override public synchronized void close(){
             if(!closed.compareAndSet(false,true))return;
+            byte[] queued;while((queued=outgoing.poll())!=null)outgoingBudget.release(queued.length+1);
             peers.remove(this);
             try{socket.close();}catch(IOException ignored){}
             reader.interrupt();writer.interrupt();
@@ -404,12 +453,24 @@ public final class CoopNativeServer implements AutoCloseable {
     @Override public void close(){
         if(!closing.compareAndSet(false,true))return;
         try{listener.close();}catch(IOException ignored){}
-        for(Peer p:peers)p.close();
+        synchronized(peerLifecycle){for(Peer p:peers)p.close();}
+        // A socket accepted just before shutdown may not yet have reached
+        // peerLifecycle. Wait for that final acceptor cleanup, without joining
+        // ourselves or holding the registration lock.
+        if(Thread.currentThread()!=acceptor)try{acceptor.join();}
+        catch(InterruptedException interrupted){Thread.currentThread().interrupt();}
     }
 
     /** Explicit TLS is allowed for dedicated deployment. No secrets on the command line. */
     public static void main(String[] args)throws Exception{
-        if(args.length!=6)throw new IllegalArgumentException("Usage: assets room port seed HERO0 HERO1");
+        if(args.length!=6&&args.length!=7)throw new IllegalArgumentException("Usage: assets room port seed HERO0 HERO1 [NORMAL|HARDCORE]");
+        // The seventh argument is an optional creation-mode assertion. Omitted means
+        // ordinary on a new room and the saved immutable mode on a resumed room.
+        final Boolean requestedMode;
+        if(args.length==6)requestedMode=null;
+        else if("NORMAL".equals(args[6]))requestedMode=Boolean.FALSE;
+        else if("HARDCORE".equals(args[6]))requestedMode=Boolean.TRUE;
+        else throw new IllegalArgumentException("Room mode must be NORMAL or HARDCORE");
         String t0=System.getenv("TPD_NATIVE_SLOT0_TOKEN"),t1=System.getenv("TPD_NATIVE_SLOT1_TOKEN");
         if(t0==null||t1==null)throw new IllegalArgumentException("Set TPD_NATIVE_SLOT0_TOKEN and TPD_NATIVE_SLOT1_TOKEN");
         String bindEnv=System.getenv("TPD_NATIVE_BIND"), keyPath=System.getenv("TPD_NATIVE_TLS_KEYSTORE");
@@ -427,14 +488,22 @@ public final class CoopNativeServer implements AutoCloseable {
         try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[1]))){
             CoopHeadlessRuntime.initialize(Paths.get(args[0]),Paths.get(args[1]),"0.3.2fix1",1006);
             boolean resumed=store.exists();
-            try(CoopGeneratedRun run=resumed?CoopGeneratedRun.restore(store.read()):CoopGeneratedRun.start(seed,a,b);
-                CoopNativeServer server=new CoopNativeServer(Integer.parseInt(args[2]),t0,t1,bind,tls)){
+            Bundle saved=resumed?store.read():null;
+            // Both production modes use the fixed original-mainline policy;
+            // diagnostic origins can never enter this CLI. Refuse mismatches
+            // before constructing/binding the listener or writing a checkpoint.
+            try(CoopGeneratedRun run=resumed?CoopGeneratedRun.restoreProduction(saved):
+                    CoopGeneratedRun.startProduction(seed,a,b,Boolean.TRUE.equals(requestedMode))){
                 if(com.shatteredpixel.shatteredpixeldungeon.Dungeon.seed!=seed
-                        ||run.party.heroes()[0].heroClass!=a||run.party.heroes()[1].heroClass!=b)
-                    throw new IllegalArgumentException("Room seed/class arguments do not match existing checkpoint; use a new room directory for a new game");
-                Runtime.getRuntime().addShutdownHook(new Thread(server::close));
-                System.out.println((resumed?"Resumed":"Created")+" native authority listening on "+bind.getHostAddress()+":"+server.port()+" ("+(server.tls()?"TLS":"loopback plaintext")+")");
-                server.serve(run,store);
+                        ||run.party.heroes()[0].heroClass!=a||run.party.heroes()[1].heroClass!=b
+                        ||requestedMode!=null&&run.party.hardcore()!=requestedMode)
+                    throw new IllegalArgumentException("Room seed/class/mode arguments do not match existing checkpoint; use a new room directory for a new game");
+                try(CoopNativeServer server=new CoopNativeServer(Integer.parseInt(args[2]),t0,t1,bind,tls)){
+                    Runtime.getRuntime().addShutdownHook(new Thread(server::close));
+                    System.out.println("Native room mode: "+(run.party.hardcore()?"HARDCORE":"NORMAL"));
+                    System.out.println((resumed?"Resumed":"Created")+" native authority listening on "+bind.getHostAddress()+":"+server.port()+" ("+(server.tls()?"TLS":"loopback plaintext")+")");
+                    server.serve(run,store);
+                }
             }
         }
     }

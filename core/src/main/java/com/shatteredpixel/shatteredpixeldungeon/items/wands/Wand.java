@@ -32,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopKnowledge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas;
@@ -337,6 +338,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	protected Charger charger;
     private transient Bundle savedCoopCharger;
 	private transient MagesStaff staffOwner;
+    private transient boolean savedCoopLostInactive;
 
 	public void setStaffOwner(MagesStaff staff) {
 		staffOwner = staff;
@@ -554,8 +556,9 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
     public boolean coopCanZap(Hero owner,int target) {
         CoopParty party = CoopParty.active();
         if (party == null || owner == null || !party.contains(owner) || party.ownerOf(this) != owner
-                || !coopAimAllowed(owner) || owner.belongings.lostInventory()
-                || charger == null || charger.target != owner || !owner.isAlive()
+                || !coopAimAllowed(owner)
+                ||!(owner.belongings.contains(this)||staffOwner!=null&&staffOwner.wand()==this&&owner.belongings.contains(staffOwner))
+                || charger == null || charger.target != owner || !owner.buffs().contains(charger) || !Actor.all().contains(charger) || !owner.isAlive()
                 || WarCommander.protects(owner) || owner.buff(MagicImmune.class) != null
                 || owner.buff(WildMagic.WildMagicTracker.class) != null || !hasChargeForCast(owner)
                 // These paths require separate headless/ownership adapters before use.
@@ -618,6 +621,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
             if (eligible) Buff.affect(owner,Barrier.class).setShield(1+2*owner.pointsInTalent(Talent.BACKUP_BARRIER));
         }
         int effectiveLevel=buffedLvl();
+        com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController chaos =
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController.active();
         castContext = new CastContext(owner,effectiveLevel,target,Math.max(1,curCharges),
                 owner.lvl,this instanceof WandOfWarding ? ((WandOfWarding)this).coopCapacity(owner) : 0,
                 new EffectState(),null,null);
@@ -643,7 +648,9 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         } finally {
             castContext=null;
         }
-        finishWandUse(owner,owner,true);
+        finishWandUse(owner,owner,true,chaos,effectiveLevel);
+        if (owner.buff(WildMagic.WildMagicTracker.class) == null)
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury.onCompletedCast(owner,target);
         return true;
     }
 
@@ -695,6 +702,10 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	}
 	
 	public void charge( Char owner ) {
+        if(savedCoopLostInactive&&owner instanceof Hero&&((Hero)owner).belongings.lostInventory()
+                &&!keptThroughLostInventory((Hero)owner)
+                &&(staffOwner==null||!staffOwner.keptThroughLostInventory((Hero)owner)))return;
+        savedCoopLostInactive=false;
 		if (charger == null) charger = new Charger();
 		charger.attachTo( owner );
         if(savedCoopCharger!=null){
@@ -709,7 +720,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 
 	public void charge( Char owner, float chargeScaleFactor ){
 		charge( owner );
-		charger.setScaleFactor( chargeScaleFactor );
+		if(charger!=null)charger.setScaleFactor( chargeScaleFactor );
 	}
 
 	protected void wandProc(Char target, int chargesUsed){
@@ -918,15 +929,41 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	}
 
 	public boolean isKnown() {
-		return knownTypes != null && knownTypes.contains(getClass());
+        return CoopKnowledge.known(getClass(),this,knownTypes != null && knownTypes.contains(getClass()));
 	}
 
 	public void setKnown() {
-		setKnown(getClass());
+        setKnown(getClass(),this);
 		applyRandomModeIcon();
 	}
 
 	public static void setKnown(Class<? extends Wand> wandClass) {
+        setKnown(wandClass,null);
+    }
+
+    private static void setKnown(Class<? extends Wand> wandClass,Wand source) {
+        if(CoopKnowledge.personal()){
+            boolean wasKnown=CoopKnowledge.known(wandClass,source,false);
+            if(!CoopKnowledge.learn(wandClass,source))return;
+            if(knownTypes==null)knownTypes=new LinkedHashSet<>();
+            knownTypes.add(wandClass);
+            if(!wasKnown)Item.updateQuickslot();
+            CoopParty party=CoopParty.active();
+            if(party!=null){
+                // Each physical wand's transient icon must use its own owner's
+                // knowledge, not the caster's or the native union.
+                for(Hero owner:party.heroes())party.knowledge().runAs(party.slotOf(owner),()->{
+                    for(Item item:owner.belongings)
+                        if(item instanceof Wand&&item.getClass()==wandClass)
+                            ((Wand)item).applyRandomModeIcon(owner.randomMode);
+                });
+            }
+            if(hero!=null&&hero.isAlive()){
+                Catalog.setSeen(wandClass);
+                Statistics.itemTypesDiscovered.add(wandClass);
+            }
+            return;
+        }
 		if (knownTypes == null) {
 			knownTypes = new LinkedHashSet<>();
 		}
@@ -945,23 +982,27 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		}
 	}
 
-    /** Team type knowledge without using the primary hero as the actual reader. */
+    /** Native type knowledge attributed to the exact cooperative reader. */
     public static void setKnownForCoop(Hero reader,Class<? extends Wand> wandClass) {
-        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party =
-                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        CoopParty party=CoopParty.active();
         if(party==null||!party.contains(reader)||!reader.randomMode
                 ||!Actor.isCurrentActor(reader)||wandClass==null)
             throw new IllegalStateException("Invalid cooperative wand discovery");
         setKnown(wandClass);
-        for(Hero owner:party.heroes())for(Item item:owner.belongings)
+        if(!CoopKnowledge.personal())for(Hero owner:party.heroes())for(Item item:owner.belongings)
             if(item instanceof Wand&&item.getClass()==wandClass)((Wand)item).applyRandomModeIcon(owner.randomMode);
     }
 
 	public static boolean isKnown(Class<? extends Wand> wandClass) {
-		return wandClass != null && knownTypes != null && knownTypes.contains(wandClass);
+        return CoopKnowledge.known(wandClass,null,wandClass!=null&&knownTypes!=null&&knownTypes.contains(wandClass));
 	}
 
 	public static HashSet<Class<? extends Wand>> getKnown() {
+        if(CoopKnowledge.personal()){
+            LinkedHashSet<Class<? extends Wand>> result=new LinkedHashSet<>();
+            for(Class<? extends Wand> type:RANDOM_MODE_WAND_CLASSES)if(isKnown(type))result.add(type);
+            return result;
+        }
 		return knownTypes == null ? new LinkedHashSet<>() : new LinkedHashSet<>(knownTypes);
 	}
 
@@ -976,7 +1017,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	}
 
 	public static boolean allKnown() {
-		return knownTypes != null && knownTypes.size() >= RANDOM_MODE_WAND_CLASSES.length;
+		return CoopKnowledge.personal()?getKnown().size()>=RANDOM_MODE_WAND_CLASSES.length:
+                knownTypes != null && knownTypes.size() >= RANDOM_MODE_WAND_CLASSES.length;
 	}
 
 	public static void initKnownTypes() {
@@ -1226,10 +1268,11 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 			chaosFloor = null;
 			return;
 		}
-        finishWandUse(hero,curUser,false);
+        finishWandUse(hero,curUser,false,null,-1);
     }
 
-    private void finishWandUse(Hero hero,Hero curUser,boolean cooperative){
+    private void finishWandUse(Hero hero,Hero curUser,boolean cooperative,
+            com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController chaos,int castLevel){
 		boolean staffCast = hero != null && isStaffWand(hero);
 		FocusedCasting focusedCasting = hero == null ? null : hero.buff(FocusedCasting.class);
 		boolean discountedStaffCast = staffCast && focusedCasting != null
@@ -1357,7 +1400,11 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         else Invisibility.dispel();
 		updateQuickslot();
 		if (!cooperative) finishChaosCast(chargeBeforeUse);
-        else afterCoopCharge(curUser);
+        else {
+            if (chaos != null)
+                chaos.onCoopWandCast(curUser, castLevel, Math.max(0, chargeBeforeUse - curCharges - partialCharge));
+            afterCoopCharge(curUser);
+        }
 		int quickCasting = curUser.pointsInTalent(Talent.QUICK_CASTING);
 		float castTime = quickCasting >= 2 ? 0.5f : quickCasting == 1 ? 0.67f : TIME_TO_ZAP;
 		curUser.spendAndNext( castTime + TwoHandedGreatsword.extraActionDelay(curUser) );
@@ -1498,7 +1545,13 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		bundle.put( RESIN_BONUS, resinBonus );
 		bundle.put( RANDOM_MODE_NON_CURSED_ZAPPED, randomModeNonCursedZapped );
 		if (warChargeReturn != null) bundle.put("war_charge_return", warChargeReturn);
-        if(CoopParty.active()!=null&&charger!=null&&Actor.all().contains(charger)){
+        CoopParty party=CoopParty.active();
+        Hero owner=party==null?null:party.ownerOf(this);
+        boolean inactiveLost=owner!=null&&owner.belongings.lostInventory()
+                &&!(owner.belongings.contains(this)||staffOwner!=null&&owner.belongings.contains(staffOwner))
+                &&(charger==null||!Actor.all().contains(charger));
+        if(inactiveLost)bundle.put("coop_lost_inactive",true);
+        if(party!=null&&charger!=null&&Actor.all().contains(charger)){
             Bundle timer=new Bundle();charger.storeInBundle(timer);timer.put("scale",charger.scalingFactor);
             bundle.put("coop_charger",timer);
         }
@@ -1514,6 +1567,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		randomModeNonCursedZapped = bundle.getBoolean(RANDOM_MODE_NON_CURSED_ZAPPED);
 		warChargeReturn = bundle.contains("war_charge_return") ? bundle.getString("war_charge_return") : null;
         savedCoopCharger=bundle.contains("coop_charger")?bundle.getBundle("coop_charger"):null;
+        savedCoopLostInactive=bundle.getBoolean("coop_lost_inactive");
+        if(savedCoopLostInactive&&savedCoopCharger!=null)throw new IllegalArgumentException("Inactive wand has a live recharge timer");
 
 		updateLevel();
 
@@ -1526,6 +1581,26 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 			applyRandomModeIcon();
 		}
 	}
+
+    /**
+     * Primary hero items are decoded before Dungeon.hero is installed.
+     * Rebind the native seeded appearance only after both owners and their
+     * personal discovery state are restored; do not infer an unknown type
+     * from the default (unshuffled) class sprite.
+     */
+    public static void rebindCoopPresentation(CoopParty party){
+        if(party==null||CoopParty.active()!=party)throw new IllegalArgumentException("Restored wand room");
+        for(Hero owner:party.heroes())if(owner.randomMode){
+            party.knowledge().runAs(party.slotOf(owner),()->{
+                for(Item item:owner.belongings){
+                    Wand wand=item instanceof Wand?(Wand)item:item instanceof MagesStaff?((MagesStaff)item).wand():null;
+                    if(wand==null)continue;
+                    wand.applyRandomModeImage();
+                    wand.applyRandomModeIcon(true);
+                }
+            });
+        }
+    }
 
 	private void applyRandomModeImage() {
 		if (randomModeWandIndex(getClass()) >= 0) {

@@ -13,3 +13,26 @@
 7. 最后给用户实际成功证据、版本/构建物哈希及明确的操作说明。当前主开发禁止登录或改变 VPS；此合同不构成提前部署授权。
 
 > 公开源码与 Git 历史中不应包含用户真实 VPS 地址、外部映射端口或密码；实际部署 agent 只从本地私有交接配置和用户授权的秘密存储取得这些信息。
+
+## 正式签名与双 Android 验收（私有 Linux/KVM 构建主机）
+
+这不是 APK 已交付的声明。候选流水线的临时签名及调试安装包不可晋升为正式包；最终必须使用同一长期维护者证书对实际 APK 和私有 instrumented 测试 APK 签名。私钥只保留在维护者控制的私有目录，永远不得提交 Git、传入 Gradle、交给服务器或装入公开 ZIP。已有维护者签名密钥应始终沿用；只有确定为全新发布身份时才首次创建，避免未来升级签名不一致。
+
+准备 Linux x86_64 / KVM、JDK 17、Python 3、Android SDK 命令行工具。在 SDK 中安装 `emulator`、`platform-tools`、`platforms;android-33`、`build-tools;33.0.1`、`system-images;android-33;google_apis;x86_64`，按 SDK 正常流程确认许可。本机 5554–5557 不得被已有模拟器占用。入口会拒绝已有相应实例或非本地 adb，创建隔离 AVD home、启动两个精确 API33 实例，测试结束仅关闭本次创建的模拟器，不清理其他设备或任何真实手机。
+
+1. 使用最终候选的固定 SHA 进行全新独立干净检出。从该精确提交通过的实际 GitHub Actions candidate-build 任务下载原始 `build-report.json` 和匹配的独立权威服务端 ZIP。独立核验 run ID、提交/tree、报告及服务端 SHA256；不要手改报告。
+2. 已有稳定密钥则使用私有密钥目录和其独立核验的公开证书指纹；若确为首次创建且维护者明确确定新身份，可执行 `python3 scripts/coop_release_signing.py --init-key --key-dir "$OWNER_KEY_DIR"`，安全离线备份私有目录。命令只打印公开证书指纹，不输出密码。
+3. 在干净检出内使用下列入口（变量从实际验收环境填入）：
+
+```bash
+bash scripts/coop_owner_android_acceptance_linux.sh "$ANDROID_SDK" \
+  --commit "$EXACT_SHA" --owner-key-dir "$OWNER_KEY_DIR" \
+  --owner-certificate-sha256 "$OWNER_CERT_SHA256" \
+  --ci-report "$CI_REPORT" --ci-report-sha256 "$CI_REPORT_SHA256" \
+  --ci-run-id "$ACTUAL_SUCCESSFUL_RUN_ID" --ci-server "$EXACT_SERVER_ZIP" \
+  --output "$NEW_PRIVATE_ACCEPTANCE_DIR"
+```
+
+4. 仅在上述实际双 Android 非调试版启动、原版菜单、TLS、双真实等待动作及双方释放确认全通过后，才保存私有 `owner-coop.apk`、`unsigned-coop.apk`、`owner-android-test.apk`、`ci-build-report.json` 和 `acceptance.json`。随后执行 `scripts/coop_pack_accepted_release.py`，使用这些原样验证输入及匹配服务端 ZIP。最终公开包仅包含真实可安装的正式签名 APK、匹配服务端与无秘密的一键脚本/说明；测试 APK、签名密钥及任何实际房间凭据不分发。
+
+双模拟器真实验收不是两部实体手机的兼容性声明；未验证的设备或功能仍必须在交付说明中列出。

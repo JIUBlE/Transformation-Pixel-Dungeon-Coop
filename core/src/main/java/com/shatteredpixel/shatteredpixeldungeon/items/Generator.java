@@ -1382,6 +1382,33 @@ public class Generator {
 		return ((Item) Reflection.newInstance(itemCls)).random();
 	}
 
+    /** Native upgraded Golden Mimic reward draws, with the actual personal caster context. */
+    public static Item randomCoopDefaultEquipment(Category cat,GenerationPlan.Context context){
+        if(context==null||Dungeon.generationVersion<GenerationPlan.SHARED_RULES_VERSION
+                ||cat!=Category.WEAPON&&cat!=Category.ARMOR&&cat!=Category.RING&&cat!=Category.WAND)
+            throw new IllegalArgumentException("Unsupported native cooperative equipment draw");
+        return drawItem(cat,null,context,true,null).create();
+    }
+
+    /** The actual physical negative Wondrous replacement's four-way
+     * native deck, including live unique artifact claims and fallback when
+     * exhausted. Default equipment uses the real caster's personal context. */
+    public static Item randomCoopTransmogrifyReward(Category cat,GenerationPlan.Context context){
+        if(context==null||Dungeon.generationVersion<GenerationPlan.SHARED_RULES_VERSION
+                ||cat!=Category.WEAPON&&cat!=Category.ARMOR&&cat!=Category.RING&&cat!=Category.ARTIFACT)
+            throw new IllegalArgumentException("Invalid native transformation category");
+        return drawItem(cat,null,context,true,null).create();
+    }
+
+    /** Preserve the complete native default seed pool and actual base RNG,
+     * without using the other hero's mode or changing the seed deck. */
+    public static Plant.Seed randomCoopDefaultSeed(boolean randomMode){
+        if(Dungeon.generationVersion>=GenerationPlan.SHARED_RULES_VERSION)
+            return (Plant.Seed)drawItem(Category.SEED,null,GenerationPlan.Context.capture(randomMode),true,null).create();
+        Class<?> type=Category.SEED.classes[Random.chances(effectiveProbs(Category.SEED.defaultProbs,randomMode))];
+        return (Plant.Seed)((Item)Reflection.newInstance(type)).random();
+    }
+
 	static GenerationPlan.Drop drawItem(Category cat, State state, GenerationPlan.Context context,
 			boolean useDefaults, java.util.Random generator) {
 		return drawItem(cat, state, context.depth / 5, context, useDefaults, generator);

@@ -47,7 +47,8 @@ public class PotionOfParalyticGas extends Potion {
 		}
 
 		int amount=PotionPotency.amount(PotionPotency.drunk(curUser),1000);
-        GameScene.add(coopEffectOwner==null?Blob.seed(cell,amount,ParalyticGas.class)
+        if(furyShatterActor()!=null)GameScene.add(ParalyticGas.seedFromFury(cell,amount,furyShatterActor()));
+        else GameScene.add(coopEffectOwner==null?Blob.seed(cell,amount,ParalyticGas.class)
                 :ParalyticGas.seedFromCast(cell,amount,coopEffectOwner));
 	}
 	

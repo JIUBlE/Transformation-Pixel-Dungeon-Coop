@@ -22,6 +22,11 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.armor.curses;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -44,12 +49,21 @@ public class AntiEntropy extends Glyph {
 		float procChance = 1/8f * procChanceMultiplier(defender);
 		if ( Random.Float() < procChance ) {
 
+			CoopParty party=CoopParty.active();
+            Hero owner=party==null?null:party.contains(defender)?(Hero)defender:
+                    defender instanceof ShadowClone.ShadowAlly?ShadowClone.coopCopiedArmorOwner((ShadowClone.ShadowAlly)defender,armor):null;
 			for (int i : PathFinder.NEIGHBOURS8){
-				Freezing.affect(defender.pos+i);
+                int cell=defender.pos+i;
+                if(party==null){Freezing.affect(cell);continue;}
+                if(!Dungeon.level.insideMap(cell))continue;
+                Char target=Actor.findChar(cell);
+                // Keep native extinguishing and item freezing even if a
+                // protected actor stands in the same affected cell.
+                Freezing.affect(cell,owner,target==null||target.isAlive()&&!party.incapacitated(target)&&!WarCommander.protects(target));
 			}
 
 			if (!Dungeon.level.water[defender.pos]) {
-				Buff.affect(defender, Burning.class).reignite(defender, 4);
+                Buff.affect(defender, Burning.class).reigniteFrom(defender, 4,owner);
 			}
 			if (defender.sprite != null) defender.sprite.emitter().burst(FlameParticle.FACTORY,5);
 

@@ -1,0 +1,127 @@
+name: Actual paired Android emulator UI and TLS probe (not release)
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: Exact 40-character commit SHA to test
+        required: true
+        type: string
+  # A separately authorized disposable branch can execute this even before
+  # the workflow exists on the repository's default branch.
+  push:
+    branches:
+      - coop/android-dual-ci
+
+permissions:
+  contents: read
+
+jobs:
+  paired-android:
+    # Optional isolated CI diagnostic. Never substitute for two physical phones,
+    # full content acceptance or the independent candidate-build gate.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fixed source identity (reject a changed manual branch)
+        shell: bash
+        env:
+          REQUESTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            [[ "$REQUESTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+            test "$REQUESTED_COMMIT" = "$GITHUB_SHA"
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: emulator platform-tools platforms;android-33 build-tools;33.0.1 system-images;android-33;google_apis;x86_64
+      - name: Build exact debug client, separate instrumentation APK and authority
+        run: |
+          python3 scripts/privacy_guard.py --revision HEAD
+          bash ./gradlew :core:verifyMessageEncoding :android:assembleDebug :android:assembleDebugAndroidTest :core:coopNativeServerDist --no-problems-report --console=plain --no-daemon
+      - name: Boot two independent API 33 x86_64 emulators and run actual menus and native Wait
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(android/build/outputs/apk/debug/*.apk)
+          tests=(android/build/outputs/apk/androidTest/debug/*.apk)
+          servers=(core/build/distributions/tpd-coop-native-*.zip)
+          test "${#apks[@]}" -eq 1
+          test "${#tests[@]}" -eq 1
+          test "${#servers[@]}" -eq 1
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm  # Disposable hosted runner only.
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          emulator_bin="$sdk/emulator/emulator"
+          test -x "$emulator_bin"
+          # The exact SDK emulator's QEMU binary dynamically requires
+          # libpulse.so.0 even with -no-audio (hosted runner failure observed).
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0
+          adb start-server
+          "$emulator_bin" -version
+          "$emulator_bin" -accel-check
+          # Both avdmanager and the emulator must discover the same private AVD home.
+          export ANDROID_USER_HOME="$RUNNER_TEMP/tpd-android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          pids=()
+          cleanup() {
+            result=$?
+            trap - EXIT
+            for serial in emulator-5554 emulator-5556; do
+              timeout 10 adb -s "$serial" emu kill >/dev/null 2>&1 || true
+            done
+            for pid in "${pids[@]}"; do kill "$pid" >/dev/null 2>&1 || true; done
+            if [ "$result" -ne 0 ]; then
+              # Only emulator startup logs; never app logcat/clipboard/TLS keys.
+              for log in "$RUNNER_TEMP"/tpd-pair-emulator-*.log; do
+                sed -e '/Sending adb public key/d' -e '/androidboot.qemu.adb.pubkey=/d' "$log" | tail -n 80 || true
+              done
+            fi
+            exit "$result"
+          }
+          trap cleanup EXIT
+          boot() {
+            port="$1"
+            avd="tpd-pair-$port"
+            echo no | avdmanager create avd --force -n "$avd" --path "$ANDROID_AVD_HOME/$avd.avd" -k 'system-images;android-33;google_apis;x86_64' --device 'pixel_2'
+            test -s "$ANDROID_AVD_HOME/$avd.ini"
+            test -s "$ANDROID_AVD_HOME/$avd.avd/config.ini"
+            "$emulator_bin" -list-avds | grep -Fx -- "$avd"
+            "$emulator_bin" -avd "$avd" -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -memory 1536 -cores 2 -port "$port" > "$RUNNER_TEMP/tpd-pair-emulator-$port.log" 2>&1 &
+            pid=$!
+            pids+=("$pid")
+            deadline=$((SECONDS + 540))
+            while [ "$SECONDS" -lt "$deadline" ]; do
+              kill -0 "$pid" || { echo "Emulator $port stopped before boot"; exit 1; }
+              if [ "$(timeout 10 adb -s "emulator-$port" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then
+                adb -s "emulator-$port" shell input keyevent 82
+                echo "API 33 emulator $port boot completed"
+                return
+              fi
+              sleep 3
+            done
+            echo "Emulator $port did not boot by its deadline"
+            return 1
+          }
+          boot 5554
+          boot 5556
+          python3 scripts/coop_android_dual_smoke.py --commit "$GITHUB_SHA" --apk "${apks[0]}" --test-apk "${tests[0]}" --server "${servers[0]}" --sdk "$sdk" --devices emulator-5554 emulator-5556 --receipt "$RUNNER_TEMP/android-dual-emulator-receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: android-DUAL-EMULATOR-TEST-RECEIPT-${{ github.sha }}
+          path: ${{ runner.temp }}/android-dual-emulator-receipt.json
+          if-no-files-found: error
+          retention-days: 14

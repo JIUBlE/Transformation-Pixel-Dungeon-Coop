@@ -52,7 +52,8 @@ public class PotionOfLevitation extends Potion {
 		}
 
 		int amount=PotionPotency.amount(PotionPotency.drunk(curUser),1000);
-        GameScene.add(coopEffectOwner==null?Blob.seed(cell,amount,ConfusionGas.class)
+        if(furyShatterActor()!=null)GameScene.add(ConfusionGas.seedFromFury(cell,amount,furyShatterActor()));
+        else GameScene.add(coopEffectOwner==null?Blob.seed(cell,amount,ConfusionGas.class)
                 :ConfusionGas.seedFromCast(cell,amount,coopEffectOwner));
 	}
 	

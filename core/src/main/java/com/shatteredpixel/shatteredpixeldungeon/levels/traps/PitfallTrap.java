@@ -41,6 +41,7 @@ import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.particles.Emitter;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.BArray;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.PointF;
 
@@ -96,6 +97,50 @@ public class PitfallTrap extends Trap {
 
 	}
 
+    /** Original radius-five reachable sinkhole, not a filtered alternate roll.
+     * The one shared floor uses the same native delayed pit actor as traps. */
+    private static ArrayList<Integer> sinkholeCells(Hero caster){
+        boolean[] passable=BArray.not(Dungeon.level.solid,null);
+        BArray.or(passable,Dungeon.level.passable,passable);
+        PathFinder.buildDistanceMap(caster.pos,passable,5);
+        ArrayList<Integer> cells=new ArrayList<>();
+        for(int i=0;i<PathFinder.distance.length;i++)
+            if(PathFinder.distance[i]<Integer.MAX_VALUE&&(!Dungeon.level.solid[i]||Dungeon.level.passable[i]))
+                cells.add(i);
+        return cells;
+    }
+
+    public static boolean coopSinkholeAllowed(Hero caster){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(caster)||party.incapacitated(caster)
+                ||!coopOrdinarySummonFloor()||Dungeon.depth<=0||Dungeon.depth>25
+                ||!Dungeon.level.insideMap(caster.pos))return false;
+        // The ordinary native delay handles heaps, item chasm custody,
+        // caught heroes, feather fall and mob falls. Reject special
+        // boss/minion/idiosyncratic NPC or mimic death callbacks at cast.
+        for(int cell:sinkholeCells(caster)){
+            if(!Dungeon.level.insideMap(cell))return false;
+            Char ch=Actor.findChar(cell);
+            if(ch!=null&&ch.isAlive()&&!ch.flying
+                    &&!(ch.alignment==Char.Alignment.NEUTRAL&&Char.hasProp(ch,Char.Property.IMMOVABLE))
+                    &&(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC
+                        ||ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic
+                        ||Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION)))return false;
+        }
+        return true;
+    }
+
+    public static void coopSinkhole(Hero caster,boolean positive){
+        if(!coopSinkholeAllowed(caster))throw new IllegalStateException("Unsettled native sinkhole domain");
+        ArrayList<Integer> cells=sinkholeCells(caster);
+        for(int cell:cells)emitPitfall(cell,PitfallParticle.FACTORY4,8);
+        DelayedPit pit=Buff.append(caster,DelayedPit.class,1);
+        pit.depth=Dungeon.depth;pit.branch=Dungeon.branch;pit.setPositions(cells);
+        pit.ignoreAllies=positive;pit.castSeat=CoopParty.active().slotOf(caster);pit.castId=caster.id();
+        if(positive)GLog.p(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.wands.CursedWand.class,"sinkhole_positive"));
+        else GLog.w(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.wands.CursedWand.class,"sinkhole"));
+    }
+
 	private static void emitPitfall(int cell, Emitter.Factory particles, int amount) {
 		Emitter emitter = GameScene.floorEmitter();
 		if (emitter == null) return;
@@ -115,12 +160,20 @@ public class PitfallTrap extends Trap {
 		public int branch;
 
 		public boolean ignoreAllies = false;
+        private int castSeat=-1,castId=0;
+        public int castOwnerId(){return castId;}
 
 		@Override
 		public boolean act() {
 
 			boolean herofell = false;
             CoopParty party=CoopParty.active();
+            Hero caster=null;
+            if(party!=null&&castSeat>=0){
+                if(castSeat>1||party.heroes()[castSeat].id()!=castId)
+                    throw new IllegalStateException("Unsettled persisted sinkhole owner");
+                caster=party.heroes()[castSeat];
+            }
             ArrayList<Hero> caught=new ArrayList<>();
 			if (depth == Dungeon.depth && branch == Dungeon.branch && positions != null) {
 				for (int cell : positions) {
@@ -136,7 +189,8 @@ public class PitfallTrap extends Trap {
 					//don't trigger on flying chars, or immovable neutral chars
 					if (ch != null && !ch.flying
 							&& !(ch.alignment == Char.Alignment.NEUTRAL && Char.hasProp(ch, Char.Property.IMMOVABLE))
-							&& !(ch.alignment == Char.Alignment.ALLY && ignoreAllies)) {
+							&& !(ch.alignment == Char.Alignment.ALLY && ignoreAllies)
+                            && !(party!=null&&party.blocksFriendlyEffect(caster,ch))) {
 						if(party!=null&&ch instanceof Hero&&party.contains(ch)){
                             if(!party.incapacitated(ch)&&!caught.contains(ch))caught.add((Hero)ch);
                         }else if(ch==Dungeon.hero){
@@ -151,9 +205,23 @@ public class PitfallTrap extends Trap {
 							&& heap.type != Heap.Type.FOR_SALE
 							&& heap.type != Heap.Type.LOCKED_CHEST
 							&& heap.type != Heap.Type.CRYSTAL_CHEST) {
-						for (Item item : heap.items) {
-							Dungeon.dropToChasm(item);
-						}
+                        if(party!=null){
+                            boolean bound=false;
+                            for(Item item:heap.items)if(com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.isCoopMarker(item)){bound=true;break;}
+                            if(bound){
+                                // The co-op pitfall is a same-floor forced fall. Preserve
+                                // the unique recovery marker there, but retain the original
+                                // drop-to-chasm action for every ordinary object in its heap.
+                                for(Item item:new ArrayList<>(heap.items))
+                                    if(!com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.isCoopMarker(item)){
+                                        heap.remove(item);Dungeon.dropToChasm(item);
+                                    }
+                                continue;
+                            }
+                        }
+                        for (Item item : heap.items) {
+                            Dungeon.dropToChasm(item);
+                        }
 						if(heap.sprite!=null){heap.sprite.kill();GameScene.discard(heap);heap.sprite.drop();}
 						Dungeon.level.heaps.remove(cell);
 					}
@@ -164,7 +232,10 @@ public class PitfallTrap extends Trap {
 			// Resolve caught cooperative seats independently. A unilateral
             // trap cannot replace the room's shared map or teleport the peer.
             if(party!=null)for(Hero hero:caught)
-                if(!party.incapacitated(hero))Chasm.coopForcedPitfall(hero);
+                if(!party.incapacitated(hero)){
+                    party.noteFriendlyAction(caster,hero);
+                    Chasm.coopForcedPitfall(hero);
+                }
             //process solo hero falling last
             if (herofell){
 				Chasm.heroFall(Dungeon.hero.pos);
@@ -194,6 +265,7 @@ public class PitfallTrap extends Trap {
 			bundle.put(DEPTH, depth);
 			bundle.put(BRANCH, branch);
 			bundle.put(IGNORE_ALLIES, ignoreAllies);
+            if(castSeat>=0){bundle.put("coop_cast_seat",castSeat);bundle.put("coop_cast_id",castId);}
 		}
 
 		@Override
@@ -203,6 +275,8 @@ public class PitfallTrap extends Trap {
 			depth = bundle.getInt(DEPTH);
 			branch = bundle.getInt(BRANCH);
 			ignoreAllies = bundle.getBoolean(IGNORE_ALLIES);
+            castSeat=bundle.contains("coop_cast_seat")?bundle.getInt("coop_cast_seat"):-1;
+            castId=bundle.getInt("coop_cast_id");
 		}
 
 	}

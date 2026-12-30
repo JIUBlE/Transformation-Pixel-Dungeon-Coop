@@ -79,6 +79,7 @@ public final class CoopNativeScene extends PixelScene {
         }
     }
     private final CoopTool[] quickTools=new CoopTool[6];
+    private ChampionSwapTag championTag;
     private final Map<Integer,HeadHealth> headHealth=new HashMap<>();
     private static final class HeadHealth {
         final HealthBar bar; final Image sprite;
@@ -182,7 +183,12 @@ public final class CoopNativeScene extends PixelScene {
     }
     private void clearPath(){goal=-1;groundGoal=null;contextGoal=null;}
     private long pending=-1;
-    private int lastReadToken;
+    private int lastReadToken,lastAnkhToken;
+    private WndOptions ankhSelectionWindow;
+    private WndOptions wondrousReturnWindow;
+    private int lastWondrousReturnToken,lastWondrousReturnReceiptToken;
+    private long lastWondrousReturnReceiptGeneration=-1;
+    private long lastWondrousWeaponFizzle=-1;
     private int lastDivinationSerial;
     private WndOptions readSelectionWindow;
     private Kind pendingKind;
@@ -264,6 +270,7 @@ public final class CoopNativeScene extends PixelScene {
             @Override protected void onPointerUp(){super.onPointerUp();if(holding){holding=false;send(Kind.STANDBY_OFF,-1,0);}}
             @Override protected void onClick(){send(Kind.WAIT,-1,0);}
         };
+        wait.agentMinControlId("coop.wait");
         placeTool(wait,mainX,mainY,20,26);
         placeTool(new CoopTool("搜索",44,20,192){@Override protected void onClick(){send(Kind.SEARCH,-1,0);}},mainX+20,mainY,20,26);
         for(int i=0;i<quickTools.length;i++){
@@ -280,7 +287,117 @@ public final class CoopNativeScene extends PixelScene {
         CoopTool more=new CoopTool("更多",44,20,-1){@Override protected void onClick(){moreMenu();}};
         more.setIcon(Icons.PREFS.get());
         placeTool(more,right+24,mainY,20,26);
+        int[] swapBounds=championSwapBounds(w,h,mapTop,toolbarHeight,
+                com.shatteredpixel.shatteredpixeldungeon.SPDSettings.flipTags());
+        if(swapBounds!=null){
+            championTag=new ChampionSwapTag();
+            championTag.camera=uiCamera;
+            championTag.setRect(swapBounds[0],swapBounds[1],swapBounds[2],swapBounds[3]);
+            championTag.flip(com.shatteredpixel.shatteredpixeldungeon.SPDSettings.flipTags());
+            add(championTag);championTag.givePointerPriority();
+        }
         refreshHeader();
+    }
+    /** Exact private equipment selection for the original one-touch action.
+     * A key or pointer held across a changed slot, epoch, stream or floor
+     * never silently swaps a replacement weapon. */
+    public static final class ChampionSwapPlan{
+        public final int primary,secondary;
+        final int primaryImage,secondaryImage,slot;
+        final String stream;
+        final long generation,epoch;
+        private ChampionSwapPlan(JsonValue frame,int slot,int primary,int secondary,int pi,int si){
+            this.slot=slot;this.primary=primary;this.secondary=secondary;primaryImage=pi;secondaryImage=si;
+            stream=frame.getString("stream");generation=frame.getLong("floorGeneration");epoch=frame.getLong("inputEpoch");
+        }
+        public static ChampionSwapPlan select(JsonValue f,int slot){
+            if(f==null||slot<0||slot>1||f.getInt("slot",-1)!=slot||!"CHAMPION".equals(f.getString("subclass",""))
+                    ||f.getBoolean("spectator",false)||f.getBoolean("partyWon",false)||f.getBoolean("partyFailed",false))return null;
+            JsonValue self=player(f,slot);
+            if(self==null||!"ACTIVE".equals(self.getString("life","")))return null;
+            if(self.has("buffs"))for(JsonValue buff:self.get("buffs"))
+                if("timeStasis".equals(buff.asString()))return null;
+            int main=0,off=0,mainImage=-1,offImage=-1;
+            for(JsonValue row:f.get("inventory")){
+                int equipped=row.getInt("equippedSlot",0);
+                if(equipped!=1&&equipped!=2)continue;
+                int handle=row.getInt("handle",-1),image=row.getInt("image",-1);
+                if(handle<=0||image<0||!row.getBoolean("equipped",false)||!row.getBoolean("championSwapAllowed",false))return null;
+                if(equipped==1){if(main!=0)return null;main=handle;mainImage=image;}
+                else{if(off!=0)return null;off=handle;offImage=image;}
+            }
+            if(main==off)return null; // empty pair or repeated private identity
+            return new ChampionSwapPlan(f,slot,main,off,mainImage,offImage);
+        }
+        public boolean matches(JsonValue f,int slot){
+            ChampionSwapPlan next=select(f,slot);
+            return next!=null&&this.slot==slot&&stream.equals(next.stream)&&generation==next.generation&&epoch==next.epoch
+                    &&primary==next.primary&&secondary==next.secondary;
+        }
+        public boolean canSubmit(JsonValue f,int slot){
+            return matches(f,slot)&&!f.getBoolean("paused",false)&&f.getInt("dueSlot",-1)==slot
+                    &&f.getInt("pendingScrollToken",0)==0;
+        }
+    }
+    static int[] championSwapBounds(int width,int height,int mapTop,int toolbarHeight,boolean left){
+        int size=com.shatteredpixel.shatteredpixeldungeon.ui.Tag.SIZE,bottom=height-toolbarHeight;
+        return width<size||bottom-mapTop<size?null:new int[]{left?0:width-size,bottom-size,size,size};
+    }
+    /** Native ActionIndicator appearance and key binding without its
+     * single-player global Action, hero state or local equipment mutation. */
+    private final class ChampionSwapTag extends com.shatteredpixel.shatteredpixeldungeon.ui.Tag{
+        private Image main,off;
+        private ChampionSwapPlan plan,pressed;
+        private int mainImage=Integer.MIN_VALUE,offImage=Integer.MIN_VALUE;
+        private boolean usable;
+        ChampionSwapTag(){
+            super(0x5500BB);setColor(0x5500BB);visible=active=false;hotArea.active=false;
+        }
+        @Override public com.watabou.input.GameAction keyAction(){
+            return usable?com.shatteredpixel.shatteredpixeldungeon.SPDAction.TAG_ACTION:null;
+        }
+        @Override protected String hoverText(){
+            return Messages.titleCase(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon.class,"swap"));
+        }
+        private Image weaponIcon(int image){
+            return image<0?new com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon(
+                    com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon.WEAPON_SWAP):new ItemSprite(image,null);
+        }
+        void refresh(JsonValue frame){
+            plan=ChampionSwapPlan.select(frame,session.slot);
+            visible=active=plan!=null&&!disconnected;hotArea.active=visible;
+            usable=visible&&pending<0&&client!=null&&client.ready()&&plan.canSubmit(frame,session.slot);
+            if(!usable&&pressedButton==this){pressedButton=null;pressed=null;clickReady=false;hotArea.reset();}
+            if(!visible){
+                pressed=null;hotArea.reset();killTooltip();return;
+            }
+            if(mainImage!=plan.primaryImage||offImage!=plan.secondaryImage){
+                if(main!=null){erase(main);main.destroy();}
+                if(off!=null){erase(off);off.destroy();}
+                mainImage=plan.primaryImage;offImage=plan.secondaryImage;
+                main=weaponIcon(mainImage);main.width+=4;add(main);
+                off=weaponIcon(offImage);off.scale.set(PixelScene.align(.51f));off.brightness(.6f);add(off);
+                layout();
+            }
+            main.alpha(usable?1f:.5f);off.alpha(usable?1f:.5f);
+        }
+        @Override protected void layout(){
+            super.layout();
+            if(main!=null){
+                main.x=flipped?x+width-(SIZE+main.width())/2f-1:x+(SIZE-main.width())/2f+1;
+                main.y=y+(height-main.height())/2f;PixelScene.align(main);
+                if(off!=null){
+                    off.x=main.center().x+8-off.width();off.y=main.center().y+8-off.height();
+                    PixelScene.align(off);
+                }
+            }
+        }
+        @Override protected void onPointerDown(){pressed=usable?plan:null;}
+        @Override protected void onClick(){
+            ChampionSwapPlan request=pressed;pressed=null;
+            if(request!=null&&usable&&pending<0&&request.canSubmit(shown,session.slot))
+                send(Kind.CHAMPION_SWAP,request.primary,request.secondary);
+        }
     }
     private RenderedTextBlock label(float x,float y,int width,int size,int color){
         RenderedTextBlock t=renderTextBlock("",size);t.maxWidth(width);t.hardlight(color);t.setPos(x,y);t.camera=uiCamera;add(t);return t;
@@ -387,21 +504,39 @@ public final class CoopNativeScene extends PixelScene {
     private void heroMenu(){
         clearPath();
         JsonValue me=self();if(me==null)return;
+        final boolean returned=hasWarReturns();
         addToFront(new WndOptions("角色", "等级 "+me.getInt("heroLevel")+" · 经验 "+shown.getInt("selfExp")+"/"+shown.getInt("selfMaxExp")
-                +" · 力量 "+shown.getInt("selfStrength")+" · 饥饿 "+me.getInt("hunger"),"天赋与能力","个人背包","状态详情","返回"){
-            @Override protected void onSelect(int i){if(i==0)showTalents();else if(i==1)itemMenu("inventory");else if(i==2)showBuffDetails(-1);}
+                +" · 力量 "+shown.getInt("selfStrength")+" · 饥饿 "+me.getInt("hunger"),
+                returned?new String[]{"天赋与能力","个人背包","状态详情","待领取装备","返回"}:new String[]{"天赋与能力","个人背包","状态详情","返回"}){
+            @Override protected void onSelect(int i){if(i==0)showTalents();else if(i==1)itemMenu("inventory");else if(i==2)showBuffDetails(-1);else if(i==3&&returned)warOffers(0,0);}
         });
     }
+    /** Additive appearance metadata: older authority frames/default actors
+     * retain the actual class and ordinary skin. Never use cosmetic type
+     * in gameplay menus, authority intent, or loadout permissions. */
+    private static Image nativeHeroAvatar(JsonValue row){
+        int tier=Math.max(0,Math.min(5,row.getInt("armorTier")));
+        HeroClass actual=HeroClass.valueOf(row.getString("type"));
+        HeroClass face=actual;
+        try{
+            String name=row.getString("appearanceClass",null);
+            if(name!=null)face=HeroClass.valueOf(name);
+        }catch(IllegalArgumentException ignored){}
+        int skin=Math.max(0,Math.min(face.getSkinNums()-1,row.getInt("appearanceSkin",0)));
+        return row.getBoolean("appearanceMagicGirl",false)?HeroSprite.magicGirlAvatar(tier):HeroSprite.avatar(face,tier,skin);
+    }
+
     private void refreshSelfStatus(){
         JsonValue own=self();
         selfAvatar.visible=own!=null;
         selfHP.visible=selfShield.visible=selfXP.visible=selfHunger.visible=own!=null;
         selfBuffs.visible=own!=null;
         if(own==null){hudText(selfLevel,"");hudText(selfHealthText,"");hudText(selfAction,"");return;}
-        String avatar=own.getString("type")+":"+own.getInt("armorTier");
+        String avatar=own.getString("type")+":"+own.getInt("armorTier")+":"+own.getString("appearanceClass","")
+                +":"+own.getInt("appearanceSkin",0)+":"+own.getBoolean("appearanceMagicGirl",false);
         if(!lastAvatar.equals(avatar)){
             lastAvatar=avatar;
-            Image im=HeroSprite.avatar(HeroClass.valueOf(own.getString("type")),Math.max(0,Math.min(5,own.getInt("armorTier"))),0);
+            Image im=nativeHeroAvatar(own);
             selfAvatar.copy(im);im.destroy();
             selfAvatar.x=15-selfAvatar.width()/2;selfAvatar.y=16-selfAvatar.height()/2;
         }
@@ -517,7 +652,8 @@ public final class CoopNativeScene extends PixelScene {
         JsonValue row=quickItem(slot);
         if(row==null){assignQuickSlot(slot,0);return;}
         int id=row.getInt("handle");
-        if(row.getBoolean("eatAllowed"))send(Kind.EAT_RATION,id,0);
+        if("Waterskin".equals(row.getString("knownType",""))&&row.getBoolean("drinkAllowed",false))send(Kind.DRINK_POTION,id,0);
+        else if(row.getBoolean("eatAllowed"))send(Kind.EAT_RATION,id,0);
         else if(row.getBoolean("torchAllowed",false))send(Kind.LIGHT_TORCH,id,0);
         else if(row.getBoolean("ritualAttackAllowed",false))beginRitual(id,false);
         else if(row.getBoolean("sprayAllowed",false))beginSpray(id);
@@ -582,10 +718,123 @@ public final class CoopNativeScene extends PixelScene {
         }
         send(Kind.CANCEL,-1,0);
     }
+    private JsonValue warView(){return shown==null?null:shown.get("war");}
+    private boolean warRelevant(){JsonValue w=warView();return w!=null&&(w.getInt("ownerId")>0||w.get("offers").size>0);}
+    private boolean hasWarReturns(){
+        JsonValue w=warView();if(w!=null)for(JsonValue o:w.get("offers"))if("WAR_CLAIM_RETURN".equals(o.getString("action")))return true;
+        return false;
+    }
+    private JsonValue warUnit(int id){
+        JsonValue w=warView();if(w!=null)for(JsonValue u:w.get("units"))if(u.getInt("id")==id)return u;return null;
+    }
+    private JsonValue warOffer(int id){
+        JsonValue w=warView();if(w!=null)for(JsonValue o:w.get("offers"))if(o.getInt("handle")==id)return o;return null;
+    }
+    private String warAimStamp="";
+    private String warStamp(){
+        JsonValue w=warView();
+        return w==null?"":shown.getString("stream")+":"+shown.getLong("floorGeneration")+":"+w.getInt("ownerId")+":"+w.getString("phase")+":"+w.getInt("wave");
+    }
+    private static String warRole(JsonValue u){return HeroClass.valueOf(u.getString("role")).title();}
+    private static String warOrder(JsonValue u){
+        switch(u.getString("order")){case "HOLD":return "坚守";case "ATTACK":return "攻击";default:return "自由行动";}
+    }
+    private static String warSlot(String slot){
+        switch(slot){case "WEAPON":return "武器";case "ARMOR":return "护甲";case "WAND":return "法杖";case "MISSILE":return "投掷武器";default:return "待领";}
+    }
+    /** Presentation only. Native authority owns every item and order; no mirrored item or local battle instance. */
+    public void showWarMenu(){
+        clearPath();zapHandle=-1;
+        JsonValue w=warView();if(w==null||!warRelevant()||disconnected)return;
+        ArrayList<String> labels=new ArrayList<>();ArrayList<Integer> units=new ArrayList<>();
+        for(JsonValue u:w.get("units")){units.add(u.getInt("id"));labels.add(warRole(u)+" · "+u.getInt("hp")+"/"+u.getInt("maxHp")+" · "+warOrder(u));}
+        final int startIndex=w.getBoolean("start")?labels.size():-1;if(startIndex>=0)labels.add("开始下一波");
+        final int duelIndex=w.getBoolean("duel")?labels.size():-1;if(duelIndex>=0)labels.add("开始决斗");
+        final int returnIndex=hasWarReturns()?labels.size():-1;if(returnIndex>=0)labels.add("领取本人待归还装备");
+        labels.add("返回");final String stamp=warStamp();final int owner=w.getInt("ownerId"),wave=w.getInt("wave");
+        String desc=owner==0?"装备返还仅限原出借者。":"第 "+wave+" 波 · 已胜 "+w.getInt("wins")+" 波";
+        if("DUEL_READY".equals(w.getString("phase"))&&duelIndex<0)desc+="\n请靠近战骑士再开始决斗。";
+        addToFront(new WndOptions("战塔指挥",desc,labels.toArray(new String[0])){
+            private boolean current(){return !disconnected&&stamp.equals(warStamp());}
+            @Override protected boolean optionCurrent(int i){return i==labels.size()-1||current();}
+            @Override protected void onSelect(int i){
+                if(!current())return;
+                if(i>=0&&i<units.size())warUnitMenu(units.get(i));
+                else if(i==startIndex&&warView().getBoolean("start"))send(Kind.WAR_START_WAVE,owner,wave);
+                else if(i==duelIndex&&warView().getBoolean("duel"))send(Kind.WAR_DUEL,owner,0);
+                else if(i==returnIndex)warOffers(0,0);
+            }
+        });
+    }
+    private void warUnitMenu(final int unitId){
+        JsonValue u=warUnit(unitId),w=warView();if(u==null||w==null||!w.getBoolean("command")||disconnected)return;
+        final String stamp=warStamp();
+        StringBuilder desc=new StringBuilder("当前命令：").append(warOrder(u)).append("\n生命：").append(u.getInt("hp")).append("/").append(u.getInt("maxHp"));
+        int occupied=u.getInt("occupied"),slots=u.getInt("slots");
+        for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.WarEquipmentLoans.Slot slot:
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.WarEquipmentLoans.Slot.values())
+            if((slots&(1<<slot.ordinal()))!=0)desc.append("\n").append(warSlot(slot.name())).append((occupied&(1<<slot.ordinal()))!=0?"：已借用":"：空");
+        final boolean hasEquip="PREPARATION".equals(w.getString("phase"))||"WAVE_BREAK".equals(w.getString("phase"));
+        addToFront(new WndOptions(warRole(u),desc.toString(),hasEquip?new String[]{"下达命令","借用 / 取回装备","返回"}:new String[]{"下达命令","返回"}){
+            private boolean current(){return !disconnected&&stamp.equals(warStamp())&&warUnit(unitId)!=null&&warView().getBoolean("command");}
+            @Override protected boolean optionCurrent(int i){return current();}
+            @Override protected void onSelect(int i){
+                if(!current())return;
+                if(i==0){clearPath();zapHandle=unitId;aimedKind=Kind.WAR_ORDER;zapGeneration=shown.getLong("floorGeneration");warAimStamp=warStamp();notice="选择目的地或敌人；选择战骑士 / 指挥官自由行动";}
+                if(i==1&&hasEquip)warOffers(unitId,0);
+            }
+        });
+    }
+    private void warOffers(final int unit,final int requestedPage){
+        JsonValue w=warView();if(w==null||disconnected)return;
+        ArrayList<Integer> ids=new ArrayList<>();
+        for(JsonValue o:w.get("offers"))if(o.getInt("unitId")==unit)ids.add(o.getInt("handle"));
+        final int pageSize=7,page=Math.max(0,Math.min(requestedPage,(Math.max(ids.size(),1)-1)/pageSize));
+        int begin=page*pageSize,end=Math.min(ids.size(),begin+pageSize);
+        ArrayList<Integer> visibleIds=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();
+        for(int i=begin;i<end;i++){
+            int id=ids.get(i);JsonValue o=warOffer(id);if(o==null)continue;
+            String type=o.getString("action");visibleIds.add(id);
+            labels.add((type.equals("WAR_LEND")?"借出 "+warSlot(o.getString("slot")):type.equals("WAR_RETURN_LOAN")?"取回":"领取")
+                    +" · "+o.getString("name")+(o.getInt("quantity")>1?" ×"+o.getInt("quantity"):""));
+        }
+        final int prev=begin>0?labels.size():-1;if(prev>=0)labels.add("上一页");
+        final int next=end<ids.size()?labels.size():-1;if(next>=0)labels.add("下一页");
+        labels.add("返回");final String stamp=warStamp();
+        addToFront(new WndOptions(unit==0?"待领取装备":"私人装备借还",ids.isEmpty()?"目前没有可操作的本人装备。":"系统仅显示你的物品和归还凭证。背包满时不会把返还装备丢到地面。",
+                labels.toArray(new String[0])){
+            private boolean current(){return !disconnected&&stamp.equals(warStamp());}
+            @Override protected boolean optionCurrent(int i){return current()&&(i>=visibleIds.size()||warOffer(visibleIds.get(i))!=null);}
+            @Override protected void onSelect(int i){
+                if(!current())return;
+                if(i>=0&&i<visibleIds.size())warConfirm(visibleIds.get(i));
+                else if(i==prev)warOffers(unit,page-1);else if(i==next)warOffers(unit,page+1);
+                else if(unit!=0&&warUnit(unit)!=null)warUnitMenu(unit);
+            }
+        });
+    }
+    private void warConfirm(final int id){
+        JsonValue o=warOffer(id);if(o==null)return;
+        final Kind action=Kind.valueOf(o.getString("action"));final int qty=o.getInt("quantity");final String stamp=warStamp();
+        boolean split=action==Kind.WAR_LEND&&qty>1;
+        addToFront(new WndOptions(o.getString("name"),action==Kind.WAR_LEND?"借给原版军队单位。该物品将离开你的背包并保留原出借者身份。":"取回本人唯一的原版装备。背包满时保留原物品。",
+                split?new String[]{"借出一个","借出全部 "+qty,"取消"}:new String[]{"确认","取消"}){
+            private boolean current(){JsonValue now=warOffer(id);return !disconnected&&stamp.equals(warStamp())
+                    &&now!=null&&now.getString("action").equals(action.name())&&now.getInt("quantity")==qty;}
+            @Override protected boolean optionCurrent(int i){return current();}
+            @Override protected void onSelect(int i){if(!current())return;
+                if(split&&i<2)send(action,id,i==0?1:qty);
+                else if(!split&&i==0)send(action,id,action==Kind.WAR_LEND?qty:0);
+            }
+        });
+    }
     private void moreMenu(){
         clearPath();
         String commerce=shown!=null&&shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false)?"返程":shown!=null&&shown.getInt("amuletHolder",-1)>=0?"结算":"商店";
-        addToFront(new WndOptions("联机菜单","选择操作","队友","跟随","待命","取消","拾取","进食",commerce,"战报","连接","友伤设置","返回"){
+        final boolean war=warRelevant();
+        String[] choices=war?new String[]{"队友","跟随","待命","取消","拾取","进食",commerce,"战报","连接","友伤设置","战塔指挥 / 装备返还","返回"}
+                :new String[]{"队友","跟随","待命","取消","拾取","进食",commerce,"战报","连接","友伤设置","返回"};
+        addToFront(new WndOptions("联机菜单","选择操作",choices){
             @Override protected void onSelect(int index){
                 switch(index){
                     case 0:if(shown!=null)partyMenu();break;
@@ -598,6 +847,7 @@ public final class CoopNativeScene extends PixelScene {
                     case 7:addToFront(new WndCoopCombatStats(CoopNativeScene.this::report));break;
                     case 8:connectionMenu();break;
                     case 9:friendlyFireMenu();break;
+                    case 10:if(war)showWarMenu();break;
                 }
             }
         });
@@ -609,7 +859,12 @@ public final class CoopNativeScene extends PixelScene {
         while(budget-->0&&(p=client.poll())!=null){
             switch(p.getString("type")){
                 case "frame":case "snapshot":
-                    if(frame!=null&&(!frame.getString("stream").equals(p.getString("stream"))||frame.getLong("inputEpoch")!=p.getLong("inputEpoch"))){clearPath();pending=-1;if(!frame.getString("stream").equals(p.getString("stream")))lastReadToken=0;zapHandle=-1;zapFlashes.clear();}
+                    if(frame!=null&&(!frame.getString("stream").equals(p.getString("stream"))||frame.getLong("inputEpoch")!=p.getLong("inputEpoch"))){
+                        clearPath();pending=-1;if(!frame.getString("stream").equals(p.getString("stream")))lastReadToken=0;
+                        // A reconnect or invalidated authority epoch makes all old menu
+                        // selections stale, even when the physical offer token survives.
+                        closeAnkhWindow();lastAnkhToken=0;closeWondrousReturnWindow();if(!frame.getString("stream").equals(p.getString("stream")))lastWondrousReturnToken=0;zapHandle=-1;zapFlashes.clear();
+                    }
                     if("snapshot".equals(p.getString("type"))){motions.clear();zapFlashes.clear();}
                     else {
                         JsonValue move=p.get("event");
@@ -702,11 +957,28 @@ public final class CoopNativeScene extends PixelScene {
         }
         if(frame!=shown){if(shown==null||frame==null||shown.getLong("floorGeneration")!=frame.getLong("floorGeneration")||frame.getBoolean("spectator")){zapHandle=-1;clearPath();}shown=frame;rebuildMap();}
         if(shown!=null){
+            int offer=shown.getInt("ankhOfferToken");
+            // Do not mark an offer displayed while its real menu is suppressed
+            // by a disconnected/paused room. Reopening a fresh private modal on
+            // the first valid snapshot must not require the player to guess a button.
+            if(shown.getBoolean("paused")||disconnected){
+                closeAnkhWindow();lastAnkhToken=0;
+            }else if(offer!=lastAnkhToken){
+                lastAnkhToken=offer;closeAnkhWindow();
+                if(offer>0&&!shown.getBoolean("ankhConfirmed")){clearPath();ankhMenu();}
+            }
             int readToken=shown.getInt("pendingScrollToken",0);
-            if(readToken!=lastReadToken){
+            if(shown.getBoolean("paused")||disconnected){
+                closePendingReadWindow();lastReadToken=0;
+            }else if(readToken!=lastReadToken){
                 lastReadToken=readToken;closePendingReadWindow();
                 if(readToken>0){clearPath();zapHandle=-1;pendingReadMenu();}
             }
+            updateWondrousReturn(offer,readToken);
+            long fizzle=shown.getLong("wondrousWeaponFizzleSerial",0);
+            if(lastWondrousWeaponFizzle>=0&&fizzle>lastWondrousWeaponFizzle)
+                notice=Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Wondrous.class,"coop_notice");
+            lastWondrousWeaponFizzle=fizzle;
             int divinationSerial=shown.getInt("divinationSerial",0);
             if(divinationSerial>0&&divinationSerial!=lastDivinationSerial&&readToken==0&&!disconnected){
                 lastDivinationSerial=divinationSerial;
@@ -750,8 +1022,8 @@ public final class CoopNativeScene extends PixelScene {
     private boolean sendInternal(Kind kind,int target,int amount){
         if(client==null||disconnected){notice="未连接";return false;}
         JsonValue own=self();
-        if(own!=null&&!kind.friendlyFireOption())for(JsonValue b:own.get("buffs"))if("timeStasis".equals(b.asString())){notice="时间停滞中，等待自然结束";return false;}
-        if(shown!=null&&!kind.friendlyFireOption()&&(shown.getInt("pendingScrollToken",0)>0)!=kind.pendingScrollAction()){
+        if(own!=null&&!kind.friendlyFireOption()&&!kind.ankhDecision()&&!kind.wondrousReturnDecision())for(JsonValue b:own.get("buffs"))if("timeStasis".equals(b.asString())){notice="时间停滞中，等待自然结束";return false;}
+        if(shown!=null&&!kind.friendlyFireOption()&&!kind.wondrousReturnDecision()&&(shown.getInt("pendingScrollToken",0)>0)!=kind.pendingScrollAction()){
             notice="请先完成当前卷轴选择";return false;
         }
         if(pending>=0&&kind!=Kind.CANCEL&&kind!=Kind.STANDBY_OFF&&!kind.friendlyFireOption()){notice="等待上个行动";return false;}
@@ -773,6 +1045,7 @@ public final class CoopNativeScene extends PixelScene {
         long rtt=client==null?-1:client.rttMillis();
         String line=shown==null?"等待地牢":uiCamera.width<190?"第"+shown.getInt("depth")+"层\n"+shown.getInt("gold")+"金 · "+shown.getInt("ashCredits")+"灰":"第 "+shown.getInt("depth")+" 层 · "+shown.getInt("gold")+" 金 · 灰烬 "+shown.getInt("ashCredits");
         hudText(header,line);refreshSelfStatus();refreshQuickSlots();
+        if(championTag!=null)championTag.refresh(shown);
         hudText(latency,rtt<0?"—":rtt+"ms");
         if(shown==null){hudText(heroes,"");hudText(mateHint,"");hudText(status,notice.isEmpty()?"正在连接…":notice);hudText(bossStatus,"");return;}
         JsonValue boss=shown.get("boss");
@@ -822,9 +1095,12 @@ public final class CoopNativeScene extends PixelScene {
         }
         if(shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false))mode+=" · 诅咒 "+shown.getFloat("ascentPressure")+" · 返程 "+shown.getInt("ascentDepth")+" 层";
         else if(shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("partyWon",false))mode+=" · 护符已取得 "+(shown.getBoolean("firstFinishVote",false)?"1已":"1未")+"/"+(shown.getBoolean("secondFinishVote",false)?"2已":"2未");
+        mode+=shown.getBoolean("hardcore",false)?" · 硬核":" · 普通";
         if(shown.getBoolean("friendlyFire",false))mode+=" · 友伤开";
         else if(shown.getBoolean("firstFriendlyVote",false)||shown.getBoolean("secondFriendlyVote",false))mode+=" · 友伤待确认";
-        if(shown.getInt("pendingScrollToken",0)>0)mode+=" · 选择卷轴目标";
+        if(shown.getInt("pendingScrollToken",0)>0)mode+=shown.getString("pendingScrollType","").startsWith("WondrousMetamorph")?" · 奇异诅咒蜕变":" · 选择卷轴目标";
+        if(shown.getInt("ankhOfferToken",0)>0)mode+=shown.getBoolean("ankhConfirmed")?" · 优先等待队友救援":" · 选择复活十字架";
+        if(shown.getInt("wondrousReturnToken",0)>0)mode+=" · 回退至第 "+shown.getInt("wondrousReturnTargetDepth")+" 层待确认";
         if(pending>=0)mode+=" · 等待行动";
         JsonValue own=self();
         if(own!=null&&"ACTIVE".equals(own.getString("life"))&&!shown.getBoolean("spectator")){
@@ -878,10 +1154,13 @@ public final class CoopNativeScene extends PixelScene {
         }else{
             heroes.hardlight(0xD8E8D7);hudText(heroes,"LOST".equals(life)?"队友失落":"队友 Lv"+mate.getInt("heroLevel")+(state.isEmpty()?"":" · "+state));
             mateHint.hardlight(0xA5CB98);hudText(mateHint,"LOST".equals(life)?recallReason(shown.getString("recallEligibility","NOT_ACTIVE")):direction.equals("就在身旁")?"":direction);
+            if(shown.getInt("wondrousReturnToken",0)>0){mateHint.hardlight(0xFFD08A);hudText(mateHint,"共同回退 · 点此处理");}
         }
     }
     private void partyStatusTap(){
         if(shown==null||session==null||disconnected)return;
+        if(shown.getInt("ankhOfferToken",0)>0){ankhMenu();return;}
+        if(shown.getInt("wondrousReturnToken",0)>0){wondrousReturnMenu();return;}
         JsonValue mate=player(shown,1-session.slot),me=self();
         if(mate==null||me==null)return;
         clearPath();
@@ -961,7 +1240,8 @@ public final class CoopNativeScene extends PixelScene {
             case "SEARCH":return "搜索";
             case "OPEN_CHEST":return "开箱";
             case "EQUIP_ITEM":case "UNEQUIP_ITEM":return "换装";
-            case "DRINK_POTION":case "USE_MASTERY":case "USE_INSPIRATION":return "饮药";
+            case "DRINK_POTION":return "饮用";
+            case "USE_MASTERY":case "USE_INSPIRATION":return "饮药";
             case "PRICK_CHALICE":return "刺血";
             case "BEACON_SET":return "设定道标";
             case "BEACON_RETURN":return "返回道标";
@@ -991,6 +1271,7 @@ public final class CoopNativeScene extends PixelScene {
             case "ALCHEMY_REASON":return "理智炼金";
             case "FIX_DAMAGE_GEAR":return Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear.class,"ac_fix");
             case "LIGHT_TORCH":return "点燃火把";
+            case "BLESS_ANKH":return "祝福十字架";
             case "READ_SCROLL":case "READ_TARGET_SCROLL":case "RESOLVE_PENDING_SCROLL":case "CANCEL_PENDING_SCROLL":return "读卷";
             case "STEAL_OFFER":return "偷窃商品";
             case "STEAL_ENEMY":return "扒窃";
@@ -1131,7 +1412,7 @@ public final class CoopNativeScene extends PixelScene {
                     &&at%w>=left&&at%w<left+cols&&at/w>=top&&at/w<top+rows;
             if((!visible(at,w,seen)&&!ownBody)||"LOST".equals(e.getString("life","")))continue;
             Image im=null;
-            if(slot>=0)try{im=HeroSprite.avatar(HeroClass.valueOf(e.getString("type")),Math.max(0,Math.min(5,e.getInt("armorTier"))),0);}catch(RuntimeException ignored){}
+            if(slot>=0)try{im=nativeHeroAvatar(e);}catch(RuntimeException ignored){}
             else if("ShadowSprite".equals(e.getString("spriteType",null))){
                 im=HeroSprite.avatar(HeroClass.ROGUE,6,0);im.alpha(.8f);im.brightness(0f);
             }
@@ -1158,7 +1439,10 @@ public final class CoopNativeScene extends PixelScene {
                 drawDowned(e,im,at,w);
                 continue;
             }
-            if(im!=null){place(im,at,w);map.add(im);drawn.put(e.getInt("id"),im);}
+            if(im!=null){
+                for(JsonValue b:e.get("buffs"))if("SpectatorFreeze".equals(b.asString())){im.tint(0x3F3F3F,.65f);break;}
+                place(im,at,w);map.add(im);drawn.put(e.getInt("id"),im);
+            }
             else {
                 ColorBlock mark=new ColorBlock(8,8,e.getBoolean("hostile")?0xFFC87B5A:0xFF82A7B9);
                 mark.x=originX+(at%w-left)*TILE+4;mark.y=originY+(at/w-top)*TILE+4;map.add(mark);
@@ -1367,6 +1651,14 @@ public final class CoopNativeScene extends PixelScene {
     public void beginDragonBreath(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.DRAGON_BREATH;notice="选择本人视野内的喷吐方向，取消键退出；注意当前友伤设置";
     }
+    public void beginAnkhWell(int handle){
+        beginZap(handle,"HEALTH_WELL");aimedKind=Kind.THROW_ITEM;
+        notice="选择本人可见且无占用的生命之井，祝福后拾回十字架";
+    }
+    public void beginWaterskinWell(int handle){
+        beginZap(handle,"HEALTH_WELL");aimedKind=Kind.THROW_ITEM;
+        notice="选择本人可见且无占用的生命之井；灌满后由本人拾回水袋，取消键退出";
+    }
     public void beginGroundThrow(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_ITEM;notice="点击本人可见的安全空地投掷，取消键退出";
     }
@@ -1434,7 +1726,9 @@ public final class CoopNativeScene extends PixelScene {
             if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy)
                 notice=Messages.get(choices[id-1],"prompt")+"，点击自己召回影武者，取消键退出";
             else if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone)
-                notice=Messages.get(choices[id-1],"prompt")+"，选择自己召回影分身，取消键退出";
+                notice=Messages.get(choices[id-1],"prompt")+"，可指挥到未探索地格，选择自己召回，取消键退出";
+            else if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpiritHawk)
+                notice=Messages.get(choices[id-1],"prompt")+"，点击自己召回飞鹰，取消键退出";
             else if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb)
                 notice=choices[id-1].targetingPrompt()+"，替身术需选择不同的安全落点，取消键退出";
             else if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.TabooMagic
@@ -1457,8 +1751,25 @@ public final class CoopNativeScene extends PixelScene {
         JsonValue me=self();if(me==null||shown.getBoolean("spectator")||!"ACTIVE".equals(me.getString("life"))
                 ||cell<0||cell>=shown.get("terrain").size)return;
         int my=me.getInt("cell"),w=shown.getInt("width"),t=shown.get("terrain").getInt(cell);
+        JsonValue currentWar=warView();
+        if(zapHandle<0&&currentWar!=null&&currentWar.getBoolean("command")){
+            for(JsonValue u:currentWar.get("units"))if(u.getInt("cell")==cell){warUnitMenu(u.getInt("id"));return;}
+            JsonValue boss=entity(shown,currentWar.getInt("ownerId"));
+            if(boss!=null&&boss.getInt("cell")==cell){showWarMenu();return;}
+            notice="请选择军队单位下达原版命令；时钟仍可等待";return;
+        }
+        if(zapHandle<0&&currentWar!=null&&"DUEL_READY".equals(currentWar.getString("phase"))){
+            JsonValue boss=entity(shown,currentWar.getInt("ownerId"));
+            if(boss!=null&&boss.getInt("cell")==cell&&currentWar.getBoolean("duel")){showWarMenu();return;}
+        }
         if(zapHandle>=0){
             if(zapGeneration!=shown.getLong("floorGeneration")){zapHandle=-1;notice="楼层已变化";return;}
+            if(aimedKind==Kind.WAR_ORDER){
+                JsonValue war=warView();
+                if(war==null||!war.getBoolean("command")||warUnit(zapHandle)==null||!warAimStamp.equals(warStamp())){zapHandle=-1;notice="当前军队指挥已结束或本波已变化";return;}
+                if(visibleToSelf(shown,cell)){send(Kind.WAR_ORDER,zapHandle,cell);return;}
+                notice="请选择本人战塔视野内的目标";return;
+            }
             if((aimedKind==Kind.KEY_INSERT||aimedKind==Kind.DRAGON_BREATH||aimedKind==Kind.THROW_SHURIKEN||aimedKind==Kind.SHOOT_TATTEKI||aimedKind==Kind.SPRAY_GUN||aimedKind.ritualAction())&&!visibleToSelf(shown,cell)){notice="请选择本人视野内的目标";return;}
             if(aimedKind==Kind.DARK_HOOK){
                 if(!darkHookReady()){zapHandle=-1;notice="暗钩尚未就绪";return;}
@@ -1487,8 +1798,17 @@ public final class CoopNativeScene extends PixelScene {
             if(aimedKind==Kind.TARGET_ARMOR_ABILITY){
                 com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility[] choices=ownArmorAbilities();
                 int id=shown.getInt("armorAbility");
-                if(id>=1&&id<=choices.length&&(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb
-                        ||choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone)){
+                if(id>=1&&id<=choices.length&&choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpiritHawk){
+                    int height=shown.getInt("height");
+                    if(cell%w<=0||cell%w>=w-1||cell/w<=0||cell/w>=height-1){notice="请选择地图内部目标";return;}
+                    send(aimedKind,cell,0);return;
+                }
+                if(id>=1&&id<=choices.length&&choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone){
+                    // Native clone directions include uncharted map cells.
+                    // The server resolves defense/attack without exposing hidden occupants.
+                    send(aimedKind,cell,0);return;
+                }
+                if(id>=1&&id<=choices.length&&choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb){
                     if(!visibleToSelf(shown,cell)){notice="请选择本人视野内的落点";return;}
                     send(aimedKind,cell,0);return;
                 }
@@ -1509,6 +1829,20 @@ public final class CoopNativeScene extends PixelScene {
                     send(aimedKind,zapHandle,e.getInt("id"));return;
                 }
                 notice="只能回收自己的无人机";return;
+            }
+            if(aimedKind==Kind.THROW_ITEM&&"HEALTH_WELL".equals(zapAim)){
+                boolean eligible=false;
+                for(JsonValue item:shown.get("inventory"))if(item.getInt("handle")==zapHandle
+                        &&("Waterskin".equals(item.getString("knownType",""))
+                        ||"Ankh".equals(item.getString("knownType",""))&&!item.getBoolean("ankhBlessed"))
+                        &&item.getBoolean("throwItemAllowed"))eligible=true;
+                if(!eligible){zapHandle=-1;notice="水袋已满、十字架已祝福或目前无法投掷";return;}
+                if(cell!=my&&t==Terrain.WELL&&visibleToSelf(shown,cell)){
+                    for(JsonValue entity:shown.get("entities"))if(entity.getInt("cell")==cell){notice="请选择未被占用的生命之井";return;}
+                    for(JsonValue heap:shown.get("heaps"))if(heap.getInt("cell")==cell){notice="请选择没有物品的生命之井";return;}
+                    send(aimedKind,zapHandle,cell);return;
+                }
+                notice="请选择本人可见的生命之井";return;
             }
             if(aimedKind==Kind.STEAL_ENEMY&&!near(my,cell,w)){notice="只能扒窃相邻敌人";return;}
             if(aimedKind==Kind.SCRY_TALISMAN&&cell!=my){
@@ -1545,7 +1879,11 @@ public final class CoopNativeScene extends PixelScene {
             return;
         }
         for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell&&shown.getString("renderFov").charAt(cell)=='1'){
-            if(e.getBoolean("hostile")){send(Kind.ATTACK,e.getInt("id"),0);return;}
+            if(e.getBoolean("hostile")){
+                if(visibleToSelf(shown,cell))send(Kind.ATTACK,e.getInt("id"),0);
+                else notice="队友看见的敌人 · 需要本人视野";
+                return;
+            }
             if(e.getInt("slot")>=0){
                 // An occupied stair is precisely the normal co-op confirmation
                 // case: one hero stands on it, the partner taps it from nearby.
@@ -1823,6 +2161,8 @@ public final class CoopNativeScene extends PixelScene {
     }
     private void partyMenu(){
         clearPath();
+        if(shown!=null&&shown.getInt("ankhOfferToken",0)>0){ankhMenu();return;}
+        if(shown!=null&&shown.getInt("wondrousReturnToken",0)>0){wondrousReturnMenu();return;}
         JsonValue teammate=player(shown,1-session.slot);
         if(teammate==null)return;
         int id=teammate.getInt("id");
@@ -1948,16 +2288,20 @@ public final class CoopNativeScene extends PixelScene {
                             ?"\n点击可见方向释放震波；复合震波天赋暂未适配。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap
                             ?"\n选择可见落点；无法落入深渊或尚未适配的危险地形。":
+                    ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Challenge
+                            ?"\n选择自己可见且可达的近处敌人；其他普通怪物暂时冻结，队友照常行动。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint
                             ?"\n选择相邻可见空格，原位置留下短暂残影；敌人攻击残影时触发你的天赋。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify
                             ?"\n选择自己视野中的已适配怪物；外交天赋可收服变形鼠，援军天赋可选择自身召唤。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure
                             ?"\n忍耐使用原版三回合时钟，队友仍可行动。":
+                    ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone
+                            ?"\n当前联机支持基础映像与完美克隆；影铸之刃、影塑之甲暂不可升级。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy
                             ?"\n已有自己的影武者时，指挥不消耗回合或充能。":"");
             String stream=shown.getString("stream");long generation=shown.getLong("floorGeneration");
-            addToFront(new WndOptions(ability.name(),info,allowed?new String[]{shown.getBoolean("armorTargeting")?(ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Shockwave?"选择方向":ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy?"指挥影武者":"选择目标"):"释放能力","返回"}:new String[]{"返回"}){
+            addToFront(new WndOptions(ability.name(),info,allowed?new String[]{shown.getBoolean("armorTargeting")?(ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Shockwave?"选择方向":ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy?"指挥影武者":ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpiritHawk?"指挥飞鹰":"选择目标"):"释放能力","返回"}:new String[]{"返回"}){
                 @Override protected void onSelect(int index){
                     if(index==0&&allowed&&shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")
                             &&shown.getInt("armorAbility")==chosen&&shown.getBoolean("armorActionAllowed")){
@@ -1970,7 +2314,7 @@ public final class CoopNativeScene extends PixelScene {
         }
         ArrayList<String> labels=new ArrayList<>();
         for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility a:choices)
-            labels.add(a.name()+(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(a)&&!(a instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone)?"":" · 待适配"));
+            labels.add(a.name()+(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(a)&&!(a instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike)?"":" · 待适配"));
         labels.add("返回");
         addToFront(new WndOptions("选择护甲能力","觉醒将永久升级当前穿戴的护甲，保留等级、刻印和印记。觉醒后可在背包中选择另一件护甲迁移能力，原护甲等级会被新护甲等级替代。",labels){
             @Override protected void onSelect(int index){if(index<choices.length)showArmorDetail(index+1);else showTalents();}
@@ -1982,7 +2326,9 @@ public final class CoopNativeScene extends PixelScene {
         if(id<=0||id>choices.length)return;
         boolean allowed=availableArmorChoice(id);
         String stream=shown.getString("stream");long generation=shown.getLong("floorGeneration");
-        addToFront(new WndOptions(choices[id-1].name(),choices[id-1].desc()+(allowed?"\n\n确认后不可更换。":"\n\n当前不可选择。"),
+        String restriction=choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone
+                ?"\n\n当前联机支持基础映像与完美克隆；影铸之刃、影塑之甲暂不可升级。":"";
+        addToFront(new WndOptions(choices[id-1].name(),choices[id-1].desc()+restriction+(allowed?"\n\n确认后不可更换。":"\n\n当前不可选择。"),
                 allowed?new String[]{"确认觉醒","返回"}:new String[]{"返回"}){
             @Override protected void onSelect(int index){
                 if(index==0&&allowed&&shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")
@@ -2262,20 +2608,67 @@ public final class CoopNativeScene extends PixelScene {
     }
     private boolean currentPendingRead(String stream,long generation,int token){
         return shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")
-                &&shown.getInt("pendingScrollToken",0)==token&&!disconnected;
+                &&shown.getInt("pendingScrollToken",0)==token&&!shown.getBoolean("paused")&&!disconnected;
     }
     private void closePendingReadWindow(){
         if(readSelectionWindow!=null&&readSelectionWindow.parent!=null)readSelectionWindow.hide();
         readSelectionWindow=null;
     }
+    private void wondrousMetamorphType(String stream,long gen,int token,JsonValue row,int page){
+        if(!currentPendingRead(stream,gen,token))return;
+        final ArrayList<Integer> types=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();
+        for(Talent.TalentType type:Talent.COMMON_TYPES)
+            if((row.getInt("metamorphTypeMask")&(1<<type.ordinal()))!=0){
+                types.add(type.ordinal());labels.add(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis.class,type.messageKey()));
+            }
+        labels.add("返回");
+        readSelectionWindow=new WndOptions("奇异诅咒：偏好类型","按原版权重抽取天赋候选；不消耗卷轴。",labels){
+            @Override protected boolean optionCurrent(int index){return currentPendingRead(stream,gen,token);}
+            @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token))hide();}
+            @Override public void onBackPressed(){hide();if(currentPendingRead(stream,gen,token))pendingReadMenu(page);}
+            @Override protected void onSelect(int index){
+                if(!currentPendingRead(stream,gen,token))return;
+                if(index<types.size()){
+                    int code=com.shatteredpixel.shatteredpixeldungeon.actors.CoopMetamorph.encode(row.getInt("tier"),row.getInt("id"),types.get(index));
+                    if(!send(Kind.RESOLVE_PENDING_SCROLL,code,token))pendingReadMenu(page);
+                }else pendingReadMenu(page);
+            }
+        };addToFront(readSelectionWindow);
+    }
     private void pendingReadMenu(){pendingReadMenu(0);}
     private void pendingReadMenu(int requestedPage){
-        if(shown==null||disconnected)return;
+        if(shown==null||disconnected||shown.getBoolean("paused"))return;
         final int token=shown.getInt("pendingScrollToken",0);
         final String stream=shown.getString("stream");final long gen=shown.getLong("floorGeneration");
         if(token<=0)return;
         closePendingReadWindow();
         String kind=shown.getString("pendingScrollType","");
+        if("WondrousMetamorphSource".equals(kind)){
+            final ArrayList<JsonValue> sources=new ArrayList<>();
+            for(JsonValue row:shown.get("talents"))if(row.getInt("metamorphTypeMask",0)>0)sources.add(row);
+            final int size=4,pages=Math.max(1,(sources.size()+size-1)/size),page=Math.max(0,Math.min(requestedPage,pages-1));
+            final ArrayList<JsonValue> rows=new ArrayList<>();ArrayList<String> names=new ArrayList<>();
+            for(int i=page*size;i<Math.min(sources.size(),(page+1)*size);i++){
+                JsonValue row=sources.get(i);rows.add(row);
+                names.add(Talent.values()[row.getInt("id")-1].title()+" · "+row.getInt("rank")+"级");
+            }
+            final int prev=page>0?names.size():-1;if(prev>=0)names.add("上一页");
+            final int next=page+1<pages?names.size():-1;if(next>=0)names.add("下一页");
+            final int cancel=names.size();names.add("放弃蜕变");names.add("稍后选择");
+            readSelectionWindow=new WndOptions("奇异诅咒：原天赋","选择原天赋和偏好类型，不消耗卷轴或额外回合。",names){
+                @Override protected boolean optionCurrent(int index){return currentPendingRead(stream,gen,token);}
+                @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token))hide();}
+                @Override public void onBackPressed(){hide();onSelect(cancel);}
+                @Override protected void onSelect(int index){
+                    if(!currentPendingRead(stream,gen,token))return;
+                    if(index<rows.size())wondrousMetamorphType(stream,gen,token,rows.get(index),page);
+                    else if(index==prev)pendingReadMenu(page-1);
+                    else if(index==next)pendingReadMenu(page+1);
+                    else if(index==cancel&&!send(Kind.CANCEL_PENDING_SCROLL,-1,token))pendingReadMenu(page);
+                }
+            };
+            addToFront(readSelectionWindow);return;
+        }
         if("StoneOfEnchantment".equals(kind)||"RuneString".equals(kind)){
             final String title=shown.getBoolean("stoneChoiceRoyal")?"王储之戒符文选择":"附魔选择";
             final String spent="RuneString".equals(kind)?"符石串":"符石";
@@ -2315,26 +2708,28 @@ public final class CoopNativeScene extends PixelScene {
             };
             addToFront(readSelectionWindow);return;
         }
-        if("ScrollOfMetamorphosis".equals(kind)){
+        if("ScrollOfMetamorphosis".equals(kind)||"WondrousMetamorphChoice".equals(kind)){
+            final boolean wondrous="WondrousMetamorphChoice".equals(kind);
             ArrayList<Integer> ids=new ArrayList<>();ArrayList<String> names=new ArrayList<>();
             for(JsonValue value:shown.get("metamorphChoices")){int id=value.asInt();ids.add(id);names.add(Talent.values()[id-1].title());}
-            final int cancel=names.size();names.add("放弃阅读");names.add("稍后选择");
+            final int cancel=names.size();names.add(wondrous?"放弃蜕变":"放弃阅读");names.add("稍后选择");
             final Talent old=Talent.values()[shown.getInt("metamorphOld")-1];
             final int rank=shown.getInt("metamorphRank");
-            readSelectionWindow=new WndOptions("蜕变：新天赋","替换 "+old.title()+"，保留 "+rank+" 点。候选项已锁定，重连后不变。",names){
+            readSelectionWindow=new WndOptions(wondrous?"奇异诅咒：新天赋":"蜕变：新天赋","替换 "+old.title()+"，保留 "+rank+" 点。候选项已锁定，重连后不变。",names){
                 @Override protected boolean optionCurrent(int index){return currentPendingRead(stream,gen,token);}
                 @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token))hide();}
+                @Override public void onBackPressed(){if(wondrous){hide();onSelect(cancel);}else super.onBackPressed();}
                 @Override protected void onSelect(int index){
                     if(!currentPendingRead(stream,gen,token))return;
                     if(index<ids.size()){
                         final int id=ids.get(index);Talent talent=Talent.values()[id-1];
-                        readSelectionWindow=new WndOptions(talent.title(),talent.desc(true)+"\n\n确认替换原天赋并消耗一次阅读时间。","确认","返回"){
+                        readSelectionWindow=new WndOptions(talent.title(),talent.desc(true)+(wondrous?"\n\n确认替换，不额外消耗回合或卷轴。":"\n\n确认替换原天赋并消耗一次阅读时间。"),"确认","返回"){
                             @Override protected boolean optionCurrent(int choice){return currentPendingRead(stream,gen,token);}
                             @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token))hide();}
                             @Override protected void onSelect(int choice){if(!currentPendingRead(stream,gen,token))return;if(choice==0){if(!send(Kind.RESOLVE_PENDING_SCROLL,id,token))pendingReadMenu();}else pendingReadMenu();}
                         };CoopNativeScene.this.addToFront(readSelectionWindow);
                     }else if(index==cancel){
-                        readSelectionWindow=new WndOptions("放弃阅读","放弃仍消耗原版阅读时间，不替换天赋。","确认放弃","返回"){
+                        readSelectionWindow=new WndOptions(wondrous?"放弃蜕变":"放弃阅读",wondrous?"结束本次奇异诅咒蜕变，不替换天赋，不消耗卷轴或额外回合。":"放弃仍消耗原版阅读时间，不替换天赋。","确认放弃","返回"){
                             @Override protected boolean optionCurrent(int choice){return currentPendingRead(stream,gen,token);}
                             @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token))hide();}
                             @Override protected void onSelect(int choice){if(!currentPendingRead(stream,gen,token))return;if(choice==0){if(!send(Kind.CANCEL_PENDING_SCROLL,-1,token))pendingReadMenu();}else pendingReadMenu();}
@@ -2394,10 +2789,152 @@ public final class CoopNativeScene extends PixelScene {
         };
         addToFront(readSelectionWindow);
     }
+    private void closeWondrousReturnWindow(){
+        if(wondrousReturnWindow!=null&&wondrousReturnWindow.parent!=null)wondrousReturnWindow.hide();
+        wondrousReturnWindow=null;
+    }
+    private void updateWondrousReturn(int ankhToken,int readToken){
+        int token=shown.getInt("wondrousReturnToken",0);
+        int receipt=shown.getInt("wondrousReturnResolvedToken",0);
+        long source=shown.getLong("wondrousReturnResolvedSourceGeneration",-1);
+        if(receipt>0&&(receipt!=lastWondrousReturnReceiptToken||source!=lastWondrousReturnReceiptGeneration)){
+            lastWondrousReturnReceiptToken=receipt;lastWondrousReturnReceiptGeneration=source;
+            switch(shown.getString("wondrousReturnResolution","NONE")){
+                case "RETURNED":notice="奇异诅咒：已共同回退至第 "+shown.getInt("wondrousReturnResolvedTargetDepth")+" 层";break;
+                case "DECLINED":notice="奇异诅咒：已拒绝共同回退，已付出的行动不返还";break;
+                case "EXPIRED":notice="奇异诅咒：共同回退请求超时";break;
+                case "INVALIDATED":notice="奇异诅咒：共同回退条件不再成立";break;
+                default:break;
+            }
+        }
+        if(shown.getBoolean("paused")||disconnected||ankhToken>0||readToken>0){
+            closeWondrousReturnWindow();lastWondrousReturnToken=0;return;
+        }
+        if(token!=lastWondrousReturnToken){
+            closeWondrousReturnWindow();
+            if(token==0){lastWondrousReturnToken=0;return;}
+            // Never hide or displace a currently submitted native action. Show
+            // once its receipt arrives; players can dismiss and keep moving.
+            if(pending<0){lastWondrousReturnToken=token;clearPath();wondrousReturnMenu();}
+        }
+    }
+    private void wondrousReturnMenu(){
+        if(shown==null||session==null||disconnected||shown.getBoolean("paused")
+                ||shown.getInt("wondrousReturnToken",0)<=0)return;
+        final String stream=shown.getString("stream");
+        final long generation=shown.getLong("floorGeneration"),epoch=shown.getLong("inputEpoch");
+        final int token=shown.getInt("wondrousReturnToken"),target=shown.getInt("wondrousReturnTargetDepth"),
+                owner=shown.getInt("wondrousReturnOwnerSlot"),slot=session.slot;
+        final boolean caster=owner==slot;
+        final String detail="奇异诅咒选中了已探索的第 "+target+" 层。原施法行动已经支付；只有队友同意才会一起回退。拒绝、超时或条件改变时，效果消散。\n"
+                +"打开此窗口时剩余 "+Math.max(0,(int)Math.ceil(shown.getFloat("wondrousReturnRemaining")))+" 回合。可稍后通过队伍按钮处理。";
+        closeWondrousReturnWindow();
+        wondrousReturnWindow=new WndOptions("共同回退",detail,caster?new String[]{"撤回请求","稍后处理"}:new String[]{"同意共同回退","拒绝共同回退","稍后处理"}){
+            private boolean current(){
+                return !disconnected&&session!=null&&session.slot==slot&&shown!=null&&!shown.getBoolean("paused")
+                        &&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")
+                        &&epoch==shown.getLong("inputEpoch")&&token==shown.getInt("wondrousReturnToken",0)
+                        &&target==shown.getInt("wondrousReturnTargetDepth")&&owner==shown.getInt("wondrousReturnOwnerSlot")&&shown.getFloat("wondrousReturnRemaining")>0;
+            }
+            @Override protected boolean optionCurrent(int i){return current()&&(i==2||caster&&i==1||pending<0);}
+            @Override public void update(){super.update();if(!current())hide();}
+            @Override protected void onSelect(int i){
+                if(!current())return;
+                if(i==0)send(caster?Kind.WONDROUS_RETURN_DECLINE:Kind.WONDROUS_RETURN_AGREE,token,0);
+                else if(i==1&&!caster)send(Kind.WONDROUS_RETURN_DECLINE,token,0);
+            }
+        };
+        addToFront(wondrousReturnWindow);
+    }
+    private void closeAnkhWindow(){
+        if(ankhSelectionWindow!=null&&ankhSelectionWindow.parent!=null)ankhSelectionWindow.hide();
+        ankhSelectionWindow=null;
+    }
+    private boolean currentAnkh(String stream,long generation,long epoch,int token){
+        return shown!=null&&!disconnected&&!shown.getBoolean("paused")&&stream.equals(shown.getString("stream"))
+                &&generation==shown.getLong("floorGeneration")&&epoch==shown.getLong("inputEpoch")
+                &&token>0&&shown.getInt("ankhOfferToken")==token;
+    }
+    private abstract class AnkhWindow extends WndOptions{
+        final String stream;final long generation,epoch;final int token;
+        AnkhWindow(String title,String message,String... choices){
+            super(title,message,choices);stream=shown.getString("stream");generation=shown.getLong("floorGeneration");epoch=shown.getLong("inputEpoch");token=shown.getInt("ankhOfferToken");
+        }
+        boolean current(){return currentAnkh(stream,generation,epoch,token);}
+        @Override protected boolean optionCurrent(int index){return current();}
+        @Override public void update(){super.update();if(!current())hide();}
+    }
+    private void showAnkh(AnkhWindow window){closeAnkhWindow();ankhSelectionWindow=window;addToFront(window);}
+    private void ankhMenu(){
+        if(shown==null||shown.getInt("ankhOfferToken",0)<=0||shown.getBoolean("paused")||disconnected)return;
+        boolean expired=shown.getBoolean("ankhExpired"),confirmed=shown.getBoolean("ankhConfirmed");
+        String msg=expired?"救援窗口已结束。选择最多两件物品复活，其他物品必须回到倒地点拾取遗失背包。":
+                "优先等待队友救援。若救援失败，将消耗本人的复活十字架，在同层安全位置复活，并在倒地点留下遗失背包。";
+        if(confirmed)msg+="\n已确认保留物品，仍可放弃或更改选择。";
+        showAnkh(new AnkhWindow("复活十字架",msg,confirmed?"更改保留物品":"选择保留物品","放弃复活十字架","稍后处理"){
+            @Override protected void onSelect(int index){
+                if(!current())return;
+                if(index==0)ankhKeeper(-1,0);
+                else if(index==1)showAnkh(new AnkhWindow("放弃复活十字架","放弃不会消耗十字架；剩余救援时间仍有效。若救援失败，将进入失落状态。","确认放弃","返回"){
+                    @Override protected void onSelect(int i){if(current()){if(i==0)send(Kind.ANKH_DECLINE,-1,0);else ankhMenu();}}
+                });
+            }
+        });
+    }
+    private String ankhItemName(int handle){
+        if(handle==0)return "不保留";
+        for(JsonValue item:shown.get("inventory"))if(item.getInt("handle")==handle)return item.getString("displayName");
+        return null;
+    }
+    private boolean ankhKeeperAvailable(int handle){
+        if(handle==0)return true;
+        for(JsonValue candidate:shown.get("ankhKeepHandles"))if(candidate.asInt()==handle)return true;
+        return false;
+    }
+    private void ankhKeeper(final int first,int requestedPage){
+        if(shown==null||shown.getInt("ankhOfferToken",0)<=0||disconnected)return;
+        java.util.ArrayList<Integer> handles=new java.util.ArrayList<>();
+        for(JsonValue h:shown.get("ankhKeepHandles")){
+            int id=h.asInt();if(id!=first&&ankhItemName(id)!=null)handles.add(id);
+        }
+        final int page=Math.max(0,Math.min(requestedPage,Math.max(0,(handles.size()-1)/6)));
+        final java.util.ArrayList<Integer> keeperRows=new java.util.ArrayList<>();
+        java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+        for(int n=page*6;n<Math.min(handles.size(),page*6+6);n++){int h=handles.get(n);keeperRows.add(h);labels.add(ankhItemName(h));}
+        keeperRows.add(0);labels.add("不保留");
+        final int prev=page>0?labels.size():-1;if(prev>=0)labels.add("上一页");
+        final int next=(page+1)*6<handles.size()?labels.size():-1;if(next>=0)labels.add("下一页");
+        labels.add("返回");
+        showAnkh(new AnkhWindow(first<0?"保留第一件物品":"保留第二件物品",
+                "最多保留两件原有物品。其他物品将由遗失背包锁定。",labels.toArray(new String[0])){
+            @Override protected void onSelect(int index){
+                if(!current())return;
+                if(index==prev){ankhKeeper(first,page-1);return;}
+                if(index==next){ankhKeeper(first,page+1);return;}
+                if(index>=keeperRows.size()){ankhMenu();return;}
+                int selected=keeperRows.get(index);
+                if(!ankhKeeperAvailable(selected)){ankhMenu();return;}
+                if(first<0){ankhKeeper(selected,0);return;}
+                ankhConfirm(first,selected);
+            }
+        });
+    }
+    private void ankhConfirm(final int first,final int second){
+        String a=ankhItemName(first),b=ankhItemName(second);
+        if(a==null||b==null){ankhMenu();return;}
+        showAnkh(new AnkhWindow("确认复活","保留："+a+"、"+b+"。仅在无法完成队友救援时消耗十字架。","确认","返回"){
+            @Override protected void onSelect(int index){
+                if(!current())return;
+                if(index==0&&ankhKeeperAvailable(first)&&ankhKeeperAvailable(second))send(Kind.ANKH_CONFIRM,first,second);
+                else ankhMenu();
+            }
+        });
+    }
     private void itemMenu(String field){
         clearPath();
         if(shown==null)return;
-        if(shown.getInt("pendingScrollToken",0)>0)pendingReadMenu();
+        if(shown.getInt("ankhOfferToken",0)>0)ankhMenu();
+        else if(shown.getInt("pendingScrollToken",0)>0)pendingReadMenu();
         else addToFront(new WndCoopNativeItems(this,field,0));
     }
     private static Totals totals(JsonValue v){return new Totals(v.getLong("dealt"),v.getLong("taken"),v.getLong("shieldAbsorbed"),v.getLong("otherLoss"));}
@@ -2411,7 +2948,7 @@ public final class CoopNativeScene extends PixelScene {
         clearPath();
         addToFront(new WndOptions("联机连接","重连使用本次席位令牌。离开会暂停队伍，服务端不会推进你的回合。","重新连接","退出联机","返回"){
             @Override protected void onSelect(int index){
-                if(index==0){if(client!=null)client.close();client=session.open();shown=null;lastReadToken=0;pending=-1;clearPath();motions.clear();zapFlashes.clear();zapHandle=-1;disconnected=false;notice="正在重连";rebuildMap();}
+                if(index==0){if(client!=null)client.close();client=session.open();shown=null;lastReadToken=0;lastAnkhToken=0;closeAnkhWindow();closeWondrousReturnWindow();lastWondrousReturnToken=0;pending=-1;clearPath();motions.clear();zapFlashes.clear();zapHandle=-1;disconnected=false;notice="正在重连";rebuildMap();}
                 if(index==1)ShatteredPixelDungeon.switchNoFade(TitleScene.class);
             }
         });

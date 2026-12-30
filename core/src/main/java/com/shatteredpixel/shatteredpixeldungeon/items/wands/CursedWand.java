@@ -43,6 +43,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Regrowth;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GravityChaosTracker;
@@ -58,6 +59,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SuperNovaTracker;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TimeStasis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldenMimic;
+import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Piranha;
@@ -86,6 +88,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfCha
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfSirensSong;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.WondrousResin;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BurningTrap;
@@ -127,15 +130,107 @@ public class CursedWand {
 	/** Additional effects must not switch floors, exit the game, or open input dialogs. */
 	public static void additionalChaosEffect(Char user, int targetCell) {
 		if (Dungeon.hero == null || Dungeon.level == null || user == null
-				|| !user.isAlive() || user.sprite == null || user.sprite.parent == null
-				|| targetCell < 0 || targetCell >= Dungeon.level.length()) return;
+				|| !user.isAlive() || targetCell < 0 || targetCell >= Dungeon.level.length()) return;
+        CoopParty party = CoopParty.active();
+        if (party == null && (user.sprite == null || user.sprite.parent == null)) return;
+        if (party != null && !ChaosMagicFury.resolvingFor(user)) return;
 		Ballistica bolt = new Ballistica(user.pos, targetCell, Ballistica.MAGIC_BOLT);
 		CursedEffect effect;
 		do {
-			effect = randomValidEffect(null, user, bolt, false);
+            // Keep native null-origin eligibility, full categories and rejection
+            // sampling. No reroll into the reviewed physical-wand subset.
+			effect = randomValidEffect(null, user, bolt, false,
+                    party != null && user instanceof Hero ? ((Hero) user).randomMode : Dungeon.hero.randomMode);
 		} while (effect instanceof AbortRetryFail || effect instanceof InterFloorTeleport);
-		effect.effect(null, user, bolt, false);
+        if (party == null) effect.effect(null, user, bolt, false);
+        else applyCoopAdditionalChaos(effect, user, bolt, party);
 	}
+
+    /** Reviewed null-origin effects. The Tower entry gate remains closed
+     * until every valid native selection is implemented, including the
+     * mob-caster cases. Abort explicitly on an unadapted selection rather
+     * than silently deleting a curse or narrowing its native probabilities. */
+    private static void applyCoopAdditionalChaos(CursedEffect effect, Char user, Ballistica bolt, CoopParty party) {
+        Char target = Actor.findChar(bolt.collisionPos);
+        if (effect instanceof MassInvuln) {
+            for (Char ch : Actor.chars()) if (ch.isAlive() && !party.incapacitated(ch)) {
+                Buff.affect(ch, Invulnerability.class, 10f);
+                Buff.affect(ch, Bless.class, Bless.DURATION);
+            }
+            GLog.p(Messages.get(CursedWand.class,"mass_invuln"));
+        } else if (effect instanceof Levitate) {
+            // Original effect is purely native status application (no proc,
+            // energy credit, charges or animation dependency for null origin).
+            Char recipient = target != null && !target.flying && !Char.hasProp(target, Char.Property.IMMOVABLE)
+                    ? target : user;
+            if (recipient.isAlive() && !party.incapacitated(recipient))
+                effect.effect(null,user,bolt,false);
+        } else if (effect instanceof HealthTransfer) {
+            if (target == null) throw new IllegalStateException("Invalid health-transfer selection");
+            int damage = Dungeon.scalingDepth()*2;
+            boolean harmTarget = Random.Int(2)==0;
+            Char toHeal = harmTarget ? user : target, toDamage = harmTarget ? target : user;
+            // The original heal is fixed (not damage-derived). Native heal and
+            // damage already enforce incapacitation, mitigation and War protection.
+            toHeal.heal(damage/2,false);
+            CursedWand source = new CursedWand();
+            party.combatStats().withActorEffect(user,toDamage,source,()->toDamage.damage(damage,source,DamageTag.MAGICAL));
+        } else if (effect instanceof Alarm) {
+            // Do not filter by faction: original beckons every native mob.
+            for (Mob mob : new ArrayList<>(Dungeon.level.mobs)) mob.beckon(user.pos);
+        } else if (effect instanceof SelfOoze) {
+            // Original radius-two passable propagation around the actual
+            // caster, including self, not a radius around the impact.
+            PathFinder.buildDistanceMap(user.pos,BArray.not(Dungeon.level.solid,null),2);
+            ArrayList<Char> victims=new ArrayList<>();
+            for(int i=0;i<PathFinder.distance.length;i++)if(PathFinder.distance[i]<Integer.MAX_VALUE){
+                Char ch=Actor.findChar(i);
+                if(ch!=null)victims.add(ch);
+            }
+            for(Char ch:victims){
+                Char accountable=party.combatStats().originFor(ch,user);
+                if(ch.isAlive()&&!party.incapacitated(ch)&&!party.blocksFriendlyEffect(accountable,ch)
+                        &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)){
+                    Ooze ooze=Buff.affect(ch,Ooze.class);
+                    if(ooze.target==ch)ooze.setFromFury(Ooze.DURATION,user);
+                    party.noteFriendlyAction(accountable,ch);
+                }
+            }
+        } else if (effect instanceof BurnAndFreeze) {
+            // Original single coin: apply the burning recipient first, then
+            // the freezing recipient. A blocked target does not reroll.
+            boolean burnTarget=Random.Int(2)==0;
+            Char burn=burnTarget?target:user,freeze=burnTarget?user:target;
+            boolean burnAllowed=coopFuryRecipient(party,user,burn),freezeAllowed=coopFuryRecipient(party,user,freeze);
+            // Preserve the entire native inventory draw. An unreviewed
+            // candidate is an explicit Tower gate blocker, not filtered out.
+            if(freezeAllowed&&!Frost.coopFuryFreezeAllowed(freeze,user))
+                throw new IllegalStateException("Unadapted native Tower Fury Frost inventory");
+            if(burnAllowed){
+                Buff.affect(burn,Burning.class).reigniteFromFury(burn,user);
+                party.noteFriendlyAction(party.combatStats().originFor(burn,user),burn);
+            }
+            if(freezeAllowed){
+                Frost.applyFromFury(freeze,user,Frost.DURATION);
+                party.noteFriendlyAction(party.combatStats().originFor(freeze,user),freeze);
+            }
+        } else if (effect instanceof RandomTeleport) {
+            // Preserve the original collision-target versus caster coin flip.
+            // A blocked displacement does not select a different recipient.
+            if(target!=null&&!Char.hasProp(target,Char.Property.IMMOVABLE)&&Random.Int(2)==0)
+                ScrollOfTeleportation.teleportFuryForCoop(user,target);
+            else if(!Char.hasProp(user,Char.Property.IMMOVABLE))
+                ScrollOfTeleportation.teleportFuryForCoop(user,user);
+        } else {
+            throw new IllegalStateException("Unadapted native Tower Fury selection: " + effect.getClass().getSimpleName());
+        }
+    }
+
+    private static boolean coopFuryRecipient(CoopParty party,Char caster,Char target){
+        return target!=null&&target.isAlive()&&!party.incapacitated(target)
+                &&!party.blocksFriendlyEffect(party.combatStats().originFor(target,caster),target)
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target);
+    }
 
 	public static void cursedZap(final Item origin, final Char user, final Ballistica bolt, final Callback afterZap){
 
@@ -230,6 +325,629 @@ public class CursedWand {
             Wand.wandProc(owner,target,origin.buffedLvl(),1);
     }
 
+    private static boolean elementalWondrousOwner(Hero owner){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||!party.contains(owner)||party.incapacitated(owner)
+                ||!(owner.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike)
+                ||!(owner.belongings.weapon() instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Rapier))return false;
+        Weapon weapon=(Weapon)owner.belongings.weapon();
+        return party.ownerOf(weapon)==owner&&owner.belongings.weapon==weapon
+                &&weapon.enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Wondrous;
+    }
+
+    /** Keep the original null-origin category and validity rejection.
+     * Unadapted native selections must fail before any irreversible action,
+     * never be resampled into a narrowed physical-wand subset. */
+    public static boolean canPreviewElementalWondrous(Hero owner,Char victim,float power){
+        if(!elementalWondrousOwner(owner))return false;
+        if(victim!=null&&(!victim.isAlive()||CoopParty.active().incapacitated(victim)
+                ||!CoopParty.attackTarget(owner,victim)||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(victim)))return false;
+        return Random.previewCoopBase(()->{
+            boolean positive=Random.Float()<WondrousResin.positiveCurseEffectChance(owner);
+            if(victim==null||Random.Float()>=power/2f)return true;
+            Ballistica bolt=new Ballistica(owner.pos,victim.pos,Ballistica.STOP_TARGET);
+            if(Actor.findChar(bolt.collisionPos)!=victim)return false;
+            CursedEffect effect=randomValidEffect(null,owner,bolt,positive,owner.randomMode);
+            return supportedElementalWondrous(owner,effect,positive,bolt);
+        });
+    }
+
+    private static boolean supportedElementalWondrous(Hero owner,CursedEffect effect,boolean positive,Ballistica bolt){
+        // These are the same native blast and neutral flock pressure
+        // callbacks already audited for ordinary cooperative casts. Null
+        // origin selects exactly this native effect, without wand proc.
+        if(effect instanceof RandomTransmogrify)return positive&&com.shatteredpixel.shatteredpixeldungeon.actors.CoopMetamorph.canOpenWondrous(owner);
+        if(effect instanceof Explosion)return Bomb.coopBlastAllowed(bolt.collisionPos);
+        if(effect instanceof SummonSheep)return FlockTrap.coopCastAllowed(bolt.collisionPos);
+        if(effect instanceof RandomAreaEffect)return Random.previewCoopBase(()->elementalTrapAreaAllowed(owner,bolt.collisionPos,Random.Int(3)));
+        if(effect instanceof RandomPlant)return elementalPlantAllowed(bolt.collisionPos);
+        if(effect instanceof SinkHole)return PitfallTrap.coopSinkholeAllowed(owner);
+        if(effect instanceof ForestFire)return Random.previewCoopBase(()->elementalForestAllowed(owner,positive));
+        if(effect instanceof SpawnGoldenMimic)return elementalGoldenAllowed(bolt.collisionPos);
+        if(effect instanceof GravityChaos)return GravityChaosTracker.coopCanArm(owner,positive);
+        if(effect instanceof SuperNova)return SuperNovaTracker.coopCanArm(owner,bolt.collisionPos,positive);
+        if(effect instanceof Petrify)return owner.buff(TimeStasis.class)==null&&!owner.isImmune(TimeStasis.class);
+        if(effect instanceof InterFloorTeleport)return Random.previewCoopBase(()->{
+            int target=elementalInterFloorDepth(owner,positive);
+            return target<0||CoopParty.active().canOpenWondrousReturn(owner,target);
+        });
+        if(effect instanceof SummonMonsters)return positive?ScrollOfMirrorImage.coopCurseImagesAllowed(bolt.collisionPos)
+                :SummoningTrap.coopCastAllowed(bolt.collisionPos);
+        if(effect instanceof LightningBolt||effect instanceof HeroShapeShift||effect instanceof AbortRetryFail)return true;
+        if(effect instanceof CurseEquipment)return positive||CursingTrap.coopWondrousCurseAllowed(owner);
+        if(effect instanceof Geyser)return elementalGeyserAllowed(owner,bolt.collisionPos);
+        if(effect instanceof SheepPolymorph)return SheepPolymorph.coopAllowed(Actor.findChar(bolt.collisionPos));
+        if(effect instanceof ConeOfColors)return elementalColorsAllowed(owner,Actor.findChar(bolt.collisionPos),positive);
+        if(effect instanceof FireBall)return elementalFireBallAllowed(owner,bolt,positive);
+        if(effect instanceof BurnAndFreeze){
+            // Preview the actual next native coin in the isolated selection
+            // stream. No live random draw or alternate pool is introduced.
+            return Random.previewCoopBase(()->elementalTemperatureAllowed(owner,Actor.findChar(bolt.collisionPos),positive,Random.Int(2)==0));
+        }
+        return effect instanceof Bubbles||effect instanceof SpawnRegrowth||effect instanceof RandomGas
+                ||effect instanceof RandomTeleport||effect instanceof SelfOoze||effect instanceof HealthTransfer
+                ||effect instanceof Levitate||effect instanceof MassInvuln||effect instanceof Alarm
+                ;
+    }
+
+    /** Validate the whole native adjacent spawn pool, not a narrowed pool.
+     * Never settle a summon on an unreviewed pressure/reward cell. */
+    private static boolean elementalGoldenAllowed(int center){
+        if(!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonFloor()
+                ||Dungeon.generationVersion<GenerationPlan.SHARED_RULES_VERSION
+                ||!Dungeon.level.insideMap(center)||Actor.findChar(center)==null)return false;
+        boolean any=false;
+        for(int delta:PathFinder.NEIGHBOURS8){
+            int cell=center+delta;
+            if(Dungeon.level.passable[cell]&&Actor.findChar(cell)==null){
+                if(!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonPressure(cell)
+                        ||Dungeon.level.heaps.get(cell)!=null)return false;
+                any=true;
+            }
+        }
+        return any;
+    }
+
+    /** The original randomDestination(null) and continue coin, previewed
+     * from the next genuine base RNG. Regrowth/Fire.seed and add do not
+     * consume random. Positive original has no fire draws. */
+    private static boolean elementalForestAllowed(Hero owner,boolean positive){
+        if(!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonFloor())return false;
+        ArrayList<Integer> seeds=new ArrayList<>();
+        if(!positive){
+            boolean passable=false;
+            for(boolean cell:Dungeon.level.passable)if(cell){passable=true;break;}
+            if(!passable)return false;
+            do{seeds.add(Dungeon.level.randomDestination(null));}while(Random.Int(5)!=0);
+        }
+        return com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike.coopForestDomainAllowed(owner,seeds);
+    }
+
+    /** The exact native weighted earlier-floor draw, owner-explicit. -1
+     * preserves genuine same-floor branches. Never narrow the draw by
+     * cooperative destination safety or visited-floor status. */
+    private static int elementalInterFloorDepth(Hero owner,boolean positive){
+        if(positive||Dungeon.depth<=1||!Dungeon.returnTeleportLocationAllowed(Dungeon.depth,Dungeon.branch)
+                ||!Dungeon.interfloorTeleportAllowed()||!Dungeon.returnTeleportPositionAllowed(owner.pos))return -1;
+        float[] depths=new float[Dungeon.depth-1];
+        int start=Math.max(1,Dungeon.depth-10);
+        for(int i=start;i<Dungeon.depth;i++)if(Dungeon.returnTeleportLocationAllowed(i,Dungeon.branch))depths[i-1]=i-start+1;
+        int index=Random.chances(depths);
+        return index<0?-1:index+1;
+    }
+
+    private static boolean elementalTrapAreaAllowed(Hero owner,int center,int kind){
+        Level floor=Dungeon.level;
+        ArrayList<Integer> cells=new ArrayList<>();
+        for(int delta:PathFinder.NEIGHBOURS9){
+            int cell=center+delta;
+            if(cell<0||cell>=floor.length())return false;
+            if(!floor.solid[cell]){
+                if(!floor.insideMap(cell))return false;
+                cells.add(cell);
+            }
+        }
+        switch(kind){
+            case 0:return com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike.coopFireDomainAllowed(owner,cells);
+            case 1:return com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike.coopColdDomainAllowed(owner,cells);
+            case 2:return com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike.coopElectricDomainAllowed(owner,cells);
+            default:return false;
+        }
+    }
+
+    /** The complete current native seed default pool is audited for ordinary
+     * ground plants. The occupied target is not a Lotus pressure callback. */
+    private static boolean elementalPlantAllowed(int cell){
+        Level floor=Dungeon.level;
+        if(!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonFloor()
+                ||!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonPressure(cell)
+                ||Dungeon.isChallenged(Challenges.NO_HERBALISM))return false;
+        for(Char ch:Actor.chars())if(ch instanceof WandOfRegrowth.Lotus&&((WandOfRegrowth.Lotus)ch).inRange(cell))return false;
+        // Fail closed if the default seed pool gains an unaudited class.
+        for(Class<?> type:Generator.Category.SEED.classes)
+            if(type!=com.shatteredpixel.shatteredpixeldungeon.plants.Rotberry.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Fadeleaf.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Icecap.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Firebloom.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Sorrowmoss.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Blindweed.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Stormvine.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Mageroyal.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Starflower.Seed.class)return false;
+        return true;
+    }
+
+    /** Before the native random direction and water conversion, validate
+     * every possible radial landing. Ignore current movable character
+     * obstructions: the neighboring pushes can vacate their cells first. */
+    private static boolean elementalGeyserAllowed(Hero owner,int center){
+        Level floor=Dungeon.level;CoopParty party=CoopParty.active();
+        PathFinder.buildDistanceMap(center,BArray.not(floor.solid,null),2);
+        // All radius-two conversion candidates, including those the random
+        // water roll might leave dry. No unaudited trap/plant/transition.
+        for(int i=0;i<floor.length();i++)if(PathFinder.distance[i]<Integer.MAX_VALUE){
+            if(!floor.insideMap(i)||floor.pit[i]||floor.getTransition(i)!=null||floor.map[i]==Terrain.WELL
+                    ||floor.plants.get(i)!=null||floor.traps.get(i)!=null&&floor.traps.get(i).active)return false;
+        }
+        for(int step:PathFinder.NEIGHBOURS9){
+            int cell=center+step;Char ch=Actor.findChar(cell);
+            if(ch==null||!ch.isAlive()||party.incapacitated(ch)||party.blocksFriendlyEffect(owner,ch)
+                    ||ch.rooted||Char.hasProp(ch,Char.Property.IMMOVABLE))continue;
+            if(step==0){
+                for(int direction:PathFinder.NEIGHBOURS8){
+                    int next=center+direction;
+                    if(floor.insideMap(next)&&!WandOfBlastWave.coopElementalPathAllowed(ch,
+                            new Ballistica(center,next,Ballistica.STOP_SOLID),2))return false;
+                }
+            }else{
+                Ballistica ray=new Ballistica(center,cell,Ballistica.STOP_TARGET);
+                if(!WandOfBlastWave.coopElementalPathAllowed(ch,new Ballistica(cell,
+                        ray.path.get(ray.path.size()-1),Ballistica.STOP_SOLID),2))return false;
+            }
+        }
+        return true;
+    }
+
+    /** Native fire may propagate along cardinal flammable neighbors. The
+     * existing elemental hazard preflight includes that entire domain. */
+    private static boolean elementalFireBallAllowed(Hero owner,Ballistica bolt,boolean positive){
+        boolean[] fov=FireBall.domain(bolt);
+        ArrayList<Integer> cells=new ArrayList<>();
+        for(int i=0;i<fov.length;i++)if(fov[i]&&Dungeon.level.insideMap(i)&&!Dungeon.level.solid[i]){
+            Char ch=Actor.findChar(i);
+            // The original positive FireBall skips the entire allied
+            // occupied cell, including its initial four-turn fire seed.
+            if(positive&&ch!=null&&ch.alignment==Char.Alignment.ALLY)continue;
+            cells.add(i);
+        }
+        return com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike.coopFireDomainAllowed(owner,cells);
+    }
+
+    private static boolean elementalTemperatureAllowed(Hero owner,Char victim,boolean positive,boolean burnTarget){
+        CoopParty party=CoopParty.active();
+        Char burn=burnTarget?victim:owner,freeze=burnTarget?owner:victim;
+        if((!positive||burn!=owner)&&coopFuryRecipient(party,owner,burn)
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike.coopFireDomainAllowed(
+                        owner,java.util.Collections.singleton(burn.pos)))return false;
+        return (positive&&freeze==owner)||!coopFuryRecipient(party,owner,freeze)||freeze.buff(Frost.class)!=null
+                ||freeze.isImmune(Frost.class)||Frost.coopInventoryFreezeAllowed(freeze,owner,true);
+    }
+
+    /** With no origin or graphical FX, the native five-color effect
+     * affects only the actual collision target (never a second full cone).
+     * Preview its real next damage/element rolls, not a preferred element. */
+    private static boolean elementalColorsAllowed(Hero owner,Char victim,boolean positive){
+        if((positive&&victim.alignment==Char.Alignment.ALLY)||!coopFuryRecipient(CoopParty.active(),owner,victim))return true;
+        return Random.previewCoopBase(()->{
+            Random.NormalIntRange(5+Dungeon.scalingDepth(),10+Dungeon.scalingDepth()*2);
+            int element=Random.Int(5);
+            if(element==0)return com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike.coopFireDomainAllowed(
+                    owner,java.util.Collections.singleton(victim.pos));
+            if(element==1)return victim.buff(Frost.class)!=null||victim.isImmune(Frost.class)
+                    ||Frost.coopInventoryFreezeAllowed(victim,owner,true);
+            return true;
+        });
+    }
+
+    /** Actual original native selection and effect. This is null-origin
+     * Crown magic, never a fabricated wand proc or another weapon attack. */
+    public static boolean applyElementalWondrous(Hero owner,Char victim,boolean positive){
+        if(!elementalWondrousOwner(owner)||!Actor.isCurrentActor(owner)||victim==null||!victim.isAlive()
+                ||CoopParty.active().incapacitated(victim)||!CoopParty.attackTarget(owner,victim)
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(victim))
+            throw new IllegalStateException("Invalid elemental curse recipient");
+        CoopParty party=CoopParty.active();
+        Ballistica bolt=new Ballistica(owner.pos,victim.pos,Ballistica.STOP_TARGET);
+        if(Actor.findChar(bolt.collisionPos)!=victim)
+            throw new IllegalStateException("Unsettled elemental curse aim");
+        CursedEffect effect=randomValidEffect(null,owner,bolt,positive,owner.randomMode);
+        if(!supportedElementalWondrous(owner,effect,positive,bolt))
+            throw new IllegalStateException("Unadapted elemental curse selection");
+        return applySelectedWondrous(owner,victim,bolt,effect,positive,null);
+    }
+
+    private static boolean ownedPhysicalWondrousOrigin(Item origin,Char user){
+        CoopParty party=CoopParty.active();
+        return party!=null&&origin instanceof Weapon&&user instanceof Hero&&party.contains(user)
+                &&party.ownerOf(origin)==user&&((Hero)user).belongings.contains(origin);
+    }
+
+    /** Native on-hit Wondrous uses its actual physical origin, not the
+     * null-origin Crown pool. This callback is already inside a committed
+     * normal strike: reject only the selected unaudited curse, explicitly,
+     * without rerolling or altering its ordinary physical damage. */
+    public static boolean applyWeaponWondrous(Weapon weapon,Hero owner,Char victim,boolean positive){
+        CoopParty party=CoopParty.active();
+        if(!ownedPhysicalWondrousOrigin(weapon,owner)||!Actor.isCurrentActor(owner)
+                ||party.incapacitated(owner)||victim==null||!victim.isAlive()||party.incapacitated(victim)
+                ||!CoopParty.attackTarget(owner,victim)||party.blocksFriendlyEffect(owner,victim)
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(victim))return false;
+        Ballistica bolt=new Ballistica(owner.pos,victim.pos,Ballistica.STOP_TARGET);
+        if(Actor.findChar(bolt.collisionPos)!=victim)return false;
+        CursedEffect effect=randomValidEffect(weapon,owner,bolt,positive,owner.randomMode);
+        if(effect instanceof InterFloorTeleport&&!physicalWondrousLocalInterFloor(owner,positive))return false;
+        if(effect instanceof RandomTransmogrify&&!positive){
+            if(!physicalTransmogrifyAllowed(weapon,owner))return false;
+        }else{
+            // The already-tested non-Wand paths have no wand charge/proc.
+            // Safe self/cosmetic effects are independent of the mob roster;
+            // pressure and damaging callbacks retain the reviewed Crown
+            // ordinary-floor/plain Rat interaction boundary.
+            boolean self=effect instanceof Bubbles||effect instanceof HeroShapeShift
+                    ||effect instanceof AbortRetryFail||effect instanceof Petrify
+                    ||effect instanceof RandomTransmogrify||effect instanceof CurseEquipment;
+            if(!self){
+                if(!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonFloor())return false;
+                // Local teleport and a levitation whose original receiver
+                // is the caster never act on the other monsters. Keep the
+                // existing destination/owner checks and earlier-floor ban.
+                boolean ownerOnly=effect instanceof InterFloorTeleport
+                        ||effect instanceof Levitate&&elementalLevitationRecipient(owner,victim,positive)==owner;
+                if(effect instanceof SelfOoze){
+                    // The original radius-two curse affects only actual
+                    // eligible occupants. A distant unreviewed monster
+                    // cannot cancel it; a near unreviewed recipient can.
+                    if(!physicalWondrousOozeDomain(owner,positive))return false;
+                }else if(effect instanceof HealthTransfer){
+                    // Both original transfer directions can heal/damage the
+                    // struck actor. Only the actually participating class
+                    // matters, not the roster of distant monsters.
+                    if(!reviewedPhysicalWondrousRecipient(party,victim))return false;
+                    Char damage=Random.previewCoopBase(()->elementalHealthDamageRecipient(owner,victim,positive));
+                    // A real linked damage recipient makes this more than
+                    // the reviewed two-actor transfer. Keep fallback closed
+                    // for a mixed or otherwise unaudited native damage graph.
+                    if(damage.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LifeLink.class)!=null){
+                        for(Char ch:Actor.chars())if(ch.isAlive()&&!party.contains(ch)
+                                &&ch.getClass()!=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat.class)return false;
+                    }
+                }else if(effect instanceof RandomTeleport){
+                    // Preview the real native coin without advancing RNG.
+                    // Self-displacement is independent of the struck class.
+                    Char recipient=Random.previewCoopBase(()->elementalTeleportRecipient(owner,victim,positive));
+                    if(recipient!=null&&!reviewedPhysicalWondrousRecipient(party,recipient))return false;
+                }else if(!party.contains(victim)&&(effect instanceof RandomPlant||effect instanceof SummonSheep||effect instanceof SheepPolymorph)){
+                    // These native placement/replacement callbacks have
+                    // their own exact pressure, Lotus, and polymorph checks.
+                    // Unrelated creatures cannot cancel them; keep the
+                    // unreviewed physical contact recipient closed.
+                    if(!reviewedPhysicalWondrousRecipient(party,victim))return false;
+                }else if(!ownerOnly){
+                    for(Char ch:Actor.chars())if(ch.isAlive()&&!party.contains(ch)
+                            &&ch.getClass()!=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat.class)return false;
+                }
+            }
+            if(!supportedElementalWondrous(owner,effect,positive,bolt))return false;
+        }
+        if(effect instanceof InterFloorTeleport){
+            ScrollOfTeleportation.teleportBeaconForCoop(owner,owner);
+            party.noteFriendlyAction(owner,victim);
+            return true;
+        }
+        return applySelectedWondrous(owner,victim,bolt,effect,positive,weapon);
+    }
+
+    private static boolean reviewedPhysicalWondrousRecipient(CoopParty party,Char ch){
+        Class<?> type=ch.getClass();
+        return party.contains(ch)
+                ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Crab.class;
+    }
+
+    private static Char elementalHealthDamageRecipient(Hero owner,Char victim,boolean positive){
+        return positive||Random.Int(2)==0?victim:owner;
+    }
+
+    private static Char elementalTeleportRecipient(Hero owner,Char victim,boolean positive){
+        if(!Char.hasProp(victim,Char.Property.IMMOVABLE)&&(positive||Random.Int(2)==0))return victim;
+        return !positive&&!Char.hasProp(owner,Char.Property.IMMOVABLE)?owner:null;
+    }
+
+    private static Char elementalLevitationRecipient(Hero owner,Char victim,boolean positive){
+        return (!positive||victim instanceof Piranha)&&!victim.flying&&!Char.hasProp(victim,Char.Property.IMMOVABLE)
+                ?victim:owner;
+    }
+
+    private static boolean elementalOozeRecipient(CoopParty party,Hero owner,Char ch,boolean positive){
+        return ch!=null&&ch.isAlive()&&(!positive||ch.alignment!=Char.Alignment.ALLY)
+                &&!party.incapacitated(ch)&&!party.blocksFriendlyEffect(owner,ch)
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch);
+    }
+
+    /** Exact original eligible cells and reviewed ordinary recipients.
+     * Negative curse on an unaudited summon/special actor still refuses
+     * the entire chosen dose, rather than selectively omitting an actor. */
+    private static boolean physicalWondrousOozeDomain(Hero owner,boolean positive){
+        CoopParty party=CoopParty.active();
+        PathFinder.buildDistanceMap(owner.pos,BArray.not(Dungeon.level.solid,null),2);
+        for(int i=0;i<PathFinder.distance.length;i++)if(PathFinder.distance[i]<Integer.MAX_VALUE){
+            Char ch=Actor.findChar(i);
+            if(elementalOozeRecipient(party,owner,ch,positive)&&!reviewedPhysicalWondrousRecipient(party,ch))return false;
+        }
+        return true;
+    }
+
+    /** A weapon enchantment is inside its physical ATTACK, not a paid
+     * Crown action. Never issue the Crown's separately committed earlier
+     * floor offer for a selected native earlier-floor weapon effect. */
+    private static boolean physicalWondrousLocalInterFloor(Hero owner,boolean positive){
+        if(positive||Dungeon.depth<=1||!Dungeon.returnTeleportLocationAllowed(Dungeon.depth,Dungeon.branch)
+                ||!Dungeon.interfloorTeleportAllowed()||!Dungeon.returnTeleportPositionAllowed(owner.pos))return true;
+        for(int depth=Math.max(1,Dungeon.depth-10);depth<Dungeon.depth;depth++)
+            if(Dungeon.returnTeleportLocationAllowed(depth,Dungeon.branch))return false;
+        return true;
+    }
+
+    /** Native transformation removes exactly the nonunique physical weapon.
+     * A synthetic origin, foreign custody/extraction item, overridden
+     * unequip/detach callback or special pressure cell is not an audited
+     * custody transition. The old handle is invalidated before removal. */
+    private static boolean physicalTransmogrifyAllowed(Weapon weapon,Hero owner){
+        if(!ownedPhysicalWondrousOrigin(weapon,owner)||RandomTransmogrify.protectedOrigin(weapon)
+                ||weapon.quantity()!=1||weapon.whaleOwner()!=0||weapon.isExtractionRaidLoot()
+                ||owner.belongings.lostInventory()||Dungeon.generationVersion<GenerationPlan.SHARED_RULES_VERSION
+                ||!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonFloor()
+                ||!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonPressure(owner.pos)
+                ||!(weapon instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon))return false;
+        com.shatteredpixel.shatteredpixeldungeon.items.Heap heap=Dungeon.level.heaps.get(owner.pos);
+        if(heap!=null&&heap.type!=com.shatteredpixel.shatteredpixeldungeon.items.Heap.Type.HEAP)return false;
+        // Only the original base equipment removal and base detach path
+        // have been audited here. Never transform an active ability's
+        // temporary weapon or a hidden embedded/secondary source.
+        if(owner.belongings.abilityWeapon!=null||owner.belongings.thrownWeapon!=null
+                ||owner.belongings.weapon!=weapon||!weapon.isEquipped(owner))return false;
+        try{
+            if(weapon.getClass().getMethod("doUnequip",Hero.class,boolean.class,boolean.class).getDeclaringClass()
+                    !=com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon.class)return false;
+            for(Class<?> type=weapon.getClass();type!=null;type=type.getSuperclass()){
+                try{type.getDeclaredMethod("onDetach");return type==Item.class;}
+                catch(NoSuchMethodException inherited){}
+            }
+        }catch(ReflectiveOperationException failure){return false;}
+        return false;
+    }
+
+    private static void transformWeaponForCoop(Weapon weapon,Hero owner){
+        CoopParty party=CoopParty.active();
+        if(!physicalTransmogrifyAllowed(weapon,owner))throw new IllegalStateException("Unsettled physical metamorphosis");
+        party.invalidateCoopItem(weapon);
+        if(!weapon.doUnequipForTransformation(owner)||party.ownerOf(weapon)!=null||owner.belongings.contains(weapon))
+            throw new IllegalStateException("Verified native weapon transformation did not release origin");
+        Item result;
+        GenerationPlan.Context context=GenerationPlan.Context.captureForActor(owner);
+        do{
+            result=Generator.randomCoopTransmogrifyReward(Random.oneOf(Generator.Category.WEAPON,
+                    Generator.Category.ARMOR,Generator.Category.RING,Generator.Category.ARTIFACT),context);
+        }while(result.cursed);
+        if(result.isUpgradable())result.upgrade();
+        result.cursed=result.cursedKnown=true;
+        // Native blocked challenge items enter only a discarded dummy heap;
+        // no sprite or synthetic substitute is needed on the authority.
+        if(!Challenges.isItemBlocked(result)){
+            com.shatteredpixel.shatteredpixeldungeon.items.Heap heap=Dungeon.level.drop(result,owner.pos);
+            if(heap==null||!heap.items.contains(result))throw new IllegalStateException("Verified transformation reward did not land");
+        }
+        GLog.w(Messages.get(CursedWand.class,"transmogrify_other"));
+    }
+
+    private static boolean applySelectedWondrous(Hero owner,Char victim,Ballistica bolt,CursedEffect effect,boolean positive,Weapon physicalOrigin){
+        CoopParty party=CoopParty.active();
+        if(effect instanceof Bubbles){
+            // Original occupied-cell bubbles are cosmetic; null origin
+            // has no wand proc and does not press an occupied cell.
+            return true;
+        }else if(effect instanceof Explosion){
+            if(!new Bomb.ConjuredBomb().explodeForCoop(owner,bolt.collisionPos))
+                throw new IllegalStateException("Unsettled elemental curse explosion");
+        }else if(effect instanceof RandomTransmogrify){
+            if(!positive){
+                if(physicalOrigin==null)throw new IllegalStateException("Invalid null-origin negative metamorph");
+                transformWeaponForCoop(physicalOrigin,owner);
+            }else if(!com.shatteredpixel.shatteredpixeldungeon.actors.CoopMetamorph.openWondrous(owner))
+                throw new IllegalStateException("Unsettled original Wondrous metamorph");
+        }else if(effect instanceof LightningBolt){
+            // The native null-origin call has no Wand proc. The existing
+            // authority implementation preserves the two neighborhoods,
+            // positive recharge, original ally exclusion and damage tags.
+            ((LightningBolt)effect).cooperativeEffect(null,owner,bolt,positive);
+        }else if(effect instanceof SummonSheep){
+            new FlockTrap().set(bolt.collisionPos).activate();
+        }else if(effect instanceof RandomAreaEffect){
+            int kind=Random.Int(3);
+            if(!elementalTrapAreaAllowed(owner,bolt.collisionPos,kind))
+                throw new IllegalStateException("Unsettled native area trap");
+            switch(kind){
+                case 0:{BurningTrap trap=new BurningTrap();trap.pos=bolt.collisionPos;trap.activateFromCursedCast(owner);break;}
+                case 1:{ChillingTrap trap=new ChillingTrap();trap.pos=bolt.collisionPos;trap.activateFromCursedCast(owner);break;}
+                case 2:{ShockingTrap trap=new ShockingTrap();trap.pos=bolt.collisionPos;trap.activateFromCursedCast(owner);break;}
+            }
+        }else if(effect instanceof SuperNova){
+            SuperNovaTracker.armForCoop(owner,bolt.collisionPos,positive);
+            if(positive)GLog.p(Messages.get(CursedWand.class,"supernova_positive"));
+            else GLog.w(Messages.get(CursedWand.class,"supernova"));
+        }else if(effect instanceof GravityChaos){
+            // Real native interval/duration actor owned by this caster.
+            GravityChaosTracker.armForCoop(owner,positive);
+            Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
+            if(positive)GLog.p(Messages.get(CursedWand.class,"gravity_positive"));
+            else GLog.w(Messages.get(CursedWand.class,"gravity"));
+        }else if(effect instanceof SpawnGoldenMimic){
+            // Preserve the full original spawn pool, discarded prize draw,
+            // positive Enthralled conversion and negative upgraded reward.
+            // The headless authority registers the actual same native mob.
+            ArrayList<Integer> candidates=new ArrayList<>();
+            for(int delta:PathFinder.NEIGHBOURS8){
+                int cell=bolt.collisionPos+delta;
+                if(Dungeon.level.passable[cell]&&Actor.findChar(cell)==null)candidates.add(cell);
+            }
+            GenerationPlan.Context context=GenerationPlan.Context.captureForActor(owner);
+            GoldenMimic mimic=Mimic.spawnCoopCursedGolden(Random.element(candidates),context,owner);
+            mimic.stopHiding();
+            mimic.alignment=Char.Alignment.ENEMY;
+            mimic.items.clear();
+            Dungeon.level.mobs.add(mimic);
+            Actor.add(mimic);
+            if(positive){
+                Buff.affect(mimic,ScrollOfSirensSong.Enthralled.class);
+                mimic.bindCoopCurseOwner(owner);
+            }else{
+                Item reward;
+                do{
+                    reward=Generator.randomCoopDefaultEquipment(Random.oneOf(Generator.Category.WEAPON,Generator.Category.ARMOR,
+                            Generator.Category.RING,Generator.Category.WAND),context);
+                }while(reward.level()<1);
+                mimic.items.add(reward);
+            }
+            Dungeon.level.occupyCell(mimic);
+            Sample.INSTANCE.play(Assets.Sounds.MIMIC,1,.85f);
+        }else if(effect instanceof SinkHole){
+            PitfallTrap.coopSinkhole(owner,positive);
+        }else if(effect instanceof ForestFire){
+            // Preserve every native 15-volume cell (including solids)
+            // and each actual random 10-volume fire seed. Later hazard
+            // evolution retains provenance and current friendly policy.
+            for(int i=0;i<Dungeon.level.length();i++)GameScene.add(Regrowth.seedFromCast(i,15,owner));
+            if(!positive){
+                do{GameScene.add(Fire.seedFromCast(Dungeon.level.randomDestination(null),10,owner));}while(Random.Int(5)!=0);
+            }
+            Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
+            GLog.p(Messages.get(CursedWand.class,"grass"));
+            if(!positive)GLog.w(Messages.get(CursedWand.class,"fire"));
+        }else if(effect instanceof Petrify){
+            // TimeStasis is the actual native self effect, including the
+            // original Hunger compensation, duration and damage immunity.
+            // Its synchronous next() must not close the still-committing
+            // Crown action before the single attack-delay debit.
+            ((Petrify)effect).cooperativeEffect(owner);
+        }else if(effect instanceof InterFloorTeleport){
+            int target=elementalInterFloorDepth(owner,positive);
+            if(target<0)ScrollOfTeleportation.teleportBeaconForCoop(owner,owner);
+            else CoopParty.active().openWondrousReturn(owner,target);
+        }else if(effect instanceof RandomPlant){
+            // The native default seed roll, real couching and grass
+            // conversion. Later ground pressure is environmental, not
+            // fabricated caster-owned delayed damage.
+            Plant.Seed seed=Generator.randomCoopDefaultSeed(owner.randomMode);
+            if(!seed.ordinaryCoopSeed())throw new IllegalStateException("Unsettled native seed pool");
+            Dungeon.level.plant(seed,bolt.collisionPos);
+        }else if(effect instanceof SummonMonsters){
+            if(positive)ScrollOfMirrorImage.spawnCoopCurseImages(owner,bolt.collisionPos);
+            else new SummoningTrap().set(bolt.collisionPos).activate();
+        }else if(effect instanceof HeroShapeShift){
+            // Actual caster, native 1000-turn cosmetic transformation.
+            effect.effect(null,owner,bolt,positive);
+            return true;
+        }else if(effect instanceof AbortRetryFail){
+            // Explicit multiplayer adaptation of the cosmetic faux-crash
+            // joke. The accepted native action obtains the normal authority
+            // checkpoint; never save a solo game or exit a shared process.
+            // Preserve the original non-English no-world-effect behavior.
+            return true;
+        }else if(effect instanceof SheepPolymorph){
+            // Same original no-HP-damage native destroy and exact 10±2
+            // neutral replacement as the audited physical spell.
+            SheepPolymorph.replaceForCoop(victim);
+        }else if(effect instanceof ConeOfColors){
+            ConeOfColors.elementalEffect(owner,victim,positive);
+        }else if(effect instanceof Geyser){
+            // Null origin uses the actual hero as both the native cause
+            // and authority caster; retain the native random direction.
+            GeyserTrap geyser=new GeyserTrap();
+            geyser.pos=bolt.collisionPos;geyser.source=physicalOrigin==null?owner:physicalOrigin;geyser.coopCaster=owner;
+            geyser.activate();
+        }else if(effect instanceof FireBall){
+            ((FireBall)effect).elementalEffect(owner,bolt,positive);
+        }else if(effect instanceof BurnAndFreeze){
+            boolean burnTarget=Random.Int(2)==0;
+            if(!elementalTemperatureAllowed(owner,victim,positive,burnTarget))
+                throw new IllegalStateException("Unsettled elemental temperature effect");
+            Char burn=burnTarget?victim:owner,freeze=burnTarget?owner:victim;
+            if((!positive||burn!=owner)&&coopFuryRecipient(party,owner,burn)){
+                Buff.affect(burn,Burning.class).reigniteFrom(burn,owner);
+                party.noteFriendlyAction(owner,burn);
+            }
+            if((!positive||freeze!=owner)&&coopFuryRecipient(party,owner,freeze)){
+                Frost.applyFromCoop(freeze,owner,Frost.DURATION,false);
+                party.noteFriendlyAction(owner,freeze);
+            }
+        }else if(effect instanceof SpawnRegrowth){
+            GameScene.add(Regrowth.seedFromCast(victim.pos,30,owner));
+        }else if(effect instanceof RandomGas){
+            switch(Random.Int(3)){
+                default:case 0:GameScene.add(ConfusionGas.seedFromCast(victim.pos,800,owner));break;
+                case 1:GameScene.add(ToxicGas.seedFromCast(victim.pos,500,owner));break;
+                case 2:GameScene.add(ParalyticGas.seedFromCast(victim.pos,200,owner));break;
+            }
+        }else if(effect instanceof RandomTeleport){
+            Char recipient=elementalTeleportRecipient(owner,victim,positive);
+            if(recipient==victim)ScrollOfTeleportation.teleportDisplacedForCoop(owner,victim);
+            else if(recipient==owner)ScrollOfTeleportation.teleportBeaconForCoop(owner,owner);
+        }else if(effect instanceof SelfOoze){
+            // Original radius-two domain around the caster; positive-only
+            // excludes the complete allied faction, not only the owner.
+            PathFinder.buildDistanceMap(owner.pos,BArray.not(Dungeon.level.solid,null),2);
+            for(int i=0;i<PathFinder.distance.length;i++)if(PathFinder.distance[i]<Integer.MAX_VALUE){
+                Char ch=Actor.findChar(i);
+                if(elementalOozeRecipient(party,owner,ch,positive)){
+                    Buff.affect(ch,Ooze.class).setFrom(Ooze.DURATION,owner);
+                    party.noteFriendlyAction(owner,ch);
+                }
+            }
+        }else if(effect instanceof HealthTransfer){
+            // The original heal is a fixed native depth amount, independent
+            // of the reciprocal recipient's actual mitigation or HP loss.
+            int damage=Dungeon.scalingDepth()*2;
+            Char toDamage=elementalHealthDamageRecipient(owner,victim,positive),toHeal=toDamage==victim?owner:victim;
+            toHeal.heal(damage/2,false);
+            CursedWand source=new CursedWand();
+            party.combatStats().withActorEffect(owner,toDamage,source,()->toDamage.damage(damage,source,DamageTag.MAGICAL));
+        }else if(effect instanceof Levitate){
+            Char recipient=elementalLevitationRecipient(owner,victim,positive);
+            if(!party.incapacitated(recipient))effect.effect(null,owner,bolt,positive);
+        }else if(effect instanceof MassInvuln){
+            for(Char ch:Actor.chars())if(ch.isAlive()&&!party.incapacitated(ch)){
+                Buff.affect(ch,Invulnerability.class,10f);
+                Buff.affect(ch,Bless.class,Bless.DURATION);
+            }
+            GLog.p(Messages.get(CursedWand.class,"mass_invuln"));
+        }else if(effect instanceof Alarm){
+            // Both native variants beckon every mob. The positive variant
+            // creates the original personal ChallengeArena on its real caster.
+            for(Mob mob:new ArrayList<>(Dungeon.level.mobs))if(mob.isAlive())mob.beckon(owner.pos);
+            if(positive)Buff.affect(owner,ScrollOfChallenge.ChallengeArena.class).setup(owner.pos);
+        }else if(effect instanceof CurseEquipment){
+            if(positive)Buff.affect(victim,Hex.class,Hex.DURATION);
+            else CursingTrap.coopWondrousCurse(owner);
+        }
+        party.noteFriendlyAction(owner,victim);
+        return true;
+    }
+
+
 	//*** Cursed Effects ***
 
 	public static abstract class CursedEffect {
@@ -271,7 +989,12 @@ public class CursedWand {
 	}
 
 	public static CursedEffect randomValidEffect(Item origin, Char user, Ballistica bolt, boolean positiveOnly){
-		if (Dungeon.hero != null && Dungeon.hero.randomMode) {
+        return randomValidEffect(origin,user,bolt,positiveOnly,Dungeon.hero != null && Dungeon.hero.randomMode);
+    }
+
+    private static CursedEffect randomValidEffect(Item origin, Char user, Ballistica bolt, boolean positiveOnly,
+            boolean randomMode) {
+		if (randomMode) {
 			CursedEffect effect;
 			do {
 				effect = Random.element(allEffects());
@@ -943,6 +1666,14 @@ public class CursedWand {
                     ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.EbonyMimic.class;
         }
 
+        static void replaceForCoop(Char ch){
+            if(!coopAllowed(ch))throw new IllegalStateException("Unsettled native polymorph target");
+            Sheep sheep=new Sheep();sheep.initialize(10);sheep.pos=ch.pos;
+            if(ch instanceof Mimic)((Mimic)ch).resolveLootDrops();
+            ch.destroy();
+            Dungeon.level.mobs.add(sheep);Actor.add(sheep);Dungeon.level.occupyCell(sheep);
+        }
+
 		@Override
 		public boolean valid(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
 			Char ch = Actor.findChar( bolt.collisionPos );
@@ -1066,6 +1797,34 @@ public class CursedWand {
 
 	public static class FireBall extends CursedEffect {
 
+        private static boolean[] domain(Ballistica bolt){
+            Point c=Dungeon.level.cellToPoint(bolt.collisionPos);
+            boolean[] fov=new boolean[Dungeon.level.length()];
+            ShadowCaster.castShadow(c.x,c.y,Dungeon.level.width(),fov,Dungeon.level.solid,3);
+            return fov;
+        }
+
+        /** Original radius, depth-scaled direct damage and four-turn
+         * fire, without the nonexistent null-origin Wand proc. Positive
+         * skips allies' direct effects and initial seeds, not later spread. */
+        private void elementalEffect(Hero owner,Ballistica bolt,boolean positive){
+            CoopParty party=CoopParty.active();
+            boolean[] fov=domain(bolt);
+            for(int i=0;i<fov.length;i++)if(fov[i]&&Dungeon.level.insideMap(i)&&!Dungeon.level.solid[i]){
+                Char ch=Actor.findChar(i);
+                if(positive&&ch!=null&&ch.alignment==Char.Alignment.ALLY)continue;
+                if(ch!=null&&coopFuryRecipient(party,owner,ch)){
+                    Burning burning=Buff.affect(ch,Burning.class);
+                    burning.reigniteFrom(ch,owner);
+                    int damage=Random.NormalIntRange(5+Dungeon.scalingDepth(),10+Dungeon.scalingDepth()*2);
+                    party.combatStats().withActorEffect(owner,ch,burning,
+                            ()->ch.damage(damage,burning,DamageTag.PHYSICAL,DamageTag.FIRE));
+                    party.noteFriendlyAction(owner,ch);
+                }
+                if(Dungeon.level.flamable[i])GameScene.add(Fire.seedFromCast(i,4,owner));
+            }
+        }
+
 		@Override
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
 
@@ -1186,6 +1945,33 @@ public class CursedWand {
                 }
                 party.noteFriendlyAction(owner,ch);
             }
+        }
+
+        /** Original null-origin fallback uses the occupied collision cell;
+         * the physical Wand's graphical cone is a separate original path. */
+        static void elementalEffect(Hero owner,Char ch,boolean positive){
+            CoopParty party=CoopParty.active();
+            if(positive&&ch.alignment==Char.Alignment.ALLY||!coopFuryRecipient(party,owner,ch))return;
+            int damage=Random.NormalIntRange(5+Dungeon.scalingDepth(),10+Dungeon.scalingDepth()*2);
+            int element=Random.Int(5);
+            final Object source;final DamageTag tag;
+            switch(element){
+                case 0:default:
+                    Burning burn=Buff.affect(ch,Burning.class);burn.reigniteFrom(ch,owner);source=burn;tag=DamageTag.FIRE;break;
+                case 1:source=new Frost();tag=DamageTag.FROST;break;
+                case 2:
+                    Poison poison=Buff.affect(ch,Poison.class);poison.setFromCast(3+Dungeon.scalingDepth()/2,owner);source=poison;tag=DamageTag.POISON;break;
+                case 3:
+                    Ooze ooze=Buff.affect(ch,Ooze.class);ooze.setFrom(Ooze.DURATION,owner);source=ooze;tag=DamageTag.OOZE;break;
+                case 4:source=new Electricity();tag=DamageTag.ELECTRIC;break;
+            }
+            party.combatStats().withActorEffect(owner,ch,source,
+                    ()->ch.damage(damage,source,DamageTag.PHYSICAL,tag));
+            if(ch.isAlive()&&!party.incapacitated(ch)){
+                if(element==1)Frost.applyFromCoop(ch,owner,Frost.DURATION,false);
+                else if(element==4)Buff.affect(ch,Paralysis.class,Paralysis.DURATION);
+            }
+            party.noteFriendlyAction(owner,ch);
         }
 
 		@Override
@@ -1333,9 +2119,23 @@ public class CursedWand {
 
 	public static class Petrify extends CursedEffect {
 
+        private static void petrify(Char user){
+            Buff.affect(user, TimeStasis.class, 100f);
+            Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
+            if(user.sprite!=null)user.sprite.emitter().burst(Speck.factory(Speck.STEAM),10);
+            GLog.w(Messages.get(CursedWand.class,"petrify"));
+        }
+
+        private void cooperativeEffect(Hero owner){
+            if(!Actor.isCurrentActor(owner))throw new IllegalStateException("Invalid native petrify caster");
+            petrify(owner);
+            owner.cancelNext();
+        }
+
 		@Override
 		public boolean valid(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
-			return user == Dungeon.hero;
+			return user == Dungeon.hero || CoopParty.active()!=null && origin==null && CoopParty.active().contains(user)
+                    ||ownedPhysicalWondrousOrigin(origin,user);
 		}
 
 		@Override
@@ -1346,11 +2146,7 @@ public class CursedWand {
 		@Override
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
 
-			Buff.affect(user, TimeStasis.class, 100f);
-			Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
-
-			user.sprite.emitter().burst(Speck.factory(Speck.STEAM), 10);
-			GLog.w(Messages.get(CursedWand.class, "petrify"));
+            petrify(user);
 
 			return true;
 		}
@@ -1508,8 +2304,9 @@ public class CursedWand {
 
 		@Override
 		public boolean valid(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
-			return positiveOnly || (origin != null && !protectedOrigin(origin) && user == Dungeon.hero
-					&& Dungeon.hero != null && Dungeon.hero.belongings.contains(origin));
+			return positiveOnly || (origin != null && !protectedOrigin(origin)
+                    && (ownedPhysicalWondrousOrigin(origin,user)||user==Dungeon.hero
+                    && Dungeon.hero!=null&&Dungeon.hero.belongings.contains(origin)));
 		}
 
 		@Override

@@ -2330,8 +2330,8 @@ public abstract class Level implements Bundlable {
 			}
 		}
 
-		if (c instanceof SpiritHawk.HawkAlly && Dungeon.hero.pointsInTalent(Talent.EAGLE_EYE) >= 3){
-			int range = 1+(Dungeon.hero.pointsInTalent(Talent.EAGLE_EYE)-2);
+		if (c instanceof SpiritHawk.HawkAlly && ((SpiritHawk.HawkAlly)c).eagleEyeRank() >= 3){
+			int range = 1+(((SpiritHawk.HawkAlly)c).eagleEyeRank()-2);
 			for (Mob mob : mobs) {
 				int p = mob.pos;
 				if (p < 0 || p >= length()) {
@@ -2433,6 +2433,17 @@ public abstract class Level implements Bundlable {
                         boolean[] wardSight=new boolean[length()];
                         updateNativeFieldOfView(m,wardSight);
                         BArray.or(personalMindFov,wardSight,personalMindFov);
+                    }
+                    continue;
+                }
+                // A real hawk contributes fresh LOS only to its actual summoner.
+                if(party!=null&&m instanceof SpiritHawk.HawkAlly){
+                    SpiritHawk.HawkAlly hawk=(SpiritHawk.HawkAlly)m;
+                    if(hawk.summonOwner()==c&&hawk.isAlive()&&insideMap(hawk.pos)){
+                        hawk.updateOwnerStats();
+                        boolean[] hawkSight=new boolean[length()];
+                        updateNativeFieldOfView(hawk,hawkSight);
+                        BArray.or(personalMindFov,hawkSight,personalMindFov);
                     }
                     continue;
                 }

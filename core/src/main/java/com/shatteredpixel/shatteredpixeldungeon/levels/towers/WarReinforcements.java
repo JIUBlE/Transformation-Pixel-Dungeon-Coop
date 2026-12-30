@@ -51,7 +51,7 @@ final class WarReinforcements {
         nextBatchAt = time + profile.timedReinforcementInterval;
         int count = profile.timedReinforcementCount;
         for (int i = 0; i < count && active(battle, level, owner, WarBattleRules.Phase.DUEL); i++)
-            level.trySummonDuelShadow(battle, Dungeon.hero, pool);
+            level.trySummonDuelShadow(battle, battle.duelTarget(owner), pool);
     }
 
     void onLastStandHpLoss(WarBattleController battle, TowerBossLevel level, WarKnight owner, int amount) {
@@ -105,7 +105,7 @@ final class WarReinforcements {
 
     private static boolean active(WarBattleController battle, TowerBossLevel level, WarKnight owner,
                                   WarBattleRules.Phase phase) {
-        return level == Dungeon.level && Dungeon.hero != null && Dungeon.hero.isAlive()
+        return level == Dungeon.level && battle.duelTarget(owner) != null
                 && owner != null && battle.liveOwner() == owner && battle.acceptsCallback(owner.encounterToken(), phase);
     }
 

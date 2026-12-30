@@ -9,9 +9,17 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 final class CoopMeleeAbilities {
     private CoopMeleeAbilities(){}
     private static MeleeWeapon find(CoopParty p,Hero h,int handle){
+        if(handle<=0)return null;
         Item item=h.belongings.weapon();
-        return handle>0&&item instanceof MeleeWeapon&&p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle
-                ?(MeleeWeapon)item:null;
+        if(item instanceof MeleeWeapon&&p.ownerOf(item)==h&&p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle)
+            return (MeleeWeapon)item;
+        if(h.heroClass==com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.DUELIST
+                &&h.subClass==com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.CHAMPION){
+            item=h.belongings.secondWep();
+            if(item instanceof MeleeWeapon&&p.ownerOf(item)==h&&p.itemAccess().inventoryHandle(item,h,p.slotOf(h))==handle)
+                return (MeleeWeapon)item;
+        }
+        return null;
     }
     private static RingOfForce stanceRing(CoopParty p,Hero h,int handle){
         if(handle<=0)return null;

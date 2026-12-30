@@ -21,6 +21,11 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items.armor.curses;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -41,10 +46,18 @@ public class Corrosion extends Armor.Glyph {
 		float procChance = 1/10f * procChanceMultiplier(defender);
 		if ( Random.Float() < procChance ) {
 			int pos = defender.pos;
+            CoopParty party=CoopParty.active();
+            Hero owner=party==null?null:party.contains(defender)?(Hero)defender:
+                    defender instanceof ShadowClone.ShadowAlly?ShadowClone.coopCopiedArmorOwner((ShadowClone.ShadowAlly)defender,armor):null;
 			for (int i : PathFinder.NEIGHBOURS9){
-				Splash.at(pos+i, 0x000000, 5);
-				if (Actor.findChar(pos+i) != null)
-					Buff.affect(Actor.findChar(pos+i), Ooze.class).set( Ooze.DURATION/2 );
+                int cell=pos+i;
+                if(party!=null&&!Dungeon.level.insideMap(cell))continue;
+                if(party==null||defender.sprite!=null)Splash.at(cell, 0x000000, 5);
+                Char target=Actor.findChar(cell);
+                if(target==null||party!=null&&(!target.isAlive()||party.incapacitated(target)
+                        ||party.blocksFriendlyEffect(owner,target)||WarCommander.protects(target)))continue;
+                Buff.affect(target,Ooze.class).setFrom(Ooze.DURATION/2,owner);
+                if(party!=null)party.noteFriendlyAction(owner,target);
 			}
 		}
 

@@ -1,8 +1,8 @@
-name: v80 remote integration diagnostics (not release)
+name: Combined native integration candidate (not release)
 on:
-  push:
-    branches:
-      - coop/v80-remote-integration-ci
+  # The full candidate workflow calls this on the same fixed Git commit.
+  # Keep manual diagnostics available without launching duplicate push runs.
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -30,6 +30,11 @@ jobs:
           :core:runCoopDamageGearSmoke :core:runCoopDM400GasSmoke
           :core:runCoopNinjaCloudSmoke :core:runCoopNaturesPowerSmoke
           :core:runCoopBattlemageAttributionSmoke :core:runCoopRogueSmokeBombSmoke :core:runCoopFeintSmoke :core:runCoopSpectralBladesSmoke
+          :core:runCoopChampionSmoke :core:runCoopExtraFractionalClockSmoke :core:runCoopExplorationPhaseSmoke
+          :core:runCoopDeathMarkSmoke :core:runCoopChampionShortcutSmoke :core:runCoopNativeProjectionSmoke :core:runCoopHourglassNetworkSmoke
+          :core:runCoopColdWarProtectionSmoke :core:runCoopNativeWarEntrySmoke
+          :core:runCoopShadowCloneSmoke :core:runCoopShadowCloneGearSmoke :core:runCoopShadowCloneMoreGearSmoke
+          :core:runCoopChallengeSmoke :core:runCoopElementalStrikeSmoke :core:runCoopSpiritHawkSmoke
           --configure-on-demand --no-problems-report --console=plain --no-daemon
       - uses: actions/upload-artifact@v4
         if: always()
@@ -39,7 +44,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  dm400-diagnostic-persistence:
+  dm400-native-admission:
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     steps:
@@ -52,20 +57,249 @@ jobs:
           java-version: '17'
       - name: Privacy scan
         run: python3 scripts/privacy_guard.py --revision HEAD
-      - name: Controlled fresh-process native room test only (disposable class gate, no artifacts)
-        shell: bash
-        run: |
-          set -euo pipefail
-          path=core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopGeneratedRun.java
-          trap 'git restore -- "$path"' EXIT
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path("core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopGeneratedRun.java")
-          s=p.read_text(encoding="utf-8")
-          old="|| type==HeroClass.PRINCESS;"
-          assert s.count(old)==1
-          p.write_text(s.replace(old,"|| type==HeroClass.PRINCESS || type==HeroClass.DM400;"),encoding="utf-8")
-          PY
-          bash ./gradlew :core:runCoopDM400GasPersistenceSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
-          git restore -- "$path"
-          git diff --exit-code
+      - name: Actual DM400 starter, mask, native drones, crown and independent JVM reload
+        run: bash ./gradlew :core:runCoopDM400AdmissionSmoke :core:runCoopDM400OtherArmorSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+
+
+  advanced-native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy scan
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Native clone gears, area curses, restricted elemental policy, broader original cold and tower terminal lifecycle
+        run: >
+          bash ./gradlew :core:runCoopShadowCloneThirdGearSmoke :core:runCoopShadowCloneOrdinaryGearSmoke
+          :core:runCoopShadowClonePositiveFinishSmoke :core:runCoopShadowCloneCurseSmoke :core:runCoopShadowCloneAreaCurseSmoke
+          :core:runCoopElementalFlameSmoke :core:runCoopElementalIceSmoke :core:runCoopElementalDotSmoke
+          :core:runCoopFrozenBottleSmoke :core:runCoopColdWarProtectionSmoke :core:runCoopNativeWarEntrySmoke
+          --configure-on-demand --no-problems-report --console=plain --no-daemon
+
+
+  v87-native-special-regressions:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: water-and-war
+            tasks: ":core:runCoopWaterskinSmoke :core:runCoopWaterWellSmoke :core:runCoopExpandedPackFrameSmoke :core:runCoopWarWireSmoke :core:runCoopNativeWarEntrySmoke"
+          - scope: ankh-and-revival
+            tasks: ":core:runCoopAnkhSmoke :core:runCoopObscuraRevivalSmoke :core:runCoopMagicFeatherSmoke"
+          - scope: tatteki-enchantment
+            tasks: ":core:runCoopTattekiEnchantSmoke"
+          - scope: tower-construction
+            tasks: ":core:runCoopTowerConstructionSmoke"
+          - scope: clone
+            tasks: ":core:runCoopShadowCloneDisplacementSmoke :core:runCoopShadowCloneCommandSmoke"
+          - scope: elemental
+            tasks: ":core:runCoopElementalPhysicalSmoke :core:runCoopElementalBloomSmoke"
+          - scope: elemental-fatal
+            tasks: ":core:runCoopElementalFatalSmoke"
+          - scope: shadow-burst-curses
+            tasks: ":core:runCoopShadowCloneBurstCurseSmoke"
+          - scope: ordinary-tower-migration
+            tasks: ":core:runCoopOrdinaryTowerMigrationSmoke"
+          - scope: elemental-basic-curses
+            tasks: ":core:runCoopElementalBasicCurseSmoke"
+          - scope: elemental-loot
+            tasks: ":core:runCoopElementalLootSmoke"
+          - scope: elemental-witness
+            tasks: ":core:runCoopElementalWitnessSmoke"
+          - scope: elemental-explosive
+            tasks: ":core:runCoopElementalExplosiveSmoke"
+          - scope: elemental-displacement
+            tasks: ":core:runCoopElementalDisplacementSmoke"
+          - scope: elemental-sweeping
+            tasks: ":core:runCoopElementalSweepingSmoke"
+          - scope: tower-special
+            tasks: ":core:runCoopTowerSpecialSmoke"
+          - scope: chaos-tower-lifecycle
+            tasks: ":core:runCoopChaosTowerLifecycleSmoke"
+          - scope: tower-potion-custody
+            tasks: ":core:runCoopTowerPotionCustodySmoke"
+          - scope: tower-fury-burnfreeze
+            tasks: ":core:runCoopTowerFuryBurnFreezeSmoke"
+          - scope: tower-fury-purity
+            tasks: ":core:runCoopTowerFuryPuritySmoke"
+          - scope: tower-fury-gas
+            tasks: ":core:runCoopTowerFuryGasSmoke"
+          - scope: lostpack-and-kept-items
+            tasks: ":core:runCoopLostPackSmoke :core:runCoopKeptItemsSmoke"
+          - scope: unblessed-custody
+            tasks: ":core:runCoopUnblessedSmoke :core:runCoopUnblessedCustodySmoke"
+          - scope: unblessed-arena-and-cli
+            tasks: ":core:runCoopUnblessedArenaSmoke :core:runCoopLostPackCliGateSmoke"
+          - scope: unblessed-prison
+            tasks: ":core:runCoopUnblessedPrisonSmoke"
+          - scope: unblessed-caves
+            tasks: ":core:runCoopUnblessedCavesSmoke"
+          - scope: elemental-elastic
+            tasks: ":core:runCoopElementalElasticSmoke"
+          - scope: elemental-pressure
+            tasks: ":core:runCoopElementalPressureSmoke"
+          - scope: unblessed-city
+            tasks: ":core:runCoopUnblessedCitySmoke"
+          - scope: elemental-unstable-pool
+            tasks: ":core:runCoopElementalUnstablePoolSmoke"
+          - scope: elemental-wondrous-area
+            tasks: ":core:runCoopElementalWondrousAreaSmoke :core:runCoopElementalWondrousPoolAuditSmoke"
+          - scope: wand-wondrous-impact
+            tasks: ":core:runCoopElementalWondrousImpactSmoke"
+          - scope: unblessed-landing
+            tasks: ":core:runCoopUnblessedLandingSmoke"
+          - scope: unblessed-halls
+            tasks: ":core:runCoopUnblessedHallsSmoke"
+          - scope: unblessed-post-amulet-ascent
+            tasks: ":core:runCoopUnblessedAscentSmoke"
+          - scope: unblessed-production
+            tasks: ":core:runCoopUnblessedProductionSmoke :core:runCoopProductionProgressionRestoreSmoke"
+          - scope: wand-wondrous-temperature
+            tasks: ":core:runCoopElementalWondrousTemperatureSmoke"
+          - scope: wand-wondrous-identity
+            tasks: ":core:runCoopElementalWondrousIdentitySmoke"
+          - scope: wand-wondrous-spawn
+            tasks: ":core:runCoopElementalWondrousSpawnSmoke"
+          - scope: wand-wondrous-equipment
+            tasks: ":core:runCoopElementalWondrousEquipmentSmoke"
+          - scope: wand-wondrous-self
+            tasks: ":core:runCoopElementalWondrousSelfSmoke"
+          - scope: wand-wondrous-forest
+            tasks: ":core:runCoopElementalWondrousForestSmoke"
+          - scope: wand-wondrous-sink
+            tasks: ":core:runCoopElementalWondrousSinkSmoke"
+          - scope: wand-wondrous-golden
+            tasks: ":core:runCoopElementalWondrousGoldenSmoke"
+          - scope: wand-wondrous-glyph
+            tasks: ":core:runCoopWondrousGlyphSmoke"
+          - scope: wand-wondrous-gravity
+            tasks: ":core:runCoopElementalWondrousGravitySmoke :core:runCoopWondrousGravityResumeSmoke"
+          - scope: wand-wondrous-nova
+            tasks: ":core:runCoopElementalWondrousNovaSmoke"
+          - scope: wand-wondrous-metamorph
+            tasks: ":core:runCoopWondrousMetamorphSmoke"
+          - scope: wand-wondrous-return
+            tasks: ":core:runCoopWondrousReturnSmoke"
+          - scope: physical-wondrous-weapon
+            tasks: ":core:runCoopWondrousWeaponSmoke"
+          - scope: physical-wondrous-domain
+            tasks: ":core:runCoopWondrousDomainSmoke"
+          - scope: wondrous-transfer
+            tasks: ":core:runCoopWondrousTransferSmoke"
+          - scope: wondrous-placement
+            tasks: ":core:runCoopWondrousPlacementSmoke"
+          - scope: physical-glyph-overgrowth
+            tasks: ":core:runCoopPhysicalGlyphSmoke"
+          - scope: clone-multiplicity
+            tasks: ":core:runCoopCloneMultiplicitySmoke"
+          - scope: invitation
+            tasks: ":core:runCoopConnectionCodeSmoke"
+          - scope: room-vision-mode
+            tasks: ":core:runCoopVisionModeSmoke"
+          - scope: room-knowledge-mode
+            tasks: ":core:runCoopKnowledgeModeSmoke"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy scan
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Actual controlled native action, independent JVM and real TCP tests
+        run: bash ./gradlew ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon
+
+  v87-native-special-graphics:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: war-command
+            fixture: "--war-fixture"
+          - scope: war-return-seat0
+            fixture: "--war-escrow-fixture seat0"
+          - scope: war-return-seat1
+            fixture: "--war-escrow-fixture seat1"
+          - scope: clone-seat0
+            fixture: "--shadow-command-fixture seat0"
+          - scope: clone-seat1
+            fixture: "--shadow-command-fixture seat1"
+          - scope: vision-mode-normal0
+            fixture: "--vision-mode-fixture normal0"
+          - scope: vision-mode-normal1
+            fixture: "--vision-mode-fixture normal1"
+          - scope: vision-mode-hardcore0
+            fixture: "--vision-mode-fixture hardcore0"
+          - scope: vision-mode-hardcore1
+            fixture: "--vision-mode-fixture hardcore1"
+          - scope: wondrous-weapon-fizzle-seat0
+            fixture: "--wondrous-weapon-fizzle-fixture seat0"
+          - scope: wondrous-weapon-fizzle-seat1
+            fixture: "--wondrous-weapon-fizzle-fixture seat1"
+          - scope: wondrous-return-accept-seat0
+            fixture: "--wondrous-return-fixture accept0"
+          - scope: wondrous-return-accept-seat1
+            fixture: "--wondrous-return-fixture accept1"
+          - scope: wondrous-return-peer-decline-seat0
+            fixture: "--wondrous-return-fixture peer-decline0"
+          - scope: wondrous-return-peer-decline-seat1
+            fixture: "--wondrous-return-fixture peer-decline1"
+          - scope: wondrous-return-owner-decline-seat0
+            fixture: "--wondrous-return-fixture owner-decline0"
+          - scope: wondrous-return-owner-decline-seat1
+            fixture: "--wondrous-return-fixture owner-decline1"
+          - scope: wondrous-disguise-seat0
+            fixture: "--wondrous-disguise-fixture seat0"
+          - scope: wondrous-disguise-seat1
+            fixture: "--wondrous-disguise-fixture seat1"
+          - scope: unblessed-seat0
+            fixture: "--unblessed-fixture seat0"
+          - scope: unblessed-seat1
+            fixture: "--unblessed-fixture seat1"
+          - scope: hawk-seat0
+            fixture: "--hawk-fixture seat0"
+          - scope: hawk-seat1
+            fixture: "--hawk-fixture seat1"
+          - scope: ankh-seat0
+            fixture: "--ankh-fixture seat0"
+          - scope: ankh-seat1
+            fixture: "--ankh-fixture seat1"
+          - scope: champion-seat0
+            fixture: "--champion-fixture seat0"
+          - scope: champion-seat1
+            fixture: "--champion-fixture seat1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy scan
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Real server and desktop graphics classpath
+        run: bash ./gradlew :core:verifyMessageEncoding :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Two real local GL clients (controlled native fixtures)
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt ${{ matrix.fixture }} --screenshots v87-screenshots
+      - name: Verify captured gameplay evidence
+        run: test -n "$(find v87-screenshots -maxdepth 1 -type f -name 'game-*.png' -size +0c -print -quit)"
+      - name: Rendered gameplay
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v87-graphical-${{ matrix.scope }}-${{ github.sha }}
+          path: v87-screenshots/game-*.png
+          if-no-files-found: warn

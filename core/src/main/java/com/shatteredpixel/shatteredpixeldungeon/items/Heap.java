@@ -359,9 +359,16 @@ public class Heap implements Bundlable {
 		}
 	}
 	
+    public boolean coopFreezeAllowed(Hero source){
+        if(type==Type.HEAP)for(Item item:items)
+            if(item instanceof Potion&&!item.unique&&!((Potion)item).canFreezeShatterForCoop(pos,source,true))return false;
+        return true;
+    }
+    public void freezeForCoop(Hero source){freeze(source,true);}
 	public void freeze() {freeze(null);}
 
-    public void freeze(Hero caster) {
+    public void freeze(Hero caster) {freeze(caster,false);}
+    private void freeze(Hero caster,boolean restricted){
         boolean coop=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null;
 
 		if (type != Type.HEAP) {
@@ -376,11 +383,14 @@ public class Heap implements Bundlable {
 			if (item instanceof MysteryMeat) {
 				replace( item, FrozenCarpaccio.cook( (MysteryMeat)item ) );
 				frozen = true;
-			} else if (item instanceof Potion && !item.unique) {
+			} else if (item instanceof Potion && !item.unique
+                    &&(!restricted||((Potion)item).canFreezeShatterForCoop(pos,caster,true))) {
 				items.remove(item);
-				((Potion)item).shatterFromEnvironment(caster,pos);
+                if(restricted)((Potion)item).freezeShatterForCoop(pos,caster,true);
+                else ((Potion)item).shatterFromEnvironment(caster,pos);
 				frozen = true;
-			} else if (item instanceof Bomb && ((Bomb) item).fuse != null && !(item instanceof SpiderJar.Spider)){
+			} else if (item instanceof Bomb && ((Bomb) item).fuse != null && !(item instanceof SpiderJar.Spider)
+                    &&(!restricted||item.getClass()==Bomb.class&&((Bomb)item).fuse instanceof Bomb.CoopFuse)){
                 if(coop)frozen=((Bomb)item).fuse.freeze()||frozen;
                 else frozen=frozen||((Bomb)item).fuse.freeze();
 			}

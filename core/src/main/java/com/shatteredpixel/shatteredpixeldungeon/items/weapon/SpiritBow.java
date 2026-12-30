@@ -339,7 +339,7 @@ public class SpiritBow extends Weapon {
     public boolean coopAimAllowed(Hero owner) {
         CoopParty party=CoopParty.active();
         return party!=null && owner!=null && party.contains(owner) && party.ownerOf(this)==owner
-                && owner.belongings.contains(this) && !owner.belongings.lostInventory()
+                && owner.belongings.contains(this)
                 && quantity()==1 && !sniperSpecial
                 &&(owner.buff(NaturesPower.naturesPowerTracker.class)==null
                     ||owner.heroClass==com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.HUNTRESS

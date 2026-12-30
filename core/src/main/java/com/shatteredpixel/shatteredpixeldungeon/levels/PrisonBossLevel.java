@@ -665,6 +665,7 @@ public class PrisonBossLevel extends Level {
 			if (force || !safeArenaCell(level,old, region) || occupied.contains(old))
 				h.pos = arenaArrival(level,preferred, region, occupied);
 			occupied.add(h.pos);
+			party.rebasePrisonAnkhOffer(level,h,old);
 			party.onMove(h, old);
 		}
 		ArrayList<Mob> allies = new ArrayList<>();
@@ -736,6 +737,7 @@ public class PrisonBossLevel extends Level {
 				setMapPause();
 				relocateParty(party, tenguCell, pointToCell(tenguCellDoor)+width(), -1, false);
 				cleanMapState();
+				party.rehomePrisonAnkhMarkers(this,storedItems);
 				break;
 			}
 			case FIGHT_PAUSE: {
@@ -746,6 +748,7 @@ public class PrisonBossLevel extends Level {
 				state = State.FIGHT_ARENA;
 				relocateParty(party, arena, startHallway.left+1 + (startHallway.top+3)*width(), tengu.pos, false);
 				cleanMapState();
+				party.rehomePrisonAnkhMarkers(this,storedItems);
 				tengu.state = tengu.HUNTING;
 				addArenaMob(tengu);
 				tengu.notice();
@@ -762,6 +765,7 @@ public class PrisonBossLevel extends Level {
 				relocateParty(party, tenguCell, tenguCell.left+4 + (tenguCell.top+2)*width(), tengu.pos, true);
 				cleanMapState();
 				tengu.die(party.life(0) == CoopParty.Life.ACTIVE ? party.heroes()[0] : party.heroes()[1]);
+				party.rehomePrisonAnkhMarkers(this,storedItems);
 				for (Item item : storedItems)
 					if (!(item instanceof Tengu.BombAbility.BombItem) && !(item instanceof Tengu.ShockerAbility.ShockerItem) && !(item instanceof IronKey))
 						drop(item, randomTenguCellPos());

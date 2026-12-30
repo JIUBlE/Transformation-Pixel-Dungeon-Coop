@@ -1871,7 +1871,7 @@ public class Hero extends Char {
     public void queueCoopUtility(Kind kind, int cell, int quantity) {
         CoopParty party = CoopParty.active();
         if (party == null || !party.contains(this) || sprite != null
-                || (kind != Kind.OPEN_CHEST && kind != Kind.SEARCH && !kind.sharedPickup() && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.STEAL_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && !kind.freemanAction() && !kind.ninjaAction() && !kind.princessAction() && !kind.sprayAction() && !kind.ritualAction() && kind != Kind.RAVENS_INSPECT && kind != Kind.DRINK_POTION && kind != Kind.LIGHT_TORCH && kind != Kind.FIX_DAMAGE_GEAR && !kind.selectorPotionAction() && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && !kind.pendingScrollAction() && kind != Kind.ZAP_WAND && kind != Kind.CAST_CHAINS && kind != Kind.KEY_INSERT && kind != Kind.SCRY_TALISMAN && kind != Kind.STEAL_ENEMY && kind != Kind.SHOOT_BOW && kind != Kind.SHOOT_TATTEKI && kind != Kind.LOAD_TATTEKI && kind != Kind.THROW_SHURIKEN && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.ACTIVATE_EYE && !kind.beaconAction() && kind != Kind.HOURGLASS_FREEZE && kind != Kind.HOURGLASS_STOP && kind != Kind.HOURGLASS_STASIS && !kind.hornAction() && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.SUBCLASS_PRISM && kind != Kind.STAFF_IMBUE && kind != Kind.ACTIVATE_BERSERK && kind != Kind.ACTIVATE_FREERUN && kind != Kind.CHOOSE_FIGHT_STANCE && kind != Kind.THROW_MISSILE && kind != Kind.THROW_ITEM && kind != Kind.THROW_POTION && kind != Kind.THROW_BOMB && kind != Kind.DRAGON_BREATH && !kind.honeyAction() && !kind.droneAction() && !kind.slimeAction() && kind != Kind.WEAPON_ABILITY && kind != Kind.INTERACT_BOSS && kind != Kind.SLIME_ABSORB && kind != Kind.SHADOW_CLONE_SWAP && kind != Kind.DARK_HOOK && !kind.clericSpell() && !kind.alchemyAction()))
+                || (!kind.warAction() && kind != Kind.OPEN_CHEST && kind != Kind.SEARCH && !kind.sharedPickup() && kind != Kind.UNLOCK && kind != Kind.PICKUP_ITEM && kind != Kind.DROP_ITEM && kind != Kind.BUY_OFFER && kind != Kind.STEAL_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && !kind.freemanAction() && !kind.ninjaAction() && !kind.princessAction() && !kind.sprayAction() && !kind.ritualAction() && kind != Kind.RAVENS_INSPECT && kind != Kind.DRINK_POTION && kind != Kind.LIGHT_TORCH && kind != Kind.BLESS_ANKH && kind != Kind.FIX_DAMAGE_GEAR && !kind.selectorPotionAction() && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && !kind.pendingScrollAction() && kind != Kind.ZAP_WAND && kind != Kind.CAST_CHAINS && kind != Kind.KEY_INSERT && kind != Kind.SCRY_TALISMAN && kind != Kind.STEAL_ENEMY && kind != Kind.SHOOT_BOW && kind != Kind.SHOOT_TATTEKI && kind != Kind.LOAD_TATTEKI && kind != Kind.THROW_SHURIKEN && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.ACTIVATE_EYE && !kind.beaconAction() && kind != Kind.HOURGLASS_FREEZE && kind != Kind.HOURGLASS_STOP && kind != Kind.HOURGLASS_STASIS && !kind.hornAction() && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.SUBCLASS_PRISM && kind != Kind.STAFF_IMBUE && kind != Kind.ACTIVATE_BERSERK && kind != Kind.ACTIVATE_FREERUN && kind != Kind.CHOOSE_FIGHT_STANCE && kind != Kind.THROW_MISSILE && kind != Kind.THROW_ITEM && kind != Kind.THROW_POTION && kind != Kind.THROW_BOMB && kind != Kind.DRAGON_BREATH && !kind.honeyAction() && !kind.droneAction() && !kind.slimeAction() && kind != Kind.WEAPON_ABILITY && kind != Kind.CHAMPION_SWAP && kind != Kind.INTERACT_BOSS && kind != Kind.SLIME_ABSORB && kind != Kind.SHADOW_CLONE_SWAP && kind != Kind.DARK_HOOK && !kind.clericSpell() && !kind.alchemyAction()))
             throw new IllegalStateException("Invalid cooperative utility");
         curAction = lastAction = null;
         coopUtility = kind; coopUtilityCell = cell; coopUtilityQuantity=quantity;
@@ -2021,7 +2021,7 @@ public class Hero extends Char {
 			resting = false;
 		}
         if (party != null && utility != null) {
-            if (WarCommander.protects(this)) return false;
+            if (WarCommander.protects(this)&&!utility.warCommand()) return false;
             resting = false;
             coopCommerceSucceeded = party.executeUtility(this, utility, utilityCell, utilityQuantity);
             return coopCommerceSucceeded;
@@ -2044,7 +2044,10 @@ public class Hero extends Char {
 			coopRationConsumed = ration.consumeCoopRation(this);
 			return coopRationConsumed;
 		}
-		if (party != null && personalWait && !WarCommander.protects(this)) {
+		// The native commander may deliberately wait one turn (rest(false,
+        // true)). Do not turn that valid clock command into a zero-time no-op
+        // in authority; movement, combat and utility remain separately gated.
+        if (party != null && personalWait) {
 			waitTurn();
 			return true;
 		}
@@ -4426,7 +4429,7 @@ public class Hero extends Char {
 		if (hasTalent(Talent.WIDE_SEARCH)) distance++;
 
 		boolean foresight = buff(Foresight.class) != null;
-		boolean foresightScan = foresight && !Dungeon.level.mapped[pos];
+		boolean foresightScan = foresight && (!Dungeon.level.mapped[pos] || coop && CoopParty.active().hardcore());
 
 		if (foresightScan){
 			Dungeon.level.mapped[pos] = true;
@@ -4600,23 +4603,23 @@ public class Hero extends Char {
 		for (Item i : belongings){
 			if (i instanceof EquipableItem && i.isEquipped(this)){
 				((EquipableItem) i).activate(this);
-			} else if (i instanceof CloakOfShadows && i.keptThroughLostInventory() && hasTalent(Talent.LIGHT_CLOAK)){
+			} else if (i instanceof CloakOfShadows && i.keptThroughLostInventory(this) && hasTalent(Talent.LIGHT_CLOAK)){
 				((CloakOfShadows) i).activate(this);
-			} else if (i instanceof HolyTome  && i.keptThroughLostInventory() && hasTalent(Talent.LIGHT_READING)) {
+			} else if (i instanceof HolyTome  && i.keptThroughLostInventory(this) && hasTalent(Talent.LIGHT_READING)) {
 				((HolyTome) i).activate(this);
-			} else if (i instanceof Shuriken_Box  && i.keptThroughLostInventory() && hasTalent(Talent.LIGHT_BOX)) {
+			} else if (i instanceof Shuriken_Box  && i.keptThroughLostInventory(this) && hasTalent(Talent.LIGHT_BOX)) {
 				((Shuriken_Box) i).activate(this);
-			}else if (i instanceof InstructionTool  && i.keptThroughLostInventory() && hasTalent(Talent.QUICK_TOOL)) {
+			}else if (i instanceof InstructionTool  && i.keptThroughLostInventory(this) && hasTalent(Talent.QUICK_TOOL)) {
 				((InstructionTool) i).activate(this);
-			} else if (i instanceof Wand && i.keptThroughLostInventory()){
+			} else if (i instanceof Wand && i.keptThroughLostInventory(this)){
 				if (holster != null && holster.contains(i)){
 					((Wand) i).charge(this, MagicalHolster.HOLSTER_SCALE_FACTOR);
 				} else {
 					((Wand) i).charge(this);
 				}
-			} else if (i instanceof MagesStaff && i.keptThroughLostInventory()){
+			} else if (i instanceof MagesStaff && i.keptThroughLostInventory(this)){
 				((MagesStaff) i).applyWandChargeBuff(this);
-			}else if(i instanceof RitualDagger && i.keptThroughLostInventory()){
+			}else if(i instanceof RitualDagger && i.keptThroughLostInventory(this)){
                 ritual=true;
             }
 		}

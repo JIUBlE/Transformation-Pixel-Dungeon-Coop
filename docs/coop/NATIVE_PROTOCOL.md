@@ -1,8 +1,18 @@
-# 原版 Java 联机协议 v39（本机开发验收）
+# 原版 Java 联机协议（Wire86 联合候选与历史演进）
 
-当前客户端与服务端必须使用同一握手版本 v39；下文 v2 的历史兼容字段为原有演进记录，不代表跨版本互通。
+## Wire 86 房间知识模式（本次候选）
+
+新增严格布尔字段 `hardcore`，由权威房间存档决定，不接受客户端修改。普通模式为默认：`teamFov`、`renderFov` 都是双方实际原生 FOV 的并集；已探索地形、可见敌人/地面物/陷阱/植物/危险区域、已鉴定物品种类及发现的商店信息共享。硬核模式则由权威服按接收者裁剪上述数据，`teamFov` 和 `renderFov` 均为本人视野（LOST 角色保留明确的队友观战摄像机）；每层分别保存双方已探索及魔法探图记忆，不使用全局 `visited` 回填私人未知区域。药水、卷轴、戒指和随机外观法杖的类型鉴定按座位保存。无可见依据的敌人 ID、动作端点、目标、轨迹和隐藏商店报价不发送；生命、队友位置、队伍经济等协作信息仍保留。
+
+`personalFov` 在两种模式均始终是接收者本人真实原生视野。共享信息不等于扩大攻击/施法/拾取/交易权限、替他人操作或公开背包句柄。独立装备等级与诅咒鉴定仍属于实际物理物品；交易、丢弃/拾取遵循原有规则。当前房间不能切换模式。新 Wire86 连接码和客户端/服务端必须匹配。以下各节是早期逐步实现的历史记录，以本节和当前源码/验收为准。
+
+历史 v79 联合候选当时要求客户端与服务端同时使用握手版本 **79**；当前候选使用 **86**。下文历史检查点、旧版字段和能力记录仅供演进追溯，不是当前版本完整支持清单。
 
 **不是正式发布或 VPS 部署说明。** v1 Python 试炼保持独立。v2 已从原版真实随机关卡及双角色 Actor 调度器输出真实 TCP 状态，已验证首层独立双桌面 GL 客户端及 Android debug APK 构建；仍需实际 Android、完整原版界面、职业行为、持久存档覆盖及全流程验收。已有本机 TLS 运输层测试；当前禁止正式公网部署。
+
+## v79 扩容修复
+
+两个角色均拥有原版五类扩容容器（每类 19 格）及普通背包（25 格）的受控、合法满包测试，可生成约 434 KB 的本人状态包。旧 256 KiB 响应限制会断开连接；v79 扩大响应边界而不放宽 8192 字节的客户端请求上限，并拒绝过长或无效 UTF-8 帧。私人背包仍按认证槽位分别投影。未将上述受控测试等同于自然通关或 Android 实机验收。
 
 ## 本机启动
 
@@ -24,8 +34,8 @@ java -cp "$TPD_CORE_CLASSPATH" \
 
 ## TCP 消息
 
-- 每条完整 UTF-8 JSON 对象以 LF 结束；客户端请求 8192 字节上限，v2 服务端响应 262144 字节上限。禁止重复键、嵌套请求字段、非整数输入。最多 6 个连接（仅两个已认证槽位），每连接限速 100 消息/秒，认证 5 秒、无合法完整请求 12 秒超时。输入队列 128 条，单连接发包队列 64 条；溢出断开。网络线程绝不调用原生 Actor。单机兼容旧版 v1 的 8192 字节接收限制。
-- 首包允许 ping；身份认证必须发 `hello`，`protocol:35`、`slot:0/1`、该槽的 64 位十六进制 token。两个 token 不可相同，固定时间比较，禁止用一个 token 占另一个槽位或顶掉当前连接。认证成功收到 `welcome` + 本人 `snapshot`。身份成功后 slot 只取自连接，不能由后续输入指定。
+- 每条完整 UTF-8 JSON 对象以 LF 结束；客户端请求 8192 字节上限，v79 服务端原生响应 1048576 字节上限（1 MiB，含 LF；旧 v1 的独立通道仍为 8192 字节）。禁止重复键、嵌套请求字段、非整数输入。最多 6 个连接（仅两个已认证槽位），每连接限速 100 消息/秒，认证 5 秒、无合法完整请求 12 秒超时。输入队列 128 条，单连接发包队列 64 条且有 16 MiB 字节预算（包括在途包）；客户端原生接收队列也有 16 MiB 字节预算。溢出断开；权威双方响应在存档与发送前预编码和校验，超限停止推进并保留旧的完整检查点。网络线程绝不调用原生 Actor。单机兼容旧版 v1 的 8192 字节接收限制。
+- 首包允许 ping；身份认证必须发 `hello`，`protocol:79`、`slot:0/1`、该槽的 64 位十六进制 token。两个 token 不可相同，固定时间比较，禁止用一个 token 占另一个槽位或顶掉当前连接。认证成功收到 `welcome` + 本人 `snapshot`。身份成功后 slot 只取自连接，不能由后续输入指定。
 - 心跳 `{"type":"ping","nonce":1}` → `{"type":"pong","nonce":1}`；不计游戏回合。原客户端 RTT 每两秒采样，六秒过期。
 - 动作格式：`{"type":"input","stream":"当前地图流ID","epoch":0,"sequence":0,"kind":"WAIT","cell":-1,"quantity":0}`。序列号按已认证槽位单调递增。流 ID 阻止上层旧动作，世界 epoch 阻止模式/断线/楼层变化前的旧动作。客户端不得提交金币、伤害、血量、坐标状态、物品实例。来源/目标句柄与数量按现有 Actor 约定，具体检查由权威队伍执行。
 - 返回 `input_ack` 的 queued 仅表示通过输入边界，进入真实调度器的待执行动作，而非动作实际成功；执行失败会发送该槽的 `action_rejected`，已结算事件在 `frame` 中。自动等待、跟随、楼梯确认可能生成同修订号的 `snapshot`，不能当作新增动画。
@@ -536,3 +546,21 @@ The existing 117 intent ordinals are unchanged; append `DARK_HOOK` only. The new
 `DRONE_MAKE` extends stable model IDs 6 Scout, 7 Mirror, 8 Protect, 9 Escort; the original 0–5 remain unchanged, and the mandatory private `droneBlueprintMask` now accepts 0–511. Private inventory and permission validation continues to use the actual owner of the physical tool and scroll. Actual native auxiliary effects, summon identity, HP, timers, controller, floor migrations, and private scout visibility are preserved. Bomb and Chaos models are still excluded.
 
 MadSlime uses the existing enemy-cell `TARGET_ARMOR_ABILITY` (visible, adjacent, original strength restrictions, owner-bound armor). RapidWaterfall uses the existing untargeted `ACTIVATE_ARMOR_ABILITY`, then the actual persistent RapidWater blob Actor advances on its own native clock. For its volume it uses the existing StormCloud water particle display bit; the real wet terrain, fire clearing, trap removal and displacement are shared world state. Each proven caster owns its native directional knockback and fiery damage; mixed-source cells retain water conversion and unattributed environmental damage without a fabricated directional owner. NEW_TRAP reward talent remains restricted until the ReclaimTrap item's own activation is adapted. Clients and authority must update together; no additional class/subclass production admission is implied.
+
+## Wire 83
+
+原版奇异诅咒的正向天赋变形使用本人私有的 `pendingScrollType` 值 `WondrousMetamorphSource` 与 `WondrousMetamorphChoice`，沿用两阶段选择和取消操作，切换阶段时令牌更新。它不消耗实体卷轴，也不增加选择回合。Wire 82 客户端及旧邀请代码不可直接连接 Wire 83；客户端与服务端需要同一版本重新构建。
+
+## Wire 84
+
+原版奇异诅咒负向跨层传送保留原版最近十层的权重计算和实际随机结果，仅对已保留且安全的目标楼层开放。不会重新抽签或自动替换成本层传送。原施法者已支付正常护甲充能及攻击延迟；另一席必须明确同意共同返回，任意一席可拒绝，六个原生游戏回合后失效。拒绝或失效不退还施法消耗，也不会暂停正常行动或移动任一角色。
+
+投影增加共享 `wondrousReturnToken`、`wondrousReturnOwnerSlot`、`wondrousReturnTargetDepth`、`wondrousReturnRemaining` 及 `wondrousReturnResolution` / `wondrousReturnResolved*` 结算字段。控制 `WONDROUS_RETURN_AGREE` 和 `WONDROUS_RETURN_DECLINE` 使用同一有效房间 epoch 和令牌（cell=令牌、quantity=0），不额外消耗回合。施法者不能替另一席同意。实际返回更换楼层 generation 和 stream；结算保留来源与目标楼层、来源 generation，决定序号仅向决定者显示。断线重连校验令牌，恢复存档重新签发令牌，不复用旧决定。Wire 83 与 Wire 84 不可混连。
+
+## Wire 85
+
+普通实体武器混沌诅咒按实际武器拥有者的树脂及随机模式抽取原版效果，不向另一席借用树脂。对已核验的原版效果使用实际原版回调；无法安全支持的已选效果不重抽、不改变普通物理攻击结算，也不借用王冠护甲的付费跨层提议。个人投影增加必需的非负 `wondrousWeaponFizzleSerial`，仅用于实际控制者的取消提示，不暴露另一席的物品或取消历史；客户端首次收到快照时建立基线。Wire 85 客户端及服务器必须配套。
+
+六回合提议的合法性按原生浮点创建时间及其规范存储的截止值校验；实际剩余时间和失效判定使用创建时间的精确六回合差值。不因诸如 11.707101 的合法原生小数回合浮点舍入而拒绝提议或提前失效。
+
+实体武器的本层传送只核验实际使用者和安全落点；原版选中的早层传送仍不借用护甲付费提议。实际施法者自身浮空不受无关怪物阻断；范围黏液仅检查实际可受作用的范围内对象，经过两席原生 Rat、Gnoll、Crab 与友伤验收，范围外未核验怪物不阻断；实际范围内未核验特殊对象仍拒绝整个已选诅咒而不截断、重抽或取消普通物理攻击。护甲杂草生长从实际拥有者的原版默认种子分布/随机模式抽取全部十一种有效种子（任务种子 Rotberry 原版零权重不改），保持实际受击者和环境作用。保护光环的刻印概率按实际活动施法者、同阵营、原版范围或真实 LifeLink 对象匹配计算，多个有效来源取最强单一加成；尚未开放未验收的光环法术入口。

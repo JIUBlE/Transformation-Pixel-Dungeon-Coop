@@ -158,8 +158,33 @@ public class RipperDemon extends Mob {
 		leapPos = -1;
 	}
 
+    /** Retained-floor inspection must not use the active global map or mutate its pathfinder. */
+    public boolean coopHasPendingLeap(){return isAlive()&&leapPos>=0;}
+
 	protected final int pendingLeapCell() {
 		return leapPos;
+	}
+
+	/** Existing native warning and its current possible landing/bounce
+	 * footprint. Reading never resolves the leap, spends time or rolls RNG. */
+	public int[] coopLandingWarningCells() {
+		if (!isAlive() || leapPos < 0 || !Dungeon.level.insideMap(leapPos))
+			return new int[0];
+		java.util.BitSet cells = new java.util.BitSet(Dungeon.level.length());
+		cells.set(leapPos);
+		int landing = resolveLeapLanding(leapPos);
+		if (Dungeon.level.insideMap(landing)) {
+			cells.set(landing);
+			for (int offset : PathFinder.NEIGHBOURS8) {
+				int c = landing + offset;
+				if (Dungeon.level.insideMap(c) && Dungeon.level.adjacent(landing, c))
+					cells.set(c);
+			}
+		}
+		int[] mapped = new int[cells.cardinality()];
+		int index = 0;
+		for (int c = cells.nextSetBit(0); c >= 0; c = cells.nextSetBit(c + 1)) mapped[index++] = c;
+		return mapped;
 	}
 
 	protected final void cancelLeap() {

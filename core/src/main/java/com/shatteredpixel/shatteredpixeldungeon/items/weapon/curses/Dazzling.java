@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -45,11 +46,15 @@ public class Dazzling extends Weapon.Enchantment {
 		float procChance = 1/10f * procChanceMultiplier(attacker);
 		if (procChance(procChance)) {
             CoopParty party=CoopParty.active();
+            // Native physical attacker is still the clone. Only the audited,
+            // physically equipped weapon owner's identity governs friendly effects.
+            Char source=party!=null&&attacker instanceof ShadowClone.ShadowAlly
+                    ?ShadowClone.coopCopiedWeaponOwner((ShadowClone.ShadowAlly)attacker,weapon):attacker;
 			for (Char ch : Actor.chars()){
-                if(party!=null&&(!ch.isAlive()||party.incapacitated(ch)||party.blocksFriendlyEffect(attacker,ch)||WarCommander.protects(ch)))continue;
+                if(party!=null&&(!ch.isAlive()||party.incapacitated(ch)||party.blocksFriendlyEffect(source,ch)||WarCommander.protects(ch)))continue;
 				if (ch.fieldOfView != null && ch.fieldOfView[defender.pos]){
 					Buff.prolong(ch, Blindness.class, ch == attacker ? Blindness.DURATION : Blindness.DURATION/2f);
-                    if(party!=null)party.noteFriendlyAction(attacker,ch);
+                    if(party!=null)party.noteFriendlyAction(source,ch);
 					if (ch == Dungeon.hero&&ch.sprite!=null){
 						GameScene.flash(0x80FFFFFF);
 					}

@@ -21,6 +21,7 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments;
 
+import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -72,6 +73,20 @@ public class Grim extends Weapon.Enchantment {
 
 		public float maxChance;
 		public boolean qualifiesForBadge;
+
+        @Override public void storeInBundle(Bundle b){
+            super.storeInBundle(b);
+            if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null){
+                b.put("coop_grim_chance",maxChance);b.put("coop_grim_badge",qualifiesForBadge);
+            }
+        }
+        @Override public void restoreFromBundle(Bundle b){
+            super.restoreFromBundle(b);
+            if(b.contains("coop_grim_chance")){
+                maxChance=b.getFloat("coop_grim_chance");qualifiesForBadge=b.getBoolean("coop_grim_badge");
+            }
+        }
+
 
 		@Override
 		public boolean act() {

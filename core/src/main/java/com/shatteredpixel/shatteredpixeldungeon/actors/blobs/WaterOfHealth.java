@@ -101,6 +101,12 @@ public class WaterOfHealth extends WellWater {
 	
 	@Override
 	protected Item affectItem( Item item, int pos ) {
+        if(CoopParty.active()!=null&&item instanceof Waterskin){
+            if(Dungeon.isChallenged(Challenges.NO_HEALING)&&Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT))return null;
+            if(!((Waterskin)item).fillFromCoopWell())return null;
+            Sample.INSTANCE.play(Assets.Sounds.DRINK);
+            return item;
+        }
 		if(Dungeon.isChallenged(Challenges.NO_HEALING) && Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT) && !ScrollOfRemoveCurse.uncursable(item)){
 
 		} else if (item instanceof Waterskin && !((Waterskin)item).isFull()) {

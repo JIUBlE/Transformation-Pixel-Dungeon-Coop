@@ -24,17 +24,22 @@ package com.shatteredpixel.shatteredpixeldungeon.items.armor.curses;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PinCushion;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Ghoul;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Necromancer;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.returnboss.BlacksmithBossMob;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.MeditationEncounter;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -53,12 +58,14 @@ public class Multiplicity extends Armor.Glyph {
 	@Override
 	public int proc(Armor armor, Char attacker, Char defender, int damage) {
 
+        CoopParty room=CoopParty.active();
 		float procChance = 1/20f * procChanceMultiplier(defender);
 		if ( Random.Float() < procChance ) {
 			ArrayList<Integer> spawnPoints = new ArrayList<>();
 
 			for (int i = 0; i < PathFinder.NEIGHBOURS8.length; i++) {
 				int p = defender.pos + PathFinder.NEIGHBOURS8[i];
+                if(room!=null&&(!Dungeon.level.insideMap(p)||!Dungeon.level.adjacent(defender.pos,p)))continue;
 				if (Actor.findChar( p ) == null && (Dungeon.level.passable[p] || Dungeon.level.avoid[p])) {
 					spawnPoints.add( p );
 				}
@@ -91,8 +98,25 @@ public class Multiplicity extends Armor.Glyph {
 						if (m != null) {
 							
 							Bundle store = new Bundle();
-							attacker.storeInBundle(store);
+                            // The native Ratmogrify branch chooses the original
+                            // class. Copy its real state rather than interpreting
+                            // the transformed rat wrapper as that mob's bundle.
+                            if(room!=null){
+                                toDuplicate.storeInBundle(store);
+                                // The live attacker identity is already registered.
+                                // A dormant transformed original must never be
+                                // resurrected under its reserved character ID.
+                                store.put("id",attacker.id());
+                                // A transformed original may retain dormant
+                                // revive-persistent Buff actors as well. Their
+                                // reserved IDs must remain with that original
+                                // and never be reused by a new active copy.
+                                if(toDuplicate!=attacker&&store.contains("buffs")){
+                                    for(Bundle buff:store.getBundleArray("buffs"))buff.put("id",attacker.id());
+                                }
+                            }else attacker.storeInBundle(store);
 							m.restoreFromBundle(store);
+                            if(room!=null&&m instanceof Necromancer)((Necromancer)m).clearMultiplicitySummonLinks();
 							m.pos = 0;
 							m.HP = m.HT;
 
@@ -125,7 +149,16 @@ public class Multiplicity extends Armor.Glyph {
 					if (!spawnPoints.isEmpty()) {
 						m.pos = Random.element(spawnPoints);
 						GameScene.add(m);
-						ScrollOfTeleportation.appear(m, m.pos);
+                        if(room==null)ScrollOfTeleportation.appear(m,m.pos);
+                        else if(Dungeon.level.mobs.contains(m)){
+                            if(Actor.findById(m.id())!=m)throw new IllegalStateException("Unregistered Multiplicity spawn");
+                            // Native appear() moves to its selected cell, including
+                            // real soft trap/terrain/pit pressure. Only its sprite
+                            // and sound work must be bypassed on the authority.
+                            if(!WarCommander.protects(m)&&!(m instanceof BlacksmithBossMob&&Char.hasProp(m,Char.Property.IMMOVABLE))
+                                    &&!MeditationEncounter.preventMovement(m))m.move(m.pos,false);
+                            room.refreshVision();
+                        }
 					}
 				}
 

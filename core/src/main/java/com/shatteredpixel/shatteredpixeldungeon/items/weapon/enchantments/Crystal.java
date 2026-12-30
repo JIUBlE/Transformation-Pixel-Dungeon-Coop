@@ -63,9 +63,16 @@ public class Crystal extends Weapon.Enchantment {
 		if (bonus <= 0) return false;
 		if (CoopParty.active()!=null && attacker instanceof Hero && CoopParty.active().contains(attacker)) {
 			defender.damageFromHeroCast((Hero)attacker, bonus, this, DamageTag.MAGICAL);
-		} else {
-			defender.damage(bonus, this, DamageTag.MAGICAL);
-		}
+		} else if(CoopParty.active()!=null&&attacker instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly
+                &&CoopParty.active().contains(CoopParty.summonOwner(attacker))){
+            // Copied crystallization is a real physical clone strike, not a
+            // new weapon attack by its owner. Only bind the magic sub-hit
+            // provenance; original native wear remains on real weapon attacks.
+            CoopParty.active().combatStats().withActorEffect(attacker,defender,this,
+                    ()->defender.damage(bonus,this,DamageTag.MAGICAL));
+        } else {
+            defender.damage(bonus, this, DamageTag.MAGICAL);
+        }
 		return true;
 	}
 
@@ -297,4 +304,20 @@ public class Crystal extends Weapon.Enchantment {
 		}
 		showRepairMessage(weapon.repairCrystal(4f * multiplier), false);
 	}
+
+	/** Preserve the original per-secondary target damage and physical crystal
+	 * repair, without consulting the other player's global UI hero. */
+	public static void applyElementalStrikeForCoop(Hero owner, Weapon weapon, Char target, Char primaryTarget, float multiplier) {
+		CoopParty party=CoopParty.active();
+		if(party==null||owner==null||!party.contains(owner)||party.incapacitated(owner)
+                ||weapon==null||weapon.enchantment==null||weapon.enchantment.getClass()!=Crystal.class
+                ||party.ownerOf(weapon)!=owner||owner.belongings.weapon()!=weapon
+                ||target==null||target==primaryTarget||!target.isAlive()||!CoopParty.attackTarget(owner,target)
+                ||Float.isNaN(multiplier)||Float.isInfinite(multiplier)||multiplier<=0f)return;
+		if (!weapon.isCrystalEffectExhausted(owner)) {
+			target.damageFromHeroCast(owner,Math.round(multiplier*Random.NormalIntRange(10,20)),Crystal.class,DamageTag.MAGICAL);
+		}
+		showRepairMessage(weapon.repairCrystal(4f*multiplier),false);
+	}
+
 }

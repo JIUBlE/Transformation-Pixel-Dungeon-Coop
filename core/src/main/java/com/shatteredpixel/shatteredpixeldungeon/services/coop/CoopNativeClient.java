@@ -12,6 +12,69 @@ public final class CoopNativeClient implements AutoCloseable {
     private long sentSequence=-1;
     private boolean welcome,resyncPending,closed;
     private JsonValue latest;
+    /** A bounded, immutable receipt for the latest locally submitted action.
+     * Queue acknowledgements, snapshots and other actors are not commits. */
+    public static final class OwnActionReceipt {
+        public final String stream;
+        public final long epoch,generation,revision,sequence;
+        public final int actorId;
+        public final CoopActorInputs.Kind kind;
+        public final float nextTime;
+        private OwnActionReceipt(JsonValue frame,long sequence,CoopActorInputs.Kind kind,JsonValue actor){
+            stream=frame.getString("stream");epoch=frame.getLong("inputEpoch");generation=frame.getLong("floorGeneration");
+            revision=frame.getLong("revision");this.sequence=sequence;actorId=actor.getInt("id");this.kind=kind;
+            nextTime=actor.getFloat("nextTime");
+        }
+        private boolean sameContext(JsonValue frame,int id){
+            return actorId==id&&stream.equals(frame.getString("stream"))
+                    &&epoch==frame.getLong("inputEpoch")&&generation==frame.getLong("floorGeneration");
+        }
+    }
+    // At most one local request and its final commit. No growing event history.
+    private OwnActionReceipt awaitingOwnAction,ownActionReceipt;
+    public OwnActionReceipt ownActionReceipt(){return ready()?ownActionReceipt:null;}
+    private void clearOwnAction(){awaitingOwnAction=ownActionReceipt=null;}
+    private JsonValue ownHero(JsonValue frame){
+        JsonValue own=null;
+        for(JsonValue row:frame.get("entities")){
+            JsonValue who=row.get("slot"),id=row.get("id"),clock=row.get("nextTime");
+            if(who==null||!who.isLong()||who.asLong()!=slot)continue;
+            if(own!=null||id==null||!id.isLong()||id.asLong()<=0||id.asLong()>Integer.MAX_VALUE
+                    ||clock==null||!clock.isNumber()||!Float.isFinite(clock.asFloat()))return null;
+            own=row;
+        }
+        if(own!=null)for(JsonValue row:frame.get("entities")){
+            JsonValue id=row.get("id");
+            if(row!=own&&id!=null&&id.isLong()&&id.asLong()==own.getInt("id"))return null;
+        }
+        return own;
+    }
+    /** Called only for frames already admitted by receiver validation and the
+     * stream/revision continuity checks below. Never mutate accepted frames. */
+    private void observeOwnAction(JsonValue frame,boolean full){
+        if(awaitingOwnAction==null&&ownActionReceipt==null)return;
+        JsonValue own=ownHero(frame);
+        if(own==null||frame.getBoolean("paused")||frame.getBoolean("spectator")
+                ||awaitingOwnAction!=null&&!awaitingOwnAction.sameContext(frame,own.getInt("id"))
+                ||ownActionReceipt!=null&&!ownActionReceipt.sameContext(frame,own.getInt("id"))){
+            clearOwnAction();return;
+        }
+        OwnActionReceipt submitted=awaitingOwnAction;
+        if(full||submitted==null||frame.getLong("revision")<=submitted.revision
+                ||frame.getLong("lastSequence")!=submitted.sequence)return;
+        JsonValue e=frame.get("event"),type=e.get("type"),kind=e.get("kind"),actor=e.get("actorId"),sequence=e.get("inputSequence");
+        if(type==null||!type.isString()||actor==null||!actor.isLong()||actor.asLong()!=submitted.actorId
+                ||sequence==null||!sequence.isLong()||sequence.asLong()!=submitted.sequence)return;
+        if("REJECTED_BOUNDARY".equals(type.asString())){clearOwnAction();return;}
+        if(!"HERO".equals(type.asString())||kind==null||!kind.isString()||!submitted.kind.name().equals(kind.asString()))return;
+        ownActionReceipt=new OwnActionReceipt(frame,submitted.sequence,submitted.kind,own);
+        awaitingOwnAction=null;
+    }
+    private void rejectOwnAction(JsonValue packet){
+        JsonValue seq=packet.get("sequence");
+        if(seq!=null&&seq.isLong()&&((awaitingOwnAction!=null&&seq.asLong()==awaitingOwnAction.sequence)
+                ||(ownActionReceipt!=null&&seq.asLong()==ownActionReceipt.sequence)))clearOwnAction();
+    }
     public CoopNativeClient(String host,int port,String pin,int slot,String token){
         if(slot<0||slot>1||token==null||!token.matches("[0-9a-f]{64}"))throw new IllegalArgumentException("Invalid room credential");
         this.slot=slot;
@@ -35,11 +98,15 @@ public final class CoopNativeClient implements AutoCloseable {
                 "kind",kind.name(),"cell",cell,"quantity",quantity));
         if(!wire.send(request))return -1;
         sentSequence=next;
+        clearOwnAction();
+        JsonValue actor=ownHero(latest);
+        if(actor!=null)awaitingOwnAction=new OwnActionReceipt(latest,next,kind,actor);
         return next;
     }
     public boolean requestResync(){
         if(closed||!welcome||resyncPending)return false;
         resyncPending=wire.send("{\"type\":\"resync\"}");
+        clearOwnAction();
         return resyncPending;
     }
     /** Returns accepted packets, including acks and status. Discards duplicate
@@ -50,7 +117,7 @@ public final class CoopNativeClient implements AutoCloseable {
             try{
                 JsonValue p=reader.parse(raw);
                 String type=p.getString("type","");
-                if("transport_error".equals(type)){closed=true;return p;}
+                if("transport_error".equals(type)){closed=true;clearOwnAction();return p;}
                 if("welcome".equals(type)){
                     if(welcome||p.getInt("protocol")!=CoopNativeProtocol.VERSION||p.getInt("slot")!=slot)throw new IllegalStateException("Bad welcome");
                     welcome=true;return p;
@@ -60,6 +127,7 @@ public final class CoopNativeClient implements AutoCloseable {
                     validateFrame(p,slot);
                     boolean full="snapshot".equals(type);
                     if(latest!=null){
+                        if(p.getBoolean("hardcore")!=latest.getBoolean("hardcore"))throw new IllegalArgumentException("immutable room mode changed");
                         long generation=p.getLong("floorGeneration"),prevGeneration=latest.getLong("floorGeneration");
                         boolean same=p.getString("stream").equals(latest.getString("stream"));
                         long revision=p.getLong("revision"),prev=latest.getLong("revision");
@@ -74,18 +142,60 @@ public final class CoopNativeClient implements AutoCloseable {
                             }
                         }
                     }else if(!full){requestResync();continue;}
+                    observeOwnAction(p,full);
                     latest=p;
                     sentSequence=Math.max(sentSequence,p.getLong("lastSequence"));
                     if(full)resyncPending=false;
                     return p;
                 }
-                if("input_ack".equals(type)||"action_rejected".equals(type)||"status".equals(type))return p;
+                if("input_ack".equals(type)||"action_rejected".equals(type)||"status".equals(type)){
+                    JsonValue queued=p.get("queued");
+                    if("action_rejected".equals(type)||"input_ack".equals(type)&&queued!=null&&queued.isBoolean()&&!queued.asBoolean())rejectOwnAction(p);
+                    return p;
+                }
                 throw new IllegalStateException("Unknown packet");
             }catch(RuntimeException e){
                 close();return CoopNativeProtocol.object("type","transport_error","code","BAD_NATIVE_FRAME");
             }
         }
         return null;
+    }
+    private static long requiredLong(JsonValue p,String key,long low,long high){
+        JsonValue v=p.get(key);
+        if(v==null||!v.isLong()||v.asLong()<low||v.asLong()>high)throw new IllegalArgumentException("Invalid "+key);
+        return v.asLong();
+    }
+    private static void validateWondrousReturn(JsonValue p,int slot){
+        long token=requiredLong(p,"wondrousReturnToken",0,Integer.MAX_VALUE),
+                owner=requiredLong(p,"wondrousReturnOwnerSlot",-1,1),
+                target=requiredLong(p,"wondrousReturnTargetDepth",-1,Integer.MAX_VALUE);
+        JsonValue remaining=p.get("wondrousReturnRemaining");
+        if(remaining==null||!remaining.isNumber()||!Float.isFinite(remaining.asFloat())
+                ||remaining.asFloat()<0||remaining.asFloat()>6
+                ||(token==0?(owner!=-1||target!=-1||remaining.asFloat()!=0):
+                    (owner<0||p.getInt("depth")>25||target<Math.max(1,p.getInt("depth")-10)||target>=p.getInt("depth")||p.getBoolean("partyFailed")||p.getBoolean("partyWon"))))
+            throw new IllegalArgumentException("Invalid shared earlier-floor offer");
+        JsonValue result=p.get("wondrousReturnResolution");
+        if(result==null||!result.isString())throw new IllegalArgumentException("Invalid earlier-floor resolution");
+        String state=result.asString();
+        long resolved=requiredLong(p,"wondrousReturnResolvedToken",0,Integer.MAX_VALUE),
+                resolvedOwner=requiredLong(p,"wondrousReturnResolvedOwnerSlot",-1,1),
+                source=requiredLong(p,"wondrousReturnResolvedSourceDepth",-1,Integer.MAX_VALUE),
+                resolvedTarget=requiredLong(p,"wondrousReturnResolvedTargetDepth",-1,Integer.MAX_VALUE),
+                sourceGeneration=requiredLong(p,"wondrousReturnResolvedSourceGeneration",-1,p.getLong("floorGeneration")),
+                decider=requiredLong(p,"wondrousReturnResolvedDecisionSlot",-1,1),
+                sequence=requiredLong(p,"wondrousReturnResolvedDecisionSequence",-1,Long.MAX_VALUE-1);
+        if("NONE".equals(state)){
+            if(resolved!=0||resolvedOwner!=-1||source!=-1||resolvedTarget!=-1||sourceGeneration!=-1||decider!=-1||sequence!=-1)
+                throw new IllegalArgumentException("Invalid empty earlier-floor resolution");
+        }else{
+            if(!state.matches("DECLINED|EXPIRED|INVALIDATED|RETURNED")||resolved<=0||resolved==token
+                    ||resolvedOwner<0||source<=1||source>25||resolvedTarget<Math.max(1,source-10)||resolvedTarget>=source||sourceGeneration<0
+                    ||decider!=slot&&sequence!=-1||decider==slot&&sequence<0
+                    ||("RETURNED".equals(state)&&(decider!=1-resolvedOwner||sourceGeneration>=p.getLong("floorGeneration")))
+                    ||("DECLINED".equals(state)&&decider<0)||(("EXPIRED".equals(state)||"INVALIDATED".equals(state))&&decider!=-1))
+                throw new IllegalArgumentException("Invalid committed earlier-floor resolution");
+        }
     }
     /** The actual receiver validation, also reused by native authority wire regressions. */
     public static void validateFrame(JsonValue p,int slot){
@@ -113,10 +223,27 @@ public final class CoopNativeClient implements AutoCloseable {
         if("READY".equals(state.name())!=(merchant.asLong()>0)
                 ||p.getBoolean("spectator")&&!"NOT_ACTIVE".equals(state.name()))
             throw new IllegalArgumentException("invalid recall offer");
+        JsonValue offer=p.get("ankhOfferToken"),confirmed=p.get("ankhConfirmed"),expired=p.get("ankhExpired"),keep=p.get("ankhKeepHandles");
+        if(offer==null||!offer.isLong()||offer.asLong()<0||offer.asLong()>Integer.MAX_VALUE
+                ||confirmed==null||!confirmed.isBoolean()||expired==null||!expired.isBoolean()||keep==null||!keep.isArray()
+                ||offer.asLong()==0&&(confirmed.asBoolean()||expired.asBoolean()||keep.size!=0))
+            throw new IllegalArgumentException("Invalid personal Ankh offer");
+        if(offer.asLong()>0){
+            boolean downed=false;
+            for(JsonValue member:p.get("entities"))if(member.getInt("slot")==slot&&"DOWNED".equals(member.getString("life")))downed=true;
+            if(!downed||p.getBoolean("spectator")||p.getBoolean("partyFailed"))throw new IllegalArgumentException("Unowned Ankh offer");
+            java.util.HashSet<Integer> available=new java.util.HashSet<>(),seen=new java.util.HashSet<>();
+            for(JsonValue item:p.get("inventory"))available.add(item.getInt("handle"));
+            for(JsonValue handle:keep)if(!handle.isLong()||handle.asLong()<=0||handle.asLong()>Integer.MAX_VALUE
+                    ||!available.contains(handle.asInt())||!seen.add(handle.asInt()))
+                throw new IllegalArgumentException("Invalid private Ankh keeper");
+        }
+        validateWondrousReturn(p,slot);
+        requiredLong(p,"wondrousWeaponFizzleSerial",0,Long.MAX_VALUE-1);
         JsonValue token=p.get("pendingScrollToken"),pendingType=p.get("pendingScrollType"),pendingName=p.get("pendingScrollName");
         if(token==null||!token.isLong()||token.asLong()<0||token.asLong()>Integer.MAX_VALUE||pendingType==null||pendingName==null
                 ||(token.asLong()==0?(!pendingType.isNull()||!pendingName.isNull()):
-                  (!pendingType.isString()||!pendingType.asString().matches("ScrollOf(Upgrade|Identify|RemoveCurse|Transmutation|Metamorphosis)|StoneOfEnchantment|RuneString")
+                  (!pendingType.isString()||!pendingType.asString().matches("ScrollOf(Upgrade|Identify|RemoveCurse|Transmutation|Metamorphosis)|StoneOfEnchantment|RuneString|WondrousMetamorphSource|WondrousMetamorphChoice")
                     ||!pendingName.isString()||pendingName.asString().isEmpty()||pendingName.asString().length()>128)))
             throw new IllegalArgumentException("pending read projection");
         boolean stoneChoice=token.asLong()>0&&("StoneOfEnchantment".equals(pendingType.asString())||"RuneString".equals(pendingType.asString()));
@@ -153,6 +280,13 @@ public final class CoopNativeClient implements AutoCloseable {
             String mask=p.getString(field);
             if(mask.length()!=w*h||!mask.matches("[01]*"))throw new IllegalArgumentException("map mask");
         }
+        JsonValue hardcore=p.get("hardcore");
+        if(hardcore==null||!hardcore.isBoolean())throw new IllegalArgumentException("room knowledge mode");
+        String teamMask=p.getString("teamFov"),renderMask=p.getString("renderFov"),ownMask=p.getString("personalFov");
+        if(!teamMask.equals(renderMask)||hardcore.asBoolean()&&!p.getBoolean("spectator")&&!ownMask.equals(renderMask))
+            throw new IllegalArgumentException("room visibility mode");
+        for(int cell=0;cell<w*h;cell++)if(ownMask.charAt(cell)=='1'&&teamMask.charAt(cell)!='1'&&!p.getBoolean("spectator"))
+            throw new IllegalArgumentException("own vision absent");
         int holder=p.getInt("amuletHolder"),victoryDepth=p.getInt("victoryDepth");
         float victoryTime=p.getFloat("victoryTime");
         JsonValue ff=p.get("friendlyFire"),fv0=p.get("firstFriendlyVote"),fv1=p.get("secondFriendlyVote");
@@ -383,6 +517,7 @@ public final class CoopNativeClient implements AutoCloseable {
         for(JsonValue e:p.get("entities"))if(e.getInt("slot",-1)==p.getInt("slot")){
             armorNative=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.valueOf(e.getString("type")).armorAbilities();break;
         }
+        boolean offeredBaseClone=false;
         if(armorNative!=null){
             if(ability.asInt()>armorNative.length||ability.asInt()!=0&&!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(armorNative[ability.asInt()-1]))
                 throw new IllegalArgumentException("armor ability owner");
@@ -390,19 +525,27 @@ public final class CoopNativeClient implements AutoCloseable {
                 com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility nativeAbility=armorNative[ability.asInt()-1];
                 boolean decoy=nativeAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy;
                 boolean smoke=nativeAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb;
+                boolean hawk=nativeAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpiritHawk;
                 boolean shadow=nativeAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone;
                 // A bound but retained off-floor clone has zero summon cost
                 // and no command/activation permission until it returns.
-                if(shadow?(cost.asFloat()>0?armorTarget.asBoolean():!armorTarget.asBoolean()&&armorAllowed.asBoolean())
+                if(hawk?(armorTarget.asBoolean()&&cost.asFloat()!=0||cost.asFloat()==0&&!armorTarget.asBoolean()&&armorAllowed.asBoolean())
+                        :shadow?(cost.asFloat()>0?armorTarget.asBoolean():!armorTarget.asBoolean()&&armorAllowed.asBoolean())
                         :decoy?(armorTarget.asBoolean()!=(cost.asFloat()==0))
                         :(cost.asFloat()<=0||armorTarget.asBoolean()!=(smoke||nativeAbility.useTargeting())))
                     throw new IllegalArgumentException("armor targeting permission");
             }
             java.util.HashSet<Integer> armorIds=new java.util.HashSet<>();
-            for(JsonValue id:armorChoices)if(!id.isLong()||id.asLong()<1||id.asLong()>armorNative.length||!armorIds.add(id.asInt())
-                    ||!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(armorNative[id.asInt()-1])
-                    ||armorNative[id.asInt()-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone)
-                throw new IllegalArgumentException("armor choice permission");
+            for(JsonValue id:armorChoices){
+                if(!id.isLong()||id.asLong()<1||id.asLong()>armorNative.length||!armorIds.add(id.asInt())
+                        ||!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(armorNative[id.asInt()-1])
+                        ||armorNative[id.asInt()-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike)
+                    throw new IllegalArgumentException("armor choice permission");
+                if(armorNative[id.asInt()-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone){
+                    if(p.getInt("branch")!=0)throw new IllegalArgumentException("base clone choice outside mainline");
+                    offeredBaseClone=true;
+                }
+            }
         }else if(armorChoices.size!=0||armorAllowed.asBoolean()||ability.asInt()!=0&&cost.asFloat()==0)throw new IllegalArgumentException("armor owner absent");
         JsonValue points=p.get("talentPoints"),talents=p.get("talents");
         if(points==null||!points.isArray()||points.size!=4||talents==null||!talents.isArray()||talents.size>96)
@@ -412,10 +555,11 @@ public final class CoopNativeClient implements AutoCloseable {
         com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] nativeTalents=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.values();
         java.util.HashSet<Integer> talentIds=new java.util.HashSet<>();
         int runeExpertRank=0;
-        boolean ownPrincess=false,ownDM400=false;
+        boolean ownPrincess=false,ownDM400=false,ownTatteki=false;
         for(JsonValue e:p.get("entities"))if(e.getInt("slot",-1)==slot){
             ownPrincess="PRINCESS".equals(e.getString("type",""));
             ownDM400="DM400".equals(e.getString("type",""));
+            ownTatteki="NINJA".equals(e.getString("type",""))&&"TATTEKI_NINJA".equals(subclass.asString());
         }
         boolean lightBox=false,quickTool=false,lightCloak=false;
         for(JsonValue row:talents){
@@ -429,6 +573,9 @@ public final class CoopNativeClient implements AutoCloseable {
             if(id==com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.QUICK_TOOL.ordinal()+1&&rank>0)quickTool=true;
             if(id==com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RUNE_EXPERT.ordinal()+1)runeExpertRank=rank;
             if(id==com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.LIGHT_CLOAK.ordinal()+1&&rank>0)lightCloak=true;
+            if(offeredBaseClone&&rank!=0&&(id==com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.SHADOW_BLADE.ordinal()+1
+                    ||id==com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.CLONED_ARMOR.ordinal()+1))
+                throw new IllegalArgumentException("base clone offered with copied raw rank");
             if(id<=0||id>nativeTalents.length||!talentIds.add(id)||tier<1||tier>4||rank>max||row.getInt("metamorphTypeMask")>127
                     ||max!=nativeTalents[id-1].maxPoints()
                     ||row.getBoolean("ported")!=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedTalent(nativeTalents[id-1])
@@ -440,7 +587,12 @@ public final class CoopNativeClient implements AutoCloseable {
                 throw new IllegalArgumentException("invalid metamorph metadata");
         int old=p.getInt("metamorphOld",-1),mtier=p.getInt("metamorphTier",-1),mrank=p.getInt("metamorphRank",-1);
         JsonValue morphChoices=p.get("metamorphChoices");
-        boolean morph=token.asLong()>0&&"ScrollOfMetamorphosis".equals(pendingType.asString());
+        boolean wondrousSource=token.asLong()>0&&"WondrousMetamorphSource".equals(pendingType.asString());
+        boolean morph=token.asLong()>0&&("ScrollOfMetamorphosis".equals(pendingType.asString())||"WondrousMetamorphChoice".equals(pendingType.asString()));
+        if(wondrousSource){
+            boolean hasSource=false;for(JsonValue row:talents)if(row.getInt("metamorphTypeMask")>0)hasSource=true;
+            if(!hasSource)throw new IllegalArgumentException("Wondrous metamorph source");
+        }
         if(morphChoices==null||!morphChoices.isArray()||(!morph&&(old!=0||mtier!=0||mrank!=0||morphChoices.size!=0)))
             throw new IllegalArgumentException("metamorph projection");
         if(morph){
@@ -493,6 +645,10 @@ public final class CoopNativeClient implements AutoCloseable {
         if(!truncated.asBoolean()&&!rowIcons.equals(iconIds))throw new IllegalArgumentException("missing owner buff detail");
         java.util.HashSet<Integer> visibleCloneOwners=new java.util.HashSet<>();
         for(JsonValue entity:p.get("entities")){
+            int cell=entity.getInt("cell"),entitySlot=entity.getInt("slot");
+            if(cell<0||cell>=w*h||entitySlot< -1||entitySlot>1
+                    ||entitySlot<0&&teamVisibility.charAt(cell)!='1')
+                throw new IllegalArgumentException("entity outside disclosed vision");
             JsonValue shield=entity.get("shield");
             if(shield==null||!shield.isLong()||shield.asLong()<0||shield.asLong()>Integer.MAX_VALUE)throw new IllegalArgumentException("shield projection");
             JsonValue markMask=entity.get("soulMarkOwners");
@@ -597,6 +753,13 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue torch=item.get("torchAllowed");
             if(torch==null||!torch.isBoolean()||torch.asBoolean()&&!"Torch".equals(throwType))
                 throw new IllegalArgumentException("native torch permission");
+            JsonValue ankhBless=item.get("ankhBlessAllowed"),ankhBlessed=item.get("ankhBlessed");
+            if(ankhBless==null||!ankhBless.isBoolean()||ankhBlessed==null||!ankhBlessed.isBoolean()
+                    ||(ankhBless.asBoolean()||ankhBlessed.asBoolean())&&(!"Ankh".equals(throwType)
+                        ||item.getInt("image")!=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.ANKH
+                        ||item.getInt("quantity")!=1||item.getBoolean("equipped"))
+                    ||ankhBless.asBoolean()&&ankhBlessed.asBoolean())
+                throw new IllegalArgumentException("native personal ankh blessing permission");
             JsonValue raven=item.get("ravenInspectCost");
             if(raven==null||!raven.isLong()||(raven.asLong()!=0&&raven.asLong()!=20&&raven.asLong()!=30)
                     ||raven.asLong()>0&&(item.getBoolean("curseKnown")||throwType!=null&&!throwType.isEmpty()))
@@ -617,7 +780,9 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue enchant=item.get("stoneEnchantAllowed"),enchantTarget=item.get("stoneEnchantTarget"),enchantDetails=item.get("stoneEnchantDetails");
             if(enchant==null||!enchant.isBoolean()||enchantTarget==null||!enchantTarget.isBoolean()||enchantDetails==null||!enchantDetails.isString()
                     ||enchant.asBoolean()&&(!"StoneOfEnchantment".equals(throwType)&&!"RuneString".equals(throwType)||item.getBoolean("equipped"))
-                    ||enchantTarget.asBoolean()&&(item.getInt("equipmentTier",-1)<1||item.getInt("quantity")!=1)
+                    ||enchantTarget.asBoolean()&&(item.getInt("quantity")!=1
+                    ||item.getInt("equipmentTier",-1)<1&&!(ownTatteki&&"Tatteki".equals(throwType)
+                       &&item.getBoolean("curseKnown")&&!item.getBoolean("cursed")))
                     ||!enchantDetails.asString().isEmpty()&&(!enchantTarget.asBoolean()||throwType.isEmpty())
                     ||enchantDetails.asString().length()>1024)throw new IllegalArgumentException("stone enchant permission");
             JsonValue imbue=item.get("staffImbueOffers"),preserve=item.get("staffImbuePreserve"),
@@ -671,7 +836,18 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue breath=item.get("dragonBreathAllowed");
             if(breath==null||!breath.isBoolean()||breath.asBoolean()&&(!"PotionOfDragonsBreath".equals(item.getString("knownType",""))||item.getBoolean("drinkAllowed")||item.getBoolean("throwPotionAllowed")))throw new IllegalArgumentException("dragon breath permission");
             JsonValue throwItem=item.get("throwItemAllowed");
-            if(throwItem==null||!throwItem.isBoolean()||throwItem.asBoolean()&&(!item.getBoolean("dropAllowed")||item.getBoolean("equipped")))throw new IllegalArgumentException("ordinary throw permission");
+            // A unique Waterskin is deliberately not droppable. It has a separate
+            // native target restriction inside Item.coopCanGroundThrow (visible
+            // unoccupied WaterOfHealth well only). No other item gains this exception.
+            boolean waterskinWell="Waterskin".equals(throwType)
+                    &&item.getInt("image")==com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.WATERSKIN
+                    &&item.getInt("quantity")==1&&!item.getBoolean("dropAllowed");
+            if(throwItem==null||!throwItem.isBoolean()||throwItem.asBoolean()
+                    &&(item.getBoolean("equipped")||!waterskinWell&&!item.getBoolean("dropAllowed")
+                    ||"Waterskin".equals(throwType)&&!waterskinWell
+                    ||"Ankh".equals(throwType)&&(ankhBlessed.asBoolean()||item.getInt("quantity")!=1
+                        ||item.getInt("image")!=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.ANKH)))
+                throw new IllegalArgumentException("ordinary throw permission");
             JsonValue throwPotion=item.get("throwPotionAllowed");
             if(throwPotion==null||!throwPotion.isBoolean()||throwPotion.asBoolean()&&!item.getBoolean("drinkAllowed")
                     &&!"BlizzardBrew".equals(throwType)&&!"InfernalBrew".equals(throwType)
@@ -832,6 +1008,10 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||!item.getBoolean("equipped")||!item.getBoolean("curseKnown")||item.getBoolean("cursed")
                     ||!"ChaliceOfBlood".equals(item.getString("knownType",""))||item.getInt("displayedLevel")>=10))
                 throw new IllegalArgumentException("invalid private chalice projection");
+            JsonValue swap=item.get("championSwapAllowed");
+            if(swap==null||!swap.isBoolean()||swap.asBoolean()&&(!item.getBoolean("equipped")
+                    ||item.getInt("equippedSlot")<1||item.getInt("equippedSlot")>2))
+                throw new IllegalArgumentException("invalid private champion swap projection");
             JsonValue brawler=item.get("brawlerAllowed"),brawlerActive=item.get("brawlerActive");
             if(brawler==null||!brawler.isBoolean()||brawlerActive==null||!brawlerActive.isBoolean()
                     ||brawlerActive.asBoolean()&&!brawler.asBoolean()
@@ -865,6 +1045,83 @@ public final class CoopNativeClient implements AutoCloseable {
                 throw new IllegalArgumentException("scroll action projection");
         }
         if(!matchingToolkit)throw new IllegalArgumentException("unbound personal alchemy wallet");
+        validateWar(p,w,h,privateItems,groundHandles,planIds,staffOfferIds);
+
     }
-    @Override public void close(){closed=true;wire.close();}
+    private static int warInt(JsonValue v,String key,int low,int high){
+        JsonValue n=v.get(key);
+        if(n==null||!n.isLong()||n.asLong()<low||n.asLong()>high)throw new IllegalArgumentException("war "+key);
+        return n.asInt();
+    }
+    private static String warString(JsonValue v,String key,int max){
+        JsonValue s=v.get(key);
+        if(s==null||!s.isString()||s.asString().length()>max)throw new IllegalArgumentException("war "+key);
+        return s.asString();
+    }
+    private static boolean warBool(JsonValue v,String key){
+        JsonValue b=v.get(key);if(b==null||!b.isBoolean())throw new IllegalArgumentException("war "+key);
+        return b.asBoolean();
+    }
+    private static void validateWar(JsonValue p,int width,int height,java.util.Map<Integer,JsonValue> inventory,
+                                    java.util.Set<Integer> ground,java.util.Set<Integer> plans,java.util.Set<Integer> staff){
+        JsonValue war=p.get("war");if(war==null||!war.isObject()||war.size!=9)throw new IllegalArgumentException("war projection");
+        int owner=warInt(war,"ownerId",0,Integer.MAX_VALUE),wave=warInt(war,"wave",0,3),wins=warInt(war,"wins",0,3);
+        String phase=warString(war,"phase",24);boolean command=warBool(war,"command"),start=warBool(war,"start"),duel=warBool(war,"duel");
+        boolean preparation=phase.equals("PREPARATION")||phase.equals("WAVE_BREAK");
+        boolean commander=preparation||phase.equals("COMMAND");
+        if(wins>wave||owner==0&&(!phase.isEmpty()||wave!=0||wins!=0||command||start||duel)
+                ||owner>0&&(phase.isEmpty()||p.getInt("branch")!=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH)
+                ||command&&!commander||start!= (command&&preparation)||duel&&!phase.equals("DUEL_READY")
+                ||p.getBoolean("spectator")&&(command||start||duel))throw new IllegalArgumentException("war permission");
+        if(owner>0)com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.valueOf(phase);
+        JsonValue units=war.get("units"),offers=war.get("offers");
+        if(units==null||!units.isArray()||units.size>4||!commander&&units.size!=0
+                ||offers==null||!offers.isArray()||offers.size>2048||p.getBoolean("spectator")&&offers.size!=0)
+            throw new IllegalArgumentException("war menu bounds");
+        java.util.Map<Integer,JsonValue> unitMap=new java.util.HashMap<>();
+        String personal=p.getString("personalFov");
+        for(JsonValue u:units){
+            if(!u.isObject()||u.size!=10)throw new IllegalArgumentException("war unit");
+            int id=warInt(u,"id",1,Integer.MAX_VALUE),cell=warInt(u,"cell",0,width*height-1),
+                    max=warInt(u,"maxHp",1,Integer.MAX_VALUE),hp=warInt(u,"hp",1,max),
+                    slots=warInt(u,"slots",0,15),occupied=warInt(u,"occupied",0,15),
+                    goal=warInt(u,"orderCell",-1,width*height-1),target=warInt(u,"orderTarget",-1,Integer.MAX_VALUE);
+            String role=warString(u,"role",24),order=warString(u,"order",16);
+            if(id==owner||unitMap.put(id,u)!=null||personal.charAt(cell)!='1'||goal>=0&&personal.charAt(goal)!='1'
+                    ||(occupied&~slots)!=0||target==0||!role.matches("WARRIOR|MAGE|ROGUE|HUNTRESS")
+                    ||!order.matches("HOLD|ATTACK|WANDER"))throw new IllegalArgumentException("war unit projection");
+            int nativeMask=0;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.WarEquipmentLoans.Slot loan:
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.WarEquipmentLoans.slots(
+                            com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.valueOf(role)))nativeMask|=1<<loan.ordinal();
+            if(nativeMask!=slots)throw new IllegalArgumentException("war slots");
+            if(target>0){boolean visible=false;for(JsonValue e:p.get("entities"))if(e.getInt("id")==target&&personal.charAt(e.getInt("cell"))=='1')visible=true;
+                if(!visible)throw new IllegalArgumentException("war hidden target");}
+        }
+        java.util.HashSet<Integer> handles=new java.util.HashSet<>();
+        for(JsonValue o:offers){
+            if(!o.isObject()||o.size!=8)throw new IllegalArgumentException("war offer");
+            int handle=warInt(o,"handle",1,Integer.MAX_VALUE),unit=warInt(o,"unitId",0,Integer.MAX_VALUE),
+                    item=warInt(o,"itemHandle",0,Integer.MAX_VALUE),quantity=warInt(o,"quantity",1,Integer.MAX_VALUE);
+            warInt(o,"image",0,4095);String action=warString(o,"action",32),slot=warString(o,"slot",16);
+            if(warString(o,"name",256).trim().isEmpty()||!handles.add(handle)||inventory.containsKey(handle)||ground.contains(handle)
+                    ||plans.contains(handle)||staff.contains(handle))throw new IllegalArgumentException("war private handle");
+            if(action.equals("WAR_CLAIM_RETURN")){
+                if(unit!=0||item!=0||!slot.isEmpty()||command)throw new IllegalArgumentException("war escrow");
+            }else{
+                JsonValue u=unitMap.get(unit);
+                if(!command||!preparation||u==null||slot.isEmpty())throw new IllegalArgumentException("war loan permission");
+                int bit=1<<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.WarEquipmentLoans.Slot.valueOf(slot).ordinal();
+                if((u.getInt("slots")&bit)==0)throw new IllegalArgumentException("war loan slot");
+                if(action.equals("WAR_LEND")){
+                    JsonValue i=inventory.get(item);
+                    if(i==null||!i.getBoolean("curseKnown")||i.getBoolean("cursed")||i.get("knownType").isNull()
+                            ||i.getInt("quantity")!=quantity||(u.getInt("occupied")&bit)!=0)
+                        throw new IllegalArgumentException("war own item only");
+                }else if(!action.equals("WAR_RETURN_LOAN")||item!=0||(u.getInt("occupied")&bit)==0)
+                    throw new IllegalArgumentException("war return");
+            }
+        }
+    }
+    @Override public void close(){closed=true;clearOwnAction();wire.close();}
 }

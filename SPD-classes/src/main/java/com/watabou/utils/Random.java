@@ -69,6 +69,25 @@ public class Random {
         generators.pop();generators.push(new CoopBase(state));
     }
 
+    /** Read-only action preflight may inspect an exact temporary clone of
+     * the authority RNG. The live cooperative state is never reset or
+     * advanced by the validation. Callers must only perform pure queries. */
+    public static synchronized <T> T previewCoopBase(java.util.function.Supplier<T> query){
+        if(generators.size()!=1||!(generators.peek() instanceof CoopBase))throw new IllegalStateException("Unsettled coop RNG");
+        ArrayDeque<java.util.Random> live=generators;
+        CoopBase preview=new CoopBase(((CoopBase)live.peek()).state());
+        // Also isolate the bottom-generator APIs, so not even a pure-base
+        // draw can accidentally consume the live stream during validation.
+        generators=new ArrayDeque<>();
+        generators.push(preview);
+        try{return query.get();}
+        finally{
+            boolean balanced=generators.size()==1&&generators.peek()==preview;
+            generators=live;
+            if(!balanced)throw new IllegalStateException("Unbalanced cooperative RNG preview");
+        }
+    }
+
 	/** Detach all caller streams, including the base; restore nested scopes in reverse order. */
 	public static synchronized Runnable isolateGenerators() {
 		ArrayDeque<java.util.Random> previous = generators;

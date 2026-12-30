@@ -1,0 +1,21 @@
+name: Native Spirit Hawk actual crown and dual TCP
+on:
+  push:
+    branches: [coop/v84-hawk-admission-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  spirit-hawk:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopSpiritHawkSmoke :core:runCoopNaturesPowerSmoke :core:runCoopSpectralBladesSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon

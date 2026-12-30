@@ -709,13 +709,27 @@ abstract public class MissileWeapon extends Weapon {
 		return effectiveWeaponLevel(level);
 	}
 
+    // Only a fresh generation reward may temporarily carry this explicit
+    // ledger owner while the original virtual upgrade chain runs.
+    private transient Hero coopGeneratedUpgradeOwner;
+    public Item upgradeForCoopGeneratedReward(Hero owner){
+        CoopParty party=CoopParty.active();
+        if(owner==null||party==null||!party.contains(owner)||!Actor.isCurrentActor(owner)
+                ||party.ownerOf(this)!=null||coopGeneratedUpgradeOwner!=null)
+            throw new IllegalStateException("Invalid generated missile upgrade owner");
+        coopGeneratedUpgradeOwner=owner;
+        try{return upgrade();}
+        finally{coopGeneratedUpgradeOwner=null;}
+    }
+    private Hero generatedUpgradeOwner(){return coopGeneratedUpgradeOwner==null?Dungeon.hero:coopGeneratedUpgradeOwner;}
+
 	public Item upgrade( boolean enchant ) {
 		if (!bundleRestoring) {
 			ensureSetIDAssigned();
 			durability = MAX_DURABILITY;
 			extraThrownLeft = false;
 			quantity = defaultQuantity();
-			UpgradedSetTracker.setCanonicalLevel(Dungeon.hero, this, trueLevel()+1);
+			UpgradedSetTracker.setCanonicalLevel(generatedUpgradeOwner(), this, trueLevel()+1);
 		}
 		//thrown weapons don't get curse weakened
 		boolean wasCursed = cursed;
@@ -736,7 +750,7 @@ abstract public class MissileWeapon extends Weapon {
 			durability = MAX_DURABILITY;
 			extraThrownLeft = false;
 			quantity = defaultQuantity();
-			UpgradedSetTracker.setCanonicalLevel(Dungeon.hero, this, trueLevel()+1);
+			UpgradedSetTracker.setCanonicalLevel(generatedUpgradeOwner(), this, trueLevel()+1);
 		}
 		Item upgraded = super.upgrade();
 		if (hasCrystalEnchantment()) setCrystalDurability(crystalDurabilityCapacity());

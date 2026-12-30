@@ -5,6 +5,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmok
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke.*;
@@ -187,6 +189,9 @@ public final class CoopDwarfKingNetworkSmoke {
         CoopNativeServer server=new CoopNativeServer(0,t0,t1);
         AtomicInteger trigger=new AtomicInteger(-1);
         AtomicReference<Throwable> failure=new AtomicReference<>();
+        // This fixture runs the original D1–D20 route before networking begins.
+        // Do not consume the unchanged real 12-second response budget on setup.
+        CountDownLatch ready=new CountDownLatch(1);
         Thread authority=new Thread(()->{
             try{
                 CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-d20-tcp-"),"0.3.2fix1",1006);
@@ -196,12 +201,19 @@ public final class CoopDwarfKingNetworkSmoke {
                     else if(leap)trigger.set(CoopDwarfKingRecoverySmoke.prepareLeapNetwork(r));
                     else if(inWave)CoopDwarfKingRecoverySmoke.prepareWarningForNetwork(r);
                     else trigger.set(CoopDwarfKingRecoverySmoke.prepareNetwork(r));
+                    ready.countDown();
                     server.serve(r);
                 }
-            }catch(Throwable e){failure.set(e);server.close();}
+            }catch(Throwable e){failure.compareAndSet(null,e);server.close();}
+            finally{ready.countDown();}
         },"king-authority");
         authority.start();
-        try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+        Throwable primary=null;
+        try{
+            boolean prepared=ready.await(120,TimeUnit.SECONDS);
+            if(failure.get()!=null)throw new AssertionError("native king authority setup failed",failure.get());
+            check(prepared,"native D1–D20 authority fixture not ready within 120 seconds");
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
             await(()->stable(a,b),a,b);
             check(a.f().getInt("depth")==20&&b.f().getInt("depth")==20,"actual native D20");
             if(armorTransfer){transferNetwork(a,b,server,t1);return;}
@@ -230,10 +242,25 @@ public final class CoopDwarfKingNetworkSmoke {
                 }
             }
             System.out.println("PASS dual TCP native Dwarf King "+(inWave?"wave":"arena entry")+" and reconnect (fixture-assisted)");
-        }finally{
-            server.close();authority.join(5000);
-            if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
-            check(!authority.isAlive(),"authority stopped");
+            }
+        }catch(Exception|Error first){primary=first;throw first;}
+        finally{
+            server.close();
+            try{
+                authority.join(10000);
+            }catch(InterruptedException interrupted){
+                if(primary==null)throw interrupted;
+                primary.addSuppressed(interrupted);
+                Thread.currentThread().interrupt();
+            }
+            Throwable cause=failure.get();
+            if(primary!=null){
+                if(cause!=null&&cause!=primary&&cause!=primary.getCause())primary.addSuppressed(cause);
+                if(authority.isAlive())primary.addSuppressed(new AssertionError("native king authority did not stop"));
+            }else{
+                if(cause!=null)throw new AssertionError("native king authority failed",cause);
+                check(!authority.isAlive(),"native king authority stopped");
+            }
         }
     }
 }

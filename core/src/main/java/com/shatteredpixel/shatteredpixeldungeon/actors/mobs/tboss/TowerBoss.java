@@ -7,6 +7,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -283,10 +285,14 @@ public abstract class TowerBoss extends Mob implements Char.DamagePreviewModifie
                 && (converted || damageTaken > 0 || shielding() < shieldingBefore)) {
             hitLimit.record(time);
         }
-        LockedFloor lock = Dungeon.hero == null ? null : Dungeon.hero.buff(LockedFloor.class);
-        if (lock != null && damageTaken > 0) {
-            lock.addTime(recoveryTimeForDamage(
-                    damageTaken, Dungeon.isChallenged(Challenges.STRONGER_BOSSES)));
+        if (damageTaken > 0) {
+            CoopParty party = CoopParty.active();
+            Hero[] players = party == null ? new Hero[]{Dungeon.hero} : party.heroes();
+            for (Hero player : players) {
+                LockedFloor lock = player == null ? null : player.buff(LockedFloor.class);
+                if (lock != null) lock.addTime(recoveryTimeForDamage(damageTaken,
+                        Dungeon.isChallenged(Challenges.STRONGER_BOSSES)));
+            }
         }
     }
 
@@ -330,8 +336,12 @@ public abstract class TowerBoss extends Mob implements Char.DamagePreviewModifie
             towerDeathNotified = true;
             Badges.validateTowerBossSlain(towerBossId(),
                     Dungeon.hero == null ? null : Dungeon.hero.heroClass);
-            if (dropsSharedVictoryReward()) victoryLevel.drop(towerReward(), pos).sprite.drop(pos);
-            victoryLevel.drop(guaranteedTowerReward(), pos).sprite.drop(pos);
+            if (dropsSharedVictoryReward()) {
+                Heap reward = victoryLevel.drop(towerReward(), pos);
+                if (reward != null && reward.sprite != null) reward.sprite.drop(pos);
+            }
+            Heap guaranteed = victoryLevel.drop(guaranteedTowerReward(), pos);
+            if (guaranteed != null && guaranteed.sprite != null) guaranteed.sprite.drop(pos);
             victoryLevel.onTowerBossDefeated(this);
         }
     }

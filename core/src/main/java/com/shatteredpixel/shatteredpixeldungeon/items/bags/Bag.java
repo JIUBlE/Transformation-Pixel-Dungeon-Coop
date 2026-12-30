@@ -331,7 +331,7 @@ public class Bag extends Item implements Iterable<Item> {
 
 	public boolean canHold( Item item ){
 		if (!loading && owner != null && owner.buff(LostInventory.class) != null
-			&& !item.keptThroughLostInventory()){
+			&& !(owner instanceof Hero?item.keptThroughLostInventory((Hero)owner):item.keptThroughLostInventory())){
 			return false;
 		}
 
@@ -339,7 +339,9 @@ public class Bag extends Item implements Iterable<Item> {
 			return true;
 		} else if (item.stackable) {
 			for (Item i : items) {
-				if (item.hasSameExtractionRaidOrigin(i) && item.isSimilar( i )) {
+				if (item.hasSameExtractionRaidOrigin(i) && item.isSimilar( i )&&item.sameCoopKeepScope(i)
+                        &&(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null||!(owner instanceof Hero)||!((Hero)owner).belongings.lostInventory()
+                           ||i.keptThroughLostInventory((Hero)owner))) {
 					return true;
 				}
 			}

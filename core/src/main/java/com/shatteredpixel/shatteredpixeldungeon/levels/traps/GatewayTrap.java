@@ -84,7 +84,7 @@ public class GatewayTrap extends Trap {
 				if (heap != null && heap.type == Heap.Type.HEAP){
 					int cell = coop?coopItemAnchor():Dungeon.level.randomRespawnCell( null );
 
-					if (coop && cell == -1) continue;
+					if (coop && (cell == -1||!com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.canMoveTopForCoop(heap,cell))) continue;
 					Item item = heap.pickUp();
 
 					if (cell != -1) {
@@ -164,8 +164,9 @@ public class GatewayTrap extends Trap {
 				}
 
 				Heap heap = Dungeon.level.heaps.get(pos + i);
-				if (heap != null && heap.type == Heap.Type.HEAP){
-					Item item = heap.pickUp();
+                if (heap != null && heap.type == Heap.Type.HEAP){
+                    if(coop&&!com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.canMoveTopForCoop(heap,telePos))continue;
+                    Item item = heap.pickUp();
 					Dungeon.level.drop( item, telePos );
 					if (item instanceof Honeypot.ShatteredPot){
 						((Honeypot.ShatteredPot)item).movePot(pos, telePos);

@@ -78,14 +78,14 @@ public class RingOfElements extends Ring {
 
 	public static float resist( Char target, Class effect, boolean magical ){
 		float originalMonsterMultiplier = 1f;
-		Hero recipient=CoopParty.active()==null?(target==hero?hero:null):target instanceof Hero?(Hero)target:null;
+		Hero recipient=CoopParty.active()==null?(target==hero?hero:null):target instanceof Hero&&CoopParty.active().contains(target)?(Hero)target:null;
 		if(recipient!=null && recipient.pointsInTalent(Talent.ORIGINAL_MONSTER)>=2 && recipient.buff(Sungrass.Health.class)!=null){
 			originalMonsterMultiplier = 0.67f;
 		}
 
 		float magicFeatherMultiplier = 1f;
-		if (hero != null && target == hero) {
-			MagicFeather feather = Dungeon.hero.belongings.getItem(MagicFeather.class);
+		if (recipient != null) {
+			MagicFeather feather = recipient.belongings.getItem(MagicFeather.class);
 			if (feather != null) {
 				magicFeatherMultiplier =
 						ElementalResistance.magicFeatherMultiplier(effect, feather.buffedLvl(), magical);

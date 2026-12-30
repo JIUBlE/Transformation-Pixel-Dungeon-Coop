@@ -11,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.TowerPotionRules;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
@@ -80,7 +81,7 @@ final class CoopItemAccess {
     private HashMap<Integer,StaffImbueQuote> staffQuotes=new HashMap<>();
     private void refreshStaffQuotes(CoopParty party){
         HashMap<Integer,StaffImbueQuote> old=staffQuotes,fresh=new HashMap<>();
-        for(int slot=0;slot<2;slot++){
+        for(int slot=0;slot<2;slot++)try(CoopKnowledge.Scope ignored=party.knowledge().seat(slot)){
             Hero owner=party.heroes()[slot];
             if(!party.canTrade(owner)||party.hasPendingRead(owner))continue;
             for(Item source:owner.belongings)if(source instanceof MagesStaff){
@@ -119,6 +120,7 @@ final class CoopItemAccess {
     }
     void retainAlchemy(int slot,java.util.Set<String> keys){(slot==0?alchemy0:alchemy1).keySet().retainAll(keys);}
 
+    int allocatePrivateHandle(){return allocate();}
     private int allocate(){if(next==Integer.MAX_VALUE)throw new IllegalStateException("Item handle space exhausted");return next++;}
     static boolean closedContainer(Heap heap){return heap!=null&&!heap.isEmpty()&&heap.type!=Heap.Type.HEAP&&heap.type!=Heap.Type.FOR_SALE;}
     int containerHandle(Heap heap,long generation){
@@ -166,7 +168,7 @@ final class CoopItemAccess {
         IdentityHashMap<Item,Entry> entries=new IdentityHashMap<>();
         for(int slot=0;slot<2;slot++){
             Hero h=party.heroes()[slot];
-            for(Item item:h.belongings)observe(entries,item,inventoryLocation(slot),item.isEquipped(h));
+            for(Item item:h.belongings)if(inventoryAvailable(h,item))observe(entries,item,inventoryLocation(slot),item.isEquipped(h));
         }
         IdentityHashMap<Heap,ContainerEntry> visibleContainers=new IdentityHashMap<>();
         for(Heap heap:floor.heaps.valueList()){
@@ -192,7 +194,15 @@ final class CoopItemAccess {
     private int id(Item item,int location,boolean equipped){
         Entry e=current.get(item);return e!=null&&e.matches(location,item,equipped)?e.handle:-1;
     }
-    int inventoryHandle(Item item,Hero owner,int slot){return id(item,inventoryLocation(slot),item.isEquipped(owner));}
+    /** Physical ownership and present native availability are distinct while the
+     * owner's LostInventory buff is active. A previously issued handle must
+     * cease to authorize an unavailable object even before refresh. */
+    static boolean inventoryAvailable(Hero owner,Item item){
+        return owner!=null&&item!=null&&(!owner.belongings.lostInventory()||item.keptThroughLostInventory(owner));
+    }
+    int inventoryHandle(Item item,Hero owner,int slot){
+        return inventoryAvailable(owner,item)?id(item,inventoryLocation(slot),item.isEquipped(owner)):-1;
+    }
     int groundHandle(Item item,int cell){return id(item,cell,false);}
 
     private static boolean inertBomb(Item item){
@@ -209,6 +219,7 @@ final class CoopItemAccess {
                 && (item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Torch.class||item instanceof Food||item instanceof Scroll||item instanceof Potion
                 ||item instanceof com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed
                 ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone
+                ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Ankh.class&&item.quantity()==1
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.quest.GooBlob.class
                 ||inertBomb(item)
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.class
@@ -223,7 +234,20 @@ final class CoopItemAccess {
                 ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon&&((com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon)item).coopOrdinaryMissile()));
     }
 
+    static boolean supportsPickupAt(Item item,Hero owner,int cell){
+        if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)
+            return ((com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)item).canRecoverForCoop(owner,cell);
+        return item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop.class
+                ? !Challenges.isItemBlocked(item)&&((com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop)item).canPickupForCoop(owner,cell)
+                : supportsPickup(item,owner);
+    }
     static boolean supportsPickup(Item item,Hero owner) {
+        if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)
+            return owner!=null&&((com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)item).canRecoverForCoop(owner,owner.pos);
+        if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Waterskin.class)
+            return !Challenges.isItemBlocked(item)&&((com.shatteredpixel.shatteredpixeldungeon.items.Waterskin)item).canRecoverCoopWell(owner);
+        if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop.class)
+            return owner!=null&&supportsPickupAt(item,owner,owner.pos);
         if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Amulet.class){
             CoopParty party=CoopParty.active();return party!=null&&party.availableAmulet(owner,item);
         }
@@ -259,7 +283,8 @@ final class CoopItemAccess {
         }catch(NoSuchMethodException impossible){throw new AssertionError(impossible);}
     }
     static boolean supportsDrop(Item item,Hero owner) {
-        if(!ordinary(item)||item.isEquipped(owner)||!owner.belongings.backpack.contains(item))return false;
+        if(owner==null||owner.belongings.lostInventory()||!inventoryAvailable(owner,item)
+                ||!ordinary(item)||item.isEquipped(owner)||!owner.belongings.backpack.contains(item))return false;
         if(inertBomb(item))return true;
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot.class)return true;
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon){
@@ -276,7 +301,7 @@ final class CoopItemAccess {
         Heap heap=floor.heaps.get(owner.pos);
         if(heap==null||heap.type!=Heap.Type.HEAP)return null;
         Item item=selectedGroundItem(heap);
-        return handle>0&&groundHandle(item,owner.pos)==handle&&supportsPickup(item,owner)?item:null;
+        return handle>0&&groundHandle(item,owner.pos)==handle&&supportsPickupAt(item,owner,owner.pos)?item:null;
     }
 
     Item dropCandidate(Hero owner,int slot,int handle,int amount) {
@@ -291,11 +316,20 @@ final class CoopItemAccess {
 
     boolean pickup(Hero owner,Level floor,Item item) {
         Heap heap=floor.heaps.get(owner.pos);
-        if(heap==null||heap.type!=Heap.Type.HEAP||selectedGroundItem(heap)!=item||!supportsPickup(item,owner))return false;
+        if(heap==null||heap.type!=Heap.Type.HEAP||selectedGroundItem(heap)!=item||!supportsPickupAt(item,owner,owner.pos))return false;
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.TengusMask.class)
             return CoopParty.active().claimMasteryMask(owner,item);
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown.class)
             return CoopParty.active().claimCrown(owner,item);
+        int accepted=TowerPotionRules.pickupAmount(item,owner.belongings.backpack);
+        if(accepted<=0)return false;
+        if(accepted<item.quantity()){
+            if(!item.pickupTowerHealingPortion(owner,owner.pos,accepted))return false;
+            // Keep the same physical remainder in the same heap, but revoke
+            // the old quantity-bound capability from both viewers.
+            invalidate(item);
+            return true;
+        }
         if(!item.doPickUp(owner,owner.pos))return false;
         heap.remove(item);
         invalidate(item);

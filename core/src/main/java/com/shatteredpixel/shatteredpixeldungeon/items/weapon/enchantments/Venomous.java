@@ -42,7 +42,14 @@ public class Venomous extends Weapon.Enchantment {
                 }
             }
             if (poison != null) {
-                poison.extendFromCast(powerMulti * (level / 2f + 3),attacker);
+                Char caster=attacker;
+                // The native physical clone attacks, but its stored poison
+                // provenance must outlive the clone as its actual hero owner.
+                if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null
+                        &&attacker instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly)
+                    caster=com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopCopiedWeaponOwner(
+                            (com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly)attacker,weapon);
+                poison.extendFromCast(powerMulti * (level / 2f + 3),caster);
                 if (defender.sprite != null) {
                     CellEmitter.center(defender.pos).burst(PoisonParticle.SPLASH, 5);
                 }

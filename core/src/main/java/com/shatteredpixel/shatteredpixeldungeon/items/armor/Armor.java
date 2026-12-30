@@ -33,6 +33,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FightStance;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LifeLink;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.HungerKnightEquipmentSeal;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Momentum;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -713,8 +714,16 @@ public class Armor extends EquipableItem {
 	}
 	
 	public int proc( Char attacker, Char defender, int damage ) {
-        Hero hero = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null
-                && defender instanceof Hero ? (Hero) defender : Dungeon.hero;
+        return procWithNativeOwner(attacker,defender,damage,null);
+    }
+    /** Do not reinterpret ordinary armor aura or other native proc callers as
+     * copied gear just because the physical defender is a clone. */
+    public final int procForShadowCopy(Char attacker,ShadowClone.ShadowAlly clone,int damage){
+        return procWithNativeOwner(attacker,clone,damage,ShadowClone.coopCopiedArmorOwner(clone,this));
+    }
+    private int procWithNativeOwner(Char attacker,Char defender,int damage,Hero copyOwner){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty room=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        Hero hero=copyOwner!=null?copyOwner:room!=null&&defender instanceof Hero?(Hero)defender:Dungeon.hero;
 
 		if (defender.buff(MagicImmune.class) == null
 				&& !HungerKnightEquipmentSeal.isActive(defender)) {
@@ -1181,11 +1190,32 @@ public class Armor extends EquipableItem {
 		public static float genericProcChanceMultiplier( Char defender ){
 			float multi = RingOfArcana.enchantPowerMultiplier(defender);
 
-			if (Dungeon.hero.alignment == defender.alignment
-					&& Dungeon.hero.buff(AuraOfProtection.AuraBuff.class) != null
-					&& (Dungeon.level.distance(defender.pos, Dungeon.hero.pos) <= 2 || defender.buff(LifeLinkSpell.LifeLinkSpellBuff.class) != null)){
-				multi += 0.25f + 0.25f*Dungeon.hero.pointsInTalent(Talent.AURA_OF_PROTECTION);
-			}
+            CoopParty party=CoopParty.active();
+            if(party==null){
+                if(Dungeon.hero.alignment==defender.alignment
+                        &&Dungeon.hero.buff(AuraOfProtection.AuraBuff.class)!=null
+                        &&(Dungeon.level.distance(defender.pos,Dungeon.hero.pos)<=2
+                        ||defender.buff(LifeLinkSpell.LifeLinkSpellBuff.class)!=null)){
+                    multi+=0.25f+0.25f*Dungeon.hero.pointsInTalent(Talent.AURA_OF_PROTECTION);
+                }
+            }else{
+                // The original aura affects allies near its actual caster,
+                // or its own linked ally. A marker from a different caster
+                // cannot confer a remote aura. Overlap does not stack the
+                // single original aura multiplier; use the strongest live
+                // applicable one, regardless of network seat.
+                int rank=-1;
+                for(Hero caster:party.heroes()){
+                    if(!caster.isAlive()||party.incapacitated(caster)||caster.alignment!=defender.alignment
+                            ||caster.buff(AuraOfProtection.AuraBuff.class)==null)continue;
+                    boolean linked=false;
+                    if(defender.buff(LifeLinkSpell.LifeLinkSpellBuff.class)!=null)
+                        for(LifeLink link:defender.buffs(LifeLink.class))if(link.object==caster.id()){linked=true;break;}
+                    if(linked||Dungeon.level.distance(defender.pos,caster.pos)<=2)
+                        rank=Math.max(rank,caster.pointsInTalent(Talent.AURA_OF_PROTECTION));
+                }
+                if(rank>=0)multi+=0.25f+0.25f*rank;
+            }
             Hero stanceOwner = CoopParty.active() == null ? hero : defender instanceof Hero ? (Hero) defender : null;
             if(stanceOwner != null && defender==stanceOwner && stanceOwner.subClass.is(HeroSubClass.COMBATMASTER) && stanceOwner.hasTalent(Talent.INELEMENT)){
                 FightStance fightStance = defender.buff(FightStance.class);

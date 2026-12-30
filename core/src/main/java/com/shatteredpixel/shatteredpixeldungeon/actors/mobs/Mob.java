@@ -433,11 +433,28 @@ public abstract class Mob extends Char {
 		if (buff(Terror.class) != null || buff(Dread.class) != null ){
 			state = FLEEING;
 		}
-		if(hero!=null && alignment != Char.Alignment.ALLY && fieldOfView[hero.pos]
-				&& hero.buff(Routine.OverLoad.class)!=null && buff(Routine.TerrorCd.class)==null
-				&& hero.hasTalent(Talent.TERROR_MACH) && state != SLEEPING){
-			Buff.affect(this,Terror.class,2*hero.pointsInTalent(Talent.TERROR_MACH)).object=hero.id();
-			Buff.affect(this,Routine.TerrorCd.class);
+		if(alignment != Char.Alignment.ALLY && buff(Routine.TerrorCd.class)==null && state != SLEEPING){
+			// Original once-per-monster TerrorCd is shared; choose a genuinely
+			// visible active caster (closest, stable seat order for ties).
+			CoopParty party=CoopParty.active();
+			Hero source=null;
+			if(party==null){
+				if(hero!=null && fieldOfView[hero.pos] && hero.buff(Routine.OverLoad.class)!=null
+						&& hero.hasTalent(Talent.TERROR_MACH))source=hero;
+			}else{
+				int best=Integer.MAX_VALUE;
+				for(Hero candidate:party.heroes()){
+					if(party.incapacitated(candidate)||!candidate.isAlive()||WarCommander.protects(candidate)
+							||candidate.pos<0||candidate.pos>=fieldOfView.length||!fieldOfView[candidate.pos]
+							||candidate.buff(Routine.OverLoad.class)==null||!candidate.hasTalent(Talent.TERROR_MACH))continue;
+					int dist=Dungeon.level.distance(pos,candidate.pos);
+					if(dist<best){best=dist;source=candidate;}
+				}
+			}
+			if(source!=null){
+				Buff.affect(this,Terror.class,2*source.pointsInTalent(Talent.TERROR_MACH)).object=source.id();
+				Buff.affect(this,Routine.TerrorCd.class);
+			}
 		}
 		
 		enemy = admittedEnemy();
@@ -1726,6 +1743,24 @@ public abstract class Mob extends Char {
 	protected boolean canDropRandomMiniBossLoot() {
 		return true;
 	}
+
+    /** Repeat-blast settlement admits only examined death callbacks. The
+     * native base drop must itself be safe for every subsequent blast;
+     * dynamic loot branches may not be suppressed or pre-rolled. */
+    public final boolean coopRepeatedBombDeathAllowed(Hero owner){
+        if(getClass()!=Rat.class||!properties().isEmpty()||isWarBattleMinion()||MyriadEcho.isMarked(this)
+                ||Dungeon.isChallenged(Challenges.RED_ENVELOPE)||RingOfWealth.dropChanceMultiplier(owner)>1f
+                ||buff(Lucky.LuckProc.class)!=null||buff(ChampionEnemy.RandomMiniBoss.class)!=null
+                ||buff(ErodingSoul.class)!=null||Necronomicon.hasSoulBound(this)
+                ||buff(SoulMark.class)!=null||!SoulMark.activeOwners(this).isEmpty()||buff(SalesContract.SaleSelf.class)!=null)
+            return false;
+        for(Hero h:CoopParty.active().heroes())
+            if(h.pointsNegative(Talent.PARASITISM)>0||h.pointsInTalent(Talent.ZHUOJUN_BUTCHER)>0
+                    ||h.pointsInTalent(Talent.INSTANT_REFINING)>0||h.pointsInTalent(Talent.FLAME_INCARNATION)>0
+                    ||h.pointsNegative(Talent.FULLFIGHTING)>0)return false;
+        return loot==null||loot==Generator.Category.GOLD||loot==com.shatteredpixel.shatteredpixeldungeon.items.Gold.class
+                ||loot instanceof Item&&com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.coopRepeatedBlastItemAllowed((Item)loot);
+    }
 
 	protected Object loot = null;
 	protected float lootChance = 0;

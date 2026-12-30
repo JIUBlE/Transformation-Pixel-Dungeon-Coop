@@ -26,11 +26,17 @@ public final class CoopFloorDriver {
     private final CoopParty party;
     private final Level floor;
     private final long generation;
+    private final int sourceBranch,sourceDepth;
     private final java.util.function.Consumer<com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition> transitionHandler;
     private final java.util.function.IntConsumer fallHandler;
-    private boolean currentFloor() { return party == CoopParty.active() && floor == Dungeon.level && generation == party.floorGeneration(); }
+    private final java.util.function.BiConsumer<CoopWondrousReturn.Offer,Intent> wondrousReturnHandler;
+    private boolean currentFloor() {
+        return party == CoopParty.active() && floor == Dungeon.level && generation == party.floorGeneration()
+                && sourceBranch==Dungeon.branch
+                && (sourceBranch!=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH
+                    ||sourceDepth==Dungeon.depth);
+    }
     private Hero firstOfPair;
-    private float pairTime;
     private long pairEpoch;
     private Hero lastOrdinary;
     private float lastOrdinaryTime;
@@ -72,6 +78,10 @@ public final class CoopFloorDriver {
     }
     public CoopFloorDriver(CoopParty party, java.util.function.Consumer<com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition> transitionHandler,
                            java.util.function.IntConsumer fallHandler,Bundle saved) {
+        this(party,transitionHandler,fallHandler,null,saved);
+    }
+    public CoopFloorDriver(CoopParty party, java.util.function.Consumer<com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition> transitionHandler,
+                           java.util.function.IntConsumer fallHandler,java.util.function.BiConsumer<CoopWondrousReturn.Offer,Intent> wondrousReturnHandler,Bundle saved) {
         if (party == null || party != CoopParty.active()) throw new IllegalArgumentException("party");
         for (Hero hero : party.heroes()) {
             if (hero.sprite != null) throw new IllegalArgumentException("Headless authority only");
@@ -79,8 +89,11 @@ public final class CoopFloorDriver {
         this.party = party;
         this.floor = Dungeon.level;
         this.generation = party.floorGeneration();
+        this.sourceBranch=Dungeon.branch;
+        this.sourceDepth=Dungeon.depth;
         this.transitionHandler = transitionHandler;
         this.fallHandler = fallHandler;
+        this.wondrousReturnHandler=wondrousReturnHandler;
         this.precedingMode = party.inputs().mode();
         if(saved!=null)for(int i=0;i<2;i++)if(saved.contains("recovery_"+i)){
             Bundle r=saved.getBundle("recovery_"+i);long action=r.getLong("action");float started=r.getFloat("started");
@@ -109,11 +122,71 @@ public final class CoopFloorDriver {
         return b;
     }
 
-    public Actor due() { return failed || !currentFloor() || party.failed() || party.won() ? null : Actor.earliestScheduledActor(); }
+    public Actor due() { return failed || !currentFloor() || party.failed() || party.won() || party.awaitingAnkhDecision() ? null : Actor.earliestScheduledActor(); }
 
     public Result advanceOne() {
         if (failed || !currentFloor() || party.failed() || party.won()) return Result.STOPPED;
         if (party.inputs().paused()) return Result.PAUSED;
+        int invalidOffer=party.invalidAnkhOfferSlot();
+        if(invalidOffer>=0){
+            Hero owner=party.heroes()[invalidOffer];
+            Intent stale=party.inputs().takeAnkhDecision(invalidOffer);
+            party.invalidateAnkhOffer(invalidOffer);
+            journal.commit(stale==null?CoopWorldJournal.EventType.WORLD:CoopWorldJournal.EventType.REJECTED_BOUNDARY,
+                    owner,stale==null?null:stale.kind,journal.nextRevision(),stale==null?-1:stale.sequence,owner.pos,owner.pos,-1);
+            return Result.ADVANCED;
+        }
+        // Private decisions run at a stable boundary, never through the other seat's Hero or native timer.
+        for(int slot=0;slot<2;slot++){
+            Intent choice=party.inputs().takeAnkhDecision(slot);
+            if(choice==null)continue;
+            Hero owner=party.heroes()[slot];int from=owner.pos;
+            boolean success;
+            try(CoopKnowledge.Scope ignored=party.knowledge().seat(slot)){success=party.decideAnkh(slot,choice);}
+            journal.commit(success?CoopWorldJournal.EventType.HERO:CoopWorldJournal.EventType.REJECTED_BOUNDARY,
+                    owner,choice.kind,journal.nextRevision(),choice.sequence,from,owner.pos,-1);
+            return Result.ADVANCED;
+        }
+        int confirmed=party.confirmedNoRescuer();
+        if(confirmed>=0){
+            Hero owner=party.heroes()[confirmed];int from=owner.pos;
+            try(CoopKnowledge.Scope ignored=party.knowledge().seat(confirmed)){party.commitUnblessed(confirmed);}
+            journal.commit(CoopWorldJournal.EventType.HERO,owner,Kind.ANKH_CONFIRM,journal.nextRevision(),-1,from,owner.pos,-1);
+            return Result.ADVANCED;
+        }
+        if(party.awaitingAnkhDecision())return Result.NEED_INPUT;
+        // Optional native curse return never suspends ordinary actors while
+        // players choose. Cancel expired/invalid offers before new decisions.
+        CoopWondrousReturn.Resolution invalidReturn=party.invalidWondrousReturn();
+        if(invalidReturn!=CoopWondrousReturn.Resolution.NONE){
+            CoopWondrousReturn.Offer offer=party.wondrousReturnOffer();
+            party.settleInvalidWondrousReturn(invalidReturn);
+            Hero owner=party.heroes()[offer.ownerSlot];
+            journal.commit(CoopWorldJournal.EventType.WORLD,owner,null,journal.nextRevision(),-1,owner.pos,owner.pos,-1);
+            return Result.ADVANCED;
+        }
+        int returnDecisionSeat=party.inputs().nextWondrousReturnDecisionSlot();
+        Intent returnDecision=returnDecisionSeat<0?null:party.inputs().takeWondrousReturnDecision(returnDecisionSeat);
+        if(returnDecision!=null){
+            int seat=returnDecisionSeat;Intent choice=returnDecision;
+            Hero decider=party.heroes()[seat];
+            if(!party.validWondrousReturnDecision(seat,choice)
+                    ||choice.kind==Kind.WONDROUS_RETURN_AGREE&&wondrousReturnHandler==null){
+                journal.commit(CoopWorldJournal.EventType.REJECTED_BOUNDARY,decider,choice.kind,journal.nextRevision(),choice.sequence,decider.pos,decider.pos,-1);
+                return Result.ADVANCED;
+            }
+            if(choice.kind==Kind.WONDROUS_RETURN_DECLINE){
+                party.declineWondrousReturn(seat,choice);
+                journal.commit(CoopWorldJournal.EventType.HERO,decider,choice.kind,journal.nextRevision(),choice.sequence,decider.pos,decider.pos,-1);
+                return Result.ADVANCED;
+            }
+            try{
+                // No actor clock enters, no second action or debit. New
+                // driver/frame projects exact receipt after actual migration.
+                wondrousReturnHandler.accept(party.wondrousReturnOffer(),choice);
+                return Result.TRANSITIONED;
+            }catch(RuntimeException|Error failure){failed=true;party.inputs().invalidateWorldInput();throw failure;}
+        }
         for (int slot = 0; slot < 2; slot++) {
             if (party.inputs().consumeCancelRequest(slot)) {
                 CoopParty.Rescue action = party.rescue();
@@ -167,6 +240,11 @@ public final class CoopFloorDriver {
                 }
             }
         }
+        Hero knowledgeOwner=scheduled instanceof Hero?(Hero)scheduled:
+                scheduled instanceof com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff
+                        &&((com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff)scheduled).target instanceof Hero
+                ?(Hero)((com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff)scheduled).target:null;
+        try(CoopKnowledge.Scope knowledgeScope=party.knowledge().seat(knowledgeOwner==null?-1:party.slotOf(knowledgeOwner))){
         Hero[] members = party.heroes();
         // A native death bypassing cooperative lifecycle is an unported error.
         for (Hero member : members)
@@ -199,7 +277,6 @@ public final class CoopFloorDriver {
                     // the recovering hero's first normal action with that move;
                     // don't postpone it for an extra full step merely due to ID tie order.
                     firstOfPair = lastOrdinary;
-                    pairTime = lastOrdinaryTime;
                     pairEpoch = lastOrdinaryEpoch;
                 } else CoopExplorationClock.alignOnDisengage(members[0], members[1]);
             }
@@ -236,10 +313,10 @@ public final class CoopFloorDriver {
                 hero.queueCoopRescue(target, journal.nextRevision());
                 firstOfPair = null;
             } else if (intent.kind == Kind.OPEN_CHEST || intent.kind == Kind.SEARCH || intent.kind.sharedPickup() || intent.kind == Kind.UNLOCK
-                    || intent.kind == Kind.PICKUP_ITEM || intent.kind == Kind.DROP_ITEM || intent.kind == Kind.BUY_OFFER || intent.kind == Kind.STEAL_OFFER || intent.kind == Kind.SELL_OFFER || intent.kind == Kind.EQUIP_ITEM || intent.kind == Kind.UNEQUIP_ITEM || intent.kind == Kind.DRINK_POTION || intent.kind == Kind.LIGHT_TORCH || intent.kind == Kind.FIX_DAMAGE_GEAR || intent.kind.selectorPotionAction() || intent.kind.freemanAction() || intent.kind.ninjaAction() || intent.kind.princessAction() || intent.kind.sprayAction() || intent.kind.ritualAction() || intent.kind == Kind.RAVENS_INSPECT || intent.kind == Kind.READ_SCROLL || intent.kind == Kind.READ_TARGET_SCROLL || intent.kind.pendingScrollAction() || intent.kind == Kind.ZAP_WAND || intent.kind == Kind.CAST_CHAINS || intent.kind == Kind.KEY_INSERT || intent.kind == Kind.SCRY_TALISMAN || intent.kind == Kind.STEAL_ENEMY || intent.kind == Kind.SHOOT_BOW || intent.kind == Kind.SHOOT_TATTEKI || intent.kind == Kind.LOAD_TATTEKI || intent.kind == Kind.THROW_SHURIKEN || intent.kind == Kind.TOGGLE_CLOAK || intent.kind == Kind.PRICK_CHALICE || intent.kind == Kind.RELEASE_CAPE || intent.kind == Kind.ACTIVATE_EYE || intent.kind.beaconAction() || intent.kind == Kind.HOURGLASS_FREEZE || intent.kind == Kind.HOURGLASS_STOP || intent.kind == Kind.HOURGLASS_STASIS || intent.kind.hornAction() || intent.kind == Kind.UPGRADE_TALENT || intent.kind == Kind.SET_QUICK_SLOT || intent.kind == Kind.TRANSFER_CLASS_ARMOR || intent.kind == Kind.CHOOSE_ARMOR_ABILITY || intent.kind == Kind.TARGET_ARMOR_ABILITY || intent.kind == Kind.ACTIVATE_ARMOR_ABILITY || intent.kind == Kind.CHOOSE_SUBCLASS || intent.kind == Kind.SUBCLASS_PRISM || intent.kind == Kind.STAFF_IMBUE || intent.kind == Kind.ACTIVATE_BERSERK || intent.kind == Kind.ACTIVATE_FREERUN || intent.kind == Kind.CHOOSE_FIGHT_STANCE || intent.kind == Kind.THROW_MISSILE || intent.kind == Kind.THROW_ITEM || intent.kind == Kind.THROW_POTION || intent.kind == Kind.THROW_BOMB || intent.kind == Kind.DRAGON_BREATH || intent.kind.honeyAction() || intent.kind.droneAction() || intent.kind.slimeAction() || intent.kind == Kind.WEAPON_ABILITY || intent.kind == Kind.INTERACT_BOSS || intent.kind == Kind.SLIME_ABSORB || intent.kind == Kind.SHADOW_CLONE_SWAP || intent.kind == Kind.DARK_HOOK || intent.kind.clericSpell() || intent.kind.alchemyAction()) {
+                    || intent.kind == Kind.PICKUP_ITEM || intent.kind == Kind.DROP_ITEM || intent.kind == Kind.BUY_OFFER || intent.kind == Kind.STEAL_OFFER || intent.kind == Kind.SELL_OFFER || intent.kind == Kind.EQUIP_ITEM || intent.kind == Kind.UNEQUIP_ITEM || intent.kind == Kind.DRINK_POTION || intent.kind == Kind.LIGHT_TORCH || intent.kind == Kind.BLESS_ANKH || intent.kind == Kind.FIX_DAMAGE_GEAR || intent.kind.selectorPotionAction() || intent.kind.freemanAction() || intent.kind.ninjaAction() || intent.kind.princessAction() || intent.kind.sprayAction() || intent.kind.ritualAction() || intent.kind == Kind.RAVENS_INSPECT || intent.kind == Kind.READ_SCROLL || intent.kind == Kind.READ_TARGET_SCROLL || intent.kind.pendingScrollAction() || intent.kind == Kind.ZAP_WAND || intent.kind == Kind.CAST_CHAINS || intent.kind == Kind.KEY_INSERT || intent.kind == Kind.SCRY_TALISMAN || intent.kind == Kind.STEAL_ENEMY || intent.kind == Kind.SHOOT_BOW || intent.kind == Kind.SHOOT_TATTEKI || intent.kind == Kind.LOAD_TATTEKI || intent.kind == Kind.THROW_SHURIKEN || intent.kind == Kind.TOGGLE_CLOAK || intent.kind == Kind.PRICK_CHALICE || intent.kind == Kind.RELEASE_CAPE || intent.kind == Kind.ACTIVATE_EYE || intent.kind.beaconAction() || intent.kind == Kind.HOURGLASS_FREEZE || intent.kind == Kind.HOURGLASS_STOP || intent.kind == Kind.HOURGLASS_STASIS || intent.kind.hornAction() || intent.kind == Kind.UPGRADE_TALENT || intent.kind == Kind.SET_QUICK_SLOT || intent.kind == Kind.TRANSFER_CLASS_ARMOR || intent.kind == Kind.CHOOSE_ARMOR_ABILITY || intent.kind == Kind.TARGET_ARMOR_ABILITY || intent.kind == Kind.ACTIVATE_ARMOR_ABILITY || intent.kind == Kind.CHOOSE_SUBCLASS || intent.kind == Kind.SUBCLASS_PRISM || intent.kind == Kind.STAFF_IMBUE || intent.kind == Kind.ACTIVATE_BERSERK || intent.kind == Kind.ACTIVATE_FREERUN || intent.kind == Kind.CHOOSE_FIGHT_STANCE || intent.kind == Kind.THROW_MISSILE || intent.kind == Kind.THROW_ITEM || intent.kind == Kind.THROW_POTION || intent.kind == Kind.THROW_BOMB || intent.kind == Kind.DRAGON_BREATH || intent.kind.honeyAction() || intent.kind.droneAction() || intent.kind.slimeAction() || intent.kind == Kind.WEAPON_ABILITY || intent.kind == Kind.CHAMPION_SWAP || intent.kind == Kind.INTERACT_BOSS || intent.kind.warAction() || intent.kind == Kind.SLIME_ABSORB || intent.kind == Kind.SHADOW_CLONE_SWAP || intent.kind == Kind.DARK_HOOK || intent.kind.clericSpell() || intent.kind.alchemyAction()) {
                 if (!party.canUtility(hero, intent.kind, intent.cell,intent.quantity)) return Result.INVALID_ACTION;
                 hero.queueCoopUtility(intent.kind, intent.cell,intent.quantity);
-                if(intent.kind!=Kind.USE_MASTERY&&!intent.kind.freemanAction()&&intent.kind!=Kind.DRONE_GUIDE&&intent.kind!=Kind.DRONE_RECYCLE&&intent.kind!=Kind.UPGRADE_TALENT&&intent.kind!=Kind.SET_QUICK_SLOT&&intent.kind!=Kind.ACTIVATE_BERSERK && intent.kind!=Kind.ACTIVATE_FREERUN&&intent.kind!=Kind.SLIME_ABSORB&&intent.kind!=Kind.DARK_HOOK&&!intent.kind.alchemyAction()
+                if(!intent.kind.warAction()&&intent.kind!=Kind.USE_MASTERY&&!intent.kind.freemanAction()&&intent.kind!=Kind.DRONE_GUIDE&&intent.kind!=Kind.DRONE_RECYCLE&&intent.kind!=Kind.UPGRADE_TALENT&&intent.kind!=Kind.SET_QUICK_SLOT&&intent.kind!=Kind.CHAMPION_SWAP&&intent.kind!=Kind.ACTIVATE_BERSERK && intent.kind!=Kind.ACTIVATE_FREERUN&&intent.kind!=Kind.SLIME_ABSORB&&intent.kind!=Kind.DARK_HOOK&&!intent.kind.alchemyAction()
                         &&!(intent.kind==Kind.WEAPON_ABILITY&&intent.quantity==hero.pos))firstOfPair = null;
             } else if (intent.kind == Kind.RECALL) {
                 Char shop = Actor.findCharById(intent.cell);
@@ -315,8 +392,8 @@ public final class CoopFloorDriver {
             if (effective == Kind.RESCUE && !hero.coopRescueStarted()) effective = null;
             if ((effective == Kind.OPEN_CHEST || effective == Kind.SEARCH || effective == Kind.PICKUP_ASH || effective == Kind.RECALL || effective == Kind.PICKUP_GOLD
                     || effective == Kind.PICKUP_KEY || effective == Kind.PICKUP_ENERGY || effective == Kind.UNLOCK || effective == Kind.PICKUP_ITEM
-                    || effective == Kind.DROP_ITEM || effective == Kind.BUY_OFFER || effective == Kind.STEAL_OFFER || effective == Kind.SELL_OFFER || effective == Kind.EQUIP_ITEM || effective == Kind.UNEQUIP_ITEM || effective == Kind.DRINK_POTION || effective == Kind.LIGHT_TORCH || effective == Kind.FIX_DAMAGE_GEAR || (effective!=null&&(effective.selectorPotionAction()||effective.freemanAction()||effective.ninjaAction()||effective.princessAction()||effective.sprayAction()||effective.ritualAction())) || effective == Kind.RAVENS_INSPECT || effective == Kind.READ_SCROLL || effective == Kind.READ_TARGET_SCROLL || (effective!=null&&effective.pendingScrollAction()) || effective == Kind.ZAP_WAND || effective == Kind.CAST_CHAINS || effective == Kind.KEY_INSERT || effective == Kind.SCRY_TALISMAN || effective == Kind.STEAL_ENEMY || effective == Kind.SHOOT_BOW || effective == Kind.SHOOT_TATTEKI || effective == Kind.LOAD_TATTEKI || effective == Kind.THROW_SHURIKEN || effective == Kind.TOGGLE_CLOAK || effective == Kind.PRICK_CHALICE || effective == Kind.RELEASE_CAPE || effective == Kind.ACTIVATE_EYE || (effective!=null&&effective.beaconAction()) || effective == Kind.HOURGLASS_FREEZE || effective == Kind.HOURGLASS_STOP || effective == Kind.HOURGLASS_STASIS || (effective!=null&&effective.hornAction()) || effective == Kind.UPGRADE_TALENT || effective == Kind.SET_QUICK_SLOT || effective == Kind.TRANSFER_CLASS_ARMOR || effective == Kind.CHOOSE_ARMOR_ABILITY || effective == Kind.TARGET_ARMOR_ABILITY || effective == Kind.ACTIVATE_ARMOR_ABILITY || effective == Kind.CHOOSE_SUBCLASS || effective == Kind.SUBCLASS_PRISM || effective == Kind.STAFF_IMBUE || effective == Kind.ACTIVATE_BERSERK || effective == Kind.ACTIVATE_FREERUN || effective == Kind.CHOOSE_FIGHT_STANCE || effective == Kind.THROW_MISSILE || effective == Kind.THROW_ITEM || effective == Kind.THROW_POTION || effective == Kind.THROW_BOMB || effective == Kind.DRAGON_BREATH || (effective!=null&&(effective.honeyAction()||effective.droneAction()||effective.slimeAction())) || effective == Kind.WEAPON_ABILITY || effective == Kind.INTERACT_BOSS || effective == Kind.SLIME_ABSORB || effective == Kind.SHADOW_CLONE_SWAP || effective == Kind.DARK_HOOK || (effective!=null&&(effective.clericSpell()||effective.alchemyAction()))) && !hero.coopCommerceSucceeded()) effective = null;
-            if ((effective == Kind.TRANSFER_CLASS_ARMOR || effective == Kind.CHOOSE_ARMOR_ABILITY || effective == Kind.TARGET_ARMOR_ABILITY || effective == Kind.ACTIVATE_ARMOR_ABILITY || effective == Kind.CHOOSE_SUBCLASS || effective == Kind.SUBCLASS_PRISM || effective == Kind.STEAL_OFFER || effective == Kind.OPEN_CHEST || effective == Kind.SEARCH || effective == Kind.EAT_RATION || effective == Kind.EQUIP_ITEM || effective == Kind.UNEQUIP_ITEM || effective == Kind.DRINK_POTION || effective == Kind.LIGHT_TORCH || effective == Kind.FIX_DAMAGE_GEAR || (effective!=null&&(effective.selectorPotionAction()||effective.princessAction()||effective.sprayAction()||effective.ritualAction())) || effective == Kind.RAVENS_INSPECT || effective == Kind.READ_SCROLL || effective == Kind.READ_TARGET_SCROLL || (effective!=null&&effective.pendingScrollAction()) || effective == Kind.ZAP_WAND || effective == Kind.CAST_CHAINS || effective == Kind.KEY_INSERT || effective == Kind.SCRY_TALISMAN || effective == Kind.STEAL_ENEMY || effective == Kind.SHOOT_BOW || effective == Kind.SHOOT_TATTEKI || effective == Kind.LOAD_TATTEKI || effective == Kind.THROW_SHURIKEN || effective == Kind.TOGGLE_CLOAK || effective == Kind.PRICK_CHALICE || effective == Kind.RELEASE_CAPE || effective == Kind.ACTIVATE_EYE || (effective!=null&&effective.beaconAction()) || effective == Kind.HOURGLASS_FREEZE || effective == Kind.HOURGLASS_STOP || (effective!=null&&effective.hornAction()) || effective == Kind.THROW_MISSILE || effective == Kind.THROW_ITEM || effective == Kind.THROW_POTION || effective == Kind.THROW_BOMB || effective == Kind.DRAGON_BREATH || (effective!=null&&(effective.honeyAction()||effective.droneAction()||effective.slimeAction())) || effective == Kind.WEAPON_ABILITY || effective == Kind.NINJA_TRANSPORT || effective == Kind.NINJA_TAIJUTSU || (effective!=null&&effective.clericSpell())) && hero.cooldown() > 0) {
+                    || effective == Kind.DROP_ITEM || effective == Kind.BUY_OFFER || effective == Kind.STEAL_OFFER || effective == Kind.SELL_OFFER || effective == Kind.EQUIP_ITEM || effective == Kind.UNEQUIP_ITEM || effective == Kind.DRINK_POTION || effective == Kind.LIGHT_TORCH || effective == Kind.BLESS_ANKH || effective == Kind.FIX_DAMAGE_GEAR || (effective!=null&&(effective.selectorPotionAction()||effective.freemanAction()||effective.ninjaAction()||effective.princessAction()||effective.sprayAction()||effective.ritualAction())) || effective == Kind.RAVENS_INSPECT || effective == Kind.READ_SCROLL || effective == Kind.READ_TARGET_SCROLL || (effective!=null&&effective.pendingScrollAction()) || effective == Kind.ZAP_WAND || effective == Kind.CAST_CHAINS || effective == Kind.KEY_INSERT || effective == Kind.SCRY_TALISMAN || effective == Kind.STEAL_ENEMY || effective == Kind.SHOOT_BOW || effective == Kind.SHOOT_TATTEKI || effective == Kind.LOAD_TATTEKI || effective == Kind.THROW_SHURIKEN || effective == Kind.TOGGLE_CLOAK || effective == Kind.PRICK_CHALICE || effective == Kind.RELEASE_CAPE || effective == Kind.ACTIVATE_EYE || (effective!=null&&effective.beaconAction()) || effective == Kind.HOURGLASS_FREEZE || effective == Kind.HOURGLASS_STOP || effective == Kind.HOURGLASS_STASIS || (effective!=null&&effective.hornAction()) || effective == Kind.UPGRADE_TALENT || effective == Kind.SET_QUICK_SLOT || effective == Kind.TRANSFER_CLASS_ARMOR || effective == Kind.CHOOSE_ARMOR_ABILITY || effective == Kind.TARGET_ARMOR_ABILITY || effective == Kind.ACTIVATE_ARMOR_ABILITY || effective == Kind.CHOOSE_SUBCLASS || effective == Kind.SUBCLASS_PRISM || effective == Kind.STAFF_IMBUE || effective == Kind.ACTIVATE_BERSERK || effective == Kind.ACTIVATE_FREERUN || effective == Kind.CHOOSE_FIGHT_STANCE || effective == Kind.THROW_MISSILE || effective == Kind.THROW_ITEM || effective == Kind.THROW_POTION || effective == Kind.THROW_BOMB || effective == Kind.DRAGON_BREATH || (effective!=null&&(effective.honeyAction()||effective.droneAction()||effective.slimeAction())) || effective == Kind.WEAPON_ABILITY || effective == Kind.CHAMPION_SWAP || effective == Kind.INTERACT_BOSS || (effective!=null&&effective.warAction()) || effective == Kind.SLIME_ABSORB || effective == Kind.SHADOW_CLONE_SWAP || effective == Kind.DARK_HOOK || (effective!=null&&(effective.clericSpell()||effective.alchemyAction()))) && !hero.coopCommerceSucceeded()) effective = null;
+            if ((effective == Kind.TRANSFER_CLASS_ARMOR || effective == Kind.CHOOSE_ARMOR_ABILITY || effective == Kind.TARGET_ARMOR_ABILITY || effective == Kind.ACTIVATE_ARMOR_ABILITY || effective == Kind.CHOOSE_SUBCLASS || effective == Kind.SUBCLASS_PRISM || effective == Kind.STEAL_OFFER || effective == Kind.OPEN_CHEST || effective == Kind.SEARCH || effective == Kind.EAT_RATION || effective == Kind.EQUIP_ITEM || effective == Kind.UNEQUIP_ITEM || effective == Kind.DRINK_POTION || effective == Kind.LIGHT_TORCH || effective == Kind.BLESS_ANKH || effective == Kind.FIX_DAMAGE_GEAR || (effective!=null&&(effective.selectorPotionAction()||effective.princessAction()||effective.sprayAction()||effective.ritualAction())) || effective == Kind.RAVENS_INSPECT || effective == Kind.READ_SCROLL || effective == Kind.READ_TARGET_SCROLL || (effective!=null&&effective.pendingScrollAction()) || effective == Kind.ZAP_WAND || effective == Kind.CAST_CHAINS || effective == Kind.KEY_INSERT || effective == Kind.SCRY_TALISMAN || effective == Kind.STEAL_ENEMY || effective == Kind.SHOOT_BOW || effective == Kind.SHOOT_TATTEKI || effective == Kind.LOAD_TATTEKI || effective == Kind.THROW_SHURIKEN || effective == Kind.TOGGLE_CLOAK || effective == Kind.PRICK_CHALICE || effective == Kind.RELEASE_CAPE || effective == Kind.ACTIVATE_EYE || (effective!=null&&effective.beaconAction()) || effective == Kind.HOURGLASS_FREEZE || effective == Kind.HOURGLASS_STOP || (effective!=null&&effective.hornAction()) || effective == Kind.THROW_MISSILE || effective == Kind.THROW_ITEM || effective == Kind.THROW_POTION || effective == Kind.THROW_BOMB || effective == Kind.DRAGON_BREATH || (effective!=null&&(effective.honeyAction()||effective.droneAction()||effective.slimeAction())) || effective == Kind.WEAPON_ABILITY || effective == Kind.NINJA_TRANSPORT || effective == Kind.NINJA_TAIJUTSU || (effective!=null&&effective.clericSpell())) && hero.cooldown() > 0) {
                 recoveries[slot] = new Recovery(actionId, effective, scheduledTime);
             }
             for (int i = 0; i < 2; i++) if (party.incapacitated(members[i])) recoveries[i] = null;
@@ -350,15 +427,19 @@ public final class CoopFloorDriver {
             }
             if (hero != null && ordinary && party.bothActive() && !recovering() && mode == Mode.EXPLORATION && party.inputs().mode() == mode
                     && epoch == party.inputs().epoch()) {
-                if (firstOfPair != null && firstOfPair != hero && Math.abs(pairTime - scheduledTime) < 0.0001f && pairEpoch == epoch) {
+                // The original local actor clock can have different phases
+                // after a utility, native recovery or a floor transition.
+                // Pair two actually committed ordinary actions in the same
+                // safe epoch; requiring equal start times can permanently
+                // disable exploration pacing for arbitrarily fractional gear.
+                if (firstOfPair != null && firstOfPair != hero && pairEpoch == epoch) {
                     CoopExplorationClock.alignCompletedPair(firstOfPair, hero);
                     firstOfPair = null;
                 } else {
                     firstOfPair = hero;
-                    pairTime = scheduledTime;
                     pairEpoch = epoch;
                 }
-            } else if (recovering() || hero != null && !ordinary && effective!=Kind.USE_MASTERY && !(effective!=null&&effective.freemanAction()) && effective!=Kind.DRONE_GUIDE && effective!=Kind.DRONE_RECYCLE && effective!=Kind.UPGRADE_TALENT && effective!=Kind.SET_QUICK_SLOT && effective!=Kind.ACTIVATE_BERSERK && effective!=Kind.ACTIVATE_FREERUN && effective!=Kind.CHOOSE_FIGHT_STANCE && effective!=Kind.SLIME_ABSORB && effective!=Kind.DARK_HOOK && !(effective!=null&&effective.alchemyAction())
+            } else if (recovering() || hero != null && !ordinary && !(effective!=null&&effective.warAction()) && effective!=Kind.USE_MASTERY && !(effective!=null&&effective.freemanAction()) && effective!=Kind.DRONE_GUIDE && effective!=Kind.DRONE_RECYCLE && effective!=Kind.UPGRADE_TALENT && effective!=Kind.SET_QUICK_SLOT && effective!=Kind.CHAMPION_SWAP && effective!=Kind.ACTIVATE_BERSERK && effective!=Kind.ACTIVATE_FREERUN && effective!=Kind.CHOOSE_FIGHT_STANCE && effective!=Kind.SLIME_ABSORB && effective!=Kind.DARK_HOOK && !(effective!=null&&effective.alchemyAction())
                     &&!(effective==Kind.WEAPON_ABILITY&&intent.quantity==from&&hero.pos==from)
                     || mode != party.inputs().mode() || epoch != party.inputs().epoch()) firstOfPair = null;
             CoopWorldJournal.EventType event = hero == null ? CoopWorldJournal.EventType.WORLD : CoopWorldJournal.EventType.HERO;
@@ -372,6 +453,7 @@ public final class CoopFloorDriver {
                     event = timer.succeeded ? CoopWorldJournal.EventType.RESCUE_COMPLETE : CoopWorldJournal.EventType.RESCUE_CANCELLED;
                 } else event = CoopWorldJournal.EventType.BLEEDOUT;
             }
+            party.commitWondrousReturnCast(hero,effective,actionId,hero==null?0:hero.actionSpendCount()-spendCount);
             journal.commit(event, scheduled, effective, actionId, intent == null ? -1 : intent.sequence,
                     from, hero == null ? -1 : hero.pos, target);
             return Result.ADVANCED;
@@ -379,6 +461,7 @@ public final class CoopFloorDriver {
             failed = true;
             party.inputs().invalidateWorldInput();
             throw ex; // never repeat a partially executed world action
+        }
         }
     }
 

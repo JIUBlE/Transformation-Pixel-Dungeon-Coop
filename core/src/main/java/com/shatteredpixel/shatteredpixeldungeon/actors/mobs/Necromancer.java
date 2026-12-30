@@ -154,6 +154,12 @@ public class Necromancer extends Mob {
 		}
 	}
 	
+    /** A curse copy is a new physical necromancer, not a second controller
+     * of the source's pre-existing skeleton or reserved summon location. */
+    public void clearMultiplicitySummonLinks(){
+        mySkeleton=null;storedSkeletonID=-1;summoning=false;summoningPos=-1;
+    }
+
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);

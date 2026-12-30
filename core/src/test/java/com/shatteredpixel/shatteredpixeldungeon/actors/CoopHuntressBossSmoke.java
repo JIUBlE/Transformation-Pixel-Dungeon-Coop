@@ -77,9 +77,13 @@ public final class CoopHuntressBossSmoke {
     static void hud(CoopGeneratedRun r,HuntressBoss b){
         for(int slot=0;slot<2;slot++){
             CoopWorldJournal.Frame f=r.driver.journal().snapshot(slot);
-            check(f.boss!=null&&b.HP==f.boss.hp&&b.phase().name().equals(f.boss.huntressPhase),"same native boss phase");
             JsonValue j=new JsonReader().parse(CoopNativeProtocol.frame(f,true,r.party.inputs().lastSequence(slot))).get("boss");
-            check(j.getString("galeState").equals(b.galeState().name())&&j.get("cell")==null&&j.get("markedPlantCell")==null,"public boss HUD no target coordinates");
+            if(r.party.hardcore()&&!f.renderFov()[b.pos]){
+                check(f.boss==null&&j.isNull(),"hardcore hidden native boss HUD stays private");
+            }else{
+                check(f.boss!=null&&b.HP==f.boss.hp&&b.phase().name().equals(f.boss.huntressPhase),"same native boss phase");
+                check(j.getString("galeState").equals(b.galeState().name())&&j.get("cell")==null&&j.get("markedPlantCell")==null,"public boss HUD no target coordinates");
+            }
             int[] masks=f.hazards();boolean[] vision=f.renderFov();
             for(int i=0;i<masks.length;i+=2)if((masks[i+1]&(16384|32768))!=0)check(vision[masks[i]],"hazard respects viewer FOV");
         }

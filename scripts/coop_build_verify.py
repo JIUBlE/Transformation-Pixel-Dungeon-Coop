@@ -20,7 +20,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 NETWORK_TASKS = [
-    "runCoopNativeNetworkSmoke", "runCoopNativeTlsSmoke", "runCoopLatencySmoke",
+    "runCoopNativeNetworkSmoke", "runCoopConnectionCodeSmoke", "runCoopNativeTlsSmoke", "runCoopLatencySmoke",
     "runCoopNativeProjectionSmoke", "runCoopNativeRestartSmoke",
     "runCoopWandNetworkSmoke", "runCoopWandSupportNetworkSmoke",
     "runCoopWandFireNetworkSmoke", "runCoopWandCursedNetworkSmoke",
@@ -33,6 +33,65 @@ GAMEPLAY_TASKS = [
     "runCoopWandAreaSmoke", "runCoopHuntressSmoke", "runCoopRogueSmoke",
     "runCoopMissileSmoke", "runCoopDuelistSmoke", "runCoopClericSmoke", "runCoopTenguSmoke", "runCoopRogueBossSmoke", "runCoopDM300Smoke", "runCoopHuntressBossSmoke", "runCoopDwarfKingRecoverySmoke",
 ]
+# The standalone local verifier must exercise the same targeted tasks as the
+# reusable combined CI. Keep the older native regression lists above intact.
+# Gradle de-duplicates task dependencies within this invocation.
+COMBINED_NATIVE_TASKS = (
+    "runCoopDamageGearSmoke", "runCoopDM400GasSmoke", "runCoopNinjaCloudSmoke",
+    "runCoopNaturesPowerSmoke", "runCoopBattlemageAttributionSmoke", "runCoopRogueSmokeBombSmoke",
+    "runCoopFeintSmoke", "runCoopSpectralBladesSmoke", "runCoopChampionSmoke",
+    "runCoopExtraFractionalClockSmoke", "runCoopExplorationPhaseSmoke", "runCoopDeathMarkSmoke",
+    "runCoopChampionShortcutSmoke", "runCoopNativeProjectionSmoke", "runCoopHourglassNetworkSmoke",
+    "runCoopColdWarProtectionSmoke", "runCoopNativeWarEntrySmoke", "runCoopShadowCloneSmoke",
+    "runCoopShadowCloneGearSmoke", "runCoopCloneMultiplicitySmoke", "runCoopShadowCloneMoreGearSmoke", "runCoopChallengeSmoke",
+    "runCoopElementalStrikeSmoke", "runCoopSpiritHawkSmoke", "runCoopDM400AdmissionSmoke",
+    "runCoopDM400OtherArmorSmoke", "runCoopShadowCloneThirdGearSmoke", "runCoopShadowCloneOrdinaryGearSmoke",
+    "runCoopShadowClonePositiveFinishSmoke", "runCoopShadowCloneCurseSmoke", "runCoopShadowCloneAreaCurseSmoke",
+    "runCoopElementalFlameSmoke", "runCoopElementalIceSmoke", "runCoopElementalDotSmoke",
+    "runCoopFrozenBottleSmoke", "runCoopWaterskinSmoke", "runCoopWaterWellSmoke",
+    "runCoopExpandedPackFrameSmoke", "runCoopWarWireSmoke", "runCoopShadowCloneDisplacementSmoke",
+    "runCoopShadowCloneCommandSmoke", "runCoopElementalPhysicalSmoke", "runCoopElementalBloomSmoke",
+    "runCoopElementalBasicCurseSmoke",
+    "runCoopAnkhSmoke", "runCoopTowerConstructionSmoke", "runCoopObscuraRevivalSmoke",
+    "runCoopMagicFeatherSmoke", "runCoopTattekiEnchantSmoke", "runCoopConnectionCodeSmoke",
+    "runCoopElementalFatalSmoke", "runCoopShadowCloneBurstCurseSmoke", "runCoopOrdinaryTowerMigrationSmoke",
+    "runCoopLostPackSmoke", "runCoopKeptItemsSmoke", "runCoopUnblessedSmoke", "runCoopUnblessedCustodySmoke", "runCoopUnblessedArenaSmoke", "runCoopLostPackCliGateSmoke", "runCoopUnblessedPrisonSmoke", "runCoopUnblessedCavesSmoke", "runCoopUnblessedCitySmoke", "runCoopUnblessedLandingSmoke", "runCoopUnblessedHallsSmoke", "runCoopUnblessedAscentSmoke", "runCoopUnblessedProductionSmoke", "runCoopProductionProgressionRestoreSmoke",
+    "runCoopElementalLootSmoke", "runCoopElementalWitnessSmoke", "runCoopElementalExplosiveSmoke", "runCoopElementalDisplacementSmoke", "runCoopElementalSweepingSmoke", "runCoopElementalElasticSmoke", "runCoopElementalPressureSmoke", "runCoopElementalUnstablePoolSmoke", "runCoopElementalWondrousAreaSmoke", "runCoopElementalWondrousPoolAuditSmoke", "runCoopElementalWondrousImpactSmoke", "runCoopElementalWondrousTemperatureSmoke", "runCoopElementalWondrousIdentitySmoke", "runCoopElementalWondrousSpawnSmoke", "runCoopElementalWondrousEquipmentSmoke", "runCoopElementalWondrousSelfSmoke", "runCoopElementalWondrousForestSmoke", "runCoopElementalWondrousSinkSmoke", "runCoopElementalWondrousGoldenSmoke", "runCoopElementalWondrousGravitySmoke", "runCoopWondrousGravityResumeSmoke", "runCoopWondrousGlyphSmoke", "runCoopElementalWondrousNovaSmoke", "runCoopWondrousMetamorphSmoke", "runCoopWondrousReturnSmoke", "runCoopWondrousWeaponSmoke", "runCoopWondrousDomainSmoke", "runCoopWondrousTransferSmoke", "runCoopWondrousPlacementSmoke", "runCoopPhysicalGlyphSmoke", "runCoopTowerSpecialSmoke", "runCoopChaosTowerLifecycleSmoke", "runCoopTowerPotionCustodySmoke", "runCoopTowerFuryBurnFreezeSmoke", "runCoopTowerFuryPuritySmoke", "runCoopTowerFuryGasSmoke",
+    "runCoopVisionModeSmoke", "runCoopKnowledgeModeSmoke",
+)
+SPECIAL_GRAPHICAL_FIXTURES = (
+    ("war-command", ("--war-fixture",)),
+    ("war-return-seat0", ("--war-escrow-fixture", "seat0")),
+    ("war-return-seat1", ("--war-escrow-fixture", "seat1")),
+    ("clone-seat0", ("--shadow-command-fixture", "seat0")),
+    ("clone-seat1", ("--shadow-command-fixture", "seat1")),
+    ("vision-mode-normal0", ("--vision-mode-fixture", "normal0")),
+    ("vision-mode-normal1", ("--vision-mode-fixture", "normal1")),
+    ("vision-mode-hardcore0", ("--vision-mode-fixture", "hardcore0")),
+    ("vision-mode-hardcore1", ("--vision-mode-fixture", "hardcore1")),
+    ("wondrous-weapon-fizzle-seat0", ("--wondrous-weapon-fizzle-fixture", "seat0")),
+    ("wondrous-weapon-fizzle-seat1", ("--wondrous-weapon-fizzle-fixture", "seat1")),
+    ("wondrous-return-accept-seat0", ("--wondrous-return-fixture", "accept0")),
+    ("wondrous-return-accept-seat1", ("--wondrous-return-fixture", "accept1")),
+    ("wondrous-return-peer-decline-seat0", ("--wondrous-return-fixture", "peer-decline0")),
+    ("wondrous-return-peer-decline-seat1", ("--wondrous-return-fixture", "peer-decline1")),
+    ("wondrous-return-owner-decline-seat0", ("--wondrous-return-fixture", "owner-decline0")),
+    ("wondrous-return-owner-decline-seat1", ("--wondrous-return-fixture", "owner-decline1")),
+    ("wondrous-disguise-seat0", ("--wondrous-disguise-fixture", "seat0")),
+    ("wondrous-disguise-seat1", ("--wondrous-disguise-fixture", "seat1")),
+    ("unblessed-seat0", ("--unblessed-fixture", "seat0")),
+    ("unblessed-seat1", ("--unblessed-fixture", "seat1")),
+    ("hawk-seat0", ("--hawk-fixture", "seat0")),
+    ("hawk-seat1", ("--hawk-fixture", "seat1")),
+    ("ankh-seat0", ("--ankh-fixture", "seat0")),
+    ("ankh-seat1", ("--ankh-fixture", "seat1")),
+    ("champion-seat0", ("--champion-fixture", "seat0")),
+    ("champion-seat1", ("--champion-fixture", "seat1")),
+)
+COMBINED_NATIVE_STEP = "combined-native-special-regressions"
+SPECIAL_GRAPHICAL_STEPS = {
+    "native-special-graphics-" + scope for scope, _ in SPECIAL_GRAPHICAL_FIXTURES
+}
 STEPS = [
     ("gradle-version", ["--version"]),
     ("message-encoding", [":core:verifyMessageEncoding", ":core:test", "--tests", "*MessageEncodingRegressionTest"]),
@@ -42,6 +101,7 @@ STEPS = [
     ("assisted-full-dungeon", [":core:runCoopAssistedEndToEndSmoke"]),
     ("native-friar-admission", [":core:runCoopFriarAdmissionSmoke", ":core:runCoopFriarTerminalSmoke"]),
     ("native-princess-admission", [":core:runCoopPrincessAdmissionSmoke"]),
+    (COMBINED_NATIVE_STEP, [":core:" + task for task in COMBINED_NATIVE_TASKS]),
     ("build-artifacts", [":android:assembleDebug", ":desktop:debugJar", ":core:coopNativeServerDist"]),
 ]
 
@@ -145,8 +205,8 @@ def probe_distribution(path: Path, java: str, environment: dict[str, str], log_p
                         def active_frame(incoming, slot):
                             welcomed = False
                             for _ in range(32):
-                                line = incoming.readline(262145)
-                                if not line or len(line) > 262144:
+                                line = incoming.readline(1024 * 1024 + 1)
+                                if not line or len(line) > 1024 * 1024 or not line.endswith(b"\n"):
                                     raise RuntimeError("Standalone native authority sent invalid frame")
                                 packet = json.loads(line)
                                 if packet["type"] == "welcome":
@@ -221,7 +281,7 @@ def main() -> int:
         temporary.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         temporary.replace(report_path)
 
-    def execute(name: str, command: list[str]) -> None:
+    def execute(name: str, command: list[str], *, required_capture: Path | None = None) -> None:
         entry = {"name": name, "log": name + ".log", "status": "running"}
         report["steps"].append(entry)
         save()
@@ -240,10 +300,17 @@ def main() -> int:
                 process.terminate()
                 process.wait()
                 raise
-        entry.update(status="passed" if rc == 0 else "failed", returncode=rc)
+        missing_capture = rc == 0 and required_capture is not None and not any(
+            image.is_file() and image.stat().st_size > 0 for image in required_capture.glob("game-*.png")
+        )
+        entry.update(status="passed" if rc == 0 and not missing_capture else "failed", returncode=rc)
+        if missing_capture:
+            entry["failure"] = "No captured gameplay evidence"
         save()
         if rc:
             raise RuntimeError(f"{name} failed (exit {rc}); see {entry['log']}.")
+        if missing_capture:
+            raise RuntimeError(f"{name} produced no captured gameplay evidence")
 
     # Build/test only. Do not inherit native production credentials or TLS/bind variables.
     environment = {key: value for key, value in os.environ.items() if not key.startswith("TPD_NATIVE_")}
@@ -308,8 +375,14 @@ def main() -> int:
                 execute("native-friar-"+seat, [sys.executable, str(ROOT / "scripts" / "coop_graphical_smoke.py"), "--friar-fixture", seat, "--server", str(paths[-1][1]), "--classpath", str(cp)])
             for seat in ("seat0","seat1"):
                 execute("native-princess-"+seat, [sys.executable, str(ROOT / "scripts" / "coop_graphical_smoke.py"), "--princess-fixture", seat, "--server", str(paths[-1][1]), "--classpath", str(cp)])
+            for scope, fixture_args in SPECIAL_GRAPHICAL_FIXTURES:
+                step_name = "native-special-graphics-" + scope
+                screenshots = out / "screenshots" / scope
+                execute(step_name, [sys.executable, str(ROOT / "scripts" / "coop_graphical_smoke.py"),
+                    "--server", str(paths[-1][1]), "--classpath", str(cp), *fixture_args,
+                    "--screenshots", str(screenshots)], required_capture=screenshots)
             execute("native-solo-graphical-save", [sys.executable, str(ROOT / "scripts" / "coop_solo_graphical_smoke.py"), "--classpath", str(cp)])
-            report["manualAcceptance"] = "Scripted D1 co-op GL, assisted generated D1-to-D26/return functional suite and original solo save/reload passed; physical Android and remaining functional compatibility still need acceptance. Natural unassisted journey is optional stress evidence."
+            report["manualAcceptance"] = "Scripted D1 co-op GL, assisted generated D1-to-D26/return functional suite, controlled native-special graphical fixtures and original solo save/reload passed; persistent-owner-signed paired Android acceptance and remaining functional compatibility still need verification; physical phone compatibility is separately reported and not claimed. Natural unassisted journey is optional stress evidence."
             save()
         verify_pinned_source()
         for kind, src in paths:

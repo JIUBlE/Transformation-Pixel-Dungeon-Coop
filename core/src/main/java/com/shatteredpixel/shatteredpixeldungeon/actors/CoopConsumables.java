@@ -54,7 +54,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDiv
 final class CoopConsumables {
     private static boolean portable(Hero h,Item item) {
         return item!=null&&item.quantity()>0&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()
-                &&!h.belongings.lostInventory()&&h.belongings.contains(item);
+                &&h.belongings.contains(item);
     }
     static boolean masteryPotionAllowed(Hero h,Item item){
         return portable(h,item)&&h.belongings.backpack.contains(item)
@@ -71,14 +71,17 @@ final class CoopConsumables {
     }
     static boolean canDrink(Hero h,Item item) {
         return portable(h,item)&&h.belongings.backpack.contains(item)
-                &&item instanceof Potion&&((Potion)item).drinkableCoopPotion()&&!WarCommander.protects(h);
+                &&!WarCommander.protects(h)
+                &&(item instanceof Potion&&((Potion)item).drinkableCoopPotion()
+                    ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Waterskin.class
+                      &&((com.shatteredpixel.shatteredpixeldungeon.items.Waterskin)item).coopDrinkAllowed(h));
     }
     static boolean canThrow(Hero h,Item item) {
-        return portable(h,item)&&h.belongings.backpack.contains(item)
+        return !h.belongings.lostInventory()&&portable(h,item)&&h.belongings.backpack.contains(item)
                 &&item instanceof Potion&&((Potion)item).throwableCoopPotion()&&!WarCommander.protects(h);
     }
     static boolean canBreathe(Hero h,Item item){
-        return portable(h,item)&&item instanceof PotionOfDragonsBreath&&((PotionOfDragonsBreath)item).coopAimAllowed(h);
+        return !h.belongings.lostInventory()&&portable(h,item)&&item instanceof PotionOfDragonsBreath&&((PotionOfDragonsBreath)item).coopAimAllowed(h);
     }
     static boolean canRead(Hero h,Item item) {
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis)return CoopMetamorph.readable(h,item);
@@ -115,6 +118,12 @@ final class CoopConsumables {
         if(!portable(h,item)||!h.belongings.backpack.contains(item)||!(item instanceof Scroll)
                 ||WarCommander.protects(h)
                 ||h.buff(MagicImmune.class)!=null||h.buff(Blindness.class)!=null)return false;
+        // While an inventory is locked, only audited native effects that
+        // retain physical target identity are available. Unknown scrolls all
+        // share the same unavailable state (no hidden-type side channel).
+        if(h.belongings.lostInventory()&&(!((Scroll)item).isKnown()
+                ||!(item instanceof ScrollOfRecharging||item instanceof ScrollOfUpgrade
+                     ||item instanceof ScrollOfIdentify||item instanceof ScrollOfRemoveCurse)))return false;
         UnstableSpellbook.bookRecharge book=h.buff(UnstableSpellbook.bookRecharge.class);
         return book==null||!book.isCursed();
     }
@@ -144,6 +153,11 @@ final class CoopConsumables {
     static boolean canUse(CoopParty p,Hero h,Kind kind,int source,int target) {
         Scroll pending=p.pendingRead(h);
         if(kind.pendingScrollAction()){
+            if(p.pendingWondrousMetamorph(h)){
+                if(target!=p.pendingReadToken(h)||p.incapacitated(h))return false;
+                if(kind==Kind.CANCEL_PENDING_SCROLL)return source==-1;
+                return !WarCommander.protects(h)&&(p.pendingMetamorph(h)==null?CoopMetamorph.canWondrousSource(p,h,source):CoopMetamorph.canChoose(p,h,source));
+            }
             com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.Selection stone=p.pendingStone(h);
             if(stone!=null)return target==p.pendingReadToken(h)&&!p.incapacitated(h)
                     &&(kind==Kind.CANCEL_PENDING_SCROLL?source==-1&&stone.currentTarget(p,h)==null:stone.canChoose(p,h,source));
@@ -176,6 +190,12 @@ final class CoopConsumables {
     static boolean execute(CoopParty p,Hero h,Kind kind,int source,int target) {
         if(!Actor.isCurrentActor(h)||!canUse(p,h,kind,source,target))return false;
         if(kind.pendingScrollAction()){
+            if(p.pendingWondrousMetamorph(h)){
+                if(kind==Kind.CANCEL_PENDING_SCROLL){
+                    p.clearPendingRead(p.slotOf(h));h.spendFixedActionTime(0f);return true;
+                }
+                return p.pendingMetamorph(h)==null?CoopMetamorph.selectWondrousSource(p,h,source):CoopMetamorph.choose(p,h,null,source);
+            }
             com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.Selection stone=p.pendingStone(h);
             if(stone!=null){
                 Item changed=kind==Kind.RESOLVE_PENDING_SCROLL?stone.choose(p,h,source):null;
@@ -207,7 +227,9 @@ final class CoopConsumables {
         }else if(kind==Kind.USE_INSPIRATION){
             if(!((PotionOfDivineInspiration)from).selectForCoop(h,target))return false;
         }else if(kind==Kind.DRINK_POTION){
-            if(!((Potion)from).drinkForCoop(h))return false;
+            if(from instanceof com.shatteredpixel.shatteredpixeldungeon.items.Waterskin){
+                if(!((com.shatteredpixel.shatteredpixeldungeon.items.Waterskin)from).drinkForCoop(h))return false;
+            }else if(!((Potion)from).drinkForCoop(h))return false;
         } else if(kind==Kind.DRAGON_BREATH){
             if(!((PotionOfDragonsBreath)from).breatheForCoop(h,target))return false;
         } else if(kind==Kind.THROW_POTION){
@@ -277,7 +299,7 @@ final class CoopConsumables {
                 if((Terrain.flags[Dungeon.level.map[cell]]&Terrain.SECRET)!=0||Dungeon.level.hiddenTrapAt(cell))
                     Dungeon.level.discover(cell,reader);
             }
-            party.noteCoopMapping();
+            party.noteCoopMapping(reader);
         }else if(scroll instanceof ScrollOfAntiMagic){
             Buff.affect(reader,MagicImmune.class,MagicImmune.DURATION);
         }else if(scroll instanceof ScrollOfMysticalEnergy){

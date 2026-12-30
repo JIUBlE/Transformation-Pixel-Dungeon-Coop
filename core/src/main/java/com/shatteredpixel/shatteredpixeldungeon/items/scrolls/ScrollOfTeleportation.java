@@ -30,6 +30,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.returnboss.BlacksmithBossMob;
@@ -264,13 +265,74 @@ public class ScrollOfTeleportation extends Scroll {
      * member can be displaced only with current friendly-fire consent and
      * never outside their path-connected landing region. */
     public static boolean teleportDisplacedForCoop(Hero owner,Char target){
+        return teleportDisplacedForCoop(owner,owner,target);
+    }
+    /** A copied Displacing curse is delivered by its scheduled physical
+     * clone, never by swapping the process hero. Owner is used only for
+     * attribution and bilateral friendly-fire. */
+    public static boolean teleportDisplacedForCoop(Char physicalCaster,Hero owner,Char target){
         CoopParty party=CoopParty.active();
-        if(party==null||!party.contains(owner)||party.incapacitated(owner)||!Actor.isCurrentActor(owner)
+        if(party==null||owner==null||!party.contains(owner)||physicalCaster==null||!physicalCaster.isAlive()
+                ||!Actor.isCurrentActor(physicalCaster)
+                ||(physicalCaster==owner?party.incapacitated(owner):
+                    com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopClone(owner)!=physicalCaster)
                 ||target==null||!target.isAlive()||party.incapacitated(target)
                 ||!CoopParty.attackTarget(owner,target)||WarCommander.protects(target))return false;
         boolean moved=teleportForCoop(target,ScrollOfTeleportation.class,-1,false,party.contains(target));
         if(moved)party.noteFriendlyAction(owner,target);
         return moved;
+    }
+    /** Null-origin native Fury displacement. Authentication is the genuine
+     * deferred actor currently executing, not a fake current hero. The
+     * original native room draw and retry count are kept on regular maps,
+     * with shared FOV and cooperative-safe connected hero landings. */
+    public static boolean teleportFuryForCoop(Char caster,Char target) {
+        CoopParty party=CoopParty.active();
+        if(party==null||!ChaosMagicFury.resolvingFor(caster)||target==null||!target.isAlive()
+                ||Actor.findById(target.id())!=target||party.incapacitated(target)
+                ||WarCommander.protects(target)||MeditationEncounter.preventMovement(target)
+                ||Char.hasProp(target,Char.Property.IMMOVABLE)||blocksBlacksmithTeleport(target))return false;
+        Char accountable=party.combatStats().originFor(target,caster);
+        if(party.blocksFriendlyEffect(accountable,target))return false;
+        Level level=Dungeon.level;
+        if(level instanceof RegularLevel&&target.isImmune(ScrollOfTeleportation.class))return false;
+        boolean[] passable=Char.hasProp(target,Char.Property.LARGE)?BArray.and(level.passable,level.openSpace,null):level.passable;
+        boolean connected=party.contains(target)||!(level instanceof RegularLevel);
+        if(connected)PathFinder.buildDistanceMap(target.pos,passable);
+        int[] reachable=connected?PathFinder.distance.clone():null;
+        int destination=-1;
+        if(level instanceof RegularLevel){
+            int count=20;
+            do {
+                destination=level.randomRespawnCell(target);
+                if(count--<=0)break;
+            }while(destination==-1||level.secret[destination]||!safeFuryLanding(level,destination,passable,reachable));
+            // The exhausted native draw can fail. Do not fall back to a
+            // different caster or force a landing through a locked region.
+            if(destination<0||!safeFuryLanding(level,destination,passable,reachable))return false;
+        }else{
+            ArrayList<Integer> visible=new ArrayList<>(),unseen=new ArrayList<>();
+            for(int i=0;i<level.length();i++)if(safeFuryLanding(level,i,passable,reachable)){
+                if(level.heroFOV[i])visible.add(i);else unseen.add(i);
+            }
+            if(unseen.isEmpty()&&visible.isEmpty())return false;
+            destination=Random.element(unseen.isEmpty()?visible:unseen);
+        }
+        target.move(destination,false);
+        if(target.pos!=destination)return false;
+        Buff.detach(target,Roots.class);
+        if(target instanceof Hero)((Hero)target).interrupt();
+        party.noteFriendlyAction(accountable,target);
+        party.refreshVision();
+        return true;
+    }
+
+    private static boolean safeFuryLanding(Level level,int cell,boolean[] passable,int[] reachable){
+        return level.insideMap(cell)&&passable[cell]&&!level.pit[cell]&&!level.secret[cell]&&Actor.findChar(cell)==null
+                &&(reachable==null||reachable[cell]!=Integer.MAX_VALUE)
+                &&level.getTransition(cell)==null&&level.traps.get(cell)==null&&level.plants.get(cell)==null
+                &&level.map[cell]!=Terrain.WELL&&com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(cell,
+                        com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire.class)==0;
     }
     private static boolean teleportForCoop(Char ch, Class source,int gatewayCell) {
         return teleportForCoop(ch,source,gatewayCell,false);

@@ -1,6 +1,8 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
@@ -23,8 +25,13 @@ public class WarSituation extends Buff {
     private int ownerId;
     private String token = "";
 
+    private static boolean participant(Char hero){
+        CoopParty party=CoopParty.active();
+        return hero instanceof Hero&&(party==null?hero==Dungeon.hero:party.contains(hero));
+    }
+
     public static void install(Hero hero, WarBattleController battle) {
-        if (hero == null || hero != Dungeon.hero || !(Dungeon.level instanceof TowerBossLevel)
+        if (!participant(hero) || !(Dungeon.level instanceof TowerBossLevel)
                 || ((TowerBossLevel) Dungeon.level).warSituationSource(battle.ownerId(), battle.encounterToken()) != battle) return;
         WarSituation indicator = hero.buff(WarSituation.class);
         if (indicator != null) {
@@ -47,7 +54,7 @@ public class WarSituation extends Buff {
     }
 
     private WarBattleController formalDuel() {
-        if (target != Dungeon.hero || !(Dungeon.level instanceof TowerBossLevel)) return null;
+        if (!participant(target) || !(Dungeon.level instanceof TowerBossLevel)) return null;
         WarBattleController battle = ((TowerBossLevel) Dungeon.level).warSituationSource(ownerId, token);
         return battle == null || battle.protectsBoss() ? null : battle;
     }

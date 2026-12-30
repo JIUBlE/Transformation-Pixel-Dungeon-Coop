@@ -234,6 +234,16 @@ public final class WndCoopNativeItems extends Window {
             labels.add(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear.class,"ac_fix"));
             actions.add(()->submit(Kind.FIX_DAMAGE_GEAR,id,0));
         }
+        if(item.getBoolean("ankhBlessAllowed",false)){
+            labels.add("祝福十字架 · 20滴露水");
+            actions.add(()->scene.addToFront(new WndOptions("祝福十字架","消耗本人水袋20滴露水及1回合，祝福后可触发原生濒死复活。","祝福","取消"){
+                @Override protected void onSelect(int i){
+                    JsonValue current=live("inventory",id);
+                    if(i==0&&current!=null&&current.getBoolean("ankhBlessAllowed",false)
+                            &&!current.getBoolean("ankhBlessed",false))submit(Kind.BLESS_ANKH,id,0);
+                }
+            }));
+        }
         if(item.getBoolean("torchAllowed",false)){
             labels.add("点燃火把");actions.add(()->submit(Kind.LIGHT_TORCH,id,0));
         }
@@ -270,7 +280,9 @@ public final class WndCoopNativeItems extends Window {
             labels.add("饮用并选择天赋阶层");actions.add(()->inspirationTiers(id));
         }
         if(item.getBoolean("drinkAllowed")){
-            labels.add("饮用");actions.add(()->scene.addToFront(new WndOptions("饮用药水","确认饮用这瓶药水？未知药水可能有负面效果。","饮用","取消"){
+            labels.add("饮用");
+            if("Waterskin".equals(item.getString("knownType","")))actions.add(()->submit(Kind.DRINK_POTION,id,0));
+            else actions.add(()->scene.addToFront(new WndOptions("饮用药水","确认饮用这瓶药水？未知药水可能有负面效果。","饮用","取消"){
                 @Override protected void onSelect(int i){if(i==0)submit(Kind.DRINK_POTION,id,0);}
             }));
         }
@@ -358,8 +370,26 @@ public final class WndCoopNativeItems extends Window {
         }
         if(item.getBoolean("cloakAllowed",false)){labels.add(item.getBoolean("cloakActive")?"解除隐身":"暗影潜行");actions.add(()->submit(Kind.TOGGLE_CLOAK,id,0));}
         if(item.getBoolean("brawlerAllowed",false)){labels.add(item.getBoolean("brawlerActive")?"解除拳击架势":"开启拳击架势");actions.add(()->{if(scene.castPersonalSpell(id,Kind.WEAPON_ABILITY))hide();});}
+        if(item.getBoolean("championSwapAllowed",false)){
+            int primary=0,secondary=0;
+            for(JsonValue gear:scene.frame().get("inventory")){
+                if(gear.getInt("equippedSlot")==1)primary=gear.getInt("handle");
+                if(gear.getInt("equippedSlot")==2)secondary=gear.getInt("handle");
+            }
+            final int main=primary,off=secondary;
+            labels.add("交换主副武器");actions.add(()->{
+                JsonValue current=live("inventory",id);
+                if(current!=null&&current.getBoolean("championSwapAllowed",false)
+                        &&scene.send(Kind.CHAMPION_SWAP,main,off))hide();
+            });
+        }
         if(item.getBoolean("abilityAllowed",false)){labels.add("施展武器技");actions.add(()->{scene.beginWeaponAbility(id);hide();});}
-        if(item.getBoolean("throwItemAllowed",false)){labels.add("瞄准空地投掷");actions.add(()->{scene.beginGroundThrow(id);hide();});}
+        if(item.getBoolean("throwItemAllowed",false)){
+            final boolean well="Waterskin".equals(item.getString("knownType",""));
+            final boolean ankh="Ankh".equals(item.getString("knownType",""));
+            labels.add(well||ankh?"投向生命之井":"瞄准空地投掷");
+            actions.add(()->{if(well)scene.beginWaterskinWell(id);else if(ankh)scene.beginAnkhWell(id);else scene.beginGroundThrow(id);hide();});
+        }
         if(item.getBoolean("missileAllowed",false)){labels.add("瞄准投掷");actions.add(()->{scene.beginMissile(id);hide();});}
         if(item.getBoolean("ritualAttackAllowed",false)){
             labels.add(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.class,"ac_attack"));

@@ -365,6 +365,17 @@ public class CityBossLevel extends Level {
         return x>arena.left&&x<arena.right-1&&y>arena.top&&y<arena.bottom-1;
     }
 
+    /** Exact ordinary native Dwarf King gate state, not the optional return
+     * GreatShoper reseal. The latter is not available in coop. */
+    public boolean coopOrdinaryKingArena(){
+        if(CoopParty.active()==null||Dungeon.depth!=20||Dungeon.branch!=0)return false;
+        if(!locked)return Statistics.subLimation[3]&&map[topDoor]==Terrain.DOOR&&map[bottomDoor]==Terrain.DOOR;
+        if(Statistics.subLimation[3]||map[topDoor]!=Terrain.LOCKED_DOOR||map[bottomDoor]!=Terrain.LOCKED_DOOR)return false;
+        int count=0;
+        for(Mob mob:mobs)if(mob.getClass()==DwarfKing.class&&Actor.findById(mob.id())==mob&&mob.isAlive())count++;
+        return count==1;
+    }
+
     private boolean coopCanSeal(Char instigator) {
         CoopParty party=CoopParty.active();
         if(party==null||!party.contains(instigator)||party.incapacitated(instigator)||locked
@@ -379,6 +390,9 @@ public class CityBossLevel extends Level {
         int best=-1;float distance=Float.POSITIVE_INFINITY;
         for(int cell=0;cell<length();cell++)if(coopArenaCell(cell)&&passable[cell]&&!pit[cell]
                 &&traps.get(cell)==null&&(Actor.findChar(cell)==null||Actor.findChar(cell)==moving)
+                // The stationary post-victory NPC must not permanently
+                // occupy a physical recovery marker or native Crown/ash heap.
+                &&(!(moving instanceof ShopBoss)||heaps.get(cell)==null||heaps.get(cell).isEmpty())
                 &&(!Char.hasProp(moving,Char.Property.LARGE)||openSpace[cell])){
             float d=trueDistance(preferred,cell);
             if(d<distance){best=cell;distance=d;}

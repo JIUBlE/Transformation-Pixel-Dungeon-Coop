@@ -38,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.MeatPie;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.SupplyRation;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
@@ -89,6 +90,28 @@ public class TowerLevel extends RegularLevel {
 		ChaosMagicEnergy.syncForCurrentFloor();
 		return respawner;
 	}
+
+    @Override public void registerCoopRestoredRespawner() {
+        super.registerCoopRestoredRespawner();
+        // Restore the saved native clock without start(), extra arrival
+        // offsets, RNG rolls, warning regeneration or advancing time.
+        if (!(this instanceof TowerBossLevel)) {
+            if (feeling == Feeling.CONSTRUCTION && constructionController != null) Actor.add(constructionController);
+            if (feeling == Feeling.CHAOS) {
+                if (chaosController == null) throw new IllegalArgumentException("Missing native chaos controller");
+                chaosController.validateCoopRestore();
+                Actor.add(chaosController);
+            }
+        }
+    }
+
+    @Override public void onBeforeLevelLeave() {
+        if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) {
+            if (constructionController != null) constructionController.pauseForCoopDeparture();
+            if (chaosController != null) chaosController.pauseForCoopDeparture();
+        }
+        super.onBeforeLevelLeave();
+    }
 
 	void resetChaosRespawner() {
 		((MobSpawner) super.addRespawner()).resetCooldown();
@@ -156,6 +179,37 @@ public class TowerLevel extends RegularLevel {
 
 	// Stored as a positive branch depth; UI presents these floors as T1, T2, and so on.
 	public static final int BRANCH = 3;
+    /**
+     * Only the first ordinary non-boss tower segment is eligible for the
+     * explicit headless migration diagnostic. This is not a production entry
+     * gate: special feelings, boss floors and the surface path stay closed.
+     */
+    public static boolean ordinaryCoopDiagnosticDepth(int depth) {
+        return depth > 0 && depth < TowerBossLevel.FLOORS_PER_BOSS;
+    }
+
+    public static boolean ordinaryCoopDiagnosticFloor(Level candidate, int depth) {
+        return ordinaryCoopDiagnosticDepth(depth)
+                && candidate instanceof TowerLevel && !(candidate instanceof TowerBossLevel)
+                && candidate.feeling == Feeling.NONE
+                && ((TowerLevel)candidate).constructionController == null
+                && ((TowerLevel)candidate).chaosController == null;
+    }
+
+    /** Explicit CHAOS lifecycle diagnostic only. The generated layout may
+     * not have begun its native timer yet; every persisted/installed CHAOS
+     * floor must have the real original controller and a valid clock.
+     * Other special feelings and boss/production entry remain excluded. */
+    public static boolean chaosCoopDiagnosticFloor(Level candidate,int depth,boolean requireClock) {
+        if(ordinaryCoopDiagnosticFloor(candidate,depth))return true;
+        if(!ordinaryCoopDiagnosticDepth(depth)||!(candidate instanceof TowerLevel)
+                ||candidate instanceof TowerBossLevel||candidate.feeling!=Feeling.CHAOS)return false;
+        TowerLevel tower=(TowerLevel)candidate;
+        if(tower.constructionController!=null||requireClock&&tower.chaosController==null)return false;
+        if(tower.chaosController!=null)tower.chaosController.validateCoopRestore();
+        return true;
+    }
+
 	private int generationTowerFloor = -1;
 
 	private TowerMusicPolicy.State musicState;

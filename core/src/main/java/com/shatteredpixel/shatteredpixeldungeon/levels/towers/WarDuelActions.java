@@ -41,8 +41,8 @@ final class WarDuelActions {
     boolean tryCast(WarBattleController battle, TowerBossLevel level, WarKnight owner, float time) {
         boolean linkDue = deadlineReached(time, linkAt), flankDue = deadlineReached(time, flankAt);
         if (!linkDue && !flankDue) return false;
-        Hero hero = Dungeon.hero;
-        if (hero == null || !hero.isAlive() || !level.insideMap(hero.pos)) return false;
+        Hero hero = battle.duelTarget(owner);
+        if (hero == null) return false;
         List<Mob> links = new ArrayList<>(), flanks = new ArrayList<>();
         for (Mob mob : level.mobs.toArray(new Mob[0])) {
             if (!isTroop(battle, level, mob)) continue;
@@ -119,7 +119,8 @@ final class WarDuelActions {
     }
 
     private static int landingCell(TowerBossLevel level, Hero hero, Mob mob) {
-        if (mob.sprite == null || mob.sprite.parent == null || Char.hasProp(mob, Char.Property.IMMOVABLE)
+        if ((com.badlogic.gdx.Gdx.app != null && (mob.sprite == null || mob.sprite.parent == null))
+                || Char.hasProp(mob, Char.Property.IMMOVABLE)
                 || level.adjacent(hero.pos, mob.pos)) return -1;
         boolean large = Char.hasProp(mob, Char.Property.LARGE);
         int open = -1;
@@ -143,7 +144,7 @@ final class WarDuelActions {
                 .reversed().thenComparingInt(Mob::id));
         int moved = 0;
         for (Mob mob : troops) {
-            if (moved == 2 || !active(battle, owner) || Dungeon.hero != hero || !hero.isAlive()) break;
+            if (moved == 2 || !active(battle, owner) || !battle.activeParticipant(hero)) break;
             if (!isTroop(battle, level, mob) || !level.mobs.contains(mob)) continue;
             int destination = landingCell(level, hero, mob);
             if (destination < 0) continue;

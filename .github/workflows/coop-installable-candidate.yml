@@ -1,0 +1,251 @@
+name: Installable debug APK and standalone Java diagnostic (not release)
+
+on:
+  push:
+    branches:
+      - coop/v87-takeover-ci
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coop-installable-diagnostic-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-diagnostic:
+    # Independent compilation/packaging evidence, not a replacement for the
+    # full candidate-build job or its regression and manual acceptance gates.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-33 build-tools;33.0.1
+      - name: Public checkout and diagnostic script regressions
+        run: |
+          python3 scripts/privacy_guard.py --revision HEAD
+          python3 scripts/coop_installable_candidate.py --selftest
+          python3 scripts/coop_start_local_server.py --selftest
+          python3 scripts/coop_start_release_server.py --self-test
+          python3 scripts/coop_pack_accepted_release_selftest.py
+          python3 scripts/coop_connection_codes.py --self-test
+      - name: Build exact debug APK and Java runtime (not a release)
+        run: bash ./gradlew :core:verifyMessageEncoding :android:assembleDebug :core:coopNativeServerDist --no-problems-report --console=plain --no-daemon
+      - name: Verify actual APK signature and manifest, probe same-protocol server, pin source and package
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(android/build/outputs/apk/debug/*.apk)
+          servers=(core/build/distributions/tpd-coop-native-*.zip)
+          test "${#apks[@]}" -eq 1
+          test "${#servers[@]}" -eq 1
+          python3 scripts/coop_release_launcher_smoke.py --archive "${servers[0]}" --require-lan
+          python3 scripts/coop_installable_candidate.py --commit "$GITHUB_SHA" --apk "${apks[0]}" --server "${servers[0]}" --sdk "${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          echo "path=build/coop-installable/${GITHUB_SHA:0:12}" >> "$GITHUB_OUTPUT"
+          cd "build/coop-installable/${GITHUB_SHA:0:12}"
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installable-DEBUG-DIAGNOSTIC-${{ github.sha }}
+          path: ${{ steps.package.outputs.path }}/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  install-probe:
+    name: One Android emulator install and launch (not dual device acceptance)
+    needs: build-diagnostic
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installable-DEBUG-DIAGNOSTIC-${{ github.sha }}
+          path: ${{ runner.temp }}/tpd-installable
+      - name: Verify artifact and check hardware virtualization
+        id: kvm
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tpd-installable"
+          sha256sum -c SHA256SUMS.txt
+          if [ -e /dev/kvm ]; then
+            sudo chmod a+rw /dev/kvm  # Disposable GitHub-hosted runner only.
+            echo 'available=true' >> "$GITHUB_OUTPUT"
+            state=emulator-setup-or-install-not-passed
+          else
+            echo 'available=false' >> "$GITHUB_OUTPUT"
+            state=not-run-kvm-unavailable
+          fi
+          export INSTALL_STATE="$state"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          m=json.loads(Path('MANIFEST.json').read_text(encoding='utf-8'))
+          assert m['commit']==os.environ['GITHUB_SHA'] and m['releaseReady'] is False and m['deploymentAllowed'] is False
+          apk=next(row for row in m['files'] if row['path']==m['apk']['path'])
+          receipt={'schema':1,'commit':m['commit'],'apkSha256':apk['sha256'],'package':m['apk']['package'],'status':os.environ['INSTALL_STATE'],'twoAndroidDeviceAcceptance':False,'releaseReady':False,'deploymentAllowed':False}
+          Path(os.environ['RUNNER_TEMP'],'android-install-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf-8')
+          PY
+      - uses: actions/setup-java@v4
+        if: steps.kvm.outputs.available == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        if: steps.kvm.outputs.available == 'true'
+        with:
+          packages: emulator platform-tools platforms;android-33 system-images;android-33;google_apis;x86_64
+      - name: Install exact APK into fresh Android 33 emulator and launch app
+        if: steps.kvm.outputs.available == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tpd-installable"
+          readarray -t metadata < <(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          m=json.loads(Path('MANIFEST.json').read_text(encoding='utf-8'))
+          for key in ('path','package','launchActivity'):
+              print(m['apk'][key])
+          PY
+          )
+          apk="${metadata[0]}"; package="${metadata[1]}"; activity="${metadata[2]}"
+          mark_install_state() {
+            INSTALL_STATE="$1" python3 - <<'PY_INNER'
+          import json, os
+          from pathlib import Path
+          p=Path(os.environ['RUNNER_TEMP'],'android-install-receipt.json')
+          r=json.loads(p.read_text(encoding='utf-8'))
+          r['status']=os.environ['INSTALL_STATE']
+          p.write_text(json.dumps(r,indent=2)+'\n',encoding='utf-8')
+          PY_INNER
+          }
+          mark_install_state emulator-start-not-passed
+          # Start adb first: the emulator must register with a running host
+          # daemon. Never wait silently on a dead emulator process.
+          # setup-android installs emulator under SDK/emulator but does not
+          # reliably export that directory on PATH. Pin the SDK binary.
+          emulator_bin="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/emulator/emulator"
+          test -x "$emulator_bin" || { echo 'Android SDK emulator executable missing'; exit 1; }
+          # The exact SDK emulator's QEMU binary dynamically requires
+          # libpulse.so.0 even with -no-audio (hosted runner failure observed).
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0
+          adb start-server
+          "$emulator_bin" -version
+          "$emulator_bin" -accel-check
+          # Both avdmanager and the emulator must discover the same private AVD home.
+          export ANDROID_USER_HOME="$RUNNER_TEMP/tpd-android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force -n tpd-diagnostic --path "$ANDROID_AVD_HOME/tpd-diagnostic.avd" -k 'system-images;android-33;google_apis;x86_64' --device 'pixel_2'
+          test -s "$ANDROID_AVD_HOME/tpd-diagnostic.ini"
+          test -s "$ANDROID_AVD_HOME/tpd-diagnostic.avd/config.ini"
+          "$emulator_bin" -list-avds | grep -Fx tpd-diagnostic
+          "$emulator_bin" -avd tpd-diagnostic -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -memory 2048 -port 5554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          device=emulator-5554
+          cleanup() {
+            result=$?
+            trap - EXIT
+            if [ "$result" -ne 0 ]; then
+              echo "Android probe failed; see actual emulator and adb diagnostics."
+              adb devices -l || true
+              tail -n 80 "$RUNNER_TEMP/emulator.log" || true
+              timeout 10 adb -s "$device" logcat -d -s AndroidRuntime:E > "$RUNNER_TEMP/android-runtime-error.txt" 2>&1 || true
+              tail -n 100 "$RUNNER_TEMP/android-runtime-error.txt" || true
+            fi
+            timeout 10 adb -s "$device" emu kill >/dev/null 2>&1 || true
+            kill "$emulator_pid" >/dev/null 2>&1 || true
+            exit "$result"
+          }
+          trap cleanup EXIT
+          # A single bounded cold boot. No retrying installation or masking an
+          # application crash; distinguish a runner startup failure from app failure.
+          ready=false
+          deadline=$((SECONDS + 540))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            kill -0 "$emulator_pid" || { echo 'Emulator exited before Android was ready'; exit 1; }
+            if [ "$(timeout 10 adb -s "$device" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then ready=true; break; fi
+            sleep 3
+          done
+          test "$ready" = true || { echo 'Android emulator boot deadline exceeded'; exit 1; }
+          mark_install_state apk-install-not-passed
+          adb -s "$device" shell input keyevent 82
+          adb -s "$device" install "$apk" | grep -F Success
+          adb -s "$device" shell pm path "$package" | grep -F 'package:'
+          mark_install_state android-launch-not-passed
+          adb -s "$device" shell am start -W -n "$package/$activity" | tee "$RUNNER_TEMP/android-launch.txt"
+          grep -F 'Status: ok' "$RUNNER_TEMP/android-launch.txt"
+          sleep 10
+          test -n "$(adb -s "$device" shell pidof "$package" | tr -d '\r')"
+          adb -s "$device" shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -F "$package"
+          export DEVICE_API="$(adb -s "$device" shell getprop ro.build.version.sdk | tr -d '\r')"
+          export DEVICE_ABI="$(adb -s "$device" shell getprop ro.product.cpu.abi | tr -d '\r')"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          p=Path(os.environ['RUNNER_TEMP'],'android-install-receipt.json')
+          r=json.loads(p.read_text(encoding='utf-8'))
+          r.update(status='installed-and-launched-one-emulator',androidApi=int(os.environ['DEVICE_API']),abi=os.environ['DEVICE_ABI'])
+          p.write_text(json.dumps(r,indent=2)+'\n',encoding='utf-8')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installable-ANDROID-INSTALL-RECEIPT-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/android-install-receipt.json
+            ${{ runner.temp }}/emulator.log
+            ${{ runner.temp }}/android-launch.txt
+            ${{ runner.temp }}/android-runtime-error.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  release-shape:
+    name: Independent non-debuggable package and disposable signing probe (not release)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-33 build-tools;33.0.1
+      - name: Build separate unsigned co-op variant
+        run: |
+          python3 scripts/privacy_guard.py --revision HEAD
+          python3 scripts/coop_release_signing.py --self-test
+          bash ./gradlew :core:verifyMessageEncoding :android:assembleCoopRelease --no-problems-report --console=plain --no-daemon
+      - name: Verify real APK with temporary isolated signing identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(android/build/outputs/apk/coopRelease/*-unsigned.apk)
+          test "${#apks[@]}" -eq 1
+          private="$(mktemp -d "${RUNNER_TEMP}/tpd-signing-probe.XXXXXXXX")"
+          trap 'rm -rf -- "$private"' EXIT
+          version="$(sed -nE 's/^ *appVersionCode *= *([0-9]+).*$/\1/p' build.gradle)"
+          test -n "$version"
+          python3 scripts/coop_release_signing.py --init-key --key-dir "$private/keys"
+          python3 scripts/coop_release_signing.py --key-dir "$private/keys" --sdk "${ANDROID_SDK_ROOT:-$ANDROID_HOME}" --apk "${apks[0]}" --output "$private/signed.apk" --sha256 "$(sha256sum "${apks[0]}" | cut -d' ' -f1)" --version-code "$version"
+          # No temporary signing key or signed test APK is published.
+          echo 'Verified isolated non-debuggable co-op package and disposable signature, not release acceptance.'

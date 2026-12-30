@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.towers;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
@@ -35,6 +36,9 @@ final class WarDeploymentPlanning {
         if (!identity(level, hero, owner, ownerId, encounterToken) || !bounds(level, bounds)
                 || savedWaves == null || savedWaves.size() != 3) return null;
         for (int i = 0; i < 3; i++) if (savedWaves.get(i) == null || savedWaves.get(i).wave() != i + 1) return null;
+        CoopParty party=CoopParty.active();
+        Hero peer=party==null?null:party.heroes()[1];
+        if(party!=null&&(!party.bothActive()||party.heroes()[0]!=hero||!peer.isAlive()))return null;
         int distance = (bounds.right - bounds.left + 1) % 2 == 1 ? 6 : 7;
         int left = (bounds.left + bounds.right - distance) / 2;
         if (2 * left + distance != bounds.left + bounds.right) return null;
@@ -49,7 +53,12 @@ final class WarDeploymentPlanning {
             if (!context.living.isEmpty()) return null;
             WarDeploymentPlan first = context.seatsValid(seats, true)
                     ? context.solve(seats, null, savedWaves.get(0), savedWaves, true) : null;
-            if (first != null) return first;
+            if(first!=null){
+                // Preserve the first accepted native formation, eye and
+                // all three native wave allocations. Never shift the original
+                // hero/boss pair or rewrite terrain to fit a companion.
+                return peer==null?first:context.withCompanion(first,peer);
+            }
             if (rank(context.failure) > rank(furthest)) furthest = context.failure;
         }
         failure.accept(furthest);
@@ -72,6 +81,7 @@ final class WarDeploymentPlanning {
                 || !identity(level, hero, owner, owner.controller().ownerId(), owner.encounterToken())
                 || !bounds(level, bounds)) return null;
         Context context = new Context(level, hero, owner, bounds, false, false, savedSeats, true, false);
+        if(!context.reserveSavedCompanion(owner.controller(),false))return null;
         WarDeploymentPlan plan = planWave(context, savedSeats, savedWave);
         if (plan == null) {
             // A waiting hint is warranted only when ordinary web decay alone would make
@@ -79,8 +89,8 @@ final class WarDeploymentPlanning {
             Blob web = level.blobs.get(Web.class);
             Context afterDecay = web != null && web.volume > 0
                     ? new Context(level, hero, owner, bounds, false, false, savedSeats, true, true) : null;
-            failure.accept(afterDecay != null && planWave(afterDecay, savedSeats, savedWave) != null
-                    ? TEMPORARY : context.failure);
+            failure.accept(afterDecay != null && afterDecay.reserveSavedCompanion(owner.controller(),false)
+                    && planWave(afterDecay, savedSeats, savedWave) != null ? TEMPORARY : context.failure);
         }
         return plan;
     }
@@ -116,6 +126,12 @@ final class WarDeploymentPlanning {
         int[] seats = {plan.preparation().heroCell, plan.preparation().bossCell};
         int eye = eyeCell(level, plan.bounds, seats);
         Context c = new Context(level, hero, owner, plan.bounds, plan.initial, projectOpeningCleanup, seats, localCleanup, false);
+        WarBattleController.Preparation placement=plan.preparation();
+        if(placement.companionCell>=0){
+            Hero peer=coopPeer(hero);
+            if(peer==null||peer.diagnosticId()!=placement.companionId
+                    ||!c.reserveCompanion(placement.companionCell,peer,plan.initial))return false;
+        }else if(CoopParty.active()!=null)return false;
         if (!c.seatsValid(seats, plan.initial) || !c.living.equals(plan.living)) return false;
         if (localCleanup && (!matchesTerrainEdits(c, plan) || !c.webCells.equals(plan.webCells)
                 || !c.smokeCells.equals(plan.smokeCells))) return false;
@@ -175,6 +191,12 @@ final class WarDeploymentPlanning {
         return blob != null && blob.volume > 0 && blob.cur != null && cell < blob.cur.length && blob.cur[cell] > 0;
     }
 
+    private static Hero coopPeer(Hero primary){
+        CoopParty p=CoopParty.active();
+        if(p==null||p.heroes()[0]!=primary||!p.bothActive())return null;
+        Hero peer=p.heroes()[1];return peer.isAlive()?peer:null;
+    }
+
     private static final class Context {
         final TowerBossLevel level;
         final Hero hero;
@@ -188,6 +210,7 @@ final class WarDeploymentPlanning {
         final Map<Integer, Integer> terrainChanges = new LinkedHashMap<>();
         final Set<Integer> webCells = new LinkedHashSet<>(), smokeCells = new LinkedHashSet<>();
         DeploymentFailure failure = GENERAL;
+        int companionCell=-1,companionId=-1;
         Context(TowerBossLevel level, Hero hero, WarKnight owner, TowerBossLayout.ArenaBounds bounds,
                 boolean opening, boolean projectOpeningCleanup, int[] seats, boolean localCleanup, boolean expiredWeb) {
             this.level = level; this.hero = hero; this.owner = owner; this.bounds = bounds;
@@ -269,7 +292,73 @@ final class WarDeploymentPlanning {
             living.sort(Comparator.comparingInt(p -> p.heroClass().ordinal()));
             if (!opening && hero.pos >= 0 && hero.pos < free.length) free[hero.pos] = false;
             if (!projectOpeningCleanup) for (Char ch : Actor.chars())
-                if (ch != owner && ch != hero && ch.pos >= 0 && ch.pos < free.length) free[ch.pos] = false;
+                if (ch != owner && ch != hero && !(opening&&ch==coopPeer(hero))
+                        && ch.pos >= 0 && ch.pos < free.length) free[ch.pos] = false;
+        }
+
+        boolean reserveSavedCompanion(WarBattleController battle,boolean initial){
+            if(!battle.hasCompanionSeat())return CoopParty.active()==null;
+            Hero peer=battle.companionCommander();
+            return peer!=null&&reserveCompanion(battle.companionSeat(),peer,initial);
+        }
+
+        boolean reserveCompanion(int cell,Hero peer,boolean initial){
+            if(peer==null||peer!=coopPeer(hero)||cell<0||cell>=terrain.length||!terrain[cell])return false;
+            if(initial){
+                if(!free[cell])return false;
+            }else if(peer.pos!=cell||Actor.findChar(cell)!=peer)return false;
+            companionCell=cell;companionId=peer.id();free[cell]=false;
+            return true;
+        }
+
+        /** Only adjacent or two-cell spectator positions that preserve the
+         * original native army distances and exact allocations are accepted.
+         * This is read-only scratch geometry, not a world placement. */
+        WarDeploymentPlan withCompanion(WarDeploymentPlan first,Hero peer){
+            int[] seats={first.preparation().heroCell,first.preparation().bossCell};
+            int[] primordial=first.primordialCells();
+            int eye=first.eyeCell();
+            List<Integer> forbiddenPad=pad(eye,true);
+            List<Integer> candidates=new ArrayList<>();
+            for(int cell=0;cell<terrain.length;cell++){
+                if(level.distance(cell,seats[0])>2||first.reserves(cell)||forbiddenPad.contains(cell)
+                        ||!free[cell]||!terrain[cell]||protectedOverlay(cell))continue;
+                candidates.add(cell);
+            }
+            candidates.sort(Comparator.comparingInt((Integer cell)->level.distance(cell,seats[0])).thenComparingInt(cell->cell));
+            // The native original shortest path lengths are a constraint,
+            // in addition to the original allocation and reachability checks.
+            int[] baseline=routesToEye(seats,eye);
+            List<int[]> allocations=new ArrayList<>();
+            for(WarShadowTemplates.WavePlan recipe:first.recipes){
+                int[] allocation=allocate(primordial,eye,recipe);
+                if(allocation==null)return null;
+                allocations.add(allocation);
+            }
+            for(int cell:candidates){
+                if(!reserveCompanion(cell,peer,true))continue;
+                int[] routes=routesToEye(seats,eye);
+                boolean valid=true;
+                for(int unit:primordial)if(routes[unit]!=baseline[unit]){valid=false;break;}
+                for(int i=0;valid&&i<first.recipes.size();i++){
+                    WarShadowTemplates.WavePlan recipe=first.recipes.get(i);
+                    int[] old=allocations.get(i);
+                    int[] selected=allocate(primordial,eye,recipe);
+                    valid=Arrays.equals(old,selected)&&complete(seats,primordial,eye,old,recipe,true);
+                }
+                if(valid)return new WarDeploymentPlan(level,hero,owner,owner.id(),owner.encounterToken(),bounds,
+                        new WarBattleController.Preparation(seats[0],seats[1],companionCell,companionId),
+                        primordial,first.waveIndex(),eye,first.shadowCells(),first.recipes,living,true,
+                        moves,terrainChanges,webCells,smokeCells);
+                free[cell]=true;companionCell=companionId=-1;
+            }
+            return null;
+        }
+
+        private int[] routesToEye(int[] seats,int eye){
+            int[] distances=new int[free.length],queue=new int[free.length];
+            PathFinder.buildDistanceMap(eye,walking(seats,eye),level.width(),distances,queue);
+            return distances;
         }
 
         private boolean protectedOverlay(int cell) {
@@ -404,7 +493,7 @@ final class WarDeploymentPlanning {
             failure = ROUTE;
             if (!complete(seats, primordial, eye, shadows, wave, initial)) return null;
             return new WarDeploymentPlan(level, hero, owner, owner.id(), owner.encounterToken(), bounds,
-                    new WarBattleController.Preparation(seats[0], seats[1]), primordial, wave.wave(), eye, shadows,
+                    new WarBattleController.Preparation(seats[0], seats[1],companionCell,companionId), primordial, wave.wave(), eye, shadows,
                     recipes, living, initial, moves, terrainChanges, webCells, smokeCells);
         }
 

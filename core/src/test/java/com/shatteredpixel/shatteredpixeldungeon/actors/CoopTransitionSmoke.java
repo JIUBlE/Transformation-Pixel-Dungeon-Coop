@@ -228,7 +228,9 @@ public final class CoopTransitionSmoke {
             submit(run,slot,Kind.CELL,cell);
             advance(run);
             check(victim.pos==cell&&!trap.active&&victim.buff(PitfallTrap.DelayedPit.class)!=null,"real native delayed pit activation on seat");
-            check(warning(run,slot,cell)&&!warning(run,1-slot,cell),"native collapse warning only in disclosed vision");
+            check(victim.fieldOfView[cell]&&!peer.fieldOfView[cell],"actual separated personal collapse warning geometry");
+            check(warning(run,slot,cell)&&warning(run,1-slot,cell)==!run.party.hardcore(),
+                    "native collapse warning shared in ordinary room, personal in hardcore");
             for(int i=0;victim.buff(PitfallTrap.DelayedPit.class)!=null;i++){
                 check(i<500,"delayed native pit must resolve");
                 Actor due=run.driver.due();
@@ -246,7 +248,8 @@ public final class CoopTransitionSmoke {
         public static void main(String[] args)throws Exception{
             int slot=Integer.parseInt(args[0]);
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-pit-native-"),"0.3.2fix1",1006);
-            try(CoopGeneratedRun run=CoopGeneratedRun.start(SEED,HeroClass.WARRIOR,HeroClass.MAGE)){
+            boolean hardcore=args.length>2&&args[2].equals("hardcore");
+            try(CoopGeneratedRun run=CoopGeneratedRun.start(SEED,HeroClass.WARRIOR,HeroClass.MAGE,hardcore)){
                 if(args.length>1){trap(run,slot,args[1].equals("feather-trap"));return;}
                 int cell=fixture(run,slot);Hero a=run.party.heroes()[slot],b=run.party.heroes()[1-slot];
                 ElixirOfFeatherFall item=a.belongings.getItem(ElixirOfFeatherFall.class);

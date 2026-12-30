@@ -16,6 +16,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Stasis;
@@ -384,7 +385,10 @@ public class Obscura extends Mob implements Stasis.ReleaseListener {
 	}
 
 	protected void addRevivedDreadToLevel(WildDread dread) {
-		if (dread.sprite == null) {
+		// The co-op authority has no GameScene; clients render from its native
+		// actor projection. A restored held Dread legitimately has no sprite.
+		// Keep original solo sprite reconstruction and native revival below.
+		if (dread.sprite == null && CoopParty.active() == null) {
 			GameScene.addSprite(dread);
 		}
 		Actor.add(dread);

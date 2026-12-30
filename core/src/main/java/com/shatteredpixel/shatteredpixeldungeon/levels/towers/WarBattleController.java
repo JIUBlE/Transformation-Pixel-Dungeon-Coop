@@ -2,8 +2,10 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.towers;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialHero;
@@ -22,9 +24,19 @@ public class WarBattleController extends Actor {
     public enum DeploymentFailure { GENERAL, SIGHT, EYE_PAD, ROUTE, TEMPORARY }
     public static final class Preparation {
         public final int heroCell, bossCell;
+        // The native two-seat geometry remains the hero/boss pair.
+        // Store the cooperative spectator separately.
+        public final int companionCell, companionId;
         public Preparation(int heroCell, int bossCell) {
-            if (heroCell < 0 || bossCell < 0 || heroCell == bossCell) throw new IllegalArgumentException("Invalid seats");
-            this.heroCell = heroCell; this.bossCell = bossCell;
+            this(heroCell,bossCell,-1,-1);
+        }
+        public Preparation(int heroCell,int bossCell,int companionCell,int companionId){
+            if(heroCell<0||bossCell<0||heroCell==bossCell
+                    ||(companionCell<0)!=(companionId<0)
+                    ||companionId==0||companionCell==heroCell||companionCell==bossCell)
+                throw new IllegalArgumentException("Invalid seats");
+            this.heroCell=heroCell;this.bossCell=bossCell;
+            this.companionCell=companionCell;this.companionId=companionId;
         }
     }
     public interface Host {
@@ -64,6 +76,7 @@ public class WarBattleController extends Actor {
     private int finalWaveSurvivors = -1;
     private final int ordinaryPriority = actPriority;
     private int[] seats = new int[0];
+    private int companionSeat=-1, companionId=-1;
     private boolean prepared, started, finished, cleanupOnly;
     private float elapsed;
     private WarBattleRules.Phase phase = PREPARATION;
@@ -117,6 +130,7 @@ public class WarBattleController extends Actor {
         try { accepted = entryHost.preflight(level, boss); } finally { changing = false; }
         if (accepted == null || !currentEntry(entryHost, entryToken, entryPhase)) return false;
         seats = new int[]{accepted.heroCell, accepted.bossCell};
+        companionSeat=accepted.companionCell;companionId=accepted.companionId;
         prepared = true;
         return true;
     }
@@ -130,7 +144,16 @@ public class WarBattleController extends Actor {
         try { entryHost.enterPreparation(this); } finally { changing = false; }
         return currentEntry(entryHost, entryToken, PREPARATION);
     }
-    public boolean startWave() {
+    /** Explicitly authorize one actual live commander; the two seats share one battle. */
+    public boolean canCommand(Hero requester) {
+        CoopParty party = CoopParty.active();
+        return requester != null && requester.isAlive() && ready() && isCommander(requester)
+                && WarCommander.source(requester) == this
+                && (party == null ? requester == Dungeon.hero : party.contains(requester) && !party.incapacitated(requester));
+    }
+    public boolean startWave(Hero requester) { return canCommand(requester) && startWaveInternal(); }
+    public boolean startWave() { return CoopParty.active() == null && startWaveInternal(); }
+    private boolean startWaveInternal() {
         if (!changing) deploymentFailure(DeploymentFailure.GENERAL);
         if (!ready() || resolutionPending || (phase != PREPARATION && phase != WAVE_BREAK)) return false;
         Host entryHost = host;
@@ -273,8 +296,36 @@ public class WarBattleController extends Actor {
         // Actor.add has already applied now; restored pending work must not add elapsed time.
         if (resolutionPending && !finished) scheduleResolution();
     }
+    public boolean activeParticipant(Hero player) {
+        CoopParty party = CoopParty.active();
+        return player != null && player.isAlive() && Dungeon.level != null
+                && Dungeon.level.insideMap(player.pos)
+                && (party == null ? player == Dungeon.hero : party.contains(player) && !party.incapacitated(player));
+    }
+
+    /** Native enemy target when it is a living participant; otherwise the nearest actual eligible seat. */
+    public Hero duelTarget(WarKnight owner) {
+        if (owner == null) return null;
+        CoopParty party = CoopParty.active();
+        if (party == null) return activeParticipant(Dungeon.hero) ? Dungeon.hero : null;
+        Char enemy = owner.enemy();
+        if (enemy instanceof Hero && activeParticipant((Hero) enemy)) return (Hero) enemy;
+        Hero nearest = null;
+        int distance = Integer.MAX_VALUE;
+        for (Hero player : party.heroes()) {
+            if (!activeParticipant(player)) continue;
+            int next = Dungeon.level.distance(owner.pos, player.pos);
+            if (next < distance) { nearest = player; distance = next; }
+        }
+        return nearest;
+    }
+
     public boolean startDuelFromInteraction() {
-        if (!ready() || phase != DUEL_READY) return false;
+        return CoopParty.active() == null && startDuelFromInteraction(Dungeon.hero);
+    }
+
+    public boolean startDuelFromInteraction(Hero requester) {
+        if (!ready() || phase != DUEL_READY || !activeParticipant(requester)) return false;
         clock(); phase = DUEL;
         duelActions.start(elapsed);
         reinforcements.startDuel(elapsed, WarBattleRules.profile(wins));
@@ -283,6 +334,8 @@ public class WarBattleController extends Actor {
         changing = true;
         try { entryHost.enterDuel(this); } finally { changing = false; }
         if (!currentEntry(entryHost, entryToken, DUEL)) return false;
+        WarKnight owner = liveOwner();
+        if (owner != null) owner.aggro(requester);
         // Keep the existing controller's ticks aligned with a possibly fractional duel start.
         timeToNow();
         spend(TICK);
@@ -298,7 +351,7 @@ public class WarBattleController extends Actor {
     public boolean tryLastStandAction(WarKnight owner, boolean canStart) {
         if (!ready() || phase != LAST_STAND || owner == null || liveOwner() != owner) return false;
         clock();
-        boolean used = lastStandActions.act(host.level(), owner, elapsed, canStart);
+        boolean used = lastStandActions.act(this, host.level(), owner, elapsed, canStart);
         // A warning may start on a fraction different from the controller's cadence.
         float wait = lastStandActions.timeUntilEffect(elapsed);
         if (wait > 0 && wait < cooldown()) {
@@ -307,6 +360,10 @@ public class WarBattleController extends Actor {
         }
         return used;
     }
+
+    public int lastStandTargetId() { return lastStandActions.targetId(); }
+    public int[] lastStandChargeRoute() { return lastStandActions.chargeRoute(); }
+    public float lastStandEffectAt() { return lastStandActions.effectAt(); }
 
     void refreshLastStandWarnings() {
         if (!ready() || phase != LAST_STAND) return;
@@ -337,8 +394,8 @@ public class WarBattleController extends Actor {
             int recovery = (owner.HT - owner.HP) / 10;
             if (recovery > 0) owner.heal(recovery);
         } else if (death.alignment == Char.Alignment.ENEMY) {
-            Hero hero = Dungeon.hero;
-            if (hero == null || !hero.isAlive() || death.responsible != hero) return;
+            Hero hero = death.responsible instanceof Hero ? (Hero) death.responsible : null;
+            if (!activeParticipant(hero)) return;
             if (isDuelTroop(death.buff(WarOwned.class))) {
                 hero.healWithBarrierOverflow(hero.HT / 5);
             }
@@ -384,8 +441,7 @@ public class WarBattleController extends Actor {
     private void tickLastStand() {
         if (!WarBattleRules.deadlineReached(elapsed, lastStandDeadline)) return;
         WarKnight owner = liveOwner();
-        Hero hero = Dungeon.hero;
-        if (owner == null || hero == null || !hero.isAlive()) return;
+        if (duelTarget(owner) == null) return;
         lastStandDeadline = elapsed + WarBattleRules.LAST_STAND_PASSIVE_INTERVAL;
         owner.gainLastStandBarrier(WarBattleRules.LAST_STAND_SHIELD);
         reinforcements.summonLastStand(this, host.level(), owner, 1);
@@ -468,7 +524,19 @@ public class WarBattleController extends Actor {
         WarOwned source = unit.buff(WarOwned.class);
         return source != null && source.role() == WarOwned.Role.PRIMORDIAL && source.belongsTo(ownerId, token);
     }
+    public boolean issueOrder(Hero requester, int unitId, WarBattleRules.OrderKind kind, int targetCell, int targetId) {
+        if (!canCommand(requester)) return false;
+        if (CoopParty.active() != null && kind != WarBattleRules.OrderKind.WANDER) {
+            for (Hero commander : CoopParty.active().heroes()) if (commander.pos == targetCell || commander.id() == targetId) return false;
+            WarKnight boss = liveOwner();
+            if (boss != null && (boss.pos == targetCell || boss.id() == targetId)) return false;
+        }
+        return issueOrderInternal(unitId, kind, targetCell, targetId);
+    }
     public boolean issueOrder(int unitId, WarBattleRules.OrderKind kind, int targetCell, int targetId) {
+        return CoopParty.active() == null && issueOrderInternal(unitId, kind, targetCell, targetId);
+    }
+    private boolean issueOrderInternal(int unitId, WarBattleRules.OrderKind kind, int targetCell, int targetId) {
         if (!ready() || host.level() == null || host.level().mobs == null) return false;
         for (Mob mob : host.level().mobs.toArray(new Mob[0]))
             if (mob.id() == unitId && mob instanceof PrimordialHero && controls((PrimordialHero) mob))
@@ -502,6 +570,19 @@ public class WarBattleController extends Actor {
     public int wins() { return wins; }
     public int survivorClassMask() { return survivors; }
     public int[] spectatorCells() { return seats.clone(); }
+    public int companionSeat(){return companionSeat;}
+    public int companionId(){return companionId;}
+    public boolean hasCompanionSeat(){return companionSeat>=0&&companionId>0;}
+    /** No slot reassignment or fallback to another Hero: a saved token is
+     * valid for the exact native companion in the current party only. */
+    public com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero companionCommander(){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(!hasCompanionSeat()||party==null||party.heroes()[0]!=Dungeon.hero)return null;
+        com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero peer=party.heroes()[1];
+        return peer.diagnosticId()==companionId && peer.isAlive()&&!party.incapacitated(peer)?peer:null;
+    }
+    public boolean isCommander(Char ch){return ch!=null&&(ch==Dungeon.hero||ch==companionCommander());}
     public float elapsedWorldTime() { return elapsed; }
     public ExitReason exitReason() { return exitReason; }
     public boolean protectsHero() { return started && !finished && (phase == PREPARATION || phase == COMMAND || phase == WAVE_BREAK); }
@@ -555,6 +636,7 @@ public class WarBattleController extends Actor {
         b.put("war_resolution_pending", resolutionPending); b.put("war_resolution_wave", resolutionWave);
         if (finalWaveSurvivors >= 0) b.put("war_final_wave_survivors", finalWaveSurvivors);
         b.put("war_seats", seats); b.put("war_prepared", prepared); b.put("war_started", started);
+        if(hasCompanionSeat()){b.put("war_companion_seat",companionSeat);b.put("war_companion_id",companionId);}
         b.put("war_finished", finished); b.put("war_elapsed", elapsed);
         b.put(CLOCK_ANCHOR, lastWorldTime);
         if (phase == DUEL) {
@@ -582,6 +664,12 @@ public class WarBattleController extends Actor {
         finalWaveSurvivors = resolutionPending && phase == COMMAND && wins == 3 && b.contains("war_final_wave_survivors")
                 ? b.getInt("war_final_wave_survivors") : -1;
         seats = b.getIntArray("war_seats"); prepared = b.getBoolean("war_prepared");
+        if(b.contains("war_companion_seat")!=b.contains("war_companion_id"))throw new IllegalArgumentException("Incomplete War companion seat");
+        companionSeat=b.contains("war_companion_seat")?b.getInt("war_companion_seat"):-1;
+        companionId=b.contains("war_companion_id")?b.getInt("war_companion_id"):-1;
+        if(b.contains("war_companion_seat")&&(!prepared||companionSeat<0||companionId<=0||companionId==ownerId
+                ||seats==null||seats.length!=2||companionSeat>=seats[0]&&companionSeat<=seats[1]))
+            throw new IllegalArgumentException("Invalid saved War companion placement");
         started = b.getBoolean("war_started"); finished = b.getBoolean("war_finished");
         elapsed = b.getFloat("war_elapsed");
         lastStandDeadline = elapsed + WarBattleRules.LAST_STAND_PASSIVE_INTERVAL;

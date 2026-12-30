@@ -61,7 +61,13 @@ public final class CoopMetamorph {
         return pool;
     }
     static int typeMask(Hero h,int tier,Talent old){
-        if(!source(h,tier,old)||h.belongings.getItem(ScrollOfMetamorphosis.class)==null)return 0;
+        CoopParty p=CoopParty.active();
+        boolean crown=p!=null&&p.pendingWondrousMetamorph(h)&&p.pendingMetamorph(h)==null;
+        if(!crown&&h.belongings.getItem(ScrollOfMetamorphosis.class)==null)return 0;
+        return sourceTypeMask(h,tier,old);
+    }
+    private static int sourceTypeMask(Hero h,int tier,Talent old){
+        if(!source(h,tier,old))return 0;
         boolean general=!pool(h,tier,old,Talent.TalentType.ATTACK,1).isEmpty();
         boolean spell=!pool(h,tier,old,Talent.TalentType.SPELL,1).isEmpty();
         int mask=0;
@@ -81,6 +87,35 @@ public final class CoopMetamorph {
         return readable(h,item)&&type!=null&&type.isCommon()&&code==encode(tier,id(code),type.ordinal())
                 &&(typeMask(h,tier,old)&(1<<type.ordinal()))!=0;
     }
+    /** A real positive null-origin Crown effect starts a source chooser, not a read. */
+    public static boolean canOpenWondrous(Hero h){
+        CoopParty p=CoopParty.active();
+        return p!=null&&h!=null&&p.canTrade(h)&&!p.hasPendingRead(h)&&Dungeon.branch==0
+                &&!h.belongings.lostInventory()&&h.paralysed==0&&p.wondrousMetamorphCanOpen()
+                &&hasWondrousSources(h);
+    }
+    static boolean hasWondrousSources(Hero h){
+        if(h==null)return false;
+        for(int i=0;i<h.talents.size();i++)for(Talent t:h.talents.get(i).keySet())
+            if(sourceTypeMask(h,i+1,t)!=0)return true;
+        return false;
+    }
+    public static boolean openWondrous(Hero h){
+        if(!Actor.isCurrentActor(h)||!canOpenWondrous(h))return false;
+        CoopParty.active().beginPendingWondrousMetamorph(h);return true;
+    }
+    static boolean canWondrousSource(CoopParty p,Hero h,int code){
+        Talent old=talent(id(code));Talent.TalentType t=type(code);int tier=tier(code);
+        return p.pendingWondrousMetamorph(h)&&p.pendingMetamorph(h)==null&&p.wondrousMetamorphTokenAvailable()
+                &&t!=null&&t.isCommon()&&code==encode(tier,id(code),t.ordinal())
+                &&(sourceTypeMask(h,tier,old)&(1<<t.ordinal()))!=0;
+    }
+    static boolean selectWondrousSource(CoopParty p,Hero h,int code){
+        if(!Actor.isCurrentActor(h)||!canWondrousSource(p,h,code))return false;
+        Selection selection=drawSelection(h,code,false);
+        p.setPendingMetamorph(h,selection);
+        h.spendFixedActionTime(0f);return true;
+    }
     static final class Selection {
         final int old,tier,rank;
         final boolean preserve;
@@ -99,10 +134,16 @@ public final class CoopMetamorph {
     }
     static boolean begin(CoopParty p,Hero h,Item item,int code){
         if(!Actor.isCurrentActor(h)||!canBegin(h,item,code))return false;
+        // The known physical scroll alone rolls MORE_CHANCE.
+        Selection selection=drawSelection(h,code,h.pointsInTalent(Talent.MORE_CHANCE)>Random.Int(10));
+        Scroll unit=(Scroll)item.detach(h.belongings.backpack);
+        if(unit==null)throw new IllegalStateException("Missing verified metamorph scroll");
+        p.beginPendingRead(h,unit);p.setPendingMetamorph(h,selection);
+        p.itemAccess().invalidate(item);h.spendFixedActionTime(0);
+        return true;
+    }
+    private static Selection drawSelection(Hero h,int code,boolean preserve){
         Talent old=talent(id(code));int tier=tier(code),rank=h.talents.get(tier-1).get(old);
-        // Known anonymous scroll: native chance is decided once on entering the
-        // replacement stage, not on the local source/category browsing screens.
-        boolean preserve=h.pointsInTalent(Talent.MORE_CHANCE)>Random.Int(10);
         int weight=Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT)&&Dungeon.isChallenged(Challenges.MAX_WHEAT)?3:6;
         Pasty.TranCake cake=h.buff(Pasty.TranCake.class);if(cake!=null){weight*=2;cake.detach();}
         ArrayList<Talent> pool=pool(h,tier,old,type(code),h.randomMode?1:weight);
@@ -112,11 +153,7 @@ public final class CoopMetamorph {
             Talent next=Random.element(pool);if(!results.contains(next))results.add(next);pool.remove(next);
         }
         int[] choices=new int[results.size()];for(int i=0;i<choices.length;i++){choices[i]=results.get(i).ordinal()+1;TalentCatalog.countAppearance(results.get(i));}
-        Scroll unit=(Scroll)item.detach(h.belongings.backpack);
-        if(unit==null)throw new IllegalStateException("Missing verified metamorph scroll");
-        p.beginPendingRead(h,unit);p.setPendingMetamorph(h,new Selection(id(code),tier,rank,preserve,choices));
-        p.itemAccess().invalidate(item);h.spendFixedActionTime(0);
-        return true;
+        return new Selection(id(code),tier,rank,preserve,choices);
     }
     static boolean canChoose(CoopParty p,Hero h,int id){
         Selection s=p.pendingMetamorph(h);if(s==null||!s.valid(h))return false;
@@ -124,7 +161,7 @@ public final class CoopMetamorph {
         return false;
     }
     static boolean choose(CoopParty p,Hero h,Scroll used,int id){
-        if(!Actor.isCurrentActor(h)||!canChoose(p,h,id))return false;
+        if(!Actor.isCurrentActor(h)||!canChoose(p,h,id)||(used==null)!=p.pendingWondrousMetamorph(h))return false;
         Selection s=p.pendingMetamorph(h);Talent old=talent(s.old),replacement=talent(id);
         LinkedHashMap<Talent,Integer> row=new LinkedHashMap<>();
         for(java.util.Map.Entry<Talent,Integer> e:h.talents.get(s.tier-1).entrySet())row.put(e.getKey()==old?replacement:e.getKey(),e.getValue());
@@ -133,8 +170,11 @@ public final class CoopMetamorph {
         else if(h.metamorphedTalents.get(replacement)==old)h.metamorphedTalents.remove(replacement);
         else for(java.util.Map.Entry<Talent,Talent> e:h.metamorphedTalents.entrySet())if(e.getValue()==old)e.setValue(replacement);
         h.talents.set(s.tier-1,row);
+        boolean wondrous=p.pendingWondrousMetamorph(h);
         p.clearPendingRead(p.slotOf(h));
-        used.readAnimation(h);TalentCatalog.countUse(replacement);Badges.validateTalent(replacement);
+        if(wondrous)h.spendFixedActionTime(0f);
+        else used.readAnimation(h);
+        TalentCatalog.countUse(replacement);Badges.validateTalent(replacement);
         Catalog.countUse(ScrollOfMetamorphosis.class);Talent.onScrollUsed(h,h.pos,1f,ScrollOfMetamorphosis.class);
         Talent.onTalentUpgraded(h,h.hasTalent(replacement)?replacement:null);
         Statistics.metamorphosis++;Badges.validateFreemanUnlock();

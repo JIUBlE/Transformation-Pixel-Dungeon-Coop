@@ -601,7 +601,7 @@ public abstract class Char extends Actor {
 
 		}
 
-		if (this == Dungeon.hero) WarVictory.armAttackTarget(this, enemy);
+		if (this instanceof Hero) WarVictory.armAttackTarget(this, enemy);
 
 		if (attackAlwaysHits(enemy, attackTags.toArray(new DamageTag[0]))
 				|| hit(this, enemy, accMulti, attackTags.toArray(new DamageTag[0]))) {
@@ -861,7 +861,8 @@ public abstract class Char extends Actor {
 			}
 
 			Talent.CombinedLethalityAbilityTracker combinedLethality = buff(Talent.CombinedLethalityAbilityTracker.class);
-			if (combinedLethality != null && this instanceof Hero && ((Hero) this).belongings.attackingWeapon() instanceof MeleeWeapon && combinedLethality.weapon != ((Hero) this).belongings.attackingWeapon()){
+			if (combinedLethality != null && this instanceof Hero && ((Hero) this).belongings.attackingWeapon() instanceof MeleeWeapon && (coop==null||combinedLethality.hasWeapon())
+                    && !combinedLethality.sameWeapon((MeleeWeapon)((Hero) this).belongings.attackingWeapon())){
 				if ( enemy.isAlive() && enemy.alignment != alignment && !Char.hasProp(enemy, Property.BOSS)
 						&& !Char.hasProp(enemy, Property.MINIBOSS) &&
 						(enemy.HP/(float)enemy.HT) <= 0.4f*((Hero)this).pointsInTalent(Talent.COMBINED_LETHALITY)/3f) {
@@ -1383,7 +1384,9 @@ public abstract class Char extends Actor {
 		if(buff(Ninja_Energy.WaterSmooth.class)!=null && Dungeon.level.water[this.pos]){
 			speed *= 2f;
 		}
-		if(this!=hero){
+		// All party heroes apply their own movement glyph once in
+        // Hero.speed()/Armor.speedFactor(). The second seat is not an NPC.
+        if(CoopParty.active()==null?this!=hero:!CoopParty.active().contains(this)){
 			speed *= Swiftness.speedBoost(this, glyphLevel(Swiftness.class));
 			speed *= Flow.speedBoost(this, glyphLevel(Flow.class));
 			speed *= Bulk.speedBoost(this, glyphLevel(Bulk.class));
@@ -1702,11 +1705,11 @@ public abstract class Char extends Actor {
 
 	/** Preserves the native source for resistance, status effects and death reporting. */
 	public final void damageFromHeroCast(Hero caster, int dmg, Object src, DamageTag... damageTags) {
-		if (caster != null && caster == Dungeon.hero && Dungeon.level instanceof TowerBossLevel) {
+        CoopParty party = CoopParty.active();
+		if (caster != null && (party==null ? caster==Dungeon.hero : party.contains(caster)) && Dungeon.level instanceof TowerBossLevel) {
 			damageTags = Arrays.copyOf(damageTags, damageTags.length + 1);
 			damageTags[damageTags.length - 1] = DamageTag.HERO_CAST;
 		}
-        CoopParty party = CoopParty.active();
         if (party != null && party.contains(caster)) {
             final DamageTag[] castTags = damageTags;
             party.combatStats().withHeroCast(caster, this, src, () -> damage(dmg, src, castTags));
@@ -2562,7 +2565,7 @@ public abstract class Char extends Actor {
 			}
 		}
 
-		if (sprite != null && buff(Challenge.SpectatorFreeze.class) != null){
+		if ((sprite != null || CoopParty.active()!=null) && buff(Challenge.SpectatorFreeze.class) != null){
 			return false; //can't add buffs while frozen and game is loaded
 		}
 

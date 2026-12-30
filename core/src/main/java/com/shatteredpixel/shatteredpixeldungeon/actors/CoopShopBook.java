@@ -249,7 +249,7 @@ public final class CoopShopBook {
         add(list,shop,bag,null,slot,Category.PERSONAL_BAG,personalBagPrice(Shopkeeper.sellPrice(bag,depth)));
     }
     private void essential(List<Offer> list,Shopkeeper shop,Item item,int depth) {
-        add(list,shop,item,null,-1,Category.SHARED_ESSENTIAL,Shopkeeper.sellPrice(item,depth));
+        add(list,shop,item,null,-1,Category.SHARED_ESSENTIAL,party.knowledge().withSeat(-1,()->Shopkeeper.sellPrice(item,depth)));
     }
 
     void refresh(Level level) {
@@ -277,7 +277,7 @@ public final class CoopShopBook {
                     // Never grant a second quota merely because slot zero
                     // contributed a native generated tincture.
                     heap.remove(item);
-                }else add(list,shop,item,heap,-1,Category.SHARED_ORIGINAL,heap.salePrice());
+                }else add(list,shop,item,heap,-1,Category.SHARED_ORIGINAL,party.knowledge().withSeat(-1,heap::salePrice));
             }
             for(int slot=0;slot<2;slot++) {
                 Set<Class<? extends Bag>> unavailable=owned(slot);
@@ -308,10 +308,10 @@ public final class CoopShopBook {
     }
 
     private boolean present(Level level,Offer o,int slot) {
-        if(o.sold||!visible(level,o.shop)||o.owner>=0&&o.owner!=slot
+        if(o.sold||!visible(level,o.shop)||!party.renderMask(slot)[o.shop.pos]||o.owner>=0&&o.owner!=slot
                 ||o.item.quantity()!=o.quantity)return false;
         if(o.heap!=null&&(level.heaps.get(o.heap.pos)!=o.heap||o.heap.type!=Heap.Type.FOR_SALE
-                ||o.heap.peek()!=o.item||o.heap.salePrice()!=o.price))return false;
+                ||o.heap.peek()!=o.item||party.knowledge().withSeat(-1,o.heap::salePrice)!=o.price))return false;
         if(o.category==Category.SHARED_BUYBACK&&!o.shop.buybackItems.contains(o.item))return false;
         return o.category!=Category.PERSONAL_BAG||!owned(slot).contains(o.item.getClass());
     }
@@ -412,7 +412,7 @@ public final class CoopShopBook {
     void refreshThefts(Level level){
         Map<String,Theft> now=new HashMap<>();
         Map<Shopkeeper,List<Offer>> book=books.get(level);
-        if(Dungeon.branch==0&&book!=null)for(int slot=0;slot<2;slot++){
+        if(Dungeon.branch==0&&book!=null)for(int slot=0;slot<2;slot++)try(CoopKnowledge.Scope ignored=party.knowledge().seat(slot)){
             Hero hero=party.heroes()[slot];
             MasterThievesArmband band=theftBand(hero);
             if(band==null)continue;
@@ -491,7 +491,7 @@ public final class CoopShopBook {
         Map<String,Sale> now=new HashMap<>();
         Map<Shopkeeper,List<Offer>> book=books.get(level);
         if(Dungeon.branch==0&&book!=null)for(Shopkeeper shop:book.keySet()){
-            for(int slot=0;slot<2;slot++){
+            for(int slot=0;slot<2;slot++)try(CoopKnowledge.Scope ignored=party.knowledge().seat(slot)){
                 Hero hero=party.heroes()[slot];
                 if(!near(level,hero,shop))continue;
                 for(Item item:hero.belongings.backpack){
@@ -531,7 +531,7 @@ public final class CoopShopBook {
     List<SaleView> sales(Level level,int slot){
         List<SaleView> out=new ArrayList<>();
         Hero hero=party.heroes()[slot];
-        for(Sale sale:saleQuotes.values())if(sale.slot==slot)
+        for(Sale sale:saleQuotes.values())if(sale.slot==slot&&visible(level,sale.shop)&&party.renderMask(slot)[sale.shop.pos])
             out.add(new SaleView(sale,saleCurrent(level,hero,sale)));
         out.sort(Comparator.comparingInt(s->s.id));
         return Collections.unmodifiableList(out);

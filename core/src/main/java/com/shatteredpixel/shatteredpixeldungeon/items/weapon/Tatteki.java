@@ -35,6 +35,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfSharpshooting;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ExoticScroll;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
@@ -424,13 +425,26 @@ public class Tatteki extends Weapon {
         return bomb==null?bombnumber==0:bomb.getClass()==Bomb.class&&bombnumber>=1&&bombnumber<=5
                 &&bomb.coopExplosionTypeAllowed()&&bomb.quantity()==1;
     }
+    /** This is the reviewed co-op subset of native detached-projectile
+     * procs, not the full solo random enchantment distribution. */
+    public static boolean coopEnchantTypeAllowed(Class<?> type){
+        return type==Blazing.class||type==Chilling.class||type==Venomous.class
+                ||type==Blocking.class||type==CorrosionEnchanted.class
+                ||type==Vampiric.class||type==Vorpal.class;
+    }
+    public boolean coopRuneTarget(Hero owner){
+        return owner!=null&&owner.heroClass==com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.NINJA
+                &&owner.subClass==HeroSubClass.TATTEKI_NINJA
+                &&isIdentified()&&cursedKnown&&!cursed&&owner.pointsNegative(Talent.CURSEDMAN)==0;
+    }
     public boolean coopAimAllowed(Hero owner){
         CoopParty party=CoopParty.active();
         return party!=null&&owner!=null&&party.contains(owner)&&party.ownerOf(this)==owner
+                &&owner.heroClass==com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.NINJA
                 &&owner.subClass==HeroSubClass.TATTEKI_NINJA&&owner.belongings.secondWep()==this
                 &&!owner.belongings.lostInventory()&&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()
                 &&owner.buff(LoadCooldown.class)==null&&coopPayloadValid()
-                &&enchantment==null&&augment!=Augment.MAGIC
+                &&cursedKnown&&!cursed&&(enchantment==null||coopEnchantTypeAllowed(enchantment.getClass()))&&augment!=Augment.MAGIC
                 &&owner.pointsInTalent(Talent.QIANFA_THROWING)==0&&owner.pointsInTalent(Talent.PHANTOM_SHOOTER)==0
                 &&owner.pointsInTalent(Talent.SHARED_ENCHANTMENT)==0
                 &&owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TwinDemonEyes.class)==null

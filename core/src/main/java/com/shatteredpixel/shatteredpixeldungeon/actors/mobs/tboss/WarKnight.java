@@ -13,6 +13,8 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
@@ -177,7 +179,9 @@ public class WarKnight extends TowerBoss implements Char.DeathListener {
                 ConvertedBleeding bleed = Buff.affect(this, ConvertedBleeding.class);
                 if (bleed.target != this) return 0;
                 convertedBleedId = bleed.id();
-                bleed.set(accepted * .5f);
+                CoopParty party = CoopParty.active();
+                if (party == null) bleed.set(accepted * .5f);
+                else bleed.setFromCast(accepted * .5f, null, party.combatStats().originFor(this, source));
                 bleedWindowMaximum = accepted;
             }
             recordAcceptedConvertedHit();
@@ -288,7 +292,10 @@ public class WarKnight extends TowerBoss implements Char.DeathListener {
     public WarBattleController controller() { return controller; }
     @Override public void onCharDied(Char deceased) {
         if (controller == null) return;
-        if (deceased == Dungeon.hero) finishBattle(WarBattleController.ExitReason.HERO_DEATH);
+        CoopParty party = CoopParty.active();
+        if (party != null && party.contains(deceased)) {
+            if (controller.duelTarget(this) == null) finishBattle(WarBattleController.ExitReason.HERO_DEATH);
+        } else if (party == null && deceased == Dungeon.hero) finishBattle(WarBattleController.ExitReason.HERO_DEATH);
         else controller.onPrimordialDied(deceased);
     }
     @Override public void onCharDeath(Char deceased, Char.DeathContext death) {
@@ -317,8 +324,9 @@ public class WarKnight extends TowerBoss implements Char.DeathListener {
     @Override public int drRoll() { return 0; }
     @Override public float speed() {
         if (controller != null && controller.phase() == WarBattleRules.Phase.LAST_STAND
-                && controller.liveOwner() == this && Dungeon.hero != null) {
-            return Math.max(2f, Dungeon.hero.speed() + 1f);
+                && controller.liveOwner() == this) {
+            Hero target = controller.duelTarget(this);
+            if (target != null) return Math.max(2f, target.speed() + 1f);
         }
         return super.speed();
     }
@@ -333,7 +341,9 @@ public class WarKnight extends TowerBoss implements Char.DeathListener {
         return controller != null && controller.phase() == WarBattleRules.Phase.DUEL_READY;
     }
     @Override public boolean interact(Char other) {
-        if (controller == null || !controller.startDuelFromInteraction()) return false;
+        if (controller == null) return false;
+        if (CoopParty.active() == null ? !controller.startDuelFromInteraction()
+                : !(other instanceof Hero) || !controller.startDuelFromInteraction((Hero) other)) return false;
         state = HUNTING;
         return true;
     }

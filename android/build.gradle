@@ -1,7 +1,11 @@
 apply plugin: 'com.android.application'
 
+// Explicit, isolated instrumentation-only selection; normal APK builds unchanged.
+def coopReleaseProbe = project.findProperty('coopReleaseInstrumentation') == 'true'
+
 android {
     namespace 'com.shatteredpixel.shatteredpixeldungeon.android'
+    testBuildType = coopReleaseProbe ? 'coopRelease' : 'debug'
     compileSdk appAndroidCompileSDK
     compileOptions.sourceCompatibility = compileOptions.targetCompatibility = appJavaCompatibility
     compileOptions{encoding "UTF-8"}
@@ -19,6 +23,7 @@ android {
         minSdkVersion appAndroidMinSDK
         targetSdkVersion appAndroidTargetSDK
         multiDexEnabled true
+        testInstrumentationRunner "com.shatteredpixel.shatteredpixeldungeon.android.CoopAndroidInstrumentation"
         resourceConfigurations += ['en_US', 'cs', 'de', 'el', 'es', 'fr', 'hu', 'in', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'uk', 'vi', 'zh_CN']
 
     }
@@ -48,11 +53,29 @@ android {
                 releaseImplementation project(':services:news:shatteredNews')
             }
         }
+        // Independent co-op app, unsigned until the owner's persistent key signs it.
+        coopRelease {
+            initWith release
+            applicationIdSuffix ".coop"
+            versionNameSuffix "-COOP"
+            manifestPlaceholders = [appName: appName + " 联机"]
+            matchingFallbacks = ['release']
+            debuggable false
+            jniDebuggable false
+            // Keep reflective actor serialization intact until shrinker acceptance.
+            minifyEnabled false
+            shrinkResources false
+            signingConfig = null
+        }
     }
 
     sourceSets {
         main {
             jniLibs.srcDirs = ['libs']
+        }
+        if (coopReleaseProbe) {
+            // This manifest declares a test APK mailbox, never a production provider.
+            androidTest.manifest.srcFile 'src/coopReleaseProbe/AndroidManifest.xml'
         }
     }
 }
@@ -62,6 +85,8 @@ configurations { natives }
 dependencies {
     implementation project(':core')
     testImplementation 'junit:junit:4.13.2'
+    coopReleaseImplementation project(':services:updates:debugUpdates')
+    coopReleaseImplementation project(':services:news:debugNews')
 
     // We are using the natives from 1.11.0 to maintain compatibility with Android 4.0-4.3 for now
     // The 1.12.0+ natives are compiled with a version of the NDK which drops 4.3- support

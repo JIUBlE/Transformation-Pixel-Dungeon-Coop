@@ -167,6 +167,7 @@ public class TowerBossLevel extends TowerLevel {
 		if (warBoss == null && !warResourcesCleared && !warEntryFailed && staged != null
 				&& staged.id() == warBattle.ownerId()
 				&& warBattle.encounterToken().equals(staged.encounterToken())) warBoss = staged;
+		warBattle.loans().validateRestoredCustody();
 		if (warBoss == null || warBattle.phase() == WarBattleRules.Phase.FINISHED) {
 			if (!warBattle.bindForCleanup(warHost)) throw new IllegalStateException("Cannot bind saved War retirement");
 			// Retain a scheduler entrance if a native return callback fails and cleanup must retry.
@@ -176,13 +177,15 @@ public class TowerBossLevel extends TowerLevel {
 			if (warBattle.cleanupComplete()) releaseArena(encounter.bossEncounterDefeated());
 		} else {
 			if (!warBattle.bind(warHost)) throw new IllegalStateException("Cannot bind saved War owner");
-			if (warBattle.protectsHero() && (WarCommander.install(Dungeon.hero, warBattle) == null
-					|| !WarCommander.placeAtSavedSeats(Dungeon.hero, warBattle)))
-				throw new IllegalStateException("Cannot restore saved War spectator seats");
+            boolean exactCoopRestore=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null;
+            if(warBattle.protectsHero()&&(!WarCommander.installForEncounter(Dungeon.hero,warBattle,exactCoopRestore)
+                    ||!(exactCoopRestore?WarCommander.verifyRestoredSeats(Dungeon.hero,warBattle)
+                    :WarCommander.placeAtSavedSeats(Dungeon.hero,warBattle))))
+                throw new IllegalStateException("Cannot restore saved War spectator seats");
 			warBattle.loans().returnIncompatible();
 			WarMissileAdapter.resumeReturns(warBattle, this, warCharacters());
 			discoverWarAllies();
-			WarSituation.install(Dungeon.hero, warBattle);
+			for(Hero player:warPlayers(Dungeon.hero))WarSituation.install(player,warBattle);
 		}
 		warRestorePending = false;
 	}
@@ -234,7 +237,7 @@ public class TowerBossLevel extends TowerLevel {
 
 	public void onHungerKnightSecondPhase(HungerKnight boss) {
 		if (Dungeon.level != this || mobs == null || !mobs.contains(boss) || !ownsHungerKnight(boss)) return;
-		Game.runOnRenderThread(() -> {
+		if (com.badlogic.gdx.Gdx.app != null) Game.runOnRenderThread(() -> {
 			if (isCurrentMusicScene() && ownsHungerKnight(boss) && mobs.contains(boss)) {
 				playLevelMusic();
 			}
@@ -793,7 +796,7 @@ public class TowerBossLevel extends TowerLevel {
 	@Override
 	public void onHeroTurnStarted(Hero hero) {
 		super.onHeroTurnStarted(hero);
-		if (warBattle != null && hero == Dungeon.hero) warBattle.refreshLastStandWarnings();
+		if (warBattle != null && warBattle.activeParticipant(hero)) warBattle.refreshLastStandWarnings();
 		if (hero != null && encounter.bossEncounterDefeated()
 				&& TowerBossGenerator.HUNGER_KNIGHT_ID.equals(encounter.selectedBossId())) {
 			HungerKnight.cleanupOrphanedEffects(hero);
@@ -992,7 +995,7 @@ public class TowerBossLevel extends TowerLevel {
 			set(TowerBossLayout.SAFE_GATE, Terrain.WALL, this);
 			GameScene.updateMap(TowerBossLayout.SAFE_GATE);
 			Dungeon.observe();
-			Game.runOnRenderThread(new Callback() {
+			if (com.badlogic.gdx.Gdx.app != null) Game.runOnRenderThread(new Callback() {
 				@Override
 				public void call() {
 					if (isCurrentMusicScene() && locked) playLevelMusic();
@@ -1028,6 +1031,12 @@ public class TowerBossLevel extends TowerLevel {
 	}
 
 	protected void teleportEncounterCreature(Mob creature, int destination) {
+        // The native move applies occupancy/traps even when there is no render sprite.
+        if (com.badlogic.gdx.Gdx.app == null && creature.sprite == null) {
+            if (!WarCommander.protects(creature) && !MeditationEncounter.preventMovement(creature))
+                creature.move(destination, false);
+            return;
+        }
 		ScrollOfTeleportation.appear(creature, destination);
 	}
 
@@ -1066,7 +1075,7 @@ public class TowerBossLevel extends TowerLevel {
 	private boolean isWarSpectatorCell(int cell) {
 		if (warBattle == null || !warBattle.protectsHero()) return false;
 		for (int seat : warBattle.spectatorCells()) if (seat == cell) return true;
-		return false;
+        return warBattle.hasCompanionSeat()&&warBattle.companionSeat()==cell;
 	}
 
 	private boolean warContext(WarBattleController battle, Hero hero) {
@@ -1112,15 +1121,22 @@ public class TowerBossLevel extends TowerLevel {
 		}
 	}
 
+	private Hero[] warPlayers(Hero solo) {
+		com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+		return party!=null?party.heroes():new Hero[]{solo};
+	}
+
 	private void commitWarEntryChargeClear(Hero hero) {
 		if (warResourcesCleared) return;
-		WarVictory.clearEntryCharges(warBattle, hero);
+		for(Hero player:warPlayers(hero))WarVictory.clearEntryCharges(warBattle,player);
 		warResourcesCleared = true;
 	}
 
 	private List<Char> warCharacters() {
 		List<Char> roots = new ArrayList<>(mobs);
-		if (Dungeon.hero != null) roots.add(Dungeon.hero);
+		com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+		if(party!=null) java.util.Collections.addAll(roots,party.heroes());
+		else if (Dungeon.hero != null) roots.add(Dungeon.hero);
 		Char held = Stasis.getStasisAlly();
 		if (held != null) roots.add(held);
 		GhoulLifeLink.TeardownPlan closure = GhoulLifeLink.planTeardown(this, roots, mob -> false);
@@ -1171,8 +1187,13 @@ public class TowerBossLevel extends TowerLevel {
 				&& (unit == null || !Char.hasProp(unit, Char.Property.LARGE) || openSpace[cell]);
 	}
 
+	private boolean duelContext(WarBattleController battle, Hero hero) {
+        return battle == warBattle && Dungeon.level == this && battle.activeParticipant(hero)
+                && battle.liveOwner() == warBoss;
+    }
+
 	void trySummonDuelShadow(WarBattleController battle, Hero hero, int pool) {
-		if (!warContext(battle, hero)
+		if (!duelContext(battle, hero)
 				|| !battle.acceptsCallback(battle.encounterToken(), WarBattleRules.Phase.DUEL)
 				|| pool < 0 || pool >= warWaves.size()) return;
 		WarShadowTemplates.WavePlan plan = warWaves.get(pool);
@@ -1181,7 +1202,7 @@ public class TowerBossLevel extends TowerLevel {
 		for (int cell = 0; cell < length(); cell++) {
 			if (isBossArenaCell(cell) && isWarBirthCellAvailable(cell, shadow)) cells.add(cell);
 		}
-		if (cells.isEmpty() || !warContext(battle, hero)
+		if (cells.isEmpty() || !duelContext(battle, hero)
 				|| !battle.acceptsCallback(battle.encounterToken(), WarBattleRules.Phase.DUEL)) return;
 		shadow.HP = shadow.HT = 100;
 		shadow.pos = Random.element(cells);
@@ -1217,8 +1238,8 @@ public class TowerBossLevel extends TowerLevel {
 			applyWarDeploymentCleanup(warDeployment);
 			if (!WarDeploymentPlanning.stillValidAfterLocalCleanup(TowerBossLevel.this, hero, warBoss, warDeployment))
 				throw new IllegalStateException("War opening cleanup did not produce accepted deployment");
-			if (WarCommander.install(hero, battle) == null || !WarCommander.placeAtSavedSeats(hero, battle))
-				throw new IllegalStateException("Cannot install accepted War spectator seats");
+            if(!WarCommander.installForEncounter(hero,battle,false)||!WarCommander.placeAtSavedSeats(hero,battle))
+                throw new IllegalStateException("Cannot install accepted War spectator seats");
 			PrimordialHero[] units = {new PrimordialWarrior(), new PrimordialMage(), new PrimordialRogue(), new PrimordialHuntress()};
 			int[] cells = warDeployment.primordialCells();
 			for (int i = 0; i < units.length; i++) {
@@ -1229,7 +1250,7 @@ public class TowerBossLevel extends TowerLevel {
 				GameScene.add(units[i]);
 			}
 			requireWarContext(battle, hero);
-			WarSituation.install(hero, battle);
+			for(Hero player:warPlayers(hero))WarSituation.install(player,battle);
 			Dungeon.observe();
 			GLog.w(Messages.get(TowerBossLevel.class, "war_prepare"));
 		}
@@ -1282,12 +1303,14 @@ public class TowerBossLevel extends TowerLevel {
 			if (!WarBattlefield.clearCommand(TowerBossLevel.this, battle)) throw new IllegalStateException("War command retirement incomplete");
 		}
 		@Override public void releaseHeroRestrictions(WarBattleController battle) {
-			WarCommander.release(Dungeon.hero, battle);
+			WarCommander.releaseForEncounter(Dungeon.hero, battle);
 			if (Dungeon.level == TowerBossLevel.this && Dungeon.hero != null) Dungeon.observe();
 		}
 		@Override public void settleCommandRewards(WarBattleController battle) {
-			WarVictory.settleCharges(battle, TowerBossLevel.this, Dungeon.hero, true);
-			WarVictory.grantSustainedRewards(battle, Dungeon.hero);
+			for(Hero player:warPlayers(Dungeon.hero)){
+				WarVictory.settleCharges(battle,TowerBossLevel.this,player,true);
+				WarVictory.grantSustainedRewards(battle,player);
+			}
 			if (Dungeon.hero != null) Dungeon.observe();
 			String announcement = Messages.get(TowerBossLevel.class, "war_duel_" + battle.wins());
 			switch (battle.wins()) {
@@ -1304,10 +1327,12 @@ public class TowerBossLevel extends TowerLevel {
 			BuffIndicator.refreshHero();
 		}
 		@Override public void clearOwnedState(WarBattleController battle, WarBattleController.ExitReason reason) {
-			WarSituation.release(Dungeon.hero, battle);
+			for(Hero player:warPlayers(Dungeon.hero))WarSituation.release(player,battle);
 			if (warBoss != null) warBoss.clearArenaCombatState();
-			WarVictory.settleCharges(battle, TowerBossLevel.this, Dungeon.hero, false);
-			WarVictory.clearSustainedRewards(battle, Dungeon.hero);
+			for(Hero player:warPlayers(Dungeon.hero)){
+				WarVictory.settleCharges(battle,TowerBossLevel.this,player,false);
+				WarVictory.clearSustainedRewards(battle,player);
+			}
 			List<Char> chars = warCharacters();
 			WarVictory.clearTargetProtections(battle, chars);
 			WarMissileAdapter.retireEncounter(battle.ownerId(), battle.encounterToken(), chars);
@@ -1343,7 +1368,7 @@ public class TowerBossLevel extends TowerLevel {
 			GameScene.updateMap(TowerBossLayout.SAFE_GATE);
 			GameScene.updateMap(TowerBossLayout.EXIT_GATE);
 			Dungeon.observe();
-			Game.runOnRenderThread(new Callback() {
+			if (com.badlogic.gdx.Gdx.app != null) Game.runOnRenderThread(new Callback() {
 				@Override
 				public void call() {
 					if (!isCurrentMusicScene() || locked) return;

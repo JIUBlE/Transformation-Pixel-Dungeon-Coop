@@ -25,14 +25,16 @@ public final class CoopBuffDetails {
             Vertigo.class,Chill.class,Frost.class,Recharging.class,Bless.class,Drowsy.class,
             MagicImmune.class,com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword.OKU_OneSword.class,Talent.XiaDef.class,Talent.SlimeMucusCooldown.class,Talent.DarkHookCooldown.class,FocusedCasting.class,ArcaneConfluence.class,Terror.class,Amok.class,Panic.class,com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing.Cleanse.class,MindVision.class,Light.class,
             MagicalSight.class,Levitation.class,Degrade.class,EnhancedRings.class,
-            AnkhInvulnerability.class,BlobImmunity.class,Foresight.class,Charm.class,
+            AnkhInvulnerability.class,Invulnerability.class,ChaosNegativeTalent.class,ChaosMagicFury.class,
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Revelation.RevelationBuff.class,
+            BlobImmunity.class,Foresight.class,Charm.class,
             FightStance.Stabilize.class,FightStance.Coordination.class,RuneMark.RuneSurge.class,com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.KingBlade.Disarm.class,com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.LoadCooldown.class,Adrenaline.class,com.shatteredpixel.shatteredpixeldungeon.items.weapon.SprayGun.HasteSprayCooldown.class,com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.friar.HolyPrayer.HolyPrayerBlessing.class,Talent.RewindTimeUsed.class,Talent.HeavyWound.class,HolyWeapon.HolyWepBuff.class,HolyWard.HolyArmBuff.class,CapeOfThorns.ThornsEffect.class));
     private static final Set<Class<? extends Buff>> AUDITED=new HashSet<>(Arrays.asList(
             Hunger.class,Burning.class,Poison.class,Ooze.class,Corrosion.class,Bleeding.class,
-            Barrier.class,Healing.class,Barkskin.class,AdrenalineSurge.class,com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Armor.class,
+            Barrier.class,ChaosMagicEnergy.class,ChaosShield.class,Healing.class,Barkskin.class,AdrenalineSurge.class,com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Armor.class,
             ArtifactRecharge.class,Preparation.class,Berserk.class,Momentum.class,GreaterHaste.class,PrismaticGuard.class,Talent.AlchemyShield.class,com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.RitualTracker.class,
             Talent.EnchantMeal.class,Talent.ResilientArmor.class,com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health.class,FightStance.class,RuneMark.class,com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.MarchForward.Forward.class,
-            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight.Foresight.class,com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye.MomentaryForesight.class,CloakOfShadows.cloakStealth.class,TimekeepersHourglass.timeFreeze.class,TimekeepersHourglass.timeStasis.class));
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight.Foresight.class,com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye.MomentaryForesight.class,CloakOfShadows.cloakStealth.class,TimekeepersHourglass.timeFreeze.class,TimekeepersHourglass.timeStasis.class,TimeStasis.class,GravityChaosTracker.class,SuperNovaTracker.class));
     public static final class Row {
         public final int icon;
         public final String name, description, type, mode, metric;
@@ -86,6 +88,7 @@ public final class CoopBuffDetails {
         if(c==Poison.class)return new float[]{.6f,.2f,.6f};
         if(c==Frost.class)return new float[]{0,.75f,1};
         if(c==Barrier.class)return new float[]{.5f,1,2};
+        if(c==ChaosMagicEnergy.class||c==ChaosMagicFury.class)return new float[]{.706f,.498f,.996f};
         if(c==Recharging.class)return new float[]{1,1,0};
         if(c==Talent.ResilientArmor.class)return new float[]{1,1,0};
         if(c==Talent.EnchantMeal.class||c==RuneMark.RuneSurge.class)return new float[]{.537f,0,1};
@@ -93,7 +96,9 @@ public final class CoopBuffDetails {
         if(c==Corrosion.class||c==AdrenalineSurge.class||c==TimekeepersHourglass.timeFreeze.class)return new float[]{1,.5f,0};
         if(c==Levitation.class)return new float[]{1,2.1f,2.5f};
         if(c==MagicalSight.class)return new float[]{1,1.67f,1};
-        if(c==TimekeepersHourglass.timeStasis.class)return new float[]{.45f,.75f,1f};
+        if(c==TimekeepersHourglass.timeStasis.class||c==TimeStasis.class)return new float[]{.45f,.75f,1f};
+        if(c==SuperNovaTracker.class)return ((SuperNovaTracker)b).harmsAllies?new float[]{1,0,0}:new float[]{0,1,0};
+        if(c==GravityChaosTracker.class)return ((GravityChaosTracker)b).positiveOnly?new float[]{0,1,0}:new float[]{1,0,0};
         if(c==CloakOfShadows.cloakStealth.class)return new float[]{.6f,.6f,.6f};
         if(c==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye.MomentaryForesight.class)return new float[]{.3529f,.8941f,.9020f};
         if(c==Momentum.class)return ((Momentum)b).recovering()?new float[]{.5f,.5f,1}:new float[]{1,1,0};
@@ -116,10 +121,17 @@ public final class CoopBuffDetails {
             name=b.name();
             if(timed)turns=remaining(Math.max(0,b.visualcooldown()));
             else if(c==TimekeepersHourglass.timeStasis.class)turns=remaining(((TimekeepersHourglass.timeStasis)b).remainingTurns());
+            else if(c==TimeStasis.class)turns=remaining(((TimeStasis)b).remainingTurns());
+            else if(c==SuperNovaTracker.class)turns=remaining(((SuperNovaTracker)b).remainingTurns());
             else if(c==TimekeepersHourglass.timeFreeze.class)turns=remaining(((TimekeepersHourglass.timeFreeze)b).remainingTurns());
             if(c==HolyWeapon.HolyWepBuff.class||c==HolyWard.HolyArmBuff.class){
                 desc=Messages.get(c,owner.subClass.is(HeroSubClass.PALADIN)?"desc_paladin":"desc",Messages.decimalFormat("#.##",Math.max(0,b.visualcooldown())));
             }else desc=b.desc();
+            if(c==ChaosMagicEnergy.class){
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController controller =
+                        com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController.active();
+                if(controller!=null)desc+="\n\n"+controller.coopForecastText();
+            }
             if(c==EnhancedRings.class){
                 float max=3f*owner.pointsInTalent(Talent.ENHANCED_RINGS);
                 fade=max>0?unit((max-b.visualcooldown())/max):0;

@@ -36,6 +36,10 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.WaterOfHealth;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.WellWater;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -180,6 +184,9 @@ public class Item implements Bundlable {
 	// These items are preserved even if the hero's inventory is lost via unblessed ankh
 	// this is largely set by the resurrection window, items can override this to always be kept
 	public boolean keptThoughLostInvent = false;
+    // The cooperative keep choice belongs to a physical hero actor, not any
+    // future carrier of a split or transferred item.
+    private int coopKeptOwnerId;
 
 	// whether an item can be included in heroes remains
 	public boolean bones = false;
@@ -239,6 +246,31 @@ public class Item implements Bundlable {
 		}
 	}
 
+    /** Split only the accepted healing prefix while the original remains
+     * in its authority-checked heap. Restore exact provenance on a failed
+     * collect; never drop/merge the remainder with itself. */
+    public final boolean pickupTowerHealingPortion(Hero owner, int pos, int accepted) {
+        CoopParty party = CoopParty.active();
+        if (party == null || owner == null || !party.contains(owner) || party.incapacitated(owner)
+                || !Actor.isCurrentActor(owner) || owner.pos != pos || Dungeon.level == null
+                || getClass() != com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing.class
+                || accepted <= 0 || accepted >= quantity
+                || accepted != TowerPotionRules.pickupAmount(this, owner.belongings.backpack)) return false;
+        Heap heap = Dungeon.level.heaps.get(pos);
+        if (heap == null || heap.type != Heap.Type.HEAP || !heap.items.contains(this)) return false;
+        int originalQuantity = quantity;
+        List<GenerationSource> originalSources = generationSources;
+        Item portion = split(accepted);
+        if (portion == null) return false;
+        if (portion.doPickUp(owner, pos)) return true;
+        // Failed native collect left the temporary prefix unowned.
+        quantity = originalQuantity;
+        generationSources = originalSources;
+        portion.quantity = 0;
+        portion.generationSources = Collections.emptyList();
+        return false;
+    }
+
 	protected void finishPickup(Hero hero, int pos) {
 		GameScene.pickUp( this, pos );
 		if(hero.pointsNegative(Talent.ENDLESS_MALICE)>0 && Random.Int(10)<2+hero.pointsNegative(Talent.ENDLESS_MALICE)){
@@ -288,12 +320,32 @@ public class Item implements Bundlable {
 
 	//resets an item's properties, to ensure consistency between runs
 	public void reset(){
-		keptThoughLostInvent = false;
+        clearKeptForCoop();
 	}
 
 	public boolean keptThroughLostInventory(){
 		return keptThoughLostInvent;
 	}
+
+    /** A native always-retained item still follows its intrinsic solo rule.
+     * A selected object retains its physical co-op owner across bundle/split. */
+    public final boolean keptThroughLostInventory(Hero owner){
+        return keptThroughLostInventory()&&(coopKeptOwnerId==0||owner!=null&&owner.id()==coopKeptOwnerId);
+    }
+
+    public final void markKeptForCoop(Hero owner){
+        CoopParty party=CoopParty.active();
+        if(owner==null||party==null||party.ownerOf(this)!=owner||quantity()<=0
+                ||this instanceof Ankh||this instanceof Bag)
+            throw new IllegalArgumentException("Invalid retained physical item");
+        keptThoughLostInvent=true;coopKeptOwnerId=owner.id();
+    }
+    public final void clearKeptForCoop(){
+        keptThoughLostInvent=false;coopKeptOwnerId=0;
+    }
+    public final boolean sameCoopKeepScope(Item other){
+        return other!=null&&coopKeptOwnerId==other.coopKeptOwnerId;
+    }
 
 	public void doThrow( Hero hero ) {
 		GameScene.selectCell(thrower);
@@ -375,16 +427,21 @@ public class Item implements Bundlable {
                 &&!com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(this)
                 &&(cls==com.shatteredpixel.shatteredpixeldungeon.items.food.Food.class
                 ||cls==com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation.class
-                ||cls==com.shatteredpixel.shatteredpixeldungeon.items.food.Pasty.class);
+                ||cls==com.shatteredpixel.shatteredpixeldungeon.items.food.Pasty.class
+                ||cls==Waterskin.class&&((Waterskin)this).canThrowToCoopWell(owner)
+                ||cls==Ankh.class&&((Ankh)this).canWellBlessForCoop());
     }
 
     public final boolean coopCanGroundThrow(Hero owner,int cell){
         if(!coopGroundThrowAllowed(owner)||WarCommander.protects(owner)
                 ||!Dungeon.level.insideMap(cell)||cell==owner.pos||owner.fieldOfView==null
-                ||!owner.fieldOfView[cell]||Actor.findChar(cell)!=null||!Dungeon.level.passable[cell]
-                ||Dungeon.level.pit[cell]||Dungeon.level.traps.get(cell)!=null
-                ||Dungeon.level.map[cell]==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WELL)return false;
+                ||!owner.fieldOfView[cell]||Actor.findChar(cell)!=null
+                ||Dungeon.level.pit[cell]||Dungeon.level.traps.get(cell)!=null)return false;
         Heap heap=Dungeon.level.heaps.get(cell);
+        if(getClass()==Waterskin.class||getClass()==Ankh.class)return heap==null
+                &&Dungeon.level.map[cell]==Terrain.WELL
+                &&Blob.volumeAt(cell,WaterOfHealth.class)>0&&throwPos(owner,cell)==cell;
+        if(!Dungeon.level.passable[cell]||Dungeon.level.map[cell]==Terrain.WELL)return false;
         return (heap==null||heap.type==Heap.Type.HEAP)&&throwPos(owner,cell)==cell;
     }
 
@@ -398,10 +455,14 @@ public class Item implements Bundlable {
             Ballistica trajectory=new Ballistica(owner.pos,cell,Ballistica.WONT_STOP);
             int dist=Math.min(256,trajectory.path.indexOf(cell));int[] edges=new int[Math.max(0,dist)*2];
             for(int i=0;i<dist;i++){edges[2*i]=trajectory.path.get(i);edges[2*i+1]=trajectory.path.get(i+1);}
+            if(getClass()==Waterskin.class&&!((Waterskin)this).bindCoopWellOwner(owner))return false;
             Item unit=detach(owner.belongings.backpack);
-            if(unit==null)throw new IllegalStateException("Missing owned mundane throw item");
+            if(unit==null)throw new IllegalStateException("Missing owned ground throw item");
             curItem=unit;
             owner.spend(delay);unit.onThrow(cell);
+            // Headless Level.drop does not call pressCell. Apply native physical
+            // well heap interaction once; it consumes the same blob.
+            if(unit.getClass()==Waterskin.class||unit.getClass()==Ankh.class)WellWater.affectCell(cell);
             CoopParty.active().recordWandTrace(owner,edges,0xFFC6D2E8);
             owner.next();return true;
         }finally{curUser=prevUser;curItem=prevItem;}
@@ -476,7 +537,9 @@ public class Item implements Bundlable {
 		
 		if (stackable) {
 			for (Item item:items) {
-				if (hasSameStackOrigins(item) && isSimilar( item )) {
+				if (hasSameStackOrigins(item) && isSimilar( item )&&sameCoopKeepScope(item)
+                        &&(CoopParty.active()==null||hero==null||!hero.belongings.lostInventory()
+                           ||keptThroughLostInventory(hero)&&item.keptThroughLostInventory(hero))) {
 					int sourceQuantityBefore = quantity;
 					int destinationQuantityBefore = item.quantity;
 					item.merge( this );
@@ -976,6 +1039,7 @@ public class Item implements Bundlable {
 			bundle.put( QUICKSLOT, Dungeon.quickslot.getSlot(this) );
 		}
 		bundle.put( KEPT_LOST, keptThoughLostInvent );
+        if(coopKeptOwnerId>0)bundle.put("coop_kept_owner",coopKeptOwnerId);
 		if (customNoteID != -1)     bundle.put(CUSTOM_NOTE_ID, customNoteID);
 	}
 	
@@ -1027,6 +1091,9 @@ public class Item implements Bundlable {
 		}
 
 		keptThoughLostInvent = bundle.getBoolean( KEPT_LOST );
+        coopKeptOwnerId=bundle.getInt("coop_kept_owner");
+        if(coopKeptOwnerId<0||coopKeptOwnerId>0&&!keptThoughLostInvent)
+            throw new IllegalArgumentException("Invalid retained physical item owner");
 		if (bundle.contains(CUSTOM_NOTE_ID))    customNoteID = bundle.getInt(CUSTOM_NOTE_ID);
 	}
 

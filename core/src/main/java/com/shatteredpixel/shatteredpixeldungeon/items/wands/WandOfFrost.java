@@ -192,8 +192,9 @@ public class WandOfFrost extends DamageWand {
         @Override public boolean act(){
             CoopParty party=CoopParty.active();
             Actor actor=Actor.findById(attackerId);
-            if (target.isAlive()&&(party==null||actor instanceof Char
-                    && !party.blocksFriendlyEffect((Char)actor,target)))
+            if(target.isAlive()&&(party==null||actor instanceof Char&&!party.incapacitated(target)
+                    &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target)
+                    &&!party.blocksFriendlyEffect((Char)actor,target)))
                 Frost.affectFromCast(target,actor instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero
                         ?(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero)actor:null,duration);
             return super.act();
