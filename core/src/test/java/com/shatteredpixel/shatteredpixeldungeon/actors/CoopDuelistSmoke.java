@@ -1567,7 +1567,14 @@ public final class CoopDuelistSmoke {
             com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition t=CoopTransitionSmoke.stair(run.floor,
                     down?com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT:
                             com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_ENTRANCE);
-            CoopTransitionSmoke.place(run,t);CoopTransitionSmoke.untilHero(run);CoopTransitionSmoke.vote(run,t);
+            CoopTransitionSmoke.place(run,t);
+            // A native crown cast has a real recovery boundary. The room
+            // must settle it first; a voted stair cannot skip action debt.
+            for(int i=0;run.driver.recovery(0)!=null||run.driver.recovery(1)!=null;i++){
+                check(i<100,"settle personal action recovery before stair");
+                CoopWandAreaSmoke.next(run);
+            }
+            CoopTransitionSmoke.untilHero(run);CoopTransitionSmoke.vote(run,t);
             check(run.party.votedTransition()==t,"real jointly voted stair");
         }
         static Bundle depart(CoopGeneratedRun run,int seat){
@@ -1584,8 +1591,9 @@ public final class CoopDuelistSmoke {
             Bundle proof=new Bundle();proof.put("cell",cells[0]);proof.put("edge",cells[1]);proof.put("spread",cells[2]);
             proof.put("actor",ice.id());proof.put("source",h.id());proof.put("grid",ice.cur.clone());proof.put("volume",ice.volume);
             proof.put("ground",ElementalFlameSmoke.heapHas(cells[1],PotionOfFrost.class));
-            check(run.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==2
-                    &&Actor.findById(ice.id())==null,"real new floor detached native cold actor without carrying it into another level");
+            CoopFloorDriver.Result result=run.driver.advanceOne();
+            check(result==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==2&&Actor.findById(ice.id())==null,
+                    "real new floor detached native cold actor, result="+result+" depth="+Dungeon.depth+" registered="+Actor.findById(ice.id()));
             return proof;
         }
         static void revisit(CoopGeneratedRun run,int seat,Bundle proof){
