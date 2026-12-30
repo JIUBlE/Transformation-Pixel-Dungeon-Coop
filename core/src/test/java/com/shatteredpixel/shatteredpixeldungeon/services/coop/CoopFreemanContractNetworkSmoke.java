@@ -825,4 +825,81 @@ public final class CoopFreemanContractNetworkSmoke {
             }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
         }
     }
+    public static final class RatkingSealNetworkSmoke {
+        static JsonValue item(Remote r,String type){return RatkingStarterNetworkSmoke.item(r,type);}
+        static int mask(JsonValue seal,int target){
+            JsonValue offers=seal.get("sealAffixOffers");
+            for(int i=0;i<offers.size;i+=2)if(offers.getInt(i)==target)return offers.getInt(i+1);
+            return 0;
+        }
+        static void reject(Remote a,Remote b,int seat,Kind kind,int source,int value)throws Exception{
+            CoopMissileNetworkSmoke.due(a,b,seat);Remote h=seat==0?a:b;
+            long seq=h.client.submit(kind,source,value);await(()->h.rejected(seq),a,b);await(()->stable(a,b),a,b);
+        }
+        static void castZero(Remote a,Remote b,int seat,Kind kind,int source,int value)throws Exception{
+            CoopMissileNetworkSmoke.due(a,b,seat);Remote h=seat==0?a:b;
+            float before=player(h.f(),seat).getFloat("nextTime"),other=player(h.f(),1-seat).getFloat("nextTime");
+            JsonValue[] frames=RatkingRestorationNetworkSmoke.cast(a,b,seat,kind,source,value);
+            for(JsonValue f:frames)check(Math.abs(player(f,seat).getFloat("nextTime")-before)<.001f&&player(f,1-seat).getFloat("nextTime")==other
+                    &&f.get("event").getInt("targetId")==-1&&f.get("event").getInt("targetCell")==-1,
+                    "native zero-turn seal action and private target redaction "+kind);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();CountDownLatch ready=new CountDownLatch(1);
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-seal-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                        Rat rat=com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingRoyalMealSmoke.prepare(r,seat);
+                        rat.destroyWithoutRewards();r.party.refreshVision();
+                        com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero h=r.party.heroes()[seat];
+                        h.talents.get(1).put(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.POWER_WITHIN,rank);
+                        for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner:r.party.heroes()){
+                            com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor old=owner.belongings.armor;
+                            old.upgrade();old.inscribe(owner==h&&rank==2?new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Affection():new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Obfuscation());
+                            com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor replacement=new com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor();
+                            replacement.identify(false);replacement.inscribe(new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Potential());
+                            check(replacement.collect(owner.belongings.backpack),"actual physical replacement armor");
+                        }
+                        r.party.refreshVision();ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"ratking-seal-authority");auth.start();
+            if(!ready.await(60,TimeUnit.SECONDS)||failure.get()!=null){server.close();auth.join(5000);throw new AssertionError("native seal fixture",failure.get());}
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;await(()->stable(a,b),a,b);
+                JsonValue own=item(h,"ClothArmor"),peer=item(p,"ClothArmor");
+                check(own.getBoolean("sealDetachAllowed")&&peer.getBoolean("sealDetachAllowed")&&own.getInt("displayedLevel")==1&&peer.getInt("displayedLevel")==1,
+                        "native two exact physical upgraded attached seals");
+                reject(a,b,seat,Kind.DETACH_SEAL,peer.getInt("handle"),0);
+                check(item(h,"BrokenSeal")==null&&item(p,"BrokenSeal")==null,"foreign standalone detach denied");
+                int armorHandle=own.getInt("handle");
+                castZero(a,b,seat,Kind.DETACH_SEAL,armorHandle,0);
+                JsonValue seal=item(h,"BrokenSeal"),dest=item(h,"LeatherArmor");
+                check(seal!=null&&seal.getInt("quantity")==1&&seal.getInt("displayedLevel")==1&&item(p,"BrokenSeal")==null
+                        &&item(h,"ClothArmor").getInt("displayedLevel")==0&&item(p,"ClothArmor").getInt("displayedLevel")==1
+                        &&mask(seal,dest.getInt("handle"))==3,"actual owner detached physical seal and native glyph conflict choices");
+                reject(a,b,seat,Kind.AFFIX_SEAL_KEEP_GLYPH,seal.getInt("handle"),item(p,"LeatherArmor").getInt("handle"));
+                castZero(a,b,seat,Kind.AFFIX_SEAL_KEEP_GLYPH,seal.getInt("handle"),dest.getInt("handle"));
+                check(item(h,"BrokenSeal")==null&&item(h,"LeatherArmor").getBoolean("sealDetachAllowed")&&item(h,"LeatherArmor").getInt("displayedLevel")==1
+                        &&!item(p,"LeatherArmor").getBoolean("sealDetachAllowed"),"actual personal upgraded native seal transferred to unequipped armor");
+                castZero(a,b,seat,Kind.DETACH_SEAL,item(h,"LeatherArmor").getInt("handle"),0);
+                seal=item(h,"BrokenSeal");own=item(h,"ClothArmor");
+                check(mask(seal,own.getInt("handle"))==1&&item(h,"LeatherArmor").getInt("displayedLevel")==0,"actual second detached seal no glyph conflict on original");
+                castZero(a,b,seat,Kind.AFFIX_SEAL,seal.getInt("handle"),own.getInt("handle"));
+                check(item(h,"BrokenSeal")==null&&item(h,"ClothArmor").getBoolean("sealDetachAllowed")&&item(h,"ClothArmor").getInt("displayedLevel")==1
+                        &&item(p,"ClothArmor").getInt("displayedLevel")==1,"exact actual physical seal recovered, peer unaffected");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(back,p),back,p);
+                    check(item(back,"ClothArmor").getBoolean("sealDetachAllowed")&&item(back,"ClothArmor").getInt("displayedLevel")==1
+                            &&item(back,"BrokenSeal")==null&&item(p,"ClothArmor").getBoolean("sealDetachAllowed"),"reconnect correct exact custody and private options");
+                }
+                System.out.println("PASS original Rat King standalone seal native private TCP diagnostic seat="+seat+" rank="+rank);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
 }

@@ -5262,6 +5262,13 @@ tasks.register('runCoopRatkingStarterSmoke') {
                         run(true,'actors.CoopGeneratedRunSmoke$RatkingResinSmoke',[seat,rank,mode,resin.absolutePath])
                     }
                     run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingResinNetworkSmoke',[seat,rank])
+                    def power = new File(scratch, "power-${seat}-${rank}")
+                    power.mkdirs()
+                    ['write','read'].each { mode ->
+                        run(true,'actors.CoopGeneratedRunSmoke$RatkingPowerMechanicsSmoke',[seat,rank,mode,power.absolutePath])
+                    }
+                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingSealNetworkSmoke',[seat,rank])
+                    run(true,'actors.CoopGeneratedRunSmoke$RatkingRunicUpgradeSmoke',[seat,rank])
                 }
                 run(false,'actors.CoopGeneratedRunSmoke$RatkingPursuitSmoke',[seat,'cloneDiagnostic'])
             }

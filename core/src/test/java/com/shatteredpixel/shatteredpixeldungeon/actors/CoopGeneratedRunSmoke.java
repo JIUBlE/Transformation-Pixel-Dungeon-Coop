@@ -1253,4 +1253,184 @@ public final class CoopGeneratedRunSmoke {
             System.out.println("PASS original Rat King resin native custody diagnostic seat="+seat+" rank="+rank+" "+mode);
         }
     }
+    /** Existing original owner-specific POWER_WITHIN paths; raw-rank diagnostic. */
+    public static final class RatkingPowerMechanicsSmoke {
+        static void action(CoopGeneratedRun r,Hero h,Kind k,int source,int value,boolean valid){RatkingStarterSmoke.act(r,h,k,source,value,valid);}
+        static com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor newArmor(Hero h,boolean rare){
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor armor=new com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor();
+            armor.identify(false);armor.inscribe(new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Potential());
+            require(armor.collect(h.belongings.backpack),"physical owned replacement armor");return armor;
+        }
+        static void transfer(CoopGeneratedRun r,Hero owner,Hero peer,int rank,boolean rare){
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor old=owner.belongings.armor;
+            com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal seal=old.checkSeal();
+            require(seal!=null&&seal.level()==0,"actual starter physical seal");
+            old.upgrade();
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor.Glyph glyph=rare?
+                    new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Affection():
+                    new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Obfuscation();
+            old.inscribe(glyph);
+            require(seal.getGlyph()==glyph&&seal.level()==1,"native upgraded starter seal stores actual glyph");
+            int base=old.trueLevel()-1;boolean transfers=rank==2||rank==1&&!rare;
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor dest=newArmor(owner,rare);
+            action(r,owner,Kind.EQUIP_ITEM,RatkingStarterSmoke.handle(r,owner,dest),com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.ARMOR_TRANSFER_SEAL,true);
+            require(owner.belongings.armor==dest&&dest.checkSeal()==seal&&old.checkSeal()==null&&old.trueLevel()==base&&dest.trueLevel()==1
+                    &&(transfers?old.glyph==null&&dest.glyph==glyph:old.glyph==glyph&&dest.glyph instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Potential),
+                    "native actual physical seal/glyph/level transfer by own rank "+rank+" rare="+rare);
+            require(peer.belongings.armor.checkSeal()!=seal,"peer never receives transferred seal");
+        }
+        static void standalone(CoopGeneratedRun r,Hero h,Hero p,int rank){
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor equipped=h.belongings.armor;
+            com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal seal=equipped.checkSeal(),other=p.belongings.armor.checkSeal();
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor.Glyph original=equipped.glyph;
+            int oldLevel=equipped.trueLevel();
+            action(r,h,Kind.DETACH_SEAL,RatkingStarterSmoke.handle(r,p,p.belongings.armor),0,false);
+            CoopConsumableSmoke.waitDue(r,h);
+            float before=Actor.absoluteTime()+h.cooldown(),peer=Actor.absoluteTime()+p.cooldown();
+            action(r,h,Kind.DETACH_SEAL,RatkingStarterSmoke.handle(r,h,equipped),0,true);
+            require(equipped.checkSeal()==null&&equipped.trueLevel()==oldLevel-1&&h.belongings.backpack.contains(seal)&&seal.level()==1
+                    &&(rank>0?seal.getGlyph()==original&&equipped.glyph==null:seal.getGlyph()==null&&equipped.glyph==original)
+                    &&p.belongings.armor.checkSeal()==other
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-before)<.001f&&Math.abs(Actor.absoluteTime()+p.cooldown()-peer)<.001f,
+                    "native actual standalone detach exact physical upgraded seal, own native rank, zero time");
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor dest=newArmor(h,false);
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor.Glyph keep=dest.glyph;
+            int source=RatkingStarterSmoke.handle(r,h,seal),foreign=RatkingStarterSmoke.handle(r,p,p.belongings.armor);
+            require(seal.coopAffixMask(h,dest)==(rank>0&&original.getClass()!=keep.getClass()?3:1),"exact owner native glyph-conflict choice mask");
+            action(r,h,Kind.AFFIX_SEAL,source,foreign,false);
+            if(seal.coopAffixMask(h,dest)==3)
+                action(r,h,Kind.AFFIX_SEAL_KEEP_GLYPH,source,RatkingStarterSmoke.handle(r,h,dest),true);
+            else{
+                action(r,h,Kind.AFFIX_SEAL_KEEP_GLYPH,source,RatkingStarterSmoke.handle(r,h,dest),false);
+                action(r,h,Kind.AFFIX_SEAL,source,RatkingStarterSmoke.handle(r,h,dest),true);
+            }
+            require(dest.checkSeal()==seal&&dest.trueLevel()==1&&dest.glyph==keep&&seal.getGlyph()==keep&&!h.belongings.backpack.contains(seal)
+                    &&p.belongings.armor.checkSeal()==other,"native standalone actual re-affix and keep armor glyph");
+            action(r,h,Kind.DETACH_SEAL,RatkingStarterSmoke.handle(r,h,dest),0,true);
+            require(dest.checkSeal()==null&&dest.trueLevel()==0&&h.belongings.backpack.contains(seal),"actual native unequipped armor detach");
+            action(r,h,Kind.AFFIX_SEAL,RatkingStarterSmoke.handle(r,h,seal),RatkingStarterSmoke.handle(r,h,equipped),true);
+            require(equipped.checkSeal()==seal&&equipped.trueLevel()==oldLevel&&!h.belongings.backpack.contains(seal),"physical original seal returned to actual equipped armor");
+            if(rank==1){
+                com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor.Glyph rare=new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Affection();
+                equipped.inscribe(rare);
+                action(r,h,Kind.DETACH_SEAL,RatkingStarterSmoke.handle(r,h,equipped),0,true);
+                require(equipped.glyph==rare&&seal.getGlyph()==null,"native rank1 cannot detach rare glyph");
+                action(r,h,Kind.AFFIX_SEAL,RatkingStarterSmoke.handle(r,h,seal),RatkingStarterSmoke.handle(r,h,equipped),true);
+                require(equipped.checkSeal()==seal&&equipped.glyph==rare,"native rare glyph retained on its actual armor");
+            }
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand wand(Hero h,int n){
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand w=n==0?new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost()
+                    :n==1?new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning():new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCorrosion();
+            w.identify(false);require(w.collect(h.belongings.backpack),"physical new wand");return w;
+        }
+        static int quote(CoopGeneratedRun r,Hero h,Item staff,Item selected){
+            int sh=RatkingStarterSmoke.handle(r,h,staff),wh=RatkingStarterSmoke.handle(r,h,selected);
+            for(CoopWorldJournal.InventoryItem row:r.driver.journal().snapshot(r.party.slotOf(h)).inventory)if(row.handle==sh){
+                int[] offers=row.staffImbueOffers();for(int i=0;i<offers.length;i+=3)if(offers[i]==wh)return offers[i+1];
+            }
+            throw new AssertionError("actual private staff imbue quote");
+        }
+        static void imbue(CoopGeneratedRun r,Hero h,int rank){
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff staff=RatkingStarterSmoke.staff(h);
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand old=staff.wand(),selected=wand(h,0);
+            action(r,h,Kind.STAFF_IMBUE,RatkingStarterSmoke.handle(r,h,staff),quote(r,h,staff,selected),true);
+            require(staff.wand()==selected&&!h.belongings.backpack.contains(selected)&&h.belongings.backpack.contains(old)==(rank>0)
+                    &&(rank==0?h.buff(Talent.WandPreservationCounter.class)==null:h.buff(Talent.WandPreservationCounter.class).count()==1&&old.level()==0),
+                    "native first wand preserved only by actual own rank");
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand second=wand(h,1);
+            action(r,h,Kind.STAFF_IMBUE,RatkingStarterSmoke.handle(r,h,staff),quote(r,h,staff,second),true);
+            require(staff.wand()==second&&!h.belongings.backpack.contains(selected),"native second imbue consumes old physical wand");
+            int lvl=h.lvl;h.earnExp(h.maxExp(),null);
+            require(h.lvl>lvl&&(rank==2?h.buff(Talent.WandPreservationCounter.class)==null:rank==1?h.buff(Talent.WandPreservationCounter.class)!=null:true),
+                    "native rank2 only own refill upon actual level up");
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand third=wand(h,2);
+            action(r,h,Kind.STAFF_IMBUE,RatkingStarterSmoke.handle(r,h,staff),quote(r,h,staff,third),true);
+            require(staff.wand()==third&&h.belongings.backpack.contains(second)==(rank==2),"native post-level physical old wand only rank2 preserved");
+        }
+        static void step(CoopGeneratedRun r,Hero h,int rank,int target){
+            Level.set(target,Terrain.GRASS);r.party.refreshVision();
+            action(r,h,Kind.CELL,target,0,true);
+            require(h.pos==target,"actual native grass move");
+            Talent.RejuvenatingStepsCooldown cool=h.buff(Talent.RejuvenatingStepsCooldown.class);
+            Talent.RejuvenatingStepsFurrow counter=h.buff(Talent.RejuvenatingStepsFurrow.class);
+            if(rank==0)require(cool==null&&counter==null,"unranked native peer no grass recursion");
+            else require(cool!=null&&counter!=null&&Math.abs(counter.count()-(3-rank))<.001f
+                    &&cool.cooldown()>0&&cool.cooldown()<=15-5*rank+.001f
+                    &&Math.abs(cool.iconFadePercent()-Math.min(1f,cool.visualcooldown()/(15-5*rank)))<.001f,
+                    "actual owner native grass counter and cooldown "+(cool==null?-1:cool.cooldown()));
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]);String mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-power-mechanics-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path));CoopGeneratedRun r=CoopGeneratedRun.restore(st.read())){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    require(h.pointsInTalent(Talent.POWER_WITHIN)==rank&&p.pointsInTalent(Talent.POWER_WITHIN)==0&&h.belongings.armor.checkSeal()!=null&&p.belongings.armor.checkSeal()!=null
+                            &&h.belongings.armor.checkSeal().level()==1&&h.belongings.armor.checkSeal().getGlyph()!=null&&h.belongings.armor.glyph!=null&&h.belongings.armor.checkSeal().getGlyph().getClass()==h.belongings.armor.glyph.getClass()
+                            &&p.belongings.armor.checkSeal().level()==1&&p.belongings.armor.checkSeal().getGlyph()!=null&&p.belongings.armor.glyph!=null&&p.belongings.armor.checkSeal().getGlyph().getClass()==p.belongings.armor.glyph.getClass()
+                            &&RatkingStarterSmoke.staff(h).wand() instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCorrosion
+                            &&h.buff(Talent.WandPreservationCounter.class)!=null&&p.buff(Talent.WandPreservationCounter.class)==null
+                            &&h.buff(Talent.RejuvenatingStepsFurrow.class)!=null&&h.buff(Talent.RejuvenatingStepsCooldown.class)!=null
+                            &&p.buff(Talent.RejuvenatingStepsCooldown.class)==null,"fresh JVM exact physical seal/glyph/wand and personal native grass cooldown");
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor armor=h.belongings.armor;
+                    com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal seal=armor.checkSeal();
+                    action(r,h,Kind.DETACH_SEAL,RatkingStarterSmoke.handle(r,h,armor),0,true);
+                    require(h.belongings.backpack.contains(seal)&&armor.checkSeal()==null&&p.belongings.armor.checkSeal()!=seal,"real fresh JVM seal custody continues");
+                    action(r,h,Kind.AFFIX_SEAL,RatkingStarterSmoke.handle(r,h,seal),RatkingStarterSmoke.handle(r,h,armor),true);
+                    require(armor.checkSeal()==seal&&armor.trueLevel()==1,"fresh JVM real re-affix");
+                }
+                System.out.println("PASS native Rat King POWER_WITHIN seal/wand/grass diagnostic seat="+seat+" rank="+rank+" read");return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                Rat rat=RatkingRoyalMealSmoke.prepare(r,seat);int center=rat.pos,w=r.floor.width();CoopTransitionSmoke.clearThreats(r);
+                Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];h.talents.get(1).put(Talent.POWER_WITHIN,rank);
+                require(!CoopParty.portedTalent(Talent.POWER_WITHIN)&&h.pointsInTalent(Talent.RUNIC_TRANSFERENCE)==rank
+                        &&h.pointsInTalent(Talent.WAND_PRESERVATION)==rank&&h.pointsInTalent(Talent.REJUVENATING_STEPS)==rank,"actual mapped raw group diagnostic");
+                transfer(r,h,p,rank,rank==2);transfer(r,p,h,0,false);
+                standalone(r,h,p,rank);standalone(r,p,h,0);
+                imbue(r,h,rank);imbue(r,p,0);
+                step(r,h,rank,center-1+w);step(r,p,0,center+1+w);
+                require(h.buff(Talent.RejuvenatingStepsCooldown.class)!=null&&p.buff(Talent.RejuvenatingStepsCooldown.class)==null,"private owner grass cooldown no peer borrowing");
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path))){st.write(r.checkpoint());}
+            }
+            System.out.println("PASS native Rat King POWER_WITHIN seal/wand/grass diagnostic seat="+seat+" rank="+rank+" write");
+        }
+    }
+    /** Native non-Warrior Runic Transference is also armor glyph loss protection. */
+    public static final class RatkingRunicUpgradeSmoke {
+        static boolean upgrade(CoopGeneratedRun r,Hero h,com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor armor,int level,long seed){
+            armor.level(level);armor.inscribe(new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Obfuscation());
+            com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade scroll=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade();
+            scroll.identify(false);require(scroll.collect(h.belongings.backpack),"actual physical upgrade scroll");
+            Item physical=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade.class);
+            require(physical!=null&&physical.quantity()==1,"own exact native scroll");
+            CoopConsumableSmoke.waitDue(r,h);
+            Random.pushGenerator(seed);
+            try{RatkingStarterSmoke.act(r,h,Kind.READ_TARGET_SCROLL,RatkingStarterSmoke.handle(r,h,physical),RatkingStarterSmoke.handle(r,h,armor),true);}
+            finally{Random.popGenerator();}
+            require(armor.trueLevel()==level+1&&h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade.class)==null,
+                    "native actual +1 physical armor and consumed scroll");
+            return armor.glyph!=null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-runic-upgrade-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                RatkingRoyalMealSmoke.prepare(r,seat);CoopTransitionSmoke.clearThreats(r);
+                Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];h.talents.get(1).put(Talent.POWER_WITHIN,rank);
+                com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor own=RatkingPowerMechanicsSmoke.newArmor(h,false),other=RatkingPowerMechanicsSmoke.newArmor(p,false);
+                int level=4+rank;boolean observed=false;
+                for(long seed=0;seed<48;seed++){
+                    boolean peer=upgrade(r,p,other,level,seed);
+                    require(upgrade(r,h,own,level,seed),"native ranked non-Warrior glyph protection at +"+level);
+                    if(!peer){observed=true;break;}
+                }
+                require(observed,"actual unrated peer originally loses glyph under native probability");
+            }
+            System.out.println("PASS native Rat King Runic Transference real upgrade diagnostic seat="+seat+" rank="+rank);
+        }
+    }
 }

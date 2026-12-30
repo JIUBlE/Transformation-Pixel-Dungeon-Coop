@@ -2139,6 +2139,10 @@ public final class CoopParty implements AutoCloseable {
         h.spendFixedActionTime(0);
         return true;
     }
+    public boolean canHandleSeal(Hero owner){
+        return canTrade(owner)&&!hasPendingRead(owner)&&Dungeon.branch==0&&!owner.belongings.lostInventory()
+                &&owner.paralysed<=0&&!WarCommander.protects(owner);
+    }
     public boolean canApplyResin(Hero owner){
         return canTrade(owner)&&!hasPendingRead(owner)&&Dungeon.branch==0;
     }
@@ -2424,11 +2428,15 @@ public final class CoopParty implements AutoCloseable {
                 default:return false;
             }
         }
+        if(kind==Kind.DETACH_SEAL){
+            Item item=quickSlotItem(h,cell);
+            return quantity==0&&item instanceof Armor&&((Armor)item).coopDetachSealAllowed(h);
+        }
         if(kind.freemanAction()){
             Item item=quickSlotItem(h,cell);
             if(kind==Kind.PACKAGE_CHOOSE)return item instanceof com.shatteredpixel.shatteredpixeldungeon.items.SpecialPackage
                     &&quantity>=1&&quantity<=6&&((com.shatteredpixel.shatteredpixeldungeon.items.SpecialPackage)item).coopChoiceAllowed(h);
-            return item instanceof BrokenSeal&&Dungeon.branch==0&&((BrokenSeal)item).coopAffixAllowed(h)&&BrokenSeal.coopAffixTarget(h,quickSlotItem(h,quantity));
+            return item instanceof BrokenSeal&&(((BrokenSeal)item).coopAffixMask(h,quickSlotItem(h,quantity))&(kind==Kind.AFFIX_SEAL_KEEP_GLYPH?2:1))!=0;
         }
         if(kind.princessAction()){
             Item item=quickSlotItem(h,cell);
@@ -2790,11 +2798,16 @@ public final class CoopParty implements AutoCloseable {
             h.spendFixedActionTime(0);
             return true;
         }
+        if(kind==Kind.DETACH_SEAL){
+            Item item=quickSlotItem(h,cell);
+            if(!(item instanceof Armor)||!((Armor)item).detachSealForCoop(h))return false;
+            itemAccess.invalidate(item);return true;
+        }
         if(kind.freemanAction()){
             Item item=quickSlotItem(h,cell);
-            Item target=kind==Kind.AFFIX_SEAL?quickSlotItem(h,quantity):null;
+            Item target=kind==Kind.PACKAGE_CHOOSE?null:quickSlotItem(h,quantity);
             boolean used=kind==Kind.PACKAGE_CHOOSE?((com.shatteredpixel.shatteredpixeldungeon.items.SpecialPackage)item).chooseForCoop(h,quantity)
-                    :((BrokenSeal)item).affixForCoop(h,target);
+                    :((BrokenSeal)item).affixForCoop(h,target,kind==Kind.AFFIX_SEAL_KEEP_GLYPH);
             if(used){itemAccess.invalidate(item);if(target!=null)itemAccess.invalidate(target);}
             return used;
         }

@@ -713,6 +713,19 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue pkg=item.get("packageChoiceAllowed"),seal=item.get("sealAffixAllowed"),affixTarget=item.get("sealAffixTarget");
             if(pkg==null||!pkg.isBoolean()||seal==null||!seal.isBoolean()||affixTarget==null||!affixTarget.isBoolean()
                     ||pkg.asBoolean()&&!"SpecialPackage".equals(throwType)||seal.asBoolean()&&!"BrokenSeal".equals(throwType))throw new IllegalArgumentException("native package/seal permission");
+            JsonValue detachSeal=item.get("sealDetachAllowed"),sealOffers=item.get("sealAffixOffers");
+            if(detachSeal==null||!detachSeal.isBoolean()||detachSeal.asBoolean()&&item.getInt("equipmentTier",-1)<1
+                    ||sealOffers==null||!sealOffers.isArray()||sealOffers.size%2!=0||sealOffers.size/2>privateItems.size()
+                    ||sealOffers.size>0&&!seal.asBoolean())throw new IllegalArgumentException("private seal operations");
+            java.util.HashSet<Integer> sealTargets=new java.util.HashSet<>();
+            for(int i=0;i<sealOffers.size;i+=2){
+                JsonValue target=sealOffers.get(i),mask=sealOffers.get(i+1);
+                if(!target.isLong()||!mask.isLong()||target.asLong()<=0||target.asLong()>Integer.MAX_VALUE
+                        ||mask.asLong()!=1&&mask.asLong()!=3||!sealTargets.add(target.asInt()))throw new IllegalArgumentException("seal offer fields");
+                JsonValue armor=privateItems.get(target.asInt());
+                if(armor==null||armor==item||armor.getInt("equipmentTier",-1)<1||!armor.getBoolean("curseKnown"))
+                    throw new IllegalArgumentException("seal private target");
+            }
             JsonValue breath=item.get("dragonBreathAllowed");
             if(breath==null||!breath.isBoolean()||breath.asBoolean()&&(!"PotionOfDragonsBreath".equals(item.getString("knownType",""))||item.getBoolean("drinkAllowed")||item.getBoolean("throwPotionAllowed")))throw new IllegalArgumentException("dragon breath permission");
             JsonValue throwItem=item.get("throwItemAllowed");

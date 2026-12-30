@@ -230,6 +230,7 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("royalRuneAllowed",false)){labels.add("为王储之戒注入符文");actions.add(()->royalRuneTargets(id));}
         if(item.getBoolean("packageChoiceAllowed",false)){labels.add("打开专属礼包");actions.add(()->packageChoices(id));}
         if(item.getBoolean("sealAffixAllowed",false)){labels.add("缀附纹章");actions.add(()->sealTargets(id));}
+        if(item.getBoolean("sealDetachAllowed",false)){labels.add("取下纹章");actions.add(()->submit(Kind.DETACH_SEAL,id,0));}
         if(item.getBoolean("damageGearFixAllowed",false)){
             labels.add(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear.class,"ac_fix"));
             actions.add(()->submit(Kind.FIX_DAMAGE_GEAR,id,0));
@@ -663,16 +664,34 @@ public final class WndCoopNativeItems extends Window {
         });
     }
     private void sealTargets(int source){
-        JsonValue row=live("inventory",source),f=scene.frame();if(f==null||row==null||!row.getBoolean("sealAffixAllowed",false))return;
-        ArrayList<String> names=new ArrayList<>();ArrayList<Integer> handles=new ArrayList<>();
-        for(JsonValue i:f.get("inventory"))if(i.getBoolean("sealAffixTarget",false)){
-            names.add(i.getString("displayName")+(i.getBoolean("equipped")?" [装备]":""));handles.add(i.getInt("handle"));
+        JsonValue row=live("inventory",source);
+        if(row==null||!row.getBoolean("sealAffixAllowed",false))return;
+        JsonValue offers=row.get("sealAffixOffers");if(offers==null||offers.size==0){scene.addToFront(new WndMessage("没有适用的护甲"));return;}
+        ArrayList<Integer> handles=new ArrayList<>(),masks=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();
+        for(int i=0;i<offers.size;i+=2){
+            int id=offers.getInt(i),mask=offers.getInt(i+1);JsonValue target=live("inventory",id);
+            if(target!=null){handles.add(id);masks.add(mask);labels.add(target.getString("displayName"));}
         }
-        if(handles.isEmpty()){scene.addToFront(new WndMessage("没有可缀附的已鉴定护甲"));return;}
-        names.add("取消");
-        scene.addToFront(new WndOptions("选择护甲","将这枚未刻印的原生纹章缀附到自己的护甲，不消耗行动时间。",names){
-            @Override protected void onSelect(int i){if(i<handles.size()&&live("inventory",handles.get(i))!=null)submit(Kind.AFFIX_SEAL,source,handles.get(i));}
+        if(handles.isEmpty())return;
+        scene.addToFront(new WndOptions("缀附纹章","将自己的纹章缀附到护甲，不消耗行动时间。",labels.toArray(new String[0])){
+            @Override protected void onSelect(int i){
+                if(i<0||i>=handles.size())return;
+                int dest=handles.get(i),mask=masks.get(i);
+                if(mask==3){
+                    scene.addToFront(new WndOptions("选择保留的刻印","纹章和这件护甲具有不同的刻印。","保留护甲刻印","保留纹章刻印"){
+                        @Override protected void onSelect(int choice){sendSealChoice(source,dest,choice==0);}
+                    });
+                }else sendSealChoice(source,dest,false);
+            }
         });
+    }
+    private void sendSealChoice(int source,int target,boolean keep){
+        JsonValue row=live("inventory",source);
+        if(row==null||live("inventory",target)==null)return;
+        JsonValue offers=row.get("sealAffixOffers");
+        if(offers!=null)for(int i=0;i<offers.size;i+=2)if(offers.getInt(i)==target&&(offers.getInt(i+1)&(keep?2:1))!=0){
+            submit(keep?Kind.AFFIX_SEAL_KEEP_GLYPH:Kind.AFFIX_SEAL,source,target);return;
+        }
     }
     private void masteryTargets(int source,int page){
         JsonValue f=scene.frame(),bottle=live("inventory",source);

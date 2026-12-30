@@ -71,30 +71,49 @@ public class BrokenSeal extends Item {
 
 	private Armor.Glyph glyph;
 
-    /** The fresh glyphless package seal uses the original, instantaneous affix operation. */
+    /** Exact physical native seal, including a legitimately transferred glyph
+     * and the one native seal upgrade. No shared/global owner is inferred. */
     public boolean coopAffixAllowed(Hero owner){
         CoopParty party=CoopParty.active();
-        return party!=null&&party.contains(owner)&&owner.isAlive()&&!party.incapacitated(owner)
-                &&!owner.belongings.lostInventory()&&owner.belongings.backpack.contains(this)
-                &&quantity()==1&&glyph==null&&level()==0&&whaleOwner()==0&&!isExtractionRaidLoot()
-                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner);
+        return party!=null&&party.canHandleSeal(owner)&&owner.belongings.backpack.contains(this)
+                &&party.ownerOf(this)==owner&&quantity()==1&&level()>=0&&level()<=1
+                &&whaleOwner()==0&&!isExtractionRaidLoot()&&!com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(this);
     }
-    public static boolean coopAffixTarget(Hero owner,Item item){
-        if(!(item instanceof Armor)||!owner.belongings.contains(item)||item.quantity()!=1||item.whaleOwner()!=0||item.isExtractionRaidLoot())return false;
-        Armor armor=(Armor)item;
-        Class<?> type=item.getClass();
+    private static boolean coopArmorTarget(Hero owner,Item item){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.canHandleSeal(owner)||!(item instanceof Armor)||!owner.belongings.contains(item)||party.ownerOf(item)!=owner
+                ||item.quantity()!=1||item.whaleOwner()!=0||item.isExtractionRaidLoot()||com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(item))return false;
+        Armor armor=(Armor)item;Class<?> type=item.getClass();
         return (type==com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.armor.MailArmor.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.armor.ScaleArmor.class
-                ||type==com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor.class)
-                &&armor.checkSeal()==null&&armor.cursedKnown&&!armor.cursed&&!armor.isPermanentlyBound();
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor.class
+                ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor)
+                &&armor.checkSeal()==null&&armor.cursedKnown&&!armor.isPermanentlyBound();
     }
-    public boolean affixForCoop(Hero owner,Item target){
-        if(!com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isCurrentActor(owner)||!coopAffixAllowed(owner)||!coopAffixTarget(owner,target))return false;
+    public static boolean coopAffixTarget(Hero owner,Item item){
+        return coopArmorTarget(owner,item)&&!item.cursed;
+    }
+    /** bit 1 = native affix keeping seal's glyph; bit 2 = native choice
+     * to retain the armor's existing glyph. Exact conflict tested on authority. */
+    public int coopAffixMask(Hero owner,Item item){
+        if(!coopAffixAllowed(owner)||!coopArmorTarget(owner,item)||item.cursed&&(glyph==null||!glyph.curse()))return 0;
+        Armor armor=(Armor)item;
+        return armor.glyph!=null&&canTransferGlyph(owner)&&armor.glyph.getClass()!=glyph.getClass()?3:1;
+    }
+    public boolean affixForCoop(Hero owner,Item target){return affixForCoop(owner,target,false);}
+    public boolean affixForCoop(Hero owner,Item target,boolean keepArmorGlyph){
+        if(!com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isCurrentActor(owner)
+                ||(coopAffixMask(owner,target)&(keepArmorGlyph?2:1))==0)return false;
         BrokenSeal seal=(BrokenSeal)detach(owner.belongings.backpack);
-        if(seal==null)return false;
-        ((Armor)target).affixSeal(seal,owner);
+        if(seal!=this)throw new IllegalStateException("Native seal custody changed");
+        if(keepArmorGlyph)seal.setGlyph(null);
+        Armor armor=(Armor)target;
+        armor.affixSeal(seal,owner);
+        // Preserve the actual attached glyph like the audited native armor
+        // replacement path. The later detach checks its current owner's rank.
+        seal.setGlyph(armor.glyph);
         owner.spendFixedActionTime(0f);
         updateQuickslot();
         return true;

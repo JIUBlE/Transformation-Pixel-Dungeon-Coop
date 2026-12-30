@@ -472,6 +472,21 @@ public class Armor extends EquipableItem {
         return detachSeal(Dungeon.hero);
     }
 
+    public boolean coopDetachSealAllowed(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&party.canHandleSeal(owner)&&party.ownerOf(this)==owner&&owner.belongings.contains(this)
+                &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()&&!isPermanentlyBound()
+                &&seal!=null&&seal.quantity()==1&&seal.level()>=0&&seal.level()<=1
+                &&seal.whaleOwner()==0&&!seal.isExtractionRaidLoot();
+    }
+    public boolean detachSealForCoop(Hero owner){
+        if(!Actor.isCurrentActor(owner)||!coopDetachSealAllowed(owner))return false;
+        BrokenSeal detached=detachSeal(owner);
+        if(detached==null)throw new IllegalStateException("Missing native seal");
+        if(!detached.collect(owner.belongings.backpack))Dungeon.level.drop(detached,owner.pos);
+        owner.spendFixedActionTime(0f);updateQuickslot();return true;
+    }
+
     public BrokenSeal detachSeal(Hero owner){
         if (seal != null){
 
