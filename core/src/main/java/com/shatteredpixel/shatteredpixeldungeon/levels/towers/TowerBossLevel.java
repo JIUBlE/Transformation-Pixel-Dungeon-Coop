@@ -796,7 +796,7 @@ public class TowerBossLevel extends TowerLevel {
 	@Override
 	public void onHeroTurnStarted(Hero hero) {
 		super.onHeroTurnStarted(hero);
-		if (warBattle != null && hero == Dungeon.hero) warBattle.refreshLastStandWarnings();
+		if (warBattle != null && warBattle.activeParticipant(hero)) warBattle.refreshLastStandWarnings();
 		if (hero != null && encounter.bossEncounterDefeated()
 				&& TowerBossGenerator.HUNGER_KNIGHT_ID.equals(encounter.selectedBossId())) {
 			HungerKnight.cleanupOrphanedEffects(hero);
@@ -1031,6 +1031,12 @@ public class TowerBossLevel extends TowerLevel {
 	}
 
 	protected void teleportEncounterCreature(Mob creature, int destination) {
+        // The native move applies occupancy/traps even when there is no render sprite.
+        if (com.badlogic.gdx.Gdx.app == null && creature.sprite == null) {
+            if (!WarCommander.protects(creature) && !MeditationEncounter.preventMovement(creature))
+                creature.move(destination, false);
+            return;
+        }
 		ScrollOfTeleportation.appear(creature, destination);
 	}
 
@@ -1181,8 +1187,13 @@ public class TowerBossLevel extends TowerLevel {
 				&& (unit == null || !Char.hasProp(unit, Char.Property.LARGE) || openSpace[cell]);
 	}
 
+	private boolean duelContext(WarBattleController battle, Hero hero) {
+        return battle == warBattle && Dungeon.level == this && battle.activeParticipant(hero)
+                && battle.liveOwner() == warBoss;
+    }
+
 	void trySummonDuelShadow(WarBattleController battle, Hero hero, int pool) {
-		if (!warContext(battle, hero)
+		if (!duelContext(battle, hero)
 				|| !battle.acceptsCallback(battle.encounterToken(), WarBattleRules.Phase.DUEL)
 				|| pool < 0 || pool >= warWaves.size()) return;
 		WarShadowTemplates.WavePlan plan = warWaves.get(pool);
@@ -1191,7 +1202,7 @@ public class TowerBossLevel extends TowerLevel {
 		for (int cell = 0; cell < length(); cell++) {
 			if (isBossArenaCell(cell) && isWarBirthCellAvailable(cell, shadow)) cells.add(cell);
 		}
-		if (cells.isEmpty() || !warContext(battle, hero)
+		if (cells.isEmpty() || !duelContext(battle, hero)
 				|| !battle.acceptsCallback(battle.encounterToken(), WarBattleRules.Phase.DUEL)) return;
 		shadow.HP = shadow.HT = 100;
 		shadow.pos = Random.element(cells);

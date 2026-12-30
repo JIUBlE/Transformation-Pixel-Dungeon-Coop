@@ -27,7 +27,7 @@ final class WarLastStandActions {
     private static final int LOW_COLOR = 0xFFE45C, MID_COLOR = 0xFF913C, HIGH_COLOR = 0xFF4646;
     private float bombardReadyAt, chargeReadyAt, effectAt;
     private float resolvedAt = Float.NEGATIVE_INFINITY;
-    private int origin = -1, consumed;
+    private int origin = -1, consumed, targetId;
     private int[] centers, chargeRoute;
     private transient WarBombardmentGeometry.Plan geometry;
     private transient boolean resolving;
@@ -39,17 +39,18 @@ final class WarLastStandActions {
         chargeReadyAt = elapsed + WarBattleRules.CHARGE_COOLDOWN;
     }
 
-    boolean act(TowerBossLevel level, WarKnight owner, float elapsed, boolean canStart) {
+    boolean act(WarBattleController battle, TowerBossLevel level, WarKnight owner, float elapsed, boolean canStart) {
         if (resolving || resolvedAt == elapsed) return true;
         if (pending()) {
             // Only the controller commits impact, after same-time native damage ticks.
             if (!WarBattleRules.deadlineReached(elapsed, effectAt)) refreshWarnings(level, owner, elapsed);
             return true;
         }
-        Hero hero = Dungeon.hero;
-        if (!canStart || hero == null || !hero.isAlive() || !level.insideMap(hero.pos)) return false;
+        Hero hero = battle.duelTarget(owner);
+        if (!canStart || hero == null) return false;
         if (WarBombardmentGeometry.isInsideInnerArea(level, owner.pos, hero.pos)) {
             if (!WarBattleRules.deadlineReached(elapsed, chargeReadyAt)) return false;
+            targetId = hero.id();
             chargeRoute = WarCharge.plan(level, owner, hero.pos);
             effectAt = elapsed + TowerBoss.protectedWarningDelay(WarBattleRules.CHARGE_WARNING);
             refreshWarnings(level, owner, elapsed);
@@ -58,6 +59,7 @@ final class WarLastStandActions {
         }
         if (!WarBattleRules.deadlineReached(elapsed, bombardReadyAt)) return false;
 
+        targetId = hero.id();
         origin = owner.pos;
         geometry = WarBombardmentGeometry.plan(level, origin);
         centers = geometry.centers().stream().mapToInt(Integer::intValue).toArray();
@@ -67,6 +69,10 @@ final class WarLastStandActions {
         owner.announceBombardment();
         return true;
     }
+
+    int targetId() { return pending() ? targetId : 0; }
+    int[] chargeRoute() { return chargeRoute == null ? null : chargeRoute.clone(); }
+    float effectAt() { return pending() ? effectAt : -1f; }
 
     private boolean pending() {
         return centers != null || chargeRoute != null;
@@ -132,7 +138,7 @@ final class WarLastStandActions {
                 });
                 for (Char target : targets) {
                     if (!active(battle, owner)) break;
-                    if (!target.isAlive()) continue;
+                    if (!target.isAlive() || target instanceof Hero && !battle.activeParticipant((Hero) target)) continue;
                     int hit = BOMB_DAMAGE - target.drRoll();
                     if (hit > 0) target.damage(hit, damage, DamageTag.PHYSICAL);
                 }
@@ -145,7 +151,7 @@ final class WarLastStandActions {
     }
 
     private static boolean active(WarBattleController battle, WarKnight owner) {
-        return Dungeon.hero != null && Dungeon.hero.isAlive()
+        return battle.duelTarget(owner) != null
                 && battle.phase() == WarBattleRules.Phase.LAST_STAND && battle.liveOwner() == owner;
     }
 
@@ -153,6 +159,7 @@ final class WarLastStandActions {
         int[] route = chargeRoute;
         TargetedCell.clear(owner, WarCharge.GROUP);
         resolving = true;
+        targetId = 0;
         chargeRoute = null; // no callback can replay the committed displacement or impact
         chargeReadyAt = elapsed + WarBattleRules.CHARGE_COOLDOWN;
         try {
@@ -168,13 +175,14 @@ final class WarLastStandActions {
     }
 
     void clear() {
-        centers = chargeRoute = null; geometry = null; consumed = 0; origin = -1;
+        centers = chargeRoute = null; geometry = null; consumed = 0; origin = -1; targetId = 0;
     }
 
     void store(Bundle bundle) {
         bundle.put("war_bombard_ready", bombardReadyAt);
         bundle.put("war_charge_ready", chargeReadyAt);
         if (Float.isFinite(resolvedAt)) bundle.put("war_p3_resolved_at", resolvedAt);
+        if (pending()) bundle.put("war_p3_target", targetId);
         if (chargeRoute != null) {
             bundle.put("war_charge_route", chargeRoute);
             bundle.put("war_charge_effect", effectAt);
@@ -201,6 +209,7 @@ final class WarLastStandActions {
             float ready = bundle.getFloat("war_charge_ready");
             if (Float.isFinite(ready)) chargeReadyAt = ready;
         }
+        targetId = bundle.getInt("war_p3_target");
         if (bundle.contains("war_charge_route")) {
             float due = bundle.getFloat("war_charge_effect");
             if (Float.isFinite(due)) {

@@ -1866,7 +1866,12 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.SELL_OFFER)return Dungeon.branch==0 && quantity==0 && shopBook.canSell(floor,h,cell);
         if(kind==Kind.STEAL_OFFER)return Dungeon.branch==0&&shopBook.canSteal(floor,h,cell,quantity);
         if(kind==Kind.BUY_OFFER)return Dungeon.branch==0 && quantity==0 && shopBook.canBuy(floor,h,cell);
-        if(kind==Kind.PICKUP_ITEM)return Dungeon.branch==0 && itemAccess.pickupCandidate(h,floor,cell)!=null;
+        if(kind==Kind.PICKUP_ITEM)return (Dungeon.branch==0
+                || floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel
+                && ((com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)floor).bossEncounterDefeated()
+                && com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator.WAR_KNIGHT_ID.equals(
+                    ((com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)floor).selectedBossId()))
+                && itemAccess.pickupCandidate(h,floor,cell)!=null;
         if(kind==Kind.DROP_ITEM){
             Heap at=floor.heaps.get(h.pos);
             return Dungeon.branch==0 && floor.insideMap(h.pos)&&floor.passable[h.pos]&&!floor.pit[h.pos]

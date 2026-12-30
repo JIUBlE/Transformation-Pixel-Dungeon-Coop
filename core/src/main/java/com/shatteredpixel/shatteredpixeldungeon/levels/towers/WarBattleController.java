@@ -296,8 +296,36 @@ public class WarBattleController extends Actor {
         // Actor.add has already applied now; restored pending work must not add elapsed time.
         if (resolutionPending && !finished) scheduleResolution();
     }
+    public boolean activeParticipant(Hero player) {
+        CoopParty party = CoopParty.active();
+        return player != null && player.isAlive() && Dungeon.level != null
+                && Dungeon.level.insideMap(player.pos)
+                && (party == null ? player == Dungeon.hero : party.contains(player) && !party.incapacitated(player));
+    }
+
+    /** Native enemy target when it is a living participant; otherwise the nearest actual eligible seat. */
+    public Hero duelTarget(WarKnight owner) {
+        if (owner == null) return null;
+        CoopParty party = CoopParty.active();
+        if (party == null) return activeParticipant(Dungeon.hero) ? Dungeon.hero : null;
+        Char enemy = owner.enemy();
+        if (enemy instanceof Hero && activeParticipant((Hero) enemy)) return (Hero) enemy;
+        Hero nearest = null;
+        int distance = Integer.MAX_VALUE;
+        for (Hero player : party.heroes()) {
+            if (!activeParticipant(player)) continue;
+            int next = Dungeon.level.distance(owner.pos, player.pos);
+            if (next < distance) { nearest = player; distance = next; }
+        }
+        return nearest;
+    }
+
     public boolean startDuelFromInteraction() {
-        if (!ready() || phase != DUEL_READY) return false;
+        return CoopParty.active() == null && startDuelFromInteraction(Dungeon.hero);
+    }
+
+    public boolean startDuelFromInteraction(Hero requester) {
+        if (!ready() || phase != DUEL_READY || !activeParticipant(requester)) return false;
         clock(); phase = DUEL;
         duelActions.start(elapsed);
         reinforcements.startDuel(elapsed, WarBattleRules.profile(wins));
@@ -306,6 +334,8 @@ public class WarBattleController extends Actor {
         changing = true;
         try { entryHost.enterDuel(this); } finally { changing = false; }
         if (!currentEntry(entryHost, entryToken, DUEL)) return false;
+        WarKnight owner = liveOwner();
+        if (owner != null) owner.aggro(requester);
         // Keep the existing controller's ticks aligned with a possibly fractional duel start.
         timeToNow();
         spend(TICK);
@@ -321,7 +351,7 @@ public class WarBattleController extends Actor {
     public boolean tryLastStandAction(WarKnight owner, boolean canStart) {
         if (!ready() || phase != LAST_STAND || owner == null || liveOwner() != owner) return false;
         clock();
-        boolean used = lastStandActions.act(host.level(), owner, elapsed, canStart);
+        boolean used = lastStandActions.act(this, host.level(), owner, elapsed, canStart);
         // A warning may start on a fraction different from the controller's cadence.
         float wait = lastStandActions.timeUntilEffect(elapsed);
         if (wait > 0 && wait < cooldown()) {
@@ -330,6 +360,10 @@ public class WarBattleController extends Actor {
         }
         return used;
     }
+
+    public int lastStandTargetId() { return lastStandActions.targetId(); }
+    public int[] lastStandChargeRoute() { return lastStandActions.chargeRoute(); }
+    public float lastStandEffectAt() { return lastStandActions.effectAt(); }
 
     void refreshLastStandWarnings() {
         if (!ready() || phase != LAST_STAND) return;
@@ -360,8 +394,8 @@ public class WarBattleController extends Actor {
             int recovery = (owner.HT - owner.HP) / 10;
             if (recovery > 0) owner.heal(recovery);
         } else if (death.alignment == Char.Alignment.ENEMY) {
-            Hero hero = Dungeon.hero;
-            if (hero == null || !hero.isAlive() || death.responsible != hero) return;
+            Hero hero = death.responsible instanceof Hero ? (Hero) death.responsible : null;
+            if (!activeParticipant(hero)) return;
             if (isDuelTroop(death.buff(WarOwned.class))) {
                 hero.healWithBarrierOverflow(hero.HT / 5);
             }
@@ -407,8 +441,7 @@ public class WarBattleController extends Actor {
     private void tickLastStand() {
         if (!WarBattleRules.deadlineReached(elapsed, lastStandDeadline)) return;
         WarKnight owner = liveOwner();
-        Hero hero = Dungeon.hero;
-        if (owner == null || hero == null || !hero.isAlive()) return;
+        if (duelTarget(owner) == null) return;
         lastStandDeadline = elapsed + WarBattleRules.LAST_STAND_PASSIVE_INTERVAL;
         owner.gainLastStandBarrier(WarBattleRules.LAST_STAND_SHIELD);
         reinforcements.summonLastStand(this, host.level(), owner, 1);
