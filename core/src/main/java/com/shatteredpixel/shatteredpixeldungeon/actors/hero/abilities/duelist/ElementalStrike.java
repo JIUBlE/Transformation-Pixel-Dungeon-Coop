@@ -44,6 +44,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corruption;
@@ -295,7 +296,7 @@ public class ElementalStrike extends ArmorAbility {
         return ench==null||ench.getClass()==Blocking.class||ench.getClass()==Vampiric.class||ench.getClass()==Projecting.class
                 ||ench.getClass()==Blazing.class||ench.getClass()==Chilling.class||ench.getClass()==Shocking.class
                 ||ench.getClass()==Venomous.class||ench.getClass()==Vorpal.class||ench.getClass()==CorrosionEnchanted.class
-                ||ench.getClass()==Kinetic.class||ench.getClass()==Crystal.class;
+                ||ench.getClass()==Kinetic.class||ench.getClass()==Crystal.class||ench.getClass()==Blooming.class;
     }
     private static boolean safeCoopVictim(Hero owner,Char ch){
         CoopParty party=CoopParty.active();
@@ -319,6 +320,7 @@ public class ElementalStrike extends ArmorAbility {
         for(Char ch:Actor.chars())if(ch!=owner&&ch.isAlive()&&(ch.pos==dst||cone.cells.contains(ch.pos))
                 &&(ch instanceof Mimic||Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION)))return null;
         if(!safeCoopCellEffects(owner,dst,cone,weapon.enchantment))return null;
+        if(weapon.enchantment instanceof Blooming&&!safeCoopBlooming(owner,dst,cone))return null;
         return cone;
     }
 
@@ -363,6 +365,58 @@ public class ElementalStrike extends ArmorAbility {
             Shocking.arc(owner,primary,2,affected,new ArrayList<Lightning.Arc>());
             for(Char ch:affected)if(ch instanceof NPC||ch instanceof Mimic||Char.hasProp(ch,Char.Property.BOSS)
                     ||Char.hasProp(ch,Char.Property.BOSS_MINION))return false;
+        }
+        return true;
+    }
+
+    /** Original Blooming mutates cone cells and may plant in the primary
+     * weapon proc's full adjacent footprint. Reject unsafe terrain or
+     * expanding an already burning connected domain before any debit. */
+    private static boolean safeCoopBlooming(Hero owner,int dst,ConeAOE cone){
+        Level floor=Dungeon.level;
+        boolean[] possible=new boolean[floor.length()];
+        for(int cell:cone.cells){
+            if(!floor.insideMap(cell))continue;
+            int t=floor.map[cell];
+            if(t==Terrain.EMPTY||t==Terrain.EMPTY_DECO||t==Terrain.EMBERS||t==Terrain.GRASS)possible[cell]=true;
+        }
+        Char primary=Actor.findChar(dst);
+        if(safeCoopVictim(owner,primary)&&!owner.isCharmedBy(primary)&&owner.canAttackWithAbility(primary)){
+            for(int step:PathFinder.NEIGHBOURS9){
+                int cell=dst+step;
+                if(cell<0||cell>=floor.length())return false;
+                int t=floor.map[cell];
+                if(t==Terrain.EMPTY||t==Terrain.EMPTY_DECO||t==Terrain.EMBERS||t==Terrain.GRASS||t==Terrain.FURROWED_GRASS)
+                    possible[cell]=true;
+            }
+        }
+        ArrayDeque<Integer> pending=new ArrayDeque<>();
+        boolean[] seen=new boolean[floor.length()];
+        for(int cell=0;cell<possible.length;cell++)if(possible[cell]){
+            if(!floor.insideMap(cell)||floor.pit[cell]||floor.getTransition(cell)!=null||floor.plants.get(cell)!=null)return false;
+            Trap trap=floor.traps.get(cell);if(trap!=null&&trap.active)return false;
+            Char ch=Actor.findChar(cell);
+            if(ch!=null&&ch.isAlive()&&(ch instanceof NPC||ch instanceof Mimic||Char.hasProp(ch,Char.Property.BOSS)
+                    ||Char.hasProp(ch,Char.Property.BOSS_MINION)||ch.buff(Burning.class)!=null))return false;
+            seen[cell]=true;pending.add(cell);
+        }
+        // Fire's native propagation follows contiguous flammable cells.
+        // Changing its already-audited reach mid-burn can introduce an
+        // unreviewed secondary heap/plant/actor. Reject only connected fire.
+        Fire fire=(Fire)floor.blobs.get(Fire.class);
+        if(fire!=null&&fire.volume>0&&fire.cur!=null){
+            while(!pending.isEmpty()){
+                int cell=pending.remove();
+                if(fire.cur[cell]>0)return false;
+                for(int step:PathFinder.NEIGHBOURS4){
+                    int next=cell+step;
+                    if(!floor.insideMap(next))continue;
+                    if(fire.cur[next]>0)return false;
+                    if(!seen[next]&&(floor.flamable[next]||possible[next])){
+                        seen[next]=true;pending.add(next);
+                    }
+                }
+            }
         }
         return true;
     }
@@ -499,13 +553,14 @@ public class ElementalStrike extends ArmorAbility {
 			// each hero level is worth 20 normal uses, but just 5 if no enemies are present
 			// cap of 40/10 uses
 			int highGrassType = Terrain.HIGH_GRASS;
-			if (Buff.affect(Dungeon.hero, ElementalStrikeFurrowCounter.class).count() >= 40){
+            Hero grower=CoopParty.active()==null?Dungeon.hero:hero;
+			if (Buff.affect(grower, ElementalStrikeFurrowCounter.class).count() >= 40){
 				highGrassType = Terrain.FURROWED_GRASS;
 			} else {
-				if (Dungeon.hero.visibleEnemies() == 0 && targetsHit == 0) {
-					Buff.count(Dungeon.hero, ElementalStrikeFurrowCounter.class, 4f);
+				if (grower.visibleEnemies() == 0 && targetsHit == 0) {
+					Buff.count(grower, ElementalStrikeFurrowCounter.class, 4f);
 				} else {
-					Buff.count(Dungeon.hero, ElementalStrikeFurrowCounter.class, 1f);
+					Buff.count(grower, ElementalStrikeFurrowCounter.class, 1f);
 				}
 			}
 
@@ -524,7 +579,8 @@ public class ElementalStrike extends ArmorAbility {
 					GameScene.updateMap( cell );
 				}
 			}
-			Dungeon.observe();
+			if(CoopParty.active()==null)Dungeon.observe();
+            else CoopParty.active().refreshVision();
 
 		//*** Pressurized ***
 		} else if (ench instanceof Pressurized){
@@ -584,6 +640,7 @@ public class ElementalStrike extends ArmorAbility {
 		//*** Blooming ***
 		} else if (ench instanceof Blooming){
 			for (Char ch : affected){
+				if(CoopParty.active()!=null)CoopParty.active().noteFriendlyAction(hero,ch);
 				Buff.affect(ch, Roots.class, Math.round(6f*powerMulti));
 			}
 

@@ -7,6 +7,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
@@ -1161,6 +1163,7 @@ public final class CoopDuelistSmoke {
                 case "Blazing":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing();
                 case "Chilling":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling();
                 case "Shocking":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking();
+                case "Blooming":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blooming();
                 case "Kinetic":return new Kinetic();
                 case "Crystal":return new Crystal();
                 case "Venomous":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Venomous();
@@ -1933,6 +1936,197 @@ public final class CoopDuelistSmoke {
                 }
             }
             System.out.println("PASS actual ElementalStrike "+kind+" physical custody, native overkill/repair, fractional action and "+mode+" seat "+seat);
+        }
+    }
+
+
+    /** Native grass/Roots and its original anti-farming budget. The formal
+     * crown choice is deliberately still closed in the production catalog. */
+    public static final class ElementalBloomSmoke {
+        public static float count(Hero h){
+            ElementalStrike.ElementalStrikeFurrowCounter c=h.buff(ElementalStrike.ElementalStrikeFurrowCounter.class);
+            return c==null?0:c.count();
+        }
+        static void close(float a,float b,String what){check(Math.abs(a-b)<.002f,what+": "+a+" expected "+b);}
+        static boolean cap(String kind){return "cap".equals(kind);}
+        static boolean primary(String kind){return "primary".equals(kind)||"locked".equals(kind);}
+        static boolean locked(String kind){return "locked".equals(kind);}
+        static java.util.ArrayList<Integer> grassCells(CoopGeneratedRun r,Hero h,int target){
+            java.util.ArrayList<Integer> cells=new java.util.ArrayList<>();
+            for(int cell:ElementalFlameSmoke.cone(h,target).cells){
+                int t=r.floor.map[cell];
+                if(t==Terrain.EMPTY||t==Terrain.EMPTY_DECO||t==Terrain.EMBERS||t==Terrain.GRASS
+                        ||t==Terrain.HIGH_GRASS||t==Terrain.FURROWED_GRASS)cells.add(cell);
+            }
+            return cells;
+        }
+        static int terrainCount(CoopGeneratedRun r,java.util.List<Integer> cells,int terrain){
+            int result=0;for(int c:cells)if(r.floor.map[c]==terrain)result++;return result;
+        }
+        static void resetGrass(CoopGeneratedRun r,java.util.List<Integer> cells){
+            // Repeat the same originally safe fixture geometry to isolate the
+            // persistent anti-farming counter, not present as production action.
+            for(int cell:cells)Level.set(cell,Terrain.EMPTY);
+            r.party.refreshVision();
+        }
+        static void cast(CoopGeneratedRun r,int seat,int target){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            ready(r,h);
+            float charge=ElementalStrikeSmoke.armor(h).charge,own=ElementalStrikeSmoke.deadline(h),
+                    peer=ElementalStrikeSmoke.deadline(p),delay=h.attackDelay();
+            long peerSpends=p.actionSpendCount();
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,target,0,true);
+            close(ElementalStrikeSmoke.armor(h).charge,charge-25,"exact native armor debit");
+            close(ElementalStrikeSmoke.deadline(h),own+delay,"exact original native action time");
+            close(ElementalStrikeSmoke.deadline(p),peer,"other seat clock unchanged");
+            check(p.actionSpendCount()==peerSpends&&count(p)==0,"no other-seat action or anti-farming counter");
+        }
+        static void cappedBudget(CoopGeneratedRun r,int seat,int target){
+            Hero h=r.party.heroes()[seat];
+            CoopTransitionSmoke.clearThreats(r);
+            // Actual wait establishes a fresh empty personal vision decision.
+            CoopEquipmentSmoke.act(r,h,Kind.WAIT,-1,0,true);ready(r,h);r.party.refreshVision();
+            check(h.visibleEnemies()==0,"owner actually sees no enemies");
+            java.util.ArrayList<Integer> cells=grassCells(r,h,target);
+            check(cells.size()>0,"native grass cone geometry");
+            for(int n=0;n<10;n++){
+                // Controlled reset of test armor charge and harmless terrain
+                // avoids hundreds of unrelated starvation/healing ticks.
+                ElementalStrikeSmoke.armor(h).charge=100f;
+                cast(r,seat,target);close(count(h),(n+1)*4f,"original no-target counter increments four");
+                check(terrainCount(r,cells,Terrain.HIGH_GRASS)==Math.min(15,cells.size())
+                        &&terrainCount(r,cells,Terrain.FURROWED_GRASS)==0,"original shuffled 15 high-grass placement cap");
+                resetGrass(r,cells);
+                ready(r,h);
+            }
+            close(count(h),40,"real repeated crown actions reach native cap");
+            ElementalStrikeSmoke.armor(h).charge=100f;
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,String kind){
+            ElementalStrikeSmoke.prepare(r,seat,"Blooming");
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];rapier(h).level(5);
+            int c=ElementalStrikeSmoke.geometry(r,seat,kind,false);
+            if(primary(kind))ElementalStrikeSmoke.rat(c-1);
+            if(cap(kind))cappedBudget(r,seat,c-1);
+            ready(r,h);
+            float due=Math.max(0,h.cooldown());
+            Actor.rebaseCoopActor(p,due+.125f);
+            for(Char ch:Actor.chars())if(ch instanceof Rat)Actor.rebaseCoopActor(ch,due+30f+ch.pos%3);
+            Buff.affect(h,Invisibility.class,20f);Buff.affect(p,Invisibility.class,20f);
+            r.party.refreshVision();
+            if(locked(kind)){
+                // The actual personal regeneration allowance (even while
+                // the other seat's native allowance remains enabled).
+                r.floor.seal();
+                h.buff(LockedFloor.class).removeTime(100f);
+                check(h.buff(LockedFloor.class)!=null&&p.buff(LockedFloor.class)!=null
+                        &&!Regeneration.regenOn(h)&&Regeneration.regenOn(p),"distinct actual native regeneration allowance on sealed floor");
+            }
+            return c;
+        }
+        static void root(Char ch){
+            Roots roots=ch.buff(Roots.class);
+            check(roots!=null&&ch.rooted&&Math.abs(roots.cooldown()-11f)<.002f,
+                    "original 6*1.9 rounded native Roots duration: "+(roots==null?"none":roots.cooldown()));
+        }
+        static void afterCast(CoopGeneratedRun r,int seat,String kind,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            java.util.ArrayList<Integer> cells=grassCells(r,h,c-1);
+            check(!cells.isEmpty(),"original actual cone");
+            if(cap(kind)){
+                cast(r,seat,c-1);close(count(h),40,"cap not incremented");
+                check(terrainCount(r,cells,Terrain.FURROWED_GRASS)==Math.min(15,cells.size())
+                        &&terrainCount(r,cells,Terrain.HIGH_GRASS)==0&&p.buff(Roots.class)==null,"native cap only furrowed terrain");
+                // Award actual shared XP through an ordinary native kill.
+                // The controlled victim qualifies for both levels and uses
+                // one quarter of the owner's native level requirement.
+                Rat reward=ElementalStrikeSmoke.rat(c-3);
+                reward.HP=1;reward.maxLvl=Hero.MAX_LEVEL;reward.EXP=Math.max(1,h.maxExp()/4);
+                float expected=40f-20f*reward.EXP/(float)h.maxExp();
+                r.party.refreshVision();ready(r,h);
+                CoopEquipmentSmoke.act(r,h,Kind.ATTACK,reward.id(),0,true);
+                check(!reward.isAlive(),"actual ordinary native reward kill");
+                close(count(h),expected,"native XP lowers only the existing owner's counter");
+                check(count(p)==0,"shared kill XP does not create a teammate farming counter");
+                resetGrass(r,cells);ready(r,h);
+                ElementalStrikeSmoke.armor(h).charge=100f;
+                cast(r,seat,c-1);check(count(h)<40&&terrainCount(r,cells,Terrain.HIGH_GRASS)>0,
+                        "original high-grass allocation recovers after earned XP");
+                return;
+            }
+            Char a=Actor.findChar(c),b=Actor.findChar(c+1),main=Actor.findChar(c-1);
+            check(a!=null&&b!=null,"actual enemy cone");
+            if(!primary(kind)){
+                // Native Fire is allowed on the floor but a new connected
+                // grass domain must be rejected before expanding it.
+                Fire fire=Fire.seedFromCast(c,3,h);com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(fire);
+                long spends=h.actionSpendCount();float charge=ElementalStrikeSmoke.armor(h).charge;
+                CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,false);
+                check(h.actionSpendCount()==spends&&ElementalStrikeSmoke.armor(h).charge==charge&&count(h)==0
+                        &&a.buff(Roots.class)==null,"unsafe connected fire preflight is atomic");
+                fire.clear(c);
+            }
+            cast(r,seat,c-1);
+            close(count(h),1,"actual hostile target increments once");
+            root(a);root(b);
+            check(p.buff(Roots.class)==null&&!p.rooted&&p.HP==100,"ordinary FF-off peer has no harmful roots");
+            if(main!=null){
+                check(main.HP<500,"actual main weapon physical hit");root(main);
+                check(r.floor.map[c-1]==(locked(kind)?Terrain.FURROWED_GRASS:Terrain.HIGH_GRASS),
+                        "native primary Blooming proc uses actual owner's regeneration state");
+            }else{
+                check(a.HP==500&&b.HP==500&&terrainCount(r,cells,Terrain.HIGH_GRASS)==Math.min(15,cells.size()),
+                        "native root-only secondary and exact shuffled grass cap");
+                resetGrass(r,cells);ready(r,h);
+                CoopWandAreaSmoke.allowFriendlyFire(r);
+                cast(r,seat,c-1);root(p);
+                check(p.HP==100,"explicit bilateral consent attaches real roots not invented damage");
+            }
+        }
+        static Bundle proof(CoopGeneratedRun r,int seat,int c,String kind){
+            Hero h=r.party.heroes()[seat];Bundle b=new Bundle();b.put("owner",h.id());b.put("cell",c);
+            b.put("count",count(h));b.put("terrain",r.floor.map.clone());b.put("locked",!Regeneration.regenOn(h));return b;
+        }
+        static void verify(CoopGeneratedRun r,int seat,Bundle b){
+            Hero h=r.party.heroes()[seat];
+            check(h.id()==b.getInt("owner")&&rapier(h).enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blooming
+                    &&java.util.Arrays.equals(r.floor.map,b.getIntArray("terrain"))&&!Regeneration.regenOn(h)==b.getBoolean("locked"),
+                    "actual floor terrain/physical growing weapon/personal allowance persisted");
+            close(count(h),b.getFloat("count"),"actual native anti-farming counter restored");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1],mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-bloom-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                    Bundle root=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        Bundle b=root.getBundle("bloom_before");verify(r,seat,b);
+                        afterCast(r,seat,kind,b.getInt("cell"));
+                        Bundle settled=r.checkpoint();settled.put("bloom_after",proof(r,seat,b.getInt("cell"),kind));
+                        try(CoopRoomStore saved=new CoopRoomStore(Paths.get(path+"-after"))){saved.write(settled);}
+                    }
+                }
+            }else if("after".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path+"-after"));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    Bundle b=store.read().getBundle("bloom_after");verify(r,seat,b);
+                    if(!cap(kind)){
+                        Char a=Actor.findChar(b.getInt("cell")),target=Actor.findChar(b.getInt("cell")+1);
+                        check(a!=null&&target!=null&&a.rooted&&target.rooted&&a.buff(Roots.class)!=null&&target.buff(Roots.class)!=null,
+                                "native root actors with remaining duration persisted");
+                    }
+                }
+            }else{
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,
+                        seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                    int c=fixture(r,seat,kind);Bundle root=r.checkpoint();root.put("bloom_before",proof(r,seat,c,kind));
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+                    afterCast(r,seat,kind,c);
+                }
+            }
+            System.out.println("PASS native Blooming ElementalStrike "+kind+" grass/roots budget/XP/owner and "+mode+" seat "+seat);
         }
     }
 

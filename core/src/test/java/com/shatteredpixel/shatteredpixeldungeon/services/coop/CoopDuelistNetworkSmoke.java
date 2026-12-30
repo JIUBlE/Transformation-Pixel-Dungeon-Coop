@@ -1047,4 +1047,85 @@ public final class CoopDuelistNetworkSmoke {
         }
     }
 
+
+    public static final class ElementalBloomNetworkSmoke {
+        static int changed(JsonValue previous,JsonValue current,int type){
+            JsonValue before=previous.get("terrain"),after=current.get("terrain");int count=0;
+            check(before.size==after.size,"same real floor map");
+            for(int i=0;i<before.size;i++)if(before.getInt(i)!=type&&after.getInt(i)==type)count++;
+            return count;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1];
+            boolean cap="cap".equals(kind),primary="primary".equals(kind)||"locked".equals(kind),locked="locked".equals(kind);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-bloom-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,
+                            seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalBloomSmoke.fixture(run,seat,kind);
+                        ready.countDown();server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"elemental-bloom-native-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native growing fixture "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    CoopMissileNetworkSmoke.due(a,b,seat);
+                    int target=player(h.f(),seat).getInt("cell")+1;
+                    float charge=h.f().getFloat("armorCharge"),peerTime=player(p.f(),1-seat).getFloat("nextTime");
+                    JsonValue oldH=h.f(),oldP=p.f();
+                    long id=ElementalDotNetworkSmoke.cast(a,b,seat,target);
+                    JsonValue hf=FeintNetworkSmoke.actionFrame(h,id),pf=FeintNetworkSmoke.actionFrame(p,id);
+                    check(Math.abs(hf.getFloat("armorCharge")-charge+25f)<.001f,"exact native grass action debit");
+                    int high=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.HIGH_GRASS,
+                            furrow=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.FURROWED_GRASS;
+                    int wanted=cap?furrow:high;
+                    check(changed(oldH,hf,wanted)>0&&changed(oldP,pf,wanted)>0,
+                            "both actual clients observe genuine native growing map changes");
+                    if(cap)check(changed(oldH,hf,high)==0&&changed(oldP,pf,high)==0,"native anti-farming cap forbids high-grass regrowth");
+                    if(primary){
+                        int expected=locked?furrow:high;
+                        check(hf.get("terrain").getInt(target)==expected&&pf.get("terrain").getInt(target)==expected,
+                                "actual primary proc uses original personal regeneration allowance on both clients");
+                        check(ElementalStrikeNetworkSmoke.enemy(hf,target).getInt("hp")<500
+                                &&FeintNetworkSmoke.buff(ElementalStrikeNetworkSmoke.enemy(hf,target),"Roots"),"actual native physical primary and roots");
+                    }
+                    for(JsonValue f:new JsonValue[]{hf,pf})check(player(f,1-seat).getInt("hp")==100
+                            &&!FeintNetworkSmoke.buff(player(f,1-seat),"Roots")
+                            &&Math.abs(player(f,1-seat).getFloat("nextTime")-peerTime)<.001f,"default peer protection and unchanged deadline");
+                    if("combat".equals(kind)){
+                        await(()->stable(a,b),a,b);
+                        long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(first,true),a,b);
+                        check(!h.f().getBoolean("friendlyFire"),"single vote cannot enable root");
+                        long second=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->p.ack(second,true)&&h.f().getBoolean("friendlyFire")&&p.f().getBoolean("friendlyFire"),a,b);
+                        CoopMissileNetworkSmoke.due(a,b,seat);
+                        id=ElementalDotNetworkSmoke.cast(a,b,seat,target);
+                        hf=FeintNetworkSmoke.actionFrame(h,id);pf=FeintNetworkSmoke.actionFrame(p,id);
+                        check(FeintNetworkSmoke.buff(player(hf,1-seat),"Roots")&&FeintNetworkSmoke.buff(player(pf,1-seat),"Roots")
+                                &&player(pf,1-seat).getInt("hp")==100,"both sockets see true consented native roots without invented damage");
+                    }
+                    await(()->stable(a,b),a,b);
+                    int known=h.f().get("terrain").getInt(target);
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        Remote x=seat==0?back:p,y=seat==0?p:back;await(()->stable(x,y),x,y);
+                        check(back.f().getInt("armorAbility")==2&&back.f().get("terrain").getInt(target)==known
+                                &&player(back.f(),1-seat).getInt("hp")==100,"native personal map and safe health persist after reconnect");
+                        if("combat".equals(kind))check(FeintNetworkSmoke.buff(player(back.f(),1-seat),"Roots"),
+                                "native ongoing consented status retained across reconnect");
+                    }
+                }
+            }finally{server.close();authority.join(15000);}
+            check(!authority.isAlive()&&failure.get()==null,"authority stopped "+failure.get());
+            System.out.println("PASS real TCP native ElementalStrike Blooming "+kind+" map, roots/consent, ownership and reconnect seat "+seat);
+        }
+    }
+
 }

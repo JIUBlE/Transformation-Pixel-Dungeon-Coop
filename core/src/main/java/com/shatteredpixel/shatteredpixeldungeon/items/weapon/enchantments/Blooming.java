@@ -23,6 +23,9 @@ package com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.watabou.noosa.Game;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.LeafParticle;
@@ -59,7 +62,9 @@ public class Blooming extends Weapon.Enchantment {
 				plants = (float)Math.floor(plants);
 			}
 			
-			if (plantGrass(defender.pos)){
+			Hero owner=CoopParty.active()!=null&&attacker instanceof Hero?(Hero)attacker:Dungeon.hero;
+            boolean regen=Regeneration.regenOn(owner);
+            if (plantGrass(defender.pos,regen)){
 				plants--;
 				if (plants <= 0){
 					return damage;
@@ -80,7 +85,7 @@ public class Blooming extends Weapon.Enchantment {
 			}
 
 			for (int i : positions){
-				if (plantGrass(i)){
+				if (plantGrass(i,regen)){
 					plants--;
 					if (plants <= 0) {
 						return damage;
@@ -97,18 +102,18 @@ public class Blooming extends Weapon.Enchantment {
 		return 1.5f + 0.1f * Math.max(0, level);
 	}
 	
-	private boolean plantGrass(int cell){
+	private boolean plantGrass(int cell,boolean regen){
 		int t = Dungeon.level.map[cell];
 		if ((t == Terrain.EMPTY || t == Terrain.EMPTY_DECO || t == Terrain.EMBERS
 				|| t == Terrain.GRASS || t == Terrain.FURROWED_GRASS)
 				&& Dungeon.level.plants.get(cell) == null){
-			if (!Regeneration.regenOn()){
+			if (!regen){
 				Level.set(cell, Terrain.FURROWED_GRASS);
 			} else {
 				Level.set(cell, Terrain.HIGH_GRASS);
 			}
 			GameScene.updateMap(cell);
-			if (com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon.scene() instanceof GameScene)
+			if (Game.instance!=null&&com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon.scene() instanceof GameScene)
                 CellEmitter.get( cell ).burst( LeafParticle.LEVEL_SPECIFIC, 4 );
 			return true;
 		}
