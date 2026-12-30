@@ -11,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialH
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.OrderKind;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Viscosity.DeferedDamage;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarVictory;
@@ -1607,22 +1608,31 @@ public final class CoopConsumableSmoke {
                 check(WarVictory.heavenPunishment(owner)==!win&&WarVictory.heroSpeed(owner,4f)==(win?8f:3f)
                         &&WarVictory.attackDelay(owner,.25f)==(win?.25f:.5f)
                         &&WarVictory.incomingDamageFactor(owner,false)==(win?.5f:1.5f),"exact original participant speed/attack/damage factors");
-                int hp=boss.HP;boss.damage(4,owner,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
-                check(hp-boss.HP==(win?6:2),"real original boss physical packet for actual seat "+party.slotOf(owner)+" delta="+(hp-boss.HP));
-                hp=boss.HP;Object effect=new Object();
+                int pool=deferredPool(boss);boss.damage(4,owner,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
+                check(deferredPool(boss)-pool==(win?6:2),"real original deferred physical packet for actual seat "+party.slotOf(owner)+" delta="+(deferredPool(boss)-pool));
+                pool=deferredPool(boss);Object effect=new Object();
                 party.combatStats().withActorEffect(owner,boss,effect,()->boss.damage(4,effect,DamageTag.MAGICAL,DamageTag.HERO_CAST,DamageTag.NO_ARMOR));
-                check(hp-boss.HP==(win?8:2),"real original exact attributed cast damage seat "+party.slotOf(owner)+" delta="+(hp-boss.HP));
+                check(deferredPool(boss)-pool==(win?8:2),"real original exact attributed deferred cast damage seat "+party.slotOf(owner)+" delta="+(deferredPool(boss)-pool));
                 if(win){
-                    hp=boss.HP;boss.damage(4,owner,DamageTag.PHYSICAL,DamageTag.MISSILE_WEAPON,DamageTag.NO_ARMOR);
-                    check(hp-boss.HP==9,"real original combined physical and missile reward seat "+party.slotOf(owner));
+                    pool=deferredPool(boss);boss.damage(4,owner,DamageTag.PHYSICAL,DamageTag.MISSILE_WEAPON,DamageTag.NO_ARMOR);
+                    check(deferredPool(boss)-pool==9,"real original combined physical and missile reward seat "+party.slotOf(owner));
                 }
+                pool=deferredPool(boss);
+                party.combatStats().withActorEffect(owner,boss,effect,()->boss.damage(4,effect,DamageTag.PHYSICAL,DamageTag.NO_ARMOR));
+                check(deferredPool(boss)-pool==4,"contribution alone cannot amplify non-eligible native packet");
                 for(ShieldBuff shield:owner.buffs(ShieldBuff.class))shield.detach();
                 owner.HT=1000;owner.HP=1000;
                 owner.damage(20,boss,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
                 check(1000-owner.HP==(win?10:30),"real native damage received factor seat "+party.slotOf(owner)+" delta="+(1000-owner.HP));
             }
-            int hp=boss.HP;boss.damage(4,new Object(),DamageTag.MAGICAL,DamageTag.HERO_CAST,DamageTag.NO_ARMOR);
-            check(hp-boss.HP==4,"unknown source cannot gain either seat's combat reward or penalty");
+            int pool=deferredPool(boss);boss.damage(4,new Object(),DamageTag.MAGICAL,DamageTag.HERO_CAST,DamageTag.NO_ARMOR);
+            check(deferredPool(boss)-pool==4,"unknown source cannot gain either seat's combat reward or penalty");
+            // War Knight deliberately deposits real damage into its original deferred pool.
+            // Run the native deferred replay once and verify it never applies a second owner modifier.
+            DeferedDamage replay=boss.buff(DeferedDamage.class);
+            int stored=replay.getDamage(),before=boss.HP,receipt=Math.max(1,(int)(stored*.1f));
+            check(replay.act()&&before-boss.HP==receipt&&deferredPool(boss)==stored-receipt,
+                    "original native deferred replay exact damage and pool debit without duplicate reward");
             check(WarVictory.outgoingDamage(b,10,a,DamageTag.PHYSICAL)==10
                     &&WarVictory.outgoingDamage(a,10,b,DamageTag.PHYSICAL)==10,"War outgoing reward never amplifies teammate attacks");
             if(!win){
@@ -1643,6 +1653,9 @@ public final class CoopConsumableSmoke {
                     "private escrow wand keeps earned original charge after duel exit");
             System.out.println("PASS actual native War "+(win?"three-win all survivor roles":"zero-win defeat")
                     +" both separate owners' entry resources, source-bound rewards/penalties, real damage and cleanup");
+        }
+        private static int deferredPool(Char target){
+            DeferedDamage pool=target.buff(DeferedDamage.class);return pool==null?0:pool.getDamage();
         }
         private static void fillNativePack(Hero owner){
             for(int i=0;i<200;i++){

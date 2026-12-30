@@ -1117,7 +1117,7 @@ public class TowerBossLevel extends TowerLevel {
 
 	private Hero[] warPlayers(Hero solo) {
 		com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
-		return party!=null?party.heroes():solo==null?new Hero[0]:new Hero[]{solo};
+		return party!=null?party.heroes():new Hero[]{solo};
 	}
 
 	private void commitWarEntryChargeClear(Hero hero) {

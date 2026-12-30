@@ -78,6 +78,12 @@ public final class WarVictory {
         if(party!=null) {
             // Only an exact native owner/target/source receipt qualifies. HERO_CAST alone
             // is not proof of team ownership, and friendly fire never receives the outgoing bonus.
+            boolean direct=source instanceof Hero&&party.contains((Hero)source);
+            boolean attributed=source instanceof Char.DeathAttribution
+                    &&party.contains(((Char.DeathAttribution)source).responsibleChar(target));
+            // Retain original eligible packet shapes; owned summons/untyped lingering
+            // effects do not become eligible merely because contribution credit exists.
+            if(!direct&&!attributed&&!tags.contains(DamageTag.HERO_CAST))return damage;
             Char credited=party.combatStats().originFor(target,source);
             if(!party.contains(credited)) return damage;
             owner=(Hero)credited;
