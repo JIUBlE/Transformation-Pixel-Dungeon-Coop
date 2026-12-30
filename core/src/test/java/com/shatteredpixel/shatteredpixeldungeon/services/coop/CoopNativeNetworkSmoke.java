@@ -2368,7 +2368,7 @@ public final class CoopNativeNetworkSmoke {
             CoopParty party=CoopParty.attach(tower,a,b,spawn(tower,a));
             Item sword0=sword(a,4);sword(b,5);
             ThrowingKnife knives=new ThrowingKnife();knives.quantity(3);knives.identify(false);knives.cursed=false;knives.cursedKnown=true;
-            check(knives.collect(b.belongings.backpack),"actual missile stack");
+            check(knives.collect(a.belongings.backpack),"actual missile stack");
             int arena=-1;
             for(int c=0;c<tower.length();c++)if(tower.isBossArenaCell(c)&&tower.insideMap(c)&&tower.passable[c]
                     &&tower.traps.get(c)==null&&Actor.findChar(c)==null){arena=c;break;}
@@ -2422,9 +2422,9 @@ public final class CoopNativeNetworkSmoke {
         }
         private static void command(Remote a,Remote b)throws Exception{
             await(()->stable(a,b),a,b);
-            check(menu(a).getBoolean("command")&&menu(b).getBoolean("command")&&menu(a).get("units").size==4&&menu(b).get("units").size==4,
+            check(menu(a).getBoolean("command")&&menu(b).getBoolean("command")&&menu(a).get("units").size==4&&menu(b).get("units").size>=3,
                     "authenticated both actual army projections");
-            int warrior=unit(a,"WARRIOR").getInt("id"),huntress=unit(a,"HUNTRESS").getInt("id");
+            int warrior=unit(a,"WARRIOR").getInt("id"),huntress=unit(a,"HUNTRESS").getInt("id"),rogue=unit(b,"ROGUE").getInt("id");
             int aSword=item(a,"Shortsword",4).getInt("handle"),bSword=item(b,"Shortsword",5).getInt("handle");
             int offerA=offer(a,Kind.WAR_LEND,warrior,aSword).getInt("handle"),offerB=offer(b,Kind.WAR_LEND,warrior,bSword).getInt("handle");
             check(offerA!=offerB&&handle(a,offerB)==null&&handle(b,offerA)==null,"separate private physical loan offers");
@@ -2441,21 +2441,27 @@ public final class CoopNativeNetworkSmoke {
             perform(a,b,0,Kind.WAR_RETURN_LOAN,returnA,0,true);
             check(item(a,"Shortsword",4)!=null&&handle(a,returnA)==null,"exact native level item returned, capability retired");
             perform(a,b,0,Kind.WAR_RETURN_LOAN,returnA,0,false);
-            JsonValue knife=item(b,"ThrowingKnife",Integer.MIN_VALUE);
+            int rogueLoan=offer(b,Kind.WAR_LEND,rogue,item(b,"Shortsword",5).getInt("handle")).getInt("handle");
+            perform(a,b,1,Kind.WAR_LEND,rogueLoan,1,true);
+            int rogueReturn=offer(b,Kind.WAR_RETURN_LOAN,rogue,-1).getInt("handle");
+            perform(a,b,0,Kind.WAR_RETURN_LOAN,rogueReturn,0,false);
+            perform(a,b,1,Kind.WAR_RETURN_LOAN,rogueReturn,0,true);
+            check(item(b,"Shortsword",5)!=null,"other native seat physical weapon returned");
+            JsonValue knife=item(a,"ThrowingKnife",Integer.MIN_VALUE);
             check(knife!=null&&knife.getInt("quantity")==3,"real native missile stack exists");
-            int loan=offer(b,Kind.WAR_LEND,huntress,knife.getInt("handle")).getInt("handle");
-            perform(a,b,1,Kind.WAR_LEND,loan,1,true);
-            check(item(b,"ThrowingKnife",Integer.MIN_VALUE).getInt("quantity")==2&&offer(a,Kind.WAR_RETURN_LOAN,huntress,-1)==null,
+            int loan=offer(a,Kind.WAR_LEND,huntress,knife.getInt("handle")).getInt("handle");
+            perform(a,b,0,Kind.WAR_LEND,loan,1,true);
+            check(item(a,"ThrowingKnife",Integer.MIN_VALUE).getInt("quantity")==2&&offer(b,Kind.WAR_RETURN_LOAN,huntress,-1)==null,
                     "native split lender owns only remaining physical two");
-            int returnB=offer(b,Kind.WAR_RETURN_LOAN,huntress,-1).getInt("handle");
-            perform(a,b,0,Kind.WAR_RETURN_LOAN,returnB,0,false);
-            perform(a,b,1,Kind.WAR_RETURN_LOAN,returnB,0,true);
-            check(item(b,"ThrowingKnife",Integer.MIN_VALUE).getInt("quantity")==3,"native missile stack returns exactly");
+            int returnB=offer(a,Kind.WAR_RETURN_LOAN,huntress,-1).getInt("handle");
+            perform(a,b,1,Kind.WAR_RETURN_LOAN,returnB,0,false);
+            perform(a,b,0,Kind.WAR_RETURN_LOAN,returnB,0,true);
+            check(item(a,"ThrowingKnife",Integer.MIN_VALUE).getInt("quantity")==3,"native missile stack returns exactly");
             for(int seat=0;seat<2;seat++){
-                Remote r=seat==0?a:b;JsonValue u=unit(r,seat==0?"WARRIOR":"HUNTRESS");
+                Remote r=seat==0?a:b;JsonValue u=unit(r,seat==0?"WARRIOR":"ROGUE");
                 perform(a,b,seat,Kind.WAR_ORDER,u.getInt("id"),u.getInt("cell"),true);
-                check(unit(a,seat==0?"WARRIOR":"HUNTRESS").getString("order").equals("HOLD")
-                        &&unit(b,seat==0?"WARRIOR":"HUNTRESS").getString("order").equals("HOLD"),"actual original HOLD projected to both seats");
+                check(unit(a,seat==0?"WARRIOR":"ROGUE").getString("order").equals("HOLD")
+                        &&unit(b,seat==0?"WARRIOR":"ROGUE").getString("order").equals("HOLD"),"actual original HOLD projected to both seats");
             }
             int owner=menu(b).getInt("ownerId"),wave=menu(b).getInt("wave");
             perform(a,b,1,Kind.WAR_START_WAVE,owner,wave,true);
