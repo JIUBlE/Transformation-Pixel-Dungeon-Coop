@@ -4195,10 +4195,17 @@ public final class CoopRogueSmoke {
         }
         static Rat sacrificial(CoopGeneratedRun r,Hero h,Hero p,Bundle v){
             weapon(r,h,30,new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Sacrificial());
-            Rat enemy=ShadowCloneGearSmoke.target(r,h);ShadowCloneGearSmoke.strike(r,h,enemy,Bleeding.class,true);
-            Bleeding b=copy(h).buff(Bleeding.class);
-            check(b!=null&&b.level()>0&&b.responsibleChar(copy(h))==null&&h.buff(Bleeding.class)==null&&p.buff(Bleeding.class)==null,
-                    "original Sacrificial unowned self-bleed only on physical clone");
+            Rat enemy=ShadowCloneGearSmoke.target(r,h);enemy.HP=enemy.HT=50000;
+            int cloneHp=copy(h).HP,heroHp=h.HP,peerHp=p.HP;
+            check(copy(h).isImmune(Bleeding.class)&&!h.isImmune(Bleeding.class),"original inorganic native clone is immune to its own sacrificial bleeding");
+            for(int i=0;i<80;i++)direct(copy(h),enemy);
+            check(copy(h).buff(Bleeding.class)==null&&copy(h).HP==cloneHp&&h.HP==heroHp&&p.HP==peerHp
+                    &&h.buff(Bleeding.class)==null&&p.buff(Bleeding.class)==null,
+                    "real copied Sacrificial retains original inorganic immunity and cannot transfer curse to either hero");
+            for(int i=0;i<200&&h.buff(Bleeding.class)==null;i++)direct(h,enemy);
+            Bleeding b=h.buff(Bleeding.class);
+            check(b!=null&&b.level()>0&&b.responsibleChar(h)==null&&p.buff(Bleeding.class)==null&&copy(h).buff(Bleeding.class)==null,
+                    "same actual native Sacrificial weapon creates self-bleed on real organic wielder only");
             v.put("bleed",b.id());v.put("bleedLevel",b.level());v.put("bleedTime",ShadowCloneSmoke.time(b));return enemy;
         }
         static void friendly(CoopGeneratedRun r,Hero h,Hero p,Bundle v){
@@ -4229,17 +4236,18 @@ public final class CoopRogueSmoke {
                     for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
                     CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
                     if("blade".equals(kind)){
-                        Bleeding b=copy(h).buff(Bleeding.class);
+                        Bleeding b=h.buff(Bleeding.class);
                         check(b!=null&&b.id()==v.getInt("bleed")&&b.level()==v.getFloat("bleedLevel")
-                                &&b.responsibleChar(copy(h))==null&&h.invisible>0&&p.invisible>0,"fresh JVM original self-bleeding and personal invisibility");
+                                &&b.responsibleChar(h)==null&&copy(h).buff(Bleeding.class)==null&&p.buff(Bleeding.class)==null,
+                                "fresh JVM original inorganic immunity and actual personal Sacrificial self-bleeding");
                         ShadowCloneSmoke.near(ShadowCloneSmoke.time(b),v.getFloat("bleedTime"),"original curse deadline");
                         boolean tick=false;
                         for(int i=0;i<500&&!tick;i++){
-                            Actor due=r.driver.due();int hp=copy(h).HP,ownerHP=h.HP,peerHP=p.HP;
+                            Actor due=r.driver.due();int hp=h.HP,cloneHP=copy(h).HP,peerHP=p.HP;
                             long own=r.party.combatStats().run(seat).dealt,peer=r.party.combatStats().run(1-seat).dealt;
                             CoopWandAreaSmoke.next(r);
                             if(due==b){
-                                check(copy(h).HP<hp&&h.HP==ownerHP&&p.HP==peerHP
+                                check(h.HP<hp&&copy(h).HP==cloneHP&&p.HP==peerHP
                                         &&r.party.combatStats().run(seat).dealt==own&&r.party.combatStats().run(1-seat).dealt==peer,
                                         "continued native Sacrificial self damage not another player's damage");
                                 tick=true;
