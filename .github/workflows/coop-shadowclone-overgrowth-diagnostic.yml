@@ -1,0 +1,27 @@
+name: Shadow Clone Overgrowth original seed diagnostics (not release)
+on:
+  push:
+    branches: [coop/v85-shadow-overgrowth-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shadow-overgrowth:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: ['0','1']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Native full default seed pool, actor/time, fresh JVM and actual TCP
+        run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopShadowCloneOvergrowthSmoke -PshadowOvergrowthSeat=${{ matrix.seat }} --configure-on-demand --no-problems-report --console=plain --no-daemon

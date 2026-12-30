@@ -210,6 +210,7 @@ public class ShadowClone extends ArmorAbility {
                 ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Corrosion.class
                 ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.AntiEntropy.class
                 ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Stench.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Overgrowth.class
                 ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Displacement.class
                 ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Stone.class
                 ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Repulsion.class;

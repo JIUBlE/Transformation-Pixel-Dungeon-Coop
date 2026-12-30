@@ -22,6 +22,8 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.armor.curses;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
@@ -45,7 +47,11 @@ public class Overgrowth extends Armor.Glyph {
 			Plant p = ((Plant.Seed) Generator.randomUsingDefaults(Generator.Category.SEED)).couch(defender.pos, null);
 			
 			//momentarily revoke warden benefits, otherwise this curse would be incredibly powerful
-			if (defender instanceof Hero && ((Hero) defender).subClass.is(HeroSubClass.WARDEN)){
+            if(CoopParty.active()!=null&&defender instanceof ShadowClone.ShadowAlly){
+                ShadowClone.ShadowAlly clone=(ShadowClone.ShadowAlly)defender;
+                Hero owner=ShadowClone.coopCopiedArmorOwner(clone,armor);
+                p.activateFromShadowOvergrowth(clone,owner);
+            }else if (defender instanceof Hero && ((Hero) defender).subClass.is(HeroSubClass.WARDEN)){
 				HeroSubClass subclass = ((Hero)defender).subClass;
 				((Hero) defender).subClass = HeroSubClass.NONE;
 				try { p.activate(defender); }

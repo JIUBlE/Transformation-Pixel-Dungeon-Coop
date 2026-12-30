@@ -3624,3 +3624,34 @@ tasks.register('runCoopShadowCloneBurstCurseSmoke') {
     }
 }
 tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopShadowCloneBurstCurseSmoke') }
+
+
+/** Every original Overgrowth default seed, physical clone source and actual reactive actor. */
+tasks.register('runCoopShadowCloneOvergrowthSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        (project.hasProperty('shadowOvergrowthSeat') ? [project.property('shadowOvergrowthSeat').toString()] : ['0','1']).each { seat ->
+            def room = java.nio.file.Files.createTempDirectory('tpd-shadow-overgrowth-room-').toFile()
+            try {
+                ['write','read'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$ShadowCloneOvergrowthSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat, phase, room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            } finally { delete room }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$ShadowCloneOvergrowthNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args seat
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopShadowCloneOvergrowthSmoke') }
