@@ -2409,4 +2409,218 @@ public final class CoopConsumableSmoke {
 
     }
 
+
+    /** Normal, genuinely generated Tower atmosphere; branch admission remains closed. */
+    public static final class TowerConstructionSmoke {
+        public static com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel tower;
+        public static CoopParty party;
+        public static CoopFloorDriver driver;
+        public static com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerConstructionController controller;
+        private static final int ROCK = com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.TERRAIN_COLLAPSE_WARNING;
+
+        public static void generation() throws Exception {
+            com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=HeroClass.WARRIOR;
+            Dungeon.seed=5104L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
+            Dungeon.init();com.watabou.utils.Random.initCoopBase();
+            Dungeon.branch=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH;Dungeon.depth=2;
+            Hero b=new Hero();b.enableIndependentQuickSlots();b.live();
+            HeroRandomizer.setupNewRun(b,HeroClass.WARRIOR);HeroClass.WARRIOR.initHero(b);
+            tower=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel)Dungeon.newLevel();
+            check(tower.feeling==com.shatteredpixel.shatteredpixeldungeon.levels.Level.Feeling.CONSTRUCTION
+                    &&!(tower instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel),
+                    "actual randomly generated original CONSTRUCTION floor from fixed seed");
+            Dungeon.installCoopInitialLevel(tower);
+            Hero a=Dungeon.hero;int spawn=-1;
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int c=a.pos+off;
+                if(tower.insideMap(c)&&tower.passable[c]&&!tower.pit[c]&&tower.traps.get(c)==null&&Actor.findChar(c)==null){spawn=c;break;}
+            }
+            check(spawn>=0,"actual companion spawn");
+            b.viewDistance=tower.viewDistance;
+            party=CoopParty.attach(tower,a,b,spawn);
+            // Controlled fixture only: isolate environmental controller from
+            // unrelated unadmitted ordinary Tower monster combat. Native
+            // map/painter, randomness, warning, damage and recovery are real.
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:tower.mobs.toArray(new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob[0]))
+                m.destroyWithoutRewards();
+            for(Hero h:party.heroes()){h.lvl=30;h.updateHT(true);h.HP=h.HT;h.belongings.armor=null;}
+            controller=tower.constructionController();
+            check(controller!=null&&Actor.findById(controller.id())==controller&&controller.remaining()==15f,
+                    "native floor creates original 15-turn controller");
+            driver=new CoopFloorDriver(party);
+        }
+        static void inputWaitStep(){
+            Actor due=driver.due();check(due!=null,"actual controller scheduler alive");
+            if(due instanceof Hero&&driver.recovery(party.slotOf((Hero)due))==null&&!party.inputs().standby(party.slotOf((Hero)due))){
+                int seat=party.slotOf((Hero)due);
+                check(party.inputs().submit(seat,party.inputs().lastSequence(seat)+1,party.inputs().epoch(),Kind.WAIT,-1),"actual WAIT");
+            }
+            long epoch=party.inputs().epoch();
+            CoopFloorDriver.Result result=driver.advanceOne();
+            check(result==CoopFloorDriver.Result.ADVANCED
+                    ||(result==CoopFloorDriver.Result.NEED_INPUT&&party.inputs().epoch()!=epoch),
+                    "native scheduler event "+due.getClass().getSimpleName()+" result="+result);
+        }
+        public static void warning(int victim){
+            for(int n=0;n<2500;n++){
+                if(driver.due()==controller&&controller.remaining()<=5f&&controller.warningCells().length==0
+                        &&controller.cooldown()<=2.001f&&Actor.absoluteTime()+controller.cooldown()>=12.999f){
+                    long epoch=party.inputs().epoch();
+                    for(int s=0;s<2;s++)if(!party.incapacitated(party.heroes()[s])){
+                        check(party.inputs().submit(s,party.inputs().lastSequence(s)+1,epoch,Kind.STANDBY_ON,-1),"actual held waiting");
+                        check(party.inputs().standby(s),"queued standby before original warning");
+                    }
+                    check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"real warning actor");
+                    check(party.inputs().epoch()>epoch&&!party.inputs().standby(0)&&!party.inputs().standby(1),"native warning revokes both automation leases");
+                    break;
+                }
+                inputWaitStep();
+            }
+            check(Math.abs(Actor.absoluteTime()-13f)<.001f&&controller.remaining()==2f,"original two-turn boundary at t=13");
+            int open=0;for(int c=0;c<tower.length();c++)if(tower.insideMap(c)&&!tower.solid[c])open++;
+            int[] marks=controller.warningCells();
+            check(marks.length==Math.round(open*.4f),"original 40 percent uniformly marked geometry");
+            java.util.BitSet warning=new java.util.BitSet();
+            for(int c:marks){check(tower.insideMap(c)&&!tower.solid[c]&&!warning.get(c),"unique native fall area");warning.set(c);}
+            Hero hit=party.heroes()[victim],safe=party.heroes()[1-victim];
+            int p=-1,q=-1;
+            for(int c:marks)if(free(c)&&c!=safe.pos){
+                for(int d=0;d<tower.length();d++)if(free(d)&&!warning.get(d)&&d!=hit.pos&&tower.distance(c,d)>12){p=c;q=d;break;}
+                if(p>=0)break;
+            }
+            check(p>=0&&q>=0,"real separated warning and safe cells");
+            // Controlled positioning: neither the chosen geometry nor the
+            // original warning timer are edited; actual impact follows it.
+            hit.pos=p;safe.pos=q;party.refreshVision();
+            verifyViews();
+            check(warning.get(hit.pos)&&!warning.get(safe.pos),"real victim on warning and other outside");
+            System.out.println("PASS genuine original "+tower.getClass().getSimpleName()+" warning t=13 cells="+marks.length+" seat="+victim);
+        }
+        private static boolean free(int c){
+            return tower.insideMap(c)&&tower.passable[c]&&!tower.pit[c]&&tower.traps.get(c)==null&&Actor.findChar(c)==null;
+        }
+        static void verifyViews(){
+            java.util.BitSet actual=new java.util.BitSet();
+            for(int c:controller.warningCells())actual.set(c);
+            int privateCount=0;
+            for(int s=0;s<2;s++){
+                CoopWorldJournal.Frame f=driver.journal().snapshot(s);
+                boolean[] fov=f.renderFov(),other=driver.journal().snapshot(1-s).renderFov();
+                java.util.BitSet marks=new java.util.BitSet();
+                int[] hazards=f.hazards();
+                for(int i=0;i<hazards.length;i+=2)if((hazards[i+1]&ROCK)!=0)marks.set(hazards[i]);
+                for(int c=0;c<fov.length;c++){
+                    check(marks.get(c)==(actual.get(c)&&fov[c]),"exact per-recipient visible rock geometry seat="+s+" cell="+c);
+                    if(marks.get(c)&&!other[c])privateCount++;
+                }
+            }
+            check(privateCount>0,"private FOV warning exclusion actually exercised");
+        }
+        public static void impact(int victim){
+            Hero hit=party.heroes()[victim],safe=party.heroes()[1-victim];
+            int hp=hit.HP,other=safe.HP;
+            for(int n=0;n<2500&&controller.warningCells().length>0;n++)inputWaitStep();
+            check(Math.abs(Actor.absoluteTime()-15f)<.001f&&controller.remaining()==15f&&controller.warningCells().length==0,"actual original strike t=15 and rearm");
+            check(hit.HP<=hp-35&&hit.HP>=hp-70&&safe.HP==other,"native depth30 physical damage only marked victim, actual "+(hp-hit.HP));
+            check(hit.buff(Paralysis.class)!=null&&safe.buff(Paralysis.class)==null,"native marked victim paralysis only");
+            verifyEmpty();
+            System.out.println("PASS original real RockfallTrap impact t=15 seat="+victim+" HP loss="+(hp-hit.HP)+" safe partner unchanged");
+        }
+        private static void verifyEmpty(){
+            for(int s=0;s<2;s++){
+                int[] data=driver.journal().snapshot(s).hazards();
+                for(int i=1;i<data.length;i+=2)check((data[i]&ROCK)==0,"warning clears after original impact");
+            }
+        }
+        private static void revisit(int victim)throws Exception{
+            // Native controlled migration (not a production branch vote):
+            // leave while the original warning is partially elapsed and
+            // install a real adjacent Tower floor, then revisit the retained
+            // original floor through the same native migration hooks.
+            while(Actor.absoluteTime()<14f)inputWaitStep();
+            float left=controller.remaining();int[] before=controller.warningCells();
+            check(left==1f,"one elapsed warning turn before real floor departure");
+            java.lang.reflect.Method leave=CoopParty.class.getDeclaredMethod("leaveFloor");leave.setAccessible(true);
+            leave.invoke(party);
+            Dungeon.depth=1;
+            com.shatteredpixel.shatteredpixeldungeon.levels.Level other=Dungeon.newLevel();
+            Dungeon.installCoopLevel(other,other.entrance());
+            party.arriveOnFloor(other,arrival(other));
+            check(!Actor.all().contains(controller),"old floor clock inactive on genuine adjacent floor");
+            leave.invoke(party);
+            Dungeon.depth=2;Dungeon.installCoopLevel(tower,tower.entrance());
+            party.arriveOnFloor(tower,arrival(tower));
+            driver=new CoopFloorDriver(party);
+            check(Actor.findById(controller.id())==controller&&controller.remaining()==left
+                    &&java.util.Arrays.equals(before,controller.warningCells()),"retained real warning geometry and exact remaining time, no reroll/extra hero offset");
+            float until=Actor.absoluteTime()+left;
+            Hero h=party.heroes()[victim];Hero safe=party.heroes()[1-victim];int p=-1,q=-1;
+            for(int c:before)if(free(c)){p=c;break;}
+            for(int c=0;c<tower.length();c++)if(free(c)&&java.util.Arrays.binarySearch(before,c)<0&&c!=p){q=c;break;}
+            check(p>=0&&q>=0,"actual retained floor fixture cells");h.pos=p;safe.pos=q;party.refreshVision();
+            int hp=h.HP,sp=safe.HP;
+            for(int n=0;n<2500&&controller.warningCells().length>0;n++)inputWaitStep();
+            check(Actor.absoluteTime()==until&&h.HP<hp&&safe.HP==sp&&controller.remaining()==15f,
+                    "revisited native strike resolves once on retained due time");
+            System.out.println("PASS actual adjacent Tower floor generation and retained construction revisit one remaining turn seat="+victim);
+        }
+        private static int arrival(com.shatteredpixel.shatteredpixeldungeon.levels.Level floor){
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int c=Dungeon.hero.pos+off;
+                if(floor.insideMap(c)&&floor.passable[c]&&!floor.pit[c]&&floor.traps.get(c)==null&&Actor.findChar(c)==null)return c;
+            }
+            throw new AssertionError("controlled real adjacent arrival cell");
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];int victim=Integer.parseInt(args[1]);
+            java.nio.file.Path path=Paths.get(args[2]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-construction-smoke-"),"0.3.2fix1",1006);
+            try {
+                if(mode.equals("read")){
+                    try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                        com.watabou.utils.Bundle saved=store.read();
+                        Dungeon.restoreCoopGameBundle(saved.getBundle("game"));
+                        Hero peer=(Hero)saved.get("peer");peer.enableIndependentQuickSlots();
+                        tower=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel)saved.get("floor");
+                        java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();
+                        visited.put(Dungeon.depth,tower);Dungeon.installCoopRestoredLevel(tower,peer);
+                        party=CoopParty.restoreCheckpoint(tower,Dungeon.hero,peer,saved.getBundle("party"),saved.getBundle("schedule"),visited);
+                        com.watabou.utils.Random.restoreCoopBase(saved.getLong("rng"));
+                        driver=new CoopFloorDriver(party,null,saved.getBundle("driver"));
+                        controller=tower.constructionController();
+                        check(controller!=null&&controller.id()==saved.getInt("actor")&&Actor.findById(controller.id())==controller
+                                &&controller.remaining()==2f&&Actor.absoluteTime()==13f
+                                &&java.util.Arrays.equals(controller.warningCells(),saved.getIntArray("marks")),"fresh JVM exact original schedule, immutable warning and remaining clock");
+                        party.inputs().setConnected(0,true);party.inputs().setConnected(1,true);
+                        verifyViews();impact(victim);
+                    }
+                } else {
+                    generation();warning(victim);
+                    if(mode.equals("write")){
+                        java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();visited.put(Dungeon.depth,tower);
+                        com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();
+                        b.put("game",Dungeon.coopGameBundle());b.put("peer",party.heroes()[1]);b.put("floor",tower);
+                        b.put("party",party.checkpoint(visited));b.put("schedule",Actor.coopSchedule());b.put("driver",driver.checkpoint());
+                        b.put("rng",com.watabou.utils.Random.coopBaseState());b.put("actor",controller.id());b.put("marks",controller.warningCells());
+                        try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(b);}
+                        System.out.println("PASS genuine construction pending warning native exact checkpoint");
+                    } else if(mode.equals("revisit")){
+                        revisit(victim);
+                    } else {
+                        impact(victim);
+                        Hero primary=party.heroes()[0],peer=party.heroes()[1];
+                        party.defeat(primary);
+                        check(party.incapacitated(primary)&&!party.incapacitated(peer),"controlled primary downed fixture");
+                        check(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerConstructionController.active()==controller,"floor clock belongs to surviving companion");
+                        for(int n=0;n<4000&&controller.warningCells().length==0;n++)inputWaitStep();
+                        check(Math.abs(Actor.absoluteTime()-28f)<.001f&&controller.remaining()==2f,"surviving companion receives next genuine 15-turn cycle");
+                        System.out.println("PASS actual companion-only original next warning t=28 after primary incapacitation");
+                    }
+                }
+            } finally {
+                if(party!=null)party.close();
+                Actor.clear();Dungeon.hero=null;Dungeon.level=null;
+            }
+        }
+    }
 }

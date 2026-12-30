@@ -118,7 +118,8 @@ public class RockfallTrap extends Trap {
 		ch.damage(Math.max(damage, 0), this, DamageTag.PHYSICAL);
 		if (ch.isActive()) {
 			Buff.prolong(ch, Paralysis.class, paralysisDuration);
-		} else if (!ch.isAlive() && ch == Dungeon.hero) {
+		} else if (!ch.isAlive() && ch == Dungeon.hero
+                && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() == null) {
 			Dungeon.fail(this);
 			GLog.n(Messages.get(this, "ondeath"));
 			if (reclaimed) Badges.validateDeathFromFriendlyMagic();

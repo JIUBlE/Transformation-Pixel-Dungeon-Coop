@@ -859,6 +859,12 @@ public final class CoopWorldJournal {
                     mob.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300.FallingRockBuff.class))
                 for(int cell:rock.warningCells())if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=TERRAIN_COLLAPSE_WARNING;
         }
+        // Native construction uses a shared floor clock but no global
+        // targeted-cell rendering state.  Publish only current recipient FOV.
+        com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerConstructionController construction =
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerConstructionController.active();
+        if (construction != null) for (int cell : construction.warningCells())
+            if (cell >= 0 && cell < masks.length && fov[cell]) masks[cell] |= TERRAIN_COLLAPSE_WARNING;
         // DelayedPit is originally a one-turn environmental warning; project
         // its existing visible geometry before damage, including when its
         // owning seat has become incapacitated.

@@ -4141,3 +4141,34 @@ tasks.register('runCoopExpandedPackFrameSmoke', JavaExec) {
 }
 tasks.named('runCoopNativeNetworkSmoke') { dependsOn tasks.named('runCoopExpandedPackFrameSmoke') }
 tasks.named('runCoopWarWireSmoke') { dependsOn tasks.named('runCoopExpandedPackFrameSmoke') }
+
+/** Genuine native construction atmosphere: actor, retained floor, fresh JVM,
+ * and real authenticated per-seat warning and damage. Tower gate unchanged. */
+tasks.register('runCoopTowerConstructionSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room = java.nio.file.Files.createTempDirectory('tpd-construction-room-').toFile()
+            try {
+                ['direct','revisit','write','read'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerConstructionSmoke'
+                        workingDir = rootProject.projectDir
+                        args phase, seat, room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            } finally { delete room }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerConstructionNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args seat
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerConstructionSmoke') }
