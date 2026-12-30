@@ -1506,4 +1506,110 @@ public final class CoopWandNetworkSmoke {
             System.out.println("PASS actual TCP lawful Battlemage selection, point debits, own cast/melee and reconnect seat "+seat);
         }
     }
+
+    /** Hard direct target authorization mirrors actual entity projection.
+     * Genuine invisible and visible original Rats occupy visible terrain;
+     * no synthetic frame, and both authenticated sockets submit real actions. */
+    public static final class PrivateDirectTargetSmoke {
+        private static JsonValue entity(Remote r,int id){
+            for(JsonValue e:r.f().get("entities"))if(e.getInt("id")==id)return e;
+            return null;
+        }
+        private static JsonValue exact(Remote r,int actor,long revision){
+            JsonValue event=r.event(actor,"ZAP_WAND",revision);
+            check(event!=null,"native committed cast event");
+            for(JsonValue packet:r.packets)if("frame".equals(packet.getString("type"))
+                    &&packet.get("event").getLong("actionId")==event.getLong("actionId")
+                    &&packet.get("event").getString("type").equals("HERO"))return packet;
+            throw new AssertionError("missing exact original committed frame");
+        }
+        private static JsonValue wand(JsonValue frame,String type){
+            for(JsonValue i:frame.get("inventory"))if(type.equals(i.getString("knownType","")))return i;
+            throw new AssertionError("missing actual owned known wand "+type);
+        }
+        private static void denied(Remote a,Remote b,Remote h,int target,int handle,String type,int actor)throws Exception{
+            long rev=h.f().getLong("revision");int charge=wand(h.f(),type).getInt("wandCharges");
+            int due=h.f().getInt("dueSlot");float time=h.f().getFloat("time"),decision=h.f().getFloat("decisionTime");
+            long seq=h.client.submit(Kind.ZAP_WAND,handle,target);
+            await(()->h.rejected(seq)||h.ack(seq,false)||h.event(actor,"ZAP_WAND",rev)!=null,a,b);
+            check(h.rejected(seq)&&h.event(actor,"ZAP_WAND",rev)==null,"unavailable cell genuinely rejected, no accepted native cast");
+            await(()->stable(a,b),a,b);
+            check(wand(h.f(),type).getInt("wandCharges")==charge&&h.f().getInt("dueSlot")==due
+                    &&h.f().getLong("revision")==rev&&h.f().getFloat("time")==time&&h.f().getFloat("decisionTime")==decision,
+                    "invisible and empty rejection has no world revision, turn or physical charge");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean hard=Boolean.parseBoolean(args[1]);String mode=args[2];
+            boolean cursed="cursed".equals(mode),character="character".equals(mode);
+            String type=character?"WandOfTransfusion":cursed?"WandOfFireblast":"WandOfMagicMissile";
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();AtomicReference<int[]> proof=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-direct-target-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=hard?CoopGeneratedRun.startVisionDiagnostic(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR):
+                        CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){
+                    int center=com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedCastSmoke.fixture(r,seat);
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int width=r.floor.width(),hiddenCell=center-width-1,empty=center+width-1;
+                    Rat visible=(Rat)Actor.findChar(center);visible.HP=visible.HT=500;
+                    check(Actor.findChar(hiddenCell)==null&&Actor.findChar(empty)==null,"actual open fixture neighbors");
+                    Rat hidden=new Rat();hidden.pos=hiddenCell;hidden.HT=hidden.HP=500;hidden.state=hidden.PASSIVE;
+                    r.floor.mobs.add(hidden);Actor.addDelayed(hidden,100f);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.prolong(hidden,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility.class,120f);
+                    Wand w=character?new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfTransfusion():
+                            cursed?new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast():
+                            new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile();
+                    w.level(0);w.cursed=cursed;check(w.collect(h.belongings.backpack),"physical exact test wand");
+                    w.identify(false);w.cursedKnown=true;w.curCharges=w.maxCharges;w.partialCharge=0f;
+                    r.party.refreshVision();
+                    check(hidden.invisible!=0&&Actor.findChar(hiddenCell)==hidden&&h.fieldOfView[hiddenCell]&&p.fieldOfView[hiddenCell]
+                            &&h.fieldOfView[empty]&&h.fieldOfView[center]&&p.fieldOfView[center],
+                            "actual invisible living rat, empty and actual visible rat all on disclosed terrain");
+                    check(!r.party.nativeActorDisclosed(hidden,h.fieldOfView)&&r.party.nativeActorDisclosed(visible,h.fieldOfView),
+                            "shared authority projection predicate agrees with native invisibility");
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedAreaSmoke.align(r,h);
+                    long seed=cursed?com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedCastSmoke.seed(w,h,center,"Bubbles",-1):0L;
+                    if(cursed)com.watabou.utils.Random.pushGenerator(seed);
+                    proof.set(new int[]{hiddenCell,hidden.id(),empty,center,visible.id(),w.maxCharges});ready.countDown();
+                    try{server.serve(r);}finally{if(cursed)com.watabou.utils.Random.popGenerator();}
+                    check(hidden.HP==500&&hidden.pos==hiddenCell&&hidden.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm.class)==null,
+                            "actual invisible target never damaged, charmed or moved by forged direct request");
+                    if(!cursed){
+                        if(character){
+                            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm charm=visible.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm.class);
+                            check(charm!=null&&charm.object==h.id(),"original visible hostile Transfusion charms for exact native caster");
+                        }else check(visible.HP<500,"original visible hostile Magic Missile damage");
+                    }
+                }
+            }catch(Throwable t){failure.set(t);ready.countDown();server.close();}},"private-direct-target-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"native target fixture ready");
+                if(failure.get()!=null)throw new AssertionError("native target setup failed",failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;int[] q=proof.get();
+                    CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                    check(h.f().getBoolean("privateVision")==hard&&h.f().getString("personalFov").charAt(q[0])=='1'
+                            &&entity(h,q[1])==null&&entity(p,q[1])==null&&entity(h,q[4])!=null&&entity(p,q[4])!=null,
+                            "actual hidden ID not in either frame, visible original target present");
+                    JsonValue w=wand(h.f(),type);int id=player(h.f(),seat).getInt("id"),handle=w.getInt("handle"),charge=w.getInt("wandCharges");
+                    check(w.getBoolean("zapAllowed")&&w.getBoolean("cursed")==cursed&&charge==q[5]
+                            &&w.getString("zapAim").equals(character?"CHARACTER":"ENEMY"),"exact known direct native capability");
+                    denied(a,b,h,q[2],handle,type,id);
+                    if(hard)denied(a,b,h,q[0],handle,type,id);
+                    long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.ZAP_WAND,handle,q[3]);
+                    await(()->h.event(id,"ZAP_WAND",rev)!=null&&p.event(id,"ZAP_WAND",rev)!=null,a,b);
+                    JsonValue own=exact(h,id,rev),other=exact(p,id,rev),evt=own.get("event");
+                    check(evt.getLong("inputSequence")==seq&&other.get("event").getLong("inputSequence")==-1
+                            &&evt.getLong("actionId")==other.get("event").getLong("actionId")
+                            &&evt.getInt("targetCell")==q[3]&&evt.get("castTrace").size>=2
+                            &&wand(own,type).getInt("wandCharges")==charge-1,"one actual visible native cast, exact shared receipt/physical charge");
+                    if(cursed)check(evt.getInt("castColor")==0xFFE49CEB,"actual audited cursed native effect executed");
+                }
+                System.out.println("PASS known direct native wand target disclosure seat="+seat+" hard="+hard+" mode="+mode);
+            }finally{server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("native direct authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
 }

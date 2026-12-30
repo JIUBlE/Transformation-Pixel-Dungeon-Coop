@@ -7267,3 +7267,14 @@ registerPrivateDiagnostic('runCoopPrivateWandCapacitySmoke') { root, run ->
         ['write','read'].each { mode -> run(cls, [seat, mode, room]) }
     }
 }
+
+registerPrivateDiagnostic('runCoopPrivateDirectTargetSmoke') { root, run ->
+    ['0','1'].each { seat ->
+        ['true','false'].each { hard ->
+            ['enemy','character','cursed'].each { mode ->
+                run('services.coop.CoopWandNetworkSmoke$PrivateDirectTargetSmoke', [seat, hard, mode])
+            }
+        }
+    }
+    run('services.coop.CoopWandNetworkSmoke', [])
+}

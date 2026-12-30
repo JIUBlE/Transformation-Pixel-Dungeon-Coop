@@ -120,6 +120,21 @@ public final class CoopParty implements AutoCloseable {
         return life[slot]==Life.LOST&&!failed()&&(!privateVision||life[1-slot]==Life.ACTIVE)?1-slot:slot;
     }
     boolean[] disclosureFov(int slot){return privateVision?heroes()[disclosureViewer(slot)].fieldOfView:floor.heroFOV;}
+    /** Exact native actor projection at a given view. Party status HUDs are
+     * always present, but spatial targeting still needs the actor's disclosed cell. */
+    public boolean nativeActorDisclosed(Char ch,boolean[] disclosure){
+        if(ch==null||disclosure==null||ch.pos<0||ch.pos>=floor.length()||ch.pos>=disclosure.length||!disclosure[ch.pos])return false;
+        if(contains(ch))return true;
+        boolean friendlyMirror=ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage
+                &&ch.alignment==Char.Alignment.ALLY
+                &&contains(((OwnedSummon)ch).summonOwner());
+        boolean prism=ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage;
+        boolean afterimage=ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint.AfterImage;
+        if((prism||afterimage)&&!contains(((OwnedSummon)ch).summonOwner()))return false;
+        boolean fadingPrism=prism&&ch.isActive();
+        return (ch.isAlive()||fadingPrism)&&(ch.invisible==0||friendlyMirror)
+                &&(!(ch instanceof Mob)||((Mob)ch).isVisibleEnemyForHero());
+    }
     // Private type knowledge is independent of the physical item's curse and
     // level examination flags. The run's label/color/gem permutation remains native.
     private final java.util.List<java.util.LinkedHashSet<Class<? extends Item>>> personalTypes=
