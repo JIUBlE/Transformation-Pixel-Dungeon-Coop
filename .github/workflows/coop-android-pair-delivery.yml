@@ -1,0 +1,135 @@
+name: Matched Android pair and local installation candidate
+
+on:
+  push:
+    branches:
+      - coop/android-pair-delivery-ci
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coop-android-pair-delivery-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  paired-local-install:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: emulator platform-tools platforms;android-33 build-tools;33.0.1 system-images;android-33;google_apis;x86_64
+      - name: Pinned source and mandatory regression checks
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 scripts/privacy_guard.py --revision HEAD
+          python3 scripts/coop_android_probe_selftest.py
+          python3 scripts/coop_android_pair_smoke.py --selftest
+          python3 scripts/coop_pack_android_pair.py --selftest
+          bash ./gradlew :core:verifyMessageEncoding :core:test --no-problems-report --console=plain --no-daemon
+      - name: Build single installable debug APK and matching authority
+        run: |
+          set -euo pipefail
+          bash ./gradlew :android:assembleDebug :android:assembleDebugAndroidTest :core:coopNativeServerDist --no-problems-report --console=plain --no-daemon
+          shopt -s nullglob
+          apks=(android/build/outputs/apk/debug/*.apk)
+          tests=(android/build/outputs/apk/androidTest/debug/*.apk)
+          servers=(core/build/distributions/tpd-coop-native-*.zip)
+          test "${#apks[@]}" -eq 1
+          test "${#tests[@]}" -eq 1
+          test "${#servers[@]}" -eq 1
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          "$sdk/build-tools/33.0.1/apksigner" verify --print-certs "${apks[0]}"
+          "$sdk/build-tools/33.0.1/aapt" dump badging "${apks[0]}" | grep -F "package: name='com.Transform.Transformpixeldungeon.indev'"
+          python3 scripts/coop_build_verify.py --commit "$GITHUB_SHA" --probe-native-archive "${servers[0]}"
+          bash ./gradlew --stop
+      - name: Both seats install the exact same APK and commit native movement
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(android/build/outputs/apk/debug/*.apk)
+          tests=(android/build/outputs/apk/androidTest/debug/*.apk)
+          servers=(core/build/distributions/tpd-coop-native-*.zip)
+          test "${#apks[@]}" -eq 1
+          test "${#tests[@]}" -eq 1
+          test "${#servers[@]}" -eq 1
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          emulator_bin="$sdk/emulator/emulator"
+          adb start-server
+          "$emulator_bin" -accel-check
+          export ANDROID_USER_HOME="$RUNNER_TEMP/tpd-delivery-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          pids=()
+          cleanup() {
+            result=$?
+            trap - EXIT
+            for serial in emulator-5554 emulator-5556; do
+              timeout 10 adb -s "$serial" emu kill >/dev/null 2>&1 || true
+            done
+            for pid in "${pids[@]}"; do kill "$pid" >/dev/null 2>&1 || true; done
+            if [ "$result" -ne 0 ]; then
+              for log in "$RUNNER_TEMP"/tpd-delivery-emulator-*.log; do
+                sed -e '/Sending adb public key/d' -e '/androidboot.qemu.adb.pubkey=/d' "$log" | tail -n 60 || true
+              done
+            fi
+            exit "$result"
+          }
+          trap cleanup EXIT
+          boot() {
+            port="$1"
+            avd="tpd-delivery-$port"
+            echo no | avdmanager create avd --force -n "$avd" --path "$ANDROID_AVD_HOME/$avd.avd" -k 'system-images;android-33;google_apis;x86_64' --device pixel_2
+            test -s "$ANDROID_AVD_HOME/$avd.ini"
+            test -s "$ANDROID_AVD_HOME/$avd.avd/config.ini"
+            "$emulator_bin" -list-avds | grep -Fx "$avd"
+            "$emulator_bin" -avd "$avd" -port "$port" -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 1536 -cores 2 > "$RUNNER_TEMP/tpd-delivery-emulator-$port.log" 2>&1 &
+            pid=$!
+            pids+=("$pid")
+            deadline=$((SECONDS + 540))
+            while [ "$SECONDS" -lt "$deadline" ]; do
+              kill -0 "$pid" || return 1
+              if [ "$(timeout 10 adb -s "emulator-$port" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then
+                adb -s "emulator-$port" shell input keyevent 82
+                return
+              fi
+              sleep 3
+            done
+            return 1
+          }
+          boot 5554
+          boot 5556
+          python3 scripts/coop_android_pair_smoke.py --commit "$GITHUB_SHA" \
+            --apk "${apks[0]}" --test-apk "${tests[0]}" --server "${servers[0]}" \
+            --serial emulator-5554 --serial emulator-5556 --output build/coop-android-pair-proof
+      - name: Package only the tested player APK and server with source and proof
+        run: |
+          set -euo pipefail
+          python3 scripts/coop_pack_android_pair.py --commit "$GITHUB_SHA" \
+            --proof build/coop-android-pair-proof \
+            --apk android/build/outputs/apk/debug/*.apk \
+            --server core/build/distributions/tpd-coop-native-*.zip \
+            --test-apk android/build/outputs/apk/androidTest/debug/*.apk \
+            --output build/coop-android-pair-delivery
+      - uses: actions/upload-artifact@v4
+        with:
+          name: local-ANDROID-PAIR-INSTALLABLE-CANDIDATE-${{ github.sha }}
+          path: build/coop-android-pair-delivery/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
